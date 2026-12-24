@@ -22,12 +22,13 @@
      except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
      formulas on mount and whenever `markup` changes. A Markdown body is the elements
      its words render to (records/page-markdown.ts, `markdownSource`), drawn as any.
-   - `<template shadowrootmode>` (or attached `shadowRoot`) on any element: extracted into
-     `node.shadow` and attached directly to the host element via `DeclaredShadow`.
+   - `<template shadowrootmode>` (or attached `shadowRoot`) on any element but an opaque
+     one: extracted into `node.shadow` and attached directly to the host element via
+     `DeclaredShadow`.
    - `<lf-age>`: ordinary element (self-contained shadow formatting element).
    - Undeclared hyphenated tag (absent from composed registry, excluding `lf-age`):
      opaque atomic subtree (`node.opaque = true`) populated once by `OpaqueMount` calling
-     `element.setHTMLUnsafe(markup)`, never diffed inside.
+     `element.setHTMLUnsafe(markup)` and attaching its declared root, never diffed inside.
    - Executable authored `<script>`: omitted from `Source` and extracted by
      `extractExecutableScripts` for the post-commit `<head>` script runner. */
 import type { View } from "effect/ui";
@@ -189,12 +190,18 @@ let keys = 0;
 /** A key no element has held. */
 export const freshKey = () => `~${++keys}`;
 
-const shadowTemplateHtml = (root: ShadowRoot): string => {
-  const flags =
-    (root.delegatesFocus ? " shadowrootdelegatesfocus" : "") +
-    (root.clonable ? " shadowrootclonable" : "") +
-    (root.serializable ? " shadowrootserializable" : "");
-  return `<template shadowrootmode="${root.mode}"${flags}>${root.innerHTML}</template>`;
+/** The markup in `root` with every shadow root in it, its own included, written as the
+ *  template that declares it, which `innerHTML` leaves out. */
+const markupOf = (root: Element | ShadowRoot): string => {
+  const shadowRoots: ShadowRoot[] = [];
+  const collect = ({ shadowRoot }: Element) => {
+    if (!shadowRoot) return;
+    shadowRoots.push(shadowRoot);
+    shadowRoot.querySelectorAll("*").forEach(collect);
+  };
+  if (root instanceof Element) collect(root);
+  root.querySelectorAll("*").forEach(collect);
+  return root.getHTML({ shadowRoots });
 };
 
 const extractShadow = (
@@ -207,7 +214,7 @@ const extractShadow = (
         delegatesFocus: root.delegatesFocus,
         clonable: root.clonable,
         serializable: root.serializable,
-        markup: root.innerHTML,
+        markup: markupOf(root),
       }),
       consumedTemplate: null,
     };
@@ -304,13 +311,12 @@ export function walkSource(
       }
     }
     if (isOpaqueTag(element, declarations)) {
-      const prefix = element.shadowRoot ? shadowTemplateHtml(element.shadowRoot) : "";
       return {
         tag: element.localName,
         key,
         attrs,
         children: [],
-        markup: prefix + element.innerHTML,
+        markup: markupOf(element),
         opaque: true,
       };
     }
@@ -529,6 +535,31 @@ const CodeBlock = Mount.make(
   (element: Element, _args, changes) => dressEach(element, changes),
 );
 
+/** Attaches to `host` the root `spec` declares, or answers null where it can't host one
+ *  or a script gave it one. A component's constructor often calls `attachShadow`
+ *  whatever stands there, and the browser gives it a root its parser attached, emptied,
+ *  but refuses one a script attached, as this does, so the host's first such call is
+ *  answered here. */
+const attachDeclared = (host: Element, spec: Omit<DeclaredShadowSpec, "markup">) => {
+  let root: ShadowRoot;
+  try {
+    root = host.attachShadow({
+      mode: "open",
+      delegatesFocus: spec.delegatesFocus,
+      clonable: spec.clonable,
+      serializable: spec.serializable,
+    });
+  } catch {
+    return null;
+  }
+  host.attachShadow = () => {
+    Reflect.deleteProperty(host, "attachShadow");
+    root.replaceChildren();
+    return root;
+  };
+  return root;
+};
+
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
  *  element and updates it on revision changes without leaving a stray `<template>` in
  *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
@@ -546,19 +577,7 @@ const DeclaredShadow = Mount.make(
     },
   },
   (host: Element, args, changes) => {
-    let root: ShadowRoot | null = host.shadowRoot;
-    if (!root) {
-      try {
-        root = host.attachShadow({
-          mode: "open",
-          delegatesFocus: args.delegatesFocus,
-          clonable: args.clonable,
-          serializable: args.serializable,
-        });
-      } catch {
-        // Element cannot host a shadow root or already hosts a closed one.
-      }
-    }
+    const root = host.shadowRoot ?? attachDeclared(host, args);
     // The layers the page opens in it, which stay in its tree, are heard there.
     const listening = root ? hearLayers(root) : () => {};
     return Stream.runForEach(changes, ({ markup }) =>
@@ -568,16 +587,31 @@ const DeclaredShadow = Mount.make(
 );
 
 /** Populates an undeclared custom element once via `setHTMLUnsafe` without diffing inside,
- *  and dresses any code or formula blocks it contains. */
+ *  and dresses any code or formula blocks it contains. That parse attaches the roots
+ *  declared for the elements it makes but not the element's own, so its template is
+ *  attached here. */
 const OpaqueMount = Mount.make(
   "leaf/OpaqueMount",
   { args: { markup: Schema.String } },
-  (element: Element, { markup }) =>
-    markup
-      ? dressEach(element, Stream.concat(Stream.make(markup), Stream.never), (markup) =>
-          element.setHTMLUnsafe(markup),
-        )
-      : Effect.succeed(Component.noop),
+  (element: Element, { markup }) => {
+    if (!markup) return Effect.succeed(Component.noop);
+    let listening = () => {};
+    return dressEach(
+      element,
+      Stream.concat(Stream.make(markup), Stream.never),
+      (markup) => {
+        element.setHTMLUnsafe(markup);
+        const declared = extractShadow(element);
+        const template = declared?.consumedTemplate;
+        const root = template && attachDeclared(element, declared.shadow);
+        if (!root) return;
+        // Its content rather than its markup, which leaves out the roots declared in it.
+        root.append((template as HTMLTemplateElement).content);
+        template.remove();
+        listening = hearLayers(root);
+      },
+    ).pipe(Effect.ensuring(Effect.sync(() => listening())));
+  },
 );
 
 // ---------- Drawing ----------

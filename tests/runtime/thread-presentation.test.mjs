@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import {
   boxesOnScreen,
@@ -61,7 +62,12 @@ const surfaceView = {
 // The page's thread presenter with every capability standing still.
 // A presenter whose readers take the primary's place in the page's thread opening.
 function threadPresenter() {
-  return { presenter: createThreadPresentation({ surfaceView, attachPrimary }) };
+  return {
+    presenter: createThreadPresentation({
+      composition: surfaceView.composition,
+      attachPrimary,
+    }),
+  };
 }
 
 // A page widget `id` whose view draws an outlet for the threads about it
@@ -152,14 +158,7 @@ test("a route to a held message lands once the seat draws it", async (t) => {
   const page = await seatOn("route-seat");
   const first = said("rt1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [first])]);
-  const destinations = threadRouter(
-    { placedAt: () => null },
-    {
-      scrollToThread: async () => true,
-      revealThread: async () => true,
-      arrive: async () => true,
-    },
-  );
+  const destinations = threadRouter({ placedAt: () => null }, {});
   t.after(() => destinations.end());
   t.after(() => page.end());
   await turns();
@@ -185,23 +184,21 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
   const destinations = threadRouter(
     { placedAt: () => ({ place: host }) },
     {
-      scrollToThread: async (_id, options) => {
-        order.push("scrollToThread:before-open");
-        host.style.display = "";
-        const opened = options?.open?.();
-        assert.ok(opened);
-        order.push("scrollToThread:after-open");
-        return true;
-      },
-      revealThread: async () => true,
-      arrive: async () => true,
+      scrollToThread: (_id, { present }) =>
+        Effect.gen(function* () {
+          order.push("scrollToThread:before-open");
+          host.style.display = "";
+          assert.ok(yield* present);
+          order.push("scrollToThread:after-open");
+          return true;
+        }),
     },
   );
   t.after(() => destinations.end());
   destinations.supplyCard({
     open: () => {
       order.push("open");
-      return { presented: Promise.resolve(true) };
+      return { presented: Effect.succeed(true) };
     },
     focusTarget: () => host,
   });
@@ -257,20 +254,19 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
   const destinations = threadRouter(
     { placedAt: () => ({ place: host }) },
     {
-      scrollToThread: async () => {
-        travelled += 1;
-        // Simulate a later gesture superseding the walk before `open` runs.
-        live = false;
-        return false;
-      },
-      revealThread: async () => true,
-      arrive: async () => true,
+      scrollToThread: () =>
+        Effect.sync(() => {
+          travelled += 1;
+          // Simulate a later gesture superseding the walk before `open` runs.
+          live = false;
+          return false;
+        }),
     },
   );
   t.after(() => destinations.end());
   destinations.attachPrimary(primary);
   destinations.supplyCard({
-    open: () => ({ presented: Promise.resolve(true) }),
+    open: () => ({ presented: Effect.succeed(true) }),
     focusTarget: () => host,
   });
   const landed = await destinations.openPageThread("s1", {

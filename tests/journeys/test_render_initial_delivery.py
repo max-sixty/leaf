@@ -1,16 +1,28 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-from browser.test_render_initial_delivery import (
-    PROGRESSIVE_REGISTRY,
-    PROGRESSIVE_WIDGET,
-)
 from click.testing import CliRunner
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import leaf_page, open_latest, stamp_page, told
 
 from leaf.commands import cli
 from leaf.source.render_probes import wait_until_ready
+
+PROGRESSIVE_WIDGET = (WIDGET_FIXTURES / "progressive-proof.js").read_text()
+PROGRESSIVE_REGISTRY = {
+    "lf-progressive-proof": {
+        "description": "A progressive widget retaining native authored children.",
+        "attributes": {
+            "properties": {
+                "label": {"type": "string"},
+            },
+            "required": ["id"],
+        },
+        "content": "markup",
+        "shadow": True,
+    }
+}
 
 
 def test_native_input_survives_progressive_render_revision_and_export(

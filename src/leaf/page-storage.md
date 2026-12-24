@@ -200,7 +200,6 @@ A query must allow for this:
   only what Leaf offered.
 
 `observation_log.py` writes and reads the trace, `leaf page observations` prints one
-page's, `leaf-dev logs` answers questions of timing and usage, and `leaf session-review`
-surveys the state home. What leaf.page records is separate ([Worker
-diagnostics](../../worker/README.md#diagnostics)). A time, distribution or total worked
-out from these belongs in the query that needs it.
+page's, and `leaf-dev logs` answers questions of timing and usage. What leaf.page
+records is separate ([Worker diagnostics](../../worker/README.md#diagnostics)). A time,
+distribution or total worked out from these belongs in the query that needs it.

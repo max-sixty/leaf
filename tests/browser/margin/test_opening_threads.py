@@ -581,27 +581,29 @@ def test_a_thread_in_view_opens_and_leaves_the_side_list(browser, serve):
     assert tabs.last.bounding_box() == stood
 
 
-def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
-    """On a phone the thread shows in the floating panel, and its Show on page takes the
-    user to the passage: the panel folds away and the user lands on the passage's
-    marker, whose focus marks the passage's thread after a pointer's press too, so they
-    can see where they arrived; Enter there opens the thread again."""
+def test_a_thread_on_a_phone_goes_to_the_panel_and_back(browser, serve):
+    """On a phone a thread opens as a card by its words, as on a wide window. Open in
+    panel moves it to the floating panel and Show on page brings it back, and neither
+    scrolls the page."""
     page = open_page(
         browser, serve(LONG_STRIP_PAGE, events=[_comment_on("open-words")])
     )
     resized(page, 390, 844)
     marker = page.locator('[data-lf-margin-for="open-words"] .lf-margin-marker')
     marker.click()
-    view = page.locator(".lf-fp-view")
-    expect(view.locator(".lf-page-thread")).to_be_visible()
-    page.locator(".lf-fp-work-page").click()
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    view = page.locator(PANEL_THREAD)
+    expect(card).to_be_visible()
     expect(view).to_have_count(0)
-    expect(marker).to_be_focused()
-    expect(page.locator("#open-words")).to_have_attribute(
-        "data-lf-mark", re.compile(r"\bhover\b")
-    )
-    page.keyboard.press("Enter")
-    expect(view.locator(".lf-page-thread")).to_be_visible()
+    scroll_settled(page)
+    stood = page.evaluate("scrollY")
+    page.get_by_role("button", name="Open in panel", exact=True).click()
+    expect(view).to_be_visible()
+    expect(card).to_be_hidden()
+    page.get_by_role("button", name="Show on page", exact=True).click()
+    expect(card).to_be_visible()
+    expect(view).to_have_count(0)
+    assert page.evaluate("scrollY") == stood
 
 
 FRAMED_PAGE = leaf_page(
@@ -1174,15 +1176,13 @@ def test_a_link_to_a_message_a_summary_folds_shows_it_in_its_card(browser, serve
 
 
 @pytest.mark.parametrize(
-    ("width", "threads_open", "card"),
-    [(600, False, False), (760, True, True), (1440, False, True)],
+    ("width", "threads_open"), [(390, False), (760, True), (1440, False)]
 )
 def test_a_new_anchored_comment_keeps_the_users_thread_view(
-    browser, serve, width, threads_open, card
+    browser, serve, width, threads_open
 ):
     """A send continues beside the passage, keeping the page put, whether or not the
-    panel's Threads view stood open: the panel shows a passage's thread only where the
-    page draws it nowhere, as on a phone-width window (<= 640px)."""
+    panel's Threads view stood open."""
     page = open_page(browser, serve(QUESTION_PAGE))
     resized(page, width, 900)
     if threads_open:
@@ -1204,17 +1204,6 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
         "Check the January failure mode.",
     )
     preview = page.locator(".lf-margin-preview")
-    if not card:
-        panel_thread = page.locator(PANEL_THREAD)
-        expect(panel_thread).to_contain_text(sent["text"])
-        expect(panel_thread).to_be_focused()
-        expect(preview).to_be_hidden()
-        passage_after = page.locator("#mounts-p").bounding_box()
-        for coordinate in ("x", "y", "width", "height"):
-            assert passage_after[coordinate] == pytest.approx(
-                passage_before[coordinate], abs=1
-            )
-        return
     expect(preview).to_be_visible()
     thread = preview.locator(
         f'.lf-margin-thread .lf-page-thread[data-lf-thread="{sent["id"]}"]'
@@ -2270,9 +2259,8 @@ def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
 def test_a_tap_on_a_long_section_s_pin_moves_the_page_only_from_under_the_thread(
     request, serve, engine, subtests
 ):
-    """On a phone a tap on a pin in view opens its thread at the foot of the window and
-    leaves the page where it is, though the section the pin marks runs past the window.
-    A pin the thread would cover comes clear of it."""
+    """On a phone a tap on a pin in view opens its thread by the pin and leaves the page
+    where it is, though the section the pin marks runs past the window."""
     source = leaf_page(
         "Long section",
         f"""<h1>Plan</h1>{"<p>Before the section.</p>" * 20}
@@ -2288,7 +2276,7 @@ def test_a_tap_on_a_long_section_s_pin_moves_the_page_only_from_under_the_thread
     )
     margins_laid_out(page)
     marker = page.locator('[data-lf-margin-for="work"] .lf-margin-marker')
-    thread = page.locator(".lf-floating-panel .lf-page-thread")
+    thread = page.locator(".lf-margin-preview")
 
     def tap_at(top):
         page.evaluate(
@@ -2300,7 +2288,6 @@ def test_a_tap_on_a_long_section_s_pin_moves_the_page_only_from_under_the_thread
         before = page.evaluate("scrollY")
         press_visible(page, marker, touch=True)
         expect(thread).to_be_visible()
-        panel_settled(page)
         scroll_settled(page)
         return page.evaluate("scrollY") - before
 
@@ -2309,12 +2296,14 @@ def test_a_tap_on_a_long_section_s_pin_moves_the_page_only_from_under_the_thread
             assert tap_at(top) == 0
             page.keyboard.press("Escape")
             expect(thread).to_be_hidden()
-            panel_settled(page, open=False)
-    with subtests.test(case="covered"):
-        assert tap_at(700) > 0
-        pin = marker.bounding_box()
-        panel = page.locator(".lf-fp-card").bounding_box()
-        assert 0 <= pin["y"] and pin["y"] + pin["height"] <= panel["y"], (pin, panel)
+    with subtests.test(case="near the foot"):
+        tap_at(700)
+        pin, card = marker.bounding_box(), thread.bounding_box()
+        assert 0 <= card["y"] and card["y"] + card["height"] <= 844, card
+        assert pin["y"] >= 0 and (
+            pin["y"] + pin["height"] <= card["y"]
+            or card["y"] + card["height"] <= pin["y"]
+        ), (pin, card)
 
 
 def test_a_tap_brings_a_wide_table_clear_of_its_thread(browser, serve):
@@ -2343,10 +2332,92 @@ def test_a_tap_brings_a_wide_table_clear_of_its_thread(browser, serve):
     margins_laid_out(page)
     marker = page.locator('[data-lf-margin-for="table"] .lf-margin-marker')
     press_visible(page, marker, touch=True)
-    expect(page.locator(".lf-floating-panel .lf-page-thread")).to_be_visible()
-    panel_settled(page)
+    expect(page.locator(".lf-margin-preview")).to_be_visible()
     scroll_settled(page)
     table = page.locator("#table").bounding_box()
+    card = page.locator(".lf-margin-preview").bounding_box()
     assert (
-        table["y"] + table["height"] <= page.locator(".lf-fp-card").bounding_box()["y"]
+        table["y"] + table["height"] <= card["y"]
+        or card["y"] + card["height"] <= table["y"]
     )
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize("turns", [2, 16])
+def test_a_reply_on_a_phone_keeps_its_words_and_its_box_in_view(
+    request, serve, engine, turns
+):
+    """A thread on a phone stands clear of the words it is about, however long it is:
+    as it opens on the page's last line, once an on-screen keyboard has shortened the
+    window, and as the user types over it."""
+    quote = "the tomatoes come indoors"
+    source = leaf_page(
+        "Frost",
+        f"""<h1>Frost</h1>{"<p>The greenhouse is single glazed.</p>" * 30}
+<p id="last">If the air by the door still falls below four degrees on Monday,
+{quote}.</p>""",
+    )
+    root = {**_comment_on("last", quote=quote), "id": "a" * 32}
+    replies = [
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "session": "pytest-summary",
+            "parent": root["id"],
+            "revision": 1,
+            "text": f"Shelf {n} takes four trays, and the landing takes two more.",
+        }
+        for n in range(turns)
+    ]
+    url = serve(source, events=[root, *replies])
+    page = open_page(
+        request.getfixturevalue(engine),
+        url,
+        context=request.getfixturevalue(engine).new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    page.evaluate("scrollTo({top: 99999, behavior: 'instant'})")
+    margins_laid_out(page)
+    press_visible(
+        page, page.locator('[data-lf-margin-for="last"] .lf-margin-marker'), touch=True
+    )
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+
+    def clear(height):
+        scroll_settled(page)
+        rendered(page)
+        words = page.evaluate(
+            """quote => {
+              const text = document.getElementById("last").firstChild;
+              const at = text.data.indexOf(quote);
+              const range = document.createRange();
+              range.setStart(text, at);
+              range.setEnd(text, at + quote.length);
+              const {top, bottom} = range.getBoundingClientRect();
+              return {top, bottom};
+            }""",
+            quote,
+        )
+        box = card.bounding_box()
+        assert words["top"] >= 0 and words["bottom"] <= height, words
+        assert box["y"] >= 0 and box["y"] + box["height"] <= height, box
+        assert (
+            box["y"] + box["height"] <= words["top"] or words["bottom"] <= box["y"]
+        ), (box, words)
+
+    clear(844)
+    field = card.locator("leaf-text")
+    press_visible(page, field, touch=True)
+    expect(field).to_be_focused()
+    page.set_viewport_size({"width": 390, "height": 504})
+    margins_laid_out(page)
+    clear(504)
+    page.keyboard.type("There is a shed as well, and the neighbour has room for ten")
+    margins_laid_out(page)
+    clear(504)
+    box = field.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= 504, box

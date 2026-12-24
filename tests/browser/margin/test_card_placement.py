@@ -464,15 +464,10 @@ def test_a_card_s_head_line_holds_a_whole_notice_and_its_presses(
     assert name.evaluate("node => node.scrollWidth <= node.clientWidth")
 
 
-@pytest.mark.parametrize("opened", ["marker", "show on page"])
-def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
-    browser, serve, opened
-):
-    """The rail falling takes the card's room, not its thread: the marker becomes a pin,
-    and the thread goes on in the floating panel, the reply being written in the card
-    with it, keeping focus, words, caret and undo history. The rail returning leaves the
-    user writing in the panel, whether the card was opened from its marker or by the
-    panel's Show on page, and Show on page takes the reply back to a card the same way."""
+def test_a_window_narrowed_to_a_phone_s_keeps_the_thread_on_its_card(browser, serve):
+    """The rail falling turns the marker into a pin and moves the card, which keeps its
+    thread and the reply being written in it: focus, words, caret and undo history. The
+    rail returning keeps them too, and the panel stays folded both ways."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -481,68 +476,24 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     marker.click()
     card = page.locator(".lf-margin-preview")
-    expect(card).to_be_visible()
-    if opened == "show on page":
-        card.get_by_role("button", name="Open in panel", exact=True).click()
-        expect(card).to_be_hidden()
-        page.locator(PANEL).get_by_role(
-            "button", name="Show on page", exact=True
-        ).click()
-        expect(card).to_be_visible()
     reply = text_field(card, name="Reply", exact=True)
     reply.click()
     page.keyboard.type("Keep the reaper")
     page.keyboard.press("ArrowLeft")
-
-    resized(page, 390, 760)
-    margins_laid_out(page)
     row = marker.locator("xpath=ancestor::*[@data-lf-margin-for][1]")
-    expect(row).to_have_attribute("data-lf-place", "pin")
-    expect(marker).to_be_visible()
-    expect(card).to_be_hidden()
-    field = page.locator(".lf-fp-field leaf-text")
-    expect(field).to_be_focused()
-    expect(field).to_have_js_property("value", "Keep the reaper")
-    assert field.evaluate("el => el.selectionStart") == len("Keep the reape")
-
-    resized(page, 1440, 900)
-    margins_laid_out(page)
-    expect(field).to_be_focused()
-    expect(card).to_be_hidden()
-    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
-    expect(card).to_be_visible()
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    typed = card.locator("leaf-text")
-    expect(typed).to_be_focused()
-    expect(typed).to_have_js_property("value", "Keep the reaper")
-    assert typed.evaluate("el => el.selectionStart") == len("Keep the reape")
-    # The history came along both ways: undo takes back what was typed in the card.
+    field = card.locator("leaf-text")
+    for width, height, place in ((390, 760, "pin"), (1440, 900, "rail")):
+        resized(page, width, height)
+        margins_laid_out(page)
+        expect(row).to_have_attribute("data-lf-place", place)
+        expect(page.locator(".lf-fp-view")).to_have_count(0)
+        expect(field).to_be_focused()
+        expect(field).to_have_js_property("value", "Keep the reaper")
+        assert field.evaluate("el => el.selectionStart") == len("Keep the reape")
+        box = card.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width, box
     page.keyboard.press("ControlOrMeta+z")
-    assert typed.evaluate("el => el.value") != "Keep the reaper"
-
-
-def test_a_caret_an_opening_left_in_the_reply_crosses_to_the_small_screen(
-    browser, serve
-):
-    """A press on a marker leaves the caret in the card's empty reply, which begins no
-    writing; the rail falling carries that caret to the floating panel's reply, so the
-    next letter the user types goes into it rather than running a thread command."""
-    page = open_page(
-        browser,
-        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
-    )
-    resized(page, 1440, 900)
-    page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
-    card = page.locator(".lf-margin-preview")
-    expect(text_field(card, name="Reply", exact=True)).to_be_focused()
-
-    resized(page, 390, 760)
-    margins_laid_out(page)
-    expect(card).to_be_hidden()
-    field = page.locator(".lf-fp-field leaf-text")
-    expect(field).to_be_focused()
-    page.keyboard.type("r")
-    expect(field).to_have_js_property("value", "r")
+    assert field.evaluate("el => el.value") != "Keep the reaper"
 
 
 def test_widening_leaves_the_user_on_a_thread_in_the_panel(browser, serve):
@@ -555,14 +506,12 @@ def test_widening_leaves_the_user_on_a_thread_in_the_panel(browser, serve):
     resized(page, 390, 760)
     margins_laid_out(page)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
-    # The click puts the caret in the reply (records/thread/focus.js, `openingPart`); Escape
-    # stands the user on the thread.
-    page.keyboard.press("Escape")
+    card = page.locator(".lf-margin-preview")
+    card.get_by_role("button", name="Open in panel", exact=True).click()
     expect(page.locator(".lf-fp-view")).to_be_focused()
 
     resized(page, 1440, 900)
     margins_laid_out(page)
-    card = page.locator(".lf-margin-preview")
     expect(page.locator(".lf-fp-view")).to_be_focused()
     expect(card).to_be_hidden()
     page.keyboard.press("p")

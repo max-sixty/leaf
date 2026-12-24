@@ -980,8 +980,7 @@ def test_a_turn_arriving_leaves_a_user_who_scrolled_away_from_their_box_reading(
 
 @pytest.mark.parametrize(
     ("resolved", "annotations"),
-    # A page margin draws no card, and neither does a phone-width window, which puts
-    # the thread up in the floating panel instead.
+    # A page margin draws no card, and the thread goes up in the floating panel instead.
     [(False, "overlay"), (True, "overlay"), (False, "page"), (False, "narrow")],
 )
 def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
@@ -1027,9 +1026,9 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(inline).to_have_count(0)
-    # A page drawing no margin, or a window too narrow for a card, puts the thread up
-    # in the panel, its reply in the panel's field; an overlay margin in its card.
-    if annotations in ("page", "narrow"):
+    # A page drawing no margin puts the thread up in the panel, its reply in the panel's
+    # field; an overlay margin in its card.
+    if annotations == "page":
         expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
         reply = page.locator(PANEL_REPLY)
     else:

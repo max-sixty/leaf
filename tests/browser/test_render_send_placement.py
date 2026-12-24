@@ -58,7 +58,6 @@ from render_harness import (
     marked_tops,
     open_page,
     pane_scroll_behavior,
-    panel_settled,
     regions_side_by_side,
     resized,
     scroll_settled,
@@ -69,7 +68,7 @@ from render_harness import (
     write,
 )
 
-from browser.margin import MARGIN_EDITOR_ROOTS, MARGIN_TEXT_LINES
+from browser.margin import CARD_AT_REST, MARGIN_EDITOR_ROOTS, MARGIN_TEXT_LINES
 from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
 from leaf.log import event_log
@@ -2713,12 +2712,12 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     assert card["top"] == pytest.approx(before_send["top"], abs=2), (before_send, card)
 
 
-def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
+def test_a_phone_send_keeps_every_line_of_a_passage_clear_of_its_thread(
     browser, serve, subtests
 ):
-    """On a phone the sent comment's thread opens over the window's foot, and the page
-    brings the whole of what the comment is about above it: every line of a paragraph,
-    of a code line that wraps, and of a log's line."""
+    """On a phone the sent comment's thread stands by the words it is about, over none
+    of them: every line of a paragraph, of a code line that wraps, and of a log's line
+    stays in view."""
     line = "<p>A line that gives the page its length.</p>"
     page = open_page(
         browser,
@@ -2748,13 +2747,13 @@ def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
             is_mobile=True,
         ),
     )
-    panel = page.locator(".lf-fp-card")
+    card = page.locator(".lf-margin-preview")
     for name, words in (
         ("passage", page.locator("#passage")),
         ("code", page.locator("#code code")),
         ("log", page.locator("#log").get_by_text("the kiln door opened")),
     ):
-        # The words' last line stands at the window's foot, where the thread opens.
+        # The words' last line stands at the window's foot.
         words.evaluate(
             "(node) => scrollBy(0, node.getBoundingClientRect().bottom - innerHeight + 8)"
         )
@@ -2766,8 +2765,9 @@ def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
             page.locator(".lf-anchored-comment-box").get_by_role(
                 "button", name="Comment", exact=True
             ).tap()
-        expect(page.locator(".lf-fp-messages .lf-msg")).to_have_count(1)
-        panel_settled(page)
+        expect(card.locator(".lf-msg")).to_have_count(1)
+        scroll_settled(page)
+        page.wait_for_function(CARD_AT_REST)
         lines = words.evaluate(
             """(node) => {
               const range = document.createRange();
@@ -2775,10 +2775,12 @@ def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
               return [...range.getClientRects()].map(({top, bottom}) => ({top, bottom}));
             }"""
         )
-        foot = panel.bounding_box()["y"]
+        at = card.bounding_box()
         page.keyboard.press("Escape")
-        panel_settled(page, open=False)
+        expect(card).to_be_hidden()
         with subtests.test(name):
-            assert len({round(at["top"]) for at in lines}) > 1
-            assert min(at["top"] for at in lines) >= 0, lines
-            assert max(at["bottom"] for at in lines) <= foot, lines
+            assert len({round(line["top"]) for line in lines}) > 1
+            top = min(line["top"] for line in lines)
+            foot = max(line["bottom"] for line in lines)
+            assert 0 <= top and foot <= 844, lines
+            assert foot <= at["y"] or at["y"] + at["height"] <= top, (lines, at)

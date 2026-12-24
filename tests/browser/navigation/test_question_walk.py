@@ -1346,8 +1346,9 @@ TALL_QUESTION_THREAD_PAGE = QUESTION_THREAD_PAGE.replace(
 )
 
 
+@pytest.mark.parametrize("width", [1200, 600, 390])
 def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
-    browser, serve
+    browser, serve, width
 ):
     """`q` lands on a tall question and its thread comes up in the card, which stands
     clear of the question's choices, so a digit still answers and `c` continues the
@@ -1357,7 +1358,7 @@ def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
         serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
     )
     page = open_page(browser, url)
-    page.set_viewport_size({"width": 1200, "height": 900})
+    page.set_viewport_size({"width": width, "height": 900})
     page.keyboard.press("q")
     expect(page.locator("#cache-ask")).to_be_focused()
     thread = page.locator(
@@ -1378,30 +1379,6 @@ def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
     expect(page.locator("#cache-disk")).to_have_attribute("selected", "")
     page.keyboard.press("c")
     expect(thread.locator("leaf-text")).to_be_focused()
-    expect(page.locator(".lf-response-control")).to_be_hidden()
-
-
-def test_walking_to_a_question_on_a_phone_continues_its_discussion_in_the_panel(
-    browser, serve
-):
-    """A phone's window has no room for a margin card, so `q` leaves the question's
-    choices uncovered, a digit answers, and `c` continues its thread in the floating panel
-    rather than starting another (records/thread/destination.js)."""
-    url = serve(TALL_QUESTION_THREAD_PAGE)
-    root = answered_comment(
-        serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
-    )
-    page = open_page(browser, url)
-    page.set_viewport_size({"width": 390, "height": 900})
-    page.keyboard.press("q")
-    expect(page.locator("#cache-ask")).to_be_focused()
-    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_have_count(0)
-    page.keyboard.press("1")
-    expect(page.locator("#cache-disk")).to_have_attribute("selected", "")
-    page.keyboard.press("c")
-    thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
-    expect(thread).to_be_visible()
-    expect(panel_field(page)).to_be_focused()
     expect(page.locator(".lf-response-control")).to_be_hidden()
 
 

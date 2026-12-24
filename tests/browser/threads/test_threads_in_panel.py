@@ -162,53 +162,18 @@ def test_open_in_panel_and_show_on_page_choose_where_threads_open(browser, serve
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
 
 
-def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser, serve):
-    """On a window too narrow for cards every thread opens in the panel, whatever the
-    user chose, and Show on page there goes to the passage and chooses nothing. A window
-    widening leaves a thread in the panel under the panel's choice."""
-    url, roots = threads_page(serve)
-    page = open_page(browser, url)
-    cards = page.locator(".lf-margin-preview")
-
-    def view(name):
-        return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
-
-    resized(page, 600, 900)
-    page.keyboard.press("t")
-    expect(view("near")).to_be_focused()
-    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
-    expect(page.locator(PANEL_THREAD)).to_have_count(0)
-    resized(page, 1440, 900)
-    page.keyboard.press("t")
-    card = cards.locator(f'.lf-page-thread[data-lf-thread="{roots["near"]}"]')
-    expect(card).to_be_focused()
-
-    cards.get_by_role("button", name="Open in panel", exact=True).click()
-    expect(view("near")).to_be_visible()
-    resized(page, 600, 900)
-    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
-    expect(page.locator(PANEL_THREAD)).to_have_count(0)
-    # Show on page left the user at the thread's place, so `t` arrives at it first.
-    page.keyboard.press("t")
-    expect(view("near")).to_be_focused()
-    page.keyboard.press("t")
-    expect(view("mid")).to_be_focused()
-    resized(page, 1440, 900)
-    expect(view("mid")).to_be_visible()
-    expect(cards).to_be_hidden()
-
-
-def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_back(
+def test_resuming_a_reply_the_panel_holds_for_a_hidden_passage_leaves_it_owed_back(
     browser, serve
 ):
-    """Resume writing a reply in a thread the panel holds only because the window is
-    too narrow for its card goes on in the panel, where the thread stands, and leaves
-    the reason Leaf put it there: a window that widens once the user has left the panel
-    gives the thread back to its card, the reply with it."""
+    """Resume writing a reply in a thread the panel holds only because a narrow window
+    hides its passage goes on in the panel, where the thread stands, and leaves the
+    reason Leaf put it there: a window that widens once the user has left the panel gives
+    the thread back to its card, the reply with it."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
-    resized(page, 600, 900)
+    page.add_style_tag(content="@media (width <= 40rem) { #near { display: none } }")
     page.keyboard.press("t")
+    resized(page, 600, 900)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots["near"]}"]')
     expect(view).to_be_focused()
     reply = page.locator(PANEL_REPLY)
@@ -497,13 +462,12 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
     assert result["viewAnimations"] == []
 
 
-def test_t_on_narrow_viewport_switches_threads_directly_and_chains_rapid_presses(
+def test_t_in_the_panel_switches_threads_directly_and_chains_rapid_presses(
     browser, serve
 ):
-    """On a narrow viewport where anchored threads fall back to the floating panel,
-    pressing `t` transitions directly to the next thread without closing the panel in
-    between, and two rapid `t` presses step across two threads instead of dropping a
-    press or bouncing back."""
+    """Where the user chose the floating panel for threads, pressing `t` transitions
+    directly to the next thread without closing the panel in between, and two rapid `t`
+    presses step across two threads instead of dropping a press or bouncing back."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     resized(page, 600, 996)
@@ -512,6 +476,7 @@ def test_t_on_narrow_viewport_switches_threads_directly_and_chains_rapid_presses
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
 
     page.keyboard.press("t")
+    page.get_by_role("button", name="Open in panel", exact=True).click()
     expect(view("near")).to_be_focused()
     scroll_settled(page)
 
@@ -714,10 +679,10 @@ def test_general_threads_chain_rapid_t_and_resume_after_escape(browser, serve):
     expect(view(1)).to_be_focused()
 
 
-def test_rapid_q_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
-    """On a narrow viewport where Questions' thread questions open in the floating
-    panel, pressing `q` twice rapidly steps through both presses onto the third thread
-    instead of dropping a step or bouncing back."""
+def test_rapid_q_presses_chain_across_panel_threads(browser, serve):
+    """Where the user chose the floating panel for threads, pressing `q` twice rapidly
+    steps through both presses onto the third thread's question instead of dropping a
+    step or bouncing back."""
     url, roots = threads_page(serve)
     for name in SECTIONS:
         append_carried_log_record(
@@ -740,6 +705,7 @@ def test_rapid_q_presses_chain_across_panel_threads_on_narrow_viewport(browser, 
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
 
     page.keyboard.press("q")
+    page.get_by_role("button", name="Open in panel", exact=True).click()
     expect(view("near")).to_be_visible()
     scroll_settled(page)
 

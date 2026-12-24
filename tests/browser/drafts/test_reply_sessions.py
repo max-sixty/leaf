@@ -1023,8 +1023,11 @@ def reply_draft(page):
 
 
 def narrowed(page):
-    """Cross to the small screen, where the panel takes the card's thread, and return
-    the panel's reply box."""
+    """Cross to a small screen on which the page hides the passage, so the panel takes
+    the card's thread, and return the panel's reply box."""
+    page.add_style_tag(
+        content="@media (width <= 40rem) { #bracket-decision { display: none } }"
+    )
     resized(page, 390, 760)
     margins_laid_out(page)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()

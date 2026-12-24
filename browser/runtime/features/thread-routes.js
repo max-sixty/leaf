@@ -71,8 +71,7 @@
    as it does. It commits that place only after the destination is reached.
 
    Passive moves follow the opening's reading as the readers change under it (`carry`,
-   `seatWork`), as on a window crossing the card breakpoint, a seat a widget comes to
-   draw, or a revision that hides the passage an open card stands at or takes away the
+   `seatWork`), as on a seat a widget comes to draw, or a revision that hides the passage an open card stands at or takes away the
    seat a thread was drawn in. Each lands a user who stood in the thread, or whom a draw
    dropped from it, on the same part where it is drawn now, moving no scroller and adding
    no Back step, and the latest move supersedes one still waiting on its view. A move
@@ -780,8 +779,7 @@ export function createThreadRoutes(
       if (drawn.at === "seat") release(drawn.key);
     });
   // Leaf moving the open thread into or out of the primary, or from the margin's card
-  // into a seat, as a window crossing the card breakpoint, a thread reopened or a seat a
-  // widget comes to draw does (the header), moves no one. The view the reading now puts
+  // into a seat, as a thread reopened or a seat a widget comes to draw does (the header), moves no one. The view the reading now puts
   // the thread in draws it: the primary by itself, the card at the place the margin
   // gives it (`preview.open`), a seat once it draws it. A user who stood in the thread
   // or on a margin entry standing for it, or whom a draw dropped from it, then lands on

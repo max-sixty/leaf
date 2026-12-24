@@ -227,7 +227,6 @@ import {
   cardMinimum,
   COMMENT_GAP,
   commentMarkSpan,
-  attachmentClearance,
   commentAttachment,
   commentReference,
   commentBoundary,
@@ -236,7 +235,11 @@ import {
   standsTall,
 } from "./comment-placement.js";
 import { markRoom } from "../../readings/mark-room.js";
-import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
+import {
+  passageBlock,
+  passageGeometry,
+  targetRange,
+} from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
@@ -509,7 +512,7 @@ export function createMarginCard({
   // Whether the card stands clear of the room it is placed in, as its placement last
   // found it (`CardMount`).
   const cardAway = createStateAtom(false);
-  const { targetFor, entryPoint, entryPlace } = inventory;
+  const { targetFor, entryPoint, entryPlace, entryPassage } = inventory;
   // What the card shows now, which its own acts read.
   const shownNow = () => readAtom(shownCardAtom);
   const previewOpen = () => shownNow() !== null;
@@ -684,12 +687,6 @@ export function createMarginCard({
     return { element: place?.element ?? target, place };
   }
 
-  function threadCardClearance(entry: Entry, control: Element) {
-    const target = targetFor(entry);
-    return target
-      ? attachmentClearance(target, entryPoint(entry))
-      : clusterClearance(threadCardCluster(entry, control));
-  }
   function clusterClearance(cluster: Element) {
     const box = cluster.getBoundingClientRect();
     return {
@@ -1234,7 +1231,7 @@ export function createMarginCard({
                             (side === "top" || side === "bottom") &&
                             makeRoom(
                               side,
-                              threadCardClearance(shown.entry, control),
+                              threadCardPlace(entry, thread, control).place,
                               fitted,
                               boundary,
                               scroller,
@@ -1400,6 +1397,14 @@ export function createMarginCard({
                       // Tab can finish a walk and enter its card in one task.
                       // The CSS anchor follows the passage at the next layout.
                       return scrollDrawn()?.then(() => session === active) ?? null;
+                    },
+                    subject: () => {
+                      const shown = shownNow();
+                      if (!shown) return null;
+                      return (
+                        targetRange(entryPassage(shown.entry)) ??
+                        entryPlace(shown.entry)
+                      );
                     },
                     bringBack: () => {
                       const shown = readAtom(shownCardAtom);

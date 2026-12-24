@@ -146,7 +146,8 @@
    stands it taller than the room, unless it has stood that tall: in a card that
    fills the room, the transcript gives way to the draft and the line rises. One
    that `rises` (`size-rises`, decided in margin-card.js)
-   holds its line but has the boundary's whole height, so the boundary
+   holds its line but has the boundary's height, less `extent` and the gap where the
+   cap above applies, so the boundary
    holds it in as it outgrows the room on that line's side: it lifts one held by its
    top, whose held top is the spot before that lift, so shrinking brings it back down
    to where it stood, and holds one held by its foot at its head, so it grows down
@@ -365,7 +366,7 @@ export const drawingOf = (about         ) =>
 // `column` is the part's left edge. What stands in a table's cell is cleared as its
 // whole row (`side-table`). A surface making its room reads this alone
 // (`makeRoom`).
-export function attachmentClearance(
+function attachmentClearance(
   target         ,
   point                 = null,
 )                                                 {
@@ -491,7 +492,9 @@ const NO_ROOM           = { left: 0, top: 0, right: 0, bottom: 0 };
 export const LEAST_HEIGHT = 96;
 // The least clear height under or over a subject that a thread card caps to rather than
 // taking the room's full height (and aligning a whole-element surface to the room's
-// right edge): enough to show a card header, message content, and the reply box.
+// right edge): enough to show a card header, message content, and the reply box. A room
+// under twice this, as over an on-screen keyboard, asks for half of itself instead, since
+// there every card would otherwise cover the words it is about.
 export const LEAST_CAPPED_HEIGHT = 320;
 const AXES                         = ["x", "y"];
 
@@ -871,7 +874,7 @@ export const attachedEdge = (side      )                 =>
    adopted frame's offsets are the ones held. `under` reads, at each placement and
    landing, how far above its foot the surface's own line stands, in client pixels,
    whichever line it keeps, so the line it keeps next is known from its last landing.
-   `rises` offers the surface the boundary's whole height for `fit`, rather than the
+   `rises` offers the surface the boundary's height for `fit`, rather than the
    room on its kept line's side.
 
    `fit({ side, width, height, room, stood, scale, stationary })` sizes the surface for the room its
@@ -1007,7 +1010,7 @@ export function commentPlacement() {
     const clearHeight = across
       ? boundary.height - (extent ?? clear).height - gap
       : Infinity;
-    const cramped = clearHeight < LEAST_CAPPED_HEIGHT;
+    const cramped = clearHeight < Math.min(LEAST_CAPPED_HEIGHT, boundary.height / 2);
     const rightEdge = column === null && cramped;
     const start = column ?? (rightEdge ? boundary.right : box.left);
     const inlineStart = (scale               ) =>
@@ -1214,11 +1217,10 @@ export function commentPlacement() {
             Math.min(minimumWidth, boundary.width) / scale.x,
             lane(scale) / scale.x,
           ),
-          height: rises
-            ? shown.height / scale.y
-            : cramped
-              ? state.availableHeight
-              : Math.min(state.availableHeight, clearHeight / scale.y),
+          height: Math.min(
+            rises ? shown.height / scale.y : state.availableHeight,
+            cramped ? Infinity : clearHeight / scale.y,
+          ),
           room: shown,
           stationary,
           stood,

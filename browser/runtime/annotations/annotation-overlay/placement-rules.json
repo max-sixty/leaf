@@ -79,7 +79,7 @@
         },
         {
           "id": "place-under-or-over",
-          "says": "Under or over: in the place the card takes at the measure, starting at the quoted words' first character and running the way they read. On a whole element the place starts at the element's left edge and runs right, unless the room is less than `LEAST_CAPPED_HEIGHT` taller than the element and its gap. Then the place ends at the room's right edge, so a card that covers the element leaves its left side, where its lines start, in view; moved in where the card would otherwise cross the room's edge, so it keeps its width. A box or card narrower than that stands at the end of the place nearer the quoted words' first character, or, on a whole element, at the element's left edge or the room's right edge, whichever its place is set from."
+          "says": "Under or over: in the place the card takes at the measure, starting at the quoted words' first character and running the way they read. On a whole element the place starts at the element's left edge and runs right, unless the room is less than `LEAST_CAPPED_HEIGHT`, or half of itself where that is less, taller than the element and its gap. Then the place ends at the room's right edge, so a card that covers the element leaves its left side, where its lines start, in view; moved in where the card would otherwise cross the room's edge, so it keeps its width. A box or card narrower than that stands at the end of the place nearer the quoted words' first character, or, on a whole element, at the element's left edge or the room's right edge, whichever its place is set from."
         },
         {
           "id": "place-carried",
@@ -97,7 +97,7 @@
         },
         {
           "id": "size-grows-away",
-          "says": "It grows away from its text: down beside or under it, up over it. When growing would cross a room edge it stood clear of, it holds that edge where it stood and grows from the opposite edge instead, until shrinking or scrolling returns room for it. Under or over, where the room is at least `LEAST_CAPPED_HEIGHT` taller than its text and the gap, a card grows no taller than that difference, however much room a later scroll shows, so opening can scroll it clear of its text. Otherwise, opening, it may take the room's whole height, sliding inside the room rather than shrinking."
+          "says": "It grows away from its text: down beside or under it, up over it. When growing would cross a room edge it stood clear of, it holds that edge where it stood and grows from the opposite edge instead, until shrinking or scrolling returns room for it. Under or over, where the room is at least `LEAST_CAPPED_HEIGHT`, or half of itself where that is less, taller than its text and the gap, a card grows no taller than that difference, however much room a later scroll shows, so opening can scroll it clear of its text. Otherwise, opening, it may take the room's whole height, sliding inside the room rather than shrinking."
         },
         {
           "id": "size-room",
@@ -106,7 +106,7 @@
         },
         {
           "id": "size-rises",
-          "says": "Beside or over its text it rises instead as an answer arrives or you send: beside, the window's foot lifts it; over, it grows up past the room above its text until the window's head holds it, then down over the text's top. While you write words in its reply box, it keeps the top of that box where it stands: the conversation grows above it, and the lines you type grow the card down. A send empties the box, so the card grows down past it."
+          "says": "Beside or over its text it rises instead as an answer arrives or you send: beside, the window's foot lifts it; over, it grows up past the room above its text until the window's head holds it, then down over the text's top, to the height `size-grows-away` allows. While you write words in its reply box, it keeps the top of that box where it stands: the conversation grows above it, and the lines you type grow the card down. A send empties the box, so the card grows down past it."
         },
         {
           "id": "size-page-still",

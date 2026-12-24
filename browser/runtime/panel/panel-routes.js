@@ -28,19 +28,12 @@ export const ON_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 }         );
 
-// The On view's tabs, each a view of its own, which the Leaf icon opens and puts away.
+// The On view's tabs, each a view of its own.
 export const ON_VIEW                                  = new Set([
   "menu",
   "on-list",
   "threads",
 ]);
-
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "On Me",
-  threads: "Threads",
-}         );
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";

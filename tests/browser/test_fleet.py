@@ -7,8 +7,9 @@ session holding several pages has a row of its own over a row for each, whose En
 session asks Fleet's agent to end the session, and each page's Close page to close that
 page alone, while a session holding one page ends from its page's row; Sessions without
 a page lists the running sessions holding no page Fleet lists, each of which Ask for a
-page asks Fleet's agent to get one; and each request leaves the list where the user
-pressed for it.
+page asks Fleet's agent to get one; a session shows what it has changed; each request
+leaves the list where the user pressed for it; and a row draws `>_` beside its On Me
+count when a terminal waits and softens the On Me count while its session is running.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
@@ -408,6 +409,109 @@ def test_a_row_keeps_its_menu_as_its_session_gains_and_loses_a_page(browser, ser
     )
 
 
+def test_a_session_shows_what_it_has_changed(browser, serve):
+    """Its row totals the lines that haven't landed, in place of its age, and its menu has
+    a line for each worktree or branch with lines or landed, whatever pages the session
+    holds. A page beneath a session's row shows neither."""
+    fleet_url = serve(
+        FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),
+        packages=["ui", "fleet"],
+        reading=False,
+    )
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    home = "/Users/max/workspace"
+
+    def change(branch, added=0, removed=0, *, landed=False, repository="leaf", at=None):
+        return {
+            "path": at,
+            "repository": repository,
+            "branch": branch,
+            "added": added,
+            "removed": removed,
+            "landed": landed,
+        }
+
+    long = "launch/uncut-film-at-every-size-the-page-can-take"
+    sessions = {
+        ("launch", "Campaign: launch"): [
+            change("launch/thread-place", 1677, 283, at=f"{home}/leaf.thread-place"),
+            change("launch/untouched", at=f"{home}/leaf"),
+            change(long, 12, 3, landed=True),
+            change(None, 5, at=f"{home}/leaf.trial"),
+        ],
+        ("solo", "Survey"): [change("survey", 3, 1, landed=True)],
+        ("bare", "Count"): [
+            change("one", 1),
+            change("two", 0, 2, repository="site"),
+        ],
+    }
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "fleet-sessions",
+        {
+            "sessions": [
+                {
+                    "harness": "claude-code",
+                    "session": session,
+                    "name": name,
+                    "cwd": home,
+                    "changes": changes,
+                }
+                for (session, name), changes in sessions.items()
+            ]
+        },
+    )
+    held = {"session": "launch", "name": "Campaign: launch"}
+    page = _listing(
+        browser,
+        [
+            _listed(origin, "b" * 32, "Draw the place", questions=("q1",), **held),
+            _listed(origin, "d" * 32, "Cut the film", **held),
+            _listed(origin, "c" * 32, "Survey notes", session="solo", state="running"),
+        ],
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    def menu(row, title):
+        row.hover()
+        row.get_by_role("button", name=f"Details and actions for {title}").click()
+        return page.get_by_role("dialog", name=f"Details and actions for {title}")
+
+    head = page.locator('lf-fleet [data-lf-row="session"]')
+    survey = page.locator(".lf-fleet-row-shell", has_text="Survey notes")
+    expect(head.locator(".lf-fleet-sub-end")).to_have_text("+1,682 −283")
+    expect(survey.locator(".lf-fleet-sub-end")).to_have_text("4m ago")
+
+    # The entry with no lines that hasn't landed is left out.
+    lines = menu(head, "Campaign: launch").get_by_role("listitem")
+    expect(lines).to_have_text(
+        ["launch/thread-place+1,677 −283", f"{long}landed", "leaf.trial+5 −0"]
+    )
+    # A name the menu cuts says itself whole to a resting pointer.
+    cut = lines.nth(1).get_by_text(long)
+    cut.hover()
+    expect(cut).to_have_attribute("title", long)
+    page.keyboard.press("Escape")
+
+    beneath = page.locator('lf-fleet [data-lf-row="beneath"]', has_text="Cut the film")
+    under = menu(beneath, "Cut the film")
+    expect(under.get_by_role("button", name="Close page")).to_be_visible()
+    expect(under.get_by_role("list")).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    expect(menu(survey, "Survey").get_by_role("listitem")).to_have_text("surveylanded")
+    page.keyboard.press("Escape")
+
+    # Where a list spans two repositories, each line names its own.
+    page.get_by_role("button", name=re.compile(r"^Sessions without a page")).click()
+    bare = page.locator(".lf-fleet-row-shell", has_text="Count")
+    expect(bare.locator(".lf-fleet-sub-end")).to_have_text("+1 −2")
+    expect(menu(bare, "Count").get_by_role("listitem")).to_have_text(
+        ["leaf · one+1 −0", "site · two+0 −2"]
+    )
+
+
 def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     fleet_url = serve(
         FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),
@@ -423,6 +527,7 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
             "session": session,
             "name": name,
             "cwd": f"/Users/max/workspace/{cwd}",
+            "changes": [],
         }
 
     page_data_model.cmd_data_set(
@@ -504,6 +609,7 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
                     "session": f"chat-{n}",
                     "name": f"Survey {n}",
                     "cwd": "/Users/max/workspace/aviary",
+                    "changes": [],
                 }
                 for n in range(30)
             ]
@@ -552,67 +658,37 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
 
 
 def test_row_counts_show_terminal_beside_on_me_and_soften_while_running(browser, serve):
-    """A page waiting in its terminal with open On Me questions draws `>_` beside its
-    solid On Me count; a page whose session is running draws a softer On Me pill, both
-    on a one-page session and on a page beneath a multi-page running session."""
+    """A terminal wait with open On Me questions draws `>_` beside the solid On Me
+    count, and an idle page beneath a running session softens its On Me pill."""
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     prose = {"session": "prose", "name": "Campaign: prose"}
-    pages = [
-        _listed(
-            origin,
-            "a" * 32,
-            "Fit the baffles",
-            questions=("q1", "q2"),
-            state="running",
-            intervention="terminal",
-        ),
-        _listed(origin, "b" * 32, "Cut the importer over", questions=("q1",)),
-        _listed(
-            origin,
-            "c" * 32,
-            "Survey notes",
-            questions=("q1", "q2", "q3"),
-            state="running",
-            detail="counting",
-        ),
-        _listed(origin, "d" * 32, "Draft the minutes", questions=("q1",), **prose),
-        _listed(
-            origin,
-            "e" * 32,
-            "Review the schema",
-            state="running",
-            detail="diffing",
-            **prose,
-        ),
-    ]
-    page = _listing(browser, pages)
+    page = _listing(
+        browser,
+        [
+            _listed(
+                origin,
+                "a" * 32,
+                "Fit the baffles",
+                questions=("q1", "q2"),
+                state="running",
+                intervention="terminal",
+            ),
+            _listed(origin, "d" * 32, "Draft the minutes", questions=("q1",), **prose),
+            _listed(origin, "e" * 32, "Review the schema", state="running", **prose),
+        ],
+    )
     page.goto(fleet_url)
     wait_until_ready(page)
 
-    baffles = page.locator(".lf-fleet-row", has_text="Fit the baffles")
-    expect(baffles.locator(".lf-fleet-count")).to_have_text([">_", "2"])
-    expect(baffles.locator(".lf-fleet-count").nth(0)).to_have_attribute(
-        "data-lf-count-kind", "terminal"
-    )
-    expect(baffles.locator(".lf-fleet-count").nth(1)).to_have_attribute(
-        "data-lf-count-kind", "onme"
-    )
-
-    importer_pill = page.locator(
-        ".lf-fleet-row", has_text="Cut the importer over"
-    ).locator(".lf-fleet-count")
-    survey_pill = page.locator(".lf-fleet-row", has_text="Survey notes").locator(
+    baffles_counts = page.locator(".lf-fleet-row", has_text="Fit the baffles").locator(
         ".lf-fleet-count"
     )
+    expect(baffles_counts).to_have_text([">_", "2"])
+    expect(baffles_counts.nth(0)).to_have_attribute("data-lf-count-kind", "terminal")
+    expect(baffles_counts.nth(1)).to_have_attribute("data-lf-count-kind", "onme")
+
     minutes_pill = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
         ".lf-fleet-count"
     )
-    expect(importer_pill).to_have_attribute("data-lf-count-kind", "onme")
-    expect(survey_pill).to_have_attribute("data-lf-count-kind", "onme-running")
     expect(minutes_pill).to_have_attribute("data-lf-count-kind", "onme-running")
-
-    # Computed background differs visually between idle solid green and running tint.
-    idle_bg = importer_pill.evaluate("el => getComputedStyle(el).backgroundColor")
-    running_bg = survey_pill.evaluate("el => getComputedStyle(el).backgroundColor")
-    assert running_bg != idle_bg

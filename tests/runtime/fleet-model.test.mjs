@@ -615,8 +615,8 @@ test("priorityCounters shows >_ beside On Me, softens running badges, and skips 
     threads: { unread: 1 },
     unread_threads: [{ id: "t1", title: "FYI", last_unread: "m1" }],
   };
-  const counters = (overrides, sessionRunning) =>
-    priorityCounters(normalizePages([livePage(overrides)], BASE)[0], sessionRunning);
+  const page = (overrides) => normalizePages([livePage(overrides)], BASE)[0];
+  const counters = (overrides, lead) => priorityCounters(page(overrides), lead);
 
   // Terminal wait shows >_ beside the solid On Me count, never replacing or softening it.
   assert.deepEqual(
@@ -645,13 +645,26 @@ test("priorityCounters shows >_ beside On Me, softens running badges, and skips 
     counters({ ...unread, on_user_items: onMe, activity: { state: "running" } }),
     [{ kind: "onme-running", text: "1", title: "1 On Me" }],
   );
-  // A page under a multi-page running session softens even if its own state is idle.
-  assert.deepEqual(counters({ on_user_items: onMe }, true), [
+  // A page under a multi-page running session softens via its entry's lead page, while
+  // a terminal-blocked session keeps its pages solid green.
+  const [runningEntry] = railEntries(
+    normalizePages(
+      [
+        livePage({ page_key: "asks", claim_session: "s1", on_user_items: onMe }),
+        livePage({
+          page_key: "runs",
+          claim_session: "s1",
+          activity: { state: "running" },
+        }),
+      ],
+      BASE,
+    ),
+  );
+  assert.deepEqual(priorityCounters(runningEntry.pages[0], runningEntry.lead), [
     { kind: "onme-running", text: "1", title: "1 On Me" },
   ]);
-  // No agent stays stranded (grey), even if a caller passes sessionRunning.
   assert.deepEqual(
-    counters({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }, true),
+    counters({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }),
     [{ kind: "stranded", text: "1", title: "1 On Me (no agent)" }],
   );
   // Answering the last question leaves no badge, rather than one counting unread.

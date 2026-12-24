@@ -1195,6 +1195,10 @@ const controlsView = (h   , controls                                            
                     .ref(TabRef.at(tab.id))
                     .attr("data-lf-tab", tab.id)
                     .attr("aria-pressed", tab.current ? "true" : "false")
+                    .attr(
+                      "aria-label",
+                      tab.unseen ? `${tab.label} · unseen error` : undefined,
+                    )
                     .attr("data-lf-command", tab.command ?? undefined)
                     .on("click", FloatingPanelMessage.PressedTab({ tab: tab.id }))
                     .children(
@@ -1208,6 +1212,12 @@ const controlsView = (h   , controls                                            
                               .children(String(tab.count))
                           : null,
                       ),
+                      tab.unseen
+                        ? h.span
+                            .class("lf-fp-error-dot")
+                            .attr("aria-hidden", "true")
+                            .attr("data-lf-shown", "")
+                        : null,
                     ),
               ),
             ),
@@ -1668,10 +1678,7 @@ export function panelLeafView     (
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
-              .attr(
-                "aria-expanded",
-                leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
-              )
+              .attr("aria-expanded", leaf.expanded ? "true" : "false")
               .on("click", () => onPress)
               .children(
                 h.span

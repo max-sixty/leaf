@@ -41,15 +41,14 @@
  * opened (the maintainer's pick on the package's decision page, over opening it when
  * nothing needs attention).
  *
- * A page's row ends in the same marks as the page's own Leaf icon (maintainer choice):
- * counts of what waits on the user (`priorityCounters` — `>_` for a question in the
- * terminal, beside the On Me count when the page also has open questions, softened to
- * green tint while its session is running; 23 Dec 2026), and a blue dot before them for
- * unread threads (`lf-fleet.ts`), on each page beneath its session's row as on a
- * session's one row. Either can show without the other. A
- * number that counted unread threads whenever nothing waited on the user would keep its
- * figure, with a new meaning, after the user answered the page's last question. Unread
- * threads also put a row in the Needs attention band (`urgencyRank`).
+ * A page's row ends in the On Me count and unread blue dot of the page's own Leaf icon
+ * (maintainer choice), on each page beneath its session's row as on a session's one
+ * row. Either can show without the other. Fleet adds two marks of its own
+ * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
+ * terminal, and a soft green tint on the count while the entry's lead page is running.
+ * A number that counted unread threads whenever nothing waited on the user would keep
+ * its figure, with a new meaning, after the user answered the page's last question.
+ * Unread threads also put a row in the Needs attention band (`urgencyRank`).
  *
  * What the user asks of Fleet's agent, a new session, the end of one, the close of one
  * of its pages or a page from one, stands in the rail as a row of its own from the
@@ -959,13 +958,10 @@ export function fleetRequests(
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
 export const requestNeedsUser = ({ failed, onUser }              ) => failed || onUser;
 
-/** What waits on the user from a row: `>_` for a question in the agent's terminal,
- *  beside the On Me count when the page also has open questions — grey once the agent
- *  has gone and softened while its session is running (`sessionRunning`). Empty when
- *  nothing waits on them. */
+/** What waits on the user from a page's row, per the header's mark rules. */
 export function priorityCounters(
   page           ,
-  sessionRunning = page.standing.mark === "running",
+  lead            = page,
 )                             {
   const counters                    = [];
   if (isTerminalBlocked(page)) {
@@ -978,9 +974,12 @@ export function priorityCounters(
   const onUser = page.on_user_items.length;
   if (onUser > 0) {
     const stranded = page.activity.presence === "gone";
-    const running = !stranded && !isTerminalBlocked(page) && sessionRunning;
     counters.push({
-      kind: stranded ? "stranded" : running ? "onme-running" : "onme",
+      kind: stranded
+        ? "stranded"
+        : lead.standing.mark === "running"
+          ? "onme-running"
+          : "onme",
       text: String(onUser),
       title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
     });

@@ -486,7 +486,7 @@ def page_about(page: Page) -> None:
 
 
 def panel_leaf(page: Page) -> None:
-    """The floating panel's Leaf icon, which opens the On view, with its keyboard focus
+    """The floating panel's Leaf icon, which opens Threads, with its keyboard focus
     paint."""
     keyboard_modality(page)
     page.locator(".lf-fp-leaf").focus()
@@ -543,12 +543,12 @@ def panel_status_cut(page: Page) -> None:
 
 
 def panel_errors(page: Page) -> None:
-    """The Leaf menu opened by its error dot, over an error the user edited past in
-    the field, so it waits unseen in the Errors list."""
+    """Threads as the Leaf icon opens it, whose Menu tab wears the error dot for an
+    error the user edited past in the field, so it waits unseen in the Errors list."""
     raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
-    expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
+    page.locator(".lf-fp-controls").wait_for()
 
 
 def without_news(page: Page) -> None:
@@ -641,6 +641,7 @@ def panel_refused(page: Page) -> None:
 def panel_errors_list(page: Page) -> None:
     """The Errors list the menu's Errors row opens, each error with its presses."""
     panel_errors(page)
+    open_menu(page)
     page.locator('.lf-fp-item[data-lf-row="errors"]').click()
     expect(page.locator(".lf-fp-error").first).to_be_visible()
 
@@ -3493,7 +3494,7 @@ def more_menu(page: Page) -> None:
 
 
 def menu_search(page: Page) -> None:
-    """The Leaf menu with the caret in its search, as the Leaf icon opens it: the search
+    """The Leaf menu with the caret in its search, as an arrow from another tab lands: it
     keeps every letter for its words, so no row shows a key."""
     more_menu(page)
     page.locator(".lf-fp-search").click()
@@ -4217,8 +4218,9 @@ def fleet_agent_order(page: Page) -> None:
 
 
 def fleet_session_menu(page: Page) -> None:
-    """The `···` of a Fleet session holding two pages, open on its Park and on its End
-    session, which says how many pages it takes."""
+    """The `···` of a Fleet session holding two pages, open on what the session has
+    changed (`fleet.data.json`), its Park and its End session, which says how many pages
+    it takes."""
     fleet_agent_order(page)
     row = page.locator('lf-fleet [data-lf-row="session"]').first
     if not row.is_visible():

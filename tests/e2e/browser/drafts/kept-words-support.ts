@@ -4,7 +4,12 @@ import path from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright/test";
 import { writeField } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import { leafPage, type ServeFixture, startServer } from "../../harness/serve.ts";
+import {
+  leafPage,
+  type ServedPage,
+  type ServeFixture,
+  startServer,
+} from "../../harness/serve.ts";
 import { openPage, roundTrip } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
@@ -43,9 +48,8 @@ export const TRIP_PAGE = leafPage(
   `<h1>Trip</h1>${choice("when", "June", "July")}${choice("where", "North", "South")}${choice("how", "Train", "Car")}`,
 );
 
-export type Served = Awaited<ReturnType<ServeFixture>>;
 export interface OutageSession {
-  readonly served: Served;
+  readonly served: ServedPage;
   readonly user: BrowserContext;
   readonly port: number;
   baseUrl(): string;
@@ -53,13 +57,13 @@ export interface OutageSession {
   reopen(targetUrl?: string): Promise<Page>;
 }
 
-export async function withOutage<T>(
+export async function withOutage(
   browser: Browser,
   serve: ServeFixture,
   env: NodeJS.ProcessEnv,
   html: string,
-  fn: (session: OutageSession) => Promise<T>,
-): Promise<T> {
+  fn: (session: OutageSession) => Promise<void>,
+): Promise<void> {
   const served = await serve(html);
   const port = Number(new URL(served.baseUrl).port);
   const extras: { stop(): Promise<void> }[] = [];
@@ -67,7 +71,7 @@ export async function withOutage<T>(
   let stopNow = () => served.stop();
 
   try {
-    return await withContext(browser, async (user) => {
+    await withContext(browser, async (user) => {
       const outage = async <R>(pages: readonly Page[], body: () => Promise<R>) => {
         for (const page of pages) {
           await page.evaluate(() => {
@@ -111,7 +115,7 @@ export async function withOutage<T>(
         if (token !== null) next.searchParams.set("t", token);
         return openPage(await user.newPage(), next.href);
       };
-      return await fn({ served, user, port, baseUrl: () => base, outage, reopen });
+      await fn({ served, user, port, baseUrl: () => base, outage, reopen });
     });
   } finally {
     for (const s of extras.reverse()) await s.stop();
@@ -160,7 +164,7 @@ export async function leftBehind(
   return kept;
 }
 
-export const actsOf = async (served: Served) =>
+export const actsOf = async (served: ServedPage) =>
   (await served.readEvents())
     .filter((e) => e.kind === "action" || e.kind === "undo")
     .map((e) => e.kind);

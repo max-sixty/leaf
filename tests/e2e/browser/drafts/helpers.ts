@@ -1,14 +1,11 @@
 /** Shared page fixtures, draft/panel readers, and gesture helpers for `drafts/` specs. */
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import { storedDrafts, writeField } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   closePanelMenu,
   compose,
@@ -54,49 +51,31 @@ export const NOTED_PAGE = leafPage(
     "<figcaption>A figure, for element anchors.</figcaption></figure>",
 );
 
-export async function withPage<T>(
+export async function withPage(
   browser: Browser,
   url: string,
-  fn: (page: Page) => Promise<T>,
-  initScript?: string,
-): Promise<T> {
+  fn: (page: Page) => Promise<void>,
+): Promise<void> {
   const page = await browser.newPage();
   try {
-    if (initScript) await page.addInitScript(initScript);
     await openPage(page, url);
-    return await fn(page);
+    await fn(page);
   } finally {
     await page.context().close();
   }
 }
 
-export async function withContext<T>(
+export async function withContext(
   browser: Browser,
-  fn: (context: BrowserContext) => Promise<T>,
+  fn: (context: BrowserContext) => Promise<void>,
   options?: Parameters<Browser["newContext"]>[0],
-): Promise<T> {
+): Promise<void> {
   const context = await browser.newContext(options);
   try {
-    return await fn(context);
+    await fn(context);
   } finally {
     await context.close();
   }
-}
-
-export function appendLog(pageDir: string, event: Readonly<Record<string, unknown>>) {
-  const logPath = path.join(pageDir, "events.jsonl");
-  const count = fs.existsSync(logPath)
-    ? fs.readFileSync(logPath, "utf8").split("\n").filter(Boolean).length
-    : 0;
-  const record = {
-    id: crypto.randomBytes(4).toString("hex"),
-    ts: new Date().toISOString(),
-    seq: count + 1,
-    attention: event["author"] === "user",
-    ...event,
-  };
-  fs.appendFileSync(logPath, `${JSON.stringify(record)}\n`, "utf8");
-  return record;
 }
 
 export const anchoredEvents = (items: readonly (readonly [string | null, string])[]) =>
@@ -107,6 +86,21 @@ export const anchoredEvents = (items: readonly (readonly [string | null, string]
     text: "About this bit.",
     anchor: section ? { element: section, quote } : { quote },
   }));
+
+export const postDraftEdit = (
+  served: ServedPage,
+  widget: string,
+  value: string,
+  revision = 1,
+) =>
+  served.postEvent({
+    kind: "action",
+    revision,
+    widget,
+    verb: "edit",
+    detail: { value },
+    answered: true,
+  });
 
 export async function composeWith(page: Page, passage: string, text?: string) {
   await compose(page, passage);

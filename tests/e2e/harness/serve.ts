@@ -266,7 +266,7 @@ export function leafPage(
 
 interface SeedEvent {
   readonly kind: string;
-  readonly author: "user" | "agent";
+  readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;
 }
 
@@ -295,7 +295,7 @@ interface ServeOptions {
   readonly lifetime?: "temporary" | "persistent";
 }
 
-interface ServedPage {
+export interface ServedPage {
   /** Handover URL for version 1 (`versions/v1.html?t=...`). */
   readonly url: string;
   /** Root handover URL printed by `leaf server run --lifetime temporary`. */
@@ -306,21 +306,26 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
-  appendEvent(event: SeedEvent): void;
+  appendEvent(event: SeedEvent): Record<string, unknown> & { readonly id: string };
   nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
 
 /** One carried log record: an agent's never asks for attention, a user's does. */
-function carriedLine(event: SeedEvent): string {
-  const record = {
+function carriedRecord(
+  event: SeedEvent,
+): Record<string, unknown> & { readonly id: string } {
+  return {
     id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
     attention: event.author === "user",
     ...event,
   };
-  return `${JSON.stringify(record)}\n`;
+}
+
+function carriedLine(event: SeedEvent): string {
+  return `${JSON.stringify(carriedRecord(event))}\n`;
 }
 
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -530,7 +535,12 @@ export function createServeFixture(
         return body.event;
       },
       appendEvent(event: SeedEvent) {
-        fs.appendFileSync(path.join(pageDir, "events.jsonl"), carriedLine(event));
+        const record = carriedRecord(event);
+        fs.appendFileSync(
+          path.join(pageDir, "events.jsonl"),
+          `${JSON.stringify(record)}\n`,
+        );
+        return record;
       },
       nudge() {
         const now = new Date();

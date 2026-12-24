@@ -13,6 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -28,7 +29,6 @@ import {
 } from "../../harness/waits.ts";
 import {
   anchoredEvents,
-  appendLog,
   blurActive,
   BOX,
   chooseCommentTarget,
@@ -38,7 +38,6 @@ import {
   press,
   selectWords,
   withContext,
-  withPage,
 } from "./helpers.ts";
 
 interface TargetsWindow extends Window {
@@ -72,16 +71,6 @@ const DRAFT_SUBJECT_REGISTRY = JSON.stringify({
     example: '<lf-draft-subject id="example"></lf-draft-subject>',
   },
 });
-
-const tokenColour = (page: Page, name: string) =>
-  page.evaluate((token: string) => {
-    const p = document.createElement("span");
-    p.style.color = `var(${token})`;
-    document.body.append(p);
-    const seen = getComputedStyle(p).color;
-    p.remove();
-    return seen;
-  }, name);
 
 async function goToLink(page: Page, target: string) {
   await page.keyboard.press("g");
@@ -119,140 +108,132 @@ const serveDatumSubject = (serve: ServeFixture, identified = false) =>
 const selectionText = (page: Page) =>
   page.evaluate(() => getSelection()?.toString() ?? "");
 
-test("selection gestures, form fields, and labels open their own comments", async ({
-  browser,
+test("completed page selection opens an empty comment without taking focus", async ({
+  page,
   serve,
 }) => {
-  await test.step("completed page selection opens an empty comment without taking focus", async () => {
-    const served = await serve(
-      leafPage(
-        "Selection gestures",
-        '<p id="earlier">Earlier subject.</p><div style="height: 6rem"></div>' +
-          '<p id="later">A later passage keeps native selection.</p>' +
-          '<p id="later-box" class="lf-scroll" style="height:72px;overflow:auto">' +
-          `A later boxed passage keeps native selection.<br>${"Another line of evidence.<br>".repeat(40)}</p>`,
-      ),
-    );
-    await withPage(browser, served.url, async (page) => {
-      const field = page.locator(BOX);
-      const earlier = page.locator("#earlier");
-      for (const [gesture, later] of [
-        ["mouse", "#later"],
-        ["mouse-in-scroller", "#later-box"],
-        ["keyboard", "#later"],
-      ] as const) {
-        await earlier.click({ modifiers: ["Alt"] });
-        await writeField(field, "Words about the earlier subject");
-        if (gesture.startsWith("mouse")) {
-          const line = await page.locator(later).evaluate((p) => {
-            const r = document.createRange();
-            r.selectNodeContents(p);
-            const { x, y, width, height } = r.getClientRects()[0]!;
-            return { x, width, midY: y + height / 2 };
-          });
-          await select(
-            page,
-            [line.x + 2, line.midY],
-            [line.x + line.width - 2, line.midY],
-          );
-          if (gesture === "mouse-in-scroller")
-            await expect(page.locator(later)).toBeFocused();
-        } else {
-          await page.locator(later).click();
-          await page.keyboard.press("ControlOrMeta+a");
-        }
-        await rendered(page);
-        expect(await selectionText(page), gesture).toBeTruthy();
-        await expect(field).toBeVisible();
-        await expect(field).not.toBeFocused();
-        await expect(field).toHaveJSProperty("value", "");
-        await page.keyboard.press("c");
-        await expect(field).toBeFocused();
-        await page.keyboard.press("Escape");
-        await earlier.click({ modifiers: ["Alt"] });
-        await expect(field).toHaveJSProperty(
-          "value",
-          "Words about the earlier subject",
-        );
-        await page.keyboard.press("Escape");
-      }
-    });
-  });
-
-  await test.step("form whose fields share DOM property names takes comments", async () => {
-    const fields = ["id", "title", "children", "attributes", "name"]
-      .map((n) => `<label>${n} <input name="${n}"></label>`)
-      .join("");
-    const served = await serve(
-      leafPage(
-        "Ticket form",
-        `<form id="ticket"><h2>New ticket</h2>${fields}` +
-          `<button type="button" onclick="this.textContent = 'Added'">Add</button></form>` +
-          '<p id="after">Tickets land in the triage queue.</p>',
-      ),
-    );
-    await withPage(browser, served.url, async (page) => {
-      await page
-        .locator("#ticket")
-        .click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
-      await sending(page, "comment on ticket", async () => {
-        await writeField(page.locator(BOX), "About ticket");
-        await page.keyboard.press("ControlOrMeta+Enter");
+  const served = await serve(
+    leafPage(
+      "Selection gestures",
+      '<p id="earlier">Earlier subject.</p><div style="height: 6rem"></div>' +
+        '<p id="later">A later passage keeps native selection.</p>' +
+        '<p id="later-box" class="lf-scroll" style="height:72px;overflow:auto">' +
+        `A later boxed passage keeps native selection.<br>${"Another line of evidence.<br>".repeat(40)}</p>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  const earlier = page.locator("#earlier");
+  for (const [gesture, later] of [
+    ["mouse", "#later"],
+    ["mouse-in-scroller", "#later-box"],
+    ["keyboard", "#later"],
+  ] as const) {
+    await earlier.click({ modifiers: ["Alt"] });
+    await writeField(field, "Words about the earlier subject");
+    if (gesture.startsWith("mouse")) {
+      const line = await page.locator(later).evaluate((p) => {
+        const r = document.createRange();
+        r.selectNodeContents(p);
+        const { x, y, width, height } = r.getClientRects()[0]!;
+        return { x, width, midY: y + height / 2 };
       });
-      await page.locator("#after").click({ modifiers: ["Alt"] });
-      await sending(page, "comment on after", async () => {
-        await writeField(page.locator(BOX), "About after");
-        await page.keyboard.press("ControlOrMeta+Enter");
-      });
-      expect(
-        (await served.readEvents())
-          .filter((e) => e.kind === "comment")
-          .map((e) => [(e["anchor"] as { element: string }).element, e["text"]]),
-      ).toEqual([
-        ["ticket", "About ticket"],
-        ["after", "About after"],
-      ]);
-      await page.locator("#ticket button").click();
-      await expect(page.locator("#ticket button")).toHaveText("Added");
-    });
-  });
+      await select(page, [line.x + 2, line.midY], [line.x + line.width - 2, line.midY]);
+      if (gesture === "mouse-in-scroller")
+        await expect(page.locator(later)).toBeFocused();
+    } else {
+      await page.locator(later).click();
+      await page.keyboard.press("ControlOrMeta+a");
+    }
+    await rendered(page);
+    expect(await selectionText(page), gesture).toBeTruthy();
+    await expect(field).toBeVisible();
+    await expect(field).not.toBeFocused();
+    await expect(field).toHaveJSProperty("value", "");
+    await page.keyboard.press("c");
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await earlier.click({ modifiers: ["Alt"] });
+    await expect(field).toHaveJSProperty("value", "Words about the earlier subject");
+    await page.keyboard.press("Escape");
+  }
+});
 
-  await test.step("words selected in a label open comment while another control has focus", async () => {
-    const opt = (id: string) =>
-      `<label><input type="radio" name="plan"> List <small id="${id}">One row for every file.</small></label>`;
-    const served = await serve(
-      leafPage(
-        "Words in a label",
-        `<p><button id="elsewhere" type="button">Refresh</button></p><p>${opt("plain")}</p>` +
-          `<div class="lf-scroll" style="height:72px;overflow:auto">${opt("boxed")}${"<br>Another line.".repeat(40)}</div>`,
-      ),
-    );
-    await withPage(browser, served.url, async (page) => {
-      const box = page.locator(".lf-anchored-comment-box");
-      for (const [label, gesture, words] of [
-        ["plain", "drag", "row for every"],
-        ["plain", "double-click", "row"],
-        ["boxed", "drag", "row for every"],
-      ] as const) {
-        await page.locator("#elsewhere").click();
-        await expect(page.locator("#elsewhere")).toBeFocused();
-        const row = await wordBox(page.locator(`#${label}`), "row");
-        const every = await wordBox(page.locator(`#${label}`), "every");
-        const ry = row.y + row.height / 2;
-        if (gesture === "drag") {
-          await select(
-            page,
-            [row.x + 1, ry],
-            [every.right - 1, every.y + every.height / 2],
-          );
-        } else {
-          await page.mouse.dblclick((row.x + row.right) / 2, ry);
-        }
-        await expect(box).toHaveAttribute("aria-label", `Respond to “${words}”`);
-        await page.keyboard.press("Escape");
-      }
-    });
+test("form whose fields share DOM property names takes comments", async ({
+  page,
+  serve,
+}) => {
+  const fields = ["id", "title", "children", "attributes", "name"]
+    .map((n) => `<label>${n} <input name="${n}"></label>`)
+    .join("");
+  const served = await serve(
+    leafPage(
+      "Ticket form",
+      `<form id="ticket"><h2>New ticket</h2>${fields}` +
+        `<button type="button" onclick="this.textContent = 'Added'">Add</button></form>` +
+        '<p id="after">Tickets land in the triage queue.</p>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("#ticket").click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
+  await sending(page, "comment on ticket", async () => {
+    await writeField(page.locator(BOX), "About ticket");
+    await page.keyboard.press("ControlOrMeta+Enter");
   });
+  await page.locator("#after").click({ modifiers: ["Alt"] });
+  await sending(page, "comment on after", async () => {
+    await writeField(page.locator(BOX), "About after");
+    await page.keyboard.press("ControlOrMeta+Enter");
+  });
+  expect(
+    (await served.readEvents())
+      .filter((e) => e.kind === "comment")
+      .map((e) => [(e["anchor"] as { element: string }).element, e["text"]]),
+  ).toEqual([
+    ["ticket", "About ticket"],
+    ["after", "About after"],
+  ]);
+  await page.locator("#ticket button").click();
+  await expect(page.locator("#ticket button")).toHaveText("Added");
+});
+
+test("words selected in a label open comment while another control has focus", async ({
+  page,
+  serve,
+}) => {
+  const opt = (id: string) =>
+    `<label><input type="radio" name="plan"> List <small id="${id}">One row for every file.</small></label>`;
+  const served = await serve(
+    leafPage(
+      "Words in a label",
+      `<p><button id="elsewhere" type="button">Refresh</button></p><p>${opt("plain")}</p>` +
+        `<div class="lf-scroll" style="height:72px;overflow:auto">${opt("boxed")}${"<br>Another line.".repeat(40)}</div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const box = page.locator(".lf-anchored-comment-box");
+  for (const [label, gesture, words] of [
+    ["plain", "drag", "row for every"],
+    ["plain", "double-click", "row"],
+    ["boxed", "drag", "row for every"],
+  ] as const) {
+    await page.locator("#elsewhere").click();
+    await expect(page.locator("#elsewhere")).toBeFocused();
+    const row = await wordBox(page.locator(`#${label}`), "row");
+    const every = await wordBox(page.locator(`#${label}`), "every");
+    const ry = row.y + row.height / 2;
+    if (gesture === "drag") {
+      await select(
+        page,
+        [row.x + 1, ry],
+        [every.right - 1, every.y + every.height / 2],
+      );
+    } else {
+      await page.mouse.dblclick((row.x + row.right) / 2, ry);
+    }
+    await expect(box).toHaveAttribute("aria-label", `Respond to “${words}”`);
+    await page.keyboard.press("Escape");
+  }
 });
 
 for (const { label, touch, words } of [
@@ -345,153 +326,152 @@ for (const { label, touch, words } of [
   });
 }
 
-test("per-passage draft isolation, undo scoping, suggestion mode, and delayed close yield", async ({
+test("undo scopes to passage, switching keeps draft, and re-selecting keeps suggestion mode", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Two passages",
+      '<h1>Noted</h1><p id="p0">Zero passage.</p>' +
+        '<p id="p1" style="margin-top:180px">The first passage under discussion.</p>' +
+        '<p id="p2" style="margin-top:180px">A second passage.</p>',
+    ),
+  );
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  const original = "These words belong to the first passage.";
+  await selectWords(page, "#p1");
+  await expect(field).toBeVisible();
+  await expect(field).not.toBeFocused();
+  await writeField(field, original);
+  await selectWords(page, "#p2");
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(field).not.toBeFocused();
+  await expectPanelSays(page, "Draft kept");
+  expect(
+    Object.keys(await storedDrafts(page)).filter((k) => k.startsWith("comment:")),
+  ).toHaveLength(1);
+  await selectWords(page, "#p1");
+  await expect(field).toHaveJSProperty("value", original);
+  await expect(field).not.toBeFocused();
+
+  await compose(page, "#p0");
+  await page.keyboard.type("x");
+  await press(page, "ArrowLeft", "End", "Backspace");
+  await expect(field).toHaveJSProperty("value", "");
+  await compose(page, "#p1");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.type("y");
+  await expect(field).toHaveJSProperty("value", `${original}y`);
+  await page.keyboard.press("Escape");
+
+  await selectWords(page, "#p2");
+  await page.keyboard.press("c");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.locator(".lf-anchored-comment-box-suggest").click();
+  await expect(field).toHaveAttribute("placeholder", /^Replacement text/);
+  await writeField(field, "My replacement");
+  await selectWords(page, "#p2");
+  await rendered(page);
+  await page.keyboard.press("c");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "My replacement");
+  await expect(field).toHaveAttribute("placeholder", /^Replacement text/);
+});
+
+test("explicit target does not overwrite another tab's existing draft", async ({
   browser,
   serve,
 }) => {
-  await test.step("undo scopes to passage, switching keeps draft, and re-selecting keeps suggestion mode", async () => {
-    const served = await serve(
-      leafPage(
-        "Two passages",
-        '<h1>Noted</h1><p id="p0">Zero passage.</p>' +
-          '<p id="p1" style="margin-top:180px">The first passage under discussion.</p>' +
-          '<p id="p2" style="margin-top:180px">A second passage.</p>',
-      ),
-    );
-    await withPage(browser, served.url, async (page) => {
-      const field = page.locator(BOX);
-      const original = "These words belong to the first passage.";
-      await selectWords(page, "#p1");
-      await expect(field).toBeVisible();
-      await expect(field).not.toBeFocused();
-      await writeField(field, original);
-      await selectWords(page, "#p2");
-      await expect(field).toHaveJSProperty("value", "");
-      await expect(field).not.toBeFocused();
-      expect(
-        Object.keys(await storedDrafts(page)).filter((k) => k.startsWith("comment:")),
-      ).toHaveLength(1);
-      await selectWords(page, "#p1");
-      await expect(field).toHaveJSProperty("value", original);
-      await expect(field).not.toBeFocused();
+  const served = await serve(
+    leafPage(
+      "Neighbouring comment targets",
+      `<h1>Independent notes</h1>${Array.from({ length: 12 }, (_, i) => `<p id="p${i}" style="margin:0;line-height:16px">Paragraph ${i}.</p>`).join("")}`,
+    ),
+  );
+  await withContext(browser, async (context) => {
+    const [first, second] = [
+      await openPage(await context.newPage(), served.url),
+      await openPage(await context.newPage(), served.url),
+    ];
+    const source = "This paragraph buries the point.";
+    const destination = "This later paragraph already has its own note.";
+    await chooseCommentTarget(first, "#p3");
+    await expect(first.locator(BOX)).toHaveAttribute("aria-label", /Paragraph 3/);
+    await writeField(first.locator(BOX), source);
+    await chooseCommentTarget(second, "#p9");
+    await expect(second.locator(BOX)).toHaveAttribute("aria-label", /Paragraph 9/);
+    await writeField(second.locator(BOX), destination);
 
-      await compose(page, "#p0");
-      await page.keyboard.type("x");
-      await press(page, "ArrowLeft", "End", "Backspace");
-      await expect(field).toHaveJSProperty("value", "");
-      await compose(page, "#p1");
-      await page.keyboard.press("ControlOrMeta+z");
-      await page.keyboard.type("y");
-      await expect(field).toHaveJSProperty("value", `${original}y`);
-      await page.keyboard.press("Escape");
-
-      await selectWords(page, "#p2");
-      await page.keyboard.press("c");
-      await expect(field).toBeFocused();
-      await page.keyboard.press("Tab");
-      await page.locator(".lf-anchored-comment-box-suggest").click();
-      await expect(field).toHaveAttribute("placeholder", /^Replacement text/);
-      await writeField(field, "My replacement");
-      await selectWords(page, "#p2");
-      await rendered(page);
-      await page.keyboard.press("c");
-      await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", "My replacement");
-      await expect(field).toHaveAttribute("placeholder", /^Replacement text/);
-    });
+    await first.keyboard.press("Escape");
+    await expect(first.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+    await chooseCommentTarget(first, "#p9");
+    await expect(first.locator(BOX)).toHaveJSProperty("value", destination);
+    await first.keyboard.press("Escape");
+    await chooseCommentTarget(first, "#p3");
+    await expect(first.locator(BOX)).toHaveJSProperty("value", source);
   });
+});
 
-  await test.step("explicit target does not overwrite another tab's existing draft", async () => {
-    const served = await serve(
-      leafPage(
-        "Neighbouring comment targets",
-        `<h1>Independent notes</h1>${Array.from({ length: 12 }, (_, i) => `<p id="p${i}" style="margin:0;line-height:16px">Paragraph ${i}.</p>`).join("")}`,
-      ),
-    );
-    await withContext(browser, async (context) => {
-      const [first, second] = [
-        await openPage(await context.newPage(), served.url),
-        await openPage(await context.newPage(), served.url),
-      ];
-      const source = "This paragraph buries the point.";
-      const destination = "This later paragraph already has its own note.";
-      await chooseCommentTarget(first, "#p3");
-      await expect(first.locator(BOX)).toHaveAttribute("aria-label", /Paragraph 3/);
-      await writeField(first.locator(BOX), source);
-      await chooseCommentTarget(second, "#p9");
-      await expect(second.locator(BOX)).toHaveAttribute("aria-label", /Paragraph 9/);
-      await writeField(second.locator(BOX), destination);
-
-      await first.keyboard.press("Escape");
-      await expect(first.locator(".lf-anchored-comment-box-draft")).toBeHidden();
-      await chooseCommentTarget(first, "#p9");
-      await expect(first.locator(BOX)).toHaveJSProperty("value", destination);
-      await first.keyboard.press("Escape");
-      await chooseCommentTarget(first, "#p3");
-      await expect(first.locator(BOX)).toHaveJSProperty("value", source);
-    });
-  });
-
-  await test.step("delayed draft close yields to a newer page selection", async () => {
-    const served = await serve(
-      leafPage(
-        "Close focus",
-        '<p id="reading">Another passage for the reader to select.</p><lf-draft id="local"><pre>Editable source.</pre></lf-draft>',
-      ),
-    );
-    const holdFrames =
-      "(()=>{const f=requestAnimationFrame.bind(window);window.heldFrames=[];window.holdFrames=false;" +
+test("delayed draft close yields to a newer page selection", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Close focus",
+      '<p id="reading">Another passage for the reader to select.</p><lf-draft id="local"><pre>Editable source.</pre></lf-draft>',
+    ),
+  );
+  await page.addInitScript(
+    "(()=>{const f=requestAnimationFrame.bind(window);window.heldFrames=[];window.holdFrames=false;" +
       "window.requestAnimationFrame=cb=>f(n=>window.holdFrames?window.heldFrames.push(cb):cb(n));" +
-      "window.releaseFrames=()=>{window.holdFrames=false;const c=window.heldFrames.splice(0);f(n=>c.forEach(cb=>cb(n)))}})();";
-    await withPage(
-      browser,
-      served.url,
-      async (page) => {
-        await draftControl(page, "edit", "local").click();
-        await expect(page.locator("#local leaf-text")).toBeFocused();
-        await rendered(page);
-        await draftsCommentTargets.call("captureQueuedWork", page);
-        await page.evaluate(() => {
-          (window as TargetsWindow).holdFrames = true;
-        });
-        await page.keyboard.press("Escape");
-        await draftsCommentTargets.call("endCapture", page);
-        await expect(page.locator("#local leaf-text")).toHaveCount(0);
-        await page.waitForFunction(
-          () => ((window as TargetsWindow).heldFrames?.length ?? 0) > 0,
-          undefined,
-          { polling: 20 },
-        );
-        expect(await draftsCommentTargets.call("workWaiting", page)).toBeGreaterThan(0);
-        const [start, end] = await page.locator("#reading").evaluate((p) =>
-          [2, 24].map((at) => {
-            const r = new Range();
-            r.setStart(p.firstChild!, at);
-            r.setEnd(p.firstChild!, at + 1);
-            const b = r.getBoundingClientRect();
-            return [b.left + 0.01, b.top + b.height / 2] as const;
-          }),
-        );
-        await page.mouse.move(start![0], start![1]);
-        await page.mouse.down();
-        await page.mouse.move(end![0], end![1], { steps: 5 });
-        await page.mouse.up();
-        const selected = await selectionText(page);
-        expect(selected).toBeTruthy();
-        expect(
-          await page.evaluate(() => document.activeElement === document.body),
-        ).toBe(true);
-        await page.evaluate(() => (window as TargetsWindow).releaseFrames?.());
-        await draftsCommentTargets.waitFor("workDone", page, { polling: 20 });
-        await rendered(page);
-        expect(
-          await page.evaluate(() => document.activeElement === document.body),
-        ).toBe(true);
-        expect(await selectionText(page)).toContain(selected);
-      },
-      holdFrames,
-    );
+      "window.releaseFrames=()=>{window.holdFrames=false;const c=window.heldFrames.splice(0);f(n=>c.forEach(cb=>cb(n)))}})();",
+  );
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "local").click();
+  await expect(page.locator("#local leaf-text")).toBeFocused();
+  await rendered(page);
+  await draftsCommentTargets.call("captureQueuedWork", page);
+  await page.evaluate(() => {
+    (window as TargetsWindow).holdFrames = true;
   });
+  await page.keyboard.press("Escape");
+  await draftsCommentTargets.call("endCapture", page);
+  await expect(page.locator("#local leaf-text")).toHaveCount(0);
+  await page.waitForFunction(
+    () => ((window as TargetsWindow).heldFrames?.length ?? 0) > 0,
+    undefined,
+    { polling: 20 },
+  );
+  expect(await draftsCommentTargets.call("workWaiting", page)).toBeGreaterThan(0);
+  const [start, end] = await page.locator("#reading").evaluate((p) =>
+    [2, 24].map((at) => {
+      const r = new Range();
+      r.setStart(p.firstChild!, at);
+      r.setEnd(p.firstChild!, at + 1);
+      const b = r.getBoundingClientRect();
+      return [b.left + 0.01, b.top + b.height / 2] as const;
+    }),
+  );
+  await page.mouse.move(start![0], start![1]);
+  await page.mouse.down();
+  await page.mouse.move(end![0], end![1], { steps: 5 });
+  await page.mouse.up();
+  const selected = await selectionText(page);
+  expect(selected).toBeTruthy();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+  await page.evaluate(() => (window as TargetsWindow).releaseFrames?.());
+  await draftsCommentTargets.waitFor("workDone", page, { polling: 20 });
+  await rendered(page);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+  expect(await selectionText(page)).toContain(selected);
 });
 
 test("comment follows a new keyboard location while Resume recovers earlier draft", async ({
@@ -566,324 +546,318 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
   ).toEqual([[words, { element: "p3" }]]);
 });
 
-test("drafts surface in Threads, Leaf icon count, margin markers, Page Map, and survive news or resolve", async ({
-  browser,
+test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, and live Page Map", async ({
+  page,
   serve,
 }) => {
-  await test.step("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, and live Page Map", async () => {
-    const served = await serve(LONG_PAGE, {
-      events: anchoredEvents([["p41", "Paragraph 41."]]),
-    });
-    const root = String(
-      (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
-    );
-    await withPage(browser, served.url, async (page) => {
-      const field = page.locator(BOX);
-      const mark = page.locator(".lf-fp-leaf");
-      const leafDot = mark.locator(".lf-fp-news-dot");
-      const drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]');
-      const ninth = "About the ninth paragraph.";
-      const ninthUpdated = `${ninth} More words added later.`;
-
-      await expect(leafDot).toBeHidden();
-      await chooseCommentTarget(page, "#p9");
-      await writeField(field, ninth);
-      await expect(leafDot).toBeHidden();
-      await expect(drafts).toHaveCount(0);
-      await page.keyboard.press("Escape");
-      await expectPanelSays(page, "Draft kept");
-      await expect(leafDot).toBeVisible();
-      await expect(leafDot).toHaveAttribute("data-lf-drafts", "");
-      await expect(mark).toHaveAccessibleName(/1 draft unsent/);
-      await expect(drafts).toHaveCount(1);
-      await expect(drafts).toHaveAccessibleName(/^Draft.*Paragraph 9/);
-
-      await drafts.first().click();
-      await expect(field).toBeFocused();
-      await expect(mark).not.toHaveAccessibleName(/draft/);
-      await field.press("End");
-      await page.keyboard.type(" More words added later.");
-      await page.keyboard.press("Escape");
-      await expect(mark).toHaveAccessibleName(/1 draft unsent/);
-
-      await page.locator("#p3").scrollIntoViewIfNeeded();
-      await page.locator("#p3").click({ modifiers: ["Alt"] });
-      await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", "");
-      await expect(field).toHaveAttribute("aria-label", /Paragraph 3/);
-      await writeField(field, "About the third.");
-      await page.keyboard.press("Escape");
-      await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
-
-      const p41 = page.locator('[data-lf-margin-for="p41"]');
-      const thread = p41.locator(".lf-margin-marker");
-      const preview = page.locator(".lf-margin-preview");
-      await thread.click();
-      await press(page, "Escape", "c");
-      const reply = preview.locator(".lf-page-thread leaf-text");
-      await expect(reply).toBeFocused();
-      const replyWords = "A reply with zirconium details.";
-      await writeField(reply, replyWords);
-      await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
-      await expect(drafts).toHaveCount(2);
-      await expect(p41.locator(".lf-margin-face:visible")).toHaveCount(1);
-      await expect(thread).toHaveAttribute("data-lf-kinds", "comment");
-      const threadDot = thread.locator(".lf-unread-dot");
-      await expect(threadDot).toHaveCount(0);
-      await expect(thread).not.toHaveAccessibleName(/\bDraft\b/);
-
-      await preview.locator(".lf-msg-text").first().dblclick();
-      const rewrite = preview.locator(".lf-msg-editor leaf-text");
-      await expect(rewrite).toBeFocused();
-      await writeField(rewrite, "Rewritten opening comment.");
-      await expect(p41.locator(".lf-margin-face:visible")).toHaveCount(1);
-      await preview.getByRole("button", { name: "Discard" }).click();
-      await page.keyboard.press("Escape");
-      await expect(preview).toBeHidden();
-      await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
-      await expect(threadDot).toHaveAttribute("data-lf-drafts", "");
-      await expect(threadDot).toHaveCSS(
-        "background-color",
-        await tokenColour(page, "--lf-faint"),
-      );
-      await expect(thread).toHaveAccessibleName(/\bDraft\b/);
-
-      const threadInk = await thread.evaluate(
-        (n) => getComputedStyle(n.querySelector(".lf-margin-entry-icon")!).color,
-      );
-      const draftInks = await drafts.evaluateAll((ns) =>
-        ns.map(
-          (n) => getComputedStyle(n.querySelector(".lf-margin-entry-icon")!).color,
-        ),
-      );
-      expect(draftInks).not.toContain(threadInk);
-
-      const panel = page.locator(".lf-floating-panel");
-      const mapList = page.locator(".lf-page-map-list");
-      await blurActive(page);
-      await press(page, "g", "Shift+p");
-      await expect(mapList).toContainText("More words added later");
-      const search = page.locator(".lf-page-map-search input");
-      await expect(search).toBeFocused();
-      await search.fill("Paragraph 41");
-      const mapRows = mapList.locator(".lf-page-map-action:visible");
-      await expect(mapRows).toHaveCount(1);
-      await expect(mapRows.first()).toHaveAccessibleName(/^Open thread:/);
-      await expect(mapRows.first()).toContainText("Draft");
-      await press(page, "Escape", "Escape");
-      await expect(page.locator(".lf-page-map-dialog")).toBeHidden();
-
-      await mark.click();
-      await expect(panel).toHaveAttribute("data-lf-open", "threads");
-      const rows = page.locator(".lf-fp-draft");
-      await expect(rows).toHaveCount(3);
-      for (const [i, [words, about, kind]] of [
-        ["About the third.", "Paragraph 3", "Comment"],
-        [ninthUpdated, "Paragraph 9", "Comment"],
-        [replyWords, "About this bit.", "Reply"],
-      ].entries()) {
-        const row = rows.nth(i);
-        await expect(row.locator(".lf-row-main")).toContainText(words!);
-        await expect(row.locator(".lf-fp-note")).toContainText(about!);
-        await expect(row.locator(".lf-row-end")).toHaveText(kind!);
-      }
-      await rows.nth(1).click();
-      await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", ninthUpdated);
-      await expect(field).toHaveAttribute("aria-label", /Paragraph 9/);
-      await expect(field).toHaveJSProperty("selectionStart", ninthUpdated.length);
-      await expect(panel).not.toHaveAttribute("data-lf-open", "threads");
-      await page.keyboard.press("Escape");
-
-      await thread.click();
-      await expect(reply).toBeFocused();
-      await expect(reply).toHaveJSProperty("value", replyWords);
-      await expect(threadDot).toHaveCount(0);
-      await press(page, "Escape", "Escape");
-      await expect(preview).toBeHidden();
-
-      const view = await openPanelThread(page, root);
-      await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
-      await page.locator(".lf-fp-exit").click();
-      await expect(view).toBeHidden();
-      await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
-
-      await openPanelThread(page, root);
-      const panelReply = page.locator('.lf-fp-field leaf-text[name="reply"]');
-      await panelReply.click();
-      await panelReply.press("ControlOrMeta+a");
-      await panelReply.press("Backspace");
-      await page.locator(".lf-fp-exit").click();
-      await expect(threadDot).toHaveCount(0);
-    });
+  const served = await serve(LONG_PAGE, {
+    events: anchoredEvents([["p41", "Paragraph 41."]]),
   });
+  const root = String(
+    (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
+  );
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  const mark = page.locator(".lf-fp-leaf");
+  const leafDot = mark.locator(".lf-fp-news-dot");
+  const drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]');
+  const ninth = "About the ninth paragraph.";
+  const ninthUpdated = `${ninth} More words added later.`;
 
-  await test.step("unread news outranks a thread draft on its margin entry", async () => {
-    const served = await serve(LONG_PAGE, {
-      events: anchoredEvents([["p9", "Paragraph 9."]]),
-    });
-    const root = String(
-      (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
-    );
-    await withPage(browser, served.url, async (page) => {
-      const marker = page.locator('[data-lf-margin-for="p9"] .lf-margin-marker');
-      await marker.click();
-      const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
-      await expect(reply).toBeFocused();
-      await writeField(reply, "Holding an unsent reply.");
-      await press(page, "Escape", "Escape");
-      const dot = marker.locator(".lf-unread-dot");
-      const faint = await tokenColour(page, "--lf-faint");
-      await expect(dot).toHaveAttribute("data-lf-drafts", "");
-      await expect(dot).toHaveCSS("background-color", faint);
+  await expect(leafDot).toBeHidden();
+  await chooseCommentTarget(page, "#p9");
+  await writeField(field, ninth);
+  await expect(leafDot).toBeHidden();
+  await expect(drafts).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expectPanelSays(page, "Draft kept");
+  await expect(leafDot).toBeVisible();
+  await expect(leafDot).toHaveAttribute("data-lf-drafts", "");
+  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
+  await expect(drafts).toHaveCount(1);
+  await expect(drafts).toHaveAccessibleName(/^Draft.*Paragraph 9/);
 
-      appendLog(served.pageDir, {
-        kind: "reply",
-        author: "agent",
-        agent: "Codex",
-        parent: root,
-        responds: root,
-        question: true,
-        revision: 1,
-        text: "Fresh question from the agent.",
-      });
-      await told(page);
-      await expect(dot).not.toHaveAttribute("data-lf-drafts", "");
-      await expect(dot).toHaveCSS(
-        "background-color",
-        await tokenColour(page, "--lf-ok"),
-      );
-      await expect(marker).toHaveAccessibleName(/Your turn · Draft/);
+  await drafts.first().click();
+  await expect(field).toBeFocused();
+  await expect(mark).not.toHaveAccessibleName(/draft/);
+  await field.press("End");
+  await page.keyboard.type(" More words added later.");
+  await page.keyboard.press("Escape");
+  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
 
-      await marker.click();
-      await expect(page.locator(".lf-margin-preview")).toContainText(
-        "Fresh question from the agent.",
-      );
-      await press(page, "Escape", "Escape");
-      await expect(page.locator(".lf-margin-preview")).toBeHidden();
-      await expect(dot).toHaveAttribute("data-lf-drafts", "");
-      await expect(dot).toHaveCSS("background-color", faint);
-      await blurActive(page);
-      await press(page, "g", "Shift+p");
-      await expect(
-        page.locator(".lf-page-map-list .lf-page-map-action").first(),
-      ).toContainText("Your turn · Draft");
-    });
-  });
+  await page.locator("#p3").scrollIntoViewIfNeeded();
+  await page.locator("#p3").click({ modifiers: ["Alt"] });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(field).toHaveAttribute("aria-label", /Paragraph 3/);
+  await writeField(field, "About the third.");
+  await page.keyboard.press("Escape");
+  await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
 
-  await test.step("two drafts in one paragraph stand apart and reply draft outlasts resolve", async () => {
-    const served = await serve(
-      leafPage(
-        "Two passages",
-        '<p id="two">The first passage stands here and the second passage stands there.</p>',
-      ),
-      { events: anchoredEvents([["two", "The first passage"]]) },
-    );
-    await withPage(browser, served.url, async (page) => {
-      const field = page.locator(BOX);
-      const drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]');
-      for (const words of ["first passage", "second passage"]) {
-        await page.evaluate((target: string) => {
-          const text = document.getElementById("two")!.firstChild as Text;
-          const at = text.data.indexOf(target);
-          const range = document.createRange();
-          range.setStart(text, at);
-          range.setEnd(text, at + target.length);
-          getSelection()?.removeAllRanges();
-          getSelection()?.addRange(range);
-        }, words);
-        await page.keyboard.press("c");
-        await expect(field).toBeFocused();
-        await writeField(field, `About the ${words}.`);
-        await page.keyboard.press("Escape");
-      }
-      await expect(drafts).toHaveCount(2);
-      const tops = await drafts.evaluateAll((ns) =>
-        ns.map((n) => n.getBoundingClientRect().top),
-      );
-      expect(new Set(tops).size).toBe(2);
+  const p41 = page.locator('[data-lf-margin-for="p41"]');
+  const thread = p41.locator(".lf-margin-marker");
+  const preview = page.locator(".lf-margin-preview");
+  await thread.click();
+  await press(page, "Escape", "c");
+  const reply = preview.locator(".lf-page-thread leaf-text");
+  await expect(reply).toBeFocused();
+  const replyWords = "A reply with zirconium details.";
+  await writeField(reply, replyWords);
+  await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
+  await expect(drafts).toHaveCount(2);
+  await expect(p41.locator(".lf-margin-face:visible")).toHaveCount(1);
+  await expect(thread).toHaveAttribute("data-lf-kinds", "comment");
+  const threadDot = thread.locator(".lf-unread-dot");
+  await expect(threadDot).toHaveCount(0);
+  await expect(thread).not.toHaveAccessibleName(/\bDraft\b/);
 
-      await blurActive(page);
-      await press(page, "t", "c");
-      const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
-      await expect(reply).toBeFocused();
-      await writeField(reply, "A reply left unsent.");
-      await page.locator(".lf-margin-preview .lf-resolve").click();
+  await preview.locator(".lf-msg-text").first().dblclick();
+  const rewrite = preview.locator(".lf-msg-editor leaf-text");
+  await expect(rewrite).toBeFocused();
+  await writeField(rewrite, "Rewritten opening comment.");
+  await expect(p41.locator(".lf-margin-face:visible")).toHaveCount(1);
+  await preview.getByRole("button", { name: "Discard" }).click();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
+  await expect(threadDot).toHaveAttribute("data-lf-drafts", "");
+  await expect(threadDot).toHaveCSS(
+    "background-color",
+    await tokenColour(page, "--lf-faint"),
+  );
+  await expect(thread).toHaveAccessibleName(/\bDraft\b/);
 
-      const threadMarker = page.locator('.lf-margin-face[data-lf-kinds~="comment"]');
-      await expect(threadMarker).toHaveCount(1);
-      await expect(threadMarker).toHaveAccessibleName(/Resolved, /);
-      await expect(threadMarker.locator(".lf-unread-dot")).toHaveCount(0);
-      await expect(drafts).toHaveCount(2);
-      await page.keyboard.press("Escape");
-      await expect(page.locator(".lf-margin-preview")).toBeHidden();
-      await expect(threadMarker).toHaveAccessibleName(/Resolved · Draft/);
-      await expect(threadMarker.locator(".lf-unread-dot")).toHaveAttribute(
-        "data-lf-drafts",
-        "",
-      );
-      await expect(drafts).toHaveCount(2);
-    });
-  });
+  const threadInk = await thread.evaluate(
+    (n) => getComputedStyle(n.querySelector(".lf-margin-entry-icon")!).color,
+  );
+  const draftInks = await drafts.evaluateAll((ns) =>
+    ns.map((n) => getComputedStyle(n.querySelector(".lf-margin-entry-icon")!).color),
+  );
+  expect(draftInks).not.toContain(threadInk);
+
+  const panel = page.locator(".lf-floating-panel");
+  const mapList = page.locator(".lf-page-map-list");
+  await blurActive(page);
+  await press(page, "g", "Shift+p");
+  await expect(mapList).toContainText("More words added later");
+  const search = page.locator(".lf-page-map-search input");
+  await expect(search).toBeFocused();
+  await search.fill("Paragraph 41");
+  const mapRows = mapList.locator(".lf-page-map-action:visible");
+  await expect(mapRows).toHaveCount(1);
+  await expect(mapRows.first()).toHaveAccessibleName(/^Open thread:/);
+  await expect(mapRows.first()).toContainText("Draft");
+  await press(page, "Escape", "Escape");
+  await expect(page.locator(".lf-page-map-dialog")).toBeHidden();
+
+  await mark.click();
+  await expect(panel).toHaveAttribute("data-lf-open", "threads");
+  const rows = page.locator(".lf-fp-draft");
+  await expect(rows).toHaveCount(3);
+  for (const [i, [words, about, kind]] of [
+    ["About the third.", "Paragraph 3", "Comment"],
+    [ninthUpdated, "Paragraph 9", "Comment"],
+    [replyWords, "About this bit.", "Reply"],
+  ].entries()) {
+    const row = rows.nth(i);
+    await expect(row.locator(".lf-row-main")).toContainText(words!);
+    await expect(row.locator(".lf-fp-note")).toContainText(about!);
+    await expect(row.locator(".lf-row-end")).toHaveText(kind!);
+  }
+  await rows.nth(1).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", ninthUpdated);
+  await expect(field).toHaveAttribute("aria-label", /Paragraph 9/);
+  await expect(field).toHaveJSProperty("selectionStart", ninthUpdated.length);
+  await expect(panel).not.toHaveAttribute("data-lf-open", "threads");
+  await page.keyboard.press("Escape");
+
+  await thread.click();
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", replyWords);
+  await expect(threadDot).toHaveCount(0);
+  await press(page, "Escape", "Escape");
+  await expect(preview).toBeHidden();
+
+  const view = await openPanelThread(page, root);
+  await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
+  await page.locator(".lf-fp-exit").click();
+  await expect(view).toBeHidden();
+  await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
+
+  await openPanelThread(page, root);
+  const panelReply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+  await panelReply.click();
+  await panelReply.press("ControlOrMeta+a");
+  await panelReply.press("Backspace");
+  await page.locator(".lf-fp-exit").click();
+  await expect(threadDot).toHaveCount(0);
 });
 
-test("projected datum words and mirrored datum retargets keep draft identity", async ({
+test("unread news outranks a thread draft on its margin entry", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    events: anchoredEvents([["p9", "Paragraph 9."]]),
+  });
+  const root = String(
+    (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
+  );
+  await openPage(page, served.url);
+  const marker = page.locator('[data-lf-margin-for="p9"] .lf-margin-marker');
+  await marker.click();
+  const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
+  await expect(reply).toBeFocused();
+  await writeField(reply, "Holding an unsent reply.");
+  await press(page, "Escape", "Escape");
+  const dot = marker.locator(".lf-unread-dot");
+  const faint = await tokenColour(page, "--lf-faint");
+  await expect(dot).toHaveAttribute("data-lf-drafts", "");
+  await expect(dot).toHaveCSS("background-color", faint);
+
+  served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Codex",
+    parent: root,
+    responds: root,
+    question: true,
+    revision: 1,
+    text: "Fresh question from the agent.",
+  });
+  await told(page);
+  await expect(dot).not.toHaveAttribute("data-lf-drafts", "");
+  await expect(dot).toHaveCSS("background-color", await tokenColour(page, "--lf-ok"));
+  await expect(marker).toHaveAccessibleName(/Your turn · Draft/);
+
+  await marker.click();
+  await expect(page.locator(".lf-margin-preview")).toContainText(
+    "Fresh question from the agent.",
+  );
+  await press(page, "Escape", "Escape");
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  await expect(dot).toHaveAttribute("data-lf-drafts", "");
+  await expect(dot).toHaveCSS("background-color", faint);
+  await blurActive(page);
+  await press(page, "g", "Shift+p");
+  await expect(
+    page.locator(".lf-page-map-list .lf-page-map-action").first(),
+  ).toContainText("Your turn · Draft");
+});
+
+test("two drafts in one paragraph stand apart and reply draft outlasts resolve", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Two passages",
+      '<p id="two">The first passage stands here and the second passage stands there.</p>',
+    ),
+    { events: anchoredEvents([["two", "The first passage"]]) },
+  );
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  const drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]');
+  for (const words of ["first passage", "second passage"]) {
+    await page.evaluate((target: string) => {
+      const text = document.getElementById("two")!.firstChild as Text;
+      const at = text.data.indexOf(target);
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + target.length);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(range);
+    }, words);
+    await page.keyboard.press("c");
+    await expect(field).toBeFocused();
+    await writeField(field, `About the ${words}.`);
+    await page.keyboard.press("Escape");
+  }
+  await expect(drafts).toHaveCount(2);
+  const tops = await drafts.evaluateAll((ns) =>
+    ns.map((n) => n.getBoundingClientRect().top),
+  );
+  expect(new Set(tops).size).toBe(2);
+
+  await blurActive(page);
+  await press(page, "t", "c");
+  const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
+  await expect(reply).toBeFocused();
+  await writeField(reply, "A reply left unsent.");
+  await page.locator(".lf-margin-preview .lf-resolve").click();
+
+  const threadMarker = page.locator('.lf-margin-face[data-lf-kinds~="comment"]');
+  await expect(threadMarker).toHaveCount(1);
+  await expect(threadMarker).toHaveAccessibleName(/Resolved, /);
+  await expect(threadMarker.locator(".lf-unread-dot")).toHaveCount(0);
+  await expect(drafts).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  await expect(threadMarker).toHaveAccessibleName(/Resolved · Draft/);
+  await expect(threadMarker.locator(".lf-unread-dot")).toHaveAttribute(
+    "data-lf-drafts",
+    "",
+  );
+  await expect(drafts).toHaveCount(2);
+});
+
+test("changed datum words keep the draft anchored on that datum", async ({
+  page,
+  serve,
+}) => {
+  const served = await serveDatumSubject(serve);
+  await openPage(page, served.url);
+  await selectWords(page, "#subject p:first-child");
+  await page.keyboard.press("c");
+  const field = page.locator(BOX);
+  await writeField(field, "Keep this datum's original quotation.");
+  await page
+    .locator("#subject")
+    .evaluate((el) => (el as SubjectEl).show("Changed datum words."));
+  await rendered(page);
+  await expect(field).toBeFocused();
+  const attachment = await page.locator(".lf-anchored-comment-box").evaluate((bar) => {
+    let frame: Element | null = bar;
+    while (frame && getComputedStyle(frame).positionAnchor === "auto")
+      frame = frame.parentElement;
+    return {
+      name: frame ? getComputedStyle(frame).positionAnchor : "",
+      datum: getComputedStyle(document.querySelector("#subject p")!).anchorName,
+    };
+  });
+  expect(attachment.datum.split(", ")).toContain(attachment.name);
+});
+
+test("mirrored datum retarget updates dismissed box without reopening it", async ({
   browser,
   serve,
 }) => {
-  await test.step("changed datum words keep the draft anchored on that datum", async () => {
-    const served = await serveDatumSubject(serve);
-    await withPage(browser, served.url, async (page) => {
-      await selectWords(page, "#subject p:first-child");
-      await page.keyboard.press("c");
-      const field = page.locator(BOX);
-      await writeField(field, "Keep this datum's original quotation.");
-      await page
-        .locator("#subject")
-        .evaluate((el) => (el as SubjectEl).show("Changed datum words."));
-      await rendered(page);
-      await expect(field).toBeFocused();
-      const attachment = await page
-        .locator(".lf-anchored-comment-box")
-        .evaluate((bar) => {
-          let frame: Element | null = bar;
-          while (frame && getComputedStyle(frame).positionAnchor === "auto")
-            frame = frame.parentElement;
-          return {
-            name: frame ? getComputedStyle(frame).positionAnchor : "",
-            datum: getComputedStyle(document.querySelector("#subject p")!).anchorName,
-          };
-        });
-      expect(attachment.datum.split(", ")).toContain(attachment.name);
-    });
-  });
+  const served = await serveDatumSubject(serve, true);
+  await withContext(browser, async (context) => {
+    const first = await openPage(await context.newPage(), served.url);
+    await first.locator("#subject p:first-child").click({ modifiers: ["Alt"] });
+    await writeField(first.locator(BOX), "A shared identified subject.");
+    await first.keyboard.press("Escape");
+    await first.mouse.click(5, 600);
+    await expect(first.locator(".lf-anchored-comment-box")).toBeHidden();
 
-  await test.step("mirrored datum retarget updates dismissed box without reopening it", async () => {
-    const served = await serveDatumSubject(serve, true);
-    await withContext(browser, async (context) => {
-      const first = await openPage(await context.newPage(), served.url);
-      await first.locator("#subject p:first-child").click({ modifiers: ["Alt"] });
-      await writeField(first.locator(BOX), "A shared identified subject.");
-      await first.keyboard.press("Escape");
-      await first.mouse.click(5, 600);
-      await expect(first.locator(".lf-anchored-comment-box")).toBeHidden();
-
-      const second = await openPage(await context.newPage(), served.url);
-      await second.keyboard.press("Escape");
-      await second
-        .locator("#subject")
-        .evaluate((el) => (el as SubjectEl).show("Original datum words.", "next"));
-      await rendered(second);
-      await second.locator("#subject p:first-child").click({ modifiers: ["Alt"] });
-      const words = "This rendering is now the shared draft's subject.";
-      await writeField(second.locator(BOX), words);
-      const [ctx] = Object.keys(await storedDrafts(second)).filter((k) =>
-        k.startsWith("comment:"),
-      );
-      await heardDraft(first, ctx!, words);
-      await expect(first.locator(".lf-anchored-comment-box")).toBeHidden();
-      await press(first, "g", "i");
-      await expect(first.locator(BOX)).toHaveJSProperty("value", words);
-    });
+    const second = await openPage(await context.newPage(), served.url);
+    await second.keyboard.press("Escape");
+    await second
+      .locator("#subject")
+      .evaluate((el) => (el as SubjectEl).show("Original datum words.", "next"));
+    await rendered(second);
+    await second.locator("#subject p:first-child").click({ modifiers: ["Alt"] });
+    const words = "This rendering is now the shared draft's subject.";
+    await writeField(second.locator(BOX), words);
+    const [ctx] = Object.keys(await storedDrafts(second)).filter((k) =>
+      k.startsWith("comment:"),
+    );
+    await heardDraft(first, ctx!, words);
+    await expect(first.locator(".lf-anchored-comment-box")).toBeHidden();
+    await press(first, "g", "i");
+    await expect(first.locator(BOX)).toHaveJSProperty("value", words);
   });
 });

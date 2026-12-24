@@ -8,7 +8,7 @@ from contextlib import contextmanager
 
 import pytest
 from in_page import tab_drafts
-from interact_support import append_event
+from interact_support import append_command, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import NOTED_PAGE, compose
@@ -24,6 +24,8 @@ from render_harness import (
     leaf_page,
     open_page,
     page_comment,
+    panel_menu,
+    panel_view,
     press_draft_control,
     refuse,
     restarting,
@@ -573,17 +575,21 @@ def acts(serve):
 
 def left_behind(context, serve, words, count=1):
     """Wait until another tab finds `count` acts kept by a page that closed, the last
-    one's words among them. Firefox shows them to it some time after the close."""
+    one's words among them, and return them. Firefox shows them to it some time after
+    the close."""
     watcher = context.new_page()
     watcher.route("**/*", lambda route: route.fulfill(body=""))
     watcher.goto(f"http://127.0.0.1:{serve.httpd.server_address[1]}/")
-    watcher.wait_for_function(
-        """([words, count]) => Object.entries(localStorage).some(([key, value]) =>
-          key.includes("lf-unsent-acts") && value.includes(words)
-            && JSON.parse(value)?.attempts?.length === count)""",
+    kept = watcher.wait_for_function(
+        """([words, count]) => Object.entries(localStorage)
+          .filter(([key, value]) =>
+            key.includes("lf-unsent-acts") && value.includes(words))
+          .map(([, value]) => JSON.parse(value))
+          .find((acts) => acts.length === count)""",
         arg=[words, count],
-    )
+    ).json_value()
     watcher.close()
+    return kept
 
 
 def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
@@ -641,7 +647,7 @@ def test_a_pick_left_with_a_comment_is_named(serve, user):
     page = open_page(None, url, context=user)
     box = page_comment(page)
     expect(box).to_have_js_property("value", FIRST)
-    expect_error_waits_in_menu(page, "Not sent: Chose “North”")
+    expect_error_waits_in_menu(page, "Not sent: Chose “North” in “Where?”")
     page_comment(page)
     with sending(page, "the comment"):
         page.keyboard.press(SEND)
@@ -668,9 +674,10 @@ def test_a_change_made_meanwhile_leaves_what_was_not_sent_named(serve, user):
     expect_panel_says(page, "Not sent: Chose “North”")
 
 
-def test_several_acts_the_server_never_took_are_counted(serve, user):
-    """The page names the last act and counts the others. A pick the user undid isn't
-    among them."""
+def test_each_act_the_server_never_took_is_named(serve, user):
+    """The page names each act the log doesn't hold, and its question, until the user
+    does it again. A pick the user undid, and one the log took though its answer never
+    came, aren't named."""
     url = serve(TRIP_PAGE)
     page = open_page(None, url, context=user)
     with server_gone(serve, page):
@@ -678,13 +685,31 @@ def test_several_acts_the_server_never_took_are_counted(serve, user):
         undo_offered(page)
         page.keyboard.press("ControlOrMeta+z")
         expect(page.locator("#june")).not_to_have_attribute("selected", "")
-        pick(page, "north")
-        pick(page, "train")
+        for option in ("south", "july", "train"):
+            pick(page, option)
 
-    left_behind(user, serve, "Train", 2)
+    south, *_ = left_behind(user, serve, "Train", 3)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "where",
+            "verb": "choose",
+            "detail": {"value": ["south"]},
+            "answered": True,
+            "attempt": south["attempt"],
+        },
+    )
     page = open_page(None, url, context=user)
-    expect_panel_says(page, "Not sent: Chose “Train” and 1 more")
-    assert acts(serve) == []
+    expect(page.locator("#south")).to_have_attribute("selected", "")
+    expect_panel_says(page, "Not sent: Chose “Train” in “How?”")
+    pick(page, "train")
+    expect_panel_says(page, "Not sent: Chose “July” in “When?”")
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
+    named = page.locator(panel_view("errors")).locator(".lf-fp-error-words b")
+    expect(named).to_have_text(["Not sent: Chose “July” in “When?”"])
 
 
 @pytest.mark.parametrize("late", [False, True], ids=["landed", "late"])

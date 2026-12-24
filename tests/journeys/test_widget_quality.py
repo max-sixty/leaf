@@ -7,27 +7,59 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from browser.test_widget_quality import (
-    DELETION,
-    INITIAL_DRAWING_PAGE,
-    LEAVING,
-    gallery_page_files_fixture,  # noqa: F401 (fixtures)
-)
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
+    WIDGET_FIXTURES,
     add_test_widget,
     checked_package,
     wait_for,
 )
 from model_folds import leaf_page
 from playwright.sync_api import expect
+from render_harness import ROOT
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log
 from leaf.pages.render_check.widget_quality import widget_findings
 from leaf.source.render_probes import wait_until_ready
+
+DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()
+LEAVING = (WIDGET_FIXTURES / "page-leaving-controls.js").read_text()
+
+INITIAL_DRAWING_PAGE = """
+<h1 id="title">First drawing</h1>
+<lf-group id="drawing-q" label="How should the field note look?"><lf-playground id="drawing" controls="top">
+  <form>
+    <label id="field-note-title">Title <input name="title" value="Field note"></label>
+    <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
+    <label id="compact"><input type="checkbox" name="compact" role="switch"> Compact spacing</label>
+    <fieldset id="tone"><legend>Tone</legend>
+      <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
+      <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
+    </fieldset>
+  <button>Use these settings</button></form>
+  <p id="drawing-words">The actual preview, with its own words.</p>
+  <lf-playground-output>Build <output for="title"></output> with
+    <output for="radius"></output>px corners and
+    <output for="tone"></output> emphasis.</lf-playground-output>
+</lf-playground></lf-group>
+<lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
+<lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
+<p id="after">Reading after the widgets stays in place.</p>
+"""
+
+
+@pytest.fixture(name="gallery_page_files")
+def gallery_page_files_fixture():
+    """Keep the gallery's presentation tests on its actual page-owned assets."""
+    companion = ROOT / "examples/developer/feature-gallery.page"
+    return {
+        path.relative_to(companion).as_posix(): path.read_text(encoding="utf-8")
+        for path in companion.rglob("*")
+        if path.is_file()
+    }
 
 
 @pytest.mark.parametrize(

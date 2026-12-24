@@ -255,9 +255,9 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
     its cap, the answer waits below the fold behind New reply, with the user's turn wholly
     in sight, its head included, and nothing of the answer showing below the press; a
     press brings the answer's start into sight. A reply that follows the agent's own turn
-    below that fold moves nothing the user sees, so it joins there at once, as on a card;
-    one that would move what is in sight is held behind the thread's notice
-    (`test_held_news_reads_whole_among_the_thread_s_controls`)."""
+    below that fold moves nothing the user sees, so it joins there at once behind New
+    reply, as on a card; one that would move what is in sight is held behind the thread's
+    notice (`test_held_news_reads_whole_among_the_thread_s_controls`)."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir,
@@ -348,7 +348,8 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
     settled(page)
     expect(page.locator(".lf-fp-head .lf-thread-news:visible")).to_have_count(0)
     assert page.evaluate(SEATS) == seats
-    assert page.evaluate(GROWTH)["turn"] == read["turn"]
+    expect(press).to_have_text("New reply")
+    assert page.evaluate(GROWTH)["turn"][0] == read["turn"][0]
 
 
 def test_a_folded_status_keeps_its_reading_until_the_next_exposure(

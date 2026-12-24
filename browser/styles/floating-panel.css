@@ -1568,7 +1568,7 @@
   .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not(:has(.lf-awaited)) {
     --lf-fp-fade-end: 12px;
   }
-  /* New reply (answers.js, `fit`) stands on the panel's ground at the view's
+  /* New reply (answers.js, `look`) stands on the panel's ground at the view's
      foot, pulling past the transcript's horizontal inset to the panel's edges. */
   .lf-fp-view .lf-awaited {
     margin-inline: calc(-1 * var(--lf-fp-text-edge)) calc(-1 * var(--lf-thread-pad));
@@ -2512,11 +2512,12 @@
       border: 1px solid CanvasText;
     }
   }
-}
 
-/* In focused-slice mode (`?focus=`), the embedding inbox owns navigation, so keep the
- * resting bottom bar out of the focused card while still allowing open threads/dialogs. */
-:root[data-lf-focus]:not([data-lf-focus-expanded])
-  .lf-floating-panel:not([data-lf-open]) {
-  display: none;
+  /* In focused-slice mode (`?focus=`), the embedding inbox owns navigation, so keep the
+   * resting bottom bar out of the focused card while still allowing open threads/dialogs. */
+  :root[data-lf-focus]:not([data-lf-focus-expanded])
+    &
+    .lf-floating-panel:not([data-lf-open]) {
+    display: none;
+  }
 }

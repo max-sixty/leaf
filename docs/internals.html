@@ -3345,7 +3345,8 @@ flowchart TD
               Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) withdraws
               the user's latest action at once, and the page goes to it if it was out of
               view. For about a second a tint marks what changed. A notice names the
-              action and its age, and stands until the user's next key, press or scroll.
+              action and its age, and stands until the user's next key, press or scroll,
+              or for four seconds while Leaf is folded to its icon.
               Undoing a resolve reopens the thread and, in the tab that resolved it,
               shows it again. Undoing a message or a rewrite puts its words back in the
               box they were written in, as a draft to edit or send again. If the user's
@@ -3535,8 +3536,8 @@ flowchart TD
                       turn went quiet
                       <lf-gloss class="note-cue"
                         >Details<span popover
-                          >Also applies once no status or start arrives for 15 minutes,
-                          or once the agent moves to a later turn.</span
+                          >Also applies once no status or start arrives for 15
+                          minutes.</span
                         ></lf-gloss
                       >
                     </td>
@@ -3757,16 +3758,16 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself. The agent’s own read <em>Still to do</em>,
-                      <em>On it</em>, <em>Later</em>, or <em>Waiting on</em> what the
-                      agent named.
+                      opened itself. The agent’s own stand under <em>Running</em>,
+                      <em>Up next</em>, <em>Later</em> or <em>On hold</em>.
                     </td>
                   </tr>
                   <tr>
                     <td>Done</td>
                     <td>
-                      Each list’s finished records: answered or withdrawn questions and
-                      ended tasks. User decisions appear under Questions; answered
+                      Each list’s finished records: answered questions, a widget’s
+                      withdrawn ones and ended tasks. User decisions appear under
+                      Questions; answered
                       conversations under the agent’s list. An answer on a page widget
                       is listed once, under its question; the task it opened leaves no
                       record.
@@ -3785,8 +3786,8 @@ flowchart TD
                 user’s answer on a page widget with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
-                resolving its thread. Done history records the outcome, including
-                withdrawn questions and failed or dropped tasks.
+                resolving its thread, which leaves no record of the question in Done.
+                Done also records failed and dropped tasks.
               </p>
 
               <p id="progress-lists-thread">

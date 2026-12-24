@@ -322,11 +322,11 @@ export function createPanelThread({
   // on to the page. It lands in the reply, by a key as by a press, since what the user
   // types after picking a row is an answer (records/thread/focus.js, `openingPart`); a finger
   // lands on the thread, since the keyboard a reply takes would rise over what the user
-  // opened to read.
-  function openRow(key        ) {
+  // opened to read, unless it pressed Reply (`reply`), which asks to write.
+  function openRow(key        , reply         ) {
     leavePageModes();
     const intent = retainUserIntent();
-    const part = coarsePointer.matches ? "thread" : "reply";
+    const part = coarsePointer.matches && !reply ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
       const at = panelNodes()?.host;
       if (!landed || !intent() || (at && renderedUnder(landed, at))) return;

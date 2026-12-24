@@ -58,7 +58,7 @@ export function restArming(
     if (pointed) return;
     pointed = true;
     point?.();
-    dwell = setTimeout(() => {
+    dwell = window.setTimeout(() => {
       dwell = 0;
       arm();
     }, DWELL);

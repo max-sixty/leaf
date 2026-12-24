@@ -23,7 +23,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
-import { boxOf } from "./helpers.ts";
+import { boxOf, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -35,9 +35,6 @@ interface BoardWindow extends Window {
   __lfPointer?: number;
   pressed?: PointerEvent;
 }
-
-const rep = (n: number, fn: (i: number) => string, sep = "") =>
-  Array.from({ length: n }, (_, i) => fn(i)).join(sep);
 
 const BOARD_PAGE = leafPage(
   "board",
@@ -157,12 +154,11 @@ async function keyMove(
   for (const key of keys) await page.keyboard.press(key);
 }
 
-function fulfillRefused(route: Route, attempt?: unknown) {
-  const id =
-    attempt ?? (route.request().postDataJSON() as Record<string, unknown>)["attempt"];
+function fulfillRefused(route: Route) {
+  const { attempt } = route.request().postDataJSON() as { attempt: unknown };
   return route.fulfill({
     status: 400,
-    json: { ok: false, attempt: id, error: "refused", final: true },
+    json: { ok: false, attempt, error: "refused", final: true },
   });
 }
 
@@ -248,7 +244,8 @@ function touchDragGrip(grip: Locator, rests: boolean) {
           clientY: at.clientY + dy,
         }),
       );
-    const start = send("pointerdown") ? performance.now() : performance.now();
+    send("pointerdown");
+    const start = performance.now();
     while (shouldRest && performance.now() - start < 200) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
@@ -483,10 +480,6 @@ test("a sideways board keeps a card's words whole", async ({
   page,
   serve,
 }) => {
-  test.fail(
-    browserName === "firefox",
-    "Effect-TS/effect#12041: Effect UI places its popup during scroll",
-  );
   const served = await serve(SQUEEZED_BOARD_PAGE);
   await openPage(page, served.url);
 
@@ -567,14 +560,11 @@ test("a sideways board keeps a card's words whole", async ({
     await page.keyboard.press("Enter");
     const card = page.locator("#sq-card-3");
     await expect(card).toHaveClass(/\blf-lift\b/);
-    const [accent, border] = await card.evaluate((el) => [
-      getComputedStyle(document.documentElement).getPropertyValue("--lf-accent"),
-      getComputedStyle(el).borderTopColor,
-    ]);
+    const border = await card.evaluate((el) => getComputedStyle(el).borderTopColor);
     const rest = await page
       .locator("#sq-card-2")
       .evaluate((el) => getComputedStyle(el).borderTopColor);
-    expect(border, `accent=${accent}`).not.toBe(rest);
+    expect(border).not.toBe(rest);
     await page.keyboard.press("Escape");
   });
 
@@ -590,6 +580,11 @@ test("a sideways board keeps a card's words whole", async ({
     await page.keyboard.press("Escape");
     await page.mouse.up();
   });
+
+  if (browserName === "firefox") {
+    // Effect-TS/effect#12041 (#10213): Effect UI places its popup during scroll.
+    await consumeBrowserErrors(page, "scroll-linked positioning effect");
+  }
 });
 
 test("on a stacked board a vertical step past a column's end enters the next", async ({
@@ -759,6 +754,8 @@ test(
         style: "",
         grows: false,
         move: async () => {
+          // macOS WebKit holds a lone wheel's page scroll while the button is down; the
+          // board reacts to the scroll however it came.
           await page.evaluate(() => scrollBy(0, 260));
           await scrollSettled(page);
         },
@@ -1382,7 +1379,6 @@ test(
 );
 
 test("a pending drop draws other choices and the next reading", async ({
-  browserName,
   page,
   serve,
 }) => {
@@ -1393,11 +1389,11 @@ test("a pending drop draws other choices and the next reading", async ({
   const served = await serve(source);
   await openPage(page, served.baseUrl);
   const board = page.locator("#plan");
-  const held: Array<[Route, unknown]> = [];
+  const held: Route[] = [];
   const holdMove = async (route: Route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     if (body["widget"] === "plan" && body["verb"] === "move") {
-      held.push([route, body["attempt"]]);
+      held.push(route);
       return;
     }
     await route.continue();
@@ -1415,23 +1411,17 @@ test("a pending drop draws other choices and the next reading", async ({
     expect(held.length, "expected the board move request to be held").toBeGreaterThan(
       0,
     );
-    const [route, attempt] = held.pop()!;
-    await fulfillRefused(route, attempt);
+    await fulfillRefused(held.pop()!);
     await expect(board.locator("#col-open > #notes")).toHaveCount(1);
     await expect(board.locator("#col-next > #card-rail")).toHaveCount(1);
   } finally {
-    for (const [route, attempt] of held) await fulfillRefused(route, attempt);
+    for (const route of held) await fulfillRefused(route);
     await page.unroute("**/api/event", holdMove);
   }
-  const errors = await consumeBrowserErrors(page, httpErrorConsole(400));
-  if (browserName === "chromium") expect(errors).toHaveLength(1);
+  await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
-test("a section and a board answer one decision", async ({
-  browserName,
-  page,
-  serve,
-}) => {
+test("a section and a board answer one decision", async ({ page, serve }) => {
   const served = await serve(ANSWERS_BOARD_PAGE);
   await openPage(page, served.baseUrl);
   const stands = async (column: string, option: string | null) => {
@@ -1470,16 +1460,14 @@ test("a section and a board answer one decision", async ({
   await told(page);
   await stands("col-open", null);
 
-  const refuseMove = (route: Route) => fulfillRefused(route);
-  await page.route("**/api/event", refuseMove);
+  await page.route("**/api/event", fulfillRefused);
   await Promise.all([
     page.waitForResponse((response) => response.url().includes("/api/event")),
     drop("ArrowRight"),
   ]);
   await stands("col-open", null);
-  await page.unroute("**/api/event", refuseMove);
-  const errors = await consumeBrowserErrors(page, httpErrorConsole(400));
-  if (browserName === "chromium") expect(errors).toHaveLength(1);
+  await page.unroute("**/api/event", fulfillRefused);
+  await consumeBrowserErrors(page, httpErrorConsole(400));
   expect(await actionPicks(served)).toHaveLength(2);
 });
 

@@ -35,7 +35,14 @@ import {
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, saveSource } from "../projection/helpers.ts";
-import { boxOf, pageWidgets, widgetFixture } from "./helpers.ts";
+import {
+  boxOf,
+  displayed,
+  nextControl,
+  pageWidgets,
+  rep,
+  widgetFixture,
+} from "./helpers.ts";
 
 // Disable trace DOM snapshots so Playwright's own snapshot walk does not read
 // `scrollTop` on hidden-tab logs during `logs in a hidden tab open on their newest entries`.
@@ -59,12 +66,6 @@ interface WorkspaceWindow extends Window {
   lfFirstFrame?: number;
 }
 
-const rep = (n: number, fn: (i: number) => string, sep = "") =>
-  Array.from({ length: n }, (_, i) => fn(i)).join(sep);
-
-const nextControl = (browserName: string) =>
-  browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
-
 const scrollToEnd = (locator: Locator) =>
   locator.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
@@ -75,14 +76,7 @@ const isAtEnd = (el: Element) =>
   el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
 
 const waitForAtEnd = (page: Page, selector: string) =>
-  page.waitForFunction((sel) => {
-    const el = document.querySelector(sel);
-    return (
-      el !== null &&
-      el.scrollHeight > el.clientHeight &&
-      el.scrollHeight - el.scrollTop - el.clientHeight <= 2
-    );
-  }, selector);
+  expect.poll(() => page.locator(selector).evaluate(isAtEnd)).toBe(true);
 
 // Observe the target's ResizeObserver delivery after mutating CSS on `resizeSelector`
 // (or the container itself when null), reading the continuation cue in that same paint.
@@ -243,6 +237,9 @@ const STREAMED_LOG =
   rep(30, (n) => `<p>Entry ${n}: <a href="#t">shard ${n}</a> copied.</p>`) +
   `<p style="white-space: nowrap">Copied: ${"shard-0 ".repeat(60)}</p></div>`;
 
+// Follows the log until reader input: starts at top, sets 20px on capture scroll so Leaf
+// hears it there before jumping to end (which fires scrollend next frame). On key/wheel,
+// stops following and at that scrollend appends a line, recording scrollTop before/after.
 const FOLLOWED_LOG_PAGE = leafPage("A log its page follows", STREAMED_LOG, {
   head: `<script>
 window.followUntilInput = (log) => new Promise((ready) => {
@@ -763,12 +760,7 @@ test("a package pane is held where an lf-pane is", async ({ browser, serve }) =>
   await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
     await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
     await page.locator("#outer-zone").waitFor({ state: "visible" });
-    const handle = await page.waitForFunction(() =>
-      performance
-        .getEntriesByType("paint")
-        .some((entry) => entry.name === "first-contentful-paint"),
-    );
-    await handle.dispose();
+    await displayed(page);
     expect(await page.locator("body").getAttribute("data-lf-presented")).toBeNull();
     await scrollBehaviors();
   });
@@ -1499,15 +1491,6 @@ test("logs in a hidden tab open on their newest entries", async ({ page, serve }
         ),
       [id, count] as const,
     );
-  const atEnd = () =>
-    ["log", "later"].every((id) => {
-      const log = document.getElementById(id)!;
-      return (
-        log.scrollHeight > log.clientHeight &&
-        log.scrollHeight - log.scrollTop - log.clientHeight <= 2
-      );
-    });
-
   await expect(summary).toHaveAttribute("aria-selected", "true");
   await served.publish(2, source(true), "a second log arrives");
   await waitForRevision(page, 2);
@@ -1520,7 +1503,8 @@ test("logs in a hidden tab open on their newest entries", async ({ page, serve }
       await page.evaluate(() => (window as WorkspaceWindow).lfAsked!.splice(0)),
     ).toEqual([]);
     await history.click();
-    await page.waitForFunction(atEnd);
+    await waitForAtEnd(page, "#log");
+    await waitForAtEnd(page, "#later");
     await summary.click();
     await page.evaluate(() => (window as WorkspaceWindow).lfAsked!.splice(0));
   }

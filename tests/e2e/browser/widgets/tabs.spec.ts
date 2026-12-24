@@ -32,18 +32,19 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { panelSays } from "../drafts/helpers.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { boxOf } from "./helpers.ts";
+import { expectNear, scrollInstant } from "../margin/helpers.ts";
+import { holdMotion } from "../threads/support.ts";
+import { boxOf, displayed, rep } from "./helpers.ts";
 
 const tabsInPage = inPage<typeof WidgetsTabs>("tests/in_page/widgets_tabs.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
-interface MotionWindow extends Window {
-  __lfHeld?: Animation[];
-}
+const capitalise = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
-const rep = (n: number, fn: (i: number) => string, sep = "") =>
-  Array.from({ length: n }, (_, i) => fn(i)).join(sep);
+async function clickCentre(page: Page, locator: Locator): Promise<void> {
+  const [x, y] = await centre(locator);
+  await page.mouse.click(x, y);
+}
 
 const fixturePage = (name: string) =>
   fs.readFileSync(
@@ -67,9 +68,6 @@ const READING_VIEWS_PAGE = leafPage(
     "</lf-tabs>",
 );
 
-const scrollInstant = (page: Page, top: number) =>
-  page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), top);
-
 async function beforeTabsUpgrade<T>(
   page: Page,
   url: string,
@@ -80,12 +78,7 @@ async function beforeTabsUpgrade<T>(
   await holdRoutes(page, "**/widgets/lf-tabs.js", async (held) => {
     await Promise.all([held, page.goto(url, { waitUntil: "commit" })]);
     await page.locator(visibleSelector).waitFor({ state: "visible" });
-    const handle = await page.waitForFunction(() =>
-      performance
-        .getEntriesByType("paint")
-        .some((entry) => entry.name === "first-contentful-paint"),
-    );
-    await handle.dispose();
+    await displayed(page);
     first = await measure();
   });
   await waitUntilReady(page);
@@ -96,7 +89,7 @@ async function stackedHeaders(
   page: Page,
   serve: ServeFixture,
   flow: "page" | "box",
-): Promise<Page> {
+): Promise<void> {
   const inFlow = flow === "page" ? ' flow="page"' : "";
   const filePath = "src/lib.rs";
   const rows = rep(200, (i) => `+    let value_${i} = ${i};\n`);
@@ -130,7 +123,6 @@ async function stackedHeaders(
     "border-left-width",
     flow === "page" ? "0px" : "1px",
   );
-  return page;
 }
 
 const WIDE_TABLE_IN_A_FRAMED_SET = leafPage(
@@ -370,8 +362,7 @@ test("embedded tab selection preserves the document reading position", async ({
   expect(before, "The embedded tabs must be below the document origin").toBeGreaterThan(
     0,
   );
-  const [ex, ey] = await centre(evidence);
-  await page.mouse.click(ex, ey);
+  await clickCentre(page, evidence);
   await expect(evidence).toHaveAttribute("aria-selected", "true");
   await scrollSettled(page);
   expectNear(await page.evaluate(() => scrollY), before, 2);
@@ -1333,10 +1324,6 @@ test("the list of parts stays in reach in every window", async ({ page, serve })
       await tab.click();
       await expect(strip).toBeHidden();
     };
-    const clickStuck = async (el: Locator) => {
-      const [x, y] = await centre(el);
-      await page.mouse.click(x, y);
-    };
 
     await pickFromDrawer(evidence);
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Evidence");
@@ -1348,11 +1335,11 @@ test("the list of parts stays in reach in every window", async ({ page, serve })
     expect(row.y).toBeGreaterThanOrEqual(0);
     expect(row.y).toBeLessThan(40);
 
-    await clickStuck(bar.getByRole("button", { name: "Previous tab" }));
+    await clickCentre(page, bar.getByRole("button", { name: "Previous tab" }));
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Plan");
     await expect(page.locator("#plan-part")).toBeVisible();
     await settled();
-    await clickStuck(bar.getByRole("button", { name: "Next tab" }));
+    await clickCentre(page, bar.getByRole("button", { name: "Next tab" }));
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Evidence");
     await expect(page.locator("#evidence-part")).toBeVisible();
     expectNear(await settled(), read, 2);
@@ -1389,7 +1376,7 @@ test("the list of parts stays in reach in every window", async ({ page, serve })
 
 test("each part's row says where its question stands", async ({ page, serve }) => {
   const part = (key: string) => {
-    const title = key[0]!.toUpperCase() + key.slice(1);
+    const title = capitalise(key);
     return (
       `<lf-tab id="part-${key}" label="${title}" summary="Two routes">` +
       `<div class="layout-column"><h2>${title}</h2>` +
@@ -1411,12 +1398,10 @@ test("each part's row says where its question stands", async ({ page, serve }) =
   await openPage(page, served.url);
   await resized(page, 1280, 800);
 
-  const row = (key: string) => {
-    const title = key[0]!.toUpperCase() + key.slice(1);
-    return page
+  const row = (key: string) =>
+    page
       .locator("#parts")
-      .getByRole("tab", { name: new RegExp(`^${title}( |$)`) });
-  };
+      .getByRole("tab", { name: new RegExp(`^${capitalise(key)}( |$)`) });
   const answer = (key: string) => row(key).locator(".lf-tab-answer");
   const summary = (key: string) => row(key).locator(".lf-tab-summary");
   const status = async (key: string, icon: string) => {
@@ -1462,6 +1447,7 @@ test("each part's row says where its question stands", async ({ page, serve }) =
   expect((await boxOf(answer("answered"))).y).toBeGreaterThanOrEqual(
     nameBox.y + nameBox.height - 0.5,
   );
+  // Row heights match to within Firefox's float32 bounding-box rounding (0.01px).
   expectNear((await boxOf(row("answered"))).height, height, 0.01);
 
   await served.postEvent({
@@ -2157,10 +2143,6 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await resized(page, 1280, 720);
   await paneScrollBehavior(page.locator("#direct-pane"), "bounded");
 
-  const clickCenter = async (locator: Locator) => {
-    const [x, y] = await centre(locator);
-    await page.mouse.click(x, y);
-  };
   const scrollToPos = async (scroller: string, top: number) => {
     await page.evaluate(
       ([s, y]) => document.querySelector(s)!.scrollTo({ top: y, behavior: "instant" }),
@@ -2197,21 +2179,21 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
 
   expect(
     await switchTo("#direct-tabs", "#d-two", () =>
-      clickCenter(direct.getByRole("tab", { name: "Contracts", exact: true })),
+      clickCentre(page, direct.getByRole("tab", { name: "Contracts", exact: true })),
     ),
   ).toBe(0);
 
   await scrollToPos("#direct-tabs", 250);
   expectNear(
     await switchTo("#direct-tabs", "#d-one", () =>
-      clickCenter(direct.getByRole("tab", { name: "Findings", exact: true })),
+      clickCentre(page, direct.getByRole("tab", { name: "Findings", exact: true })),
     ),
     500,
     1,
   );
 
   const timingTop = await switchTo("#direct-tabs", "#d-three", () =>
-    clickCenter(page.locator("#jump-three")),
+    clickCentre(page, page.locator("#jump-three")),
   );
   expect(timingTop).toBeGreaterThan(0);
   expect(timingTop).toBeLessThan(400);
@@ -2224,7 +2206,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   expect(targetGap).toBeGreaterThanOrEqual(0);
   expect(targetGap).toBeLessThanOrEqual(24);
 
-  await clickCenter(direct.getByRole("tab", { name: "Timing", exact: true }));
+  await clickCentre(page, direct.getByRole("tab", { name: "Timing", exact: true }));
   expect(
     await switchTo("#direct-tabs", "#d-four", () => page.keyboard.press("ArrowRight")),
   ).toBe(0);
@@ -2235,7 +2217,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await scrollToPos("#wrapped-body", 50);
   expectNear(
     await switchTo("#wrapped-body", "#w-two", () =>
-      clickCenter(wrapped.getByRole("tab", { name: "Two", exact: true })),
+      clickCentre(page, wrapped.getByRole("tab", { name: "Two", exact: true })),
     ),
     50,
     1,
@@ -2244,7 +2226,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await scrollToPos("#wrapped-body", 550);
   expectNear(
     await switchTo("#wrapped-body", "#w-three", () =>
-      clickCenter(wrapped.getByRole("tab", { name: "Three", exact: true })),
+      clickCentre(page, wrapped.getByRole("tab", { name: "Three", exact: true })),
     ),
     stripStart,
     1,
@@ -2256,7 +2238,7 @@ test("side tab reveal flashes the whole row not the name", async ({ page, serve 
     `<lf-tabs id="${tabsId}"${attrs}>` +
     (["one", "two"] as const)
       .map((n) => {
-        const title = n[0]!.toUpperCase() + n.slice(1);
+        const title = capitalise(n);
         return (
           `<lf-tab id="${prefix}-${n}" label="${title}" summary="Summary ${n}">` +
           `<lf-group id="ask-${prefix}-${n}" label="Pick ${n}?"><h2>Pick ${n}?</h2>` +
@@ -2275,31 +2257,7 @@ test("side tab reveal flashes the whole row not the name", async ({ page, serve 
   );
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.evaluate(() => {
-    const win = window as MotionWindow;
-    win.__lfHeld = [];
-    const inner = Element.prototype.animate;
-    Element.prototype.animate = function (...args) {
-      const motion = inner.apply(this, args);
-      if (
-        motion.timeline !== document.timeline ||
-        motion.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY
-      ) {
-        return motion;
-      }
-      motion.pause();
-      motion.currentTime = 0;
-      win.__lfHeld!.push(motion);
-      motion.finished.then(
-        () => {
-          const at = win.__lfHeld!.indexOf(motion);
-          if (at >= 0) win.__lfHeld!.splice(at, 1);
-        },
-        () => {},
-      );
-      return motion;
-    };
-  });
+  await holdMotion(page);
 
   const flashCounts = (tabsId: string, panelId: string) =>
     page.locator(`#${tabsId} [aria-controls="${panelId}"]`).evaluate((tab) => ({

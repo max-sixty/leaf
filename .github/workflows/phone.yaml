@@ -16,9 +16,13 @@ permissions: {}
 jobs:
   iphone:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       UV_PYTHON: "3.14"
+      AGENT_DEVICE_PLATFORM: ios
+      AGENT_DEVICE_SESSION: phone
+      AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS: "0"
+      AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS: "0"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,8 +36,6 @@ jobs:
         with:
           bun-version: "1.4.5"
 
-      # An iPhone's first start keeps every core busy for minutes, so what needs the
-      # network or a compiler comes before it.
       - name: Install Leaf, the phone's driver and the tunnel
         run: |
           ln -s "$PWD" ~/leaf
@@ -48,7 +50,12 @@ jobs:
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
           xcrun simctl bootstatus "$phone" -b
-          agent-device prepare ios-runner --platform ios --udid "$phone" --timeout 900000
+          # An iPhone's first start keeps some hundred processes busy for a quarter of
+          # an hour, in which the tunnel drops and a tap takes half a minute.
+          while (($(sysctl -n vm.loadavg | cut -d' ' -f2 | cut -d. -f1) > 30)); do sleep 10; done
+          agent-device prepare ios-runner --udid "$phone" --timeout 900000
+          agent-device open https://leaf.page/
+          agent-device snapshot -i
 
       - name: Open the door
         env:
@@ -66,7 +73,7 @@ jobs:
           ClientAliveInterval 15
           PidFile $PWD/pid
           Subsystem sftp internal-sftp
-          SetEnv "PATH=$PATH" UV_PYTHON=$UV_PYTHON AGENT_DEVICE_PLATFORM=ios AGENT_DEVICE_SESSION=phone AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS=0 AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS=0
+          SetEnv $(env | grep -E '^(PATH|UV_PYTHON|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
           END
           /usr/sbin/sshd -f "$PWD/sshd"
           ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel 2>&1 &

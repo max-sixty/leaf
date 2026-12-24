@@ -8,7 +8,7 @@
 Playwright's phone viewport has no on-screen keyboard, no touch scrolling and none of
 Safari's own bars, so use this for a fault that needs one of them. The phone runs on one
 of a few Macs that GitHub rents out (`.github/workflows/phone.yaml`), so start one when
-you have something to try, and end it when you are done. It takes some six minutes to
+you have something to try, and end it when you are done. It takes some twenty minutes to
 start, and ends by itself five minutes after your last command, or after an hour.
 
 \b
@@ -17,8 +17,11 @@ Every command runs on that Mac over the SSH file this writes:
 \b
 - **The phone**: `agent-device open URL`, then `wait text "…"`, `find "…"`, which taps
   the part whose label holds those words, `type "…"` and `screenshot x.png`.
-  `snapshot -i` lists what is on screen. With the keyboard up, scroll with
-  `gesture pan X Y DX DY MS`. `agent-device help workflow` says the rest.
+  `snapshot -i` lists what is on screen. Scroll with a finger, as in `gesture pan 200
+  300 0 -180 300`. To paste a picture, hold one on a page (`press X Y --hold-ms 1200`),
+  `find Copy`, then `press X Y --double-tap` a word in the text box and `find Paste
+  --first`. `agent-device help workflow` says the rest. Each command takes some seconds,
+  so join several with `;` in one SSH command.
 - **Leaf**: a clone of `main` in `leaf/`. For a pushed branch, `git fetch origin BRANCH
   && git checkout FETCH_HEAD` there. `(trap "" HUP; exec uv run leaf-dev preview
   EXAMPLE) > ~/preview 2>&1 < /dev/null &` serves an example, or an `.html` file with

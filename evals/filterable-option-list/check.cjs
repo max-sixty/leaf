@@ -119,20 +119,25 @@ function checkFilterStructure(filter) {
   }
 
   const fields = [
-    ...new Set((filter.getAttribute("by") ?? "").trim().split(/\s+/).filter(Boolean)),
+    ...new Set(
+      (filter.getAttribute("by") ?? "")
+        .split(",")
+        .map((field) => field.trim().toLowerCase().replaceAll(" ", "-"))
+        .filter(Boolean),
+    ),
   ];
   const categoryField = fields.find((field) => matchesColumn(matched, field, 1));
   const usageField = fields.find((field) => matchesColumn(matched, field, 2));
   if (!categoryField || !usageField || categoryField === usageField) {
     return fail(
-      `<lf-filter by="${fields.join(" ")}"> must declare distinct fields with matching data-* attributes covering both category and usage across all 28 options.`,
+      `<lf-filter by="${fields.join(", ")}"> must declare distinct fields with matching data-* attributes covering both category and usage across all 28 options.`,
     );
   }
 
   return {
     pass: true,
     score: 1,
-    reason: `28 packages inside direct <lf-options multiple> with 8 Unused pre-selected and by="${fields.join(" ")}" (category=${categoryField}, usage=${usageField}).`,
+    reason: `28 packages inside direct <lf-options multiple> with 8 Unused pre-selected and by="${fields.join(", ")}" (category=${categoryField}, usage=${usageField}).`,
   };
 }
 

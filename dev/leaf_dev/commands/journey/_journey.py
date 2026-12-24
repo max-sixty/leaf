@@ -108,7 +108,6 @@ from leaf.base.sessions import session_live, session_record, turn_open
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log.events import build_threads, logged_fragment
 from leaf.log.observation_log import read_observations
-from leaf.records.page_timings import Records, page_timings
 from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.render_probes import open_render_context, open_render_page
 from leaf.source.revision_artifact import revision_path
@@ -117,6 +116,7 @@ from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
 from leaf_dev.browser import WINDOWS, stand_for_person, unfold_row
 from leaf_dev.page_fixtures import copy_page_logs, record_run_context
+from leaf_dev.page_timings import Records, page_timings
 from leaf_dev.review_scenario import (
     COMMENTS,
     EDITED_NAMES,

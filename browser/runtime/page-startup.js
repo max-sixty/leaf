@@ -29,7 +29,14 @@
    own. */
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { restoreDesignMode } from "./annotations/design-mode.js";
-import { Atom, AtomRegistry, Cause, Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Cause,
+  Context,
+  Effect,
+  Layer,
+} from "/vendor/effect-ui.js";
 
 import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";
@@ -70,8 +77,22 @@ import { offlineInteractive, runtime } from "./state/context.js";
 import { whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient,                          } from "./transport/server-client.js";
+import { Margin } from "./annotations/overlay.js";
 
 
+
+
+
+/** The owners the page's boot and startup act through. */
+export class Application extends Context.Service
+
+
+
+
+
+
+
+ ()("leaf/Application") {}
 
 
 
@@ -118,7 +139,7 @@ const reporting = (report                          ) =>
   );
 
 /** The page's startup, which the document's root builds once it has drawn the page. */
-export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
+export const pageStartup = ({ scripts, bootIntent }                    ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
@@ -127,7 +148,9 @@ export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read           = (atom) => registry.get(atom);
-      const { floatingPanel, items, writingResume, threadDestinations, overlay } = app;
+      const { floatingPanel, questionArrival, writingResume, threadDestinations } =
+        yield* Application;
+      const margin = yield* Margin;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -160,7 +183,7 @@ export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
         const threadAddress = createThreadAddress({
           shown: openThreadAtom,
           putAway: (list, from) => {
-            overlay?.inlineThreadView.dismiss();
+            margin.closeCard();
             return floatingPanel.putThreadAway(list, from);
           },
           openPageThread: anchorTravel.openPageThread,
@@ -208,7 +231,8 @@ export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
             }
           }
           if (!host) return;
-          const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
+          const target =
+            (!offlineInteractive && questionArrival.arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
@@ -283,7 +307,7 @@ export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
             Effect.ignore,
             Effect.forkScoped,
           );
-          overlay?.flushLayout();
+          margin.flushLayout();
           landFragment();
           yield* Effect.promise(() =>
             deferredArrival(arrive(restoration, landArrival)),

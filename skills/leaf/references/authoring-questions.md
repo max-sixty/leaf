@@ -56,6 +56,15 @@ inside that option, where the user picks it, showing today in the option that ke
 (or above the options when none does); give multi-capture option tables the same columns
 in the same order (`authoring-evidence.md`, "Source files and media").
 
+Where a choice turns only on which version looks or reads better, you can ask it blind, so
+the user picks by eye rather than by what is new or what you would choose. Draw the same
+example each way, title the options “The first” and “The second”, and say that one is
+today's without saying which. Flip a coin for which comes first, since a user who knows
+that today's usually does would see through it. Recommend nothing, give the new version's
+cost above the options, and offer “No real difference”, which keeps today's. Nothing the
+user can read, such as a caption or a picture's `alt`, should tell them apart. Once they
+pick, say which was which.
+
 When the user tries the options by operating them, such as stepping each through the same
 states or dragging a width across a threshold, let the control that tries an option also
 record the pick: ask with a playground (`leaf package list`), whose fields are the pick and

@@ -3879,7 +3879,7 @@ def test_a_form_with_no_submit_button_records_its_settings_and_asks_nothing(
         source = source.replace(button, "")
     source = source.replace(
         "<output",
-        '<button id="big" commandfor="t" command="--set" value="seats=9">Big team</button><output',
+        '<button id="big" commandfor="plan" command="--set" value="seats=9">Big team</button><output',
     )
     page = open_page(browser, serve(source))
     url = page.url

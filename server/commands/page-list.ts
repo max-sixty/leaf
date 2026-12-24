@@ -73,14 +73,14 @@ const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
 const decodeManifest = Schema.decodeUnknownOption(RevisionManifestSchema);
 const decodeTitle = Schema.decodeUnknownOption(Schema.String);
 const decodeActivityPresence = Schema.decodeUnknownOption(ActivityPresenceSchema);
-const decodeOnUserItems = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
+const decodeQuestions = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
 const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
 
 export interface LivePageListing {
   readonly url: string;
   readonly title: string;
   readonly presence: "here" | "away" | "gone";
-  readonly on_user: number;
+  readonly questions: number;
   readonly threads: { readonly open: number; readonly unread: number };
 }
 
@@ -130,7 +130,7 @@ export const readPageListing = Effect.fn("pageList.readPageListing")(function* (
       onNone: () => "away" as const,
       onSome: (activity) => activity.presence,
     }),
-    on_user: Option.match(decodeOnUserItems(stored["on_user_items"]), {
+    questions: Option.match(decodeQuestions(stored["questions"]), {
       onNone: () => 0,
       onSome: (items) => items.length,
     }),
@@ -324,7 +324,7 @@ export interface PageListEntry {
   readonly page_key: string;
   readonly title: string;
   readonly url: string | null;
-  readonly on_user: number | null;
+  readonly questions: number | null;
   readonly threads: { readonly open: number; readonly unread: number } | null;
   readonly restarting: boolean;
   readonly harness: string | null;
@@ -392,17 +392,17 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     let url: string | null = unlistedState !== undefined ? unlistedState[1] : null;
 
     let title: string;
-    let onUser: number | null;
+    let questions: number | null;
     let threads: { readonly open: number; readonly unread: number } | null;
 
     if (listing === undefined) {
       title = (yield* latestTitle(page)) || pathService.basename(page);
-      onUser = null;
+      questions = null;
       threads = null;
     } else {
       title = listing.title;
       url = listing.url;
-      onUser = listing.on_user;
+      questions = listing.questions;
       threads = listing.threads;
     }
 
@@ -421,7 +421,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       page_key: pageKeyOfCanonical(page),
       title,
       url,
-      on_user: onUser,
+      questions,
       threads,
       restarting,
       harness: claim !== undefined ? claim.harness : null,

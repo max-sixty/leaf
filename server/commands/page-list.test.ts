@@ -242,7 +242,7 @@ describe("commands/page-list", () => {
             title: 999,
             threads: { open: -1, unread: "bad" },
             activity: { presence: "bogus" },
-            on_user_items: "nope",
+            questions: "nope",
           }),
         );
         const parsed = yield* readPageListing(minimalPath);
@@ -252,7 +252,7 @@ describe("commands/page-list", () => {
         assert.strictEqual(parsed!.listing.title, "Untitled page");
         assert.deepStrictEqual(parsed!.listing.threads, { open: 0, unread: 0 });
         assert.strictEqual(parsed!.listing.presence, "away");
-        assert.strictEqual(parsed!.listing.on_user, 0);
+        assert.strictEqual(parsed!.listing.questions, 0);
 
         // Missing or unparsable URL / corrupt JSON returns undefined.
         const badUrl = pathService.join(dir, "bad-url.json");
@@ -432,7 +432,7 @@ describe("commands/page-list", () => {
                 ts: null,
                 next_transition_at: null,
               },
-              on_user_items: [
+              questions: [
                 {
                   id: "q1",
                   kind: "widget",
@@ -471,19 +471,19 @@ describe("commands/page-list", () => {
             pEntry.url,
             pageUrl(persistent, "127.0.0.1", 59101, token),
           );
-          assert.isNull(pEntry.on_user);
+          assert.isNull(pEntry.questions);
           assert.isNull(pEntry.threads);
           assert.isTrue(yield* fs.exists(pListing));
 
           const fEntry = byPage.get(fresh)!;
           assert.isTrue(fEntry.restarting);
           assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
-          assert.isNull(fEntry.on_user);
+          assert.isNull(fEntry.questions);
 
           const oEntry = byPage.get(otherLeaf)!;
           assert.isFalse(oEntry.restarting);
           assert.strictEqual(oEntry.url, otherUrl);
-          assert.strictEqual(oEntry.on_user, 1);
+          assert.strictEqual(oEntry.questions, 1);
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
           assert.isTrue(oEntry.session_alive);
 
@@ -640,7 +640,7 @@ describe("commands/page-list", () => {
             { concurrency: "unbounded" },
           );
 
-          // Write live Claude Code registry entry (with On Me prefix) + Codex index (with torn line).
+          // Write live Claude Code registry entry (with Questions prefix) + Codex index (with torn line).
           yield* fs.writeFileString(
             pathService.join(claudeConfig, "sessions", `${process.pid}.json`),
             JSON.stringify({
@@ -827,7 +827,7 @@ describe("commands/page-list", () => {
               p.session_name,
               p.session_alive,
               p.url !== null,
-              p.on_user,
+              p.questions,
               p.restarting,
             ]),
             [

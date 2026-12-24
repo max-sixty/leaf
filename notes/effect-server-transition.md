@@ -339,14 +339,15 @@ real browser runtime and was kept off `main`.
    - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
      idempotency land with Stage 2 admission when a live writer consumes them.
 3. **Distribution (Option A2) and first `bin/leaf` cutover:**
-   - **Settled (Option A2):** Leaf's server runs from committed `server/*.ts` on host
-     `bun >= 1.4.5` via
+   - **Settled (Option A2, planned for the cutover stream):** Leaf's server will run
+     from committed `server/*.ts` on host `bun >= 1.4.5` via
      `bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"`.
-     Third-party code ships as one generated, tree-shaken `server/vendor/effect.js`
+     Third-party code will ship as one generated, tree-shaken `server/vendor/effect.js`
      (holding only symbols `server/` imports, ~0.92 MB raw / ~0.29 MB gz, ~64 MB
      `leaf mcp` RSS on Bun 1.4.5) plus generated `server/vendor/tsconfig.json` and
-     `server/vendor/effect.LICENSES.txt`, built and verified by `build:browser` /
-     `check:browser` and `dependency-bundles.mjs`. No first-party bundle is committed.
+     `server/vendor/effect.LICENSES.txt`, to be built and verified by `build:browser` /
+     `check:browser` and `dependency-bundles.mjs`. No first-party bundle will be
+     committed.
    - Before switching Stage 1 commands in `bin/leaf` (checking `uv` and `bun >= 1.4.5`
      together, searching `$HOME/.bun/bin`, setting `NO_PROXY=127.0.0.1`, dispatching
      before `SANDBOX_RUNTIME`), verify the bare `leaf page` exit code (`0` vs `2`) and

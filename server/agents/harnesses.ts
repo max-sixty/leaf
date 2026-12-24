@@ -99,12 +99,12 @@ const decodeAntigravityConversation = Schema.decodeUnknownOption(
   AntigravityConversationSchema,
 );
 
-const ON_ME_MARK = "🍃";
+const QUESTION_MARK = "🍃";
 
-/** Strip the `🍃<count> ` On Me prefix Leaf adds to a Claude Code session name. */
+/** Strip the `🍃<count> ` Questions prefix Leaf adds to a Claude Code session name. */
 export const uncountedName = (name: string): string => {
-  if (!name.startsWith(ON_ME_MARK)) return name;
-  const afterMark = name.slice(ON_ME_MARK.length);
+  if (!name.startsWith(QUESTION_MARK)) return name;
+  const afterMark = name.slice(QUESTION_MARK.length);
   const space = afterMark.indexOf(" ");
   if (space <= 0) return name;
   const count = afterMark.slice(0, space);

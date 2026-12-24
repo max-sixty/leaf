@@ -119,7 +119,7 @@ const makeTestLayer = (
 };
 
 describe("agents/sessions, agents/harnesses, and agents/claims", () => {
-  it("strips On Me leaf counters cleanly in uncountedName", () => {
+  it("strips Questions leaf counters cleanly in uncountedName", () => {
     assert.strictEqual(uncountedName("🍃2 Fix the build"), "Fix the build");
     assert.strictEqual(uncountedName("🍃12 Ship notes"), "Ship notes");
     assert.strictEqual(uncountedName("🍃notanumber Title"), "🍃notanumber Title");
@@ -324,7 +324,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         yield* fs.makeDirectory(codexHome, { recursive: true });
         yield* fs.makeDirectory(appData, { recursive: true });
 
-        // Claude Code registry with live record (On Me count) + stale dead record.
+        // Claude Code registry with live record (Questions count) + stale dead record.
         yield* fs.writeFileString(
           pathService.join(claudeConfig, "sessions", `${process.pid}.json`),
           JSON.stringify({

@@ -385,6 +385,7 @@ lf-playground[controls="rail"] {
     box-sizing: border-box;
     margin: 0;
     font: var(--lf-font-status);
+    font-size: max(var(--lf-entry-floor), 1em);
     color: var(--lf-ink);
   }
   :where(input:not([type="checkbox"], [type="radio"])),

@@ -207,16 +207,14 @@ import { targetSegments } from "../readings/resolved-target.js";
 import {
   authoredScope,
   blockAt,
-  DATUM,
   findQuote,
   messageReading,
   pageDocument,
   pageWords,
   passageIn,
-  readingHolding,
-  runReading,
   segmentsIn,
   spanIn,
+  wholePage,
 } from "../readings/passages.js";
 import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
@@ -470,7 +468,7 @@ function readSelection(): EntryRecord["selection"] {
   const anchor = words && anchorForRange(words);
   const segments = anchor?.quote ? targetSegments(resolveAnchor(anchor)) : [];
   if (!anchor || !segments[0]) return null;
-  const reading = passageReading(segments);
+  const reading = wholePage();
   const [base] = spanIn(reading, segments);
   const start = readingIndex(reading, range.startContainer, range.startOffset);
   const end = readingIndex(reading, range.endContainer, range.endOffset);
@@ -591,7 +589,7 @@ function passageEnds({
   const segments = targetSegments(resolveAnchor(anchor));
   // Words the page draws, since a passage resolves through what a reader has shut too.
   if (!segments[0] || !segments.every(({ node }) => drawn(upFrom(node)))) return null;
-  return endsFrom(passageReading(segments), segments, ends);
+  return endsFrom(wholePage(), segments, ends);
 }
 
 // The ends `ends` name from the start of the passage `segments` in `reading`.
@@ -627,17 +625,6 @@ function messageEnds(
   const reading = messageReading(body);
   const segments = findQuote(reading, quote, context);
   return segments[0] ? endsFrom(reading, segments, ends) : null;
-}
-
-// The reading a passage of the page is read in, the one its anchor is captured and
-// found again in: its part's, or the run of words from the datum it starts in to the one
-// it ends in, for a passage across data (readings/passages.js, `runReading`).
-function passageReading([head, ...rest]: readonly Segment[]) {
-  const first = head && closestAcross(head.node, DATUM);
-  const last = closestAcross((rest.at(-1) ?? head)?.node ?? null, DATUM);
-  return first && last && first !== last
-    ? runReading(first, last)
-    : readingHolding(head?.node ?? pageDocument());
 }
 
 // Whether a record can place the page itself: a landmark it can find again, its start,

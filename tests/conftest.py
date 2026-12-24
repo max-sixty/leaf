@@ -22,6 +22,7 @@ import greenlet
 import psutil
 import pytest
 from click.testing import CliRunner
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
@@ -878,7 +879,10 @@ def _lent(engine, request):
     finally:
         for context in reversed(engine.contexts):
             for page in context.pages:
-                page.unroute_all(behavior="ignoreErrors")
+                # The handlers have stopped by the time Playwright's Firefox fails here,
+                # as it does once a page has navigated away from a request it held.
+                with contextlib.suppress(PlaywrightError):
+                    page.unroute_all(behavior="ignoreErrors")
             context.unroute_all(behavior="ignoreErrors")
             context.close()
 

@@ -5,7 +5,7 @@
  * which keep their state, with two exceptions. A select holds its choice in its options,
  * which the patch may rebuild, so a retained select takes its choice back. And Firefox
  * (162) takes focus from a `textarea` inside a node it moves, and sends no event, so the
- * control the user is on takes focus back where the patch left it on nothing.
+ * field the user is typing in takes focus back where the patch left it on nothing.
  * Generated controls, and an author's whose value a widget keeps, may name a stable
  * `data-lf-carry` key inside their nearest named owner, which must itself match authored markup by id and tag. Another named
  * wrapper establishes a different scope, never skipped. A control in the shadow root
@@ -668,7 +668,7 @@ export function restoreCarry(
     });
   restoreFocus(false);
   const { body } = document;
-  if (at && at !== body && placeable(at) && deepFocus() === body)
+  if (at && typesText(at) && placeable(at) && deepFocus() === body)
     handoffFocus(() => focusDestination(at, "return"));
   return () => {
     for (const record of positions) {

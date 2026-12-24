@@ -33,7 +33,6 @@ packages describe each page as it stands. Each table of runs names the first it 
 since the two began on different days and a command may have run before either.
 """
 
-import functools
 import json
 import re
 from collections import Counter, defaultdict
@@ -95,7 +94,6 @@ def _help_subcommands(help_text: str) -> list[str]:
     return names
 
 
-@functools.cache
 def declared_leaf_commands() -> list[str]:
     """Every command `bin/leaf` shows in its help, as an agent types it."""
     top = _help_subcommands(run_leaf(ROOT, None, "--help", check=True).stdout)

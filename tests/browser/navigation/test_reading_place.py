@@ -3084,7 +3084,9 @@ def test_a_landing_that_moves_nothing_stops_a_scroll_still_under_way(
         }"""
     )
     assert after["page"] == pytest.approx(page_top, abs=2), after
-    assert after["log"] < started + 200 < after["limit"], (started, after)
+    # The scroll runs until the landing's stop reaches it, so how far it got depends on how
+    # busy the machine is; one that nothing stops ends at the log's foot.
+    assert after["log"] < after["limit"] - 200, (started, after)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

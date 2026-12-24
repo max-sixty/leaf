@@ -176,6 +176,18 @@ describe("source/html (parse5)", () => {
     const delivered = doc.deliveredSheets();
     assert.strictEqual(delivered.length, 5);
   });
+
+  it("names an element's own line below a line that ends in a bare ampersand", () => {
+    const html =
+      "<p title='c &\n d'>a &\r\nb</p>\n<style>i { color: red }</style>\n<p style='x: y'>";
+    const doc = parseSourceDocument(html);
+    assert.strictEqual(doc.styleBlocks[0]!.line, 4);
+    assert.strictEqual(doc.inlineStyles[0]!.line, 5);
+    assert.deepStrictEqual(
+      doc.deliveredSheets().map(({ sheet }) => sheet),
+      ["page <style> (line 4)", "<p style> (line 5)"],
+    );
+  });
 });
 
 describe("source/passages (words)", () => {

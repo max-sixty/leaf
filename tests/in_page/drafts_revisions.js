@@ -1,4 +1,4 @@
-/* Compiled from drafts_revisions.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/drafts/test_revisions.py does inside the page. */
+/* Compiled from drafts_revisions.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/drafts/revisions.spec.ts does inside the page. */
 import { PAGE_INTERFACE, readApplication } from "/runtime/check-api.js";
 
 /** Whether the application reads revision `revision` of the document. */

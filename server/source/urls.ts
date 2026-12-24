@@ -136,6 +136,10 @@ export const besidePath = (importerRel: string, target: string): string => {
   return posixNormPath(dir ? `${dir}/${target}` : target);
 };
 
+/** Whether a POSIX-relative package or browser path lies inside a `vendor/` directory. */
+export const isVendorPath = (relPath: string): boolean =>
+  relPath.split("/").includes("vendor");
+
 export const quotePath = (logicalPath: string): string =>
   logicalPath
     .split("/")

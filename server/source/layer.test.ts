@@ -656,6 +656,19 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           );
         }
 
+        // Bytes that are not UTF-8, and a byte order mark, are refused rather than read around.
+        for (const [bytes, reason] of [
+          [[0x7b, 0x22, 0xff, 0x22, 0x3a, 0x7b, 0x7d, 0x7d], /must be UTF-8/],
+          [[0xef, 0xbb, 0xbf, 0x7b, 0x7d], /must be a JSON object/],
+        ] as const) {
+          yield* fs.writeFile(
+            pathService.join(pageDir, "page", "registry.json"),
+            Uint8Array.from(bytes),
+          );
+          const error = yield* cmdReference(pageDir).pipe(Effect.flip);
+          assert.match(String(error.message), reason);
+        }
+
         // Missing package in layer.json -> layer-unavailable
         yield* fs.remove(pathService.join(pageDir, "page", "registry.json"));
         yield* writeJson(fs, pathService.join(pageDir, LAYER_FILE), {

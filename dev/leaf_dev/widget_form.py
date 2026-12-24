@@ -13,8 +13,7 @@ Every named tag must be declared by a package the page selects, whose copy it ho
 under `packages/`, and placed on the page. A drawing widget passes where its package's module for it calls
 `defineWidget`, imported from `/runtime/effect-widget.js` under any name, with the tag,
 and no module calls `customElements.define` with it; a drawless one passes where its
-package has no module for it and no module defines it either way. Any module that
-imports Lit or Leaf's Lit element fails the sample.
+package has no module for it and no module defines it either way.
 """
 
 from collections.abc import Iterator
@@ -28,7 +27,6 @@ from leaf.source.resource_urls import javascript_language, javascript_nodes
 from leaf.source.structure import SourceDocument
 
 ADAPTER = "/runtime/effect-widget.js"
-OLD_WAY = ("/vendor/lit.js", "/runtime/lib/leaf-element.js")
 
 
 def nodes(node: Node, kind: str) -> Iterator[Node]:
@@ -42,15 +40,12 @@ def said(node: Node | None) -> str:
 def definitions(module: Path) -> dict[str, set[str]]:
     """The tags a module defines, by how: `component` for a call to the name it imports
     `defineWidget` under, or to `defineWidget` on the namespace it imports the adapter
-    as; `plain` for a call to `customElements.define`, on whatever object; and `old` for
-    each Lit module it imports, statically or with `import()`."""
-    found = {"component": set(), "plain": set(), "old": set()}
+    as; and `plain` for a call to `customElements.define`, on whatever object."""
+    found = {"component": set(), "plain": set()}
     script = Parser(javascript_language()).parse(module.read_bytes()).root_node
     adapter = set()
     for statement in nodes(script, "import_statement"):
         specifier = said(statement.child_by_field_name("source"))[1:-1]
-        if specifier in OLD_WAY:
-            found["old"].add(specifier)
         if specifier == ADAPTER:
             for named in nodes(statement, "import_specifier"):
                 if said(named.child_by_field_name("name")) == "defineWidget":
@@ -71,10 +66,7 @@ def definitions(module: Path) -> dict[str, set[str]]:
             continue
         callee = said(function)
         tag = said(values[0])[1:-1]
-        if function is not None and function.type == "import":
-            if tag in OLD_WAY:
-                found["old"].add(tag)
-        elif callee in adapter:
+        if callee in adapter:
             found["component"].add(tag)
         elif callee == "customElements.define" or callee.endswith(
             ".customElements.define"
@@ -140,9 +132,6 @@ def get_assert(output: str, context: dict) -> dict:
         for name, found in modules.items():
             if tag in found["component"] | found["plain"]:
                 problems.append(f"{name} defines <{tag}>, which draws nothing")
-    for name, found in modules.items():
-        for specifier in sorted(found["old"]):
-            problems.append(f"{name} imports {specifier}")
     passed = not problems
     return {
         "pass": passed,

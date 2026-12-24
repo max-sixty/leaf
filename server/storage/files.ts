@@ -147,11 +147,9 @@ export interface FileWrite {
 }
 
 /**
- * Stage every write beside its target, then rename each into place in order, so a
- * reader sees a whole file and a failed write changes none. A symlink's target is
- * replaced, and an existing file keeps its mode.
+ * Write `data` to `filePath`, applying `options.mode` when given, and `fsync(2)`
+ * the descriptor before closing.
  */
-/** Write `data` to `filePath` and `fsync(2)` the descriptor before closing. */
 export const writeFileDurable = Effect.fnUntraced(function* (
   filePath: string,
   data: Uint8Array,
@@ -165,15 +163,17 @@ export const writeFileDurable = Effect.fnUntraced(function* (
         ...(options?.mode !== undefined ? { mode: options.mode } : {}),
       });
       yield* file.writeAll(data);
+      if (options?.mode !== undefined) yield* fs.chmod(filePath, options.mode);
       yield* file.sync;
     }),
   );
 });
 
 /**
- * Durably stage and atomically replace a batch of files: every file is written
- * and `fsync`ed before any target is replaced, an existing file keeps its mode,
- * and every target's parent directory is `fsync`ed afterward.
+ * Stage every write beside its target and `fsync(2)` it, then rename each into
+ * place in order and `fsync(2)` the target directories, so a reader sees a whole
+ * file and a failed write changes none. A symlink's target is replaced, and an
+ * existing file keeps its mode.
  */
 export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
   writes: ReadonlyArray<FileWrite>,
@@ -192,18 +192,14 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
         directory: pathService.dirname(target),
         prefix: ".leaf-",
       });
-      const existing = mode === undefined ? yield* statIfExists(target) : undefined;
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const file = yield* fs.open(tmp, { flag: "w" });
-          yield* file.writeAll(data);
-          if (mode !== undefined) {
-            yield* fs.chmod(tmp, mode & 0o7777);
-          } else if (existing !== undefined) {
-            yield* fs.chmod(tmp, existing.mode & 0o7777);
-          }
-          yield* file.sync;
-        }),
+      const effectiveMode =
+        mode !== undefined
+          ? mode & 0o7777
+          : ((yield* statIfExists(target))?.mode ?? undefined);
+      yield* writeFileDurable(
+        tmp,
+        data,
+        effectiveMode !== undefined ? { mode: effectiveMode & 0o7777 } : undefined,
       );
       return { tmp, target };
     }),

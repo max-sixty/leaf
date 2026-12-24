@@ -225,6 +225,9 @@ export const tokenizeCss = (css: string) => {
         // UnexpectedNewLineInString also emits TokenType.BadString at the same offset;
         // BadString is reported by the token-tree check so we avoid duplicates.
         if (err.message === ParseErrorMessage.UnexpectedNewLineInString) return;
+        // CSS reads a stray backslash as a delimiter, which drops only its own rule.
+        if (err.message === ParseErrorMessage.InvalidEscapeSequenceAfterBackslash)
+          return;
         tokenizerErrors.push({ offset: err.sourceStart, message: err.message });
       },
     },

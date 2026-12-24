@@ -45,6 +45,7 @@ import {
   captureFinding,
   decodeUtf8Strict,
   dependencyReference,
+  isVendorPath,
   posixExtname,
   resourceType,
 } from "./urls";
@@ -523,7 +524,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         captureFinding("script-not-utf8", { file: modulePath }),
       );
     }
-    if (!rel.split("/").includes("vendor")) {
+    if (!isVendorPath(rel)) {
       const parsed = parseProgramResult(decoded.success);
       if (parsed.error !== undefined) {
         const finding = jsSyntaxFinding(

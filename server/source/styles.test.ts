@@ -9,6 +9,7 @@ import {
   hasProperty,
   unguardedReads,
 } from "./styles";
+import { isVendorPath } from "./urls";
 
 describe("source/styles", () => {
   it.live(
@@ -60,7 +61,7 @@ describe("source/styles", () => {
 
         const unset: Array<string> = [];
         for (const src of sources) {
-          if (src.kind !== "css" || src.rel.split("/").includes("vendor")) continue;
+          if (src.kind !== "css" || isVendorPath(src.rel)) continue;
           for (const { name, row } of unguardedReads(src.text, isSet)) {
             unset.push(`${src.rel}:${row} reads ${name}`);
           }

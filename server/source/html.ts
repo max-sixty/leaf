@@ -12,6 +12,7 @@ import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { sha256Hex } from "../storage/state-home";
+import { buildLineIndex } from "./css";
 import {
   type ComposedRegistry,
   type RegistryObject,
@@ -608,7 +609,6 @@ const holderChain = (start: LfElementRecord | null): Array<LfElementRecord> => {
 export const enclosingWidgets = (
   rec: LfElementRecord,
 ): ReadonlyArray<LfElementRecord> => holderChain(rec.holder);
-
 /**
  * Inside an element whose tag declares `exhibit`, a widget is shown rather than
  * asked, whether or not the condition holds (`structure.shown_in`).
@@ -798,6 +798,8 @@ export const parseSourceDocument = (
   const controls: Array<HtmlElement> = [];
   const forms = new Map<string, HtmlElement>();
 
+  // parse5's own line numbers count a line twice when it ends in a bare `&`.
+  const position = buildLineIndex(source);
   const inlineScripts: Array<InlineScriptRecord> = [];
   const externalScripts: Array<ScriptRecord> = [];
   const links: Array<AttrRecord> = [];
@@ -822,7 +824,7 @@ export const parseSourceDocument = (
     }
     const title = escapeHtmlAttr(attrs.id ?? "Sample");
     const mainClass = escapeHtmlAttr(attrs.class || "layout-column");
-    const linePad = "\n".repeat(Math.max(0, loc.startTag.endLine - 1));
+    const linePad = "\n".repeat(position(contentStart).row - 1);
     const sampleSource =
       '<!doctype html><html lang="en"><head>' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -868,7 +870,16 @@ export const parseSourceDocument = (
     const located = isSourceElement(element);
     const tag = element.tagName;
     const attrs = elementAttrs(element);
-    const { line, column } = elementPosition(element);
+    const startOffset =
+      element.sourceCodeLocation?.startTag?.startOffset ??
+      element.sourceCodeLocation?.startOffset;
+    const { line, column } =
+      startOffset !== undefined
+        ? (() => {
+            const loc = position(startOffset);
+            return { line: loc.row, column: loc.column };
+          })()
+        : elementPosition(element);
     const isSvg = located && tag === "svg";
     let record: MutableLfElementRecord | null = null;
 
@@ -1251,7 +1262,7 @@ export const parseSourceDocument = (
         if (!isHtmlElement(node)) continue;
         const loc = node.sourceCodeLocation;
         if (loc?.startTag) {
-          const line = loc.startTag.startLine;
+          const line = position(loc.startOffset).row;
           const attrs = elementAttrs(node);
           if ("style" in attrs) {
             sheets.push({

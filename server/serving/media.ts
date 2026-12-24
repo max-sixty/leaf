@@ -140,6 +140,9 @@ const storeMedia = Effect.fn("media.storeMedia")(function* (
   return `/${MEDIA_DIR}/${name}`;
 });
 
+const typeName = (mediaType: string): string =>
+  mediaType.replace(/^image\//, "").toUpperCase();
+
 /** Validate one browser raster upload and persist it. */
 export const storeUploadedMedia = Effect.fn("media.storeUploadedMedia")(
   function* (
@@ -158,14 +161,14 @@ export const storeUploadedMedia = Effect.fn("media.storeUploadedMedia")(
     const mediaType = (contentType.split(";", 1)[0] ?? "").trim().toLowerCase();
     const declared = UPLOAD_TYPES[mediaType];
     if (declared === undefined) {
-      const allowed = Object.keys(UPLOAD_TYPES).sort().join(", ");
+      const allowed = Object.keys(UPLOAD_TYPES).sort().map(typeName).join(", ");
       return yield* new MediaUploadError({
         reason: `image type must be one of: ${allowed}`,
       });
     }
     if (!declared.matches(data)) {
       return yield* new MediaUploadError({
-        reason: `image bytes do not match ${mediaType}`,
+        reason: `the file isn’t a ${typeName(mediaType)} image`,
       });
     }
     return yield* storeMedia(pageDir, data, declared.suffix);

@@ -2,14 +2,14 @@
  * Stamping a page's saved source as the next numbered version, with optional
  * atomic authored-tree replacement guarded by `authoredDigest`.
  */
-import { Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
+import { Bytes, Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { NO_BODY, bytesEqual } from "../platform/util";
+import { NO_BODY } from "../platform/util";
 import { type RevisionCache, stampedVersion } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import {
@@ -115,7 +115,7 @@ const writeAuthoredFiles = Effect.fn("stamping.writeAuthoredFiles")(function* (
 
   for (const [name, data] of incoming) {
     const prev = previous.get(name);
-    if (prev !== undefined && bytesEqual(prev, data)) continue;
+    if (prev !== undefined && Bytes.Equivalence(prev, data)) continue;
     const target = pathService.join(pageDir, name);
     yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
     yield* fs.writeFile(target, data);

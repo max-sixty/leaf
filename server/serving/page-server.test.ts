@@ -54,6 +54,25 @@ const SAMPLE_PAGE_HTML = `<!doctype html>
 </html>
 `;
 
+const NoopWakeLayer = Layer.succeed(WakeNotifier, {
+  wakePage: () => Effect.void,
+  wakeInterrupted: () => Effect.void,
+  wakeRetryAt: () => Effect.succeed(null),
+  nameAdmittedThread: () => Effect.void,
+  titleUntitledThreads: () => Effect.succeed(false),
+});
+
+const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
+  runRenderPass: () =>
+    Effect.succeed({
+      outcome: "unread",
+      dataVersion: null,
+      findings: [],
+      visuals: {},
+      findingCodes: [],
+    }),
+});
+
 const makeTestLayer = (overrides?: {
   readonly wakeCalls?: Ref.Ref<Array<string>>;
   readonly llmResponse?: unknown;
@@ -70,7 +89,7 @@ const makeTestLayer = (overrides?: {
             Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
           titleUntitledThreads: () => Effect.succeed(false),
         })
-      : WakeNotifier.noopLayer;
+      : NoopWakeLayer;
   const inferenceOverride =
     overrides?.llmResponse !== undefined
       ? Layer.succeed(
@@ -94,7 +113,7 @@ const makeTestLayer = (overrides?: {
   return Layer.mergeAll(
     ServingRuntime.layer,
     wakeLayer,
-    HandoverRunner.unreadLayer,
+    UnreadHandoverLayer,
     inferenceOverride,
   ).pipe(Layer.provideMerge(base));
 };

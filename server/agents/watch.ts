@@ -1,20 +1,19 @@
 /**
  * Page watch, turn-boundary wake gate, `leaf wait`, between-turn watch, and
  * folded `--rewake` supervisor built on Effect `Scope`, `Leases.takeLease`,
- * and `FileSystem.watch`.
+ * and `openWatchFeed`.
  */
 import {
   Clock,
   DateTime,
   Duration,
   Effect,
-  FileSystem,
+  type FileSystem,
   Option,
   Path,
-  Scope,
-  Stream,
+  type Scope,
 } from "effect";
-import { FileLock, type HeldLock } from "../platform/file-lock";
+import { type FileLock, type HeldLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import { readEnv, shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
@@ -31,6 +30,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -49,7 +49,6 @@ import { type LeftOwed, Wake, leftLine } from "./wake";
 const REVIVAL_CHECK_SECONDS = 5;
 const REVIVAL_CHECK_INTERVAL: Duration.Duration =
   Duration.seconds(REVIVAL_CHECK_SECONDS);
-const FAILED_WATCH_POLL_INTERVAL: Duration.Duration = Duration.millis(500);
 export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
 
@@ -64,10 +63,6 @@ const serverRestartedFinding = (page: string, url: string): StructuredFinding =>
     text: formatFindingText(said),
   };
 };
-
-// ============================================================================
-// Pure Turn-Boundary Wake Gate (`session.WatchGate`)
-// ============================================================================
 
 export interface WatchGateConfig {
   readonly interrupted: boolean;
@@ -96,7 +91,7 @@ export const laterTurnWakes = (
   return liveTurn.state === "idle";
 };
 
-/** Whether wakeable events on a page may wake the session now (`WatchGate.should_wake`). */
+/** Whether wakeable events on a page may wake the session now. */
 export const shouldWake = (
   gate: WatchGateConfig,
   lifecycle: SessionLifecycle | null | undefined,
@@ -122,10 +117,6 @@ export const shouldWake = (
   );
 };
 
-// ============================================================================
-// Acknowledgement Helper (`session.wait_acknowledgement`)
-// ============================================================================
-
 const waitAcknowledgement = (
   harness: HarnessInstance | null,
   pageDir: string,
@@ -139,48 +130,10 @@ const waitAcknowledgement = (
   );
 };
 
-// ============================================================================
-// Scoped Page Watch (`Watch`)
-// ============================================================================
-
 interface ServerStatus {
   readonly dueMs: number;
   readonly state: "up" | "revived" | "lost";
 }
-
-/**
- * Wait until any watched directory emits a filesystem event or `timeout` elapses.
- *
- * When a directory watch fails (e.g. missing path or OS watch-limit reached),
- * falls back to a bounded poll tick (`FAILED_WATCH_POLL_INTERVAL`) instead of
- * completing immediately with `Stream.empty`, so watch loops never busy-spin.
- */
-export const awaitDirChangesOrTimeout = (
-  fs: FileSystem.FileSystem,
-  dirs: ReadonlyArray<string>,
-  timeout: Duration.Duration,
-): Effect.Effect<boolean> => {
-  const uniqueDirs = [...new Set(dirs.filter((d) => d.length > 0))];
-  if (uniqueDirs.length === 0) {
-    return Effect.sleep(timeout).pipe(Effect.as(false));
-  }
-  const fallbackTick = Stream.fromEffect(Effect.sleep(FAILED_WATCH_POLL_INTERVAL));
-  const streams = uniqueDirs.map((dir) =>
-    fs.watch(dir).pipe(Stream.catch(() => fallbackTick)),
-  );
-  const firstEvent = Stream.mergeAll(streams, { concurrency: "unbounded" }).pipe(
-    Stream.take(1),
-    Stream.runDrain,
-    Effect.as(true),
-    Effect.orElseSucceed(() => false),
-  );
-  return firstEvent.pipe(
-    Effect.timeoutOrElse({
-      duration: timeout,
-      orElse: () => Effect.succeed(false),
-    }),
-  );
-};
 
 const acquireWatchLeases = Effect.fn("watch.acquireLeases")(function* (
   leasePaths: ReadonlyArray<string>,
@@ -255,10 +208,6 @@ const checkServerState = (
     return { lost: state === "lost", revive };
   });
 
-// ============================================================================
-// `leaf wait [PAGE]` (`session.cmd_wait`)
-// ============================================================================
-
 export interface CmdWaitResult {
   readonly exitCode: number;
   readonly delivery?: Readonly<Record<string, unknown>> | undefined;
@@ -267,7 +216,7 @@ export interface CmdWaitResult {
 
 /**
  * Watch for the next batch on the session's held pages (or explicit `pageDir`)
- * and print one presented delivery (`session.cmd_wait`).
+ * and print one presented delivery.
  */
 export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   pageDir?: string,
@@ -293,7 +242,6 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   | Delivery
   | Wake
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
   const harnesses = yield* Harnesses;
@@ -331,6 +279,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         return { exitCode: 2, findings };
       }
       const heldLeases = maybeHeld.value;
+      const feed = yield* openWatchFeed({
+        pageDirs: explicit,
+        extraDirs: [home.claimsHome],
+      });
 
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
         passes += 1;
@@ -339,6 +291,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           return { exitCode: 2, findings };
         }
 
+        yield* feed.reset;
         const ownedList =
           harness !== null
             ? (yield* claims
@@ -346,6 +299,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 .pipe(Effect.orElseSucceed(() => []))).map((r) => r.claim.page)
             : [];
         const pages = [...new Set([...explicit, ...ownedList])];
+        yield* feed.sync({ pageDirs: pages, extraDirs: [home.claimsHome] });
 
         const livePages: Array<string> = [];
         const lostPages: Array<string> = [];
@@ -497,25 +451,17 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return { exitCode: 2, findings };
         }
-        yield* awaitDirChangesOrTimeout(
-          fs,
-          [...livePages, home.claimsHome],
-          REVIVAL_CHECK_INTERVAL,
-        );
+        yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
       }
       return { exitCode: 2, findings };
     }),
   );
 });
 
-// ============================================================================
-// Between-Turn Watch (`session.watch_between_turns`)
-// ============================================================================
-
 /**
  * Watch a session's held pages between turns, returning the wake line when
  * deliverable input or left-owed work wakes the session, or `null` when
- * superseded, retired, or the harness exited (`session.watch_between_turns`).
+ * superseded, retired, or the harness exited.
  */
 export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* (
   harness: HarnessInstance,
@@ -539,7 +485,6 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   | Delivery
   | Wake
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
   const sessions = yield* Sessions;
@@ -581,16 +526,24 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
       const maybeHeld = yield* acquireWatchLeases(leasePaths, true);
       if (Option.isNone(maybeHeld)) return null;
       const heldLeases = maybeHeld.value;
+      const feed = yield* openWatchFeed({
+        extraDirs: [home.claimsHome, home.sessionsDir],
+      });
 
       while (
         (options?.maxPasses === undefined || passes < options.maxPasses) &&
         (yield* harnesses.processRuns(harness))
       ) {
         passes += 1;
+        yield* feed.reset;
         const held = yield* claims
           .list(harness.session)
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
+        yield* feed.sync({
+          pageDirs: watchedPages,
+          extraDirs: [home.claimsHome, home.sessionsDir],
+        });
 
         const livePages: Array<string> = [];
         for (const pageDir of watchedPages) {
@@ -727,11 +680,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return null;
         }
-        yield* awaitDirChangesOrTimeout(
-          fs,
-          [...livePages, home.claimsHome],
-          REVIVAL_CHECK_INTERVAL,
-        );
+        yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
       }
       ended = "harness-exited";
       return null;
@@ -748,13 +697,9 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   return woke;
 });
 
-// ============================================================================
-// Unified `leaf hook --watch --rewake` (replaces `hooks/scripts/background-watch.py`)
-// ============================================================================
-
 /**
  * Check whether Claude Code's rewake guard (`LEAF_DELIVERS === CLAUDE_PID`)
- * permits this background watch to run (`hooks/scripts/background-watch.py`).
+ * permits this background watch to run.
  */
 export const rewakePermitted: Effect.Effect<boolean> = Effect.gen(function* () {
   const delivers = yield* readEnv("LEAF_DELIVERS");

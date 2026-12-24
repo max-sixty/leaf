@@ -3,17 +3,14 @@
  * and frozen preview/publication snapshots (`makeSnapshotPageSource`).
  *
  * `makeLivePageSource` holds a scoped `HeldActivation` ref, `RevisionCache`,
- * bounded package-stamped execution `Cache`, `TailStore`, and `PubSub` +
- * `Stream.share` watchers combining `FileSystem.watch`, a lightweight 20 ms
- * stat-poll on hot files (`events.jsonl`, `drafts@73.json`, `index.html`), and
- * a 1.5 s slow tick for external inputs.
+ * bounded package-stamped execution `Cache`, `TailStore`, and `PubSub`-backed
+ * change feeds fed by `openWatchFeed`.
  */
 import {
   Cache,
   Clock,
   type Context,
   Data,
-  Duration,
   Effect,
   FileSystem,
   Path,
@@ -21,7 +18,7 @@ import {
   Predicate,
   PubSub,
   Ref,
-  type Scope,
+  Scope,
   Stream,
 } from "effect";
 import type {
@@ -68,12 +65,12 @@ import {
   stampedVersion,
   versionRevisions,
 } from "../source/revisions";
-import { DRAFTS_FILE, EVENTS_FILE, canonicalPath, fileStamp } from "../storage/files";
+import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { type LiveFacts, Presence, presenceFingerprint } from "../agents/presence";
 import { threadCounts } from "../records/activity";
-import { DRAFTS_RECORD, type DraftsReading, readDrafts } from "./drafts";
+import { type DraftsReading, readDrafts } from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
@@ -81,7 +78,7 @@ import {
   questionRows,
   unreadThreadHeaders,
 } from "./listing-publisher";
-import { joinReading, unleasedPageReading } from "./page-inputs";
+import { joinReading, openWatchFeed, unleasedPageReading } from "./page-inputs";
 import {
   type ExecutingArtifact,
   type ServingResource,
@@ -89,10 +86,6 @@ import {
 } from "./runtime";
 import { browserDocument, buildServedReading, neededRevisions } from "./served-page";
 import { makeTailStore } from "./tail";
-
-const HOT_POLL_MS = 20;
-const SLOW_POLL_MS = 1_500;
-const LISTINGS_POLL_MS = 1_000;
 
 export type PageSourceError =
   | RefusedError
@@ -215,28 +208,6 @@ const loadNeededRevisions = Effect.fnUntraced(function* (
   return loaded;
 });
 
-/** Stream polling `readStamp` every `intervalMs` and emitting only when the stamp changes. */
-const pollOnChange = (
-  intervalMs: number,
-  readStamp: Effect.Effect<string>,
-): Stream.Stream<void> =>
-  Stream.unwrap(
-    readStamp.pipe(
-      Effect.map((initial) => {
-        let last = initial;
-        return Stream.tick(Duration.millis(intervalMs)).pipe(
-          Stream.mapEffect(() => readStamp),
-          Stream.filter((next) => {
-            if (next === last) return false;
-            last = next;
-            return true;
-          }),
-          Stream.as(undefined),
-        );
-      }),
-    ),
-  );
-
 export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
@@ -245,8 +216,8 @@ export interface LivePageSourceOptions {
 
 /**
  * Construct a scoped live `PageSource` for `pageDir` with warm `HeldActivation`,
- * `RevisionCache`, package-stamped execution `Cache`, `TailStore`, and `PubSub`
- * + `Stream.share` watchers.
+ * `RevisionCache`, package-stamped execution `Cache`, `TailStore`, and scoped
+ * `openWatchFeed` + `PubSub` change feeds.
  */
 export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(function* (
   pageDir: string,
@@ -264,7 +235,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   | RevisionCache
   | Presence
 > {
-  const fs = yield* FileSystem.FileSystem;
+  const scope = yield* Scope.Scope;
   const pathService = yield* Path.Path;
   const stateHome = yield* StateHome;
   const pageServices = yield* PageServices;
@@ -308,83 +279,42 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const heldRef = yield* Ref.make<HeldActivation | null>(null);
   const tailStore = yield* makeTailStore();
-  const changeBus = yield* PubSub.sliding<void>(16);
+  const pageChangeBus = yield* PubSub.sliding<void>(1);
+  const listingsChangeBus = yield* PubSub.sliding<void>(1);
 
   // Bounded execution cache keyed by (revision, artifactDigest, packageStamp)
   // so `leaf package install` / stylesheet edits invalidate cleanly.
-  const artifactForKey = new Map<string, RevisionArtifact>();
   const execCache = yield* Cache.make({
     capacity: 32,
-    lookup: (key: ExecCacheKey) => {
-      const artifact = artifactForKey.get(key.digest);
-      if (artifact !== undefined) {
-        return runtime.executing(artifact, canonicalDir);
-      }
-      return provideAll(
+    lookup: (key: ExecCacheKey) =>
+      provideAll(
         Effect.gen(function* () {
           const events = yield* readEvents(canonicalDir);
           const loaded = yield* revisionCache.load(canonicalDir, key.revision, events);
           return yield* runtime.executing(loaded.artifact, canonicalDir);
         }),
-      );
-    },
-  });
-
-  // Hot 20 ms poll checks ONLY events.jsonl, drafts, and index.html;
-  // recursive fs.watch + 1.5 s slow tick cover data/, page/, and external inputs.
-  const eventsPath = pathService.join(canonicalDir, EVENTS_FILE);
-  const draftsPath = DRAFTS_RECORD.file(
-    pathService.join(canonicalDir, DRAFTS_FILE),
-    pathService,
-  );
-  const indexPath = pathService.join(canonicalDir, "index.html");
-  const hotStamp = provideAll(
-    Effect.all([
-      fileStamp(eventsPath),
-      fileStamp(draftsPath),
-      fileStamp(indexPath),
-    ]).pipe(Effect.map((parts) => parts.join("|"))),
-  );
-
-  const rawPageWatch: Stream.Stream<void> = Stream.merge(
-    Stream.merge(
-      fs.watch(canonicalDir, { recursive: true }).pipe(
-        Stream.catch(() => fs.watch(canonicalDir)),
-        Stream.as(undefined),
-        Stream.catch(() => Stream.empty),
       ),
-      pollOnChange(HOT_POLL_MS, hotStamp),
-    ),
-    Stream.tick(Duration.millis(SLOW_POLL_MS)).pipe(Stream.as(undefined)),
-  );
-  const sharedPageWatch = yield* Stream.share(rawPageWatch, { capacity: 16 });
-
-  const listingsDir = stateHome.pageListingsDir;
-  const listingsStamp = provideAll(
-    Effect.gen(function* () {
-      const entries = yield* fs
-        .readDirectory(listingsDir)
-        .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-      entries.sort();
-      const stamps: Array<string> = [];
-      for (const name of entries) {
-        stamps.push(
-          `${name}:${(yield* fileStamp(pathService.join(listingsDir, name))) ?? "-"}`,
-        );
-      }
-      return stamps.join(",");
-    }),
-  );
-  const rawListingsWatch: Stream.Stream<void> = Stream.merge(
-    fs.watch(listingsDir).pipe(
-      Stream.as(undefined),
-      Stream.catch(() => Stream.empty),
-    ),
-    pollOnChange(LISTINGS_POLL_MS, listingsStamp),
-  );
-  const sharedListingsWatch = yield* Stream.share(rawListingsWatch, {
-    capacity: 16,
   });
+
+  const pageFeed = yield* openWatchFeed({
+    pageDirs: [canonicalDir],
+    extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
+    includeDrafts: true,
+  });
+  yield* Effect.forever(
+    pageFeed
+      .awaitChange()
+      .pipe(Effect.andThen(PubSub.publish(pageChangeBus, undefined))),
+  ).pipe(Effect.forkIn(scope));
+
+  const listingsFeed = yield* openWatchFeed({
+    extraDirs: [stateHome.pageListingsDir],
+  });
+  yield* Effect.forever(
+    listingsFeed
+      .awaitChange()
+      .pipe(Effect.andThen(PubSub.publish(listingsChangeBus, undefined))),
+  ).pipe(Effect.forkIn(scope));
 
   const executingForArtifact = (
     revision: number,
@@ -398,14 +328,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           digest: artifact.digest,
           pkgStamp,
         });
-        artifactForKey.set(artifact.digest, artifact);
         return yield* Cache.get(execCache, key).pipe(
           Effect.tapError(() => Cache.invalidate(execCache, key)),
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (artifactForKey.size > 64) artifactForKey.clear();
-            }),
-          ),
         );
       }),
     );
@@ -732,12 +656,14 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     viewComparison,
     pageListing,
     sampleInputs,
-    notifyChanged: PubSub.publish(changeBus, undefined).pipe(Effect.asVoid),
+    notifyChanged: PubSub.publish(pageChangeBus, undefined).pipe(Effect.asVoid),
     watchChanges: (includePages) =>
       Effect.gen(function* () {
-        const sub = yield* PubSub.subscribe(changeBus);
-        const base = Stream.merge(Stream.fromSubscription(sub), sharedPageWatch);
-        return includePages ? Stream.merge(base, sharedListingsWatch) : base;
+        const pageSub = yield* PubSub.subscribe(pageChangeBus);
+        const base = Stream.fromSubscription(pageSub);
+        if (!includePages) return base;
+        const listSub = yield* PubSub.subscribe(listingsChangeBus);
+        return Stream.merge(base, Stream.fromSubscription(listSub));
       }),
   };
 });

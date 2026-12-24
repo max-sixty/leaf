@@ -304,7 +304,14 @@ describe("server/serving/handover", () => {
 
 describe("server/serving/listing-publisher & lifetime", () => {
   it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
-    const layer = WakeNotifier.noopLayer.pipe(Layer.provideMerge(BaseDeps));
+    const noopWakeLayer = Layer.succeed(WakeNotifier, {
+      wakePage: () => Effect.void,
+      wakeInterrupted: () => Effect.void,
+      wakeRetryAt: () => Effect.succeed(null),
+      nameAdmittedThread: () => Effect.void,
+      titleUntitledThreads: () => Effect.succeed(false),
+    });
+    const layer = noopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
 
     await Effect.runPromise(
       Effect.scoped(

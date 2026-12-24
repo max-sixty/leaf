@@ -11,7 +11,6 @@ import {
   Duration,
   Effect,
   Equal,
-  Fiber,
   FileSystem,
   Path,
   type PlatformError,
@@ -309,8 +308,7 @@ export const startListingPublisher = Effect.fn(
     Effect.provideService(FileLock, fileLock),
   );
 
-  const fiber = yield* Effect.forkIn(loop, scope);
-  yield* Scope.addFinalizer(scope, Fiber.interrupt(fiber));
+  yield* Effect.forkIn(loop, scope);
 
   return {
     nudge: Queue.offer(wakeQueue, undefined).pipe(Effect.asVoid),

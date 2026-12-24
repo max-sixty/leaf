@@ -7,6 +7,7 @@
  * responses are capped at 1 MiB, and requests time out after 15 seconds.
  */
 import {
+  Bytes,
   Config,
   Data,
   Duration,
@@ -25,7 +26,6 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { decodeUtf8Strict } from "../source/urls";
-import { concatBytes } from "../platform/util";
 import { canonicalPath } from "../storage/files";
 import { type RecordCorruptError, defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
@@ -336,7 +336,7 @@ const readBoundedResponse = async (
   } finally {
     reader.releaseLock();
   }
-  return concatBytes(chunks);
+  return Bytes.concat(chunks);
 };
 
 /**

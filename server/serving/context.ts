@@ -29,6 +29,7 @@ export interface PageRequestContext {
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
   readonly onAdmitted: Effect.Effect<void> | undefined;
+  readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly dispatch: (
     ctx: PageRequestContext,
     request: HttpServerRequest.HttpServerRequest,

@@ -104,18 +104,9 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
       });
     }),
   );
-
-  /** No-op placeholder strictly for unit tests that stub wakes. */
-  static readonly noopLayer: Layer.Layer<WakeNotifier> = Layer.succeed(WakeNotifier, {
-    wakePage: () => Effect.void,
-    wakeInterrupted: () => Effect.void,
-    wakeRetryAt: () => Effect.succeed(null),
-    nameAdmittedThread: () => Effect.void,
-    titleUntitledThreads: () => Effect.succeed(false),
-  });
 }
 
-interface HandoverRunOutcome {
+export interface HandoverRunOutcome {
   readonly outcome: "read" | "source-refused" | "unread" | "timed-out" | "failed";
   readonly dataVersion: string | null;
   readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -133,22 +124,4 @@ export interface HandoverRunnerService {
 export class HandoverRunner extends Context.Service<
   HandoverRunner,
   HandoverRunnerService
->()("leaf/server/serving/HandoverRunner") {
-  /**
-   * Unread placeholder until a headless browser render-pass runner is wired
-   * in: reports `"unread"` without duplicating static checks.
-   */
-  static readonly unreadLayer: Layer.Layer<HandoverRunner> = Layer.succeed(
-    HandoverRunner,
-    {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "unread",
-          dataVersion: null,
-          findings: [],
-          visuals: {},
-          findingCodes: [],
-        }),
-    },
-  );
-}
+>()("leaf/server/serving/HandoverRunner") {}

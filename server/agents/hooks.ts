@@ -24,6 +24,7 @@ import { Leases } from "../platform/leases";
 import { ExitStatusError, type SourceFinding } from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
+import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import {
@@ -61,12 +62,7 @@ import {
   written as turnEndWritten,
 } from "./turn-end-check";
 import { Wake } from "./wake";
-import {
-  awaitDirChangesOrTimeout,
-  emitWatchOutcome,
-  rewakePermitted,
-  watchBetweenTurns,
-} from "./watch";
+import { emitWatchOutcome, rewakePermitted, watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -166,7 +162,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         | ChildProcessSpawner.ChildProcessSpawner
       >();
       const provide = Effect.provideContext(ctx);
-      const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
@@ -519,6 +514,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             >();
             let shown: string | undefined;
             let passes = 0;
+            const feed = yield* provide(
+              openWatchFeed({
+                extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
+              }),
+            );
 
             while (options?.maxPasses === undefined || passes < options.maxPasses) {
               passes += 1;
@@ -526,6 +526,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return yield* new ExitStatusError({ exitCode: EX_TEMPFAIL });
               }
 
+              yield* feed.reset;
               const heldList = yield* claims
                 .list(sid)
                 .pipe(Effect.orElseSucceed(() => []));
@@ -537,6 +538,19 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                   ),
                 );
               }
+
+              if (forking) {
+                forking =
+                  Option.isSome(laneLock) &&
+                  (yield* laneLock.value.stillNamed.pipe(
+                    Effect.orElseSucceed(() => false),
+                  ));
+              }
+
+              yield* feed.sync({
+                pageDirs: forking ? [...heldSet] : [],
+                extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
+              });
 
               if (claude) {
                 const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
@@ -552,14 +566,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       .livePages(heldSet)
                       .pipe(Effect.orElseSucceed(() => []))
                   : [];
-
-              if (forking) {
-                forking =
-                  Option.isSome(laneLock) &&
-                  (yield* laneLock.value.stillNamed.pipe(
-                    Effect.orElseSucceed(() => false),
-                  ));
-              }
 
               const lineInstructions: Array<Readonly<Record<string, unknown>>> = [];
               if (forking) {
@@ -620,8 +626,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return;
               }
 
-              const watchDirs = [home.sessionsDir, ...(forking ? [...heldSet] : [])];
-              yield* awaitDirChangesOrTimeout(fs, watchDirs, PRESENCE_CACHE_TTL);
+              yield* feed.awaitChange(PRESENCE_CACHE_TTL);
             }
           }),
         );

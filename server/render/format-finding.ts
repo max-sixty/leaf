@@ -8,7 +8,12 @@ import type { DrawnVisual } from "../records/render-reading";
 import type { FoldedThread } from "../records/threads";
 import { payloadError } from "../source/data";
 import type { ComposedRegistry } from "../source/registry";
-import { elementAt, makeFinding, type OutputReading, type RenderFinding } from "./findings";
+import {
+  elementAt,
+  makeFinding,
+  type OutputReading,
+  type RenderFinding,
+} from "./findings";
 
 const GUARANTEES = {
   data: "each widget reads the data its markup names, in its declared contract",
@@ -51,10 +56,10 @@ const scrollMark = (v: Readonly<Record<string, unknown>>): string =>
       " reach a box the module builds"
     : 'with class="lf-scroll"';
 
-const fails = (
-  keeps: string,
-  say: RenderFindingSpec["say"],
-): RenderFindingSpec => ({ kind: { kind: "fails", keeps }, say });
+const fails = (keeps: string, say: RenderFindingSpec["say"]): RenderFindingSpec => ({
+  kind: { kind: "fails", keeps },
+  say,
+});
 
 const unread = (say: RenderFindingSpec["say"]): RenderFindingSpec => ({
   kind: { kind: "unread" },
@@ -109,9 +114,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       )
       .filter((line) => line.length > 0)
       .join("\n");
-    return explained.length > 0
-      ? `${str(v, "error")} — ${explained}`
-      : str(v, "error");
+    return explained.length > 0 ? `${str(v, "error")} — ${explained}` : str(v, "error");
   }),
   "still-drawing": advice(
     (_at, v) =>
@@ -162,7 +165,8 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     );
   }),
   "outside-part": advice(
-    (at, v) => `${at} stands ${num(v, "past")}px outside the ${str(v, "host")} it is part of`,
+    (at, v) =>
+      `${at} stands ${num(v, "past")}px outside the ${str(v, "host")} it is part of`,
   ),
   "past-column": advice((at, v) => {
     const head = `${at} is set ${num(v, "past")}px past the column, out in the margin; `;
@@ -346,9 +350,7 @@ export interface FormattedRenderFinding extends SourceFinding {
 }
 
 /** Format one `RenderFinding` into Leaf's canonical JSON finding shape. */
-export const formatRenderFinding = (
-  finding: RenderFinding,
-): FormattedRenderFinding => {
+export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFinding => {
   const spec = SPECS[finding.code];
   const at = finding.at ?? "";
   const values = finding.values ?? {};

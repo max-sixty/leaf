@@ -5,6 +5,7 @@
  * Keeps raw `node:*` calls isolated in `server/platform/`.
  */
 import {
+  Bytes,
   Effect,
   PlatformError,
   Predicate,
@@ -17,7 +18,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as tty from "node:tty";
 import * as util from "node:util";
-import { STDIN_PIPED_ENV, concatBytes, readEnv, readStdin } from "./util";
+import { STDIN_PIPED_ENV, readEnv, readStdin } from "./util";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -471,7 +472,7 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
             total += n;
           }
           return {
-            bytes: concatBytes(chunks),
+            bytes: Bytes.concat(chunks),
             stat: {
               ino: st.ino,
               mtimeMs: Number(st.mtimeNs / 1_000_000n),

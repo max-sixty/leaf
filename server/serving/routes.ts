@@ -139,6 +139,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         pageRoot: `${ctx.pageRoot}/api/samples/${segment}`,
         isSample: true,
         keyed: false,
+        noteEventFindings: undefined,
       };
       return yield* ctx.dispatch(
         childCtx,
@@ -528,6 +529,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }
 
           const [status, answer] = yield* acceptEvent(ctx.source.pageDir, posted);
+          if (!answer.ok && answer.findings.length > 0) {
+            ctx.noteEventFindings?.(answer.findings.map((f) => f.code));
+          }
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
             heldBasis: request.headers["leaf-held-basis"],

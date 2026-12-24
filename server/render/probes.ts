@@ -164,7 +164,7 @@ const probeAssetPath = (fileName: string) =>
   Effect.gen(function* () {
     const root = yield* pluginRoot();
     const pathService = yield* Path.Path;
-    return pathService.join(root, "src", "leaf", "source", "render-probes", fileName);
+    return pathService.join(root, "server", "render", "render-probes", fileName);
   }).pipe(
     Effect.mapError(
       (cause) =>

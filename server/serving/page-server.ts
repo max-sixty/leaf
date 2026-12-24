@@ -113,26 +113,10 @@ type PageRouterEffect = Effect.Effect<
   PageRequest | HttpServerRequest.HttpServerRequest | Scope.Scope | RouteServices
 >;
 
-const isCompressible = (contentType: string): boolean => {
-  const mime = contentType.split(";", 1)[0]!.trim().toLowerCase();
-  if (mime === "text/event-stream") return false;
-  return (
-    mime.startsWith("text/") ||
-    mime === "application/json" ||
-    mime === "application/javascript" ||
-    mime === "application/xml" ||
-    mime === "image/svg+xml" ||
-    mime === "application/wasm" ||
-    mime.endsWith("+json") ||
-    mime.endsWith("+xml")
-  );
-};
-
 const compressNonLoopback = HttpMiddleware.compression({
   algorithms: ["gzip"],
   minSize: 512,
   levels: { gzip: 6 },
-  compressible: isCompressible,
 });
 
 /** Whether a `< 400` response on `(method, path)` is housekeeping omitted from request observations. */
@@ -160,29 +144,6 @@ const isHousekeepingRoute = (method: string, path: string): boolean => {
     !path.startsWith("/versions/") &&
     !path.startsWith("/api/")
   );
-};
-
-const extractEventFindingCodes = (
-  response: HttpServerResponse.HttpServerResponse,
-): ReadonlyArray<string> | undefined => {
-  if (response.status < 400 || response.body._tag !== "Uint8Array") {
-    return undefined;
-  }
-  const text = decodeUtf8Strict(response.body.body);
-  if (Result.isFailure(text)) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(text.success);
-    if (!Predicate.isObject(parsed) || !Array.isArray(parsed["findings"])) {
-      return undefined;
-    }
-    const codes = parsed["findings"]
-      .filter((f): f is Readonly<Record<string, unknown>> => Predicate.isObject(f))
-      .map((f) => f["code"])
-      .filter(Predicate.isString);
-    return codes.length > 0 ? codes : undefined;
-  } catch {
-    return undefined;
-  }
 };
 
 const resolveNamedLayer = Effect.fnUntraced(function* (
@@ -315,6 +276,7 @@ const pageMiddleware =
 
       const carryDelivery = shouldCarryDeliveryHeaders(decodedPagePath);
       const housekeeping = isHousekeepingRoute(method, decodedPagePath);
+      let eventFindingCodes: ReadonlyArray<string> | undefined;
 
       // Register response finalization BEFORE `compressNonLoopback` so FIFO
       // pre-response hooks stamp headers, cookies, HEAD stripping, and request
@@ -388,10 +350,6 @@ const pageMiddleware =
               0,
               (yield* Clock.currentTimeMillis) - startedMs,
             );
-            const findingCodes =
-              method === "POST" && decodedPagePath === "/api/event"
-                ? extractEventFindingCodes(out)
-                : undefined;
             yield* appendObservations(options.source.pageDir, [
               {
                 source: "server",
@@ -399,7 +357,9 @@ const pageMiddleware =
                 method,
                 path: decodedPagePath,
                 status: out.status,
-                ...(findingCodes !== undefined ? { findingCodes } : {}),
+                ...(eventFindingCodes !== undefined
+                  ? { findingCodes: eventFindingCodes }
+                  : {}),
                 durationMs,
               },
             ]).pipe(Effect.provideContext(options.routeContext), Effect.ignore);
@@ -522,6 +482,9 @@ const pageMiddleware =
           token: options.token,
           shutdownSignal: options.shutdownSignal,
           onAdmitted: options.onAdmitted,
+          noteEventFindings: (codes) => {
+            if (codes.length > 0) eventFindingCodes = codes;
+          },
           dispatch,
         };
 

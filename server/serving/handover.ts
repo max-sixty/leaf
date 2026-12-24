@@ -12,7 +12,6 @@ import {
   Config,
   Duration,
   Effect,
-  Fiber,
   FileSystem,
   Option,
   Path,
@@ -337,8 +336,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
           }
         }
       });
-      const fiber = yield* Effect.forkIn(loop, scope);
-      yield* Scope.addFinalizer(scope, Fiber.interrupt(fiber));
+      yield* Effect.forkIn(loop, scope);
     }
 
     return {

@@ -33,11 +33,7 @@ import type { WakeNotifier } from "../serving/services";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-import {
-  StateHome,
-  pageKeyOfCanonical,
-  stateHomeRoot,
-} from "../storage/state-home";
+import { StateHome, pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
 
 export class PictureBrowserError extends Data.TaggedError("PictureBrowserError")<{

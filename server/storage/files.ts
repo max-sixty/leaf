@@ -40,8 +40,8 @@ const KernelProtocolSchema = Schema.fromJsonString(
 const decodeKernelProtocol = Schema.decodeUnknownOption(KernelProtocolSchema);
 
 /**
- * Read the page protocol of the Leaf installation at `rootDir` from disk
- * (`src/leaf/base/state.py:installed_protocol`), or `undefined` if unreadable.
+ * Read the page protocol of the Leaf installation at `rootDir` from disk, or
+ * `undefined` if unreadable.
  */
 export const installedProtocol = Effect.fn("files.installedProtocol")(function* (
   rootDir: string,
@@ -62,7 +62,7 @@ const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
 
 /**
  * Logical name for a shaped record file (`files@50.json` -> `files.json`), or
- * `name` unchanged if unshaped (`src/leaf/base/state.py:record_name`).
+ * `name` unchanged if unshaped.
  */
 export const recordName = (name: string): string => {
   const match = SHAPED_RE.exec(name);
@@ -367,7 +367,7 @@ export const startLog = Effect.fn("files.startLog")(function* (
 /**
  * Resolve a CLI `PAGE` argument (`PAGE` directory or `PAGE/index.html`) to its
  * canonical page directory, refusing stray Leaf-owned symlinks and uninitialized
- * or missing pages (`src/leaf/commands/cli.py:resolve_dir` with `renew=False`).
+ * or missing pages.
  */
 export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
   dirArg: string,

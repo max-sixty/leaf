@@ -4,6 +4,7 @@ import {
   Clock,
   ConfigProvider,
   DateTime,
+  Deferred,
   Duration,
   Effect,
   Fiber,
@@ -17,6 +18,7 @@ import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
+import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
@@ -40,12 +42,19 @@ import { isTurnClosed, Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
 import {
-  awaitDirChangesOrTimeout,
   laterTurnWakes,
   shouldWake,
   SUCCESSOR_SECONDS,
   type WatchGateConfig,
 } from "./watch";
+
+const NoopServerControlLayer = Layer.succeed(
+  ServerControl,
+  ServerControl.of({
+    revive: () => Effect.undefined,
+    moveServer: () => Effect.void,
+  }),
+);
 
 const DeadHttpLayer = Layer.succeed(
   HttpClient.HttpClient,
@@ -73,7 +82,7 @@ const makeHooksLayer = (env: Record<string, string | undefined>) => {
   );
   const mid = Layer.mergeAll(
     Leases.layerNoDeps,
-    ServerControl.noopLayer,
+    NoopServerControlLayer,
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
@@ -590,12 +599,16 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.strictEqual(unreadable.length, 1);
           assert.include(unreadable[0]!, pageDir);
 
-          // Hold L: failed directory watches fall back to bounded poll tick (never 0ms busy-spin!).
+          // Failed directory watches fall back to bounded poll interval (never 0ms busy-spin!).
           const t0 = yield* Clock.currentTimeMillis;
-          yield* awaitDirChangesOrTimeout(
-            fs,
-            [pathService.join(dir, "does-not-exist-anywhere")],
-            Duration.millis(200),
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const feed = yield* openWatchFeed({
+                extraDirs: [pathService.join(dir, "does-not-exist-anywhere")],
+              });
+              const woke = yield* feed.awaitChange(Duration.millis(200));
+              assert.isFalse(woke);
+            }),
           );
           const elapsed = (yield* Clock.currentTimeMillis) - t0;
           assert.isAtLeast(elapsed, 150);
@@ -723,37 +736,44 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
           >();
           const cacheFrames: Array<Record<string, unknown>> = [];
+          const gotReport =
+            yield* Deferred.make<ReadonlyArray<Record<string, unknown>>>();
           let commented = false;
-          yield* hooks.cmdPages({ session_id: "sess-cc-cache" }, "claude-code", {
-            maxPasses: 2,
-            emit: (line) =>
-              Effect.gen(function* () {
-                const parsed = JSON.parse(line) as Record<string, unknown>;
-                cacheFrames.push(parsed);
-                if (!commented) {
-                  commented = true;
-                  yield* Effect.forkChild(
-                    Effect.sleep(Duration.millis(50)).pipe(
-                      Effect.andThen(
-                        withPageTransaction(cachePage, {}, (txn) =>
-                          txn.appendAdmitted({
-                            kind: "comment",
-                            author: "user",
-                            revision: 1,
-                            text: "New comment after initial follower snapshot",
-                          }),
-                        ).pipe(Effect.provideContext(cacheCtx), Effect.ignore),
-                      ),
-                    ),
-                  );
-                }
-              }),
-          });
-          assert.strictEqual(cacheFrames.length, 2);
+          const pagesFiber = yield* Effect.forkChild(
+            hooks.cmdPages({ session_id: "sess-cc-cache" }, "claude-code", {
+              emit: (line) =>
+                Effect.gen(function* () {
+                  const parsed = JSON.parse(line) as Record<string, unknown>;
+                  cacheFrames.push(parsed);
+                  const doList = parsed["do"] as ReadonlyArray<Record<string, unknown>>;
+                  if (!commented) {
+                    commented = true;
+                    yield* Effect.forkChild(
+                      withPageTransaction(cachePage, {}, (txn) =>
+                        txn.appendAdmitted({
+                          kind: "comment",
+                          author: "user",
+                          revision: 1,
+                          text: "New comment after initial follower snapshot",
+                        }),
+                      ).pipe(Effect.provideContext(cacheCtx), Effect.ignore),
+                    );
+                  } else if (doList.length > 0) {
+                    yield* Deferred.succeed(gotReport, doList);
+                  }
+                }),
+            }),
+          );
+          const secondDo = yield* Deferred.await(gotReport).pipe(
+            Effect.timeoutOrElse({
+              duration: Duration.seconds(3),
+              orElse: () =>
+                Effect.succeed([] as ReadonlyArray<Record<string, unknown>>),
+            }),
+            Effect.ensuring(Fiber.interrupt(pagesFiber)),
+          );
+          assert.isAtLeast(cacheFrames.length, 2);
           assert.deepStrictEqual(cacheFrames[0]!["do"], []);
-          const secondDo = cacheFrames[1]!["do"] as ReadonlyArray<
-            Record<string, unknown>
-          >;
           assert.strictEqual(secondDo.length, 1);
           assert.strictEqual(secondDo[0]!["do"], "report");
         }).pipe(Effect.provide(layer));

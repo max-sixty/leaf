@@ -31,10 +31,9 @@ export default {
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery,lib/copied-controls}.js",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
-    // The render check's probes, which Python calls by name, and the script an export
-    // draws its page with.
-    "src/leaf/source/render-probes/*.js",
-    "src/leaf/pages/static-export.js",
+    // The render check's probes, and the script an export draws its page with.
+    "server/render/render-probes/*.js",
+    "server/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
     "tests/fixtures/**/*.js",
@@ -73,7 +72,7 @@ export default {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),
     "/widgets/*": composed("widgets"),
-    "/probes/*": ["src/leaf/source/render-probes/*"],
+    "/probes/*": ["server/render/render-probes/*"],
   },
   include: ["files", "exports", "types", "cycles"],
   // Knip grades a cycle a warning by default, which exits 0.

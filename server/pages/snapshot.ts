@@ -7,6 +7,7 @@
  * data-referenced `/media/*` attachments, and presence under one page transaction.
  */
 import {
+  Bytes,
   Clock,
   Effect,
   FileSystem,
@@ -58,7 +59,6 @@ import {
   stampedVersion,
   versionRevisions,
 } from "../source/revisions";
-import { bytesEqual } from "../platform/util";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
@@ -96,7 +96,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
   if (listRevisions(events).includes(revision)) {
     const loaded = yield* loadRevision(pageDir, revision, events);
     const htmlBytes = textEncoder.encode(document.html);
-    if (bytesEqual(loaded.artifact.html, htmlBytes)) {
+    if (Bytes.Equivalence(loaded.artifact.html, htmlBytes)) {
       return loaded.artifact;
     }
   }

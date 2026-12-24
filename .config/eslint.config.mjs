@@ -1464,7 +1464,7 @@ export default [
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
-    files: ["src/leaf/source/render-probes/*.js"],
+    files: ["server/render/render-probes/*.js"],
     languageOptions: { globals: browserGlobals },
     rules: {
       ...publicRuntimeBoundary,
@@ -1480,7 +1480,7 @@ export default [
   {
     // The Playwright driver imports the probe route Python selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
-    files: ["src/leaf/source/render-probes/driver.js"],
+    files: ["server/render/render-probes/driver.js"],
     languageOptions: { sourceType: "script" },
     rules: {
       "no-restricted-syntax": [
@@ -1492,7 +1492,7 @@ export default [
     },
   },
   {
-    files: ["src/leaf/source/render-probes/*.js"],
+    files: ["server/render/render-probes/*.js"],
     rules: {
       // Render probes use their diagnostic adapter alongside the public widget API.
       // Every other runtime owner remains private to the kernel.
@@ -1850,12 +1850,12 @@ export default [
     },
   },
   {
-    files: ["src/leaf/source/render-probes/init.js"],
+    files: ["server/render/render-probes/init.js"],
     languageOptions: { sourceType: "script" },
   },
   {
     // The script an export draws its page with (`exporting.static_document`).
-    files: ["src/leaf/pages/static-export.js"],
+    files: ["server/pages/static-export.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {

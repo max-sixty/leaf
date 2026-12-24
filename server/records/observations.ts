@@ -1,5 +1,5 @@
 /**
- * Diagnostic observation log reader (`src/leaf/log/observation_log.py`).
+ * Diagnostic observation log reader and rotated writer.
  *
  * Reads archived chunks (`observations/*.jsonl.gz`, `observations/*.jsonl`),
  * the live trace (`observations.jsonl`), and stored semantic events
@@ -23,7 +23,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import batchSchemaJson from "../../src/leaf/log/interaction-batch.schema.json";
+import batchSchemaJson from "./interaction-batch.schema.json";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
@@ -308,10 +308,6 @@ export const readObservations = Effect.fn("observations.readObservations")(funct
 
   return yield* filterAndOrderObservations(rows, want, options);
 });
-
-// ============================================================================
-// Diagnostic trace writing, rotation, interaction batch admission & expiry
-// ============================================================================
 
 const MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -34,11 +34,7 @@ import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { runBrowserPageCheck } from "../render/check";
 import { liveOtherPageOrigins } from "../render/console";
-import {
-  dedupeFindings,
-  makeFinding,
-  type RenderFinding,
-} from "../render/findings";
+import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findings";
 import {
   formatRenderFinding,
   formatScreensJson,
@@ -65,10 +61,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
-import {
-  parseSourceDocument,
-  type SourceDocument,
-} from "../source/html";
+import { parseSourceDocument, type SourceDocument } from "../source/html";
 import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
 import {
   checkPackageLayer,
@@ -76,10 +69,7 @@ import {
   readPackageBytes,
   readPublicModules,
 } from "../source/layer-sheets";
-import {
-  captureCandidateArtifact,
-  RevisionCache,
-} from "../source/revisions";
+import { captureCandidateArtifact, RevisionCache } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { canonicalPath, expandHome, statIfExists } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -282,10 +272,7 @@ const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")
           port: 0,
         });
         const [launched, liveOrigins] = yield* Effect.all(
-          [
-            launchBrowser({ engine }).pipe(Effect.result),
-            liveOtherPageOrigins(),
-          ],
+          [launchBrowser({ engine }).pipe(Effect.result), liveOtherPageOrigins()],
           { concurrency: "unbounded" },
         );
         if (launched._tag === "Failure") {
@@ -364,9 +351,7 @@ const toSourceFinding = (f: SourceFinding | StructuredFinding): SourceFinding =>
   text: f.text,
 });
 
-const shortCircuitFromRefusal = (
-  err: RefusedError,
-): PageCheckCommandResult => {
+const shortCircuitFromRefusal = (err: RefusedError): PageCheckCommandResult => {
   const findings = (err.findings ?? []).map(toSourceFinding);
   return {
     status: 1,
@@ -510,23 +495,15 @@ export const checkPage = Effect.fn("pageCheck.checkPage")(function* (
     options,
   );
 
-  const readThrough =
-    browserRun.render !== null && browserRun.render.complete;
-  if (
-    result.errors.length > 0 &&
-    browserRun.screens === null &&
-    !readThrough
-  ) {
+  const readThrough = browserRun.render !== null && browserRun.render.complete;
+  if (result.errors.length > 0 && browserRun.screens === null && !readThrough) {
     return {
       report: { status: 1, findings: staticFindings, browser: null },
       read: null,
     } satisfies PageCheckOutcome;
   }
 
-  if (
-    browserRun.render !== null &&
-    Object.keys(browserRun.render.visuals).length > 0
-  ) {
+  if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
     const threads = [...buildThreads(events, new Map()).values()];
     const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
     if (undrawn.length > 0) {
@@ -545,10 +522,7 @@ export const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   const status = result.errors.length > 0 ? 1 : summary.status;
   const report: PageCheckCommandResult = {
     status,
-    findings: [
-      ...staticFindings,
-      ...summary.formatted.map(renderFindingToSource),
-    ],
+    findings: [...staticFindings, ...summary.formatted.map(renderFindingToSource)],
     browser: summary.json,
   };
 
@@ -913,10 +887,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           );
           return {
             status: 1,
-            findings: [
-              ...staticReport.findings,
-              renderFindingToSource(unreadable),
-            ],
+            findings: [...staticReport.findings, renderFindingToSource(unreadable)],
             browser: {
               asked: ["widget quality"],
               ran: ["widget quality"],
@@ -941,10 +912,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           );
           return {
             status: 0,
-            findings: [
-              ...staticReport.findings,
-              renderFindingToSource(noBrowser),
-            ],
+            findings: [...staticReport.findings, renderFindingToSource(noBrowser)],
             browser: {
               asked: ["widget quality"],
               ran: [],
@@ -989,10 +957,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
 
         return {
           status: formatted.some((f) => f.refuses) ? 1 : 0,
-          findings: [
-            ...staticReport.findings,
-            ...formatted.map(renderFindingToSource),
-          ],
+          findings: [...staticReport.findings, ...formatted.map(renderFindingToSource)],
           browser: browserJson,
         } satisfies PackageCheckResult;
       }),

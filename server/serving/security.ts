@@ -3,9 +3,9 @@
  * loopback proxy-header trust, handover-key cookie authentication, and
  * delivery headers.
  */
-import { Effect, Option, Predicate, Result, Stream } from "effect";
+import { Bytes, Effect, Option, Predicate, Result, Stream } from "effect";
 import type { Headers, HttpServerRequest } from "effect/http";
-import { concatBytes, isLoopbackIp, timingSafeEqualString } from "../platform/util";
+import { isLoopbackIp, timingSafeEqualString } from "../platform/util";
 import { escapeHtml } from "../source/html";
 import { decodeUtf8Strict } from "../source/urls";
 import { sha256Hex } from "../storage/state-home";
@@ -53,7 +53,7 @@ export const readBoundedBody = (
       return acc;
     },
   ).pipe(
-    Effect.map((acc) => (acc.overflowed ? null : concatBytes(acc.chunks))),
+    Effect.map((acc) => (acc.overflowed ? null : Bytes.concat(acc.chunks))),
     Effect.orElseSucceed(() => new Uint8Array(0)),
   );
 

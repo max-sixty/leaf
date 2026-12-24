@@ -41,12 +41,41 @@ import {
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
 
-const makePagesLayer = (browserLayer = StaticExportBrowser.unavailableLayer) => {
+const NoopWakeLayer = Layer.succeed(WakeNotifier, {
+  wakePage: () => Effect.void,
+  wakeInterrupted: () => Effect.void,
+  wakeRetryAt: () => Effect.succeed(null),
+  nameAdmittedThread: () => Effect.void,
+  titleUntitledThreads: () => Effect.succeed(false),
+});
+
+const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
+  runRenderPass: () =>
+    Effect.succeed({
+      outcome: "unread",
+      dataVersion: null,
+      findings: [],
+      visuals: {},
+      findingCodes: [],
+    }),
+});
+
+const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
+  renderStaticDocument: () =>
+    Effect.fail(
+      new StaticExportBrowserError({
+        kind: "no-browser",
+        message: "no headless browser is configured in this runtime.",
+      }),
+    ),
+});
+
+const makePagesLayer = (browserLayer = UnavailableExportBrowserLayer) => {
   const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   return Layer.mergeAll(
     ServingRuntime.layer,
-    WakeNotifier.noopLayer,
-    HandoverRunner.unreadLayer,
+    NoopWakeLayer,
+    UnreadHandoverLayer,
     browserLayer,
   ).pipe(Layer.provideMerge(base));
 };
@@ -320,7 +349,7 @@ describe("server/pages/exporting", () => {
           }).pipe(Effect.result);
           expect(conflict._tag).toBe("Failure");
 
-          // Default StaticExportBrowser layer surfaces typed StaticExportBrowserError
+          // Unavailable StaticExportBrowser layer surfaces typed StaticExportBrowserError
           const noBrowserErr = yield* StaticExportBrowser.pipe(
             Effect.flatMap((b) =>
               b.renderStaticDocument({
@@ -330,7 +359,7 @@ describe("server/pages/exporting", () => {
                 resolveRoute: () => null,
               }),
             ),
-            Effect.provide(StaticExportBrowser.unavailableLayer),
+            Effect.provide(UnavailableExportBrowserLayer),
             Effect.result,
           );
           expect(noBrowserErr._tag).toBe("Failure");

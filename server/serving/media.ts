@@ -6,10 +6,9 @@
  * browser raster MIME allowlist and verifies file magic signatures before
  * writing under `withPageTransaction`.
  */
-import { Data, Effect, FileSystem, Path, type PlatformError } from "effect";
+import { Bytes, Data, Effect, FileSystem, Path, type PlatformError } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { bytesEqual } from "../platform/util";
 import { withPageTransaction } from "../records/transaction";
 import { MEDIA_DIGEST, MEDIA_DIR, MEDIA_TYPES } from "../source/urls";
 import { atomicReplaceFiles, lstatIfExists } from "../storage/files";
@@ -93,7 +92,7 @@ const writeMedia = Effect.fn("media.writeMedia")(function* (
       });
     }
     const existingBytes = yield* fs.readFile(target);
-    if (!bytesEqual(existingBytes, data)) {
+    if (!Bytes.Equivalence(existingBytes, data)) {
       return yield* new RefusedError({
         reason: `media digest collision at ${target}`,
       });

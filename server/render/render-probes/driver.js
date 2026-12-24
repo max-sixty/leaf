@@ -43,7 +43,7 @@
     return loading.probes !== null;
   };
 
-  /** @type {import("../../../../browser/types/render-probes.js").RenderDriver["call"]} */
+  /** @type {import("../../../browser/types/render-probes.js").RenderDriver["call"]} */
   const call = (request) => {
     const probe = loading?.probes?.[request.name];
     if (typeof probe !== "function")

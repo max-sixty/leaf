@@ -4,10 +4,8 @@
  * Exports either a stamped version or `--draft` saved source without
  * conversation history (`pageLog`, `pageData`), either as a self-contained
  * gzipped runtime bundle (`--runtime`, `exportDocument`) or as a script-free
- * browser-rendered HTML snapshot (`staticDocument`) through the pluggable
- * `StaticExportBrowser` Effect `Context.Service` (a headless browser layer
- * plugs in when static snapshot rendering is enabled).
- * Playwright driver).
+ * browser-rendered HTML snapshot (`staticDocument`) through
+ * `StaticExportBrowser`.
  */
 import {
   Context,
@@ -100,10 +98,6 @@ const HEADING_TAGS: ReadonlySet<string> = new Set([
   "h6",
   "hgroup",
 ]);
-
-// ============================================================================
-// Pluggable StaticExportBrowser service (Playwright browser layer attaches here)
-// ============================================================================
 
 export class StaticExportBrowserError extends Data.TaggedError(
   "StaticExportBrowserError",
@@ -216,16 +210,12 @@ export class StaticExportBrowser extends Context.Service<
                 page.goto(`${request.origin}/`, { waitUntil: "load" }),
               );
               yield* waitUntilReady(page, null, { fixedServer: true });
-              while (
-                yield* tryPlaywright(() => page.evaluate(staticExportUnfoldFn))
-              ) {
+              while (yield* tryPlaywright(() => page.evaluate(staticExportUnfoldFn))) {
                 yield* waitUntilReady(page, null, { fixedServer: true });
               }
               yield* tryPlaywright(() => page.evaluate(staticExportRefoldFn));
               yield* waitUntilReady(page, null, { fixedServer: true });
-              return yield* tryPlaywright(() =>
-                page.evaluate(staticExportDocumentFn),
-              );
+              return yield* tryPlaywright(() => page.evaluate(staticExportDocumentFn));
             }).pipe(
               Effect.catchTags({
                 PageNotReadyError: (err) =>
@@ -248,25 +238,7 @@ export class StaticExportBrowser extends Context.Service<
       });
     }),
   );
-
-  /** Test-only stub returning `StaticExportBrowserError("no-browser")`. */
-  static readonly unavailableLayer: Layer.Layer<StaticExportBrowser> = Layer.succeed(
-    StaticExportBrowser,
-    {
-      renderStaticDocument: () =>
-        Effect.fail(
-          new StaticExportBrowserError({
-            kind: "no-browser",
-            message: "no headless browser is configured in this runtime.",
-          }),
-        ),
-    },
-  );
 }
-
-// ============================================================================
-// Asset inlining & CSS graph traversal (`AssetInliner`, `ReadableAssets`)
-// ============================================================================
 
 type ResourceReader = (logicalPath: string) => ServingResource;
 
@@ -451,10 +423,6 @@ class ReadableAssets extends ExportAssets {
   }
 }
 
-// ============================================================================
-// Module graph extraction & rebasing to `leaf:<path>`
-// ============================================================================
-
 const resolveModuleSpecifier = (specifier: string, base: string): string | null => {
   if (
     !specifier.startsWith("/") &&
@@ -565,10 +533,6 @@ const moduleUrls = (
   return urls;
 };
 
-// ============================================================================
-// Privacy-preserving conversation stripping (`pageLog`, `pageData`)
-// ============================================================================
-
 /**
  * Filter `events` down to only page-state mutations, versions, and activations,
  * stripping all messages, threads, sessions, and version notes.
@@ -633,10 +597,6 @@ const pageData = Effect.fn("exporting.pageData")(function* (
   const all = yield* readData(pageDir, registry);
   return dataOf(all, bound);
 });
-
-// ============================================================================
-// Offline document composition, runtime bundle, and static HTML export
-// ============================================================================
 
 const pageFileFetchScript = (resources: Readonly<Record<string, string>>): string => {
   const files: Record<string, string> = {};
@@ -900,7 +860,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
   const pathService = yield* Path.Path;
   const browser = yield* StaticExportBrowser;
   const root = yield* pluginRoot();
-  const scriptPath = pathService.join(root, "src", "leaf", "pages", "static-export.js");
+  const scriptPath = pathService.join(root, "server", "pages", "static-export.js");
 
   const { executing, document, state, revision, version, dataResources } = options;
   const resources = new Map<string, ServingResource>([

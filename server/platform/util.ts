@@ -1,6 +1,6 @@
 /**
  * Pure platform-agnostic utilities and Effect/Bun helpers (zero `node:*` imports):
- * environment lookups (`Config`), Web Crypto random tokens, byte helpers,
+ * environment lookups (`Config`), Web Crypto random tokens (`Hex`, `Base64Url`),
  * IP/loopback classifiers (`effect/net`), constant-time string equality, POSIX
  * shell quoting, exponential backoff (capped at 30 s), `Bun.which`, and
  * `Stdio`-backed stdin readers.
@@ -14,6 +14,7 @@ import {
   Stdio,
   Stream,
 } from "effect";
+import { Base64Url, Hex } from "effect/encoding";
 import { NetAddress } from "effect/net";
 
 const textEncoder = new TextEncoder();
@@ -28,48 +29,12 @@ export const readEnv = (name: string): Effect.Effect<string | undefined> =>
   );
 
 /** Cryptographically random lowercase hex string of `byteLength` bytes. */
-export const randomHex = (byteLength: number): string => {
-  const bytes = new Uint8Array(byteLength);
-  crypto.getRandomValues(bytes);
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) {
-    out += bytes[i]!.toString(16).padStart(2, "0");
-  }
-  return out;
-};
+export const randomHex = (byteLength: number): string =>
+  Hex.encode(crypto.getRandomValues(new Uint8Array(byteLength)));
 
 /** Cryptographically random base64url string (unpadded) of `byteLength` bytes. */
-export const randomBase64Url = (byteLength: number): string => {
-  const bytes = new Uint8Array(byteLength);
-  crypto.getRandomValues(bytes);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]!);
-  }
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-};
-
-/** Concatenate a sequence of byte chunks into one contiguous `Uint8Array`. */
-export const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
-  let total = 0;
-  for (const chunk of chunks) total += chunk.byteLength;
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
-};
-
-/** Exact byte-for-byte equality between two `Uint8Array` buffers. */
-export const bytesEqual = (left: Uint8Array, right: Uint8Array): boolean => {
-  if (left.byteLength !== right.byteLength) return false;
-  for (let i = 0; i < left.byteLength; i++) {
-    if (left[i] !== right[i]) return false;
-  }
-  return true;
-};
+export const randomBase64Url = (byteLength: number): string =>
+  Base64Url.encode(crypto.getRandomValues(new Uint8Array(byteLength)));
 
 /** Whether `value` is an IPv4 or IPv6 literal address. */
 export const isIpAddress = (value: string): boolean =>

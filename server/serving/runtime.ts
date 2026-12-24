@@ -277,15 +277,13 @@ const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
   rootDir: string,
 ): Effect.fn.Return<
   ReadonlyMap<string, Uint8Array>,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const probeRoot = pathService.join(rootDir, "src", "leaf", "source", "render-probes");
-  const entries = yield* fs
-    .readDirectoryEntries(probeRoot)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+  const probeRoot = pathService.join(rootDir, "server", "render", "render-probes");
+  const entries = yield* fs.readDirectoryEntries(probeRoot);
   const probes = new Map<string, Uint8Array>();
   for (const name of entries
     .filter((entry) => entry.name.endsWith(".js") && entry.name !== "driver.js")
@@ -295,6 +293,11 @@ const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
       `/${RENDER_PROBES_DIR}/${name}`,
       yield* fs.readFile(pathService.join(probeRoot, name)),
     );
+  }
+  if (probes.size === 0) {
+    return yield* new RefusedError({
+      reason: `no render probes found in ${probeRoot}`,
+    });
   }
   return probes;
 });

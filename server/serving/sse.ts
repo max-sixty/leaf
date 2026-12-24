@@ -2,16 +2,21 @@
  * Server-Sent Events live news stream (`GET /api/news`) built on Effect
  * `Stream` + `Sse.encoder`.
  */
-import { Deferred, Duration, Effect, Stream } from "effect";
+import { Bytes, Deferred, Duration, Effect, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpServerResponse } from "effect/http";
 import { PRESENCE_CACHE_TTL } from "../agents/presence";
-import { concatBytes } from "../platform/util";
 import type { PageRequestContext } from "./context";
+import { CACHE_CONTROL } from "./delivery";
 import { pagesReading } from "./listing-publisher";
 import type { PageSourceError } from "./page-source";
 
 const PRESENCE_CACHE_MS = Duration.toMillis(PRESENCE_CACHE_TTL);
+
+const SSE_HEADERS = {
+  "Cache-Control": `${CACHE_CONTROL}, no-transform`,
+  "X-Accel-Buffering": "no",
+} as const;
 
 const textEncoder = new TextEncoder();
 const KEEPALIVE_FRAME = textEncoder.encode(":\n\n");
@@ -40,40 +45,52 @@ const readNewsReadings = Effect.fnUntraced(function* (
   return out;
 });
 
-/**
- * Build an SSE response for `ctx`. Snapshot/preview/publication sources return
- * one reading frame and close cleanly; live sources stream changes, keepalive
- * comments every `PRESENCE_CACHE_MS`, and end with clean EOF on
- * `ctx.shutdownSignal`.
- */
-export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
-  ctx: PageRequestContext,
-  includePages: boolean,
-): Effect.fn.Return<HttpServerResponse.HttpServerResponse, PageSourceError> {
-  const first = yield* readNewsReadings(ctx, includePages);
-
-  const initialFrames: Array<Uint8Array> = [];
+const encodeInitialFrames = (
+  first: Readonly<Record<string, string>>,
+): {
+  readonly frames: Array<Uint8Array>;
+  readonly told: Map<string, string>;
+} => {
+  const frames: Array<Uint8Array> = [];
   const told = new Map<string, string>();
   for (const [name, data] of Object.entries(first)) {
     told.set(name, data);
-    initialFrames.push(
+    frames.push(
       textEncoder.encode(
         Sse.encoder.write({ _tag: "Event", event: name, id: undefined, data }),
       ),
     );
   }
+  return { frames, told };
+};
 
+/**
+ * Build an SSE response for `ctx`. Snapshot/preview/publication sources return
+ * one reading frame and close cleanly; live sources subscribe before taking
+ * their initial reading so writes landing during startup are never missed,
+ * stream changes + keepalive comments every `PRESENCE_CACHE_MS`, and end with
+ * clean EOF on `ctx.shutdownSignal`.
+ */
+export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
+  ctx: PageRequestContext,
+  includePages: boolean,
+): Effect.fn.Return<HttpServerResponse.HttpServerResponse, PageSourceError> {
   if (!ctx.source.writable) {
-    return HttpServerResponse.uint8Array(concatBytes(initialFrames), {
+    const first = yield* readNewsReadings(ctx, includePages);
+    const { frames } = encodeInitialFrames(first);
+    return HttpServerResponse.uint8Array(Bytes.concat(frames), {
       status: 200,
       contentType: "text/event-stream",
-      headers: { "X-Accel-Buffering": "no" },
+      headers: SSE_HEADERS,
     });
   }
 
   const sseStream = Stream.unwrap(
     Effect.gen(function* () {
       const changes = yield* ctx.source.watchChanges(includePages);
+      const first = yield* readNewsReadings(ctx, includePages);
+      const { frames: initialFrames, told } = encodeInitialFrames(first);
+
       const heartbeats = Stream.tick(Duration.millis(PRESENCE_CACHE_MS)).pipe(
         Stream.as("tick" as const),
       );
@@ -123,6 +140,6 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
   return HttpServerResponse.stream(sseStream, {
     status: 200,
     contentType: "text/event-stream",
-    headers: { "X-Accel-Buffering": "no" },
+    headers: SSE_HEADERS,
   });
 });

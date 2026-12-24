@@ -339,20 +339,14 @@ const formatPageBlock = (facts: PageFacts): string => {
   return parts.join("\n");
 };
 
-/** Build the turn-end-check fork prompt reading `src/leaf/agents/turn-end-check.md` via `pluginRoot()`. */
+/** Build the turn-end-check fork prompt reading `server/agents/turn-end-check.md` via `pluginRoot()`. */
 export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
   pages: ReadonlyArray<PageFacts>,
 ): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const root = yield* pluginRoot().pipe(Effect.orElseSucceed(() => ""));
-  const referencePath = pathService.join(
-    root,
-    "src",
-    "leaf",
-    "agents",
-    "turn-end-check.md",
-  );
+  const referencePath = pathService.join(root, "server", "agents", "turn-end-check.md");
   const reference = yield* fs.readFileString(referencePath).pipe(
     Effect.map((s) => s.trim()),
     Effect.orElseSucceed(() => ""),

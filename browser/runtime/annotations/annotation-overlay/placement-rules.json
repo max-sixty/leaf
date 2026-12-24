@@ -52,7 +52,7 @@
         },
         {
           "id": "side-table",
-          "says": "What stands in a table's cell is cleared as its whole row: right or left of it is right or left of the table, and under or over it is under or over the row, so the cells it is read with stay in view."
+          "says": "What stands in a table's cell is cleared as its whole row, and the whole cell where that spans rows: right or left of it is right or left of the table, and under or over it is under or over the row, so the cells it is read with stay in view."
         },
         {
           "id": "side-under-or-over",

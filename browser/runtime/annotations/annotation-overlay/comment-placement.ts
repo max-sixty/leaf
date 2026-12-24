@@ -373,25 +373,29 @@ export function attachmentClearance(
   if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
   const drawing = drawingOf(about);
-  const tableRow = drawing === about && about.closest("td, th")?.closest("tr");
+  const cell = drawing === about ? about.closest("td, th") : null;
+  const tableRow = cell?.closest("tr");
   const [subject, row] = tableRow
     ? [tableRow, null]
     : drawing === about
       ? [target, point]
       : [drawing, about];
+  // A cell that spans rows reaches past its own row's box.
+  const reaching = tableRow && cell ? [cell] : [];
   const clips = new Map();
   const shown = union(
-    shownParts(subject)
+    [...shownParts(subject), ...reaching]
       .map((part: Element) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
-  const whole = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const own = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const whole = union([own, ...reaching.map((part) => part.getBoundingClientRect())]);
   const extent = row ? pointBand(whole, row) : whole;
   return {
     element: row ?? subject,
     clear: row ? extent : (shown ?? whole),
     extent,
-    room: markRoom(subject, whole, COMMENT_GAP, commentMarkSpan()),
+    room: markRoom(subject, own, COMMENT_GAP, commentMarkSpan()),
     column: drawing === about ? null : about.getBoundingClientRect().left,
   };
 }

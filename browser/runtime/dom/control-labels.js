@@ -5,13 +5,13 @@ import { labelWords } from "../lib/words.js";
 
 /** Keep keys typed into a native search field with Leaf (base/field-keys.js), leaving a
  *  key the field's own view prevented with that view. On a phone, a Return that neither
- *  answers puts the keyboard away, which can cover all the search found. */
+ *  answers puts the keyboard away, which can cover all the search found: the browser
+ *  reports the words as changed at that Return, or as the field loses focus. */
 export function asSearchField                       (field   )    {
   field.enterKeyHint = "search";
   keepFieldKeys(field, { prevented: "stays" });
-  field.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing) return;
-    if (event.key === "Enter" && coarsePointer.matches) field.blur();
+  field.addEventListener("change", () => {
+    if (coarsePointer.matches) field.blur();
   });
   return field;
 }

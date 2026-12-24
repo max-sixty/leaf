@@ -280,7 +280,10 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     sent_insets = page.locator(".lf-margin-preview .lf-msg-text").first.evaluate(
         """node => {
           const style = getComputedStyle(node);
-          return {block: style.paddingTop, end: style.paddingInlineEnd};
+          const room =
+            node.parentElement.getBoundingClientRect().right -
+            node.getBoundingClientRect().right;
+          return {block: style.paddingTop, end: `${Math.round(room)}px`};
         }"""
     )
     assert sent_insets == {"block": "12px", "end": text_end}

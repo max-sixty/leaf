@@ -1,36 +1,12 @@
 """Browser tests of the widgets a page declares, one module per widget family or shared
 widget mechanism, and the page sources and helpers more than one module uses."""
 
-from in_page import walk_words
 from playwright.sync_api import expect
-from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
     close_panel_menu,
     leaf_page,
-    open_page,
     panel_menu,
 )
-
-from leaf.records import page_data as page_data_model
-
-
-def expect_walk_says(page, words):
-    """Wait for a walk's position, such as "Hunk 2 of 3", to be heard: a step announces
-    it whether or not the panel's field shows it, which it does only while the list
-    runs past the window (records/walk-position.js, `stepTo`)."""
-    expect(page.locator(".lf-live")).to_contain_text(words)
-
-
-def hear_walks(page):
-    """Start recording the places widgets' walk stops say (`WalkStop`,
-    records/walk-position.js, `widgetPlace`), each step once, whether or not the panel
-    shows it, for `walks_said`."""
-    walk_words.hear(page)
-
-
-def walks_said(page):
-    """Each place said since `hear_walks`, in order, as "Hunk 2 of 3"."""
-    return walk_words.heard(page)
 
 
 def expect_accept_all(page, count):
@@ -97,14 +73,3 @@ PLAYGROUND_PAGE = leaf_page(
 </lf-group>
 """,
 )
-
-
-def _bound_diff(browser, serve, patch=MULTI_HUNK_PATCH):
-    """The review the diff tests below read, with its feed in place before the page loads."""
-    url = serve(LONG_LINE_DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    page = open_page(browser, url)
-    page.wait_for_function(
-        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
-    )
-    return page

@@ -818,8 +818,13 @@ def _chromium(_playwright):
     With no channel named, Playwright uses its separate headless shell rather than
     installed Chrome's platform-window path. Session scope gives xdist one browser
     per worker that requests it; the broad selection's smoke requests one, and the complete
-    run can occupy all eight."""
-    b = _playwright.chromium.launch()
+    run can occupy all eight.
+
+    Chromium resamples a finger's scroll to the frame, extrapolating where the finger
+    will be from when its moves arrived. A test's moves arrive when the host gets to
+    them, so with resampling on, the same drag scrolls a few pixels more or less from
+    run to run. Off, a drag scrolls exactly as far as its finger travels."""
+    b = _playwright.chromium.launch(args=["--disable-features=ResamplingScrollEvents"])
     yield b
     b.close()
 

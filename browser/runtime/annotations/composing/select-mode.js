@@ -100,7 +100,7 @@ const sameVisibleBox = (a     , b     ) =>
 
 /** Every target the user can see, as the mode they are in names them, with the box each
  *  shows. */
-export function visibleTargets() {
+function visibleTargets() {
   const reading = room();
   const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
   // Every element the test of view reads, before it, so a target out of view is heard

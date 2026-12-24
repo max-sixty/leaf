@@ -1476,7 +1476,7 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
     """Below 41.5rem a side list keeps its names in a drawer its bar opens. A search step
     onto a name there opens the drawer as the bar's toggle would, with the bar brought
     into view, and the search field keeps focus, so the next Tab steps the search.
-    Ending the search closes the drawer it opened, also where the list stood in a tab
+    Ending the search or emptying its field closes the drawer it opened, also where the list stood in a tab
     nobody had opened, where the drawer is no closed popover until the step opens the
     tab, and where a step landed again on a name in the drawer it had opened, which
     opens nothing more. A later step elsewhere closes it too."""
@@ -1505,6 +1505,10 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
     expect(toggle).to_be_in_viewport()
     expect(strip.get_by_role("tab", name=re.compile("Zircon"))).to_be_in_viewport()
     expect(search).to_be_focused()
+    search.fill("")
+    expect(strip).to_be_hidden()
+    search.fill("Zircon")
+    expect(strip).to_be_visible()
     search.press("Escape")
     expect(strip).to_be_hidden()
 

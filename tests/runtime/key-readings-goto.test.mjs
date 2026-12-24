@@ -20,8 +20,7 @@ import { handKey } from "/runtime/base/field-keys.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { Layer } from "/vendor/effect-ui.js";
-import { viewChannel } from "/runtime/panel/panel-events.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { PageWalk } from "/runtime/readings/passages.js";
@@ -83,6 +82,11 @@ test("Select mode's way out says where it goes as search opens over the hints", 
 
   assert.equal(await pressed("s"), true);
   assert.equal(wayOut(), "exit Select mode");
+  // Its door is shut while it stands, so opening it again can't drop the letters typed.
+  assert.equal(
+    keys()?.commands.some(({ at }) => at.command === "select.mode.open"),
+    false,
+  );
   assert.equal(await pressed("/"), true);
   assert.equal(wayOut(), "back to hints");
   assert.equal(await pressed("Escape"), true);

@@ -5,7 +5,7 @@
    goes down. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Atom, Component, Layer, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Component, UiAtom } from "/vendor/effect-ui.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome, withKeyboard } from "./chrome-root.mjs";

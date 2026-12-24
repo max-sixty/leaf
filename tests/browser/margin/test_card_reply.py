@@ -3305,14 +3305,93 @@ def test_new_reply_names_the_reply_out_of_sight_of_two_that_arrive_together(
     expect(preview.get_by_text(second)).to_be_in_viewport()
 
 
+@pytest.mark.parametrize("began", ["user", "agent"])
+def test_new_reply_leads_through_each_reply_the_user_has_not_got_to(
+    browser, serve, began
+):
+    """Replies that arrive below the card while the user reads the middle of a long one
+    wait behind New reply, whoever began the thread, and the card stays where they read.
+    A press leads to the first, New reply stands on for the second, and a press leads
+    there. Scrolled back up, the user has got to both, so nothing says they are new."""
+    root = {**LONG_THREAD_ROOT, "author": began}
+    if began == "agent":
+        root["agent"] = "Claude"
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[root]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 520)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    transcript = preview.locator(".lf-thread-transcript")
+    press = preview.locator(".lf-new-reply")
+    agent_says(page, serve.page_dir, "Both layers now close. " * 160)
+    transcript.hover()
+    page.mouse.wheel(0, 300)
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    expect(press).to_have_count(0)
+    stood = transcript.evaluate("list => list.scrollTop")
+    assert stood > 0
+    for words in ("One more layer turned up. " * 90, "And a last one. " * 12):
+        agent_says(page, serve.page_dir, words)
+        expect(press).to_have_text("New reply")
+        rendered(page)
+    assert transcript.evaluate("list => list.scrollTop") == stood
+    second = preview.get_by_text("One more layer turned up.")
+    third = preview.get_by_text("And a last one.")
+    press.click()
+    expect(second).to_be_in_viewport()
+    expect(third).not_to_be_in_viewport()
+    expect(press).to_have_text("New reply")
+    press.click()
+    expect(third).to_be_in_viewport()
+    expect(press).to_have_count(0)
+    transcript.evaluate("list => list.scrollTo(0, 0)")
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    expect(second).not_to_be_in_viewport()
+    expect(press).to_have_count(0)
+
+
+def test_new_reply_ends_once_its_reply_is_read_in_another_tab(browser, serve):
+    """A reply waiting below the card in one tab is read in another, so the first tab
+    no longer says it is new, and its card stays where it was."""
+    context = browser.new_context(viewport={"width": 1440, "height": 520})
+    page = open_page(
+        browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]), context=context
+    )
+    page.emulate_media(reduced_motion="reduce")
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    agent_says(page, serve.page_dir, "Both layers now close. " * 60)
+    agent_says(page, serve.page_dir, "One more layer turned up. " * 12)
+    press = preview.locator(".lf-new-reply")
+    expect(press).to_have_text("New reply")
+    transcript = preview.locator(".lf-thread-transcript")
+    stood = transcript.evaluate("list => list.scrollTop")
+
+    other = open_page(browser, page.url, context=context)
+    resized(other, 1440, 1000)
+    reply = other.locator(".lf-margin-preview .lf-msg", has_text="One more layer")
+    reply.scroll_into_view_if_needed()
+    expect(reply).not_to_have_class(re.compile(r"(^|\s)lf-unread(\s|$)"))
+
+    page.bring_to_front()
+    told(page)
+    expect(press).to_have_count(0)
+    expect(preview.get_by_text("One more layer")).not_to_be_in_viewport()
+    assert transcript.evaluate("list => list.scrollTop") == stood
+
+
 def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
     browser, serve
 ):
-    """New reply's wait is the thread's, so it goes with the thread from a margin card
-    to the panel's view (answers.ts, `answerWaitAtom`). The card keeps the user's long
-    turn in sight and has no room for the answer below it; the view opens at the
-    thread's end with the answer whole in sight, and the wait ends there, rather than
-    standing at the view's foot over the answer it says is below. The long turn, not the
+    """A thread whose card says New reply, opened in the panel, says it no longer where
+    the panel shows the answer. The card keeps the user's long turn in sight and has no
+    room for the answer below it; the view opens at the thread's end with the answer
+    whole in sight, and no New reply stands at the view's foot. The long turn, not the
     answer's length, sets the two apart: a card beside the column stands taller than the
     view, so an answer sized between them fits or not by how the platform's font wraps
     it."""

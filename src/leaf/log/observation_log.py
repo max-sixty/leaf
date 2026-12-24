@@ -78,6 +78,7 @@ from leaf.base.files import stray_link
 from leaf.base.machine import (
     SETTINGS_FILE,
     parent_process,
+    process_argv,
     settings,
     settings_path,
 )
@@ -222,7 +223,7 @@ def launched() -> float:
     if (
         parent is not None
         and args[:3] == ["-P", "-m", "leaf"]
-        and parent.cmdline()[-len(args) :] == args
+        and (process_argv(parent.pid) or [])[-len(args) :] == args
     ):
         return parent.create_time()
     return process.create_time()

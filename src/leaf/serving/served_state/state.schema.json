@@ -140,10 +140,6 @@
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
         },
-        "unanswered_wake": {
-          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
-          "type": ["string", "null"]
-        },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
           "type": ["boolean", "null"]
@@ -297,7 +293,6 @@
         "files",
         "handover",
         "listening",
-        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",
@@ -456,8 +451,7 @@
             "stalled": { "type": "integer" },
             "undelivered": { "type": "integer" }
           },
-          "required": ["running", "waiting", "stalled", "undelivered"],
-          "additionalProperties": false
+          "required": ["running", "waiting", "stalled", "undelivered"]
         },
         "ts": { "type": ["string", "null"] },
         "next_transition_at": { "type": ["string", "null"] }
@@ -1732,56 +1726,75 @@
       "additionalProperties": false
     },
     "PageListing": {
-      "description": "What a serving page publishes for its neighbors (`page_listing_publisher.py`).",
+      "description": "What a serving page publishes for its neighbors (`page_listing_publisher.py`). A neighbor shows a field's `default` where the page runs a Leaf whose value for it this one can't read (`page_listings.read_page_listing`).",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
+        "title": { "type": "string", "default": "Untitled page" },
         "claim_session": {
           "description": "The claimant session's id in its harness, or null, by which a reader can tell which running session the page belongs to.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "default": null
         },
         "session_name": {
           "description": "What the claimant session's harness calls it (`Harness.session_name`), or null where the harness names it nothing, by which a reader can name the session.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "default": null
         },
         "session_cwd": {
           "description": "The claimant session's working directory, or null.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "default": null
         },
         "agent": {
           "description": "The agent's display name (`presence.page_agent`).",
-          "type": "string"
+          "type": "string",
+          "default": "Agent"
         },
-        "activity": { "$ref": "#/$defs/CompactActivity" },
+        "activity": {
+          "$ref": "#/$defs/CompactActivity",
+          "default": {
+            "presence": "away",
+            "state": "idle",
+            "reason": null,
+            "intervention": null,
+            "detail": "",
+            "observed": "",
+            "observed_kind": null,
+            "counts": { "running": 0, "waiting": 0, "stalled": 0, "undelivered": 0 },
+            "ts": null,
+            "next_transition_at": null
+          }
+        },
         "on_user_items": {
-          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind, collapsed title when named, scroll target when on the page and thread when in one.",
+          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
           "type": "array",
+          "default": [],
           "items": {
             "type": "object",
             "properties": {
               "id": { "type": "string" },
-              "kind": { "enum": ["widget", "message", "update"] },
+              "kind": { "type": "string" },
               "title": { "type": ["string", "null"] },
               "target": { "type": ["string", "null"] },
               "thread": { "type": ["string", "null"] }
             },
-            "required": ["id", "kind", "title", "target", "thread"],
-            "additionalProperties": false
+            "required": ["id", "kind", "title", "target", "thread"]
           }
         },
         "threads": {
           "description": "The open threads and how many of them the user hasn't read (`thread_counts`).",
           "type": "object",
+          "default": { "open": 0, "unread": 0 },
           "properties": {
             "open": { "type": "integer", "minimum": 0 },
             "unread": { "type": "integer", "minimum": 0 }
           },
-          "required": ["open", "unread"],
-          "additionalProperties": false
+          "required": ["open", "unread"]
         },
         "unread_threads": {
           "description": "Each open thread the user hasn't read, with its id, collapsed title when titled and the id of its newest unread message (`service._unread_threads`).",
           "type": "array",
+          "default": [],
           "items": {
             "type": "object",
             "properties": {
@@ -1789,8 +1802,7 @@
               "title": { "type": ["string", "null"] },
               "last_unread": { "type": "string" }
             },
-            "required": ["id", "title", "last_unread"],
-            "additionalProperties": false
+            "required": ["id", "title", "last_unread"]
           }
         }
       },
@@ -1812,7 +1824,7 @@
       "type": "object",
       "properties": {
         "page_key": { "type": "string" },
-        "url": { "type": "string" }
+        "url": { "type": "string", "format": "uri" }
       },
       "required": ["page_key", "url"]
     },

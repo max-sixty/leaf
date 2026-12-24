@@ -2207,14 +2207,13 @@ def test_back_and_forward_show_the_thread_each_entry_names(request, serve, engin
 
 def test_unknown_thread_url_reports_the_missing_destination(browser, serve):
     page = open_page(browser, thread_url(thread_page(serve), "missing1"))
-    expect(page.locator(".lf-live")).to_contain_text("Thread gone")
+    expect(page.locator(".lf-live")).to_contain_text("This page has no such thread")
     expect(page.locator(".lf-page-thread")).to_have_count(0)
-    page.wait_for_url(lambda url: "thread=" not in url)
 
 
 def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
     """A link to a thread the page holds, opened while the server can't read the page's
-    state, doesn't say the thread is gone."""
+    state, doesn't say the page has no such thread."""
     url = thread_url(thread_page(serve), "general1")
     with pytest.MonkeyPatch.context() as broken:
         break_state(broken)

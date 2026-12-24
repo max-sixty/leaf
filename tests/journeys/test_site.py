@@ -164,9 +164,8 @@ def framed_root_examples():
     """
     framed = []
     for page in authored_examples():
-        parsed = SourceDocument(page.read_text(encoding="utf-8"))
-        main = next(node for node in parsed.authoring.nodes if node["tag"] == "main")
-        if "layout-workspace" in main["attrs"].get("class", "").split():
+        document = SourceDocument(page.read_text(encoding="utf-8"))
+        if document.tree.select_one("main.layout-workspace"):
             framed.append(page.stem)
     assert framed, "the corpus published no framed-root example to check"
     return sorted(framed)

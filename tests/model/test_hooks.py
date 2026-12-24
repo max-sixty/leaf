@@ -48,6 +48,7 @@ from interact_support import (
     leaf,
     owed_answers,
     package_path,
+    page_publisher,
     page_state,
     receive_through,
     record_claim,
@@ -95,7 +96,6 @@ from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
 from leaf.records import work_state as work_state_model
 from leaf.records.revisioning import activate_source
-from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
 
@@ -146,7 +146,7 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
     next step, such as a comment no hook has handed over."""
 
     serving(claimed, 1)
-    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    page_publisher(claimed, "fixture-server").refresh()
     sessions_model.take_status_check("s1")
 
     def comment():
@@ -196,7 +196,7 @@ def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, pre
             },
         )
     serving(claimed, 1)
-    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    page_publisher(claimed, "fixture-server").refresh()
     [(_, listing)] = presence_model.live_pages({claimed.resolve()})
     assert [item["title"] for item in listing["on_user_items"]] == (
         [] if preview else ["Runner image"]
@@ -1426,7 +1426,7 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
-    server = publisher_model.PageListingPublisher(claimed, "fixture-server")
+    server = page_publisher(claimed, "fixture-server")
     server.refresh()
     assert nudged == []
 

@@ -2368,7 +2368,7 @@ def test_comment_escape_from_a_widget_s_outlet_returns_to_its_line(browser, serv
         ),
     )
     line = page.locator(
-        'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+        "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"
     )
 
     def comment():

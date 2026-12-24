@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from contextlib import contextmanager
 
 from click.testing import CliRunner
@@ -1013,25 +1012,9 @@ def value_digest(value):
     return hashlib.md5(encoded.encode()).hexdigest()[:16]
 
 
-def patch_value(page_dir, source, datum=None):
-    """What a comment on `datum`, a line or file of the patch `source`, records the
-    patch holds now: the digest of its file's patch, or of the only file's."""
-    path = json.loads(datum)[0] if datum else None
-    value = _source_reading(page_dir, source)["value"]
-    if isinstance(value, dict):
-        [shown] = [
-            [file["patch"], file["before"]] if "before" in file else file["patch"]
-            for file in value["files"]
-            if path in (None, file["path"])
-        ]
-    else:
-        [shown] = [
-            section
-            for section in re.split(r"(?m)^(?=diff --git )", value)
-            if section.startswith("diff --git ")
-            and (path is None or section.split("\n", 1)[0].endswith(f" b/{path}"))
-        ]
-    return value_digest(shown)
+def line_key(path, side, words):
+    """The key of the line of a diff's `path` that alone reads `words` on its `side`."""
+    return json.dumps([path, side, words], separators=(",", ":"), ensure_ascii=False)
 
 
 def data_projection_page(serve):

@@ -15,13 +15,13 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.agents.page_listings import compact_activity
 from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     missing_revision,
     revision_names,
 )
-from leaf.base.page_listings import compact_activity
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
 from leaf.records.revisioning import activated_page

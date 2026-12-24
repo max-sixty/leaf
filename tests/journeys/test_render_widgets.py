@@ -356,7 +356,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     location.click()
 
     line = page.locator(
-        '#pr-exact-patch [data-lf-datum=\'["src/summary.rs","new",259]\']'
+        "#pr-exact-patch [data-lf-datum-label='src/summary.rs · new line 259']"
     )
     # The URL names the line by its source key, so a reload or a copied URL reaches it.
     source_key = '["src/summary.rs","source","new",259]'.replace('"', "%22")
@@ -383,7 +383,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment" and event.get("text")
     ]
-    assert comments[-1]["anchor"]["datum"] == '["src/summary.rs","new",259]'
+    assert comments[-1]["anchor"]["datum"] == line.get_attribute("data-lf-datum")
 
 
 def test_built_code_comparison_drives_both_candidates(browser, serve):
@@ -455,12 +455,20 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
-    # The playground reads a reset once the browser has put its controls back.
-    playground.get_by_role("button", name="Reset", exact=True).click()
-    expect(playground).to_have_attribute(
-        "data-lf-playground-field-b-density", "comfortable"
+    # Reset's result is drawn by the first frame after the press.
+    drawn = playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          const lineHeight = (pick) => {
+            const s = getComputedStyle(
+              document.querySelector(`[data-candidate="${pick}"] .lf-code-source`));
+            return Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100;
+          };
+          return new Promise((resolve) =>
+            requestAnimationFrame(() => resolve([lineHeight("A"), lineHeight("B")])));
+        }"""
     )
-    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
+    assert drawn == [1.25, 1.65]
     # The viewport is a scene, which Reset and the choice leave alone.
     expect(candidate_a).to_have_css("width", "320px")
 
@@ -663,7 +671,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     if destination == "patch":
         page.keyboard.press("Enter")
         target = page.locator(
-            '#pr-exact-patch [data-lf-datum=\'["src/summary.rs","new",259]\']'
+            "#pr-exact-patch [data-lf-datum-label='src/summary.rs · new line 259']"
         )
         expect(target).to_be_focused()
         expect(page.locator(".lf-live")).to_have_text(
@@ -672,8 +680,10 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
     owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
+    # A call's key names a place in its tree, so its anchor holds the value it showed
+    # as well; a line's key holds its words.
     value = target.get_attribute("data-lf-value")
-    assert datum and owner and value
+    assert datum and owner and (value is None) == (destination == "patch")
     page.keyboard.press("e")
     expect(
         page.locator('[data-lf-margin-entry-owner="responses"]:visible')
@@ -687,7 +697,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     )
     assert reaction["anchor"]["element"] == owner
     assert reaction["anchor"]["datum"] == datum
-    assert reaction["anchor"]["value"] == value
+    assert reaction["anchor"].get("value") == value
 
 
 def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(

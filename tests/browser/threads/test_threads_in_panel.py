@@ -393,10 +393,9 @@ def test_reopening_a_thread_on_the_element_read_moves_nothing(browser, serve):
 def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_history(
     browser, serve
 ):
-    """On a narrow viewport where the only open anchored thread stands in the floating
-    panel, pressing `t` stays put: the panel view is neither torn down nor re-animated,
-    no duplicate history entry is pushed, and the panel's pips still show the one
-    thread."""
+    """Where the user moved the page's only open thread to the floating panel, pressing
+    `t` stays put: the panel view is neither torn down nor re-animated, no duplicate
+    history entry is pushed, and the panel's pips still show the one thread."""
     url = serve(
         leaf_page(
             "Single thread",
@@ -414,6 +413,7 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
     resized(page, 600, 996)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     page.keyboard.press("t")
+    page.get_by_role("button", name="Open in panel", exact=True).click()
     expect(view).to_be_focused()
     scroll_settled(page)
     page.wait_for_function("navigation.transition === null")

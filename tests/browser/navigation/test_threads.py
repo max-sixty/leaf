@@ -902,24 +902,8 @@ def test_the_thread_walk_reaches_a_page_draft_hidden_by_a_folded_panel(browser, 
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     expect(card).to_be_focused()
 
-    # The same walk works when the thread itself opens in the panel (as on a narrow
-    # viewport): `restsFolded` stays true across the panel thread so `t` still reaches
-    # the hidden page draft and restores the fold when stepping back onto the thread.
-    resized(page, 390, 844)
-    expect(page.locator(panel_view("thread"))).to_be_visible()
-    page.keyboard.press("t")
-    expect(page.locator(panel_view("thread"))).to_be_hidden()
-    expect(frame).to_be_focused()
-    page.keyboard.press("t")
-    expect(page.locator(panel_view("thread"))).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
-
     # Back from the thread after walking off the page draft returns to the unfolded frame,
     # and Forward returns to the thread.
-    resized(page, 1280, 800)
-    page.keyboard.press("t")
-    expect(card).to_be_focused()
     page.keyboard.press("t")
     expect(frame).to_be_focused()
     page.keyboard.press("t")
@@ -930,6 +914,19 @@ def test_the_thread_walk_reaches_a_page_draft_hidden_by_a_folded_panel(browser, 
     expect(frame).to_be_focused()
     page.go_forward()
     expect(card).to_be_focused()
+
+    # The same walk works from a thread the user moved to the panel: `restsFolded` stays
+    # true across the panel thread, so `t` still reaches the hidden page draft and
+    # restores the fold when stepping back onto the thread.
+    page.get_by_role("button", name="Open in panel", exact=True).click()
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(frame).to_be_focused()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
 
 
 def test_the_thread_walk_reaches_a_thread_in_view_ahead_of_the_first_paragraph(

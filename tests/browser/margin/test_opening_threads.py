@@ -2348,14 +2348,14 @@ def test_a_reply_on_a_phone_keeps_its_words_and_its_box_in_view(
     request, serve, engine, turns
 ):
     """A thread on a phone stands clear of the words it is about, however long it is:
-    as it opens on the page's last line, once an on-screen keyboard has shortened the
+    as it opens at the page's end, once an on-screen keyboard has shortened the
     window, and as the user types over it."""
     quote = "the tomatoes come indoors"
     source = leaf_page(
         "Frost",
         f"""<h1>Frost</h1>{"<p>The greenhouse is single glazed.</p>" * 30}
 <p id="last">If the air by the door still falls below four degrees on Monday,
-{quote}.</p>""",
+{quote}.</p><p>The soil is slower to cool.</p>""",
     )
     root = {**_comment_on("last", quote=quote), "id": "a" * 32}
     replies = [

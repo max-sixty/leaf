@@ -1,6 +1,4 @@
-/** Authored reading and native interaction precede progressive widget rendering.
- *
- *  Migrated from `tests/browser/test_render_initial_delivery.py`. */
+/** Authored reading and native interaction precede progressive widget rendering. */
 import type * as RenderInitialDelivery from "../../in_page/render_initial_delivery.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -43,19 +41,12 @@ test("reading precedes modules and widgets restore their view", async ({
   await page.locator("#feed .lf-activity-news").click();
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(1);
 
-  await holdRoutes(page, "**/widgets/lf-*.js", async (boot) => {
-    await Promise.all([
-      page.waitForRequest("**/widgets/lf-*.js"),
-      page.reload({ waitUntil: "commit" }),
-    ]);
+  await holdRoutes(page, "**/widgets/lf-*.js", async (held) => {
+    await Promise.all([held, page.reload({ waitUntil: "commit" })]);
     await expect(page.locator("main")).toBeVisible();
     await expect(page.locator("#early-link")).toBeVisible();
     await expect(page.locator("#choice")).toHaveAttribute("inert", "");
     await expect(page.locator("#yes")).toBeVisible();
-    expect(
-      boot.length,
-      "widget modules must remain held while authored text is readable",
-    ).toBeGreaterThan(0);
   });
   await waitUntilReady(page);
 
@@ -113,7 +104,12 @@ test("a registry that never arrives releases every authored tab", async ({
   await expect(page.getByRole("button", { name: "Reload" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.locator("#early-link")).toBeFocused();
-  await consumeBrowserErrors(page, "registry.json", "net::ERR_FAILED", "Failed to fetch");
+  await consumeBrowserErrors(
+    page,
+    "registry.json",
+    "net::ERR_FAILED",
+    "Failed to fetch",
+  );
 });
 
 test("page scripts run once after the root draws while the registry loads", async ({
@@ -129,7 +125,10 @@ test("page scripts run once after the root draws while the registry loads", asyn
 
   await holdRoutes(page, "**/registry.json", async (held) => {
     // Once the runtime's modules have run, whose listener reports the fault.
-    await page.goto(served.baseUrl, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      held,
+      page.goto(served.baseUrl, { waitUntil: "domcontentloaded" }),
+    ]);
     await page.evaluate(() => {
       window.dispatchEvent(
         new ErrorEvent("error", {
@@ -144,14 +143,15 @@ test("page scripts run once after the root draws while the registry loads", asyn
     );
     await expect(page.locator("html")).toHaveAttribute("data-lf-interactive", "");
     await expect(page.locator("main")).toBeVisible();
-    expect(held.length, "typed capture must still await its registry").toBeGreaterThan(0);
     expect(
       await page.evaluate(() => (window as ProbeWindow).captureProbeRuns),
     ).toBeUndefined();
   });
 
   await expect(page.locator("body")).toHaveAttribute("data-lf-upgraded", "1");
-  await page.waitForFunction(() => (window as ProbeWindow).captureProbeRuns === 1);
+  await expect
+    .poll(() => page.evaluate(() => (window as ProbeWindow).captureProbeRuns))
+    .toBe(1);
   await expect(page.locator("main")).toBeVisible();
   expect(await renderInitialDelivery.call("chosen", page, "choice")).toEqual([]);
 
@@ -164,8 +164,7 @@ test("page scripts run once after the root draws while the registry loads", asyn
   const retained = await page.evaluate(() => {
     const win = window as ProbeWindow;
     return (
-      win.captureProbeRuns === 1 &&
-      win.captureOption === document.getElementById("yes")
+      win.captureProbeRuns === 1 && win.captureOption === document.getElementById("yes")
     );
   });
   expect(retained).toBe(true);

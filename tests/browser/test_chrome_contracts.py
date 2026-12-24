@@ -1468,7 +1468,7 @@ def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
 def test_a_dialog_a_script_closes_stays_closed(browser, serve):
     """A modal dialog Leaf draws closes for good when something other than its own
     controls closes it, here an author's script, and leaves the page usable behind it.
-    About's own case is in `test_page_inspection.py`."""
+    About's own case is in `tests/e2e/browser/page-inspection.spec.ts`."""
     page = open_page(
         browser,
         serve(

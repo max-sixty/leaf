@@ -18,7 +18,7 @@ import type {
   Request,
   Response,
 } from "playwright/test";
-import { armInterception, clearInPageRoutes } from "./in-page.ts";
+import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const WATCH_PLATFORM_PATH = path.join(REPO_ROOT, "tests", "watch_platform.js");
@@ -552,6 +552,7 @@ export function createWatchedBrowser(
       if (javaScriptEnabled) driverInstalled.add(page);
 
       const originalRoute = page.route.bind(page);
+      registerRawPageRoute(page, originalRoute);
       page.route = async (url, handler, routeOptions) => {
         await armInterception(page);
         return originalRoute(url, handler, routeOptions);

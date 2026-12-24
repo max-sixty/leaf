@@ -1,7 +1,5 @@
-/** A reader can inspect and copy a page without changing the page being inspected.
- *
- *  Migrated from `tests/browser/test_page_inspection.py`. */
-import type { Route } from "playwright/test";
+/** A reader can inspect and copy a page without changing the page being inspected. */
+import type { Locator, Page, Route } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import {
@@ -41,6 +39,11 @@ interface FocusTraceWindow extends Window {
   __lfFocusEvents?: string[];
 }
 
+async function openAbout(page: Page): Promise<Locator> {
+  await (await panelControl(page, "inspection")).click();
+  return page.getByRole("dialog", { name: "About this page", exact: true });
+}
+
 test("page diagnostics reads and copies the opening view", async ({ page, serve }) => {
   const source = leafPage(
     "Inspection",
@@ -72,8 +75,7 @@ test("page diagnostics reads and copies the opening view", async ({ page, serve 
   );
   expect(initialInspectResources).toBe(0);
 
-  await (await panelControl(page, "inspection")).click();
-  const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
+  const dialog = await openAbout(page);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Source captured for r1");
   await expect(page.locator("#evidence")).not.toHaveAttribute("open", "");
@@ -109,11 +111,9 @@ test("page diagnostics reads and copies the opening view", async ({ page, serve 
   await expect(page.locator(".lf-fp-leaf")).toBeFocused();
   expect(await readMainState()).toEqual(before);
 
-  await (await panelControl(page, "inspection")).click();
+  await openAbout(page);
   await expect(dialog).toContainText("Source captured for r1");
-  await expect(
-    dialog.getByRole("button", { name: "Copy diagnostics", exact: true }),
-  ).toBeVisible();
+  await expect(diagnostics).toBeVisible();
   expect(requests.filter((url) => url.includes("api/inspect"))).toHaveLength(2);
 
   await test.step("Leaf version", async () => {
@@ -176,29 +176,26 @@ test("page diagnostics reads and copies the opening view", async ({ page, serve 
   await expect(dialog).not.toBeVisible();
 });
 
-test("page diagnostics retry keeps a way out while pending", async ({ page, serve }) => {
+test("page diagnostics retry keeps a way out while pending", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(leafPage("Inspection", "<h1>Inspect</h1>"), {
     packages: [],
   });
   await openPage(page, served.url);
 
   const retryRoute = Promise.withResolvers<Route>();
-  let attempts = 0;
   await page.route("**/api/inspect?*", (route) => {
-    attempts += 1;
-    if (attempts === 1) {
-      return route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: '{"error":"Inspection paused"}',
-      });
-    }
     retryRoute.resolve(route);
-    return undefined;
   });
+  await page.route(
+    "**/api/inspect?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Inspection paused" } }),
+    { times: 1 },
+  );
 
-  await (await panelControl(page, "inspection")).click();
-  const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
+  const dialog = await openAbout(page);
   await expect(dialog).toContainText("Inspection paused");
   await consumeBrowserErrors(page, httpErrorConsole(503));
 
@@ -227,8 +224,7 @@ test("diagnostics does not navigate a new revision", async ({ page, serve }) => 
   const served = await serve(source, { packages: [] });
   await openPage(page, served.baseUrl);
 
-  await (await panelControl(page, "inspection")).click();
-  const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
+  const dialog = await openAbout(page);
   const show = dialog
     .getByRole("listitem")
     .filter({ hasText: "<div id=arrangement>:" })
@@ -258,9 +254,9 @@ test("diagnostics does not navigate a new revision", async ({ page, serve }) => 
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("This location changed");
   await expect(show).toBeFocused();
-  expect(await page.evaluate(() => (window as FocusTraceWindow).__lfFocusEvents)).toEqual(
-    [],
-  );
+  expect(
+    await page.evaluate(() => (window as FocusTraceWindow).__lfFocusEvents),
+  ).toEqual([]);
   await page.keyboard.press("Escape");
 });
 
@@ -271,19 +267,15 @@ test("page diagnostics focuses close and handles scripted close", async ({
   const served = await serve(leafPage("About modal", "<p>Body words.</p>"), {
     packages: [],
   });
-  let attempts = 0;
 
   await openPage(page, served.url);
-  await page.route("**/api/inspect?*", (route) => {
-    attempts += 1;
-    if (attempts === 1) {
-      return route.fulfill({ status: 503, body: "temporary failure" });
-    }
-    return route.continue();
-  });
+  await page.route(
+    "**/api/inspect?*",
+    (route) => route.fulfill({ status: 503, body: "temporary failure" }),
+    { times: 1 },
+  );
 
-  await (await panelControl(page, "inspection")).click();
-  const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
+  const dialog = await openAbout(page);
   const closeButton = dialog.getByRole("button", {
     name: "Close About this page",
     exact: true,
@@ -298,7 +290,7 @@ test("page diagnostics focuses close and handles scripted close", async ({
   await closeButton.click();
   await expect(dialog).toHaveCount(0);
 
-  await (await panelControl(page, "inspection")).click();
+  await openAbout(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Source captured for", { exact: false })).toBeVisible();
   await page.evaluate(() => {
@@ -314,16 +306,9 @@ test("page diagnostics chunk load failure surfaces error and retries", async ({
   const served = await serve(leafPage("About chunk fallback", "<p>Body words.</p>"), {
     packages: [],
   });
-  let chunkRequests = 0;
 
   await openPage(page, served.url);
-  await page.route("**/runtime/panel/page-inspection.js", (route) => {
-    chunkRequests += 1;
-    if (chunkRequests === 1) {
-      return refuse(route);
-    }
-    return route.continue();
-  });
+  await page.route("**/runtime/panel/page-inspection.js", refuse, { times: 1 });
 
   await (await panelControl(page, "inspection")).click();
   await expect(page.locator(".lf-inspection-dialog")).toHaveCount(0);
@@ -335,8 +320,7 @@ test("page diagnostics chunk load failure surfaces error and retries", async ({
   ).toContainText("About this page could not open");
   await page.keyboard.press("Escape");
 
-  await (await panelControl(page, "inspection")).click();
-  const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
+  const dialog = await openAbout(page);
   await expect(dialog).toBeVisible();
   await dialog
     .getByRole("button", { name: "Close About this page", exact: true })

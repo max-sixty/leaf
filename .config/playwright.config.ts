@@ -94,5 +94,16 @@ export default defineConfig<LeafTestOptions>({
         },
       },
     },
+    {
+      name: "journeys-firefox",
+      testMatch: /journeys\/.*\.spec\.ts/,
+      use: {
+        browserName: "firefox",
+        launchOptions: {
+          firefoxUserPrefs: { ...FIREFOX_PREFS },
+          ...(launchEnv ? { env: launchEnv } : {}),
+        },
+      },
+    },
   ],
 });

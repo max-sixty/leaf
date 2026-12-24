@@ -1,7 +1,5 @@
 /** A framed Leaf document reads as visible while its frame shows on screen, whatever
- *  its own styles do, and places focus only once the user enters it.
- *
- *  Migrated from `tests/browser/test_render_frame_visibility.py`. */
+ *  its own styles do, and places focus only once the user enters it. */
 import type { Frame, Locator } from "playwright/test";
 import type * as FrameVisibility from "../../in_page/frame_visibility.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -23,13 +21,12 @@ interface NavigationProbeWindow extends Window {
 
 async function contentFrameOf(iframe: Locator): Promise<Frame> {
   const handle = await iframe.elementHandle();
-  if (!handle) throw new Error("iframe element not attached");
   try {
-    const frame = await handle.contentFrame();
+    const frame = await handle?.contentFrame();
     if (!frame) throw new Error("iframe has no contentFrame");
     return frame;
   } finally {
-    await handle.dispose();
+    await handle?.dispose();
   }
 }
 
@@ -79,7 +76,9 @@ test("a window sample scrolled past its first screen stays visible", async ({
   if (!box) throw new Error("sample iframe has no bounding box");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 2 * box.height);
-  await child.waitForFunction(() => Boolean((window as SampleProbeWindow).rootLeft));
+  await expect
+    .poll(() => child.evaluate(() => Boolean((window as SampleProbeWindow).rootLeft)))
+    .toBe(true);
   expect(await frameVisibility.call("visibleIs", child, true)).toBe(true);
 
   // Control: the containing page scrolling the frame off screen hides the sample.
@@ -118,12 +117,9 @@ test("a same-origin frame reads hidden and settled off screen", async ({
     doc.body.append(inner);
   });
 
-  const outerFrame = await contentFrameOf(outer);
-  const inner = outerFrame.locator("iframe");
+  const inner = outer.contentFrame().locator("iframe");
   const embedded = await contentFrameOf(inner);
-  await embedded.waitForFunction(() =>
-    Boolean(document.body?.hasAttribute("data-lf-presented")),
-  );
+  await expect(embedded.locator("body")).toHaveAttribute("data-lf-presented", "1");
   await frameVisibility.waitFor("visibleIs", embedded, [true]);
 
   await page.locator("#pane").evaluate((pane) => {
@@ -153,10 +149,7 @@ test("a same-origin frame reads hidden and settled off screen", async ({
   expect(await frameVisibility.call("settledThroughResize", embedded)).toBe(true);
 });
 
-test("a framed page moves nobody until the user enters it", async ({
-  page,
-  serve,
-}) => {
+test("a framed page moves nobody until the user enters it", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "Embedding page",
@@ -179,9 +172,7 @@ test("a framed page moves nobody until the user enters it", async ({
     iframe.src = location.href;
   });
   const embedded = await contentFrameOf(page.locator("#frame"));
-  await embedded.waitForFunction(() =>
-    Boolean(document.body?.hasAttribute("data-lf-presented")),
-  );
+  await expect(embedded.locator("body")).toHaveAttribute("data-lf-presented", "1");
   await expect(here).toBeFocused();
 
   const go = page.locator("#go");
@@ -199,7 +190,9 @@ test("a framed page moves nobody until the user enters it", async ({
   await go.click();
 
   const hash = await embedded.evaluate(async () => {
-    await (window as NavigationProbeWindow).travelled;
+    const travelled = (window as NavigationProbeWindow).travelled;
+    if (!travelled) throw new Error("missing travelled promise");
+    await travelled;
     return location.hash;
   });
   expect(hash).toBe("#far");

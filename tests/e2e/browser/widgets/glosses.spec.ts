@@ -1,20 +1,13 @@
-/** Glosses: the widget that explains a phrase in place.
- *
- *  Migrated from `tests/browser/widgets/test_glosses.py`. */
+/** Glosses: the widget that explains a phrase in place. */
 import type * as Focus from "../../../in_page/focus.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, select, wordPoint } from "../../harness/waits.ts";
 
-// Mirrors `pytestmark = pytest.mark.shifts_unsurveyed` in `test_glosses.py`.
 test.use({ watchShifts: false });
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
-
-interface GlossWindow extends Window {
-  glossToggle?: string | null;
-}
 
 // Enough reading to stand a gloss out of the window, below or above it.
 const GLOSS_FILLER = Array.from(
@@ -40,23 +33,23 @@ test("another auto popover can dismiss a gloss before its open is reported", asy
   const mark = page.getByRole("button", { name: "Explain “cohort”" });
   await expect(mark).toHaveAttribute("aria-expanded", "false");
 
-  await card.evaluate((el: HTMLElement) => {
-    const win = window as GlossWindow;
-    win.glossToggle = null;
-    el.addEventListener(
-      "toggle",
-      (event) => {
-        win.glossToggle = (event as ToggleEvent).newState;
-      },
-      { once: true },
-    );
+  await card.evaluate(async (el: HTMLElement) => {
+    const toggled = new Promise<string>((resolve) => {
+      el.addEventListener(
+        "toggle",
+        (event) => {
+          resolve((event as ToggleEvent).newState);
+        },
+        { once: true },
+      );
+    });
     el.showPopover();
     const other = document.querySelector<HTMLElement>("#other");
     if (!other) throw new Error("missing #other");
     other.showPopover();
+    await toggled;
   });
 
-  await page.waitForFunction(() => (window as GlossWindow).glossToggle !== null);
   const openIds = await page
     .locator(":popover-open")
     .evaluateAll((popovers) => popovers.map((popover) => popover.id));
@@ -149,56 +142,59 @@ end-to-end path through the real system.</span></lf-gloss>.</p>${GLOSS_FILLER}
   await openPage(page, served.url);
 
   const phrase = page.locator("#gloss-path");
-  const cardSelector = "#gloss-path [popover]";
   await phrase.scrollIntoViewIfNeeded();
   await phrase.click({ position: { x: 20, y: 8 } });
   const mark = page.getByRole("button", { name: "Explain “walking skeleton”" });
   await expect(mark).toHaveAttribute("aria-expanded", "true");
 
-  // Whether the card takes a press in the window: a card hidden by its anchor's
-  // visibility takes none in every engine, though Chromium's computed `visibility`
-  // does not report it.
-  const waitCardDrawn = (expected: boolean) =>
-    page.waitForFunction(
-      ([selector, drawn]: [string, boolean]) => {
-        const card = document.querySelector(selector);
-        if (!card) return false;
-        const box = card.getBoundingClientRect();
-        const left = Math.max(box.left, 0);
-        const right = Math.min(box.right, window.innerWidth);
-        const top = Math.max(box.top, 0);
-        const bottom = Math.min(box.bottom, window.innerHeight);
-        const visible =
-          left < right &&
-          top < bottom &&
-          document
-            .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
-            .some((hit) => card.contains(hit));
-        return visible === drawn;
-      },
-      [cardSelector, expected] as [string, boolean],
-    );
+  // Retain the card handle across the scroll loop so a replaced card fails.
+  const held = await page.locator("#gloss-path [popover]").elementHandle();
+  if (!held) throw new Error("missing gloss card");
+  try {
+    // Whether the card takes a press in the window: a card hidden by its anchor's
+    // visibility takes none in every engine, though Chromium's computed `visibility`
+    // does not report it.
+    const waitCardDrawn = async (expected: boolean) => {
+      const handle = await page.waitForFunction(
+        ({ card, drawn }) => {
+          const box = card.getBoundingClientRect();
+          const left = Math.max(box.left, 0);
+          const right = Math.min(box.right, window.innerWidth);
+          const top = Math.max(box.top, 0);
+          const bottom = Math.min(box.bottom, window.innerHeight);
+          const visible =
+            left < right &&
+            top < bottom &&
+            document
+              .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+              .some((hit) => card.contains(hit));
+          return visible === drawn;
+        },
+        { card: held, drawn: expected },
+      );
+      await handle.dispose();
+    };
 
-  await waitCardDrawn(true);
-
-  // Past the phrase, so it stands above the window, then back before it, so it stands below.
-  for (const away of [2000, -2000]) {
-    await page.mouse.move(5, 300);
-    await page.mouse.wheel(0, away);
-    await expect(phrase).not.toBeInViewport();
-    await waitCardDrawn(false);
-    await page.mouse.wheel(0, -away);
-    await expect(phrase).toBeInViewport();
     await waitCardDrawn(true);
-    const apart = await page.evaluate((selector: string) => {
-      const pEl = document.querySelector("#gloss-path");
-      const cEl = document.querySelector(selector);
-      if (!pEl || !cEl) throw new Error("missing gloss elements");
-      const p = pEl.getBoundingClientRect();
-      const c = cEl.getBoundingClientRect();
-      return Math.min(Math.abs(c.top - p.bottom), Math.abs(p.top - c.bottom));
-    }, cardSelector);
-    expect(apart, `the card stands ${apart}px from its phrase`).toBeLessThan(16);
+
+    // Past the phrase, so it stands above the window, then back before it, so it stands below.
+    for (const away of [2000, -2000]) {
+      await page.mouse.move(5, 300);
+      await page.mouse.wheel(0, away);
+      await expect(phrase).not.toBeInViewport();
+      await waitCardDrawn(false);
+      await page.mouse.wheel(0, -away);
+      await expect(phrase).toBeInViewport();
+      await waitCardDrawn(true);
+      const apart = await phrase.evaluate((pEl, cEl) => {
+        const p = pEl.getBoundingClientRect();
+        const c = cEl.getBoundingClientRect();
+        return Math.min(Math.abs(c.top - p.bottom), Math.abs(p.top - c.bottom));
+      }, held);
+      expect(apart, `the card stands ${apart}px from its phrase`).toBeLessThan(16);
+    }
+  } finally {
+    await held.dispose();
   }
   await expect(mark).toHaveAttribute("aria-expanded", "true");
 });

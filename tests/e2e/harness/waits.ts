@@ -56,8 +56,6 @@ const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion
 interface WatchGlobals extends Window {
   lfInputRenderingOpen?: () => boolean;
   lfShiftsConnected?: () => Promise<void> | void;
-  lfResizes?: number;
-  lfResizesWas?: number;
   __lfScrollStill?: { at: number; frames: number };
 }
 
@@ -94,18 +92,19 @@ async function requestFrame(target: ReadyTarget): Promise<number> {
  *  has run since the call (`render_probes.py:one_frame`). */
 async function oneFrame(target: ReadyTarget): Promise<void> {
   const asked = await requestFrame(target);
-  await target.waitForFunction(
+  const handle = await target.waitForFunction(
     (frame: number) => globalThis.__leafRenderDriver.framePresented(frame),
     asked,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
+  await handle.dispose();
 }
 
 /** Wait until the runtime has rendered every update queued by input so far
  *  (`render_probes.py:rendered`). */
 export async function rendered(target: ReadyTarget): Promise<void> {
   const asked = await requestFrame(target);
-  await target.waitForFunction(
+  const handle = await target.waitForFunction(
     (frame: number) => {
       if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
       const state = globalThis.__leafRenderDriver.renderingState();
@@ -119,6 +118,7 @@ export async function rendered(target: ReadyTarget): Promise<void> {
     asked,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
+  await handle.dispose();
 }
 
 class PageNotReadyError extends Error {
@@ -149,19 +149,15 @@ interface HeldState {
   readonly taken: number;
 }
 
-interface WaitUntilReadyOptions {
-  readonly state?: HeldState;
-  readonly through?: string;
-}
-
-/** Wait until the page states every readiness stage (`render_probes.py:wait_until_ready`). */
+/** Wait until the page states every readiness stage (`render_probes.py:wait_until_ready`),
+ *  or through the `state` stage when a held `/api/state` reading is supplied. */
 export async function waitUntilReady(
   target: ReadyTarget,
-  options?: WaitUntilReadyOptions,
+  held?: HeldState,
 ): Promise<void> {
   const timeoutMs = HANDOVER_DEADLINE_MS;
-  const held = options?.state ?? null;
-  const through = options?.through;
+  const state = held ?? null;
+  const through = held ? "state" : undefined;
   const progress = new HandoverProgress();
   let standing: Standing | null = null;
   let stallsAt = Date.now() + timeoutMs;
@@ -172,11 +168,11 @@ export async function waitUntilReady(
       const handle = await target.waitForFunction(
         ({
           last,
-          state,
+          expected,
           throughStage,
         }: {
           last: Standing | null;
-          state: HeldState | null;
+          expected: HeldState | null;
           throughStage: string | undefined;
         }): Standing | false => {
           const entry = document.querySelector<HTMLScriptElement>(
@@ -186,7 +182,7 @@ export async function waitUntilReady(
           if (!entry?.lfReadiness) {
             now = ["started", 0];
           } else {
-            const stage = entry.lfReadiness(state, throughStage);
+            const stage = entry.lfReadiness(expected, throughStage);
             now =
               stage === null || stage === undefined
                 ? "ready"
@@ -194,7 +190,7 @@ export async function waitUntilReady(
           }
           return JSON.stringify(now) !== JSON.stringify(last) ? now : false;
         },
-        { last: standing, state: held, throughStage: through },
+        { last: standing, expected: state, throughStage: through },
         { polling: PROBE_POLL_MS, timeout: left },
       );
       standing = (await handle.jsonValue()) as Standing;
@@ -223,19 +219,19 @@ export async function waitUntilReady(
   try {
     const handle = await target.waitForFunction(
       ({
-        state,
+        expected,
         throughStage,
       }: {
-        state: HeldState | null;
+        expected: HeldState | null;
         throughStage: string | undefined;
       }) => {
         const entry = document.querySelector<HTMLScriptElement>(
           "script[data-lf-entry]",
         );
         if (!entry?.lfReadiness) return "started";
-        return entry.lfReadiness(state, throughStage) ?? "ready";
+        return entry.lfReadiness(expected, throughStage) ?? "ready";
       },
-      { state: held, throughStage: through },
+      { expected: state, throughStage: through },
       { timeout: STAGE_READ_MS },
     );
     stage = (await handle.jsonValue()) as string;
@@ -246,8 +242,8 @@ export async function waitUntilReady(
 
   if (stage === "ready") return;
   const words =
-    stage === "state" && held
-      ? `the runtime never applied the state the server held (reading ${held.reading})`
+    stage === "state" && state
+      ? `the runtime never applied the state the server held (reading ${state.reading})`
       : (UNREADY_MESSAGES[stage] ?? `page unready at stage ${stage}`);
   throw new PageNotReadyError(stage, `${words}: no progress in ${timeoutMs}ms`);
 }
@@ -256,29 +252,29 @@ export async function waitUntilReady(
  *  Reads `/api/state` through `page.request` so page routes and the traffic watcher do
  *  not see the probe. */
 export async function told(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
+  const settled = await page.waitForFunction(() => {
     const win = window as WatchGlobals;
     return !win.lfInputRenderingOpen || !win.lfInputRenderingOpen();
   });
+  await settled.dispose();
   const origin = new URL(page.url()).origin;
   const answer = await page.request.get(`${origin}/api/state`);
-  if (!answer.ok()) {
-    throw new Error(`the server would not say what it holds: ${answer.status()}`);
+  try {
+    if (!answer.ok()) {
+      throw new Error(`the server would not say what it holds: ${answer.status()}`);
+    }
+    const body = (await answer.json()) as HeldState;
+    await waitUntilReady(page, { reading: body.reading, taken: body.taken });
+  } finally {
+    await answer.dispose();
   }
-  const body = (await answer.json()) as { reading: string; taken: number };
-  await waitUntilReady(page, {
-    state: { reading: body.reading, taken: body.taken },
-    through: "state",
-  });
 }
 
 /** Wait until a live tab has installed and applied immutable `revision`. */
 export async function waitForRevision(page: Page, revision: number): Promise<void> {
-  await page.waitForFunction(
-    (rev: number) =>
-      document.querySelector<HTMLMetaElement>("meta[name=lf-revision][data-lf-runtime]")
-        ?.content === String(rev),
-    revision,
+  await expect(page.locator("meta[name=lf-revision][data-lf-runtime]")).toHaveAttribute(
+    "content",
+    String(revision),
   );
   await told(page);
 }
@@ -291,21 +287,17 @@ export async function resized(
 ): Promise<void> {
   const current = page.viewportSize();
   if (current && current.width === width && current.height === height) return;
-  await page.evaluate(() => {
-    const win = window as WatchGlobals;
-    if (win.lfResizes === undefined) {
-      win.lfResizes = 0;
-      addEventListener("resize", () => {
-        win.lfResizes = (win.lfResizes ?? 0) + 1;
-      });
-    }
-    win.lfResizesWas = win.lfResizes;
-  });
-  await page.setViewportSize({ width, height });
-  await page.waitForFunction(() => {
-    const win = window as WatchGlobals;
-    return (win.lfResizes ?? 0) > (win.lfResizesWas ?? 0);
-  });
+  const pending = await page.evaluateHandle(() => ({
+    done: new Promise<void>((resolve) => {
+      addEventListener("resize", () => resolve(), { once: true });
+    }),
+  }));
+  try {
+    await page.setViewportSize({ width, height });
+    await pending.evaluate((wait) => wait.done);
+  } finally {
+    await pending.dispose();
+  }
   await oneFrame(page);
 }
 
@@ -314,50 +306,28 @@ export function refuse(route: Route): Promise<void> {
   return route.abort("aborted");
 }
 
-/** Hold matching routes on `page` while `body` runs, continuing any still-held routes
- *  on normal exit and removing only this route handler (leaving `/__lf_in_page/` and
+/** Hold matching routes on `page` while `body` runs. Resolves `held` on the first
+ *  matching request so callers can deterministically await interception, then releases
+ *  every held route and disposes only this handler on exit (leaving `/__lf_in_page/` and
  *  outer routes intact). */
-export async function holdRoutes<T>(
+export async function holdRoutes(
   page: Page,
   pattern: string,
-  body: (held: Route[]) => Promise<T>,
-): Promise<T> {
-  const held: Route[] = [];
-  let active = true;
-
-  const handler = async (route: Route): Promise<void> => {
-    if (active) {
-      held.push(route);
-    } else {
-      await route.continue();
-    }
-  };
-
-  await page.route(pattern, handler);
-
-  let bodyFailed = false;
+  body: (held: Promise<void>) => Promise<void>,
+): Promise<void> {
+  const firstMatch = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const disposable = await page.route(pattern, async (route) => {
+    firstMatch.resolve();
+    await release.promise;
+    await route.continue().catch(() => {});
+  });
   try {
-    return await body(held);
-  } catch (err) {
-    bodyFailed = true;
-    throw err;
+    await body(firstMatch.promise);
   } finally {
-    active = false;
-    const pending = held.splice(0);
+    release.resolve();
     if (!page.isClosed()) {
-      try {
-        if (!bodyFailed) {
-          for (const route of pending) {
-            await route.continue();
-          }
-        }
-      } finally {
-        try {
-          await page.unroute(pattern, handler);
-        } catch (err) {
-          if (!bodyFailed) throw err;
-        }
-      }
+      await disposable.dispose().catch(() => {});
     }
   }
 }
@@ -459,11 +429,12 @@ async function waitTraffic(
       );
     }
     try {
-      await target.waitForFunction(
+      const handle = await target.waitForFunction(
         `was => { const read = ${READ_TRAFFIC_SOURCE.replace(/;$/, "")}; return read().painted !== was; }`,
         reading.painted,
         { timeout: remaining },
       );
+      await handle.dispose();
     } catch {
       // Loop re-reads traffic and checks deadline.
     }
@@ -498,7 +469,7 @@ export async function scrollSettled(
     delete (window as WatchGlobals).__lfScrollStill;
   });
   try {
-    await page.waitForFunction(
+    const handle = await page.waitForFunction(
       ([selector, dir, frames]: [string | null, "x" | "y", number]) => {
         const box = selector
           ? document.querySelector(selector)
@@ -514,6 +485,7 @@ export async function scrollSettled(
       [scroller, axis, SCROLL_STILL_FRAMES] as [string | null, "x" | "y", number],
       { timeout: SERVED_TIMEOUT_MS },
     );
+    await handle.dispose();
   } catch {
     const where = scroller ?? "the document";
     const held = await page.evaluate(

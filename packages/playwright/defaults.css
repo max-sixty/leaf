@@ -206,7 +206,7 @@ lf-trace-bookmark {
 }
 .lf-trace-call-bar > span {
   display: block;
-  padding: 1px 3px;
+  padding-inline: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -232,7 +232,7 @@ lf-trace-bookmark {
   background: var(--lf-accent);
 }
 .lf-trace-moment-pin {
-  inset-block: 3px;
+  inset-block: 3px 4px;
   inline-size: 2px;
   background: var(--lf-ink);
 }
@@ -264,9 +264,19 @@ lf-trace-bookmark {
 .lf-trace-label:last-child {
   inline-size: calc(100% - var(--lf-axis-x));
 }
+.lf-trace-lane-input .lf-trace-label {
+  margin-inline-start: -4px;
+  > span {
+    border-radius: var(--lf-r-s);
+  }
+}
+.lf-trace-lane-moments .lf-trace-label::before {
+  inline-size: 2px;
+}
 .lf-trace-lane-moments .lf-trace-label > span {
   border: 1px solid var(--lf-border);
-  padding: 1px;
+  border-inline-start: 0;
+  padding: 1px clamp(1px, 50% - 0.5ch - 1.5px, 3px);
 }
 .lf-trace-capture {
   inset-block: 4px;
@@ -289,9 +299,17 @@ lf-trace-bookmark {
   background: var(--lf-accent-tint);
   color: var(--lf-accent);
 }
+.lf-trace-input-bar[data-lf-current] {
+  background: color-mix(in srgb, var(--lf-accent) 35%, transparent);
+}
 .lf-trace-label > span[data-lf-current] {
   background: var(--lf-accent);
   color: var(--lf-ground);
+}
+.lf-trace-lane-moments .lf-trace-label > span[data-lf-current] {
+  border-color: var(--lf-accent);
+  background: var(--lf-accent-tint);
+  color: var(--lf-accent);
 }
 .lf-trace-playhead {
   inset-block: 0;
@@ -474,6 +492,7 @@ lf-trace-bookmark {
   box-sizing: border-box;
   border: 1px solid var(--lf-border);
   border-radius: 999px;
+  background: var(--lf-ground);
   font-weight: 600;
 }
 

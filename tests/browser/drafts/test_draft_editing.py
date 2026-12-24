@@ -1598,7 +1598,7 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     edit = draft_control(page, "edit", "note")
     expect(tools).to_have_css("opacity", "0")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
     expect(edit).not_to_have_attribute("aria-keyshortcuts", re.compile(r"\d"))
     page.keyboard.press("1")

@@ -35,10 +35,10 @@ from render_harness import (
     ROOT,
     accessible_details,
     available_commands,
-    expect_on_me,
     expect_open_threads,
     expect_panel_says,
     expect_preview_words,
+    expect_questions,
     held_frames,
     holding,
     leaf_page,
@@ -2790,7 +2790,7 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     url = serve(PANEL_PAGE)
     root, reply = _thread(serve.page_dir)
     page = open_page(browser, url)
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     view = open_panel_thread(page, root)
     strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
@@ -2811,13 +2811,13 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_attribute(
         "aria-pressed", "true"
     )
-    expect_on_me(page, 0)  # out of "waiting on me"
+    expect_questions(page, 0)  # out of Questions
     # The mark, pressed again, is the eraser — and the wait comes back with the undo.
     with sending(page, "the take-back of the ❌"):
         strip.locator('.lf-react[data-lf-emoji="❌"]').click()
     withdrawn = events_model.read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"]
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_count(0)
 
 

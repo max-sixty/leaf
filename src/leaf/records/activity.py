@@ -20,7 +20,7 @@ silent (`reason` `quiet`) or when nothing takes input and an update's task is st
 non-deferred own task) is owed, and `idle` when none is (including pages with only `later`
 own tasks). A start that no longer stands shows on its own item and says nothing of the
 page. Its `intervention` says explicitly when the page asks an operational action of
-the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
+the user—independent of Questions and never hidden behind a stall reason: `terminal` for a
 dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
 when no session holds the page while updates still await an answer, or None. `presence`
 says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
@@ -729,7 +729,7 @@ def canonical_activity(
     # A session the harness has called busy since before its turn ended works on in the
     # background, as a coordinator does while its workers run.
     background = turn.step == WORKING and turn.step_since == turn.ended
-    # Explicit operational intervention asked of the user, kept separate from On Me and
+    # Explicit operational intervention asked of the user, kept separate from Questions and
     # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
     # update while away needs a nudge, and owed updates on an unheld page need a claim.
     intervention = (

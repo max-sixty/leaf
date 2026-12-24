@@ -2,11 +2,11 @@
    moves between them. Page walks wrap. Panel row arrows stop at the ends outside
    search. Native focus traversal and gestures that reorder items aren't walks.
 
-   Motion. For threads, On Me and changes, current-target.ts owns the origin.
+   Motion. For threads, Questions and changes, current-target.ts owns the origin.
    Step off the current stop, return to one parked by Escape, or enter from the
    viewport. A repeat steps from the pending destination. Only the latest arrival
    can finish the step, even when both presses target the same stop. Visiting a
-   waiting widget question explicitly joins On Me. Focus alone starts no walk.
+   waiting widget question explicitly joins Questions. Focus alone starts no walk.
 
    Lifetime. Commands use the live list. The panel publishes the reading in the
    frame's pass after it moves, so a momentary loss of focus within a move made before
@@ -123,7 +123,8 @@ const walking = createStateAtom<Walking | null>(null);
 const SAID = "said";
 
 // "Thread 2 of 5"; for a walk over several kinds, which names its list in the
-// qualifier, "2 of 5 waiting on me"; before stepping (`position <= 0`), "2 changes since v1".
+// qualifier, "2 of 5 threads and drafts"; before stepping (`position <= 0`), "2 changes
+// since v1".
 export function walkPositionLabel(
   noun: string | null,
   position: number,
@@ -416,7 +417,7 @@ export const walkPublication = Layer.effectDiscard(
 // included. The walk's reading moving as its list or the user's place moves does
 // neither again. A step within a list standing whole in view (`ends`, its first and
 // last stops) is declined: the ring shows its place among stops the user sees, so the
-// seat would only repeat it, and the walk the user came by, such as On Me's, goes on
+// seat would only repeat it, and the walk the user came by, such as Questions', goes on
 // standing. A place a widget said doesn't: it was the last step's, which this step has
 // left. Whole is measured at the step, before a landing that scrolls, so a list running
 // past the window's edge says its place even where the landing brings the rest into
@@ -437,15 +438,14 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
 // motion; this records the owner's live reading so every such walk says its position
 // the same way, and returns the whole position for the owner's announcement, "Change 2
 // of 5 since v2". The reading carries its stop `noun` (or null for a list of several
-// kinds, which its `qualifier` names, as "2 of 5 waiting on me" does); such a walk never
-// names the kind of the stop the user stands on, which is in front of them. A walk
-// within a list on screen, such as a list's rows, gives `list`, its first and last
-// stops, so a step within a list standing whole in view is declined (`stepTo`); a list
-// whose stops all stand in view whenever it can be walked, as Go-to's hints do,
-// declares no walk.
-// `press` names the action and keyboard route that steps the walk forward, which the
-// floating panel's field offers at its end while the walk stays live over more than one
-// stop, recording the active mode so a walk begun before a mode yields to Close
+// kinds, which its `qualifier` names, as "2 of 5 threads and drafts" does); such a walk
+// never names the kind of the stop the user stands on, which is in front of them. A walk
+// within a list on screen, such as a list's rows, gives `list`, its first and last stops,
+// so a step within a list standing whole in view is declined (`stepTo`); a list whose
+// stops all stand in view whenever it can be walked, as Go-to's hints do, declares no
+// walk. `press` names the action and keyboard route that steps the walk forward, which
+// the floating panel's field offers at its end while the walk stays live over more than
+// one stop, recording the active mode so a walk begun before a mode yields to Close
 // (panel/field-readings.ts).
 export function beginWalk(
   key: string,
@@ -684,7 +684,7 @@ export const walkKeys = ({ id, noun }: { id: string; noun: string }): KeyRow[] =
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `ListNavigation.step` and
-// `"wrap"`; the m/M walk steps by document position.
+// `"wrap"`; the question walk steps by document position.
 export function rowWalk({
   id,
   noun,

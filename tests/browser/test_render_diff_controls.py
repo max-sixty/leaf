@@ -1061,7 +1061,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
 
 
 # A tree too short for its files, which is where it offers its search.
-SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 120px; }</style>"
+SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>"
 
 
 def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
@@ -1249,7 +1249,7 @@ def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
                 "<h1>Find a file</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff>',
-                head="<style>#files { --lf-file-tree-height: 150px; }</style>",
+                head="<style>#files { --lf-file-tree-height: 130px; }</style>",
             )
         ),
         context=context,

@@ -64,7 +64,8 @@ points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later b
 hands nothing from that page until the pointer's input is confirmed; the page's later
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
 again hand unconfirmed input over again, as they do input Escape dropped. On Codex, a
-repeated Stop doesn't: the turn ends, and the hooks of the next turn hand the input over.
+repeated Stop doesn't: the turn ends, and the hooks of the next turn hand the input
+over.
 Where a turn's prompt is itself a pointer, as from the adapter's queue, its input counts
 as pointed at.
 

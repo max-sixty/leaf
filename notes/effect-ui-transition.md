@@ -39,7 +39,7 @@ In order.
    `Context.Reference`, break the construction cycles in `application.ts` that nothing
    needs, and move `ThreadCardOpen.presented` and `features/thread-routes.ts` onto native
    Effects.
-3. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+3. **The panel's walks and dialogs**: `navigation.ts`, `question-walk.ts`,
    `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
    modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before

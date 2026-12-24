@@ -168,10 +168,12 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
 
 
 @pytest.mark.parametrize("preview", [False, True], ids=["page", "preview"])
-def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
-    """A page listing counts the asks On Me holds, which the session's name, its
+def test_a_page_listings_questions_leaves_out_a_developer_previews_asks(
+    claimed, preview
+):
+    """A page listing counts the asks Questions holds, which the session's name, its
     Claude Code band and `leaf page list` read. A developer preview's listing counts
-    none, since its asks are test material, while its own On Me still lists them."""
+    none, since its asks are test material, while its own Questions still lists them."""
     stamp_version(claimed)
     append_carried_log_record(
         claimed,
@@ -198,14 +200,17 @@ def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, pre
     serving(claimed, 1)
     page_publisher(claimed, "fixture-server").refresh()
     [(_, listing)] = presence_model.live_pages({claimed.resolve()})
-    assert [item["title"] for item in listing["on_user_items"]] == (
+    assert [item["title"] for item in listing["questions"]] == (
         [] if preview else ["Runner image"]
     )
-    assert len(page_state(claimed)["browser"]["views"]["1"]["on_lists"]["on_user"]) == 1
+    assert (
+        len(page_state(claimed)["browser"]["views"]["1"]["work_lists"]["questions"])
+        == 1
+    )
 
 
 @pytest.mark.parametrize(
-    ("name", "on_me", "restarting", "first", "last"),
+    ("name", "questions", "restarting", "first", "last"),
     [
         ("Fix the build", 2, False, "🍃2 Fix the build", None),
         ("🍃1 Fix the build", 0, False, "Fix the build", "Fix the build"),
@@ -213,11 +218,11 @@ def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, pre
     ],
     ids=["counted", "cleared", "restarting"],
 )
-def test_pages_follower_lists_the_name_that_shows_on_me(
-    claimed, monkeypatch, capsys, name, on_me, restarting, first, last
+def test_pages_follower_lists_the_name_that_shows_questions(
+    claimed, monkeypatch, capsys, name, questions, restarting, first, last
 ):
     """Under Claude Code the follower lists the name the session takes to show how
-    much is On Me on its pages, only where its name must change, down to the name
+    much is in Questions on its pages, only where its name must change, down to the name
     without Leaf's count once the session holds no page. A page whose server has
     published no row yet, as after a restart, leaves the name as it is."""
     record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
@@ -236,7 +241,7 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
         "page_key": "k",
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
-        "on_user_items": [
+        "questions": [
             {
                 "id": f"widget:q{i}",
                 "kind": "widget",
@@ -244,7 +249,7 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
                 "target": None,
                 "thread": None,
             }
-            for i in range(on_me)
+            for i in range(questions)
         ],
         "threads": {"open": 0, "unread": 0},
         "activity": {},
@@ -264,9 +269,9 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
     listed, released = map(json.loads, capsys.readouterr().out.splitlines())
     assert listed.get("title") == first
     expected_leaf = {
-        **{k: v for k, v in leaf.items() if k != "on_user_items"},
-        "on_user": on_me,
-        "on_user_names": [],
+        **leaf,
+        "questions": questions,
+        "question_names": [],
         "preview": False,
     }
     assert listed["pages"] == ([] if restarting else [expected_leaf])
@@ -2423,7 +2428,7 @@ def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(
 
 def test_a_compaction_sends_the_agent_back_to_the_skill(claimed, capsys):
     """A compaction removes the Leaf instructions the agent had read, whose rules,
-    such as putting every question for the user on On Me, it follows while it holds
+    such as putting every question for the user in Questions, it follows while it holds
     a page. The SessionStart after one names the skill to read again; no other start
     or prompt does."""
 

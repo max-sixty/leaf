@@ -12,7 +12,6 @@
     ],
     "PermissionRequest": [
       {
-        "matcher": "^(?!AskUserQuestion|ExitPlanMode)",
         "hooks": [
           {
             "type": "command",

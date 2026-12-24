@@ -40,10 +40,10 @@ from interact_support import (
     leaf,
     owed_answers,
     page_state,
+    playing_starter,
     record_claim,
     serving,
     stamp_version,
-    starting_sockets,
     unlisted_dependencies,
     wait_for,
 )
@@ -2039,30 +2039,25 @@ def test_a_comment_behind_a_codex_approval_says_where_it_waits(
 
 
 def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
-    """Run `leaf codex run` as `leaf page claim` does, accepting its announcement,
-    so the adapter returns holding its leases with its start committed."""
-    caller, end = starting_sockets()
-    adapter = spawn(
-        [
-            *LEAF_COMMAND,
-            "codex",
-            "run",
-            "--codex-path",
-            str(program),
-            "--harness",
-            harness_model.harness_argument(CODEX_TASK),
-            "--starter",
-            str(end.fileno()),
-        ],
-        pass_fds=(end.fileno(),),
-        **options,
-    )
-    end.close()
-    caller.settimeout(STATED_TIMEOUT)
-    with caller, caller.makefile("rb") as reader:
-        assert json.loads(reader.readline()) == {}
-        caller.sendall(b"\n")
-        assert json.loads(reader.readline()) == {}
+    """Run `leaf codex run` as `leaf page claim` does, and return the adapter once it
+    holds its leases."""
+    with playing_starter() as (answer, starter):
+        adapter = spawn(
+            [
+                *LEAF_COMMAND,
+                "codex",
+                "run",
+                "--codex-path",
+                str(program),
+                "--harness",
+                harness_model.harness_argument(CODEX_TASK),
+                "--starter",
+                *map(str, starter),
+            ],
+            pass_fds=starter,
+            **options,
+        )
+        assert json.loads(answer.readline()) == {}
     return adapter
 
 
@@ -2253,13 +2248,13 @@ def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
     updated = {**running, "commit": "0a0a0a0a0a0a"}
     leases_model.adapter_lease_path("codex-thread").write_text(json.dumps(updated))
     waits = []
-    starting = codex_adapter_model.starting_detached
+    starting = codex_adapter_model.start_detached
 
     def recorded(*arguments, deadline, **options):
         waits.append(deadline > time.monotonic())
         return starting(*arguments, deadline=deadline, **options)
 
-    monkeypatch.setattr(codex_adapter_model, "starting_detached", recorded)
+    monkeypatch.setattr(codex_adapter_model, "start_detached", recorded)
     # Stopped between its passes, since each holds the start lock for a moment.
     with cleanup_model.flocked(
         codex_adapter_model.adapter_start_lock_path("codex-thread")

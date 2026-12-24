@@ -307,12 +307,9 @@ def test_terminating_a_preview_stops_its_claimed_service(tmp_path, preview_slot,
 def test_terminating_a_preview_while_its_service_starts_leaves_none(
     tmp_path, preview_slot, spawn
 ):
-    """A stop that lands before the durable service has committed leaves none.
-    The serving child runs in a session of its own, so the group signal never
-    reaches it, and the preview's stop can run before the child has taken the
-    page. The preview's interrupted start gives its claim back and closes the
-    handshake, so the child either refuses before recording a service or withdraws
-    the one it recorded."""
+    """A stop that lands while the durable service is starting leaves none. The serving
+    child runs in a session of its own, so the group signal never reaches it and it
+    comes up; the preview's stop waits for it and then ends it."""
     slot, page = preview_slot
     with (tmp_path / "preview.log").open("w", encoding="utf-8") as output:
         process = spawn(
@@ -832,7 +829,7 @@ def test_a_user_preview_brings_back_a_service_that_is_down_but_wanted(
         finally:
             os.killpg(process.pid, signal.SIGCONT)
         wait_for(
-            lambda: leases_model.lock_is_held(directory / "server.lock"),
+            lambda: leases_model.lock_is_held(directory / "serving.lock"),
             bool,
             failure="the preview did not prepare a replacement server",
         )

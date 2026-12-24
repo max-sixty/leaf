@@ -69,12 +69,11 @@ def take_lease(path: Path, *, prepare: Callable[[BinaryIO], None] | None = None)
     """Take the exclusive lease on this file and return it held, or None when
     another process holds it.
 
-    The one way a lease is taken without waiting: a wait's, a server's, an
-    adapter's, a preview slot's, and the barrier a stop takes once the server it
-    disabled has exited. The caller holds the returned file for as long as it
+    The one way a lease is taken without waiting: a wait's, an adapter's, a
+    preview slot's. The caller holds the returned file for as long as it
     holds the lease and gives it back with `release_lease`; exiting releases it
     too. The stable file remains unheld for the next taker. The lease's directory
-    must already exist, so a stop naming a page that is gone cannot create it.
+    must already exist.
 
     A refused exclusive lock means a lease or a `lock_is_held` question, whose
     shared lock is momentary. A shared lock of its own tells them apart, since
@@ -199,8 +198,7 @@ def end_if_terminated() -> None:
 
 
 def page_locked(page_dir: Path):
-    """Serialize one page's service changes, `page init`, and contract-bearing
-    writes.
+    """Serialize `page init` and a page's contract-bearing writes.
 
     The lock is the page directory itself, flocked through a descriptor on it,
     so it writes nothing into the page (`page init` refuses a package without
@@ -225,19 +223,17 @@ def serving_locked(page_dir: Path, *, deadline: float | None = None):
     is ready or refused, a restart across its stop, its block and its start, and a
     revival (`hosting`). A second change waits, then decides from what the first
     left. Every change to which session holds the page, a claim's publication or
-    withdrawal, holds it too (`transaction.PageTransaction.publishing_claim`), so a
+    withdrawal, holds it too (`transaction.PageTransaction.publish`), so a
     change to the page's server sees one holder throughout; a wake's update to the
     claim, which keeps its holder, does not.
 
-    A page's server, the process holding its server lease, never takes it, for its
-    commit, withdrawal or exit: a restart holding it waits for that server to exit.
-    Nor does a step inside a change, since
-    a second open of the file in the same process waits on the first; only a change's
-    entry point takes it. It comes before the page lock (`page_locked`), which a
-    change takes and lets go of on each step.
+    A page's server never waits for it, since a change holding it waits for that
+    server to exit. Nor does a step inside a change take it, since a second open of the
+    file in the same process waits on the first; only a change's entry point does. It
+    comes before the page lock (`page_locked`).
 
     It yields the lock's descriptor, for a process the change starts to hold as well
-    (`detached.starting_detached`): the lock is free only once that process is serving
+    (`detached.start_detached`): the lock is free only once that process is serving
     or has exited, even where its starter was killed or left at a deadline. So at most
     one start is under way for a page.
 

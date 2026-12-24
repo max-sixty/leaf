@@ -252,8 +252,7 @@ summary from before a compaction, doesn't carry its rules.
 - `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
   page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
   boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
-  modals or popovers, whole-page transforms/filters/opacity, or shifting text or
-  controls.
+  modals or popovers, or whole-page transforms/filters/opacity.
 - `references/page-behavior.md`: before giving a page a script, a file under `page/`
   other than a linked stylesheet, a `page/registry.json`, or anything loaded from
   another server.

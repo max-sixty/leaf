@@ -671,8 +671,7 @@ def test_fresh_preview_preparation_cannot_remove_a_successor(
                 read_fixture(source),
                 partial(preview.leaf, ROOT / "bin/leaf", ROOT),
             )
-            with successor.starting() as url:
-                held["url"] = url
+            held["url"] = successor.start()
             held["claim"] = service.page_claim(page)
             held["log"] = (page / "events.jsonl").read_bytes()
         if failure == "prepare":

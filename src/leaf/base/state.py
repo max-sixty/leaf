@@ -152,7 +152,7 @@ def flocked_descriptor(path: Path, flags: int, *, deadline: float | None = None)
 @contextlib.contextmanager
 def flocked_for_start(path: Path, *, deadline: float | None = None):
     """`flocked`, yielding a descriptor the block may hand to a process it starts
-    (`detached.starting_detached`). The lock then stands until both this block and
+    (`detached.start_detached`). The lock then stands until both this block and
     that process have closed it, so it is closed here without unlocking, which would
     end that process's hold too."""
     held = _locked(path, os.O_RDWR | os.O_CREAT, deadline)
@@ -351,8 +351,9 @@ class Record[RecordValue: Mapping[str, object]]:
     its session's lifecycle, a page's service or a grant, holds while a file of any shape of it stands (`others`), whatever that file
     says, as an owner of a kind this Leaf doesn't know does
     (`harness.owner_lives`): this Leaf refuses to act against it and names the
-    repair. So the acts that end one end it at every shape: a session's end, a
-    stop, a withdrawal and a takeover of the page. A session that ended or died
+    repair, except that a start replaces a service. So the acts that end one end it at
+    every shape: a session's end, a server's start or stop, a withdrawal and a takeover
+    of the page. A session that ended or died
     under a Leaf of another shape leaves that shape's lifecycle standing, so its
     pages stay held for this Leaf until an agent's session takes each over with
     `leaf server start` or `leaf page claim`, as after a `sessions.SESSION` shape

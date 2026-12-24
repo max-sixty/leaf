@@ -43,17 +43,17 @@
    offers it is decided once the surface has landed the opening and a pass of read
    tracking has read what it shows whole: it does where a reply still stands
    unread. Once none is left the press leaves the line (`display: none`, surfaces.css)
-   so the title reclaims the room; the presses after it stay put on a single-row head. Until then, and where every reply
-   showed whole, nothing stands there. Replies arriving later need none: New reply leads to one
-   the user waits for, and the thread's notice to news it holds. Rejected: deciding as
-   the view first drew, which offered Next unread for the moment before the opening read
-   a short reply.
+   so the title reclaims the room; the presses after it stay put on a single-row head.
+   Until then, and where every reply showed whole, nothing stands there. Replies arriving
+   later need none: New reply leads to those below, and the thread's notice to news it
+   holds. Rejected: deciding as the view first drew, which offered Next unread for the
+   moment before the opening read a short reply.
 
    A surface whose box scrolls the thread's messages, the floating panel's view or a
    margin card's capped transcript, owns the box and the edge it holds still, and says
-   when the box stands at its size (card.ts, `CardWork`). answers.ts places the agent's
-   replies to the user's last turn in it, and says when New reply stands at its foot for
-   one out of sight below. The user chose New reply for the panel, and the rest
+   when the box stands at its size (card.ts, `CardWork`). answers.ts places arriving
+   replies in it, and says when New reply stands at its foot for one the user hasn't got
+   to. The user chose New reply for the panel, and the rest
    of the floating panel's growth with it (panel/panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).

@@ -245,12 +245,10 @@ function messageChange(prior                            , message               
 // ends the step before it, is that message's news, so the notice does not count it;
 // one its turn ended is a change the notice says nothing of, as the working message's
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
-// foot, as the answer's arrival does. `answers`
-// names the user's turn and the first reply answering it (null while only work
-// has arrived), when the user had the last turn as drawn: all of
-// it, the reply, the work under way on it and that work's fold, lies after that turn,
-// which the floating panel's view shows at once (`decide`). A message the log
-// took back is no news: it goes. Null where nothing differs.
+// foot, as the answer's arrival does. `answers` is true where the user had the last turn
+// as drawn and everything new comes after it: the reply, the work under way on it and
+// that work's fold. The floating panel's view shows such news at once (`decide`). A
+// message the log took back is no news: it goes. Null where nothing differs.
 export function threadChange(was               , now               ) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =
@@ -355,14 +353,9 @@ export function threadChange(was               , now               ) {
   const turn = was.messages.findLastIndex(
     (message) => message.author === "user" && !message.progress,
   );
-  const previousTurn = was.messages[turn];
   const asked = new Set(was.messages.slice(0, turn + 1).map(({ key }) => key));
-  const currentTurn = now.messages.findIndex(
-    (message) => message.key === was.messages[turn]?.key,
-  );
-  const answering =
-    previousTurn !== undefined &&
-    currentTurn >= 0 &&
+  const answers =
+    now.messages.some((message) => message.key === was.messages[turn]?.key) &&
     was.messages.slice(turn + 1).every((message) => message.progress) &&
     !settled &&
     !news.messages &&
@@ -372,14 +365,6 @@ export function threadChange(was               , now               ) {
     !folds.summaries.length &&
     (!news.appended || appendedAtEnd) &&
     ![...changed, ...folds.messages].some((key) => asked.has(key));
-  const answers = answering
-    ? Object.freeze({
-        turn: previousTurn.key,
-        reply:
-          now.messages.slice(currentTurn + 1).find((message) => !message.progress)
-            ?.key ?? null,
-      })
-    : null;
   return { news, changed, folds, appendedAtEnd, footFold, answers };
 }
 

@@ -25,9 +25,10 @@
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
      keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
-     only the window's foot, so it covers no box the user had scrolled out of the window.
-     Such a box stays where the user left it, as when a phone turns on its side or the
-     window is made shorter;
+     only the window's foot, so it covers no box the user had scrolled out of the window,
+     and such a box stays where the user left it. A phone turned while its user types
+     wraps the whole page again, which can leave the box screens away whichever way the
+     window's height went, so a turn brings it back from wherever it stands;
    - a version that carries what a text box the user is typing in stands by out of the
      window, where the window showed that box before it (features/version-continuity.js).
 
@@ -57,7 +58,7 @@ import { coarsePointer } from "../base/pointer.js";
 
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { seenRect } from "../dom/geometry.js";
+import { layoutWindow, seenRect } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
@@ -189,7 +190,7 @@ function caretIn(box         ) {
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
- *  the window or covered by the floating panel. A box in the page's flow can reach past
+ *  the window or covered by the floating panel, or when a phone is turned. A box in the page's flow can reach past
  *  the keyboard, as a file or a draft does, so there it is the caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -197,6 +198,7 @@ export const revealOnShrink = Layer.effectDiscard(
     const signal = yield* Effect.abortSignal;
     const read           = (atom) => atoms.get(atom);
     let lastHeight = windowHeight();
+    let lastWidth = layoutWindow().right;
     let frame = 0;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
     for (const target of [window, window.visualViewport])
@@ -205,7 +207,10 @@ export const revealOnShrink = Layer.effectDiscard(
         () => {
           const was = lastHeight;
           lastHeight = windowHeight();
-          if (lastHeight >= was) return;
+          const { right: width } = layoutWindow();
+          const turned = coarsePointer.matches && width !== lastWidth;
+          lastWidth = width;
+          if (lastHeight >= was && !turned) return;
           const active = focused(read);
           if (!active || !typesText(active)) return;
           const floating = offFlow(active);
@@ -215,7 +220,7 @@ export const revealOnShrink = Layer.effectDiscard(
           const stood = floating ? active : caretIn(active);
           if (!stood) return;
           const { top, bottom } = stood.getBoundingClientRect();
-          if (bottom <= 0 || top >= was) return;
+          if (!turned && (bottom <= 0 || top >= was)) return;
           cancelRender(frame);
           frame = nextRender(() => {
             frame = 0;

@@ -1896,19 +1896,25 @@ def test_a_keyboard_leaves_the_line_a_link_opened_in_view(
     )
 
 
-def test_turning_a_phone_on_its_side_leaves_a_drafts_caret_in_view(iphone, serve):
+def test_turning_a_phone_leaves_a_drafts_caret_in_view(iphone, serve):
     """The keyboard leaves less room above it on a phone turned on its side, which can
-    cover the line being written in a draft that reaches past both."""
+    cover the line being written in a draft that reaches past both. Turned upright again,
+    the page above the draft wraps to far more lines, which takes that line screens
+    away."""
     words = "Paragraph {} of the letter runs on for long enough to wrap on a phone."
-    draft = "\n\n".join(words.format(n) for n in range(1, 13))
+    paragraphs = [words.format(n) for n in range(1, 13)]
+    draft = "\n\n".join(paragraphs)
+    above = "".join(f"<p>{words}</p>" for words in paragraphs * 2)
     page = open_page(
         None,
         live_url(
             serve(
                 leaf_page(
                     "Letter",
-                    f"<h1>Letter</h1><lf-draft id='letter'><pre>{draft}</pre></lf-draft>"
+                    f"<h1>Letter</h1>{above}"
+                    f"<lf-draft id='letter'><pre>{draft}</pre></lf-draft>"
                     "<div style='height: 600px'></div>",
+                    head="<style>html { overflow-anchor: none }</style>",
                 )
             )
         ),
@@ -1919,26 +1925,27 @@ def test_turning_a_phone_on_its_side_leaves_a_drafts_caret_in_view(iphone, serve
     page.locator("lf-draft").get_by_role("button", name="Edit").tap()
     field = page.locator("lf-draft leaf-text")
     expect(field).to_be_focused()
-    page.mouse.click(120, 340)
+    page.touchscreen.tap(120, 340)
     page.evaluate("window.__cover(330)")
     page.keyboard.insert_text("Hello")
     page.evaluate("window.__cover(0)")
     page.set_viewport_size({"width": 744, "height": 402})
-    rendered(page)
-    assert field.evaluate("(node) => node.caretBox.bottom") > 172
     page.evaluate("window.__cover(230)")
-    page.wait_for_function(
-        """(node) => {
-          const { left, top, bottom } = node.caretBox;
-          return bottom <= 172 && node.contains(
-            document.elementFromPoint(left, (top + bottom) / 2));
-        }""",
-        arg=field.element_handle(),
-    )
+    clear = """([node, foot]) => {
+      const { left, top, bottom } = node.caretBox;
+      return bottom <= foot && node.contains(
+        document.elementFromPoint(left, (top + bottom) / 2));
+    }"""
+    page.wait_for_function(clear, arg=[field.element_handle(), 172])
     # Safari pans the window up behind the keyboard as the user types, as far as its foot,
     # so the panel stands past that.
     rendered(page)
     assert page.locator(PANEL).bounding_box()["y"] >= 402
+
+    page.evaluate("window.__cover(0)")
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(clear, arg=[field.element_handle(), 384])
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])

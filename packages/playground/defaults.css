@@ -497,31 +497,32 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* ---------- pictures of each option (pictures.ts) ----------
+/* ---------- a picture of each option (pictures.ts) ----------
  *
- * They hang clear of the settings, over the edge of the preview: under the form of the
- * setting pointed at, or beside a rail. They take no pointer. The one pointed at stands in
- * full ink and the others step back, and the one that stands wears the accent. */
+ * They hang in a row clear of the settings, over the edge of the preview: under the form
+ * of the setting aimed at, or beside a rail. The option that stands wears a solid frame in
+ * the accent, and the one aimed at the dashed frame of a state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
-[data-lf-playground-hung] {
+[data-lf-playground-aimed-at] {
   anchor-name: --lf-playground-setting;
 }
-form:has([data-lf-playground-hung]) {
+form:has([data-lf-playground-aimed-at]) {
   anchor-name: --lf-playground-form;
 }
-.lf-playground-pictures {
+lf-playground[controls] > .lf-playground-pictures {
+  --wide: min(var(--lf-playground-pictures) * 15rem, 100dvw - 2 * var(--lf-sp-2));
   position: fixed;
-  inset: anchor(--lf-playground-form bottom) var(--lf-sp-2) auto
-    anchor(--lf-playground-setting left);
-  justify-self: start;
-  box-sizing: border-box;
+  inset: anchor(--lf-playground-form bottom) auto auto
+    min(anchor(--lf-playground-setting left), 100dvw - var(--wide) - var(--lf-sp-2));
+  position-try-fallbacks: flip-block;
+  inline-size: var(--wide);
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 14rem);
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--lf-sp-2);
-  margin: var(--lf-sp-1) 0 0;
+  margin: var(--lf-sp-1) 0;
   padding: var(--lf-sp-2);
   border: 0;
   border-radius: calc(var(--lf-r) + var(--lf-sp-2));
@@ -531,31 +532,49 @@ form:has([data-lf-playground-hung]) {
     0 0 0 1px var(--lf-border),
     var(--lf-raise-2);
   font: var(--lf-font-tip);
+  overflow: clip;
   pointer-events: none;
-
-  /* Drawn and measured before it shows. */
-  &:not([data-lf-open]) {
-    clip-path: inset(50%);
+  transition:
+    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
+    opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
+  @starting-style {
+    translate: 0 -4px;
+    opacity: 0;
+  }
+}
+@container (width >= 44rem) {
+  lf-playground[controls="rail"]
+    > form:first-of-type:has([data-lf-playground-aimed-at])
+    ~ .lf-playground-pictures {
+    inset: anchor(--lf-playground-setting top) anchor(--lf-playground-form left) auto
+      var(--lf-sp-2);
+    justify-self: end;
+    inline-size: fit-content;
+    grid-auto-columns: minmax(0, 15rem);
+    margin: 0 var(--lf-sp-2);
   }
 }
 .lf-playground-outcome {
-  display: grid;
-  align-content: start;
-  gap: 2px;
   color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
-}
-.lf-playground-outcome-name {
-  color: var(--lf-ink);
-  font-weight: 600;
+
+  & > b {
+    display: block;
+    color: var(--lf-ink);
+    font-weight: 600;
+  }
 }
 .lf-playground-picture {
   position: relative;
-  margin-block-end: 4px;
+  margin-block-end: 6px;
   overflow: clip;
   border-radius: var(--lf-r);
   background: var(--lf-paper);
-  box-shadow: 0 0 0 1px var(--lf-border);
-}
-.lf-playground-outcome[data-lf-standing] .lf-playground-picture {
-  box-shadow: 0 0 0 2px var(--lf-accent);
+  outline: 1px solid var(--lf-border);
+
+  [data-lf-aimed] > & {
+    outline: 2px dashed var(--lf-accent);
+  }
+  [data-lf-stands] > & {
+    outline: 2px solid var(--lf-accent);
+  }
 }

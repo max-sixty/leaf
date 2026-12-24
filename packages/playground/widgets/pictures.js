@@ -1,17 +1,17 @@
 /* Compiled from pictures.ts by build/typescript.mjs; edit that file. */ /* Pictures of a playground's preview, one for each option of a setting, drawn with that
  * option set and everything else as it stands.
  *
- * A picture is a live copy of the playground in a shadow root of its own, under the
- * page's own style sheets and shallow copies of what the playground stands in, so CSS
- * draws it as it draws the page. The shadow root keeps its ids, radio groups and nodes
- * from the page's scripts and from Leaf's readings of the page. Nothing in it runs.
+ * A picture is a live copy of the playground in a shadow root, under the page's own style
+ * sheets and shallow copies of what the playground stands in, so CSS draws it as it draws
+ * the page. The shadow root keeps its ids and nodes from the page's scripts and from
+ * Leaf's readings of the page.
  *
- * `takeCopy` is called in the task that set the form (`picture`, lf-playground.ts), so
- * what a script drew by then, a canvas's pixels included, is in the copy. `hang` finds
- * what differs between the copies and shows that part of each, all at one scale: as
- * large as fits, and never larger than life. It says no, and hangs nothing, where they
- * all look the same, as where a script draws later, and where a frame holds the preview,
- * since no copy can show another document. */
+ * `takeCopy` runs in the task that set the form (`picture`, lf-playground.ts), so what a
+ * script drew by then, a canvas's pixels included, is in the copy. `hang` finds what
+ * differs between the copies and shows that part of each, all at one scale: as large as
+ * fits, and never larger than life. It shows nothing where they all look the same, as
+ * where a script draws later, or where a frame holds the preview, since no copy can show
+ * another document. */
 
 
 
@@ -27,6 +27,7 @@ const STILL = `
     transition: none !important;
   }
   lf-playground > form { display: none !important; }
+  .lf-playground-stage { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
 `;
 
 const sheetOf = (text        , options                    ) => {
@@ -38,27 +39,26 @@ const sheetOf = (text        , options                    ) => {
 /** The page's style sheets, as a shadow root can take them. */
 const pageSheets = () =>
   [...document.styleSheets, ...document.adoptedStyleSheets].flatMap((sheet) => {
+    let rules             ;
     try {
-      const rules = [...sheet.cssRules].map(({ cssText }) => cssText).join("\n");
-      return [
-        sheetOf(rules, {
-          baseURL: sheet.href ?? document.baseURI,
-          media: sheet.media,
-          disabled: sheet.disabled,
-        }),
-      ];
+      rules = sheet.cssRules;
     } catch {
       return []; // Another site's sheet can't be read.
     }
+    const text = Array.from(rules, ({ cssText }) => cssText).join("\n");
+    const { media, disabled } = sheet;
+    return [
+      sheetOf(text, { baseURL: sheet.href ?? document.baseURI, media, disabled }),
+    ];
   });
 
 /** The preview of `host` as it stands now, wearing `appearance`. */
 export function takeCopy(host             , appearance            )              {
   const copy = host.cloneNode(true)               ;
-  const canvases = host.querySelectorAll("canvas");
+  const drawn = host.querySelectorAll("canvas");
   for (const [at, canvas] of copy.querySelectorAll("canvas").entries())
     if (canvas.width && canvas.height)
-      canvas.getContext("2d") .drawImage(canvases[at] , 0, 0);
+      canvas.getContext("2d") .drawImage(drawn[at] , 0, 0);
   for (const each of copy.querySelectorAll(".lf-ui")) each.remove();
   for (const [name, value] of Object.entries(appearance.attributes))
     copy.setAttribute(name, value);
@@ -68,7 +68,7 @@ export function takeCopy(host             , appearance            )             
 }
 
 // `copy` inside shallow copies of what `host` stands in. Only a query container has a box,
-// as wide as the page's, so the page's rules answer in the copy as they do outside it.
+// the size of the page's, so the page's rules answer in the copy as they do outside it.
 function seat(host             , copy             )              {
   copy.style.cssText += `;margin: 0; inline-size: ${host.offsetWidth}px;`;
   let seated = copy;
@@ -78,8 +78,9 @@ function seat(host             , copy             )              {
     around.style.cssText +=
       containerType === "normal"
         ? ";display: contents !important;"
-        : `;display: block; box-sizing: content-box; inline-size: ${width}; block-size: ${height};
-           min-inline-size: 0; max-inline-size: none; margin: 0; padding: 0; border: 0;`;
+        : `;display: block; box-sizing: content-box; inline-size: ${width};
+           block-size: ${height}; min-inline-size: 0; max-inline-size: none;
+           margin: 0; padding: 0; border: 0;`;
     around.append(seated);
     seated = around;
   }
@@ -131,37 +132,52 @@ const ownWords = (node         ) =>
 const differ =    (all              ) => all.some((each) => each !== all[0]);
 const apart = (all                   ) => Math.max(...all) - Math.min(...all) >= 1;
 
-/** What differs between `copies` of one tree, each measured from its own `corners`: for
- *  each element that looks otherwise in one of them, or stands elsewhere in what holds it,
- *  the room it takes across them all. What only follows from that doesn't count: what the
- *  change pushes along, and a box that grew round it. Words a script rewrites count where
- *  nothing else differs, since a caption that names the option is beside the point where
- *  the option shows. */
+/** What differs between `copies` of one playground, each measured from its own `corners`:
+ *  for each element that looks otherwise in one of them, or stands elsewhere in what holds
+ *  it, the room it takes across them all. What only follows from that doesn't count: what
+ *  the change pushes along, and a box that grew round it. Words a script rewrites count
+ *  where nothing else differs, since a caption that names the option is beside the point
+ *  where the option shows. */
 function changesIn(copies                    , corners                    )        {
   const looks        = [];
   const words        = [];
-  const visit = (each                    , frames                ) => {
-    const boxes = boxesOf(each, corners);
+  const visit = (each                    , before                )                 => {
+    const boxes = each.map((node, at)      => {
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      const { x, y } = corners[at] ;
+      return { left: left - x, top: top - y, right: right - x, bottom: bottom - y };
+    });
     const seen = { opacityProperty: true, visibilityProperty: true };
-    const drawn = boxes.filter((box, at) => areaOf(box) && each[at] .checkVisibility(seen));
-    if (!drawn.length) return boxes;
+    const drawn = boxes.filter(
+      (box, at) => areaOf(box) && each[at] .checkVisibility(seen),
+    );
     const [look, word] = [looks.length, words.length];
-    const kids = each.map((node) => [...node.children]);
-    const tags = kids.map((all) => all.map(({ localName }) => localName).join());
-    if (differ(each.map(ownWords))) words.push(spanOf(drawn));
-    else if (!differ(tags))
-      kids[0] .reduce                (
-        (last, _, at) => visit(kids.map((all) => all[at] ), last),
-        boxes,
+    const kids = each.map((node) =>
+      [...node.children].filter((child) => !child.matches("lf-playground > form")),
+    );
+    const other = differ(
+      kids.map((all) => all.map(({ localName }) => localName).join()),
+    );
+    if (differ(each.map(ownWords)))
+      words.push(...(drawn.length ? [spanOf(drawn)] : []));
+    else if (!other)
+      kids[0] .reduce(
+        (last, _, at) =>
+          visit(
+            kids.map((all) => all[at] ),
+            last,
+          ),
+        boxes                  ,
       );
-    // Whether it starts as far from one edge of its frame in every copy.
+    if (!drawn.length) return before;
+    // Whether it starts as far from one edge of what is before it in every copy.
     const holds = (start                , end                    ) =>
       [start, end].some(
-        (edge) => !apart(boxes.map((box, at) => box[start] - frames[at] [edge])),
+        (edge) => !apart(boxes.map((box, at) => box[start] - before[at] [edge])),
       );
     const within = looks.length > look || words.length > word;
     if (
-      differ(tags) ||
+      other ||
       differ(each.map(paintOf)) ||
       !holds("left", "right") ||
       !holds("top", "bottom") ||
@@ -170,19 +186,16 @@ function changesIn(copies                    , corners                    )     
       looks.splice(look, 0, spanOf(drawn));
     return boxes;
   };
-  visit(copies, boxesOf(copies, corners));
+  const corner = { left: 0, top: 0, right: 0, bottom: 0 };
+  visit(
+    copies,
+    copies.map(() => corner),
+  );
   return looks.length ? looks : words;
 }
 
-const boxesOf = (nodes                    , corners                    ) =>
-  nodes.map((node, at)      => {
-    const { left, top, right, bottom } = node.getBoundingClientRect();
-    const { x, y } = corners[at] ;
-    return { left: left - x, top: top - y, right: right - x, bottom: bottom - y };
-  });
-
 // The tallest a picture stands, and the room it leaves round what it shows.
-const TALL = 220;
+const TALL = 200;
 const ROOM = 14;
 
 /** Hang `copies` of `host` in `frames`, one each, and say whether they show anything. */
@@ -197,18 +210,13 @@ export function hang(
     const root = frames[at] .shadowRoot ?? frames[at] .attachShadow({ mode: "open" });
     root.adoptedStyleSheets = sheets;
     const stage = document.createElement("div");
-    stage.style.cssText = "position: absolute; inset: 0 auto auto 0; transform-origin: 0 0;";
+    stage.className = "lf-playground-stage";
     stage.append(seat(host, copy));
     root.replaceChildren(stage);
     return stage;
   });
   const corners = stages.map((stage) => stage.getBoundingClientRect());
-  const previews = copies.map((copy) =>
-    [...copy.children].filter((node) => !node.matches("form")),
-  );
-  const changes = previews[0] .flatMap((_, at) =>
-    changesIn(previews.map((all) => all[at] ), corners),
-  );
+  const changes = changesIn(copies, corners);
   if (!changes.length) return false;
 
   // As large as holds `part`, though a tall one is cut before it is a sliver.
@@ -219,43 +227,37 @@ export function hang(
   };
   // The first change, and each later one that costs it no size or that, with it, fills a
   // third of the picture. One far off, such as a caption, would shrink both to nothing.
-  let filled = 0;
+  let filled = areaOf(changes[0] );
   const part = changes.reduce((sofar, next) => {
-    filled ||= areaOf(sofar);
     const both = spanOf([sofar, next]);
-    if (areaOf(both) === areaOf(sofar)) return sofar;
     if (scaleOf(both) < scaleOf(sofar) && (filled + areaOf(next)) * 3 < areaOf(both))
       return sofar;
-    filled += areaOf(next);
+    if (areaOf(both) > areaOf(sofar)) filled += areaOf(next);
     return both;
   });
-  const whole = spanOf(
-    previews.flatMap((all, at) =>
-      boxesOf(all, all.map(() => corners[at] )).filter(areaOf),
-    ),
-  );
+  const whole = {
+    wide: stages[0] .offsetWidth,
+    tall: Math.max(...stages.map((each) => each.offsetHeight)),
+  };
   const scale = scaleOf(part);
   const tall = Math.min(
     TALL,
-    tallOf(whole) * scale,
+    whole.tall * scale,
     Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
   );
   // The window on each copy: about the middle of what changes, and within the preview.
-  const x = Math.max(
-    whole.left,
-    Math.min((part.left + part.right - wide / scale) / 2, whole.right - wide / scale),
+  const x = Math.min(
+    (part.left + part.right - wide / scale) / 2,
+    whole.wide - wide / scale,
   );
-  const y = Math.max(
-    whole.top,
-    Math.min(
-      (part.top + part.bottom - tall / scale) / 2,
-      part.top - ROOM,
-      whole.bottom - tall / scale,
-    ),
+  const y = Math.min(
+    (part.top + part.bottom - tall / scale) / 2,
+    part.top - ROOM,
+    whole.tall - tall / scale,
   );
   for (const [at, stage] of stages.entries()) {
     frames[at] .style.blockSize = `${tall}px`;
-    stage.style.transform = `scale(${scale}) translate(${-x}px, ${-y}px)`;
+    stage.style.transform = `scale(${scale}) translate(${-Math.max(0, x)}px, ${-Math.max(0, y)}px)`;
   }
   return true;
 }

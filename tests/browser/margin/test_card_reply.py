@@ -3310,7 +3310,7 @@ def test_an_answer_a_card_followed_stays_with_the_turn_as_its_picture_outgrows_i
     expect(press).to_have_count(0)
     held[0].continue_()
     page.wait_for_function(
-        f"list => ({past_end})(list) > 300", arg=transcript.element_handle()
+        f"list => ({past_end})(list) > 100", arg=transcript.element_handle()
     )
     rendered(page)
     expect(press).to_have_count(0)

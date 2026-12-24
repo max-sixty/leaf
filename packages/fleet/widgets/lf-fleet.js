@@ -171,7 +171,7 @@ import {
 
   parkedPages,
 
-  priorityCounter,
+  priorityCounters,
 
   railEntries,
 
@@ -935,7 +935,7 @@ const lineCounts = (h                      , added        , removed        ) => 
   h.span.class("lf-fleet-removed").children(`−${removed.toLocaleString()}`),
 ];
 
-/** A row's lines: its mark, title, unread dot and count, over its subtitle and what its
+/** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
  *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
  *  A page's row beneath its session's draws no mark, and a second line only to say what
  *  the user asked of the page. */
@@ -951,33 +951,31 @@ function rowLines(
 
    ,
 ) {
-  const { mark, title, unread, counter, subtitle, ts, changes = [] } = row;
+  const { mark, title, unread, counters, subtitle, ts, changes = [] } = row;
   const age = liveAge(h, ts);
   const open = changes.filter(({ landed }) => !landed);
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
   return [
-    h.div
-      .class("lf-fleet-row-main")
-      .children(
-        mark === null
-          ? null
-          : h.span
-              .class("lf-fleet-mark")
-              .attr("data-lf-mark-kind", mark)
-              .attr("aria-hidden", "true"),
-        h.span.class("lf-fleet-row-title").children(title),
-        unread > 0
-          ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
-          : null,
-        counter
-          ? h.span
-              .class("lf-fleet-count")
-              .attr("data-lf-count-kind", counter.kind)
-              .attr("aria-label", counter.title)
-              .children(counter.text)
-          : null,
+    h.div.class("lf-fleet-row-main").children(
+      mark === null
+        ? null
+        : h.span
+            .class("lf-fleet-mark")
+            .attr("data-lf-mark-kind", mark)
+            .attr("aria-hidden", "true"),
+      h.span.class("lf-fleet-row-title").children(title),
+      unread > 0
+        ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
+        : null,
+      counters.map((counter) =>
+        h.span
+          .class("lf-fleet-count")
+          .attr("data-lf-count-kind", counter.kind)
+          .attr("aria-label", counter.title)
+          .children(counter.text),
       ),
+    ),
     subtitle === null
       ? null
       : h.div
@@ -1216,6 +1214,7 @@ const changesOf = (entry           , running                         ) =>
 function renderPageRow(
   h                      ,
   page           ,
+  lead           ,
   entry                                                                      ,
   options            ,
 ) {
@@ -1257,7 +1256,7 @@ function renderPageRow(
         mark: entry ? page.standing.mark : null,
         title: page.title,
         unread: page.threads.unread,
-        counter: priorityCounter(page),
+        counters: priorityCounters(page, lead),
         subtitle,
         ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
         changes,
@@ -1363,7 +1362,7 @@ function renderSession(
         mark: lead.standing.mark,
         title: entry.title,
         unread: 0,
-        counter: null,
+        counters: [],
         subtitle: ending
           ? requestedLine("End requested")
           : rowSubtitle(lead, group, options.reason),
@@ -1419,7 +1418,7 @@ function renderSession(
           ),
       ),
     ),
-    ...entry.pages.map((page) => renderPageRow(h, page, null, options)),
+    ...entry.pages.map((page) => renderPageRow(h, page, lead, null, options)),
   ];
 }
 
@@ -1452,7 +1451,7 @@ function renderUnpaged(
         mark: null,
         title: name,
         unread: 0,
-        counter: null,
+        counters: [],
         subtitle: asking
           ? requestedLine("Page requested")
           : { text: place, voice: "interface", tone: "default", dated: false },
@@ -1499,7 +1498,7 @@ function renderRequest(
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
     unread: unread ? 1 : 0,
-    counter: onUser ? { kind: "questions", text: "1", title: "1 question" } : null,
+    counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: {
       text: line ?? "Requested",
       voice: line === null ? "leaf" : "agent",
@@ -2490,7 +2489,15 @@ const Fleet = Html.component({
         };
         return entry.pages.length > 1
           ? renderSession(h, entry, options)
-          : [renderPageRow(h, entry.pages[0], { entry, options }, rowOptions)];
+          : [
+              renderPageRow(
+                h,
+                entry.pages[0],
+                entry.lead,
+                { entry, options },
+                rowOptions,
+              ),
+            ];
       };
       return h.div
         .key(section.id)

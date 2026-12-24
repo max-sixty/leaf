@@ -428,7 +428,7 @@
           "when": {
             "required": ["unsent"]
           },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds the state in force when they wrote it, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
+          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
         }
       ],
       "reply": [
@@ -473,7 +473,7 @@
           "when": {
             "required": ["unsent"]
           },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds the state in force when they wrote it, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
+          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
         },
         {
           "when": {
@@ -507,7 +507,7 @@
           "when": {
             "required": ["unsent"]
           },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds the state in force when they wrote it, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
+          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
         },
         {
           "when": {
@@ -663,7 +663,7 @@
       ],
       "undo": [
         {
-          "text": "The user withdrew the event `undoes` names: don't answer or record it, and if you have already acted on it, undo or redo what depended on it. Undoing an action that answered or closed a thread reopens that thread, and undoing an `edit` takes that rewrite of its message back."
+          "text": "The user withdrew the event in `withdrawn`: don't answer or record it, and if you have already acted on it, undo or redo what depended on it. Undoing an action that answered or closed a thread reopens that thread, and undoing an `edit` takes that rewrite of its message back."
         }
       ],
       "report": [
@@ -712,7 +712,7 @@
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. For one with `following`, `leaf task show <following.page> <following.task>` reads the other task and its outcome. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ],
       "status": [
@@ -721,7 +721,7 @@
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. For one with `following`, `leaf task show <following.page> <following.task>` reads the other task and its outcome. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ]
     },

@@ -53,6 +53,7 @@ from browser.threads import (
     long_diff_thread,
     open_panel_thread,
     paste,
+    paste_image,
     seated_page,
     summarize_thread,
     to_window_foot,
@@ -208,8 +209,11 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     )
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 @pytest.mark.parametrize("foot", ["above the window", "under the file header"])
-def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foot):
+def test_diff_news_waits_only_where_its_growth_would_be_seen(
+    request, serve, engine, foot
+):
     """A diff thread's new reply waits only where its growth would move what is seen.
 
     A reply grows the thread at its last message's foot. With that foot above the
@@ -219,7 +223,7 @@ def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foo
     the header, so the reply waits behind its notice, and shows once a scroll carries
     the thread above the window. Either way the line the user reads stays put."""
     url, root = long_diff_thread(serve)
-    page = open_page(browser, url)
+    page = open_page(request.getfixturevalue(engine), url)
     resized(page, 1280, 800)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()
@@ -272,6 +276,170 @@ def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foo
         stand(thread, -8)
         expect(messages).to_have_count(2)
         expect(notice).to_have_count(0)
+
+
+LONG_ANSWER = "\n\n".join(
+    f"Paragraph {number} of an answer longer than the room under the question."
+    for number in range(1, 13)
+)
+
+
+@pytest.mark.parametrize("sends", ["by key", "by press"])
+@pytest.mark.parametrize(
+    "engine, head",
+    [
+        ("browser", "in sight"),
+        ("browser", "out of sight"),
+        ("firefox_browser", "in sight"),
+        ("firefox_browser", "out of sight"),
+        ("webkit_browser", "in sight"),
+        ("webkit_browser", "out of sight"),
+    ],
+)
+def test_an_answer_moves_only_what_follows_it_once_the_user_has_sent(
+    request, serve, engine, sends, head
+):
+    """An answer to a question sent in a diff joins below it and moves nothing above
+    itself, whatever its length, so the question stays in view and the answer reads
+    from its first line, in a thread whose head is scrolled out of sight too. A pointer
+    left where Send stood, still over the reply box, holds nothing there. Once the user
+    is back in the reply box, the box stays instead."""
+    url, root = long_diff_thread(serve)
+    if head == "out of sight":
+        append_agent_reply(serve.page_dir, root, LONG_ANSWER)
+    page = open_page(request.getfixturevalue(engine), url)
+    resized(page, 1200, 500)
+    thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    expect(thread).to_be_visible()
+    reply = thread.locator(".lf-thread-reply")
+    messages = thread.locator(".lf-msg")
+    reply.locator("leaf-text").click()
+    reply.evaluate(
+        "node => scrollBy({top: node.getBoundingClientRect().bottom - innerHeight + 30,"
+        " behavior: 'instant'})"
+    )
+    write(reply.locator("leaf-text"), "What does it cover?")
+    before = messages.count()
+    with sending(page, "the user's reply"):
+        if sends == "by key":
+            page.keyboard.press("Enter")
+        else:
+            reply.get_by_role("button", name="Send", exact=True).click()
+    expect(messages).to_have_count(before + 1)
+    expect(thread).to_be_focused()
+    if sends == "by press":
+        at = reply.locator("leaf-text").bounding_box()
+        page.mouse.move(at["x"] + 20, at["y"] + at["height"] / 2)
+    rendered(page)
+    assert (thread.bounding_box()["y"] < 0) == (head == "out of sight")
+    stood = [box.bounding_box()["y"] for box in messages.all()]
+    foot = reply.bounding_box()["y"]
+
+    append_agent_reply(serve.page_dir, root, LONG_ANSWER)
+    told(page)
+    expect(messages).to_have_count(before + 2)
+    rendered(page)
+    assert [
+        box.bounding_box()["y"] for box in messages.all()[: before + 1]
+    ] == pytest.approx(stood, abs=1)
+    assert reply.bounding_box()["y"] > foot + 200
+
+    page.keyboard.press("Enter")
+    expect(reply.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    foot = reply.bounding_box()["y"]
+    append_agent_reply(serve.page_dir, root, "It covers the replacement path too.")
+    told(page)
+    expect(messages).to_have_count(before + 3)
+    rendered(page)
+    assert reply.bounding_box()["y"] == pytest.approx(foot, abs=1)
+
+
+@pytest.mark.parametrize("draft", ["words", "picture", "refused"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_draft_left_in_the_reply_box_stays_still_as_an_answer_joins(
+    request, serve, engine, draft
+):
+    """Escape leaves the user on the thread with their draft in its reply box, one whose
+    send was refused among them, and the pointer where it rests, on Send. An answer then
+    moves neither."""
+    url, root = long_diff_thread(serve)
+    page = open_page(request.getfixturevalue(engine), url)
+    resized(page, 1200, 500)
+    thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    reply = thread.locator(".lf-thread-reply")
+    reply.locator("leaf-text").click()
+    if draft == "picture":
+        paste_image(reply.locator("leaf-text"), solid_png(40, 30, (255, 128, 64)))
+    else:
+        write(reply.locator("leaf-text"), "Half a question")
+    send = reply.locator(".lf-compose-submit")
+    send.hover()
+    if draft == "refused":
+        page.route(
+            "**/api/event",
+            lambda route: route.fulfill(
+                status=400,
+                json={
+                    "ok": False,
+                    "attempt": route.request.post_data_json["attempt"],
+                    "error": "refused before append",
+                    "final": True,
+                },
+            ),
+        )
+        page.keyboard.press("Enter")
+        expect(reply.locator(".lf-compose-error")).to_be_visible()
+        consume_browser_errors(page, http_error_console(400))
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
+    rendered(page)
+    stood = send.bounding_box()
+    messages = thread.locator(".lf-msg")
+    before = messages.count()
+    append_agent_reply(serve.page_dir, root, LONG_ANSWER)
+    told(page)
+    expect(messages).to_have_count(before + 1)
+    rendered(page)
+    assert send.bounding_box() == pytest.approx(stood, abs=1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_an_edit_above_the_window_leaves_the_message_being_read(request, serve, engine):
+    """A user on a thread whose head they scrolled past reads one of its later
+    messages, and an earlier one growing above the window moves none of it."""
+    url, root = long_diff_thread(serve)
+    first = append_agent_reply(serve.page_dir, root, "A first answer.")["id"]
+    append_agent_reply(serve.page_dir, root, LONG_ANSWER)
+    page = open_page(request.getfixturevalue(engine), url)
+    resized(page, 1200, 800)
+    thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    expect(thread.locator(".lf-msg")).to_have_count(3)
+    page.keyboard.press("Shift")
+    thread.focus()
+    read = thread.locator(".lf-msg").last.locator("p").nth(5)
+    read.evaluate(
+        "node => scrollBy({top: node.getBoundingClientRect().top - innerHeight / 4,"
+        " behavior: 'instant'})"
+    )
+    rendered(page)
+    assert thread.bounding_box()["y"] < 0
+    stood = read.bounding_box()["y"]
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "agent": "Codex",
+            "message": first,
+            "base": first,
+            "text": LONG_ANSWER.replace("Paragraph", "Edited paragraph"),
+        },
+    )
+    told(page)
+    expect(thread.locator(".lf-msg").nth(1)).to_contain_text("Edited paragraph 12")
+    rendered(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=1)
 
 
 def test_growth_is_seen_only_below_where_scroll_anchoring_holds(browser, serve):

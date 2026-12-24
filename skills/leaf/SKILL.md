@@ -155,6 +155,11 @@ a user's message gets no check, which would delay the answer they are waiting fo
 straight to the reply, which checks the saved source, or for a message in chat read
 `source.error` in `leaf page state <page>`.
 
+Leaf records what your own browser presses on the page as the user's, and pressing it
+back doesn't take it out. So try its controls on a copy of the page's directory, made
+before you serve the page: `leaf server start <copy> --lifetime persistent`, then
+`leaf server stop <copy>`.
+
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
 layouts, but take minutes. They are worth those minutes in proportion to how long the user
@@ -247,9 +252,8 @@ summary from before a compaction, doesn't carry its rules.
 ### Author a revision
 
 - `references/page-authoring.md`: all of it, before writing a page or revising one.
-- `references/page-layout.md`: before giving a page a Layout other than the reading
-  column or adding a block to a page that has one, adding page views, widening or
-  bounding a block, or changing `data-rail`.
+- `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a
+  block wider than the reading column, or a box that scrolls.
 - `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
   page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
   boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
@@ -263,9 +267,8 @@ summary from before a compaction, doesn't carry its rules.
   the user to decide or approve an action, before choosing its widgets.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.
-- `references/authoring-evidence.md`: for work updates or reviews, before drawing
-  a figure, or using measured facts, diagrams, charts, source files or text edits,
-  images, recordings, or before/after captures.
+- `references/authoring-evidence.md`: before putting a capture, another image, a
+  recording, a file's text or a patch on the page, or drawing a figure in SVG.
 - `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
   parts the user may want to point at.
 

@@ -7,12 +7,14 @@ staged migration from `src/leaf/`.
 - `platform/`: narrow OS and CLI adapters Effect/Bun do not expose — POSIX `flock(2)`
   and leases, process inspection, signal teardown, `EPIPE`-safe fd writing and
   stdout/stderr separation, refusals, and `effect/cli` refusal presentation.
-- `storage/`: plugin root discovery, canonical page resolution, and Leaf-owned symlink
-  checks.
-- `records/`: pure event-log parsing, JSONL formatting, and `FileSystem.File`-backed
-  incremental tail reading.
-- `agents/`: Codex stdio MCP server (`leaf mcp`).
-- `commands/`: CLI subcommands (`leaf page events`), wired in `server/main.ts`.
+- `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
+  checks, machine `StateHome`, and `@<since>` record readers.
+- `records/`: pure event-log and observation-log parsing, JSONL formatting, and
+  `FileSystem.File`-backed incremental tail reading.
+- `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
+  harness readers.
+- `commands/`: CLI subcommands (`leaf page events`, `leaf page observations`,
+  `leaf page list`), wired in `server/main.ts`.
 
 ## Conventions
 

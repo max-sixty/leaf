@@ -1,0 +1,388 @@
+/** The page's keys: control keys activating once, global shortcuts leaving browser
+ *  keys alone, keys typed into Leaf's fields staying out of the page's listeners,
+ *  the reading keys' steps, and the comparison's one door. */
+import type { Page } from "playwright/test";
+import type * as Landing from "../../../in_page/landing.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { leafPage } from "../../harness/serve.ts";
+import {
+  availableCommands,
+  closePanelMenu,
+  compareWith,
+  compose,
+  draftControl,
+  openPage,
+  panelView,
+  roundTrip,
+  scrollSettled,
+  sending,
+} from "../../harness/waits.ts";
+
+// Shift layout is not surveyed here; these tests cover key routing, focus, and scroll steps.
+test.use({ watchShifts: false });
+
+const landing = inPage<typeof Landing>("tests/in_page/landing.js");
+
+const KEYS_PAGE = leafPage(
+  "keys",
+  `
+<h1 id="h">Session store</h1>
+<lf-group id="opts-decision" label="How should sessions work?"><h2 id="opts-decision-h">How should sessions work?</h2>
+<lf-options id="opts">
+  <lf-option id="opt-keep" label="Keep the store"><strong>Keep the store</strong> Sessions stay where they are.</lf-option>
+  <lf-option id="opt-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
+</lf-options></lf-group>
+<lf-draft id="draft-ops"><pre>Run the migration before deploying.</pre></lf-draft>
+`,
+);
+
+const LONG_PAGE = leafPage(
+  "long",
+  `
+<h1 id="t">Long</h1>
+${Array.from(
+  { length: 60 },
+  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
+).join("\n")}
+`,
+);
+
+const SMOOTH_LONG_PAGE = LONG_PAGE.replace(
+  "</head>",
+  "<style>html { scroll-behavior: smooth; }</style>\n</head>",
+);
+
+interface ObservedWindow extends Window {
+  lfObservedKeys?: Record<string, boolean>;
+  pageHeard?: string[];
+}
+
+test("registered control keys activate once", async ({ page, serve }) => {
+  const served = await serve(KEYS_PAGE);
+  await openPage(page, served.url);
+
+  const pencil = draftControl(page, "edit", "draft-ops");
+  expect(await pencil.evaluate((el) => el.localName)).toBe("button");
+  await expect(pencil).toHaveAttribute("type", "button");
+  await pencil.focus();
+  await page.keyboard.press("Enter");
+
+  const editor = page.locator("#draft-ops leaf-text");
+  await expect(editor).toBeFocused();
+
+  const focusPaint = await page.locator("#draft-ops").evaluate((host) => {
+    const field = host.querySelector("leaf-text");
+    if (!field) throw new Error("missing leaf-text inside #draft-ops");
+    const hs = getComputedStyle(host);
+    const es = getComputedStyle(field);
+    return {
+      host: {
+        outline: hs.outlineStyle,
+        width: Number.parseFloat(hs.outlineWidth),
+        offset: hs.outlineOffset,
+      },
+      editor: { outline: es.outlineStyle, shadow: es.boxShadow },
+    };
+  });
+  expect(focusPaint.host.outline).not.toBe("none");
+  expect(focusPaint.host.width).toBeGreaterThanOrEqual(2);
+  expect(
+    focusPaint.editor,
+    "the draft's one editing surface acquired a second focus box",
+  ).toEqual({ outline: "none", shadow: "none" });
+
+  await page.emulateMedia({ forcedColors: "active" });
+  const forced = await page.locator("#draft-ops").evaluate((host) => {
+    const field = host.querySelector("leaf-text");
+    if (!field) throw new Error("missing leaf-text inside #draft-ops");
+    const hs = getComputedStyle(host);
+    const highlight = document.createElement("i");
+    highlight.style.color = "Highlight";
+    host.append(highlight);
+    const ink = getComputedStyle(highlight).color;
+    highlight.remove();
+    return {
+      host: [hs.outlineStyle, Number.parseFloat(hs.outlineWidth), hs.outlineOffset],
+      ink: hs.outlineColor === ink,
+      editor: getComputedStyle(field).outlineStyle,
+    };
+  });
+  expect(
+    forced,
+    "forced colors keep the draft's ring where it stands, in Highlight",
+  ).toEqual({
+    host: ["solid", focusPaint.host.width, focusPaint.host.offset],
+    ink: true,
+    editor: "none",
+  });
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.keyboard.press("Escape");
+
+  const mark = page.locator("#opts .lf-pick").first();
+  await mark.focus();
+  await page.keyboard.press(" ");
+  await expect(page.locator("#opts lf-option[selected]")).toHaveCount(1);
+  const chosen = await page.locator("#opts lf-option[selected]").getAttribute("id");
+  expect(chosen).toBeTruthy();
+
+  await mark.evaluate((el) => {
+    for (let i = 0; i < 5; i += 1) {
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: " ",
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+  });
+  await expect(page.locator(`#${chosen}[selected]`)).toHaveCount(1);
+
+  await roundTrip(page);
+  const chooses = (await served.readEvents()).filter(
+    (event) => event["verb"] === "choose",
+  );
+  expect(
+    chooses.length,
+    "the first press sent nothing, so the repeats below had nothing to duplicate",
+  ).toBeGreaterThan(0);
+  expect(chooses.length, "a held key sent one decision per repeat").toBe(1);
+});
+
+test("global shortcuts leave other browser navigation keys alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(KEYS_PAGE);
+  await openPage(page, served.url);
+
+  const keys = [
+    "Space",
+    "Shift+Space",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "?",
+  ] as const;
+
+  await page.evaluate((watchedKeys: readonly string[]) => {
+    const pageContent = document.querySelector("main");
+    if (!pageContent) throw new Error("missing <main>");
+    pageContent.tabIndex = -1;
+    pageContent.focus();
+    const win = window as ObservedWindow;
+    win.lfObservedKeys = {};
+    window.addEventListener("keydown", (event) => {
+      const key =
+        event.key === " " ? (event.shiftKey ? "Shift+Space" : "Space") : event.key;
+      if (watchedKeys.includes(key)) {
+        win.lfObservedKeys![key] = event.defaultPrevented;
+      }
+    });
+  }, keys);
+
+  for (const key of keys) {
+    await page.keyboard.press(key);
+  }
+
+  await expect(page.locator(".lf-command-reference")).toBeVisible();
+  const observed = await page.evaluate(() => (window as ObservedWindow).lfObservedKeys);
+  const expected = Object.fromEntries(keys.slice(0, -1).map((k) => [k, false]));
+  expect(observed).toEqual(expected);
+});
+
+test("keys typed into Leaf fields never bubble to the page", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(KEYS_PAGE);
+  await openPage(page, served.url);
+
+  await page.evaluate(() => {
+    const win = window as ObservedWindow;
+    win.pageHeard = [];
+    const main = document.querySelector("main");
+    if (!main) throw new Error("missing <main>");
+    const targets: readonly [string, EventTarget][] = [
+      ["main", main],
+      ["document", document],
+      ["window", window],
+    ];
+    for (const [where, target] of targets) {
+      for (const type of ["keydown", "keypress", "keyup"] as const) {
+        target.addEventListener(type, (event) => {
+          win.pageHeard!.push(`${where} ${event.type} ${(event as KeyboardEvent).key}`);
+        });
+      }
+    }
+    main.tabIndex = -1;
+    main.focus();
+  });
+
+  const heard = () =>
+    page.evaluate(() => (window as ObservedWindow).pageHeard!.splice(0));
+
+  await page.keyboard.press("ArrowRight");
+  expect(
+    await heard(),
+    "a key pressed on the page itself no longer reached the page's listeners",
+  ).toEqual(
+    ["keydown", "keyup"].flatMap((type) =>
+      ["main", "document", "window"].map((where) => `${where} ${type} ArrowRight`),
+    ),
+  );
+
+  await compose(page, "#h");
+  const field = page.locator(".lf-response-control");
+  await heard();
+  await page.keyboard.type("b ");
+  await page.keyboard.press("ArrowLeft");
+  await expect(field).toHaveJSProperty("value", "b ");
+  expect(await heard(), "the page heard keys typed into a comment").toEqual([]);
+
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  const commentTexts = (await served.readEvents())
+    .filter((event) => event.kind === "comment")
+    .map((event) => event["text"]);
+  expect(commentTexts, "Enter typed into the comment no longer sent it").toEqual([
+    "b ",
+  ]);
+  expect(
+    (await heard()).filter((key) => !key.includes("keyup")),
+    "the page heard the Enter that sent the comment",
+  ).toEqual([]);
+
+  await draftControl(page, "edit", "draft-ops").focus();
+  await page.keyboard.press("Enter");
+  const editor = page.locator("#draft-ops leaf-text");
+  await expect(editor).toBeFocused();
+  await heard();
+  await page.keyboard.press("End");
+  await page.keyboard.press("b");
+  await expect(editor).toHaveJSProperty(
+    "value",
+    "Run the migration before deploying.b",
+  );
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  expect(
+    (await heard()).filter((key) => !key.includes("keyup Escape")),
+    "the page heard keys typed into the draft's editor",
+  ).toEqual([]);
+
+  await page.keyboard.press("/");
+  const search = page.getByRole("searchbox", { name: "Search page text" });
+  await expect(search).toBeFocused();
+  await heard();
+  await page.keyboard.type("b ");
+  await page.keyboard.press("ArrowLeft");
+  await expect(search).toHaveValue("b ");
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
+  expect(
+    (await heard()).filter((key) => !key.includes("keyup Escape")),
+    "the page heard keys typed into the page search",
+  ).toEqual([]);
+});
+
+async function pageStep(page: Page): Promise<number> {
+  const band = await landing.call("band", page);
+  return (band.bottom - band.top) * 0.6;
+}
+
+async function readingKeysWalk(page: Page, down: string, up: string): Promise<void> {
+  const step = down === "j" ? 60 : await pageStep(page);
+
+  const check = async (expected: number) => {
+    await page.waitForFunction(
+      (target: number) => Math.abs(window.scrollY - target) <= 1,
+      expected,
+    );
+    await scrollSettled(page);
+    const actual = await page.evaluate(() => window.scrollY);
+    expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
+  };
+
+  await page.keyboard.press(down);
+  const one = Math.floor(step + 0.5);
+  await check(one);
+
+  await page.keyboard.down(down);
+  await page.keyboard.down(down);
+  await page.keyboard.up(down);
+  await check(3 * one);
+
+  await page.keyboard.press(up);
+  await check(2 * one);
+
+  await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
+  await page.keyboard.press(down);
+  await check(400 + one);
+
+  const foot = await page.evaluate(() => {
+    const scroller = document.scrollingElement;
+    if (!scroller) throw new Error("missing scrollingElement");
+    return scroller.scrollHeight - scroller.clientHeight;
+  });
+  await page.evaluate(() => window.scrollTo({ top: 1e9, behavior: "instant" }));
+  for (let i = 0; i < 4; i += 1) {
+    await page.keyboard.press(down);
+  }
+  await page.keyboard.press(up);
+  await check(foot - one);
+}
+
+for (const motion of ["reduce", "no-preference"] as const) {
+  test(`the reading keys accumulate and reverse (motion=${motion})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(SMOOTH_LONG_PAGE);
+    await openPage(page, served.url);
+    await page.emulateMedia({ reducedMotion: motion });
+    for (const [down, up] of [
+      ["d", "u"],
+      ["j", "k"],
+    ] as const) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await readingKeysWalk(page, down, up);
+    }
+  });
+}
+
+test("the page has one door to a comparison", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  await served.publish(
+    2,
+    LONG_PAGE.replace("Paragraph 3.", "Paragraph three."),
+    "reworded a paragraph",
+  );
+  await openPage(page, served.versionUrl(2));
+  const versions = page.locator(panelView("versions"));
+
+  const commands = await availableCommands(page);
+  expect(commands["command.reference.open"]).toContain("?");
+  const equalsBound = Object.entries(commands).filter(([, keys]) => keys.includes("="));
+  expect(equalsBound).toEqual([]);
+
+  await page.keyboard.press("=");
+  await expect(versions).toBeHidden();
+  await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
+
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+v");
+  await expect(versions).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(versions).toBeHidden();
+  await closePanelMenu(page);
+
+  await compareWith(page);
+  await expect(page.locator("#p3")).toHaveAttribute("data-lf-ins-block", "");
+});

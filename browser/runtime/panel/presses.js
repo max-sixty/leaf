@@ -231,7 +231,7 @@ export const DismissError = Command.make(
  *  `openRow`). */
 export class OpenThreadRow extends Command.Service               ()(
   "FloatingPanel.thread",
-  { args: { key: Schema.String } },
+  { args: { key: Schema.String, reply: Schema.Boolean } },
 ) {}
 /** Next unread on the open thread's head line. */
 export class NextUnread extends Command.Service            ()(
@@ -242,7 +242,7 @@ export class NextUnread extends Command.Service            ()(
 export class ShowNews extends Command.Service          ()("FloatingPanel.news", {
   args: { thread: Schema.String },
 }) {}
-/** The open thread's Show on page, or Show in message (thread.js, `showOnPage`). */
+/** The open thread's Show on page, or Show in message (thread.ts, `showOpenOnPage`). */
 export class ShowThreadOnPage extends Command.Service                  ()(
   "FloatingPanel.showOnPage",
 ) {}

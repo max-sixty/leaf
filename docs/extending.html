@@ -512,12 +512,12 @@ leaf package check packages/signoff --render</code></pre>
               </dd>
               <dt><code>awaits</code></dt>
               <dd>
-                Puts the question in the user’s Questions until
-                <code>decide</code> has a value. Leave <code>awaits</code> out for a
-                widget that records without asking. The page’s author puts an
+                Puts the question in Questions, the user’s list of what waits on them,
+                until <code>decide</code> has a value. Leave <code>awaits</code> out for
+                a widget that records without asking. The page’s author puts an
                 <code>lf-group</code> around the widget, and its heading is the
-                question. A <code>label</code> on the group gives Questions other words
-                for it, which the page doesn’t show.
+                question. A <code>label</code> on the group replaces the heading there,
+                and the page doesn’t show it.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -1673,7 +1673,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <a href="#awaits"><code>awaits</code></a
               >. To ask about something that isn’t a widget, such as a paragraph or a
               chart, the agent opens a thread on it with <code>--question</code>, and
-              the user’s reply answers it. Either way, the question stays in the user’s
+              the user’s reply answers it. Either way, the question stays in
               <a href="/internals/#progress-lists">Questions</a> until it is answered.
             </p>
           </section>

@@ -122,6 +122,7 @@ import {
   shiftedPin,
 } from "./margin-placement.js";
 import { clamp, shifted, union } from "../../lib/rect.js";
+import { DRAWING } from "../../lib/shown-box.js";
 import {
   passageBoxes,
   rangeContext,
@@ -892,12 +893,41 @@ function standLayout(
       const box = skipper(element);
       return box !== null && getComputedStyle(box).contentVisibility !== "auto";
     };
-    const movedPage = page.some(
-      (record) =>
+    // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
+    // it (pin-seating.js), so a change inside one moves only a row whose own subject
+    // stands there. A page's CSS can reach out of a drawing too, unheard.
+    const standsIn = (drawing         , options            ) => {
+      const anchor = options.anchor();
+      if (
+        !anchor ||
+        !(renderedUnder(anchor, drawing) || renderedUnder(drawing, anchor))
+      )
+        return false;
+      const subject = options.point() ?? wordsStart(options) ?? anchor;
+      return subject !== drawing && renderedUnder(subject, drawing);
+    };
+    // A frame of a drawing changes many of its marks, so the rows are read once for each
+    // drawing rather than for each change.
+    const holdsRow = new Map                  ();
+    const insideDrawing = ({ type, target }                ) => {
+      const drawing = closestAcross(
+        type === "childList" ? target : target.parentNode,
+        DRAWING,
+      );
+      if (!drawing) return false;
+      const holds =
+        holdsRow.get(drawing) ??
+        [...rows.values()].some(({ options }) => standsIn(drawing, options));
+      holdsRow.set(drawing, holds);
+      return !holds;
+    };
+    const movedPage = page.some((record) => {
+      const watched =
         (record.target instanceof Element && wantedGeometry.has(record.target)) ||
-        covered.has(record.target.getRootNode()) ||
-        (record.type === "attributes" && !closedIn(record.target           )),
-    );
+        covered.has(record.target.getRootNode());
+      if (!watched && record.type !== "attributes") return false;
+      return !insideDrawing(record) && (watched || !closedIn(record.target           ));
+    });
     // Each row climbs once from its target and its anchor, rather than asking of every
     // moved node whether it holds them: a first paint moves a node per widget.
     const moved = new Set      (

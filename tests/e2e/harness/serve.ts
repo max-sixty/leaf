@@ -1,6 +1,7 @@
 /** Leaf page initialization (worker-cached), stamping, canonical event reading,
  *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -201,6 +202,12 @@ export function leafPage(
   ].join("\n");
 }
 
+interface SeedEvent {
+  readonly kind: string;
+  readonly author: "user" | "agent";
+  readonly [key: string]: unknown;
+}
+
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
   "long",
@@ -216,6 +223,11 @@ ${Array.from(
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  /** Files written under `<pageDir>` before initial stamping, by path: a `page/`
+   *  module, package registry or widget, or a `media/` capture. */
+  readonly files?: Readonly<Record<string, string | Uint8Array>>;
+  /** Carried log records appended to `events.jsonl` after initial stamping. */
+  readonly events?: readonly SeedEvent[];
   readonly pageFilesDir?: string;
   readonly comments?: number;
 }
@@ -233,6 +245,17 @@ interface ServedPage {
   ): Promise<LeafEvent & { readonly id: string }>;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
+}
+
+/** One carried log record: an agent's never asks for attention, a user's does. */
+function carriedLine(event: SeedEvent): string {
+  const record = {
+    id: crypto.randomBytes(4).toString("hex"),
+    ts: new Date().toISOString(),
+    attention: event.author === "user",
+    ...event,
+  };
+  return `${JSON.stringify(record)}\n`;
 }
 
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -357,10 +380,19 @@ export function createServeFixture(
       });
     }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
+    for (const [name, content] of Object.entries(options?.files ?? {})) {
+      const target = path.join(pageDir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
       throw new Error(`expected initial revision 1, got ${stamped.revision}`);
     }
+    fs.appendFileSync(
+      path.join(pageDir, "events.jsonl"),
+      (options?.events ?? []).map(carriedLine).join(""),
+    );
     const running = await startTemporaryServer(pageDir, env);
     const served: ServedPage = {
       url: authenticatedUrl(running.baseUrl, "versions/v1.html"),

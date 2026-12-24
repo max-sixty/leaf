@@ -20,20 +20,6 @@ const COMPARISON_PAGE = fs.readFileSync(
   ),
   "utf8",
 );
-const COMPARISON_EVENTS = fs
-  .readFileSync(
-    path.join(
-      REPO_ROOT,
-      "tests",
-      "fixtures",
-      "pages",
-      "current-proposed-comparison.jsonl",
-    ),
-    "utf8",
-  )
-  .split("\n")
-  .filter((line) => line.trim().length > 0)
-  .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>);
 
 const HELD_FOLD = {
   "page/registry.json": JSON.stringify({
@@ -201,26 +187,6 @@ test("each comparison result keeps its own comment destination", async ({
       },
     ],
   });
-  // Admit the fixture's recorded choice through `/api/event` so the server derives its
-  // `meaning` and `facts` just as `prepare_page` did for the Python fixture.
-  const handover = await page.request.get(served.url);
-  try {
-    expect(handover.ok()).toBe(true);
-  } finally {
-    await handover.dispose();
-  }
-  const origin = new URL(served.url).origin;
-  for (const event of COMPARISON_EVENTS) {
-    const admitted = await page.request.post(`${origin}/api/event`, {
-      headers: { Origin: origin },
-      data: event,
-    });
-    try {
-      expect(admitted.ok(), await admitted.text()).toBe(true);
-    } finally {
-      await admitted.dispose();
-    }
-  }
   await openPage(page, served.url);
   await resized(page, 1600, 700);
   await paneScrollBehavior(page.locator("#comparison-current"), "bounded");

@@ -7,7 +7,7 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* The words a reset button shows in place of its own, over the room of those it may show. */
+/* The words a reset button shows in place of its own, over the room its own words take. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: start;

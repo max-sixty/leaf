@@ -663,7 +663,7 @@
       ],
       "undo": [
         {
-          "text": "The user withdrew the event `undoes` names: don't answer or record it, and if you have already acted on it, undo or redo what depended on it. Undoing an action that answered or closed a thread reopens that thread, and undoing an `edit` takes that rewrite of its message back."
+          "text": "The user withdrew the event in `withdrawn`: don't answer or record it, and if you have already acted on it, undo or redo what depended on it. Undoing an action that answered or closed a thread reopens that thread, and undoing an `edit` takes that rewrite of its message back."
         }
       ],
       "report": [

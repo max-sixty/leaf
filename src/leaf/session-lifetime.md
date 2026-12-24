@@ -248,10 +248,7 @@ session ended waits for the user's next prompt, since they may have stopped it o
 purpose. Where the session's end moved its conversation to the background, the new
 session is woken for that too, since the user left it there to go on. Leaf sends one
 nudge for each ending of a turn, across all the session's pages.
-A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up: once the
-harness says the session has gone idle again, input that has had no wake of its own may
-wake it, on any of its pages. A nudge that fails after it was sent is retried with a
-growing delay and then given up.
+A nudge that fails after it was sent is retried with a growing delay and then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
 out, and after a resume, until the first prompt starts a watch. It also needs one where

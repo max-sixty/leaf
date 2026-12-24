@@ -219,6 +219,7 @@ import {
   carried,
   layoutWindow,
   shellRight,
+  coverBoxes,
   shownWindow,
   shownExtent,
   shownParts,
@@ -266,6 +267,8 @@ type Room = DOMRectReadOnly & {
 };
 type Boundary = Room & {
   across: (columns: Columns | null) => Room;
+  // The chrome's boxes this room was read with, as the side chosen in it was.
+  covers: readonly Box[];
   cut: Box | null;
   frame: Element;
   inRegion: boolean;
@@ -530,6 +533,7 @@ export function commentBoundary({
   at?: { x: number; y: number } | null | undefined;
   context?: Node | null | undefined;
 } = {}): Boundary {
+  const covers = coverBoxes(null, { rest: true });
   const room = (within: Partial<Box> & { holders?: Holders }) => {
     const across = (columns: Columns | null): Room => {
       const shown = shownWindow({
@@ -537,11 +541,11 @@ export function commentBoundary({
         gap: COMMENT_GAP,
         viewport: "layout",
         across: columns,
-        rest: true,
+        covers,
       });
       const held = within.holders;
       if (!held) return Object.assign(shown, { holders: { top: null, bottom: null } });
-      const open = chromeRoom(columns);
+      const open = chromeRoom(columns, covers);
       return Object.assign(shown, {
         holders: {
           top: shown.top > open.top ? held.top : null,
@@ -587,6 +591,7 @@ export function commentBoundary({
     ? [whole.width, whole.height, layout.right, layout.bottom]
     : [whole.right, layout.right, layout.bottom];
   return Object.assign(shell, {
+    covers,
     cut,
     frame,
     inRegion: Boolean(inRegion),
@@ -609,8 +614,10 @@ function startsUnder(node: Node, scroller: Element) {
 
 // The window less the chrome over `columns`, where the chrome comes to rest
 // (`commentBoundary`).
-const chromeRoom = (columns: Columns | null) =>
-  shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns, rest: true });
+const chromeRoom = (
+  columns: Columns | null,
+  covers: readonly Box[] = coverBoxes(null, { rest: true }),
+) => shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns, covers });
 
 // Whether the chrome over the columns a surface landed across has moved since.
 const chromeMoved = ({ columns, top, bottom }: Chrome) => {
@@ -1383,7 +1390,7 @@ export function commentPlacement() {
         fn: () => {
           // `shift`, which every answer runs, has read them (`overflow`).
           const across = columns!;
-          const { top, bottom } = chromeRoom(across);
+          const { top, bottom } = chromeRoom(across, boundary.covers);
           return { data: { columns: across, top, bottom } satisfies Chrome };
         },
       },

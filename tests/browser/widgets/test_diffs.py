@@ -12,6 +12,7 @@ from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
+from render_cases_navigation import line_key
 from render_cases_widgets import (
     DIFF_CLIPPING,
     DIFF_PRESS,
@@ -142,10 +143,10 @@ def test_a_rewrite_reads_its_deletions_above_its_additions(browser, serve):
     page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
     sides = page.evaluate("""() => [
       ...document.querySelector('#rewrite').querySelectorAll('[data-lf-datum]'),
-    ].map(row => JSON.parse(row.dataset.lfDatum)).filter(d => d.length === 3)
-      .map(([, side, line]) => `${side}${line}`)""")
-    assert sides == [f"old{n}" for n in range(1, 5)] + [
-        f"new{n}" for n in range(1, 20)
+    ].map(row => row.dataset.lfDatumLabel.split(" · ")[1])
+      .filter(line => line !== "file")""")
+    assert sides == [f"old line {n}" for n in range(1, 5)] + [
+        f"new line {n}" for n in range(1, 20)
     ], sides
 
 
@@ -394,7 +395,9 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
             for row in alignment
         ), (medium, diff_id, alignment)
     page.emulate_media(media="screen")
-    code_line = page.locator('lf-diff#code [data-lf-datum=\'["src/app.py","new",1]\']')
+    code_line = page.locator(
+        "lf-diff#code [data-lf-datum-label='src/app.py · new line 1']"
+    )
     code_line.hover()
     page.locator("lf-diff#code .lf-diff-line-comment").last.click()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
@@ -802,7 +805,7 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
     file = page.locator("lf-diff .lf-diff-file").filter(
         has=page.locator('[data-lf-datum=\'["app.py","file"]\']')
     )
-    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(file.locator(".lf-diff-file-comment")).to_have_count(1)
     expect(line).to_have_count(1)
     expect(page.locator("lf-diff .lf-diff-line-comment")).to_have_count(2)
@@ -842,7 +845,7 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
     ]
     assert [event["anchor"] for event in comments] == [
         {"element": "patch", "datum": '["app.py","file"]'},
-        {"element": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": line_key("app.py", "new", "new")},
     ]
 
 
@@ -954,7 +957,7 @@ def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
     page.locator("lf-diff summary").last.click()
     search = page.locator("lf-diff .lf-diff-search input")
     search.fill("handlers")
-    row = page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",81]\']')
+    row = page.locator("lf-diff [data-lf-datum-label='app/handlers.py · new line 81']")
     row.scroll_into_view_if_needed()
     scroll_settled(page)
     reading = """() => {
@@ -965,7 +968,7 @@ def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
               open: [...diff.querySelectorAll('details.lf-diff-fold')]
                 .map(details => details.open),
               focus: document.activeElement?.className,
-              top: diff.querySelector(`[data-lf-datum='["app/handlers.py","new",81]']`)
+              top: diff.querySelector(`[data-lf-datum-label='app/handlers.py · new line 81']`)
                 .getBoundingClientRect().top};
     }"""
     before = page.evaluate(reading)
@@ -992,18 +995,18 @@ def test_a_changed_diff_file_keeps_its_sideways_reader(browser, serve):
         page.keyboard.press("]")
         expect(
             page.locator(
-                f'lf-diff [data-lf-datum=\'["app/handlers.py","both",{line},{line}]\']'
+                f"lf-diff [data-lf-datum-label='app/handlers.py · old line {line} · new line {line}']"
             )
         ).to_be_focused()
     reading = """() => {
       const diff = document.querySelector('lf-diff');
-      const row = diff.querySelector(`[data-lf-datum='["app/handlers.py","new",81]']`);
+      const row = diff.querySelector(`[data-lf-datum-label='app/handlers.py · new line 81']`);
       return {scroll: scrollY, sideways: row.closest('code').scrollLeft,
               focus: document.activeElement?.dataset.lfDatum};
     }"""
-    page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",81]\']').evaluate(
-        "row => { row.closest('code').scrollLeft = 200; }"
-    )
+    page.locator(
+        "lf-diff [data-lf-datum-label='app/handlers.py · new line 81']"
+    ).evaluate("row => { row.closest('code').scrollLeft = 200; }")
     scroll_settled(page)
     before = page.evaluate(reading)
     assert before["sideways"] == 200
@@ -1060,7 +1063,7 @@ def test_a_diff_refresh_keeps_a_selection_in_unchanged_lines(browser, serve):
 def diff_refresh_keeps_selection(page, serve, diff, source, value, edit):
     """Select a word in an unchanged line of `diff`, change another hunk of `source`,
     and find the selection and every row's gutter pairing intact."""
-    row = page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",41]\']')
+    row = page.locator(f"{diff} [data-lf-datum-label='app/handlers.py · new line 41']")
     row.scroll_into_view_if_needed()
     ends = row.evaluate("""row => {
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
@@ -1093,19 +1096,19 @@ def diff_refresh_keeps_selection(page, serve, diff, source, value, edit):
     rendered(page)
     assert page.evaluate("() => getSelection().toString()") == before, diff
     # Each drawn row pairs its own numbered control with its source line: the
-    # number in its side's cell is the line's own in its datum (the new number for a
+    # number in its side's cell is the one the line is labelled by (the new number for a
     # context line).
     gutters = page.locator(f"{diff} .lf-diff-line").evaluate_all(
         """rows => rows.map(row => {
       const comments = row.querySelectorAll('.lf-diff-line-comment');
       const line = comments[0]?.nextElementSibling;
-      const datum = JSON.parse(line?.dataset.lfDatum ?? 'null');
+      const said = line?.dataset.lfDatumLabel ?? '';
       const [old, now] = [...(comments[0]?.children ?? [])].map(cell => cell.textContent);
       return {
         datum: line?.dataset.lfDatum,
         commentCount: comments.length,
-        label: datum?.[1] === 'old' ? old : now,
-        expected: datum && String(datum.at(-1)),
+        label: said.includes('new line') ? now : old,
+        expected: said.split(' ').at(-1),
         lineTypeMatches: row.dataset.lineType === line?.dataset.lineType,
       };
     })"""
@@ -1171,26 +1174,26 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
     expect(diff.locator(".lf-diff-head")).to_contain_text("notes.md")
     expect(diff.locator(".lf-diff-line")).to_have_count(8)
     sides = diff.evaluate("""d => [...d.querySelectorAll('[data-lf-datum]')]
-      .map(row => JSON.parse(row.dataset.lfDatum)).filter(d => d.length > 2)
-      .map(([, side, line]) => `${side}${line}`)""")
+      .map(row => row.dataset.lfDatumLabel.replace("notes.md · ", ""))
+      .filter(line => line !== "file")""")
     assert sides == [
-        "both3",
-        "both4",
-        "both5",
-        "old6",
-        "new6",
-        "both7",
-        "both8",
-        "both9",
+        "old line 3 · new line 3",
+        "old line 4 · new line 4",
+        "old line 5 · new line 5",
+        "old line 6",
+        "new line 6",
+        "old line 7 · new line 7",
+        "old line 8 · new line 8",
+        "old line 9 · new line 9",
     ]
     expect(diff.locator(".lf-diff-separator-count")).to_have_text(
         ["2 unmodified lines", "3 unmodified lines"]
     )
     diff.locator(".lf-diff-expand").first.click()
     expect(diff.locator(".lf-diff-line")).to_have_count(10)
-    expect(diff.locator('[data-lf-datum=\'["notes.md","both",1,1]\']')).to_contain_text(
-        "Line 1"
-    )
+    expect(
+        diff.locator("[data-lf-datum-label='notes.md · old line 1 · new line 1']")
+    ).to_contain_text("Line 1")
     assert file.read_text() == edited
 
 
@@ -1256,7 +1259,7 @@ def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, 
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
     summary = page.locator("lf-diff summary").first
-    row = page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",2]\']')
+    row = page.locator("lf-diff [data-lf-datum-label='app/handlers.py · new line 2']")
     for words, form in (("new beginning", patch_manifest), ("new start", None)):
         summary.click()
         patch = MULTI_HUNK_PATCH.replace("new first", words)
@@ -1324,7 +1327,7 @@ def test_a_patch_shows_its_lines_before_their_colours(request, serve, engine):
     holding(page, held, 2, "the grammars")
     tokens = files.locator("[data-lf-syn]")
     expect(tokens).to_have_count(0)
-    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",2]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 2']")
     word = word_point(line, "violet")
     page.mouse.dblclick(word["x"], word["y"])
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
@@ -1514,9 +1517,9 @@ def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("a.py", "b.py"))
     told(page)
     # The file returns open, as the step left its fold, and draws its lines.
-    expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_count(
-        1
-    )
+    expect(
+        page.locator("lf-diff [data-lf-datum-label='a.py · new line 1']")
+    ).to_have_count(1)
     rendered(page)
     scroll_settled(page)
     assert page.evaluate("() => [scrollY, document.activeElement?.id]") == [0, "t"]
@@ -1591,7 +1594,7 @@ def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serv
         rendered(page)
         expect(error).to_have_count(0)
         expect(
-            page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",2]\']')
+            page.locator("lf-diff [data-lf-datum-label='app/handlers.py · new line 2']")
         ).to_contain_text("new first")
     errors = consume_browser_errors(
         page, "failed: empty diff", "failed: unified diff repeats file path"
@@ -1662,7 +1665,9 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
         assert abs(owner.evaluate(top) - before) <= room + 1, diff
         if patch == regular:
             expect(
-                page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",2]\']')
+                page.locator(
+                    f"{diff} [data-lf-datum-label='app/handlers.py · new line 2']"
+                )
             ).to_contain_text("new first")
     if not starts_as_rename:
         # The diff's keys go on from the head the user landed on: ] steps into a hunk.
@@ -1687,7 +1692,7 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
     # The next form shares this page; finish this file's pointer fold first.
     fold_settled(summary)
     expect(
-        page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",2]\']')
+        page.locator(f"{diff} [data-lf-datum-label='app/handlers.py · new line 2']")
     ).to_contain_text("new beginning")
 
 
@@ -1739,8 +1744,8 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, engine):
-    """A revision that redraws a thread's own line, and puts another file before its
-    file, leaves the thread's outlet where it stands, so a sample in a reply keeps the
+    """A revision that moves a thread's line down its file, and puts another file before
+    its file, leaves the thread's outlet where it stands, so a sample in a reply keeps the
     document it loaded. Clearing the host's light DOM with `replaceChildren()` on each
     revision would unload it in WebKit, which lacks `moveBefore` too."""
 
@@ -1750,7 +1755,9 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
     first = patch("a.py", "@@ -1,3 +1,3 @@\n one\n-old\n+new\n three\n")
     url = serve(LONG_LINE_DIFF_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why?", {"element": "patch", "datum": '["a.py","new",2]'}
+        serve.page_dir,
+        "Why?",
+        {"element": "patch", "datum": line_key("a.py", "new", "new")},
     )
     append_agent_reply(
         serve.page_dir,
@@ -1766,15 +1773,17 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
     sample = outlet.locator("iframe").content_frame.locator("html")
     sample.evaluate("() => { window.lfKept = true; }")
     outlet.evaluate("node => { window.lfOutlet = node; }")
-    redrawn = patch("0.py", "@@ -1 +1 @@\n-x\n+y\n") + first.replace("+new", "+newer")
+    redrawn = patch("0.py", "@@ -1 +1 @@\n-x\n+y\n") + first.replace(
+        "+1,3 @@\n one\n-old\n", "+1,4 @@\n one\n-old\n+added\n"
+    )
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", patch_manifest(redrawn)
     )
     told(page)
     rendered(page)
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["a.py","new",2]\']')
-    ).to_contain_text("newer")
+        page.locator("lf-diff [data-lf-datum-label='a.py · new line 3']")
+    ).to_have_text("new")
     assert outlet.evaluate("node => node === window.lfOutlet")
     assert sample.evaluate("() => window.lfKept")
 
@@ -1847,7 +1856,9 @@ def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve)
         ),
     )
     root = panel_comment(
-        serve.page_dir, "Why?", {"element": "patch", "datum": '["a.py","new",2]'}
+        serve.page_dir,
+        "Why?",
+        {"element": "patch", "datum": line_key("a.py", "new", "new")},
     )
     append_agent_reply(
         serve.page_dir,
@@ -1929,9 +1940,9 @@ def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser,
     page = open_page(browser, url)
     a, b = (page.locator("lf-diff summary").nth(index) for index in (0, 1))
     a.click()
-    expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_text(
-        "first"
-    )
+    expect(
+        page.locator("lf-diff [data-lf-datum-label='a.py · new line 1']")
+    ).to_have_text("first")
     # Hold the newer revision's drawing of the open file, and open the closed one
     # while it is held.
     diff_holds.hold_diffs(page)
@@ -1940,12 +1951,12 @@ def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser,
     b.click()
     diff_holds.holds.wait(page, 2)
     diff_holds.release_diffs(page)
-    expect(page.locator('lf-diff [data-lf-datum=\'["b.py","new",1]\']')).to_have_text(
-        "latest"
-    )
-    expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_text(
-        "latest"
-    )
+    expect(
+        page.locator("lf-diff [data-lf-datum-label='b.py · new line 1']")
+    ).to_have_text("latest")
+    expect(
+        page.locator("lf-diff [data-lf-datum-label='a.py · new line 1']")
+    ).to_have_text("latest")
 
 
 # The line is one row split across syntax spans inside a shadow root, so the range is built
@@ -2013,9 +2024,9 @@ def test_a_diff_row_fills_to_the_end_of_its_line_and_to_the_end_of_a_narrow_box(
     # the longest remark. `app/routes.py` is what makes that reading sharp: its rows fit
     # their box, so a comment that reached the measure starts a file the user could see
     # whole scrolling sideways.
-    page.locator('lf-diff [data-lf-datum=\'["app/routes.py","new",201]\']').evaluate(
-        _SELECT_IN_ROW, "new route"
-    )
+    page.locator(
+        "lf-diff [data-lf-datum-label='app/routes.py · new line 201']"
+    ).evaluate(_SELECT_IN_ROW, "new route")
     selection_field(page).click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
@@ -2206,7 +2217,7 @@ def test_tab_onto_a_seat_under_the_pinned_file_name_brings_it_out(browser, serve
     so the browser's own focus scroll still reads the file name pinned over the seat.
     Tab from the seat's reply field onto the control beside it, both under the pinned
     name, brings the control out from under it, where it would otherwise stay hidden."""
-    datum = json.dumps([LONG_DIFF_PATH, "new", 3], separators=(",", ":"))
+    datum = line_key(LONG_DIFF_PATH, "new", "    let value_1 = 1;")
     page = open_page(
         browser,
         serve(
@@ -2273,7 +2284,7 @@ def test_a_diff_conversation_s_reply_rests_as_the_margin_card_s_field(browser, s
     """A conversation in a diff ends in the reply field a margin card ends in: a rule
     over its words rather than a frame, as tall as a card's reply box and offering the microphone, on the code's own ground. `c`
     from the conversation puts the caret in it, and a draft left there stays."""
-    datum = json.dumps([LONG_DIFF_PATH, "new", 3], separators=(",", ":"))
+    datum = line_key(LONG_DIFF_PATH, "new", "    let value_1 = 1;")
     page = open_page(
         browser,
         serve(
@@ -2957,14 +2968,14 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     placement = page.locator("lf-diff-note").evaluate_all("""notes => notes.map(note => ({
       id: note.id,
       datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
-        ?.querySelector('[data-lf-datum]')?.dataset.lfDatum,
+        ?.querySelector('[data-lf-datum]')?.dataset.lfDatumLabel,
       width: note.getBoundingClientRect().width,
       reader: note.closest('code').getBoundingClientRect().width,
     }))""")
-    assert {row["id"]: json.loads(row["datum"]) for row in placement} == {
-        "old-note": ["app.py", "old", 2],
-        "new-note": ["app.py", "new", 2],
-        "context-note": ["app.py", "both", 1, 1],
+    assert {row["id"]: row["datum"] for row in placement} == {
+        "old-note": "app.py · old line 2",
+        "new-note": "app.py · new line 2",
+        "context-note": "app.py · old line 1 · new line 1",
     }
     for row in placement:
         assert abs(row["width"] - row["reader"]) < 2, row
@@ -3029,7 +3040,7 @@ def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
     expect(page.locator("#patch [data-separator]").first).to_be_attached()
     # Each trip to a line hidden in a gap waits on the line, which stands as the diff
     # answers with it, and the second keeps what the first drew.
-    keys = ['["app.py","both",2,2]', '["app.py","both",40,40]']
+    keys = [line_key("app.py", "new", f"line_{n} = {n}") for n in (2, 40)]
     for index, key in enumerate(keys):
         asked = keys[: index + 1]
         assert widget_trips.ask_drawing(page, "patch", key, asked) == {
@@ -3115,28 +3126,28 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
         )
         is True
     )
-    alpha_file.locator("div[data-lf-line]").first.click()
+    alpha_file.locator("[data-line]").first.click()
     expect(alpha_file).to_be_focused()
     assert not alpha_file.evaluate("node => node.matches(':focus-visible')")
     page.keyboard.press("}")
     expect(beta_file.locator("summary")).to_be_focused()
-    beta_file.locator("div[data-lf-line]").first.click()
+    beta_file.locator("[data-line]").first.click()
     expect(beta_file).to_be_focused()
     page.keyboard.press("]")
     expect(beta_file.locator("[data-lf-hunk-head]").first).to_be_focused()
-    beta_file.locator("div[data-lf-line]").first.click()
+    beta_file.locator("[data-line]").first.click()
     page.keyboard.press("[")
     expect(alpha_file.locator("[data-lf-hunk-head]").first).to_be_focused()
-    beta_file.locator("div[data-lf-line]").first.click()
+    beta_file.locator("[data-line]").first.click()
     page.keyboard.press("{")
     expect(alpha_file.locator("summary")).to_be_focused()
-    alpha_file.locator("div[data-lf-line]").first.click()
+    alpha_file.locator("[data-line]").first.click()
     page.keyboard.press("/")
     expect(page.locator("#patch .lf-search-input")).to_be_focused()
     # Dragging across a diff line still selects its text.
     ends = page.evaluate("""() => {
       const root = document.querySelector('#patch');
-      const line = root.querySelector('[data-lf-path="alpha.py"] div[data-lf-line]');
+      const line = root.querySelector('[data-lf-path="alpha.py"] [data-line]');
       const range = document.createRange();
       range.selectNodeContents(line);
       const box = range.getBoundingClientRect();
@@ -3260,7 +3271,9 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
             "(noteId) => document.activeElement?.id !== noteId", note_id
         ), (link_id, "travel landed prematurely before Pierre rendered")
         diff_holds.release_diffs(page)
-        line_48 = page.locator(f'#{diff_id} [data-lf-datum=\'["{path}","new",48]\']')
+        line_48 = page.locator(
+            f"#{diff_id} [data-lf-datum-label='{path} · new line 48']"
+        )
         expect(line_48).to_be_visible()
         rendered(page)
         note = page.locator(f"#{note_id}")
@@ -3276,14 +3289,14 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
                 focused: document.activeElement === note,
                 activeTag: document.activeElement?.tagName ?? null,
                 datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
-                  ?.querySelector('[data-lf-datum]')?.dataset.lfDatum ?? null,
+                  ?.querySelector('[data-lf-datum]')?.dataset.lfDatumLabel ?? null,
               };
             }""",
             [body_id, note_id],
         )
         assert metrics["scrollTop"] > 0, (link_id, metrics)
         assert metrics["inBox"], (link_id, metrics)
-        assert metrics["datum"] == f'["{path}","new",48]', (link_id, metrics)
+        assert metrics["datum"] == f"{path} · new line 48", (link_id, metrics)
         assert metrics["focused"], (link_id, metrics)
         expect(note).to_be_in_viewport()
 
@@ -3314,11 +3327,11 @@ def test_a_reader_on_a_file_keeps_their_line_as_a_file_above_leaves(browser, ser
     page = open_page(browser, url)
     files = page.locator("#patch .lf-diff-file")
     expect(files).to_have_count(3)
-    files.first.locator("div[data-lf-line]").first.click()
+    files.first.locator("[data-line]").first.click()
     page.keyboard.press("}")
     expect(files.nth(1).locator("summary")).to_be_focused()
     rendered(page)
-    line = page.locator("#patch div[data-lf-line]").filter(has_text="beta_9 = 9")
+    line = page.locator("#patch [data-line]").filter(has_text="beta_9 = 9")
     before = line.bounding_box()["y"]
     page_data_model.cmd_data_set(serve.page_dir, "patch", patch("beta", "gamma"))
     expect(files).to_have_count(2)

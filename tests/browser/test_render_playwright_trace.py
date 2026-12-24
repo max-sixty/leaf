@@ -10,6 +10,7 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -451,6 +452,34 @@ def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
     summary.click()
     expect(tree).to_have_attribute("open", "")
     assert tree_place(user) == pytest.approx(place, abs=1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_wide_player_stands_as_tall_while_its_code_loads(engine, request, serve):
+    """A player and a comparison hold their room until their code draws them, so nothing
+    under them moves as the page opens."""
+    record = recorded()
+    action = next(action for action in record["actions"] if "after" in action["phases"])
+    target = part(record, "phase", f"{action['id']}-after")
+    marks = [bookmark(f"Result {index}", target) for index in range(3)]
+    url = trace_page(
+        serve,
+        compared(trace("before", *marks), trace("after", *marks)) + trace("alone"),
+        recording=record,
+    )
+    page = request.getfixturevalue(engine).new_page(
+        viewport={"width": 1280, "height": 900}
+    )
+    players = page.locator("lf-trace-compare, #alone")
+    heights = "els => els.map((el) => el.getBoundingClientRect().height)"
+    with hold_routes(page, "**/widgets/lf-trace*.js") as modules:
+        page.goto(url, wait_until="commit")
+        holding(page, modules, 2, "the players' code")
+        expect(page.locator("lf-trace[inert][aria-busy]")).to_have_count(3)
+        before = players.evaluate_all(heights)
+    wait_until_ready(page)
+    expect(page.locator("lf-trace[inert][aria-busy]")).to_have_count(0)
+    assert players.evaluate_all(heights) == pytest.approx(before, abs=0.5)
 
 
 def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):

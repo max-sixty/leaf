@@ -16,7 +16,7 @@ from interact_support import (
     append_carried_log_record,
     leaf,
     neighbour_page,
-    publisher_model,
+    page_publisher,
     record_claim,
 )
 from model_folds import leaf_page
@@ -152,7 +152,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
 
     def say(event):
         append_carried_log_record(neighbor, event)
-        publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
+        page_publisher(neighbor, "fixture-server").refresh()
 
     agent = {"author": "agent", "agent": "Claude", "session": "s1"}
 

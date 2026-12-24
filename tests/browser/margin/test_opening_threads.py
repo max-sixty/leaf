@@ -2423,7 +2423,7 @@ def test_a_reply_on_a_phone_keeps_its_words_and_its_box_in_view(
     assert box["y"] >= 0 and box["y"] + box["height"] <= 504, box
 
 
-# An iPhone before iOS 27.3 with its keyboard up: the visible window is shorter than the one
+# A phone or tablet before iOS 27.3 with its keyboard up: the visible window is shorter than the one
 # the page is laid out in, and says where it stands on the page only from the next frame.
 KEYBOARD_OVER_PAGE = """height => {
   let top = scrollY;
@@ -2435,7 +2435,10 @@ KEYBOARD_OVER_PAGE = """height => {
 }"""
 
 
-def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, serve):
+@pytest.mark.parametrize("width", [390, 820])
+def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(
+    browser, serve, width
+):
     """The keyboard rising over a reply on a long thread mid-page leaves the thread and the
     words it is about above it, rather than scrolling the page on to its end."""
     source = leaf_page(
@@ -2461,7 +2464,7 @@ def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, ser
         browser,
         serve(source, events=[root, *replies]),
         context=browser.new_context(
-            viewport={"width": 390, "height": 754}, has_touch=True, is_mobile=True
+            viewport={"width": width, "height": 754}, has_touch=True, is_mobile=True
         ),
     )
     margins_laid_out(page)
@@ -2482,7 +2485,7 @@ def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, ser
     # Safari scrolls the page a little of its own, and gives it four pixels less as its bar
     # settles over the keyboard.
     page.evaluate("scrollBy({top: -12, behavior: 'instant'})")
-    page.set_viewport_size({"width": 390, "height": 750})
+    page.set_viewport_size({"width": width, "height": 750})
     for words in ("", "Leave half bare"):
         page.keyboard.type(words)
         scroll_settled(page)

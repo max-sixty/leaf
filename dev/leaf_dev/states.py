@@ -4177,10 +4177,11 @@ def fleet_row_popover(page: Page) -> None:
 
 
 def fleet_row_tooltip(page: Page) -> None:
-    """The tooltip of the middle of three Fleet rows, as the pointer rests on it, with
-    the rows above and below it."""
-    fleet_row_marks(page)
-    page.locator(".lf-fleet-row", has_text="Cut the importer over").hover()
+    """The tooltip of a page's row beneath its session's, as the pointer rests on it,
+    with the rows above and below it. The row's `···` stands in place of its count,
+    beside its unread dot."""
+    fleet_agent_order(page)
+    page.locator(".lf-fleet-row", has_text="Ship the importer release").hover()
     rest_past_dwell(page)
 
 
@@ -4215,7 +4216,7 @@ def fleet_agent_order(page: Page) -> None:
     pages = [
         camera,
         fleet_row(
-            origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
+            origin, "release", "Ship the importer release", "Claude", 1, 1, **importer
         ),
         fleet_row(
             origin, "schema", "Schema review", "Claude", 1, 0, **importer, **working

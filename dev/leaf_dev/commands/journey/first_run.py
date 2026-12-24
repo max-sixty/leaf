@@ -98,10 +98,10 @@ def bare_machine() -> Generator[Machine]:
         ).strip()
     machine = Machine(container)
     try:
-        with timed("Debian's git and curl"):
+        with timed("Debian's git, curl and unzip"):
             install = machine.start(
                 "useradd --create-home new && apt-get update -qq && apt-get install -y"
-                " -qq --no-install-recommends ca-certificates curl git",
+                " -qq --no-install-recommends ca-certificates curl git unzip",
                 user="root",
             )
             machine.end(install, b"", 0)
@@ -155,9 +155,9 @@ def first_run() -> None:
             "LEAF_DELIVERS": process,
         }
 
-        refusal = machine.run("Leaf without uv", "leaf page list", exits=127)
+        refusal = machine.run("Leaf without uv and bun", "leaf page list", exits=127)
         remedy = re.search(r"curl .+", refusal)
-        assert remedy, "Leaf names no command that installs uv"
+        assert remedy, "Leaf names no command that installs uv and bun"
         machine.run("The command it names", remedy[0])
 
         machine.run("Leaf's first command", "leaf page init first-page")

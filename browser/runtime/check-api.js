@@ -99,13 +99,9 @@ export {
   spanIn,
   settledAway,
   textNodesUnder,
-  readingParts,
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-// What the page's kept reading says of an element, beside the registry a test adopts
-// anew to make the same reading afresh.
-export { elementReading } from "./readings/passages.js";
 export { addressableLabel } from "./readings/addressable-names.js";
 export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";

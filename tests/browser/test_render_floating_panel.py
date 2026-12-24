@@ -33,7 +33,7 @@ from render_cases_interaction import (
     live_url,
     panel_comment,
 )
-from render_cases_layout import page_at_rest, solid_png
+from render_cases_layout import page_at_rest, solid_png, token_colour
 from render_cases_navigation import UNDO_PAGE, pending_text
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
@@ -813,9 +813,9 @@ def test_page_search_from_a_panel_thread_keeps_its_reply_and_words(browser, serv
 def test_the_thread_walk_stands_on_each_thread_it_opens(browser, serve):
     """`t` opens the next thread in the panel and stands on it, as the walk stands on a
     card's title in Threads, so `t` and `T` go on walking from there rather than typing
-    into its reply; showing an answer waiting below its fold stands on the thread too."""
+    into its reply."""
     url = serve(LONG_PAGE)
-    first = panel_comment(serve.page_dir, "Is the window long enough?")
+    panel_comment(serve.page_dir, "Is the window long enough?")
     panel_comment(serve.page_dir, "Should the rollout pause on Fridays?")
     page = floating(browser, url)
     view = page.locator(panel_view("thread"))
@@ -828,28 +828,6 @@ def test_the_thread_walk_stands_on_each_thread_it_opens(browser, serve):
     expect(view).to_be_focused()
     page.keyboard.press("Shift+t")
     expect(opening(page)).to_have_text("Is the window long enough?")
-    expect(view).to_be_focused()
-
-    # An answer too long for the view waits below its fold behind New reply.
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "reply",
-            "author": "agent",
-            "agent": "Claude",
-            "parent": first,
-            "revision": 1,
-            "text": "The window covers it. " * 300,
-        },
-    )
-    news = view.locator(".lf-new-reply")
-    expect(news).to_be_visible()
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
-    expect(news).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(news).to_have_count(0)
-    expect(view.get_by_text("The window covers it.").first).to_be_in_viewport()
     expect(view).to_be_focused()
 
 
@@ -2653,20 +2631,31 @@ def risen(before, after, by):
 
 
 def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
-    """Work under way past the view's cap waits behind New message; the reply
-    that follows it takes the press over, which then says New reply and brings the
-    reply's start into sight, not the work before it."""
+    """Work under way below the view's foot waits behind New message; the reply that
+    follows it takes the press over, which then says New reply. Shift+Tab from the reply
+    box reaches the press, and Enter on it brings the reply's start into sight, with the
+    user on the thread."""
     url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Which job comes first?")
+    root = panel_comment(serve.page_dir, "Which jobs are left?")
+    agent_said(serve.page_dir, root, "The mounts, the bracket and the cable run. " * 60)
+    turn = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": root,
+            "text": "Which job comes first?",
+        },
+    )["id"]
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press("t")
     view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
+    expect(view.locator(".lf-msg")).to_have_count(3)
     settled(page)
 
     def say(text, **kwargs):
-        thread_model.post_reply(serve.page_dir, {"responds": root}, text, **kwargs)
+        thread_model.post_reply(serve.page_dir, {"responds": turn}, text, **kwargs)
         told(page)
 
     press = view.locator(".lf-new-reply")
@@ -2674,45 +2663,19 @@ def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
     expect(press).to_have_text("New message")
     say("The mounts come first. " + "They need the frost to lift. " * 120)
     expect(press).to_have_text("New reply")
-    press.click()
+    field(page).click()
+    for _ in range(8):
+        page.keyboard.press("Shift+Tab")
+        if press.evaluate("press => press.matches(':focus')"):
+            break
+    expect(press).to_be_focused()
+    page.keyboard.press("Enter")
     expect(press).to_have_count(0)
+    expect(view).to_be_focused()
     settled(page)
     reply = view.locator(".lf-msg", has_text="The mounts come first.")
     shown, box = reply.bounding_box(), view.bounding_box()
     assert box["y"] <= shown["y"] < box["y"] + box["height"] - 40, (shown, box)
-
-
-def test_a_reply_that_lands_mid_carry_continues_it(browser, serve):
-    """A reply that lands while the thread view still carries the work before it
-    re-times that carry from where it is drawn; the watch credits the one trajectory
-    from the step that began it, so the view's head and messages hold no motion of
-    their own. The carry runs long, so the reply lands in it on any machine."""
-    url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Which job comes first?")
-    page = floating(browser, url)
-    page.add_style_tag(content=".lf-floating-panel { --lf-motion-box-resize: 1500ms }")
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
-    settled(page)
-    press = view.locator(".lf-new-reply")
-    for text, kwargs, says in [
-        (
-            "Reading the jobs, the mounts and the frost dates. " * 80,
-            {"ephemeral": True},
-            "New message",
-        ),
-        (
-            "The mounts come first. " + "They need the frost to lift. " * 120,
-            {},
-            "New reply",
-        ),
-    ]:
-        thread_model.post_reply(serve.page_dir, {"responds": root}, text, **kwargs)
-        told(page)
-        expect(press).to_have_text(says)
-    settled(page)
 
 
 def agent_said(page_dir, root, text, **fields):
@@ -8119,7 +8082,7 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     # A thread holding an HTML block keeps a scrollbar's room (surfaces.css). This one
     # holds one before the answer does, so the room stands before the answer arrives.
     for author, text in (
-        ("agent", "<p>Three jobs are queued.</p>"),
+        ("agent", f"<p>{'Three jobs are queued. ' * 120}</p>"),
         ("user", "Which job comes first?"),
     ):
         append_carried_log_record(
@@ -8508,6 +8471,7 @@ def test_questions_card_comment_button_opens_the_anchored_comment_box(browser, s
     card = open_questions(page).locator(".lf-fp-work-item").first
     comment_btn = card.locator(".lf-fp-comment")
     show_btn = card.locator(".lf-fp-show")
+    expect(comment_btn).to_have_css("color", token_colour(page, "--lf-faint"))
     expect(comment_btn).to_be_visible()
     expect(show_btn).to_be_visible()
     comment_box = comment_btn.bounding_box()

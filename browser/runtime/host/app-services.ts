@@ -32,7 +32,3 @@ export class PageNavigation extends Context.Service<
     nextQuestion: (within: string, caller: WidgetIdentity) => Promise<boolean>;
   }>
 >()("leaf/PageNavigation") {}
-
-export class MarginLayout extends Context.Service<MarginLayout, () => void>()(
-  "leaf/MarginLayout",
-) {}

@@ -21,8 +21,13 @@ import {
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
-import { readAtom } from "/runtime/base/state-atom.js";
-import { drainReading, elementReading, PageWalk } from "/runtime/readings/passages.js";
+import {
+  drainReading,
+  PageWalk,
+  quoteFrom,
+  says,
+  textNodesUnder,
+} from "/runtime/readings/passages.js";
 import {
   documentContextFor,
   provideDocumentLayer,
@@ -116,8 +121,8 @@ test("a datum's marks name its key, its label and its source, with the revision 
   mark(inner, datumMarks("api", origin));
   // Projected datums stay in `says` and out of authored `wrote` without wearing widget
   // chrome (`data-lf-gen`), so theme styling still reaches them.
-  assert.equal(elementReading(readAtom, row, "says"), "Ready");
-  assert.equal(elementReading(readAtom, row, "wrote"), "");
+  assert.equal(says(row), "Ready");
+  assert.equal(quoteFrom(textNodesUnder(row, "wrote")), "");
   // Each widget's datum is its own, though both draw the key.
   assert.deepEqual(
     ["#outer", "#inner"].map((id) => projectedDatum(document.querySelector(id), "api")),

@@ -98,7 +98,6 @@ import type { Anchor } from "../../../../types/domain.js";
 import type { Box } from "../../../base/box.js";
 import {
   box as commentBox,
-  type BoxPlacement,
   placedBy,
   commentSeatAtom,
   restingOn,
@@ -704,17 +703,16 @@ export function placeComment(boxElement: HTMLElement) {
     },
   });
   // What the box's acts ask of its placement.
-  const acts: BoxPlacement = {
+  const gone = placedBy({
     place: placeBox,
     frame: boxFrameAt,
     ready: () => boxElement.hasAttribute("data-lf-placement"),
     placed,
-  };
-  const gone = placedBy(acts);
+  });
   // A box standing on a target places itself there.
   refreshBox();
   return {
-    ...acts,
+    place: placeBox,
     restart,
     clear,
     letGo: () => {

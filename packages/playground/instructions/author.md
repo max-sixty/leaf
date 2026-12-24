@@ -32,8 +32,10 @@ back. Where one press decides, make each answer a button with the same `name` an
 `value`, which arrives in `values`, with the button's words in `says`.
 
 A form with no submit button asks nothing, and what the reader sets is in `leaf page
-state`: use one for a page that only explores, or a second in the playground for how a
-preview is seen, such as its theme.
+state`: use one for a page that only explores, or a second in the playground for the
+scene a preview is seen in, such as its width or theme. Leaf's layout heads that second
+form Scene, and one that is sent Choices. It shows a `<small>` in an option's label as
+the reader points at the option, or under the option's name on a touch screen.
 
 The button's words say what a press does. `<output for="radius">` shows the field with
 that `name` or `id` anywhere in the playground, so a summary of the answer is your own
@@ -50,12 +52,13 @@ reader's edit, and replaces theirs after a reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change. Show a change to an existing design
-beside that design, labelled “Existing” and “Proposed”. Give each whole design to pick
-its own radio button.
+beside that design. Call the design as it stands “Existing”, or by its branch, such as
+`main`, everywhere the page names it, a preset included. Call the one that follows the
+choices “Proposed”. Give each whole design to pick its own radio button.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
-`controls="top"` above it. A rail needs a Layout on `main` or a container of your own
-round the playground. In a narrow window at least 30rem tall, either stands below the
+`controls="top"` above it. A rail needs a Layout on `main` or a size container of your
+own (`container-type: inline-size`) round the playground. In a narrow window at least 30rem tall, either stands below the
 preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and

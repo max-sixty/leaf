@@ -15,10 +15,10 @@ import {
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import {
   pageWords,
-  readingHolding,
   segmentBlock,
   segmentsIn,
   spanIn,
+  wholePage,
 } from "../../readings/passages.js";
 import { pointAt } from "../../readings/segment-text.js";
 import { sentenceUnits, textUnits } from "../../lib/text-alignment.js";
@@ -334,34 +334,24 @@ export function snapSelection() {
   if (!sel) return;
   const range = pageRange(sel);
   const segments = segmentsIn(range);
-  const first = segments[0];
-  const last = segments.at(-1);
-  if (!first || !last) return;
-  // Each end snaps in the reading it stands in, a part's or the frame's (readings/passages.js,
-  // `pageText`); a sentence snaps only within one.
-  const head = readingHolding(first.node);
-  const tail = readingHolding(last.node);
-  const [start] = spanIn(head, [first]);
-  const [, stop] = spanIn(tail, [last]);
-  let lo = snapOut(head, start, true);
-  let hi = snapOut(tail, stop, false);
-  if (head === tail) [lo, hi] = snapSentence(head, lo, hi);
+  if (!segments.length) return;
+  const reading = wholePage();
+  const [start, stop] = spanIn(reading, segments);
+  const [lo, hi] = snapSentence(
+    reading,
+    snapOut(reading, start, true),
+    snapOut(reading, stop, false),
+  );
   if (lo === start && hi === stop) return;
-  const boundary = (
-    reading: PageReading,
-    offset: number,
-    end: boolean,
-  ): [Node, number] => {
+  const boundary = (offset: number, end: boolean): [Node, number] => {
     const point = pointAt(reading, offset);
     if (!point) throw new Error("A snapped passage boundary no longer names page text");
     return [point.node, point.offset + Number(end)];
   };
   const from: [Node, number] =
-    lo === start
-      ? [range.startContainer, range.startOffset]
-      : boundary(head, lo, false);
+    lo === start ? [range.startContainer, range.startOffset] : boundary(lo, false);
   const to: [Node, number] =
-    hi === stop ? [range.endContainer, range.endOffset] : boundary(tail, hi - 1, true);
+    hi === stop ? [range.endContainer, range.endOffset] : boundary(hi - 1, true);
   if (selectionBackward(sel, range)) selectEnds(to, from);
   else selectEnds(from, to);
 }

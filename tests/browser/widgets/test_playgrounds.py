@@ -2984,8 +2984,9 @@ def test_a_phone_s_settings_cover_a_comment_s_mark_with_its_words(
 def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     request, serve, engine, buttons, sentence
 ):
-    """On a phone each button is as wide as its words. There and in a desk's column, each
-    stands where it did before the form was sent, once it is sent and once it has changed."""
+    """A lone button that sends takes its row, and answers are each as wide as their words.
+    On a phone and in a desk's column, each stands where it did before the form was sent,
+    once it is sent and once it has changed."""
     output = (
         "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>"
     )
@@ -3022,7 +3023,8 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
         return found
 
     before = boxes()
-    assert len({tuple(box[2] for box in row) for row in before[:2]}) == 1
+    phones = {tuple(box[2] for box in row) for row in before[:2]}
+    assert len(phones) == (1 if "name=" in buttons else 2)
     with sending(page, "the answer"):
         send.click()
     expect(send).to_have_attribute("aria-pressed", "true")

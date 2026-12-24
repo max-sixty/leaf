@@ -30,7 +30,8 @@ export function focusThread(thread: Element, cause: "move" | "return") {
 // panel owns that (`openRow`). It does so because what the user
 // types after picking a row is an answer. Stood on the thread, after `g T` and Enter,
 // "really?" resolves the thread with `r`, moves on and opens the Command reference with
-// `?`, and Escape closes the panel in one press rather than two.
+// `?`, and Escape closes the panel in one press rather than two. Reply in Questions
+// lands in the reply for a finger too, since it asks to write.
 //
 // A thread moved between its card and the floating panel (`moved`, its key), by Open in
 // panel or Show on page, a press or `p`, opens where the user was in it: in its reply

@@ -1208,8 +1208,7 @@ def floating_places():
     """The places in a thread's two floating boxes, the margin card and the floating
     panel's view: writing a reply, on Send with the reply written, the caret in the
     empty reply box, on the thread itself, where a send and Escape from the box leave
-    the user, which waits at its reply box (records/thread/reply-landing.js, `standsAt`), and
-    the pointer resting on Resolve at the box's head, with and without words in the
+    the user, and the pointer resting on Resolve at the box's head, with and without words in the
     reply box, in a thread whose next message answers the user (`asked`) and, in the
     panel, in one whose next message is news (`told`). The panel's view makes room
     for an answer at once (records/thread/answers.js), so it reads both threads; in the

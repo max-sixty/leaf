@@ -1,20 +1,40 @@
 /**
- * Pure-JS page inspection (`src/leaf/serving/page_inspection.py`).
+ * Pure-JS page inspection, candidate artifact capture, and stored revision
+ * materialization.
  *
- * Delegates candidate capture and stored revision reading to
- * `server/source/revisions.ts`. Uses Effect's `FileSystem`, `Path`, and
- * `FileLock` directly with zero `node:*` imports.
+ * Uses Effect's `FileSystem`, `Path`, `Schema`, and `FileLock` directly with
+ * zero `node:*` imports. Never loads the serving browser runtime or compiled
+ * kernel bundle — only the page's composed layer and captured files.
  */
-import { Effect, FileSystem, Path, Predicate, Result } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { isAbsentError } from "../storage/files";
+import { parseEvents } from "../records/events";
+import {
+  EVENTS_FILE,
+  REVISION_NAME_RE,
+  REVISIONS_DIR,
+  canonicalPath,
+  isAbsentError,
+  isWithinDir,
+  statIfExists,
+} from "../storage/files";
 import { type CssCounts, type CssFinding, analyzeCss } from "./css";
 import {
   type SourceDocument,
+  canonicalJsonBytes,
   linksWithRel,
   parseSourceDocument,
   scriptKind,
+  sha256Digest,
 } from "./html";
 import {
   LAYER_FILE,
@@ -29,21 +49,526 @@ import {
 } from "./layer-sheets";
 import { type PageRegistryMap, countPageWords } from "./passages";
 import {
-  PAGE_DECLARATIONS,
-  PAGE_WIDGET_LOGICAL_RE,
-  type RevisionArtifact,
-  captureCandidateArtifact,
-  pageUnreadable,
-  readRevisionArtifact,
-} from "./revisions";
-import { decodeUtf8Strict, resolveDependency } from "./urls";
+  MEDIA_DIR,
+  SERVED_MEDIA_RE,
+  type SourceFinding,
+  authoredImports,
+  captureFinding,
+  decodeUtf8Strict,
+  dependencyReference,
+  findingJson,
+  formatFindingsMessage,
+  posixExtname,
+  resolveDependency,
+  resourceType,
+} from "./urls";
+
+const PAGE_DECLARATIONS = "/page/registry.json";
+
+const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
 
 const textEncoder = new TextEncoder();
 
-/**
- * Pure static source inventory for one revision or candidate artifact
- * (`src/leaf/serving/page_inspection.py:inspect_artifact`).
- */
+const StoredManifestSchema = Schema.fromJsonString(
+  Schema.Struct({
+    html: Schema.String,
+    layer: Schema.optionalKey(
+      Schema.Struct({
+        packages: Schema.optionalKey(Schema.Array(Schema.String)),
+      }),
+    ),
+    resources: Schema.Record(Schema.String, Schema.String),
+  }),
+);
+
+interface CapturedResource {
+  readonly data: Uint8Array;
+  readonly mime: string;
+  readonly digest: string;
+}
+
+interface RevisionArtifact {
+  readonly html: Uint8Array;
+  readonly resources: ReadonlyMap<string, CapturedResource>;
+  readonly packages: ReadonlyArray<string>;
+  readonly digest: string;
+}
+
+const cssSyntaxRefusal = (err: CssFinding): SourceFinding => ({
+  code: err.code,
+  severity: err.severity,
+  values: { ...err.values },
+  text: `${err.text} (refused so that each revision draws every file it names, the same wherever it is shown)`,
+});
+
+const pageUnreadable = (reason: string, pageDir: string): RefusedError =>
+  new RefusedError({
+    reason: `Leaf can't read the page: ${reason}. \`leaf page events ${pageDir}\` still prints its log.`,
+  });
+
+const dedupFindings = (
+  findings: ReadonlyArray<SourceFinding>,
+): ReadonlyArray<SourceFinding> => {
+  const seen = new Set<string>();
+  const out: Array<SourceFinding> = [];
+  for (const f of findings) {
+    const key = `${f.code}\0${f.text}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(f);
+  }
+  return out;
+};
+
+/** Local dependencies of a captured `/page/` JS module or CSS stylesheet. */
+const resourceDependencies = (
+  logicalPath: string,
+  data: Uint8Array,
+  mime: string,
+  publicModules: ReadonlySet<string>,
+  refused?: Array<SourceFinding>,
+): ReadonlyArray<string> => {
+  const problems: Array<SourceFinding> = [];
+  const edges: Array<string> = [];
+
+  if (mime === "application/javascript" && logicalPath.startsWith("/page/")) {
+    const result = authoredImports(data, logicalPath, publicModules);
+    problems.push(...result.findings);
+    edges.push(...result.imports);
+  } else if (mime === "text/css" && logicalPath.startsWith("/page/")) {
+    const decoded = decodeUtf8Strict(data);
+    if (Result.isFailure(decoded)) {
+      problems.push(captureFinding("css-not-utf8", { file: logicalPath }));
+    } else {
+      const analysis = analyzeCss(decoded.success, logicalPath, false);
+      for (const err of analysis.syntaxErrors) {
+        problems.push(cssSyntaxRefusal(err));
+      }
+      for (const specifier of analysis.references) {
+        const resolved = resolveDependency(specifier, logicalPath, publicModules);
+        if (Result.isFailure(resolved)) {
+          problems.push(resolved.failure);
+        } else if (resolved.success !== null) {
+          edges.push(resolved.success);
+        }
+      }
+    }
+  }
+
+  refused?.push(...problems);
+  return [...new Set(edges)];
+};
+
+const listPageFiles = Effect.fn("inspect.listPageFiles")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const pageRoot = pathService.join(pageDir, "page");
+  const rootStat = yield* statIfExists(pageRoot);
+  if (rootStat?.type !== "Directory") return [];
+
+  const matched = yield* fs.glob("**/*", { root: pageRoot });
+  const found: Array<string> = [];
+  for (const rel of matched) {
+    // Drop directories and symlinked directories (`fs.glob` does not descend
+    // symlinked directories).
+    const info = yield* statIfExists(pathService.join(pageRoot, rel));
+    if (info?.type === "Directory") continue;
+    found.push(`/page/${rel}`);
+  }
+  return found.sort();
+});
+
+const captureLocalResource = Effect.fn("inspect.captureLocalResource")(function* (
+  pageDir: string,
+  logicalPath: string,
+): Effect.fn.Return<
+  Result.Result<CapturedResource, ReadonlyArray<SourceFinding>>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const rel = logicalPath.replace(/^\/+/, "");
+  const source = pathService.join(pageDir, rel);
+  const rootName = logicalPath.startsWith("/page/") ? "page" : MEDIA_DIR;
+  const root = pathService.join(pageDir, rootName);
+
+  if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
+    const canonicalPage = yield* canonicalPath(pageDir);
+    const canonicalRoot = yield* canonicalPath(root);
+    const canonicalSource = yield* canonicalPath(source);
+    if (
+      !isWithinDir(canonicalRoot, canonicalPage) ||
+      !isWithinDir(canonicalSource, canonicalRoot)
+    ) {
+      return Result.fail([captureFinding("dependency-symlink", { file: logicalPath })]);
+    }
+  }
+
+  if (logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
+    if (!SERVED_MEDIA_RE.test(logicalPath)) {
+      return Result.fail([captureFinding("unserved-media", { ref: logicalPath })]);
+    }
+    const mediaInfo = yield* statIfExists(source);
+    if (mediaInfo?.type !== "File") {
+      return Result.fail([captureFinding("missing-media", { ref: logicalPath })]);
+    }
+  }
+
+  const readResult = yield* fs.readFile(source).pipe(
+    Effect.map(Result.succeed),
+    Effect.catch((err) =>
+      Effect.succeed(
+        Result.fail(
+          err.reason._tag === "NotFound" ? "No such file or directory" : err.message,
+        ),
+      ),
+    ),
+  );
+  if (Result.isFailure(readResult)) {
+    return Result.fail([
+      captureFinding("dependency-unreadable", {
+        file: logicalPath,
+        error: readResult.failure,
+      }),
+    ]);
+  }
+
+  return Result.succeed({
+    data: readResult.success,
+    mime: resourceType(logicalPath),
+    digest: sha256Digest(readResult.success),
+  });
+});
+
+const scriptModules = (
+  document: SourceDocument,
+  publicModules: ReadonlySet<string>,
+  refused: Array<SourceFinding>,
+): Array<string> => {
+  const named: Array<string> = [];
+  for (const script of document.inlineScripts) {
+    const kind = scriptKind(script.attrs);
+    if (kind === "module" || kind === "classic") {
+      const result = authoredImports(
+        textEncoder.encode(script.body),
+        "/index.html",
+        publicModules,
+      );
+      refused.push(...result.findings);
+      named.push(...result.imports);
+    }
+  }
+  for (const script of document.externalScripts) {
+    const kind = scriptKind(script.attrs);
+    if (kind === "module" || kind === "classic") {
+      const resolved = resolveDependency(
+        script.attrs.src ?? "",
+        "/index.html",
+        publicModules,
+        { module: true },
+      );
+      if (Result.isFailure(resolved)) {
+        refused.push(resolved.failure);
+      } else if (resolved.success !== null) {
+        named.push(resolved.success);
+      }
+    }
+  }
+  return named;
+};
+
+/** Capture a candidate page's complete local resource graph without executing authored code. */
+const captureCandidateArtifact = Effect.fn("inspect.captureCandidateArtifact")(
+  function* (
+    pageDir: string,
+    document: SourceDocument,
+    registry: Record<string, unknown>,
+    layerFiles: ReadonlyMap<string, LayerFileResource>,
+    publicModules: ReadonlySet<string>,
+  ): Effect.fn.Return<
+    RevisionArtifact,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const resources = new Map<string, CapturedResource>();
+    const visited = new Set<string>();
+    const refused: Array<SourceFinding> = [];
+
+    const captureGraph = Effect.fnUntraced(function* (startPath: string) {
+      const pending: Array<string> = [startPath];
+      while (pending.length > 0) {
+        const current = pending.pop()!;
+        if (
+          visited.has(current) ||
+          publicModules.has(current) ||
+          current.startsWith("/widgets/")
+        ) {
+          continue;
+        }
+        visited.add(current);
+        const captured = yield* captureLocalResource(pageDir, current);
+        if (Result.isFailure(captured)) {
+          refused.push(...captured.failure);
+          continue;
+        }
+        resources.set(current, captured.success);
+        const edges = resourceDependencies(
+          current,
+          captured.success.data,
+          captured.success.mime,
+          publicModules,
+          refused,
+        );
+        for (let i = edges.length - 1; i >= 0; i--) {
+          pending.push(edges[i]!);
+        }
+      }
+    });
+
+    // Capture declared page widget modules first.
+    const modules = registry.$modules;
+    if (Predicate.isObject(modules)) {
+      for (const modPath of Object.values(modules)) {
+        if (typeof modPath === "string" && modPath.startsWith("page/")) {
+          yield* captureGraph(`/${modPath}`);
+        }
+      }
+    }
+
+    const entries: Array<string> = [];
+    const documents: Array<SourceDocument> = [document];
+    for (let i = 0; i < documents.length; i++) {
+      const authored = documents[i]!;
+      for (const sample of authored.samples) {
+        documents.push(sample.document);
+      }
+      entries.push(...scriptModules(authored, publicModules, refused));
+      for (const link of linksWithRel(authored.links, "stylesheet")) {
+        const resolved = resolveDependency(
+          link.attrs.href ?? "",
+          "/index.html",
+          publicModules,
+        );
+        if (Result.isFailure(resolved)) {
+          refused.push(resolved.failure);
+        } else if (
+          resolved.success !== null &&
+          posixExtname(resolved.success) !== ".css"
+        ) {
+          refused.push(captureFinding("stylesheet-type", { file: resolved.success }));
+        }
+      }
+      for (const specifier of authored.resourceRefs) {
+        const ref = dependencyReference(specifier, "/index.html");
+        if (Result.isFailure(ref)) {
+          refused.push(ref.failure);
+          continue;
+        }
+        const target = ref.success;
+        if (target === null || resources.has(target)) continue;
+        if (
+          !target.startsWith("/page/") &&
+          !target.startsWith(`/${MEDIA_DIR}/`) &&
+          layerFiles.has(target)
+        ) {
+          continue;
+        }
+        const resolved = resolveDependency(specifier, "/index.html", publicModules);
+        if (Result.isFailure(resolved)) {
+          refused.push(resolved.failure);
+        } else if (resolved.success !== null) {
+          entries.push(resolved.success);
+        }
+      }
+    }
+
+    for (const sheet of document.deliveredSheets()) {
+      const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
+      for (const err of analysis.syntaxErrors) {
+        refused.push(cssSyntaxRefusal(err));
+      }
+      for (const specifier of analysis.references) {
+        const resolved = resolveDependency(specifier, "/index.html", publicModules);
+        if (Result.isFailure(resolved)) {
+          refused.push(resolved.failure);
+        } else if (resolved.success !== null) {
+          entries.push(resolved.success);
+        }
+      }
+    }
+
+    for (const entry of entries) {
+      yield* captureGraph(entry);
+    }
+    for (const pageFile of yield* listPageFiles(pageDir)) {
+      yield* captureGraph(pageFile);
+    }
+
+    if (refused.length > 0) {
+      const unique = dedupFindings(refused);
+      return yield* new RefusedError({
+        reason: formatFindingsMessage(unique),
+        findings: unique.map(findingJson),
+      });
+    }
+
+    const packages =
+      Predicate.isObject(registry.$layer) &&
+      Array.isArray((registry.$layer as { readonly packages?: unknown }).packages)
+        ? (registry.$layer as { readonly packages: ReadonlyArray<string> }).packages
+        : undefined;
+    const manifestResources: Record<string, string> = {};
+    for (const [path, resource] of resources) {
+      manifestResources[path] = resource.digest;
+    }
+    const manifest = canonicalJsonBytes({
+      html: document.digest,
+      layer: packages !== undefined ? { packages } : {},
+      resources: manifestResources,
+    });
+
+    return {
+      html: document.data,
+      resources,
+      packages: packages ?? [],
+      digest: sha256Digest(manifest),
+    };
+  },
+);
+
+const storedPath = (
+  pathService: Path.Path,
+  pageDir: string,
+  digest: string,
+  logicalPath: string,
+): string => {
+  const hex = digest.startsWith("sha256:") ? digest.slice(7) : digest;
+  const suffix = posixExtname(logicalPath).toLowerCase();
+  return pathService.join(pageDir, REVISIONS_DIR, `${hex}${suffix}`);
+};
+
+const readStoredBytes = Effect.fnUntraced(function* (
+  pageDir: string,
+  activationName: string,
+  filePath: string,
+): Effect.fn.Return<
+  Uint8Array,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const revisionsRoot = yield* canonicalPath(pathService.join(pageDir, REVISIONS_DIR));
+  const resolved = yield* canonicalPath(filePath);
+  if (!isWithinDir(resolved, revisionsRoot)) {
+    return yield* pageUnreadable(
+      `${activationName}, a revision its log names, holds ${filePath}, which leads out of its \`${REVISIONS_DIR}/\``,
+      pageDir,
+    );
+  }
+  const bytes = yield* fs
+    .readFile(filePath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (bytes === undefined) {
+    return yield* pageUnreadable(
+      `it lacks the files of ${activationName}, a revision its log names`,
+      pageDir,
+    );
+  }
+  return bytes;
+});
+
+/** Read a stored immutable revision artifact by number from `events.jsonl` and `revisions/`. */
+const readRevisionArtifact = Effect.fn("inspect.readRevisionArtifact")(function* (
+  pageDir: string,
+  revision: number,
+): Effect.fn.Return<
+  RevisionArtifact,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const logBytes = yield* fs
+    .readFile(pathService.join(pageDir, EVENTS_FILE))
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0))));
+  const events = parseEvents(logBytes);
+
+  let activationName: string | undefined;
+  for (const event of events) {
+    if (
+      typeof event.activation === "string" &&
+      REVISION_NAME_RE.test(event.activation) &&
+      event.revision === revision
+    ) {
+      activationName = event.activation;
+    }
+  }
+  if (activationName === undefined) {
+    return yield* new RefusedError({ reason: `unknown revision r${revision}` });
+  }
+
+  const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
+  const manifestFile = pathService.join(pageDir, REVISIONS_DIR, `${manifestHash}.json`);
+  const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
+
+  const manifestText = decodeUtf8Strict(manifestBytes);
+  if (Result.isFailure(manifestText)) {
+    return yield* pageUnreadable(
+      `${manifestFile} is not UTF-8: ${manifestText.failure}`,
+      pageDir,
+    );
+  }
+  const decodedManifest = Schema.decodeResult(StoredManifestSchema)(
+    manifestText.success,
+  );
+  if (Result.isFailure(decodedManifest)) {
+    return yield* pageUnreadable(
+      `${manifestFile} has an unexpected revision manifest shape: ${decodedManifest.failure.message}`,
+      pageDir,
+    );
+  }
+  const manifestRecord = decodedManifest.success;
+
+  const resources = new Map<string, CapturedResource>();
+  for (const [logical, digest] of Object.entries(manifestRecord.resources)) {
+    if (
+      (!logical.startsWith("/page/") && !logical.startsWith(`/${MEDIA_DIR}/`)) ||
+      logical.split("/").includes("..")
+    ) {
+      return yield* pageUnreadable(
+        `${activationName} names a file at ${logical}, outside the page`,
+        pageDir,
+      );
+    }
+    const file = storedPath(pathService, pageDir, digest, logical);
+    const data = yield* readStoredBytes(pageDir, activationName, file);
+    resources.set(logical, {
+      data,
+      mime: resourceType(logical),
+      digest,
+    });
+  }
+
+  const htmlFile = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
+  const html = yield* readStoredBytes(pageDir, activationName, htmlFile);
+
+  return {
+    html,
+    resources,
+    packages: manifestRecord.layer?.packages ?? [],
+    digest: sha256Digest(manifestBytes),
+  };
+});
+
+/** Pure static source inventory for one revision or candidate artifact. */
 const inspectArtifact = (
   artifact: RevisionArtifact,
   layerFiles: ReadonlyMap<string, LayerFileResource>,
@@ -70,7 +595,7 @@ const inspectArtifact = (
     readonly line: number;
     readonly kind: "script" | "file";
     readonly owner: "page" | "layer";
-    readonly documents?: ReadonlyArray<string> | undefined;
+    readonly documents?: ReadonlyArray<string>;
     readonly bytes: number;
   }> = [];
   const pending: Array<readonly [string | null, string]> = [];
@@ -290,7 +815,7 @@ const inspectArtifact = (
 
 /**
  * Inspect saved page source, or an explicitly named captured revision, under
- * the page directory lock (`src/leaf/serving/page_inspection.py:cmd_inspect`).
+ * the page directory lock.
  */
 export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
   pageDir: string,

@@ -1,14 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Console,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Stream,
-} from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { Command } from "effect/cli";
 import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -24,6 +16,7 @@ import {
 import { HarnessReaders } from "../agents/harnesses";
 import { SESSION, SESSION_SUFFIX } from "../agents/sessions";
 import { runLeafCommand } from "../platform/cli-presenter";
+import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { canonicalPath, EVENTS_FILE, launcher } from "../storage/files";
@@ -80,26 +73,9 @@ const writeShapedRecord = (
     yield* fs.writeFileString(target, `${JSON.stringify({ format, ...value })}\n`);
   });
 
-const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = {
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CLAUDE_PID: undefined,
-  CLAUDE_JOB_DIR: undefined,
-  CLAUDE_CODE_HOST_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  LEAF_SESSION_ID: undefined,
-  PI_SESSION_ID: undefined,
-  LEAF_PI_PID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
-  ANTIGRAVITY_AGENT: undefined,
-  ANTIGRAVITY_LS_ADDRESS: undefined,
-  ANTIGRAVITY_CSRF_TOKEN: undefined,
-  ANTIGRAVITY_AGENTAPI_EXE: undefined,
-  ANTIGRAVITY_APP_DATA_DIR: undefined,
-  LEAF_AGENT: undefined,
-  SANDBOX_RUNTIME: undefined,
-  CODEX_SANDBOX: undefined,
-  CODEX_SANDBOX_NETWORK_DISABLED: undefined,
-};
+const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
+  [...HARNESS_IDENTITY_ENV_VARS, ...SANDBOX_ENV_VARS].map((name) => [name, undefined]),
+);
 
 const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(
@@ -152,16 +128,6 @@ const waitForFile = (filePath: string) =>
       orElse: () => Effect.die(`timed out waiting for ${filePath}`),
     }),
   );
-
-const captureConsole = () => {
-  const lines: Array<string> = [];
-  const testConsole: Console.Console = Object.assign(Object.create(console), {
-    log: (...args: ReadonlyArray<unknown>) => {
-      lines.push(args.map(String).join(" "));
-    },
-  });
-  return { lines, testConsole };
-};
 
 const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
   Effect.gen(function* () {
@@ -514,18 +480,15 @@ describe("commands/page-list", () => {
           ]),
         );
 
-        const okConsole = captureConsole();
+        const okStdout: Array<string> = [];
         const stderr: Array<string> = [];
         const okRes = yield* runLeafCommand(rootCli, ["page", "list"], {
           version: "0.0.0-test",
-          writeStdout: () => Effect.void,
+          writeStdout: (line) => Effect.sync(() => void okStdout.push(line)),
           writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
-        }).pipe(
-          Effect.provideService(Console.Console, okConsole.testConsole),
-          Effect.provide(envLayer),
-        );
+        }).pipe(Effect.provide(envLayer));
         assert.strictEqual(okRes.exitCode, 0);
-        assert.deepStrictEqual(okConsole.lines, ['{"pages":[]}']);
+        assert.deepStrictEqual(okStdout, ['{"pages":[]}']);
         assert.deepStrictEqual(stderr, []);
 
         const badStdout: Array<string> = [];

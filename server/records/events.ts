@@ -123,25 +123,7 @@ export class LogGoneError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
-const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
-  "\u2028": "\\u2028",
-  "\u2029": "\\u2029",
-  "\u0085": "\\u0085",
-};
-
 const utf8FatalDecoder = new TextDecoder("utf-8", { fatal: true });
-
-/**
- * Serialize one event as one physical JSONL line (`event_log.jsonl_line`).
- * Escapes raw U+2028, U+2029, and U+0085 so `splitlines()`-shaped consumers
- * cannot split a comment or text field across lines.
- */
-export const jsonlLine = (event: Readonly<Record<string, unknown>>): string =>
-  JSON.stringify(event).replaceAll(
-    LINE_BREAK_ESCAPE_RE,
-    (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
-  );
 
 const isAsciiWhitespace = (byte: number): boolean =>
   byte === 0x20 ||

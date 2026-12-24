@@ -3,32 +3,26 @@
  *  that goes on a press elsewhere is held to that one press, so a drag between it and the
  *  page leaves it standing, a finger's tap away and a mouse's click away both put it away,
  *  a finger scrolling the page does not, and Escape, its keyboard route, puts it away too. */
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
-import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
   centre,
   dispatchTouch,
   openDevtools,
+  openQuestions,
   postUserEvent,
+  storedDrafts,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
-import {
-  openPage,
-  panelSettled,
-  panelTab,
-  panelView,
-  select,
-  told,
-} from "../../harness/waits.ts";
+import { openPage, panelSettled, select, told } from "../../harness/waits.ts";
 
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
 );
-const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 const FOLDING_PAGE = leafPage(
   "a folded pin",
@@ -76,53 +70,6 @@ async function swipe(
     await dispatchTouch(cdp, "touchEnd", [], began + 1.2);
   } finally {
     await cdp.detach();
-  }
-}
-
-async function openQuestions(page: Page): Promise<void> {
-  const tab = await panelTab(page, "Questions");
-  const host = page.locator(".lf-floating-panel");
-  if (
-    (await host.getAttribute("data-lf-open")) !== "work-list" ||
-    (await tab.getAttribute("aria-pressed")) !== "true"
-  ) {
-    await tab.click();
-  }
-  await page.locator(panelView("work-list")).waitFor();
-}
-
-async function write(box: Locator, text: string): Promise<void> {
-  await expect(box).toBeVisible();
-  await box.focus();
-  await box.evaluate((el: HTMLElement & { select(): void }) => el.select());
-  const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
-  if (
-    (!text || isFirefox) &&
-    (await box.evaluate((el: HTMLElement & { value?: string }) => Boolean(el.value)))
-  ) {
-    await box.page().keyboard.press("Delete");
-  }
-  if (text) {
-    await box.page().keyboard.insertText(text);
-  }
-}
-
-async function storedDraftText(page: Page, ctx: string): Promise<string | null> {
-  await tabDrafts.waitFor("allSent", page);
-  const origin = new URL(page.url()).origin;
-  const answer = await page.request.get(`${origin}/api/drafts`);
-  try {
-    if (!answer.ok()) {
-      throw new Error(
-        `the server would not say what drafts it holds: ${answer.status()}`,
-      );
-    }
-    const body = (await answer.json()) as {
-      drafts: Record<string, { text?: string } | undefined>;
-    };
-    return body.drafts[ctx]?.text ?? null;
-  } finally {
-    await answer.dispose();
   }
 }
 
@@ -220,7 +167,7 @@ test("a press away ends a reply's composition", async ({
   await page.keyboard.press("c");
   const field = thread.locator("leaf-text");
   await expect(field).toBeFocused();
-  await write(field, "A reply still being written.");
+  await writeField(field, "A reply still being written.");
 
   // A resolved thread draws its reply box only while the reply's composition lasts.
   await runLeaf(["thread", "resolve", served.pageDir, root.id], isolatedSession.env);
@@ -243,7 +190,7 @@ test("a press away ends a reply's composition", async ({
 
   await tap(page, await centre(page.locator("#p4")));
   await expect(field).toBeHidden();
-  expect(await storedDraftText(page, `reply:${root.id}`)).toBe(
+  expect((await storedDrafts(page))[`reply:${root.id}`]?.text).toBe(
     "A reply still being written.",
   );
 });

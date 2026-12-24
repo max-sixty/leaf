@@ -1,6 +1,5 @@
 /**
- * `leaf page events PAGE [--after SEQ] [--follow]` CLI command
- * (`src/leaf/log/event_log.py:cmd_events`, `src/leaf/commands/cli.py:events`).
+ * `leaf page events PAGE [--after SEQ] [--follow]` CLI command.
  *
  * Prints each event after `after` as one JSON line, flushed immediately per
  * line, preserving unrecognized event kinds and extra fields. With `--follow`,

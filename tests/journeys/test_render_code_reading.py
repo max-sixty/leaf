@@ -4,7 +4,6 @@ import re
 from html import escape
 
 import pytest
-from browser.test_render_code_reading import open_keyboard_shortcuts
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -12,11 +11,18 @@ from render_harness import (
     copied_text,
     leaf_page,
     open_page,
+    panel_menu,
     scroll_settled,
     told,
 )
 
 from leaf.source.render_probes import rendered
+
+
+def open_keyboard_shortcuts(page):
+    """Tap the Leaf icon, then the Menu tab, then the menu's Keyboard shortcuts row: a
+    finger's door to the command reference."""
+    panel_menu(page, touch=True).locator('.lf-fp-item[data-lf-row="keyboard"]').tap()
 
 
 def test_code_reference_keeps_command_context_and_cancel_destination(browser, serve):

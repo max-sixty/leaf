@@ -22,7 +22,9 @@ In the page directory:
   `page/widgets/`. Each revision captures every file here but hidden ones
   (`revision_artifact.page_files`), and delivery reads the captured copies. A script's
   request for `/page/…` answers from the revision its document's address names, or from
-  the active one for the document at the page root (`http_routes._serve_page_file`).
+  the active one for the document at the page root (`http_routes._serve_page_file`). A
+  request for any other address that isn't one of Leaf's own (`schema.PAGE_RESOURCE`)
+  finds the file of that path here.
 
 - `revisions/` — what the author of each revision wrote, one file per distinct content,
   named by the SHA-256 of its bytes, and one manifest per revision, `H.json`, which

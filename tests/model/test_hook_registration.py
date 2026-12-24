@@ -832,10 +832,12 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         f"{project}/server/main.ts",
     ]
 
-    # 1. `page events` and `page observations` bypass SANDBOX_RUNTIME and uv.
+    # 1. Switched `page` read commands bypass SANDBOX_RUNTIME and uv.
     for cmd in (
         ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
+        ("page", "inspect", "/tmp/demo", "--revision", "1"),
         ("page", "observations", "/tmp/demo", "--type", "event"),
+        ("page", "reference", "/tmp/demo"),
     ):
         res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
         assert (res.returncode, res.stderr) == (0, "")
@@ -879,12 +881,27 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         assert warm.stdout.splitlines() == [*expected_prefix, *cmd]
     assert not uv_log.exists()
 
+    # Direct Python invocation (`python -P -m leaf` / `.venv/bin/leaf`) hands off
+    # ported `page` subcommands to `bin/leaf` (Bun), `--help` included.
+    for subcmd in ("events", "observations"):
+        handed = subprocess.run(
+            [sys.executable, "-P", "-m", "leaf", "page", subcmd, "--help"],
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (handed.returncode, handed.stderr) == (0, "")
+        assert f"leaf page {subcmd}" in handed.stdout
+
 
 def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     """A `git archive HEAD` install has no `node_modules`, no `server/tsconfig.json`,
-    and no `server/**/*.test.ts`, and runs all four switched Stage 1 commands
-    (`--root`, `page events`, `page observations`, `mcp`) through `bin/leaf` with
-    empty stderr."""
+    and no `server/**/*.test.ts`, and runs all switched Bun commands (`--root`,
+    `page events`, `page inspect`, `page observations`, `page reference`, `mcp`)
+    through `bin/leaf` with empty stderr."""
+    from leaf.base.schema import kernel_registry
+
     installed = tmp_path / "plugin"
     installed.mkdir()
     archive = subprocess.check_output(
@@ -915,6 +932,16 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
         json.dumps({"ts": "2026-05-04T09:00:00Z", "type": "command", "argv": ["test"]})
         + "\n"
     )
+    protocol = kernel_registry()["$events"]["protocol"]
+    (page / "layer.json").write_text(
+        json.dumps({"format": f"leaf-layer/{protocol}", "packages": ["reading"]}) + "\n"
+    )
+    (page / "index.html").write_text(
+        "<!doctype html><html><head><title>Archive</title>"
+        "<style>p { color: navy; }</style></head>"
+        '<body><main><p id="p">One two three four five six seven eight nine ten eleven twelve.</p>'
+        '<script type="module">import "https://esm.sh/lit";</script></main></body></html>\n'
+    )
     env = os.environ | {"XDG_STATE_HOME": str(tmp_path / "state")}
     leaf = str(installed / "bin/leaf")
 
@@ -943,6 +970,34 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     assert (obs.returncode, obs.stderr) == (0, "")
     obs_rows = [json.loads(line) for line in obs.stdout.splitlines()]
     assert any(row.get("type") == "command" for row in obs_rows)
+
+    ref = subprocess.run(
+        [leaf, "page", "reference", str(page)],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ref.returncode, ref.stderr) == (0, "")
+    ref_json = json.loads(ref.stdout)
+    assert "lf-options" in ref_json
+    assert "reading" in ref_json["$instructions"]["author"]
+
+    insp = subprocess.run(
+        [leaf, "page", "inspect", str(page)],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (insp.returncode, insp.stderr) == (0, "")
+    insp_json = json.loads(insp.stdout)
+    assert insp_json["css"]["page"]["rules"] == 1
+    assert insp_json["words"]["shown"] == 12
     assert not (installed / ".venv").exists()
 
     root_out = subprocess.run(
@@ -957,6 +1012,34 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     assert (root_out.returncode, root_out.stderr) == (0, "")
     assert root_out.stdout.strip() == str(installed.resolve())
     assert (installed / ".venv/bin/leaf").is_file()
+
+    # A symlinked `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` resolves the same
+    # plugin root and runs both Bun (`--root`) and Python (`--version`) offline.
+    linked = tmp_path / "usr-local-bin/leaf"
+    linked.parent.mkdir()
+    linked.symlink_to(installed / "bin/leaf")
+    linked_root = subprocess.run(
+        [str(linked), "--root"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (linked_root.returncode, linked_root.stderr) == (0, "")
+    assert linked_root.stdout.strip() == str(installed.resolve())
+    linked_ver = subprocess.run(
+        [str(linked), "--version"],
+        cwd=tmp_path,
+        env=env | {"UV_OFFLINE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert linked_ver.returncode == 0, linked_ver.stderr
+    assert linked_ver.stdout.startswith("leaf ")
 
     mcp_input = (
         "\n".join(

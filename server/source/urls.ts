@@ -1,11 +1,14 @@
 /**
  * Pure-JS resource URL resolution, MIME typing, UTF-8 decoding, and capture
- * findings (`src/leaf/source/resource_urls.py`,
- * `src/leaf/source/capture_refusals.py`,
- * `src/leaf/source/revision_artifact.py:resource_type`).
+ * findings.
  */
 import { Result } from "effect";
-import { type StructuredFinding, formatFindingText } from "../platform/refusals";
+import {
+  type CaptureFindingCode,
+  type RegistryFindingValues,
+  formatFindingRefusal,
+  registryFinding,
+} from "./registry";
 import { extractJsImports } from "./scripts";
 
 export const MEDIA_DIR = "media";
@@ -23,7 +26,7 @@ export const SERVED_MEDIA_RE = new RegExp(
 );
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,
-// and digests match Python's `bytes.decode("utf-8")`.
+// and digests stay exact.
 const utf8StrictDecoder = new TextDecoder("utf-8", {
   fatal: true,
   ignoreBOM: true,
@@ -49,103 +52,39 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export type SourceFinding = StructuredFinding;
+export interface SourceFinding {
+  readonly code: string;
+  readonly severity: "error" | "advice";
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly text: string;
+}
 
-const MOVE_UNDER_PAGE =
-  "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
-
-export const CAPTURED_KEEPS =
-  "each revision draws every file it names, the same wherever it is shown";
-const CONFINED_KEEPS = "no file from outside the page enters a revision or its export";
-const SHOWS_KEEPS = "the user sees what the agent wrote";
-
-const captureWhere = (values: Readonly<Record<string, unknown>>): string => {
-  const file = typeof values.file === "string" ? `${values.file}: ` : "";
-  const spec =
-    typeof values.specifier === "string" ? `${JSON.stringify(values.specifier)}: ` : "";
-  return file + spec;
-};
-
-export const captureFinding = (
-  code: string,
-  file?: string,
-  specifier?: string,
-  extra?: Readonly<Record<string, unknown>>,
+export const captureFinding = <C extends CaptureFindingCode>(
+  code: C,
+  values: RegistryFindingValues[C],
 ): SourceFinding => {
-  const values: Record<string, unknown> = { ...(extra ?? {}) };
-  if (file !== undefined) values.file = file;
-  if (specifier !== undefined) values.specifier = specifier;
-
-  const where = captureWhere(values);
-  let body: string;
-  let keeps = CAPTURED_KEEPS;
-
-  switch (code) {
-    case "dependency-url":
-      body = `${where}invalid dependency URL: ${String(values.error ?? "")}`;
-      break;
-    case "dependency-not-local":
-      body = `${where}dependency must be a local URL (module URLs have no query or fragment), or an http(s) URL`;
-      break;
-    case "dependency-escapes":
-      body = `${where}dependency escapes the page`;
-      keeps = CONFINED_KEEPS;
-      break;
-    case "dependency-outside-page":
-      body = `${where}a page's own files (stylesheets, scripts, images, data) live under page/ or media/; ${MOVE_UNDER_PAGE}`;
-      break;
-    case "dependency-symlink":
-      body = `${where}dependency escapes its source directory through a symlink`;
-      keeps = CONFINED_KEEPS;
-      break;
-    case "dependency-unreadable":
-      body = `${where}cannot capture dependency: ${String(values.error ?? "")}`;
-      break;
-    case "module-type":
-      body = `${where}a module dependency must be JavaScript or JSON`;
-      break;
-    case "module-outside-page":
-      body = `${where}a module the page imports is a public entry point such as /runtime/widget-api.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`;
-      break;
-    case "script-not-utf8":
-      body = `${where}JavaScript is not UTF-8`;
-      break;
-    case "stylesheet-type":
-      body = `${where}a stylesheet dependency must have CSS MIME type`;
-      break;
-    case "css-not-utf8":
-      body = `${where}CSS is not UTF-8`;
-      break;
-    case "unserved-media":
-      body = `${String(values.ref ?? "")} isn't a name \`leaf page media\` gives, so the page never serves it`;
-      keeps = SHOWS_KEEPS;
-      break;
-    case "missing-media":
-      body = `${String(values.ref ?? "")} isn't in the page directory; \`leaf page media\` puts it there`;
-      keeps = SHOWS_KEEPS;
-      break;
-    default:
-      body = `${where}${code}`;
-      break;
-  }
-
+  const finding = registryFinding(code, values);
   return {
     code,
     severity: "error",
-    refuses: true,
-    ...(Object.keys(values).length > 0 ? { values } : {}),
-    said: body,
-    keeps,
-    text: formatFindingText(body, keeps),
+    values: finding.values ?? {},
+    text: formatFindingRefusal(finding),
   };
 };
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
 
+/** Structured finding payload for `RefusedError.findings` (omitting `text`). */
+export const findingJson = (finding: SourceFinding) => ({
+  code: finding.code,
+  severity: finding.severity,
+  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
+});
+
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences
- * literal (matching Python's `urllib.parse.unquote` without throwing).
+ * literal without throwing.
  */
 const safeUnquote = (value: string): string =>
   value.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
@@ -157,9 +96,8 @@ const safeUnquote = (value: string): string =>
   });
 
 /**
- * Normalize a POSIX path without relying on `node:path` (`posixpath.normpath`),
- * preserving leading `//` exactly as Python's `posixpath.normpath` does so
- * protocol-relative escapes are detected.
+ * Normalize a POSIX path without relying on `node:path`, preserving leading
+ * `//` so protocol-relative escapes are detected.
  */
 export const posixNormPath = (input: string): string => {
   if (input === "") return ".";
@@ -187,15 +125,15 @@ const encodeImporterPath = (importer: string): string =>
     .map((seg) => encodeURIComponent(seg))
     .join("/");
 
-interface ReferenceProblem {
-  readonly code: string;
-  readonly error?: string | undefined;
-}
+type ReferenceProblem =
+  | { readonly code: "dependency-url"; readonly error: string }
+  | {
+      readonly code: "dependency-not-local" | "dependency-escapes" | "module-type";
+    };
 
 /**
- * Resolve one browser URL relative to `importer` (`resource_urls.resource_reference`).
- * Succeeds with `null` for external origins, `data:` URLs, and same-document
- * `#fragment` links.
+ * Resolve one browser URL relative to `importer`. Succeeds with `null` for
+ * external origins, `data:` URLs, and same-document `#fragment` links.
  */
 export const resourceReference = (
   specifier: string,
@@ -250,12 +188,13 @@ export const dependencyReference = (
   options?: { readonly module?: boolean },
 ): Result.Result<string | null, SourceFinding> =>
   Result.mapError(resourceReference(specifier, importer, options), (problem) =>
-    captureFinding(
-      problem.code,
-      importer,
-      specifier,
-      problem.error !== undefined ? { error: problem.error } : undefined,
-    ),
+    problem.code === "dependency-url"
+      ? captureFinding("dependency-url", {
+          file: importer,
+          specifier,
+          error: problem.error,
+        })
+      : captureFinding(problem.code, { file: importer, specifier }),
   );
 
 export const resolveDependency = (
@@ -274,18 +213,19 @@ export const resolveDependency = (
       !resolved.startsWith("/widgets/") &&
       !publicModules.has(resolved)
     ) {
-      return Result.fail(captureFinding("module-outside-page", importer, specifier));
+      return Result.fail(
+        captureFinding("module-outside-page", { file: importer, specifier }),
+      );
     }
   } else if (!resolved.startsWith("/page/") && !resolved.startsWith(`/${MEDIA_DIR}/`)) {
-    return Result.fail(captureFinding("dependency-outside-page", importer, specifier));
+    return Result.fail(
+      captureFinding("dependency-outside-page", { file: importer, specifier }),
+    );
   }
   return Result.succeed(resolved);
 };
 
-/**
- * Resolve every local literal import in an authored JavaScript file or inline
- * script (`resource_urls.authored_imports`).
- */
+/** Resolve every local literal import in an authored JavaScript file or inline script. */
 export const authoredImports = (
   data: Uint8Array,
   path: string,
@@ -298,7 +238,7 @@ export const authoredImports = (
   if (Result.isFailure(decoded)) {
     return {
       imports: [],
-      findings: [captureFinding("script-not-utf8", path)],
+      findings: [captureFinding("script-not-utf8", { file: path })],
     };
   }
   const findings: Array<SourceFinding> = [];

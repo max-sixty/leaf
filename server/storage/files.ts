@@ -121,9 +121,10 @@ export const statIfExists = Effect.fnUntraced(function* (
 });
 
 /**
- * Canonicalize `targetPath` via `FileSystem.realPath`, walking upward past
- * missing leaf segments so non-existent paths under symlinked parents (e.g.
- * `/var` -> `/private/var`) still resolve consistently.
+ * Canonicalize `targetPath` via `FileSystem.realPath`, following dangling
+ * symlinks and walking upward past missing leaf segments so non-existent paths
+ * under symlinked parents (e.g. `/var` -> `/private/var`) resolve consistently
+ * with Python's `Path.resolve()`.
  */
 export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
   targetPath: string,
@@ -136,6 +137,7 @@ export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
   const pathService = yield* Path.Path;
   const tail: Array<string> = [];
   let ancestor = pathService.resolve(targetPath);
+  let hops = 0;
 
   while (true) {
     const resolved = yield* fs
@@ -145,6 +147,16 @@ export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
       return tail.length === 0
         ? resolved
         : pathService.join(resolved, ...tail.toReversed());
+    }
+    if (hops < 40) {
+      const linkTarget = yield* fs
+        .readLink(ancestor)
+        .pipe(Effect.catch(() => Effect.undefined));
+      if (linkTarget !== undefined) {
+        hops++;
+        ancestor = pathService.resolve(pathService.dirname(ancestor), linkTarget);
+        continue;
+      }
     }
     const parent = pathService.dirname(ancestor);
     if (parent === ancestor) {

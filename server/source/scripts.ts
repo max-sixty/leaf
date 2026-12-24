@@ -1,11 +1,9 @@
 /**
- * Pure-JS JavaScript import reader using `acorn`
- * (`src/leaf/source/resource_urls.py:javascript_imports`).
+ * Pure-JS JavaScript import reader using `acorn`.
  *
  * Extracts static `import` / `export ... from` declarations and static-literal
- * dynamic `import("...")` expressions that name a local file (`/`, `./`, `../`)
- * or an `http(s):` URL, leaving bare package names, non-HTTP schemes, escapes,
- * and computed imports to the browser.
+ * dynamic `import("...")` expressions, keeping raw un-decoded specifiers so
+ * escaped paths cannot smuggle past URL checks.
  */
 import * as acorn from "acorn";
 
@@ -49,8 +47,9 @@ const parseProgram = (source: string): AstNode | undefined => {
 
 /**
  * Extract literal import/export specifiers from JavaScript source in document
- * order that name a local file or an `http(s):` web address, leaving other
- * specifiers to the browser (`resource_urls.javascript_imports`).
+ * order that name a file (`/`, `./`, `../`) or `http(s):` URL, leaving package
+ * names, other schemes (such as `node:`), and escaped or computed specifiers
+ * to the browser.
  */
 export const extractJsImports = (source: string): ReadonlyArray<string> => {
   const program = parseProgram(source);

@@ -22,6 +22,13 @@ export const isOn = ({ from, to }       ) => from !== null || to !== null;
 const same = (a       , b       ) => a.from === b.from && a.to === b.to;
 export const within = ({ from, to }       , value        ) =>
   (from === null || value >= from) && (to === null || value <= to);
+/** A number's words without its field's unit, and without the marks people add to one. */
+export const bare = (words        , unit        ) =>
+  words
+    .replace(unit, "")
+    .replace(unit.replace(/s$/u, ""), "")
+    .replace(/[,~≈\s]/gu, "")
+    .replace("−", "-");
 
 // ---- Bars ----------------------------------------------------------------------------
 
@@ -38,6 +45,37 @@ export const within = ({ from, to }       , value        ) =>
 
 
 const BARS = 16;
+const figure = (value        , decimals        ) =>
+  value.toLocaleString("en", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+/** The narrowest a field gets, in digits. */
+const ROOM = 20;
+/** The digits a field needs: `ROOM`, or as many as its longest range takes, so that
+ *  setting a range never makes it outgrow its place. */
+export const roomOf = ({
+  values,
+  decimals,
+  unit,
+}                                   ) => {
+  const ends = [Math.min(...values), Math.max(...values)];
+  const longest = Math.max(...ends.map((value) => figure(value, decimals).length));
+  return Math.max(ROOM, 2 * longest + unit.length + 5);
+};
+/** A number on the axis, `at` a share of the way along the bars. */
+
+
+
+
+/** Whether a digit's room or more parts each name from the next, in the narrowest field
+ *  and so in any other. */
+const clear = (names                 ) => {
+  const start = ({ at, text }      ) => at * (ROOM - text.length);
+  return names
+    .slice(1)
+    .every((name, i) => start(name) >= start(names[i] ) + names[i] .text.length + 1);
+};
 const barAt = (lows                   , value        ) =>
   Math.max(
     0,
@@ -57,7 +95,7 @@ const growing = (low        , high        , steps                   ) => {
   ).flat();
 };
 
-/** The bars over `values`, and the numbers an axis names. The bars grow by powers of ten
+/** The bars over `values`, and the names on their axis. The bars grow by powers of ten
  *  where that spreads the rows over them more evenly than one step does, as for prices
  *  and durations with a long tail. */
 function barsOf({ values, decimals }       ) {
@@ -80,15 +118,29 @@ function barsOf({ values, decimals }       ) {
   const crowding = (edges                   ) =>
     count(edges, values).reduce((sum, rows) => sum + rows * Math.log(rows || 1), 0);
   const edges = crowding(grown) < crowding(even) ? grown : even;
-  const named =
-    edges === even
-      ? ticks(low, high, 3)
-      : [0, ...growing(low || unit, high, edges.length > BARS ? [1] : [1, 2, 5])];
   const bars = edges.slice(0, -1).map((low, at)      => ({
     low,
     high: Number((edges[at + 1]  - unit).toFixed(decimals)),
   }));
-  return { bars, named };
+  const numbers =
+    edges === even
+      ? ticks(edges[0] , edges.at(-1) , 5)
+      : growing(low || unit, high, [1, 3]);
+  const notation = Math.max(-low, high) < 1e4 ? "standard" : "compact";
+  const named = bars.flatMap(({ low, high }, at)         => {
+    if (!numbers.includes(low)) return [];
+    const text = low.toLocaleString("en", {
+      notation,
+      useGrouping: false,
+      maximumFractionDigits: 6,
+    });
+    return [{ at: (at + (low === high ? 0.5 : 0)) / bars.length, text }];
+  });
+  // All of them, or every second, or every third, until they stand clear.
+  const names = named
+    .map((_, skipped) => named.filter((_, at) => at % (skipped + 1) === 0))
+    .find(clear);
+  return { bars, names };
 }
 
 const barOver = (bars                , at        ) =>
@@ -181,20 +233,18 @@ const changed = (range       ) => Events.Changed({ range });
 const EndField = Html.ref("FilterNumbers.End", "input");
 
 
-/** `range` with a typed end: open where the field is empty, `2K` as an axis writes it,
- *  and the lower end first. Words that aren't one number change nothing. */
-const withTyped = (range       , { end, text }       )        => {
+/** `range` with a typed end: open where the field is empty, and `2K` as an axis writes
+ *  it. An end typed past the other opens the other, to be typed next. Words that aren't
+ *  one number in the field's unit change nothing. */
+const withTyped = (range       , { end, text }       , unit        )        => {
   const [, digits, scale = ""] =
-    /^\D*?(-?[\d,]*\.?\d+)(?:([kKMB])\b)?[^\d.]*$/u.exec(text) ?? [];
+    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit)) ?? [];
   if (!digits && text.trim()) return range;
   const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
-  const { from, to }        = {
-    ...range,
-    [end]: digits ? Number(digits.replaceAll(",", "")) * 1000 ** thousands : null,
-  };
-  return from !== null && to !== null && from > to
-    ? { from: to, to: from }
-    : { from, to };
+  const typed = { [end]: digits ? Number(digits) * 1000 ** thousands : null };
+  const next        = { ...range, ...typed };
+  const past = next.from !== null && next.to !== null && next.from > next.to;
+  return past ? { ...ANY, ...typed } : next;
 };
 
 export const NumberRange = Html.component({
@@ -279,14 +329,16 @@ export const NumberRange = Html.component({
     Settled: ($) => {
       const { typed } = $.model;
       return typed
-        ? $.evolve({ typed: null }).emit(changed(withTyped($.props.range, typed)))
+        ? $.evolve({ typed: null }).emit(
+            changed(withTyped($.props.range, typed, $.props.unit)),
+          )
         : $.model;
     },
     Cleared: ($) => $.emit(changed(ANY)),
   },
   view: (h, { bar: pointed, held, typed }) => {
     const { label, unit, decimals, values, left, range } = h.props;
-    const { bars, named } = barsOf(h.props);
+    const { bars, names } = barsOf(h.props);
     const lows = bars.map(({ low }) => low);
     const every = count(lows, values);
     const open = count(lows, left);
@@ -300,11 +352,6 @@ export const NumberRange = Html.component({
 
     const sign = /^\p{Sc}/u.test(unit) ? unit : "";
     const after = sign || !unit ? "" : /^\p{L}/u.test(unit) ? `\u00a0${unit}` : unit;
-    const figure = (value        ) =>
-      value.toLocaleString("en", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      });
 
     const end = (which     ) => {
       const value = range[which];
@@ -320,7 +367,7 @@ export const NumberRange = Html.component({
           "aria-label": `${label} ${which}`,
           "data-lf-open": value === null ? "" : undefined,
         })
-        .value(typed?.end === which ? typed.text : figure(value ?? reach))
+        .value(typed?.end === which ? typed.text : figure(value ?? reach, decimals))
         .on("click", Message.Clicked({ end: which }))
         .on("input", ({ value: text }) => Message.Typed({ end: which, text }))
         .on("change", Message.Settled())
@@ -334,20 +381,16 @@ export const NumberRange = Html.component({
           .style({ "--at": String((pointed  + 0.5) / bars.length) })
           .children(
             [...new Set([said.low, said.high])]
-              .map((value) => `${sign}${figure(value)}`)
+              .map((value) => `${sign}${figure(value, decimals)}`)
               .join(" – "),
             after,
             h.b.children(String(open[pointed ])),
           )
-      : bars.map(({ low, high }, at) =>
-          named.includes(low)
-            ? h.span
-                .key(String(low))
-                .style({
-                  "--at": String((at + (low === high ? 0.5 : 0)) / bars.length),
-                })
-                .children(low.toLocaleString("en", { notation: "compact" }))
-            : null,
+      : names?.map(({ at, text }) =>
+          h.span
+            .key(text)
+            .style({ "--at": String(at) })
+            .children(text),
         );
 
     return h.div
@@ -374,7 +417,10 @@ export const NumberRange = Html.component({
           ),
           h.span
             .class("lf-filter-range")
-            .children(sign, end("from"), " – ", sign, end("to"), after),
+            .children(
+              h.label.children(sign, end("from")),
+              h.label.children(" – ", sign, end("to"), after),
+            ),
         ),
         h.div
           .class("lf-filter-plot")

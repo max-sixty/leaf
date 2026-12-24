@@ -1,6 +1,5 @@
 /**
- * `leaf page reference PAGE` CLI command
- * (`src/leaf/commands/cli.py:reference`, `src/leaf/source/vocabulary.py:cmd_reference`).
+ * `leaf page reference PAGE` CLI command.
  *
  * Prints the candidate vocabulary PAGE/index.html is checked against (elements,
  * CSS selector idioms, `$` layer facts including `$data.contracts`, and
@@ -9,25 +8,22 @@
  */
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { writeFdLine } from "../platform/fs-ops";
-import { jsonlLine } from "../records/events";
-import { cmdReference } from "../source/layer";
+import { resultCommand } from "../platform/command-result";
+import { cmdReference, PageReferenceResult } from "../source/layer";
 import { resolvePageDir } from "../storage/files";
 
-export const pageReferenceCommand = Command.make(
+export const pageReferenceCommand = resultCommand(
   "reference",
   {
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
   },
+  PageReferenceResult,
   ({ page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      const reference = yield* cmdReference(pageDir);
-      yield* writeFdLine(1, jsonlLine(reference)).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-      );
+      return yield* cmdReference(pageDir);
     }),
 ).pipe(
   Command.withDescription("Print the elements a page may use, and how to use them."),

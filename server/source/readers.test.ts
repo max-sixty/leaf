@@ -1,7 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { canonicalJsonBytes, parseSourceDocument } from "./html";
-import { countPageWords } from "./passages";
+import * as parse5 from "parse5";
+import markdownBodyCases from "../../tests/markdown_body_cases.json";
+import {
+  canonicalJsonBytes,
+  elementAttrs,
+  type HtmlElement,
+  type HtmlNode,
+  isHtmlElement,
+  isHtmlText,
+  parseSourceDocument,
+} from "./html";
+import { countPageWords, renderMarkdownBody } from "./passages";
 import { extractJsImports } from "./scripts";
 import {
   authoredImports,
@@ -11,7 +21,7 @@ import {
 } from "./urls";
 
 describe("source/scripts (acorn)", () => {
-  it("extracts local and http(s) static import/export/import() literals in order, skipping bare names and other schemes", () => {
+  it("extracts file and http(s) import/export/import() literals and leaves bare/node/escaped names to the browser", () => {
     const src = [
       'import "./a.js";',
       'import data from "./data.json" with { type: "json" };',
@@ -20,7 +30,7 @@ describe("source/scripts (acorn)", () => {
       'const p = import("./d.js");',
       "const dyn = import(someVar);",
       'import "lodash";',
-      'import("node:fs");',
+      'const fs = import("node:fs");',
       'import "\\u002e/escaped.js";',
       'import "https://esm.sh/lit";',
     ].join("\n");
@@ -98,20 +108,16 @@ describe("source/urls", () => {
     );
   });
 
-  it("leaves bare imports, non-HTTP schemes, and escaped specifiers to the browser, refuses non-UTF-8 modules, and preserves UTF-8 BOM", () => {
+  it("leaves bare/node/escaped imports to the browser, refuses non-UTF-8 modules, and preserves UTF-8 BOM", () => {
     const bare = authoredImports(
-      new TextEncoder().encode('import "lodash"; import("node:fs");'),
+      new TextEncoder().encode(
+        'import "lodash"; import("node:fs"); import "\\u002e/secret.js";',
+      ),
       "/page/app.js",
       publicModules,
     );
-    assert.deepStrictEqual(bare, { imports: [], findings: [] });
-
-    const escaped = authoredImports(
-      new TextEncoder().encode('import "\\u002e/secret.js";'),
-      "/page/app.js",
-      publicModules,
-    );
-    assert.deepStrictEqual(escaped, { imports: [], findings: [] });
+    assert.deepStrictEqual(bare.findings, []);
+    assert.deepStrictEqual(bare.imports, []);
 
     const nonUtf8 = authoredImports(
       new Uint8Array([0xff, 0xfe]),
@@ -235,5 +241,98 @@ describe("source/passages (words)", () => {
     });
     assert.strictEqual(result.shown, 14);
     assert.strictEqual(result.scanned, 1);
+
+    // Unsafe link destinations drop their URL/title while keeping the visible label;
+    // a trailing backslash before a newline stays a literal word (`line_backslash`).
+    const unsafeLinkHtml =
+      "<!doctype html><html><body>" +
+      `<lf-draft id="d"><pre>${words(13, "w")} [x](javascript:y "a b c d e")</pre></lf-draft>` +
+      "</body></html>";
+    const unsafeResult = countPageWords(unsafeLinkHtml, {
+      "lf-draft": { content: "markdown", verbatim: true },
+    });
+    assert.strictEqual(unsafeResult.shown, 14);
+
+    const trailingBackslashHtml =
+      "<!doctype html><html><body>" +
+      `<lf-draft id="d"><pre>${words(14, "w")} a \\\nb</pre></lf-draft>` +
+      "</body></html>";
+    const backslashResult = countPageWords(trailingBackslashHtml, {
+      "lf-draft": { content: "markdown", verbatim: true },
+    });
+    assert.strictEqual(backslashResult.shown, 17);
+  });
+
+  it("matches every case in tests/markdown_body_cases.json through the shared dialect", () => {
+    const readText = (nodes: ReadonlyArray<HtmlNode>): string =>
+      nodes
+        .map((n) =>
+          isHtmlText(n)
+            ? n.value
+            : isHtmlElement(n)
+              ? n.tagName === "br"
+                ? " "
+                : readText(n.childNodes)
+              : "",
+        )
+        .join("");
+
+    const collectElements = (
+      nodes: ReadonlyArray<HtmlNode>,
+      out: Array<HtmlElement> = [],
+    ): Array<HtmlElement> => {
+      for (const n of nodes) {
+        if (!isHtmlElement(n)) continue;
+        out.push(n);
+        collectElements(n.childNodes, out);
+      }
+      return out;
+    };
+
+    for (const testCase of markdownBodyCases) {
+      const rendered = renderMarkdownBody(testCase.source);
+      const fragment = parse5.parseFragment(rendered);
+      const topBlocks = fragment.childNodes.filter(isHtmlElement);
+
+      assert.strictEqual(
+        readText(fragment.childNodes).replace(/\s+/g, " ").trim(),
+        testCase.words,
+        `words mismatch for ${JSON.stringify(testCase.source)}`,
+      );
+      assert.deepStrictEqual(
+        topBlocks.map((b) => b.tagName),
+        testCase.blocks,
+        `blocks mismatch for ${JSON.stringify(testCase.source)}`,
+      );
+
+      const allElements = collectElements(fragment.childNodes);
+      const actualLinks = allElements
+        .filter((el) => el.tagName === "a")
+        .map((el) => ({
+          text: readText(el.childNodes),
+          href: elementAttrs(el).href ?? "",
+        }));
+      assert.deepStrictEqual(
+        actualLinks,
+        testCase.links,
+        `links mismatch for ${JSON.stringify(testCase.source)}`,
+      );
+
+      if ("gaps" in testCase && testCase.gaps !== undefined) {
+        const actualGaps = allElements
+          .filter((el) => elementAttrs(el)["data-lf-gap"] !== undefined)
+          .map((el) => {
+            const attrs = elementAttrs(el);
+            const trail = attrs["data-lf-trail"];
+            return `${el.tagName}:${attrs["data-lf-gap"]}${trail !== undefined ? `/${trail}` : ""}`;
+          })
+          .join(" ");
+        assert.strictEqual(
+          actualGaps,
+          testCase.gaps,
+          `gaps mismatch for ${JSON.stringify(testCase.source)}`,
+        );
+      }
+    }
   });
 });

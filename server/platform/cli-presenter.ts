@@ -1,6 +1,6 @@
 /**
  * Leaf CLI runner wrapping Effect 4.2.1 `effect/cli` under Leaf's JSON stdout
- * and refusal contract (`src/leaf/commands/cli.py`).
+ * and refusal contract.
  *
  * - Trims `CliConfig.builtIns` to `--help` and `--version` (excluding
  *   `--wizard`, `--completions`, `--log-level`).
@@ -21,7 +21,7 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import { resultHelp } from "./command-result";
+import { jsonlLine, resultHelp, ResultWriter } from "./command-result";
 import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
 
 export interface CliRunResult {
@@ -33,6 +33,8 @@ export interface RunLeafCommandOptions {
   readonly version: string;
   /** When true, refusals also print a human line to stderr. */
   readonly stderrApart?: boolean | undefined;
+  /** When true, `resultCommand` indents its JSON object by two spaces for a person at a terminal. */
+  readonly prettyJson?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
 }
@@ -133,6 +135,11 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       CliOutput.layer(formatter),
       CliOutput.layerPresenter(presenter),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
+      Layer.succeed(ResultWriter, (value) =>
+        writeStdout(
+          options.prettyJson ? JSON.stringify(value, null, 2) : jsonlLine(value),
+        ),
+      ),
     );
 
     return yield* Command.runWith(command, {

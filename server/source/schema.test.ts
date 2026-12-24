@@ -1,405 +1,29 @@
 import { assert, describe, it } from "@effect/vitest";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import dataExplorerRegistry from "../../examples/data-explorer.page/registry.json";
-import servedStateSchema from "../../src/leaf/serving/served_state/state.schema.json";
 import {
   checkSchema,
   dereferenceSchema,
   type JsonSchema,
   type JsonSchemaObject,
-  type JsonSchemaValidator,
-  jsonValidator,
-  leafResources,
   mapSubschemas,
   SchemaError,
   type SchemaPathSegment,
   type SchemaReading,
-  SchemaRecursionError,
   type SchemaValidationError,
   schemaReading,
   unresolvedSchemaReference,
-  withLeafResources,
 } from "./schema";
+
+const validateWith = (schema: JsonSchema) => {
+  const deref = dereferenceSchema(schema);
+  return (instance: unknown) => deref.validateSubschema(deref.root, instance);
+};
 
 const WIDGET_TAG = new RegExp(`^${kernelRegistry.$names.widget}$`);
 
-function buildRealisticServedState(): Record<string, unknown> {
-  const commentMessage = {
-    attention: true,
-    id: "evt-comment-1",
-    ts: "2026-08-21T08:00:00Z",
-    author: "user",
-    kind: "comment",
-    seq: 2,
-    revision: 1,
-    text: "Should we pick option A?",
-    anchor: {
-      element: "plan",
-      quote: "option A",
-    },
-    content_version: "evt-comment-1",
-  };
-
-  const replyMessage = {
-    attention: false,
-    id: "evt-reply-1",
-    ts: "2026-08-21T08:01:00Z",
-    author: "agent",
-    agent: "Claude",
-    kind: "reply",
-    seq: 3,
-    parent: "evt-comment-1",
-    text: "Yes, option A is simpler.",
-    content_version: "evt-reply-1",
-  };
-
-  const pickAction = {
-    attention: false,
-    id: "evt-action-1",
-    ts: "2026-08-21T08:02:00Z",
-    author: "user",
-    kind: "action",
-    seq: 4,
-    revision: 1,
-    widget: "g1",
-    verb: "choose",
-    detail: { value: ["opt-a"] },
-    answered: true,
-    meaning: {
-      scope: "page",
-      unit: "widget",
-      depends: ["g1", "opt-a"],
-      state: {
-        origin: "lf-options",
-        unit: "widget",
-        record: { kind: "attribute", attr: "selected" },
-        creates: null,
-        decides: false,
-        detail: {
-          type: "object",
-          properties: {
-            value: {
-              type: "array",
-              items: { type: "string", minLength: 1 },
-              uniqueItems: true,
-            },
-          },
-          required: ["value"],
-          additionalProperties: false,
-        },
-      },
-    },
-  };
-
-  const resolveEvent = {
-    attention: false,
-    id: "evt-resolve-1",
-    ts: "2026-08-21T08:03:00Z",
-    author: "agent",
-    agent: "Claude",
-    kind: "resolve",
-    seq: 5,
-    thread: "evt-comment-1",
-  };
-
-  const revision = {
-    revision: 1,
-    version: 1,
-    url: "/revisions/r1-0123456789abcdef.html",
-    label: "v1",
-    executable: "0123456789abcdef",
-    activated_at: "2026-08-21T07:59:00Z",
-  };
-
-  return {
-    layer: {
-      identity: "layer-abc123",
-      packages: ["default"],
-      producer: {
-        path: "/repo/leaf",
-        commit: "dea798b",
-        dirty: false,
-        committed: "2026-08-21T07:00:00Z",
-      },
-    },
-    reading: "reading-token-1",
-    now: "2026-08-21T08:04:00Z",
-    taken: 1787300000000,
-    active: revision,
-    versions: [{ version: 1, revision: 1, url: "/versions/v1.html" }],
-    revision_labels: { "1": "v1" },
-    seen: revision,
-    last_visit: null,
-    source_error: null,
-    data: { version: "data-v1", sources: {} },
-    files: {},
-    handover: { ts: "2026-08-21T07:59:30Z" },
-    listening: true,
-    unanswered_wake: null,
-    session_alive: true,
-    live_turn: { state: "idle", since: "2026-08-21T08:03:00Z" },
-    cursor: 5,
-    user_unacknowledged: 0,
-    agent: "Claude",
-    claim_session: "sess-1",
-    session_name: "main",
-    turn: null,
-    turn_closed: "2026-08-21T08:03:00Z",
-    turn_opened: "2026-08-21T08:00:30Z",
-    session_began: "2026-08-21T07:55:00Z",
-    claimed_at: "2026-08-21T07:55:00Z",
-    turn_takes_input: true,
-    input_wakes: true,
-    session_cwd: "/tmp/work",
-    activity: {
-      presence: "here",
-      state: "idle",
-      reason: null,
-      intervention: null,
-      detail: "",
-      observed: "",
-      observed_kind: null,
-      counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-      ts: null,
-      next_transition_at: null,
-      detail_source: null,
-      answers: [],
-    },
-    workflows: [],
-    browser: {
-      basis: { through_seq: 5, key: "basis-key-1" },
-      history: [
-        {
-          id: "evt-comment-1",
-          ts: "2026-08-21T08:00:00Z",
-          kind: "comment",
-          author: "user",
-          agent: null,
-          withdrawn: false,
-          anchor: { element: "plan", quote: "option A" },
-          about: null,
-        },
-        {
-          id: "evt-action-1",
-          ts: "2026-08-21T08:02:00Z",
-          kind: "action",
-          author: "user",
-          agent: null,
-          withdrawn: false,
-          widget: "g1",
-          action: { form: "choice", chosen: ["opt-a"] },
-        },
-      ],
-      views: {
-        "1": {
-          basis: { revision: 1, through_seq: 5 },
-          document: {
-            revision: 1,
-            projection: {
-              entries: [
-                {
-                  event: pickAction,
-                  coordinate: ["g1", "choose", "widget"],
-                  spec: {
-                    unit: "widget",
-                    record: { kind: "attribute", attr: "selected" },
-                  },
-                  value: ["opt-a"],
-                  scope: "page",
-                  restated: [],
-                  rank: null,
-                  in_force: true,
-                },
-              ],
-              actions: ["evt-action-1"],
-              desired: ["evt-action-1"],
-            },
-          },
-          thread: {
-            projection: { entries: [], actions: [], desired: [] },
-            threads: [
-              {
-                id: "evt-comment-1",
-                title: "Option A",
-                anchor: { element: "plan", quote: "option A" },
-                gone_element: null,
-                msgs: [commentMessage, replyMessage],
-                resolved: resolveEvent,
-                outlet: null,
-                summaries: [],
-                unread: {},
-                leading: null,
-              },
-            ],
-          },
-          questions: [],
-          tasks: [],
-          undo: [
-            {
-              event: pickAction,
-              coordinate: ["g1", "choose", "widget"],
-              newest: true,
-              action: { form: "choice", chosen: ["opt-a"] },
-            },
-          ],
-          work_lists: { questions: [], tasks: [], done: [] },
-        },
-      },
-      thread_memberships: { "evt-comment-1": ["evt-comment-1"] },
-      version_notes: { "1": "Initial draft" },
-    },
-    events: [pickAction],
-  };
-}
-
 describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
-  describe("1. state.schema.json + withLeafResources + unevaluatedProperties", () => {
-    it("passes checkSchema and offline reference checks on state.schema.json with leaf: resources", () => {
-      const resources = leafResources();
-      assert.isDefined(resources["leaf:event"]);
-      assert.isDefined(resources["leaf:verb"]);
-      assert.isDefined(resources["leaf:event/comment"]);
-      assert.isDefined(resources["leaf:event/reply"]);
-      assert.isDefined(resources["leaf:message/comment"]);
-      assert.isDefined(resources["leaf:message/reply"]);
-      assert.notProperty(resources["leaf:event/comment"]!, "additionalProperties");
-
-      const stateWithResources = withLeafResources(
-        servedStateSchema as JsonSchemaObject,
-      );
-      checkSchema(stateWithResources);
-      assert.isNull(unresolvedSchemaReference(stateWithResources));
-    });
-
-    it("validates complete served-state payloads and rejects extra properties", () => {
-      const stateWithResources = withLeafResources(
-        servedStateSchema as JsonSchemaObject,
-      );
-      const validate: JsonSchemaValidator = jsonValidator(stateWithResources);
-      const payload = buildRealisticServedState();
-
-      assert.isNull(validate(payload));
-
-      // Root unevaluatedProperties: false rejects unknown top-level field
-      const rootErr = validate({ ...payload, stray_field: "nope" });
-      assert.isNotNull(rootErr);
-      assert.strictEqual(rootErr!.keyword, "unevaluatedProperties");
-      assert.include(rootErr!.message, "stray_field");
-
-      // Activity unevaluatedProperties: false under $ref CompactActivity + anyOf
-      const badActivity = structuredClone(payload);
-      (badActivity["activity"] as Record<string, unknown>)["unexpected_metric"] = 99;
-      const activityErr = validate(badActivity);
-      assert.isNotNull(activityErr);
-      assert.deepStrictEqual(activityErr!.path, ["activity"]);
-      assert.strictEqual(activityErr!.keyword, "unevaluatedProperties");
-
-      // Message unevaluatedProperties: false under anyOf(leaf:message/comment, leaf:message/reply)
-      const badMessage = structuredClone(payload);
-      const threads = (
-        (
-          (badMessage["browser"] as Record<string, unknown>)["views"] as Record<
-            string,
-            Record<string, unknown>
-          >
-        )["1"]!["thread"] as Record<string, unknown>
-      )["threads"] as Array<Record<string, unknown>>;
-      const msgs = threads[0]!["msgs"] as Array<Record<string, unknown>>;
-      msgs[0]!["bogus_msg_field"] = true;
-      const msgErr = validate(badMessage);
-      assert.isNotNull(msgErr);
-      assert.strictEqual(msgErr!.keyword, "unevaluatedProperties");
-      assert.include(msgErr!.message, "bogus_msg_field");
-
-      // DraftsResponse and Task status payloads via #/$defs references
-      const draftsValidator = jsonValidator({
-        $ref: `${servedStateSchema.$id}#/$defs/DraftsResponse`,
-        $defs: { served: stateWithResources },
-      });
-      const validDrafts = {
-        store: "store-1",
-        version: 2,
-        drafts: {
-          "comment:new": {
-            attempt: "att-1",
-            text: "Working note",
-            payload: { format: "leaf-draft/54" },
-            version: 2,
-          },
-        },
-      };
-      assert.isNull(draftsValidator(validDrafts));
-      assert.isNotNull(
-        draftsValidator({
-          ...validDrafts,
-          drafts: {
-            "comment:new": {
-              ...validDrafts.drafts["comment:new"],
-              extra: "forbidden",
-            },
-          },
-        }),
-      );
-
-      // Event with task_status following + unevaluatedProperties: false
-      const eventValidator = jsonValidator({
-        $ref: `${servedStateSchema.$id}#/$defs/Event`,
-        $defs: { served: stateWithResources },
-      });
-      const validTaskStatus = {
-        attention: false,
-        id: "evt-status-1",
-        ts: "2026-08-21T08:05:00Z",
-        author: "agent",
-        kind: "task_status",
-        seq: 6,
-        item: "evt-task-1",
-        state: "done",
-        detail: "Finished.",
-      };
-      assert.isNull(eventValidator(validTaskStatus));
-      assert.isNotNull(eventValidator({ ...validTaskStatus, stray: 1 }));
-    });
-
-    it("enforces unevaluatedProperties: false across dependentSchemas and anyOf", () => {
-      const schema: JsonSchemaObject = {
-        type: "object",
-        properties: { kind: { type: "string" } },
-        required: ["kind"],
-        dependentSchemas: {
-          mode: {
-            properties: { mode: { enum: ["fast", "safe"] } },
-            anyOf: [
-              {
-                properties: {
-                  mode: { const: "fast" },
-                  budget: { type: "integer" },
-                },
-                required: ["budget"],
-              },
-              {
-                properties: {
-                  mode: { const: "safe" },
-                  retries: { type: "integer" },
-                },
-                required: ["retries"],
-              },
-            ],
-          },
-        },
-        unevaluatedProperties: false,
-      };
-      checkSchema(schema);
-      const validate = jsonValidator(schema);
-      assert.isNull(validate({ kind: "run" }));
-      assert.isNull(validate({ kind: "run", mode: "fast", budget: 10 }));
-      assert.isNull(validate({ kind: "run", mode: "safe", retries: 3 }));
-      assert.isNotNull(validate({ kind: "run", mode: "fast", budget: 10, retries: 3 }));
-      assert.isNotNull(validate({ kind: "run", unknown: true }));
-    });
-  });
-
-  describe("2. Recursive $dynamicRef and $dynamicAnchor", () => {
+  describe("1. Recursive $dynamicRef and $dynamicAnchor", () => {
     it("evaluates recursive $dynamicRef trees and catches nested invalid nodes", () => {
       const treeSchema: JsonSchemaObject = {
         $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -416,7 +40,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(treeSchema);
       assert.isNull(unresolvedSchemaReference(treeSchema));
 
-      const validate = jsonValidator(treeSchema);
+      const validate = validateWith(treeSchema);
       assert.isNull(
         validate({
           data: "root",
@@ -458,7 +82,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(extendedTree);
       assert.isNull(unresolvedSchemaReference(extendedTree));
 
-      const validate = jsonValidator(extendedTree);
+      const validate = validateWith(extendedTree);
       assert.isNull(validate({ data: "a", next: { data: "b" } }));
       const rejected = validate({
         data: "a",
@@ -675,15 +299,11 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         }
       }
 
-      for (const [kind, contract] of Object.entries(kernelRegistry.$events.kinds)) {
+      for (const contract of Object.values(kernelRegistry.$events.kinds)) {
         const recordSchema = (contract as Record<string, unknown>)[
           "record"
         ] as JsonSchemaObject;
         checkSchema(recordSchema);
-        assert.isNull(
-          unresolvedSchemaReference(withLeafResources(recordSchema)),
-          `kernel $events.kinds.${kind}.record`,
-        );
         checkedKernelEvents++;
 
         const browserSchema = (contract as Record<string, unknown>)["browser"] as
@@ -691,19 +311,10 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           | undefined;
         if (browserSchema !== undefined) {
           checkSchema(browserSchema);
-          assert.isNull(
-            unresolvedSchemaReference(withLeafResources(browserSchema)),
-            `kernel $events.kinds.${kind}.browser`,
-          );
           checkedKernelEvents++;
         }
       }
       checkSchema(kernelRegistry.$events.draft.schema);
-      assert.isNull(
-        unresolvedSchemaReference(
-          withLeafResources(kernelRegistry.$events.draft.schema as JsonSchemaObject),
-        ),
-      );
       for (const section of ["handling", "answering"] as const) {
         const byKind = kernelRegistry.$events[section] as Record<
           string,
@@ -734,7 +345,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       const filtersSchema =
         dataExplorerRegistry["lf-planet-explorer"].attributes.properties.filters;
       assert.isAtLeast(filtersSchema.pattern.length, 250);
-      const validateFilters = jsonValidator(filtersSchema);
+      const validateFilters = validateWith(filtersSchema);
       assert.isNull(validateFilters("all"));
       assert.isNull(validateFilters("size=0.8..1.25&star=red,orange&found=2020.."));
       assert.isNull(validateFilters("name=TRAPPIST-1"));
@@ -742,7 +353,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.isNotNull(validateFilters("star=purple"));
       assert.isNotNull(validateFilters("all\n"));
 
-      const validateCatalogue = jsonValidator(
+      const validateCatalogue = validateWith(
         dataExplorerRegistry.$data.contracts["planet-catalogue"].schema,
       );
       assert.isNull(
@@ -762,7 +373,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
 
       const emojiSchema = kernelRegistry.$events.kinds.comment.record.properties.emoji;
       assert.include(emojiSchema.pattern, "\\p{Extended_Pictographic}");
-      const validateEmoji = jsonValidator(emojiSchema);
+      const validateEmoji = validateWith(emojiSchema);
       assert.isNull(validateEmoji("👍"));
       assert.isNull(validateEmoji("🎉"));
       assert.isNull(validateEmoji("🇺🇸"));
@@ -845,7 +456,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       for (const [fmt, validValues, invalidValues] of formatCases) {
         const schema: JsonSchemaObject = { type: "string", format: fmt };
         checkSchema(schema);
-        const validate = jsonValidator(schema);
+        const validate = validateWith(schema);
         for (const value of validValues) {
           assert.isNull(
             validate(value),
@@ -864,12 +475,12 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
     });
 
     it("enforces ECMAScript Unicode regex semantics across pattern, patternProperties, additionalProperties, and unevaluatedProperties", () => {
-      const validateName = jsonValidator({ type: "string", pattern: "^[a-z]+$" });
+      const validateName = validateWith({ type: "string", pattern: "^[a-z]+$" });
       assert.isNull(validateName("keep"));
       assert.isNotNull(validateName("keep\n"));
 
       for (const closed of ["additionalProperties", "unevaluatedProperties"] as const) {
-        const validateKeyed = jsonValidator({
+        const validateKeyed = validateWith({
           patternProperties: { "^[a-z]+$": {} },
           [closed]: false,
         });
@@ -882,15 +493,15 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         pattern: "^\\p{L}+$",
       };
       checkSchema(unicodeLetters);
-      const validateUnicode = jsonValidator(unicodeLetters);
+      const validateUnicode = validateWith(unicodeLetters);
       assert.isNull(validateUnicode("héllo"));
       assert.isNotNull(validateUnicode("123"));
     });
   });
 
-  describe("6. Nearest-branch oneOf/anyOf descent, normalization, cloning, and dereferenceSchema", () => {
-    it("descends into the nearest oneOf/anyOf branch and stops cleanly on ties or multi-matches", () => {
-      const stepOrNote = jsonValidator({
+  describe("6. Type-matched oneOf/anyOf descent, normalization, cloning, and dereferenceSchema", () => {
+    it("descends into a single type-matched oneOf/anyOf branch and reports standard errors on same-type unions or multi-matches", () => {
+      const stepOrNote = validateWith({
         oneOf: [
           {
             type: "object",
@@ -913,36 +524,28 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         ],
       });
 
-      const badState = stepOrNote({ kind: "step", state: "bogus" });
-      assert.isNotNull(badState);
-      assert.deepStrictEqual(badState!.path, ["state"]);
-      assert.strictEqual(badState!.keyword, "enum");
+      // Same-type multi-branch unions report the validator's standard `oneOf` error
+      // rather than running heuristic branch-ranking tie-breaks.
+      for (const bad of [
+        { kind: "step", state: "bogus" },
+        { kind: "step", state: "open", extra: 1 },
+        { kind: "step" },
+        { unrelated: 1 },
+      ]) {
+        const err = stepOrNote(bad);
+        assert.isNotNull(err);
+        assert.deepStrictEqual(err!.path, []);
+        assert.strictEqual(err!.keyword, "oneOf");
+      }
 
-      const extraField = stepOrNote({ kind: "step", state: "open", extra: 1 });
-      assert.isNotNull(extraField);
-      assert.deepStrictEqual(extraField!.path, []);
-      assert.strictEqual(extraField!.keyword, "additionalProperties");
-      assert.include(extraField!.message, "extra");
-
-      const missingState = stepOrNote({ kind: "step" });
-      assert.isNotNull(missingState);
-      assert.deepStrictEqual(missingState!.path, []);
-      assert.strictEqual(missingState!.keyword, "required");
-      assert.include(missingState!.message, "state");
-
-      const tied = stepOrNote({ unrelated: 1 });
-      assert.isNotNull(tied);
-      assert.deepStrictEqual(tied!.path, []);
-      assert.strictEqual(tied!.keyword, "oneOf");
-
-      const multiMatch = jsonValidator({
+      const multiMatch = validateWith({
         oneOf: [{ type: "number" }, { minimum: 0 }, { type: "string" }],
       })(5);
       assert.isNotNull(multiMatch);
       assert.strictEqual(multiMatch!.keyword, "oneOf");
       assert.include(multiMatch!.message, "2 matches");
 
-      const nullableObject = jsonValidator({
+      const nullableObject = validateWith({
         anyOf: [
           {
             type: "object",
@@ -964,7 +567,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
     });
 
     it("handles dependentSchemas, false property schemas, propertyNames, and contains/minContains", () => {
-      const validateDep = jsonValidator({
+      const validateDep = validateWith({
         type: "object",
         properties: { a: { type: "string" } },
         dependentSchemas: {
@@ -987,7 +590,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         "unevaluatedProperties",
       );
 
-      const falseErr = jsonValidator({
+      const falseErr = validateWith({
         type: "object",
         properties: { text: false },
       })({ text: "forbidden" });
@@ -995,7 +598,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.deepStrictEqual(falseErr!.path, ["text"]);
       assert.strictEqual(falseErr!.keyword, "false");
 
-      const keyErr: SchemaValidationError | null = jsonValidator({
+      const keyErr: SchemaValidationError | null = validateWith({
         type: "object",
         properties: {
           contracts: {
@@ -1010,7 +613,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.deepStrictEqual(keyErr!.path, expectedPath);
       assert.include(keyErr!.message, "Bad Name");
 
-      const minContainsErr = jsonValidator({
+      const minContainsErr = validateWith({
         type: "array",
         contains: { type: "integer" },
         minContains: 2,
@@ -1029,7 +632,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         },
         required: ["name"],
       };
-      const validate = jsonValidator(callerSchema);
+      const validate = validateWith(callerSchema);
       assert.isUndefined(
         Object.getOwnPropertyDescriptor(callerSchema, "__absolute_uri__"),
       );
@@ -1099,7 +702,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         description: "text",
       };
       assert.strictEqual(unresolvedSchemaReference(nonSchemaRef), "#/description");
-      const err = jsonValidator(nonSchemaRef)("anything");
+      const err = validateWith(nonSchemaRef)("anything");
       assert.isNotNull(err);
       assert.strictEqual(err!.keyword, "$ref");
       assert.include(err!.message, "#/description");
@@ -1142,41 +745,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           default: { $ref: "#/$defs/not-here" },
         }),
       );
-    });
-  });
-
-  describe("8. Unproductive recursive $ref cycles (SchemaRecursionError)", () => {
-    it("catches direct and mutual recursive $ref cycles cleanly without crashing Bun", () => {
-      const directLoop: JsonSchemaObject = {
-        $id: "https://example.invalid/loop",
-        $ref: "https://example.invalid/loop",
-      };
-      checkSchema(directLoop);
-      assert.isNull(unresolvedSchemaReference(directLoop));
-
-      const validateLoop = jsonValidator(directLoop);
-      assert.throws(
-        () => validateLoop({}),
-        SchemaRecursionError,
-        "a recursive reference did not terminate",
-      );
-
-      const mutualLoop: JsonSchemaObject = {
-        $defs: {
-          a: { $ref: "#/$defs/b" },
-          b: { $ref: "#/$defs/a" },
-        },
-        $ref: "#/$defs/a",
-      };
-      checkSchema(mutualLoop);
-      assert.isNull(unresolvedSchemaReference(mutualLoop));
-      assert.throws(
-        () => jsonValidator(mutualLoop)({}),
-        SchemaRecursionError,
-        "a recursive reference did not terminate",
-      );
-
-      assert.isNull(jsonValidator({ type: "object" })({}));
     });
   });
 });

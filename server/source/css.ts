@@ -1,8 +1,6 @@
 /**
  * Pure-JS CSS Syntax Level 3 readers over `@csstools/css-tokenizer` and
- * `@csstools/css-parser-algorithms` (`src/leaf/source/styles.py`,
- * `src/leaf/source/package.py`, `src/leaf/source/layer.py:chrome_restyle`,
- * `src/leaf/serving/page_inspection.py:_css_counts`).
+ * `@csstools/css-parser-algorithms`.
  *
  * All parsing and analysis stay plain TypeScript functions with exact 1-based
  * `(row, column)` source locations derived from token offsets and zero `node:*`
@@ -10,8 +8,8 @@
  */
 import {
   type ComponentValue,
-  SimpleBlockNode,
-  TokenNode,
+  type SimpleBlockNode,
+  type TokenNode,
   isFunctionNode,
   isSimpleBlockNode,
   isTokenNode,
@@ -30,34 +28,34 @@ import {
   mirrorVariant,
   tokenize,
 } from "@csstools/css-tokenizer";
-import { Result } from "effect";
+import { Result, Schema } from "effect";
 
 interface CssLocation {
   readonly row: number;
   readonly column: number;
 }
 
-export interface CssFinding {
-  readonly code: "css-syntax" | "css-dropped";
-  readonly severity: "error" | "advice";
-  readonly refuses: boolean;
-  readonly values: {
-    readonly sheet: string;
-    readonly row: number;
-    readonly column: number;
-    readonly message: string;
-  };
-  readonly said: string;
-  readonly text: string;
-}
+export const CssFindingSchema = Schema.Struct({
+  code: Schema.Literals(["css-syntax", "css-dropped"]),
+  severity: Schema.Literals(["error", "advice"]),
+  values: Schema.Struct({
+    sheet: Schema.String,
+    row: Schema.Int,
+    column: Schema.Int,
+    message: Schema.String,
+  }),
+  text: Schema.String,
+}).annotate({ identifier: "CssFinding" });
+export type CssFinding = typeof CssFindingSchema.Type;
 
-export interface CssCounts {
-  readonly bytes: number;
-  readonly rules: number;
-  readonly declarations: number;
-  readonly inline_styles: number;
-  readonly important: number;
-}
+export const CssCountsSchema = Schema.Struct({
+  bytes: Schema.Int,
+  rules: Schema.Int,
+  declarations: Schema.Int,
+  inline_styles: Schema.Int,
+  important: Schema.Int,
+}).annotate({ identifier: "CssCounts" });
+export type CssCounts = typeof CssCountsSchema.Type;
 
 interface CssQualifiedRule {
   readonly type: "qualified-rule";
@@ -207,7 +205,7 @@ const tokenizeCss = (css: string) => {
     { css },
     {
       onParseError: (err) => {
-        // CSS EOF-recovers unclosed comments silently (matching browser and tinycss2).
+        // CSS EOF-recovers unclosed comments silently.
         if (err.message === ParseErrorMessage.UnexpectedEOFInComment) return;
         // UnexpectedNewLineInString also emits TokenType.BadString at the same offset;
         // BadString is reported by the token-tree check so we avoid duplicates.
@@ -266,7 +264,7 @@ const consumeQualifiedRule = (
       rule: {
         type: "error",
         offset: componentStartOffset(first),
-        message: "Stop token reached before {} block for a qualified rule.",
+        message: "Unexpected ';' before rule block.",
       },
       nextIndex: index,
     };
@@ -286,7 +284,7 @@ const consumeQualifiedRule = (
         rule: {
           type: "error",
           offset: componentStartOffset(cv),
-          message: "Stop token reached before {} block for a qualified rule.",
+          message: "Unexpected ';' before rule block.",
         },
         nextIndex: i,
       };
@@ -303,7 +301,7 @@ const consumeQualifiedRule = (
     rule: {
       type: "error",
       offset: lastSignificantOffset(prelude, componentStartOffset(first)),
-      message: "EOF reached before {} block for a qualified rule.",
+      message: "Unexpected end of stylesheet before rule block.",
     },
     nextIndex: i,
   };
@@ -342,7 +340,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(first),
-      message: `Expected <ident> for declaration name, got ${componentKindLabel(first)}.`,
+      message: `Expected property name, got ${componentKindLabel(first)}.`,
     };
   }
   const name = first.value[4].value;
@@ -353,7 +351,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(first),
-      message: "Expected ':' after declaration name, got EOF",
+      message: "Expected ':' after property name, got end of input.",
     };
   }
   const colon = slice[i]!;
@@ -361,7 +359,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(colon),
-      message: `Expected ':' after declaration name, got ${componentKindLabel(colon)}.`,
+      message: `Expected ':' after property name, got ${componentKindLabel(colon)}.`,
     };
   }
   i++;
@@ -401,7 +399,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(colon),
-      message: "Declaration contains {} block",
+      message: "Declaration cannot contain a '{}' block.",
     };
   }
 
@@ -489,24 +487,19 @@ const formatCssFinding = (
   sheet: string,
   loc: CssLocation,
   message: string,
-): CssFinding => {
-  const said =
+): CssFinding => ({
+  code,
+  severity: code === "css-syntax" ? "error" : "advice",
+  values: { sheet, row: loc.row, column: loc.column, message },
+  text:
     code === "css-dropped"
       ? `${sheet} syntax error at ${loc.row}:${loc.column}, a declaration or rule a browser drops without a word: ${message}`
-      : `${sheet} syntax error at ${loc.row}:${loc.column}: ${message}`;
-  return {
-    code,
-    severity: code === "css-syntax" ? "error" : "advice",
-    refuses: code === "css-syntax",
-    values: { sheet, row: loc.row, column: loc.column, message },
-    said,
-    text: said,
-  };
-};
+      : `${sheet} syntax error at ${loc.row}:${loc.column}: ${message}`,
+});
 
 const TOKEN_ERROR_MESSAGES: Readonly<Partial<Record<TokenType, string>>> = {
-  [TokenType.BadString]: "Bad string token",
-  [TokenType.BadURL]: "bad URL token",
+  [TokenType.BadString]: "Unterminated string",
+  [TokenType.BadURL]: "Invalid url()",
   [TokenType.CloseCurly]: "Unmatched }",
   [TokenType.CloseSquare]: "Unmatched ]",
   [TokenType.CloseParen]: "Unmatched )",
@@ -741,9 +734,9 @@ const serializeRule = (rule: CssQualifiedRule | CssAtRule): string => {
 };
 
 /**
- * Parse a package stylesheet for composition (`styles.package_css`): strips
- * comments, checks syntax errors, and interleaves top-level `@import` rules
- * with EOF-recovered serialized CSS chunks in a single pass.
+ * Parse a package stylesheet for composition: strips comments, checks syntax
+ * errors, and interleaves top-level `@import` rules with EOF-recovered
+ * serialized CSS chunks in a single pass.
  */
 export const readPackageCss = (
   css: string,
@@ -768,10 +761,7 @@ export const readPackageCss = (
     : { syntaxErrors: [], parts };
 };
 
-/**
- * Parse one package `@import` rule (`package.py:_import`): relative target path
- * and optional `layer(name)`.
- */
+/** Parse one package `@import` rule: relative target path and optional `layer(name)`. */
 export const parsePackageImport = (
   rule: CssAtRule,
   sourcePath: string,
@@ -836,9 +826,7 @@ const hasScopeAtKeyword = (cvs: ReadonlyArray<ComponentValue>): boolean => {
   return false;
 };
 
-/**
- * Scope a package's `chrome.css` into `.lf-chrome` (`layer.py:chrome_restyle`).
- */
+/** Scope a package's `chrome.css` into `.lf-chrome`. */
 export const restyleChromeCss = (
   sheet: string,
   sourcePath: string,

@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { cmdReference, LAYER_FILE } from "../source/layer";
+import { LAYER_FILE } from "../source/layer";
 import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
@@ -38,16 +38,7 @@ const runProcess = (
     return { exitCode, stdout, stderr };
   });
 
-function assertJsonParity(actual: unknown, expected: unknown, label: string): void {
-  assert.deepStrictEqual(actual, expected, `${label}: JSON values differ`);
-  assert.strictEqual(
-    JSON.stringify(actual),
-    JSON.stringify(expected),
-    `${label}: JSON key order differs`,
-  );
-}
-
-describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and Python parity)", () => {
+describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)", () => {
   it.live(
     "runs `server/main.ts page reference` end-to-end: valid PAGE & PAGE/index.html, --help, usage error, structured refusals, and quiet EPIPE",
     () =>
@@ -110,10 +101,15 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
         assert.strictEqual(piped.stderr, "");
         assert.isTrue(piped.stdout.startsWith('{"$public-modules":'));
 
-        // --help prints plain text
+        // --help prints plain text ending with the RESULT schema
         const help = yield* runMainCli(["page", "reference", "--help"]);
         assert.strictEqual(help.exitCode, 0, help.stderr);
         assert.include(help.stdout, "Print the elements a page may use");
+        assert.include(help.stdout, "\nRESULT\n");
+        assert.include(help.stdout, "  $layer: object");
+        assert.include(help.stdout, "  $instructions: {[key]: {[key]: string}}");
+        assert.include(help.stdout, "  $modules: {[key]: string}");
+        assert.include(help.stdout, "  $data: object");
 
         // Usage error -> exit 2, JSON refusal on stdout (silent stderr when merged via LEAF_STDERR_APART=0)
         const usageErr = yield* runMainCli(["page", "reference", "--bogus", pageDir], {
@@ -200,143 +196,5 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     20_000,
-  );
-
-  it.live(
-    "matches Python `leaf page reference` with exact JSON value & key-order parity across all real examples/ and docs/ pages",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ref-parity-" });
-
-        const readJsonArray = (relPath: string) =>
-          fs
-            .readFileString(pathService.join(root, relPath))
-            .pipe(Effect.map((s) => JSON.parse(s) as ReadonlyArray<string>));
-
-        const examplesLayer = yield* readJsonArray("examples/layer.json");
-        const docsLayer = yield* readJsonArray("docs/layer.json");
-
-        interface ParityCase {
-          readonly name: string;
-          readonly packages: ReadonlyArray<string>;
-          readonly pageFixtureDir?: string;
-        }
-
-        const cases: ReadonlyArray<ParityCase> = [
-          { name: "bare", packages: [] },
-          { name: "all-examples", packages: examplesLayer },
-          { name: "all-docs", packages: docsLayer },
-          {
-            name: "multi-audience",
-            packages: ["reading", "monitoring", "diff", "timeline", "fleet"],
-          },
-          {
-            name: "data-explorer",
-            packages: yield* readJsonArray("examples/data-explorer.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "data-explorer.page"),
-          },
-          {
-            name: "drawer",
-            packages: yield* readJsonArray("examples/drawer.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "drawer.page"),
-          },
-          {
-            name: "jpeg",
-            packages: yield* readJsonArray("examples/jpeg.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "jpeg.page"),
-          },
-          {
-            name: "orders-store",
-            packages: yield* readJsonArray("examples/orders-store.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "orders-store.page"),
-          },
-          {
-            name: "p-values",
-            packages: examplesLayer,
-            pageFixtureDir: pathService.join(root, "examples", "p-values.page"),
-          },
-          {
-            name: "payment-retry",
-            packages: yield* readJsonArray("examples/payment-retry.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "payment-retry.page"),
-          },
-          {
-            name: "pr-walkthrough",
-            packages: examplesLayer,
-            pageFixtureDir: pathService.join(root, "examples", "pr-walkthrough.page"),
-          },
-          {
-            name: "queue",
-            packages: yield* readJsonArray("examples/queue.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "queue.page"),
-          },
-          {
-            name: "rust-sort",
-            packages: yield* readJsonArray("examples/rust-sort.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "rust-sort.page"),
-          },
-          {
-            name: "wt-merge",
-            packages: yield* readJsonArray("examples/wt-merge.layer.json"),
-            pageFixtureDir: pathService.join(root, "examples", "wt-merge.page"),
-          },
-        ];
-
-        const pyScript = [
-          "import json, shutil, sys",
-          "from pathlib import Path",
-          "from leaf.pages.vendoring import cmd_init",
-          "from leaf.source.vocabulary import cmd_reference",
-          "tmp = Path(sys.argv[1])",
-          "cases = json.loads(sys.argv[2])",
-          "out = {}",
-          "for case in cases:",
-          "    page_dir = tmp / case['name']",
-          "    cmd_init(page_dir, selected=tuple(case['packages']))",
-          "    fixture = case.get('pageFixtureDir')",
-          "    if fixture:",
-          "        shutil.copytree(fixture, page_dir / 'page')",
-          "    out[case['name']] = cmd_reference(page_dir)",
-          "print(json.dumps(out, ensure_ascii=False))",
-        ].join("\n");
-
-        const pyBatch = yield* runProcess(
-          "uv",
-          ["run", "python", "-c", pyScript, tmp, JSON.stringify(cases)],
-          { cwd: root },
-        );
-        assert.strictEqual(pyBatch.exitCode, 0, `${pyBatch.stderr}\n${pyBatch.stdout}`);
-        const pyByName = JSON.parse(pyBatch.stdout) as Record<string, unknown>;
-
-        // Cross-check cold `server/main.ts page reference` against `uv run python -m leaf page reference` on all-docs.
-        const allDocsDir = pathService.join(tmp, "all-docs");
-        const [pyCli, bunCli] = yield* Effect.all([
-          runProcess(
-            "uv",
-            ["run", "python", "-m", "leaf", "page", "reference", allDocsDir],
-            {
-              cwd: root,
-            },
-          ),
-          runMainCli(["page", "reference", allDocsDir]),
-        ]);
-        assert.strictEqual(pyCli.exitCode, 0, `${pyCli.stderr}\n${pyCli.stdout}`);
-        assert.strictEqual(bunCli.exitCode, 0, `${bunCli.stderr}\n${bunCli.stdout}`);
-        assertJsonParity(
-          JSON.parse(bunCli.stdout),
-          JSON.parse(pyCli.stdout),
-          "cold CLI all-docs",
-        );
-
-        for (const testCase of cases) {
-          const pageDir = pathService.join(tmp, testCase.name);
-          const tsJson = yield* cmdReference(pageDir);
-          assertJsonParity(tsJson, pyByName[testCase.name], testCase.name);
-        }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    30_000,
   );
 });

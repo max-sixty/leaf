@@ -1,4 +1,4 @@
-/* Compiled from reading_pieces.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_reading_pieces.py runs inside the page: the page's
+/* Compiled from reading_pieces.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/reading-pieces.spec.ts runs inside the page: the page's
    words as the walk keeps them (readings/passages.ts), and a search over them
    (readings/passage-search.ts, `pageMatches`). */
 import { pageMatches, pageText, registry } from "/runtime/check-api.js";
@@ -65,4 +65,18 @@ export function needles()           {
     "<p>last needle</p>";
   outro().before(box);
   return [...pageMatches("needle")].flatMap((match) => match?.[0]?.node.data ?? []);
+}
+
+/** The words each search in `queries` finds in `markup`, put before the outro. */
+export function finds(markup        , queries          )             {
+  const box = document.createElement("section");
+  box.innerHTML = markup;
+  outro().before(box);
+  return queries.map((query) =>
+    [...pageMatches(query)].flatMap((match) =>
+      match
+        ? [match.map(({ node, start, end }) => node.data.slice(start, end)).join("|")]
+        : [],
+    ),
+  );
 }

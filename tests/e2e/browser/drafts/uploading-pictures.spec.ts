@@ -1,15 +1,10 @@
 /** A picture the user pastes stands in its box from the paste, at the size it keeps,
  *  so nothing around it moves again as its upload ends. */
 import type { Locator, Page } from "playwright/test";
+import { pastePngFromClipboard, textField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import {
-  allowClipboard,
-  compose,
-  holdRoutes,
-  openPage,
-  rendered,
-} from "../../harness/waits.ts";
+import { compose, holdRoutes, openPage, rendered } from "../../harness/waits.ts";
 
 const WORDS = "The heading wraps here";
 
@@ -23,34 +18,6 @@ interface FrameWatchWindow extends Window {
   framesSeen?: string[];
 }
 
-async function pasteOrangePng(
-  page: Page,
-  width: number,
-  height: number,
-): Promise<void> {
-  await allowClipboard(page.context());
-  await page.evaluate(
-    async ([w, h]: readonly [number, number]) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("missing 2d canvas context");
-      ctx.fillStyle = "rgb(255, 128, 64)";
-      ctx.fillRect(0, 0, w, h);
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (png) => (png ? resolve(png) : reject(new Error("canvas.toBlob failed"))),
-          "image/png",
-        );
-      });
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    },
-    [width, height] as const,
-  );
-  await page.keyboard.press("ControlOrMeta+v");
-}
-
 async function openNewSession(
   page: Page,
   serve: ServeFixture,
@@ -59,9 +26,7 @@ async function openNewSession(
   await openPage(page, served.url);
   await page.getByRole("button", { name: "New session" }).click();
   const dialog = page.getByRole("dialog", { name: "New session" });
-  const field = dialog
-    .getByRole("group", { name: "Prompt", exact: true })
-    .and(dialog.locator("leaf-text"));
+  const field = textField(dialog, { name: "Prompt", exact: true });
   const below = dialog.getByLabel("Repository");
   return { field, below };
 }
@@ -94,7 +59,7 @@ for (const box of BOXES) {
       const picture = page.locator(".lf-compose-media-item img");
       let mediaUploaded: Promise<unknown> | undefined;
       await holdRoutes(page, "**/api/media", async (held) => {
-        await pasteOrangePng(page, 240, 120);
+        await pastePngFromClipboard(page, 240, 120);
         await held;
         await expect(picture).toHaveJSProperty("naturalWidth", 240);
 

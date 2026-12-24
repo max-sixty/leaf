@@ -605,9 +605,17 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
         load_registry(page)["lf-callout"]
         == stamp_grammars({"lf-callout": entry})["lf-callout"]
     )
+    ref = subprocess.run(
+        [*LEAF_COMMAND, "page", "reference", str(page)],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert ref.returncode == 0, ref.stderr + ref.stdout
     assert (
         "Use them for short notices."
-        in layer.vocabulary.instructions["author"][".leaf"]
+        in json.loads(ref.stdout)["$instructions"]["author"][".leaf"]
     )
     assert "/widgets/lf-callout.js" in layer.files
     assert (

@@ -228,11 +228,7 @@ const SOURCE_TEMPLATE_OPEN =
 function rawSourceTemplate(html: string): string | null {
   const open = SOURCE_TEMPLATE_OPEN.exec(html);
   if (!open) return null;
-  const start = open.index + open[0].length;
-  const bodyEnd = html.search(/<\/body\s*>/i);
-  const tail = bodyEnd === -1 ? html : html.slice(0, bodyEnd);
-  const close = tail.toLowerCase().lastIndexOf("</template>");
-  return close >= start ? html.slice(start, close) : null;
+  return html.slice(open.index + open[0].length, html.lastIndexOf("</template>"));
 }
 
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`

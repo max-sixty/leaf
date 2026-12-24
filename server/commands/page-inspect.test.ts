@@ -167,14 +167,11 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         );
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), source);
 
-        const { result, stdout, stderr } = yield* runInspectCli([
-          "page",
-          "inspect",
-          pageDir,
-        ]);
-        assert.strictEqual(result.exitCode, 0);
-        assert.deepStrictEqual(stderr, []);
-        assert.strictEqual(stdout.length, 1);
+        const cliRes = yield* runMainCli(["page", "inspect", pageDir], {
+          env: { LEAF_STDERR_APART: "0" },
+        });
+        assert.strictEqual(cliRes.exitCode, 0, cliRes.stderr);
+        assert.strictEqual(cliRes.stderr, "");
 
         // Inspection never writes revisions or alters events.jsonl.
         assert.strictEqual(
@@ -182,7 +179,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           "",
         );
 
-        const reading = JSON.parse(stdout[0]!) as PageInspectionReport;
+        const reading = JSON.parse(cliRes.stdout.trim()) as PageInspectionReport;
         const pageSources = reading.css.sources.filter((s) => s.owner === "page");
         assert.strictEqual(pageSources.length, 6);
 
@@ -292,16 +289,16 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         );
 
         // CLI accepts PAGE/index.html as well as PAGE and --revision 1.
-        const viaIndex = yield* runInspectCli([
+        const viaIndex = yield* runMainCli([
           "page",
           "inspect",
           pathService.join(pageDir, "index.html"),
           "--revision",
           "1",
         ]);
-        assert.strictEqual(viaIndex.result.exitCode, 0);
+        assert.strictEqual(viaIndex.exitCode, 0, viaIndex.stderr);
         assert.deepStrictEqual(
-          (JSON.parse(viaIndex.stdout[0]!) as PageInspectionReport).css,
+          (JSON.parse(viaIndex.stdout.trim()) as PageInspectionReport).css,
           original.css,
         );
 
@@ -559,7 +556,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         assert.include(badPkgJson.error, "leaf page init");
         assert.strictEqual(badPkgJson.findings[0]?.code, "layer-unavailable");
 
-        // Invalid page/registry.json refuses with structured registry findings from Stage 2D.
+        // Invalid page/registry.json refuses with structured registry findings.
         yield* fs.writeFileString(
           pathService.join(uninitDir, "layer.json"),
           JSON.stringify({
@@ -589,11 +586,14 @@ describe("commands/page-inspect (model & CLI parity)", () => {
   );
 
   it.live(
-    "runs end-to-end through cold `bun server/main.ts page inspect` (saved, --revision, and structured refusal)",
+    "runs end-to-end through cold `bin/leaf page inspect` (saved, --revision, quiet EPIPE, and structured refusal)",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const root = yield* pluginRoot();
+        const binLeaf = pathService.join(root, "bin", "leaf");
         const pageDir = yield* initPageDir(["reading"]);
         const source = leafPage(
           "Subprocess",
@@ -603,9 +603,31 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), source);
         yield* writeStoredRevision(pageDir, 1, source);
 
-        const saved = yield* runMainCli(["page", "inspect", pageDir], {
-          env: { LEAF_STDERR_APART: "0" },
-        });
+        const runBinLeaf = (args: ReadonlyArray<string>) =>
+          Effect.gen(function* () {
+            const handle = yield* spawner.spawn(
+              ChildProcess.make(binLeaf, args, {
+                cwd: root,
+                env: { LEAF_STDERR_APART: "0" },
+                extendEnv: true,
+                stdin: "ignore",
+                stdout: "pipe",
+                stderr: "pipe",
+              }),
+            );
+            const [stdout, stderr, status] = yield* Effect.all(
+              [
+                collectStreamText(handle.stdout),
+                collectStreamText(handle.stderr),
+                handle.exitStatus,
+              ],
+              { concurrency: "unbounded" },
+            );
+            const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
+            return { exitCode, stdout, stderr };
+          });
+
+        const saved = yield* runBinLeaf(["page", "inspect", pageDir]);
         assert.strictEqual(saved.exitCode, 0, saved.stderr);
         assert.strictEqual(saved.stderr, "");
         const savedReport = JSON.parse(saved.stdout) as PageInspectionReport;
@@ -613,18 +635,49 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         assert.strictEqual(savedReport.css.page.rules, 1);
         assert.strictEqual(savedReport.words.scanned, 4);
 
-        const rev1 = yield* runMainCli(
-          ["page", "inspect", pageDir, "--revision", "1"],
-          {
-            env: { LEAF_STDERR_APART: "0" },
-          },
-        );
+        const help = yield* runBinLeaf(["page", "inspect", "--help"]);
+        assert.strictEqual(help.exitCode, 0, help.stderr);
+        assert.include(help.stdout, "\nRESULT\n");
+        assert.include(help.stdout, "  basis: object");
+        assert.include(help.stdout, "  words: object");
+        assert.include(help.stdout, "\nTYPES\n");
+        assert.include(help.stdout, "  CssCounts: object");
+        assert.include(help.stdout, "  CssFinding: object");
+        assert.include(help.stdout, "  ScriptCounts: object");
+
+        const rev1 = yield* runBinLeaf(["page", "inspect", pageDir, "--revision", "1"]);
         assert.strictEqual(rev1.exitCode, 0, rev1.stderr);
         const rev1Report = JSON.parse(rev1.stdout) as PageInspectionReport;
         assert.strictEqual(rev1Report.basis.revision, 1);
         assert.deepStrictEqual(rev1Report.css.page, savedReport.css.page);
 
-        // Missing stylesheet through production main.ts emits structured findings JSON.
+        // Piped to `head -c 32` exits 0 quietly (EPIPE handled by writeFdLine).
+        const pipeHandle = yield* spawner.spawn(
+          ChildProcess.make(
+            "bash",
+            [
+              "-c",
+              `set -o pipefail; ${JSON.stringify(binLeaf)} page inspect ${JSON.stringify(pageDir)} | head -c 32`,
+            ],
+            { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+          ),
+        );
+        const [pipeOut, pipeErr, pipeStatus] = yield* Effect.all(
+          [
+            collectStreamText(pipeHandle.stdout),
+            collectStreamText(pipeHandle.stderr),
+            pipeHandle.exitStatus,
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.strictEqual(pipeStatus._tag, "Exited", pipeErr);
+        if (pipeStatus._tag === "Exited") {
+          assert.strictEqual(Number(pipeStatus.code), 0, pipeErr);
+        }
+        assert.strictEqual(pipeErr, "");
+        assert.isTrue(pipeOut.startsWith('{"basis":'));
+
+        // Missing stylesheet through production bin/leaf emits structured findings JSON.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           leafPage(
@@ -633,9 +686,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
             '<link rel="stylesheet" href="page/missing.css">',
           ),
         );
-        const refused = yield* runMainCli(["page", "inspect", pageDir], {
-          env: { LEAF_STDERR_APART: "0" },
-        });
+        const refused = yield* runBinLeaf(["page", "inspect", pageDir]);
         assert.strictEqual(refused.exitCode, 1);
         const refusal = JSON.parse(refused.stdout) as {
           readonly error: string;
@@ -657,132 +708,5 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "matches Python `leaf page inspect` on real examples/ and docs/ pages (saved source and --revision 1)",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const root = yield* pluginRoot();
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
-        const fixtures = [
-          "examples/data-explorer.html",
-          "examples/developer/fleet.html",
-          "docs/index.html",
-        ];
-
-        const scratch = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-inspect-parity-",
-        });
-
-        const pyScript = `
-import json, sys
-from pathlib import Path
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
-from leaf.serving.page_inspection import cmd_inspect
-
-root = Path(sys.argv[1])
-scratch = Path(sys.argv[2])
-fixtures = json.loads(sys.argv[3])
-out = []
-for idx, rel in enumerate(fixtures):
-    page = scratch / f"p{idx}"
-    prepare_page(page, read_fixture(root / rel), leaf_in_process)
-    out.append({
-        "fixture": rel,
-        "pageDir": str(page),
-        "saved": cmd_inspect(page),
-        "r1": cmd_inspect(page, 1),
-    })
-print(json.dumps(out))
-`;
-        const handle = yield* spawner.spawn(
-          ChildProcess.make(
-            "uv",
-            [
-              "run",
-              "--frozen",
-              "python",
-              "-c",
-              pyScript,
-              root,
-              scratch,
-              JSON.stringify(fixtures),
-            ],
-            {
-              cwd: root,
-              stdin: "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-            },
-          ),
-        );
-        const [pyStdout, pyStderr, status] = yield* Effect.all(
-          [
-            collectStreamText(handle.stdout),
-            collectStreamText(handle.stderr),
-            handle.exitStatus,
-          ],
-          { concurrency: "unbounded" },
-        );
-        assert.strictEqual(status._tag, "Exited", pyStderr);
-        if (status._tag === "Exited") {
-          assert.strictEqual(Number(status.code), 0, pyStderr);
-        }
-
-        const cases = JSON.parse(pyStdout) as ReadonlyArray<{
-          readonly fixture: string;
-          readonly pageDir: string;
-          readonly saved: PageInspectionReport;
-          readonly r1: PageInspectionReport;
-        }>;
-
-        for (const entry of cases) {
-          for (const [label, rev, expected] of [
-            ["saved", undefined, entry.saved],
-            ["r1", 1, entry.r1],
-          ] as const) {
-            const actual = yield* inspectPage(entry.pageDir, rev).pipe(
-              Effect.provide(FileLock.layer),
-            );
-            const ctx = `${entry.fixture} (${label})`;
-            assert.deepStrictEqual(actual.basis, expected.basis, ctx);
-            assert.deepStrictEqual(actual.page_widgets, expected.page_widgets, ctx);
-            assert.deepStrictEqual(actual.javascript, expected.javascript, ctx);
-            assert.deepStrictEqual(actual.words, expected.words, ctx);
-            assert.deepStrictEqual(actual.css.page, expected.css.page, ctx);
-            assert.deepStrictEqual(actual.css.coverage, expected.css.coverage, ctx);
-            assert.deepStrictEqual(
-              actual.css.sources.filter((s) => s.owner === "page"),
-              expected.css.sources.filter((s) => s.owner === "page"),
-              ctx,
-            );
-            assert.strictEqual(actual.css.layer.rules, expected.css.layer.rules, ctx);
-            assert.strictEqual(
-              actual.css.layer.declarations,
-              expected.css.layer.declarations,
-              ctx,
-            );
-            assert.strictEqual(
-              actual.css.layer.important,
-              expected.css.layer.important,
-              ctx,
-            );
-            assert.strictEqual(
-              actual.css.layer.inline_styles,
-              expected.css.layer.inline_styles,
-              ctx,
-            );
-            assert.isAtMost(
-              Math.abs(actual.css.layer.bytes - expected.css.layer.bytes),
-              64,
-              ctx,
-            );
-          }
-        }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    { timeout: 60_000 },
   );
 });

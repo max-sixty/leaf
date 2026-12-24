@@ -9,6 +9,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as nodePath from "node:path";
+import * as tty from "node:tty";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -79,6 +80,9 @@ export const writeFdLine = Effect.fnUntraced(function* (
     offset += outcome.written;
   }
 });
+
+/** Whether fd 1 (stdout) is attached to a terminal (`tty.isatty(1)`). */
+export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(1));
 
 /** Whether fd 1 (stdout) and fd 2 (stderr) point to different `(dev, ino)` targets. */
 export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {

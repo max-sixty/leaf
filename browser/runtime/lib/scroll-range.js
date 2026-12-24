@@ -61,7 +61,7 @@ export function scrollRange(box         )
 // starts follow its direction and wrap. No API reports a box's scroll range (Firefox's
 // own `scrollTopMin` aside), and a box standing at zero shows nothing of its side, so the
 // side is read from the style that decides it; Chromium and Firefox agree on every
-// combination of those (tests/browser/test_scroll_writes.py).
+// combination of those (tests/e2e/browser/scroll-writes.spec.ts).
 //
 // The page scrolls from its principal flow, which no flex flow of the root's reverses:
 // the root's writing mode and direction, or the body's where the page takes them from
@@ -112,15 +112,23 @@ export const scrollMoves = (
   );
 };
 
+// The style that says how `el` clips and scrolls what it holds: its own, but the root's
+// for a `body` whose overflow the browser hands to the window, which it does where the
+// root states none. That body still computes the overflow its author wrote.
+export const overflowStyle = (el         , style = getComputedStyle(el)) => {
+  const { body, documentElement } = el.ownerDocument;
+  const root = el === body ? getComputedStyle(documentElement) : null;
+  return root?.overflow === "visible" ? root : style;
+};
 // Whether the user can scroll along an axis whose computed overflow is `overflow`:
 // `auto` and `scroll`, not `hidden`, which only a script or a landing scrolls.
 export const userScrollport = (overflow        ) => /^(auto|scroll)$/.test(overflow);
 // Whether the user can scroll `box` down: it holds more than it shows there.
-export const userScrollsDown = (box         , { overflowY } = getComputedStyle(box)) =>
+export const userScrollsDown = (box         , { overflowY } = overflowStyle(box)) =>
   userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
 // Whether the user can scroll `box` along either axis.
 export function userScrolls(box         ) {
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     userScrollsDown(box, style)

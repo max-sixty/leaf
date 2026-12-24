@@ -381,13 +381,7 @@ def _past_column(at: str, v: dict) -> str:
         return (
             f"{head}data-width does not widen an inline element — remove white-space:"
             " nowrap (on it or its children) if set and set overflow-wrap: anywhere"
-            " so long tokens wrap"
-        )
-    if kind == "inline-child":
-        return (
-            f"{head}data-width does not widen an inline element, and it overflows"
-            f" because of {v['child']} — constrain that child to fit the column, or"
-            " move it into a block of its own"
+            " so long tokens wrap, or fit a wide child, such as an image, to the column"
         )
     if kind == "svg-child":
         return (
@@ -617,24 +611,7 @@ _MOVE_UNDER_PAGE = (
 _TEXT = {
     "invalid-output": _fails(
         _DATA,
-        lambda at, v: (
-            f"{at} ("
-            + "; ".join(
-                f"{owner} {part}"
-                for part, owner in (
-                    ("implementation", v["owner"]),
-                    ("output declaration", v.get("declaration_owner")),
-                    ("contract", v.get("contract_owner")),
-                )
-                if owner is not None
-            )
-            + f"): {v['error']}"
-            if any(
-                v.get(key) not in (None, v["owner"])
-                for key in ("declaration_owner", "contract_owner")
-            )
-            else f"{at} ({v['owner']} producer): {v['error']}"
-        ),
+        lambda at, v: f"{at} ({v['owner']} producer): {v['error']}",
     ),
     # What the browser's console and the page's window reported.
     "console-error": _fails(
@@ -758,11 +735,6 @@ _TEXT = {
     ),
     "dead-label": lambda at, v: (
         f"{at} says {json_value(v['words'])} but labels no control"
-    ),
-    "undeclared-attr": lambda at, v: (
-        f"{at} carries {v['attr']!r}, which its element declaration does not name —"
-        " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
-        " it, or write the state on the chrome the module built"
     ),
     "relative-render": _fails(
         _STATE,

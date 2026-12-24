@@ -2149,9 +2149,7 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     assert refused_on(body).code == "unknown-message"
     refused_requests = [
         row["findingCodes"]
-        for row in observation_model.read_observations(
-            page_dir, types=("request",), gaps=False
-        )
+        for row in observation_model.read_observations(page_dir, types=("request",))
         if "findingCodes" in row
     ]
     assert refused_requests == [["unknown-message"]]

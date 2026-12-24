@@ -231,7 +231,6 @@ def page_timings(
             page,
             until=until,
             types=TIMING_OBSERVATIONS,
-            gaps=False,
         )
     contexts = [
         row

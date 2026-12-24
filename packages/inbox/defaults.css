@@ -404,6 +404,13 @@ lf-inbox {
     color: var(--lf-muted);
   }
 
+  /* In an inbox that fills its page, the queue scrolls in its own pane. */
+  @container lf-inbox style(--lf-holds-height: 1) {
+    .lf-inbox-queue-pane {
+      --lf-holds-height: 1;
+    }
+  }
+
   /* Narrow viewports (< 56rem, sidecar and phone): collapse Split into Queue → Focus,
    * hide the layout toggle, and drop the top header bar while focused so phone chrome
    * stays one compact bar. */

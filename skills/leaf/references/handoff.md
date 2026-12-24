@@ -5,9 +5,9 @@
 Serve a page with `leaf server start <page>`: it activates saved source, connects
 delivery for this session, prints JSON with the keyed `url`, how much Questions and Tasks
 hold (`questions`, `tasks`) and `source_error`, and returns. Don't run `leaf server run` in a
-turn, since it blocks. Run `leaf page claim <page>` to hold a page this
-session did not serve. See `serving-pages.md` for unreachable URLs, `--host`, keys, and
-lifetimes.
+turn, since it blocks. A start refuses a page another live session holds: once the user
+asks for that page here, take it over with `leaf page claim <page>`. See
+`serving-pages.md` for unreachable URLs, `--host`, keys, and lifetimes.
 
 ## Hand over the page
 

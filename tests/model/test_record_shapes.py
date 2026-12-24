@@ -296,7 +296,7 @@ def test_a_wait_for_no_session_takes_no_input_from_a_page_held_at_another_shape(
     printed = capsys.readouterr()
     assert printed.out == ""
     assert "a session of another Leaf version" in printed.err
-    assert f"leaf server start {page_dir}` in an agent session" in printed.err
+    assert f"leaf page claim {page_dir}` in an agent session" in printed.err
 
 
 @pytest.mark.parametrize("command", ["start", "run"])
@@ -321,8 +321,6 @@ def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
         fixture_service(directory, 1, server_id="")
         return "http://127.0.0.1:1/"
 
-    monkeypatch.setattr(hosting_model, "start_page", serve)
-    monkeypatch.setattr(hosting_model, "run_page", serve)
     runner = CliRunner()
 
     refused = runner.invoke(cli, ["server", command, str(page_dir)])
@@ -336,6 +334,8 @@ def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
     assert claimed.exit_code == 0, claimed.output
     assert event_contracts_model.write_refusal(page_dir) is None
 
+    monkeypatch.setattr(hosting_model, "start_page", serve)
+    monkeypatch.setattr(hosting_model, "run_page", serve)
     served = runner.invoke(cli, ["server", command, str(page_dir)])
     assert served.exit_code == 0, served.output
 
@@ -365,9 +365,9 @@ def test_page_claim_renews_an_older_protocol_page_held_at_another_shape(
 def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     page_dir, monkeypatch
 ):
-    """A held page whose packages no longer compose refuses `server start` naming
-    `page init`, which refuses naming `page claim`; following that chain claims,
-    re-initializes and serves the page without looping."""
+    """A held page whose packages no longer compose refuses `server start` and `page
+    init`, both naming `page claim`; claiming, re-initializing and starting then serve
+    the page without looping."""
     layer_path = page_dir / schema_model.LAYER_FILE
     record = json.loads(layer_path.read_text(encoding="utf-8"))
     layer_path.write_text(
@@ -380,16 +380,9 @@ def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     runner = CliRunner()
 
-    def checked_start(directory, host, persistent, **_options):
-        page_endpoint(directory, server_model.host_key())
-        fixture_service(directory, 1, server_id="")
-        return "http://127.0.0.1:1/"
-
-    monkeypatch.setattr(hosting_model, "start_page", checked_start)
-
     refused_start = runner.invoke(cli, ["server", "start", str(page_dir)])
     assert refused_start.exit_code != 0
-    assert "missing-pkg" in refused_start.output
+    assert f"leaf page claim {page_dir}" in refused_start.output
     assert claims_model.CLAIM.others(payload)
 
     refused_init = runner.invoke(cli, ["page", "init", "--no-packages", str(page_dir)])
@@ -404,6 +397,12 @@ def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     assert repaired.exit_code == 0, repaired.output
     assert event_contracts_model.write_refusal(page_dir) is None
 
+    def serve(directory, *_args):
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
+
+    monkeypatch.setattr(hosting_model, "_spawn", serve)
     started = runner.invoke(cli, ["server", "start", str(page_dir)])
     assert started.exit_code == 0, started.output
 

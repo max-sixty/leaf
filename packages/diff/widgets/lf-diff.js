@@ -2275,14 +2275,16 @@ const Tell = Mount.makeStream(
 // anywhere else: with no break in it but the one the stylesheet forces, a narrow row
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
-function pathParts(h   , path        , cut        ) {
+function pathParts(h   , path        , cut                = "rtl") {
   const slash = () => h.wbr.class("lf-diff-break");
   const folders = path.split("/");
   const base = folders.pop();
   const dirs = folders.flatMap((folder) => [`${folder}/`, slash()]);
   const whole = () => h.bdi.attr("dir", "ltr");
   return [
-    dirs.length ? h.span.class("lf-diff-dir").children(whole().children(dirs)) : null,
+    dirs.length
+      ? h.span.class("lf-diff-dir").attr("dir", "rtl").children(whole().children(dirs))
+      : null,
     base
       ? h.span.class("lf-diff-base").attr("dir", cut).children(whole().children(base))
       : null,

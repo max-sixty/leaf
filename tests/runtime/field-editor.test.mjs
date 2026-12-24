@@ -248,6 +248,112 @@ test("a paste keeps a fence's marks and its containers", async () => {
   }
 });
 
+test("a formatted paste arrives as Markdown, and any other as its plain text", async () => {
+  const { pastedMarkdown } =
+    await import("/runtime/annotations/composing/field-editor-paste.js");
+  const list = "<ul><li>Soup</li><li>Bread<ul><li>rye</li></ul></li></ul>";
+  for (const [name, source, html, expected] of [
+    [
+      "a paragraph",
+      "",
+      'Open <strong>daily</strong> in <em>May</em>, see <a href="https://a.example/">menu</a>',
+      "Open **daily** in *May*, see [menu](https://a.example/)",
+    ],
+    ["a list", "", list, "- Soup\n- Bread\n  - rye"],
+    ["a numbered list", "", '<ol start="3"><li>c</li><li>d</li></ol>', "3. c\n4. d"],
+    ["a list after words", "We sell:", list, null],
+    [
+      "a paragraph after words",
+      "See ",
+      '<p><code>npm i</code> in <a href="https://a.example/">the guide</a></p>',
+      "`npm i` in [the guide](https://a.example/)",
+    ],
+    ["a list into a new item", "- ", list, "Soup\n- Bread\n  - rye"],
+    [
+      "a numbered line into a new item",
+      "- ",
+      "<p>3. Preheat to <strong>200°C</strong></p><ul><li>Fan off</li></ul>",
+      "3. Preheat to **200°C**\n\n- Fan off",
+    ],
+    [
+      "names and line breaks",
+      "",
+      "<p>Set <em>a_b</em> to a_b*2<br>now</p><p>2 [x]</p>",
+      "Set *a_b* to a_b*2\nnow\n\n2 [x]",
+    ],
+    [
+      "Google Docs' wrapper",
+      "",
+      '<b style="font-weight:normal"><p>See <a href="https://a.example/">menu</a></p></b>',
+      "See [menu](https://a.example/)",
+    ],
+    [
+      "a link within this page",
+      "",
+      `See <a href="${location.href.split("#")[0]}#menu">the menu</a>`,
+      "See [the menu](#menu)",
+    ],
+    ["a heading's words", "", "<h2>The menu</h2>", null],
+    ["an item's words", "", "<ul><li>Soup</li></ul>", null],
+    [
+      "Google Docs' heading",
+      "",
+      '<b style="font-weight:normal"><h2>The menu</h2></b>',
+      null,
+    ],
+    [
+      "a heading with a link to itself",
+      "",
+      '<h2><a href="#menu"><svg></svg></a>The menu</h2><p>Soup</p>',
+      "## The menu\n\nSoup",
+    ],
+    [
+      "code with links",
+      "",
+      '<p><em>Now</em> <code>f(<a href="https://a.example/">Path</a>)</code></p>',
+      "*Now* `f(Path)`",
+    ],
+    [
+      "a block of code",
+      "",
+      '<pre><code>f(<a href="https://a.example/">Path</a>)</code></pre>',
+      null,
+    ],
+    ["a terminal's lines", "", "<p><b>git</b> diff</p><p>a  b</p>", null],
+    [
+      "an editor's colored code",
+      "",
+      '<div><span style="color:red">x</span></div>',
+      null,
+    ],
+    [
+      "a spreadsheet's cells",
+      "",
+      "<table><tr><td><a href='#'>1</a></td></tr></table>",
+      null,
+    ],
+    ["into a code block", "```\n", list, null],
+  ]) {
+    const { state } = (await draftField(source)).view;
+    assert.equal(pastedMarkdown(state, html), expected, name);
+  }
+  const at = async (source, anchor, head, html) => {
+    const { state } = (await draftField(source)).view;
+    return pastedMarkdown(state.update({ selection: { anchor, head } }).state, html);
+  };
+  assert.equal(await at("Before words", 0, 0, list), null, "a list before words");
+  assert.equal(
+    await at("- a\n- b", 0, 7, list),
+    "- Soup\n- Bread\n  - rye",
+    "a list over a list",
+  );
+  assert.equal(
+    await at("`git x`", 5, 5, "<p><strong>now</strong></p>"),
+    null,
+    "into inline code",
+  );
+});
+
 // Every draft of one or two blocks built from these parts, written as the blocks a user
 // means the message to hold: prose, or code entered by typing or a paste and left by
 // each way out, in a quote, a list item or neither. Each is typed, and its sent message

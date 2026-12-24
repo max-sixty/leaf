@@ -17,13 +17,15 @@ import { declareCover, layoutWindow, visualViewport } from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let following = false;
-  const stated = new Map                ();
-  const state = (name        , height        ) => {
-    if (height === (stated.get(name) ?? 0)) return;
-    stated.set(name, height);
+  const stated = new Map                       ();
+  // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
+  // window `dvh` gives, while `clientHeight` stays the shorter one.
+  const state = (name        , foot               ) => {
+    if (foot === (stated.get(name) ?? null)) return;
+    stated.set(name, foot);
     const root = document.documentElement;
-    if (height) setRuntimeRootStyle(root, name, `${height}px`);
-    else removeRuntimeRootStyle(root, name);
+    if (foot === null) removeRuntimeRootStyle(root, name);
+    else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
   };
   let least = Infinity;
   let across = 0;
@@ -48,12 +50,14 @@ export function watchOnScreenKeyboard() {
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
   // `scroll` on the visible viewport can take this loop's place.
   const follow = () => {
-    const keyboard = layoutWindow().bottom - above();
-    following = keyboard > 0;
+    const height = above();
+    following = height < layoutWindow().bottom;
     if (following) nextAnimation(follow);
-    const covered = Math.round(keyboard - visualViewport.offsetTop);
-    state("--lf-keyboard", Math.max(0, covered));
-    state("--lf-keyboard-height", Math.round(keyboard));
+    state(
+      "--lf-keyboard",
+      following ? Math.round(height + visualViewport.offsetTop) : null,
+    );
+    state("--lf-keyboard-height", following ? Math.round(height) : null);
   };
   visualViewport.addEventListener("resize", () => {
     if (!following) follow();

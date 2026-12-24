@@ -304,7 +304,8 @@ the user's decisions:
 
 1. **Each action carries `answered`.** The widget works out whether its question is
    answered once the action takes effect, and sends that on every action on it and every
-   undo of one. The latest value in force decides (`questions.action_answers`).
+   undo of one. The latest value in force decides, and undoing the widget's newest
+   action brings back the one before (`questions.action_answers`).
    Admission requires the field where the widget asks, refuses it elsewhere, and never
    recomputes it.
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an

@@ -122,7 +122,10 @@ def action_answers(
     and so does an action made on an earlier revision that arrives after it. The user's
     next action on the widget says otherwise. An undo says so only while an action made
     since stands: the browser works out an undo's word from the decision it brings back,
-    which may have answered the question as it stood before.
+    which may have answered the question as it stood before. An undo of the newest action
+    on the widget says nothing, since it brings back the word before that action: the
+    browser's own may come from an older version, which doesn't show what the user has
+    done since.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view
@@ -131,6 +134,8 @@ def action_answers(
     with no word is unanswered, whatever its markup holds."""
     widget_of: dict[str, str] = {}
     said: dict[str, bool] = {}
+    # Widget → its actions that no undo has taken back, oldest first.
+    made: dict[str, list[str]] = {}
     # Element → the newest revision that restated it or an element inside it, and the
     # actions on it made on that revision or later that no undo has taken back.
     asked_again: dict[str, tuple[int, set[str]]] = {}
@@ -144,15 +149,18 @@ def action_answers(
             if event["id"] not in projection.classified:
                 continue
             widget = widget_of[event["id"]] = event["widget"]
+            made.setdefault(widget, []).append(event["id"])
             floor, since = asked_again.get(widget, (0, set()))
             if current := floor <= event["revision"]:
                 since.add(event["id"])
             if "answered" in event and event["id"] in projection.in_force:
                 said[widget] = event["answered"] and current
-        elif kind == "undo" and (widget := widget_of.get(event["undoes"])):
+        elif kind == "undo" and (widget := widget_of.pop(event["undoes"], None)):
             _, since = asked_again.get(widget, (0, set()))
             since.discard(event["undoes"])
-            if "answered" in event:
+            newest = made[widget][-1] == event["undoes"]
+            made[widget].remove(event["undoes"])
+            if "answered" in event and not newest:
                 said[widget] = event["answered"] and (
                     widget not in asked_again or bool(since)
                 )

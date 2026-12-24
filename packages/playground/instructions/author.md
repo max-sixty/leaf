@@ -3,6 +3,24 @@ round an ordinary `<form>` and whatever follows its values, in the page's own la
 with its own script. `lf-options` suits a choice the reader can judge from still
 pictures and words.
 
+## What the reader is deciding
+
+**Choices** change the design, and the reader sends them. The **scene** is what the
+design is seen in, such as the preview's width, its theme or the case it shows, and never
+changes the answer. A sample journey belongs in the scene where the reader sets fares, and
+in the choices where they pick a trip. Write the choices in the form with the submit
+button, and the scene in a second form with none, which asks nothing: what the reader sets
+there is in `leaf page state`. Leaf's layout heads the two Choices and Scene. A page that
+only explores has a form with no submit button alone.
+
+A **preset** sets several choices at once, as a whole proposal to start from. Label one
+that reproduces the design as it is “Match existing”.
+
+Give each setting a `<fieldset>` of radio buttons, which shows every option, rather than a
+`<select>`. Name an option in a few words, and say what it means or costs in a `<small>`
+after them, which Leaf's layout shows as the reader points at the option. Give each
+`<fieldset>` and option `<label>` its own `id`, so the reader can comment on that one.
+
 ## What reaches you
 
 A press on a submit button sends you the form, so take out your own `fetch`. Hold a form
@@ -30,12 +48,6 @@ type size. Where you need a decision on each row, write radio buttons with none 
 The button stays pressed until something changes, and pressed again it takes the answer
 back. Where one press decides, make each answer a button with the same `name` and its own
 `value`, which arrives in `values`, with the button's words in `says`.
-
-A form with no submit button asks nothing, and what the reader sets is in `leaf page
-state`. A page that only explores has one of these alone. Where the reader is choosing,
-the form with the button holds the choices, and a second form, with no button, sets the
-scene they are judged in, such as the preview's width, its theme or the case it shows.
-Leaf's layout heads the two Choices and Scene.
 
 The button's words say what a press does. `<output for="radius">` shows the field with
 that `name` or `id` anywhere in the playground, so a summary of the answer is your own

@@ -272,6 +272,16 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
     },
     { capture: true, passive: true },
   );
+  // A release the window never heard, as after a native drag in WebKit, shows as the
+  // pointer moving with no button down.
+  addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.buttons === 0 && event.pointerId === press?.start.pointerId)
+        endPress(event, false);
+    },
+    { capture: true, passive: true },
+  );
   const pointerEnds: readonly ("pointerup" | "pointercancel")[] = [
     "pointerup",
     "pointercancel",

@@ -15,9 +15,11 @@
  * - The control the user is on and can see (user-place.js, `focusInSight`), ahead of the
  *   box's start or end, by its top. They are on it while focus named their place last,
  *   while it is a text field, wherever the pointer has gone since, until they scroll, and
- *   while the pointer rests on it. So a field they type in or an option they press stays
- *   put, and the words above it move. What follows stands in once the control is gone,
- *   hidden or without focus, and where the control can't mark a place: where it rides a
+ *   while the pointer rests on it. A pointer that named their place last and rests on
+ *   another control, or on a question (user-place.js, `pointed`), makes that the place
+ *   while it stays there. So a field they type in or an option they are about to press
+ *   stays put, and the words above it move. What follows stands in once the control is
+ *   gone, hidden or left, and where the control can't mark a place: where it rides a
  *   stuck box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card
  *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
  *   fragment landed on does.
@@ -106,6 +108,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
   focusInSight,
+  pointed,
   pointsAt,
   readingAt,
   readingLine,
@@ -114,6 +117,7 @@ import {
 import { scrollIntoView } from "./landing-scroll.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
+
 
 
 
@@ -149,17 +153,19 @@ import { pointerAt } from "../base/pointer.js";
 // and its reading surface are held weakly: a place outlives the revision that removes
 // them until the reader next records one.
 const FOCUSED_PLACE = Symbol("live focused place");
+const rests = ({ x, y }                              ) =>
+  pointerAt().x === x && pointerAt().y === y;
 const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
   const node = place?.node.deref();
   return place &&
     node?.checkVisibility() &&
     !stuckBox(node) &&
-    node === focused(readAtom) &&
+    (place.pointer ? rests(place.pointer) : node === focused(readAtom)) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()
-    ? { node, was: place.top, top: () => shownBox(node).top }
+    ? { node, pointer: place.pointer, was: place.top, top: () => shownBox(node).top }
     : null;
 };
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
@@ -654,15 +660,18 @@ export function capturePlace(region                       = null)               
   if (region) view[REGION_BAND] = band.top;
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
-  const at = focusInSight();
+  const held = focusInSight();
+  const onHeld =
+    held &&
+    (recentPlaceInput() === "focus" ||
+      (typesText(held) && !scrolledSinceFocus(box)) ||
+      pointsAt(held));
+  const at = onHeld ? held : recentPlaceInput() === "pointer" ? pointed() : null;
   const currentLocation = at && !stuckBox(at) ? at : null;
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
     currentLocation &&
-    (recentPlaceInput() === "focus" ||
-      (typesText(currentLocation) && !scrolledSinceFocus(box)) ||
-      pointsAt(currentLocation)) &&
     [...scrollersOf(currentLocation)].includes(box) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
@@ -670,7 +679,8 @@ export function capturePlace(region                       = null)               
           node: new WeakRef(currentLocation),
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
-          intent: retainUserIntent({ source: currentLocation }),
+          intent: retainUserIntent(onHeld ? { source: currentLocation } : {}),
+          pointer: onHeld ? null : pointerAt(),
           top: shownBox(currentLocation).top - boxTop,
         }
       : null;
@@ -840,7 +850,7 @@ export function restorePlace(
     return (from + was < bottom ? from : top) + was;
   };
   const reveal = () => {
-    if (control && focusInSight() !== control.node)
+    if (control && !control.pointer && focusInSight() !== control.node)
       scrollIntoView(control.node, { block: "nearest", kept: true });
   };
   if (control) {

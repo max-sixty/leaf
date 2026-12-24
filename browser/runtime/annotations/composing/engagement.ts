@@ -1,4 +1,4 @@
-/* User gestures and drafts that a document replacement would discard, as one reading
+/* User gestures and drafts that a document replacement would cut short, as one reading
    (`midComposition`): a revision's admission reads it through the root's
    `RevisionHost`, and while it holds, the state feed follows it to install the revision
    as it ends (features/version.js). */

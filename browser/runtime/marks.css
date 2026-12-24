@@ -100,12 +100,15 @@
    marks `data-lf-marked-words` (annotations/comment-marks.js, `holds`), so a mark reads its
    colours on the element its words stand in: words marked in a dark panel on a light
    page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
-   widget's host, recolours the marks inside it. A rule matching every element cost a
-   seventh of a large page's load in Chromium, which resolves a highlight's style for
-   each element a rule matches. A rule on the root alone reaches the other elements
-   only where highlight styles inherit, not in Firefox or Safari 26, and there it pins
-   every mark to the root's tokens and scheme (browser/browser-support.md, "Highlight
-   style inheritance" and "A highlight's `light-dark()` colour in a dark region"). */
+   widget's host, recolours the marks inside it. The attribute reads `dark` or `light`
+   where the author painted the words' ground for the other scheme without saying so
+   (base/color-scheme.js, `otherGround`), and the mark there wears the ground's colours,
+   which stay right if a control on the page then changes its scheme. A rule matching every element cost a seventh of a large page's load in
+   Chromium, which resolves a highlight's style for each element a rule matches. A rule
+   on the root alone reaches the other elements only where highlight styles inherit, not
+   in Firefox or Safari 26, and there it pins every mark to the root's tokens and scheme
+   (browser/browser-support.md, "Highlight style inheritance" and "A highlight's
+   `light-dark()` colour in a dark region"). */
 @media screen {
   [data-lf-marked-words]::highlight(lf-mark) {
     background-color: var(--lf-mark);
@@ -117,6 +120,28 @@
   [data-lf-marked-words]::highlight(lf-pending) {
     background-color: var(--lf-mark-strong);
     color: var(--lf-mark-ink-text);
+  }
+  [data-lf-marked-words="dark"]::highlight(lf-mark) {
+    background-color: var(--lf-mark-on-dark);
+    color: var(--lf-mark-ink-text-on-dark);
+  }
+  [data-lf-marked-words="dark"]::highlight(lf-mark-lit) {
+    background-color: var(--lf-mark-strong-on-dark);
+  }
+  [data-lf-marked-words="dark"]::highlight(lf-pending) {
+    background-color: var(--lf-mark-strong-on-dark);
+    color: var(--lf-mark-ink-text-on-dark);
+  }
+  [data-lf-marked-words="light"]::highlight(lf-mark) {
+    background-color: var(--lf-mark-on-light);
+    color: var(--lf-mark-ink-text-on-light);
+  }
+  [data-lf-marked-words="light"]::highlight(lf-mark-lit) {
+    background-color: var(--lf-mark-strong-on-light);
+  }
+  [data-lf-marked-words="light"]::highlight(lf-pending) {
+    background-color: var(--lf-mark-strong-on-light);
+    color: var(--lf-mark-ink-text-on-light);
   }
 }
 /* Page search matches (annotations/composing/page-search.js): every match on the page

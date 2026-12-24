@@ -13,6 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { REPORT_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -31,19 +32,6 @@ test.use({ watchShifts: false });
 const anchorsInPage = inPage<typeof Anchors>("tests/in_page/anchors.js");
 const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
-);
-
-const REPORT_PAGE = leafPage(
-  "reports",
-  `
-<h1 id="h">The feeders</h1>
-<lf-test-tasks id="plan">
-  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
-    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
-    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
-  </lf-test-task>
-</lf-test-tasks>
-`,
 );
 
 const ROSTER_PAGE = leafPage(

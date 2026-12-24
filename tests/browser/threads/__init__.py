@@ -200,21 +200,6 @@ def paste_image(field, pixels, *, count=1):
     expect(field).not_to_have_attribute("aria-busy", "true")
 
 
-def paste_from_clipboard(page, pixels):
-    """Paste the PNG `pixels` as the user does, from the clipboard with the keyboard."""
-    allow_clipboard(page.context)
-    page.evaluate(
-        """async encoded => {
-      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-      await navigator.clipboard.write([
-        new ClipboardItem({"image/png": new Blob([bytes], {type: "image/png"})}),
-      ]);
-    }""",
-        base64.b64encode(pixels).decode(),
-    )
-    page.keyboard.press("ControlOrMeta+v")
-
-
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(
@@ -364,28 +349,6 @@ LANDING_WORDS = (
     "This message has enough words in it to wrap over several lines in the panel, "
     "so that a thread of a dozen of them is taller than the list's scrollport. "
 )
-
-
-def seed_panel_threads(page_dir, threads, long_index=None, messages=12):
-    """`threads` panel threads of two turns each, the one at `long_index` with
-    `messages` turns, so it stands taller than the list's scrollport."""
-    roots = []
-    for i in range(threads):
-        root = panel_comment(page_dir, f"Thread {i} opening. " + LANDING_WORDS)
-        roots.append(root)
-        for turn in range(1, messages if i == long_index else 2):
-            agent = turn % 2 == 1
-            append_carried_log_record(
-                page_dir,
-                {
-                    "kind": "reply",
-                    "author": "agent" if agent else "user",
-                    **({"agent": "Codex"} if agent else {}),
-                    "parent": root,
-                    "text": f"Turn {turn} of thread {i}. " + LANDING_WORDS,
-                },
-            )
-    return roots
 
 
 def reply_by_keyboard(page, root):

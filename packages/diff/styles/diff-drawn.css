@@ -107,7 +107,6 @@
   .lf-diff-head .lf-diff-dir {
     color: var(--lf-code-muted);
     flex: 0 1 auto;
-    direction: rtl;
     min-width: 0;
     max-width: max-content;
     overflow: hidden;
@@ -119,14 +118,10 @@
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
     font-weight: 600;
-    direction: rtl;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .lf-diff-head .lf-diff-base[dir="ltr"] {
-    direction: ltr;
   }
   .lf-diff-path:has(> .lf-diff-source-path > .lf-diff-dir:last-child) .lf-diff-dir {
     flex: 1 0 6ch;

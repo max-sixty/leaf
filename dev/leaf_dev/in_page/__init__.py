@@ -80,8 +80,9 @@ call. A module follows them, though the checks don't all hold them:
   `navigation_threads` imports `beforeLandingFrame` from `landing`.
 - A runtime-reaching script being converted becomes the cheapest proof of the same
   claim rather than a line-for-line port: an existing module call, a reading of the
-  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diff_landing`
-  hands a DOM-only reading the band's top from `landing.band`, and `left_alone` asks the
+  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diffLanding`
+  in `tests/e2e/browser/widgets/diffs.spec.ts` hands a DOM-only reading the band's top
+  from `landing.band`, and `left_alone` asks the
   product's own `render_probes.leaf_frame`. Page execution stays, in a module, where
   layout, ordering, identity or several owners working together is the claim. There
   one call reads all that one assertion compares, and awaits each step the script

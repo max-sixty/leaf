@@ -26,6 +26,7 @@ import { Errors } from "../transport/errors.js";
 import {
   comparisonSelectionAtom,
   lastSeenAtom,
+  revisionWaits,
   showLatest,
   versionToken,
   type ComparisonSelection,
@@ -133,6 +134,7 @@ const parenthesized = (roles: (string | false)[]) => {
 };
 
 type PickerInputs = {
+  waits: boolean;
   state: ServedState | null;
   active: typeof runtime.active;
   browser: typeof runtime.browser;
@@ -242,7 +244,13 @@ function pickerModel(inputs: PickerInputs) {
   const shownActive = active && revision === active.revision ? active : null;
   const drafts = draftRevisionsFor(currentStamp, revision, active);
   const offered = state !== null && versions.length + drafts.size > 0;
-  const behind = active !== null && revision !== null && shownActive === null;
+  // On the live page a newer revision stands behind it only while it waits for the user
+  // (features/version.js, `revisionWaits`); one their hands alone hold is on its way.
+  const behind =
+    active !== null &&
+    revision !== null &&
+    shownActive === null &&
+    (inputs.waits || !LIVE_ROOT);
   const sourceFailed = LIVE_ROOT && Boolean(state?.source_error);
   const { base, on } = inputs.comparison;
   const seen = seenBaseFor(inputs.lastSeen, revision);
@@ -260,10 +268,9 @@ function pickerModel(inputs: PickerInputs) {
         activeLabel: behind ? active.label : null,
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
-      // On the live page a newer revision stands behind it only while it waits for the
-      // user (features/version.js, `prepareActivation`), so the panel says what is ready,
-      // by its number where it has one, and Open latest takes it. A draft is a newer page
-      // here, since the user's own unsent words can stand beside it.
+      // The panel says what is ready, by its number where it has one, and Open latest
+      // takes it. A draft is a newer page here, since the user's own unsent words can
+      // stand beside it.
       ready:
         behind && LIVE_ROOT
           ? `${active.version === null ? "A newer page" : versionToken(active.version)} is ready`
@@ -331,6 +338,7 @@ export const holdFailedSave = Layer.effectDiscard(
 export type VersionsReading = ReturnType<typeof pickerModel>;
 export const versionsAtom: Atom.Atom<VersionsReading> = Atom.make((get) => {
   return pickerModel({
+    waits: get(revisionWaits),
     state: get(runtimeAtoms.state),
     active: get(runtimeAtoms.active),
     browser: get(runtimeAtoms.browser),

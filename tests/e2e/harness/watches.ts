@@ -8,15 +8,16 @@ import path from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { isDeepStrictEqual } from "node:util";
 import { buildSync } from "esbuild";
-import type {
-  Browser,
-  BrowserContext,
-  BrowserContextOptions,
-  ConsoleMessage,
-  Frame,
-  Page,
-  Request,
-  Response,
+import {
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type ConsoleMessage,
+  type Frame,
+  type Page,
+  type Request,
+  type Response,
+  test,
 } from "playwright/test";
 import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
@@ -293,22 +294,42 @@ export async function consumeBrowserErrors(
   if (!expected.length) {
     throw new Error("expected browser problems cannot be empty");
   }
-  const matchers = matchersForEngine(page, expected);
-  if (!matchers.length) return [];
+  if (!matchersForEngine(page, expected).length) return [];
 
-  const state = stateOf(page);
-  await waitForFirstError(page, state);
-  const errors = state.errors.splice(0);
-  const ok =
-    errors.length > 0 &&
-    errors.every((error) => matchers.some((matcher) => isProblem(error, matcher)));
-  if (!ok) {
-    const shown = errors.length
-      ? errors.map(formatProblem).join("\n")
-      : "<no browser problems recorded>";
-    throw new Error(`unexpected browser errors:\n${shown}`);
+  await waitForFirstError(page, stateOf(page));
+  const errors = drainBrowserErrors(page, ...expected);
+  if (errors.length === 0) {
+    throw new Error("unexpected browser errors:\n<no browser problems recorded>");
   }
   return errors;
+}
+
+/** Consume zero or more already-recorded problems on `page` matching `expected` without
+ *  waiting. Rejects any unexpected problem just like `consumeBrowserErrors`. */
+export function drainBrowserErrors(
+  page: Page,
+  ...expected: readonly ExpectedProblem[]
+): BrowserProblem[] {
+  if (!expected.length) {
+    throw new Error("expected browser problems cannot be empty");
+  }
+  const matchers = matchersForEngine(page, expected);
+  const state = stateOf(page);
+  const errors = state.errors.splice(0);
+  const ok = errors.every((error) =>
+    matchers.some((matcher) => isProblem(error, matcher)),
+  );
+  if (!ok) {
+    throw new Error(
+      `unexpected browser errors:\n${errors.map(formatProblem).join("\n")}`,
+    );
+  }
+  return errors;
+}
+
+/** Return and clear any browser problems recorded on `page` so far without waiting. */
+export function takeBrowserErrors(page: Page): BrowserProblem[] {
+  return stateOf(page).errors.splice(0);
 }
 
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
@@ -515,6 +536,9 @@ export function createWatchedBrowser(
     options: BrowserContextOptions | undefined,
     nativeFrames: boolean,
   ): Promise<BrowserContext> {
+    if (options?.isMobile) {
+      test.skip(engineName === "firefox", "Playwright's Firefox emulates no phone");
+    }
     const context = await browser.newContext(options);
     ownedContexts.add(context);
     const javaScriptEnabled = options?.javaScriptEnabled ?? true;

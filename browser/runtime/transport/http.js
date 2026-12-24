@@ -47,13 +47,9 @@ export const leafHttpLayer = Layer.mergeAll(
   Layer.succeed(HttpClient.TracerPropagationEnabled, false),
 );
 
-function buildHttpRequest(
-  url        ,
-  init              = {},
-)
-
-
-  {
+/** The request sent, and its answer's head: the request lives as long as the scope
+ *  (`HttpClient.withScope`). */
+const send = Effect.fnUntraced(function* (url        , init             ) {
   const method = (init.method ?? "GET").toUpperCase();
   const requestHeaders = Headers.fromInput(init.headers                 );
   const contentType =
@@ -74,8 +70,13 @@ function buildHttpRequest(
     signal: _signal,
     ...fetchInit
   } = init;
-  return { request, fetchInit };
-}
+  return yield* HttpClient.withScope(yield* HttpClient.HttpClient)
+    .execute(request)
+    .pipe(
+      Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    );
+});
 
 const toWebResponse = (response                                       )           =>
   Option.getOrThrowWith(
@@ -117,20 +118,13 @@ export function executeHttp                (
   init             ,
   read                                             ,
 )                                                   {
-  const { request, fetchInit } = buildHttpRequest(url, init);
   return raceSignal(
     init.signal ?? undefined,
     Effect.scoped(
-      Effect.gen(function* () {
-        const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-        const response = yield* client
-          .execute(request)
-          .pipe(
-            Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-          );
-        return yield* read(toWebResponse(response));
-      }).pipe(Effect.mapError(unwrapClientError)),
+      send(url, init).pipe(
+        Effect.flatMap((response) => read(toWebResponse(response))),
+        Effect.mapError(unwrapClientError),
+      ),
     ),
   );
 }
@@ -148,18 +142,11 @@ export function streamHttp   (
   init             ,
   admit                                                ,
 )                                                            {
-  const { request, fetchInit } = buildHttpRequest(url, { ...init, cache: "no-store" });
   // `Stream.unwrap` runs the request in the stream's scope, which `HttpClient.withScope`
   // ties the request's lifetime to.
   return Stream.unwrap(
     Effect.gen(function* () {
-      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-      const response = yield* client
-        .execute(request)
-        .pipe(
-          Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-          Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-        );
+      const response = yield* send(url, { ...init, cache: "no-store" });
       yield* admit(toWebResponse(response));
       return response.stream;
     }),

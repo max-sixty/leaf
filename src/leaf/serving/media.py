@@ -66,6 +66,10 @@ def require_media_type(path: Path) -> None:
         )
 
 
+def _type_name(media_type: str) -> str:
+    return media_type.removeprefix("image/").upper()
+
+
 def _store_media(page_dir: Path, data: bytes, suffix: str) -> str:
     # The short digest is the public format already carried by page histories. Serialize
     # its compare-and-write with every other page transition so even a collision can
@@ -80,11 +84,11 @@ def store_uploaded_media(page_dir: Path, data: bytes, content_type: str) -> str:
     media_type = content_type.partition(";")[0].strip().lower()
     declared = _UPLOAD_TYPES.get(media_type)
     if declared is None:
-        allowed = ", ".join(sorted(_UPLOAD_TYPES))
+        allowed = ", ".join(map(_type_name, sorted(_UPLOAD_TYPES)))
         raise MediaUploadError(f"image type must be one of: {allowed}")
     suffix, matches = declared
     if not matches(data):
-        raise MediaUploadError(f"image bytes do not match {media_type}")
+        raise MediaUploadError(f"the file isn’t a {_type_name(media_type)} image")
     return _store_media(page_dir, data, suffix)
 
 

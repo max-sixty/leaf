@@ -1,6 +1,13 @@
 /** Shared authored HTML fixtures reused across Playwright browser and journey specs. */
+import crypto from "node:crypto";
 import { leafPage, type ServeFixture } from "./serve.ts";
 import { postUserEvent } from "./actions.ts";
+
+export const solidSvg = (width: number, height: number, fill: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
+
+export const mediaPath = (svg: string): string =>
+  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
 
 /** Widget markup and module pattern held back by tests probing pre-ready arrivals. */
 export const HELD_WIDGET =
@@ -90,6 +97,26 @@ export const SUGGESTION_PAGE = leafPage(
 `,
 );
 
+export const NESTED_PROPOSAL_PAGE = leafPage(
+  "nested proposal",
+  `
+<h1 id="title">Workshop</h1>
+<lf-suggestion id="nested-change">
+  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
+  <lf-new>
+    <p>Take the practice walk outside.</p>
+    <lf-group id="route-ask" label="Which route should the walk follow?">
+      <h4 id="route-ask-h">Which route should the walk follow?</h4>
+      <lf-options id="route">
+        <lf-option id="route-garden">Through the garden</lf-option>
+        <lf-option id="route-river">Along the river</lf-option>
+      </lf-options>
+    </lf-group>
+  </lf-new>
+</lf-suggestion>
+`,
+);
+
 export const QUESTIONS_PAGE = leafPage(
   "questions",
   `
@@ -142,6 +169,69 @@ export const QUESTIONS_PAGE = leafPage(
     <lf-option id="spec-paper" label="Paper maps"><strong>Paper maps</strong></lf-option>
   </lf-options>
 </lf-sample>
+`,
+);
+
+export const SENTENCE =
+  "The version stamp never lands, so migration 0041 replays on every deploy.";
+export const DRAFT_TEXT = "Run the migration before deploying.\nIt is online.";
+export const DRAFT_EDITED =
+  "Run the migration before deploying. It takes about a minute.";
+export const JOURNEY_CARD =
+  '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>';
+
+const journeyPage = (before: string, after: string) =>
+  leafPage(
+    "journey",
+    `<h1 id="t">Journey</h1>${before}<lf-board id="board"><lf-column id="col-todo" label="Todo">${JOURNEY_CARD}</lf-column>` +
+      `<lf-column id="col-done" label="Done"></lf-column></lf-board>` +
+      `<lf-draft id="draft-ops"><pre>${DRAFT_TEXT}</pre></lf-draft><h2 id="notes">Notes</h2>${after}`,
+  );
+
+const JOURNEY_PASSAGE = `<p id="intro">${SENTENCE}</p>`;
+export const JOURNEY_V1 = journeyPage(JOURNEY_PASSAGE, "<p id='p-filler'>Filler.</p>");
+export const JOURNEY_V2 = journeyPage("<p id='p-filler'>Filler.</p>", JOURNEY_PASSAGE);
+
+export function regionsSideBySide(regions: string, columns = "1fr 1fr"): string {
+  return `<style>
+#${regions} { display: grid; grid-template-columns: ${columns}; }
+@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
+</style>`;
+}
+
+export const NOTED_PAGE = leafPage(
+  "noted",
+  `<h1 id="t">Noted</h1>
+<p id="p1">The first passage under discussion, with words enough for two separate remarks to land in it.</p>
+<p id="p2">A short second passage.</p>
+<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>`,
+);
+
+export const FOLDING_PAGE = leafPage(
+  "a folded pin",
+  '<h1 id="t">Notes</h1>' +
+    // Justified to 300px, every line but the last ends 324px into a 390px window, which
+    // leaves room right of the column for one 44px control but not for a pair.
+    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north ' +
+    "field, the south field and the orchard, and found the same two dead zones in " +
+    "each of them over the three weeks it ran. The status column is the " +
+    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>' +
+    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>" +
+    ", and the rest of the release is internal work that nobody should see at all, " +
+    "so the notes say nothing about it beyond the one line in the changelog that " +
+    "links the pull request for anyone who wants to read the diff.</p>",
+);
+
+export const REPORT_PAGE = leafPage(
+  "reports",
+  `
+<h1 id="h">The feeders</h1>
+<lf-test-tasks id="plan">
+  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
+    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
+    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
+  </lf-test-task>
+</lf-test-tasks>
 `,
 );
 

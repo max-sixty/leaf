@@ -10,7 +10,7 @@ import pytest
 from in_page import copy_outcomes, draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import HOLD_MOTION, live_url
+from render_cases_interaction import HOLD_MOTION, live_url, panel_comment
 from render_cases_navigation import DRAFT_TEXT, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -1537,6 +1537,35 @@ def test_a_press_away_from_an_open_draft_saves_it(browser, serve):
         "Land the pointer branch first."
     ]
     expect(page.locator(".lf-live")).to_have_text("Edited “Landing the branches”")
+
+
+def test_a_tap_on_a_link_away_from_a_draft_saves_it_as_the_click_arrives(iphone, serve):
+    """Safari sends a tap no click if a control comes into view between the finger's lift
+    and the click, as the draft's Edit does once its editor closes. So the editor stays
+    until the click, and the tap both saves the draft and follows the link."""
+    source = leaf_page(
+        "walk",
+        '<h1 id="t">Walk</h1><lf-draft id="note"><pre>We meet at nine.</pre></lf-draft>'
+        '<p>Read the <a id="link" href="#kit">kit list</a>.</p>'
+        '<div style="height: 900px"></div><h2 id="kit">Kit list</h2>',
+    )
+    page = open_page(None, live_url(serve(source)), context=iphone)
+    draft = page.locator("#note")
+    draft.get_by_role("button", name="Edit").tap()
+    editor = draft.locator("leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.insert_text("Bring lunch. ")
+    # The mouse events a tap sends begin after its release and before its click.
+    page.evaluate(
+        """() => addEventListener("mousemove", () => {
+          window.__open = !!document.querySelector("#note leaf-text");
+        }, { capture: true, once: true })"""
+    )
+    with sending(page, "the edit"):
+        page.locator("#link").tap()
+    assert page.evaluate("window.__open") is True
+    expect(editor).to_have_count(0)
+    page.wait_for_url("**#kit")
 
 
 def test_a_rendered_continuation_click_edits_the_exact_source_position(browser, serve):
@@ -3149,6 +3178,34 @@ def test_a_first_save_near_the_foot_of_a_draft_keeps_the_readers_place(browser, 
     expect(page.locator("#note .lf-draft-body")).to_contain_text("ring you on Friday")
     scroll_settled(page)
     assert page.evaluate("scrollY") == pytest.approx(before, abs=2)
+
+
+def test_a_comments_mark_stays_beside_its_words_as_their_draft_opens(browser, serve):
+    """The words a comment is about stay laid out under the open editor."""
+    paragraphs = [f"Paragraph {n}. " + "Words " * 60 for n in range(3)]
+    paragraphs[2] += "Ring us on Friday."
+    url = serve(
+        leaf_page(
+            "Letter",
+            '<h1>Reply</h1><lf-draft id="note"><pre>'
+            + "\n\n".join(paragraphs)
+            + "</pre></lf-draft>",
+        )
+    )
+    panel_comment(
+        serve.page_dir, "Or Monday?", {"element": "note", "quote": "Ring us on Friday."}
+    )
+    page = open_page(browser, url)
+    mark = page.locator(".lf-margin-entry:visible")
+    expect(mark).to_have_count(1)
+    scroll_settled(page)
+    before = mark.bounding_box()["y"]
+    assert before > page.locator("#note .lf-draft-body p").last.bounding_box()["y"]
+    draft_control(page, "edit", "note").click()
+    expect(page.locator("#note .lf-draft-edit")).to_be_focused()
+    rendered(page)
+    expect(mark).to_have_count(1)
+    assert mark.bounding_box()["y"] == pytest.approx(before, abs=2)
 
 
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(

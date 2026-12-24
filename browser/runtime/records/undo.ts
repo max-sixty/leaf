@@ -222,7 +222,7 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext } from "./draft-editors.js";
-import { declaredWords } from "../state/registry-contract.js";
+import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
@@ -486,14 +486,18 @@ function writtenIn(
   }
 }
 
-const wordsBox = ({ kind, widget, verb, detail, meaning }: UndoEvent) =>
-  kind === "action" &&
-  widget &&
-  verb &&
-  typeof detail === "object" &&
-  declaredWords({ detail, meaning }).length
-    ? widgetDraft(widget, verb)
+const unitIn = ({ detail, meaning }: UndoEvent) =>
+  unitOf(meaning?.state as { unit?: string } | undefined, detail);
+const wordsBox = (event: UndoEvent) => {
+  const { kind, widget, verb, detail, meaning } = event;
+  return kind === "action" &&
+    widget &&
+    verb &&
+    typeof detail === "object" &&
+    declaredWords({ detail, meaning }).length
+    ? widgetDraft(widget, verb, unitIn(event))
     : null;
+};
 // An edit kept in `ctx` and begun from what the undo takes back (`was`) holds those words
 // already, so it stays as it is, over what stands `now`.
 function moveEditOver(ctx: string, was: string, now: string | undefined) {
@@ -505,14 +509,15 @@ function moveEditOver(ctx: string, was: string, now: string | undefined) {
 }
 // What a widget's action leaves standing for its verb once the page draws its undo, which
 // the words the undo gives back are an edit of.
-const standingFor = ({ widget, verb }: UndoEvent) =>
-  widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
-function settleActionWords(
-  { widget, verb, detail, meaning }: UndoEvent,
-  standing: ReturnType<typeof standingFor>,
-) {
+const standingFor = (event: UndoEvent) => {
+  const { widget, verb } = event;
+  const held = widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
+  return held && "units" in held ? held.units[unitIn(event) ?? ""] : held;
+};
+function settleActionWords(event: UndoEvent, standing: ReturnType<typeof standingFor>) {
+  const { widget, verb, detail, meaning } = event;
   if (!widget || !verb || typeof detail !== "object") return;
-  const ctx = widgetDraft(widget, verb);
+  const ctx = widgetDraft(widget, verb, unitIn(event));
   const { record } = (meaning?.state ?? {}) as { record?: { kind?: string } | null };
   const over = record?.kind === "body" ? (standing?.value as string) : null;
   const held = standing?.detail
@@ -589,26 +594,18 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-const LOOKUP_ACTION = Symbol();
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (
-  get: AtomRead,
-  event: UndoEvent | Discard,
-  knownAction: ServedActionWords | undefined | typeof LOOKUP_ACTION = LOOKUP_ACTION,
-): Inline => {
+const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const action =
-    knownAction !== LOOKUP_ACTION
-      ? knownAction
-      : get(runtimeAtoms.undo).find(
-          (entry) =>
-            entry.event.id === event.id ||
-            (event.attempt !== undefined && entry.event.attempt === event.attempt),
-        )?.action;
+  const action = get(runtimeAtoms.undo).find(
+    (entry) =>
+      entry.event.id === event.id ||
+      (event.attempt !== undefined && entry.event.attempt === event.attempt),
+  )?.action;
   return (
     (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
     gestureWords(get, event, action)

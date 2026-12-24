@@ -1,4 +1,4 @@
-/* What tests/browser/widgets/test_code_and_documents.py reads inside the page. */
+/* What tests/e2e/browser/widgets/code-and-documents.spec.ts reads inside the page. */
 import { aimTargetAt, readApplication, resolveAnchor } from "/runtime/check-api.js";
 import type { Anchor } from "../../browser/types/domain.js";
 

@@ -89,7 +89,6 @@ test("typing in a framed page leaves that page's Leaf icon uncovered", async ({
         "data-lf-open",
         "threads",
       );
-      await served.stop();
     });
 });
 

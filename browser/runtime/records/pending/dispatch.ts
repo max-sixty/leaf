@@ -28,6 +28,7 @@ import { readAtom } from "../../base/state-atom.js";
 import { undoCandidates } from "../../state/widget-reading.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
+import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
 type Application = ReturnType<typeof createSemanticApplication>;
 export type UndoCandidate = Atom.Type<
@@ -46,6 +47,30 @@ export type WidgetCommand =
       attempt?: string;
       says?: string;
     };
+
+/** The user's newest act of `widget`'s `verb`, of those the page draws (`shown`) and
+ *  those in the active revision's view: a page showing an older version draws no act made
+ *  since. One on its way to the log is newer than any it holds. */
+function newestAct(widget: string, verb: string, shown: readonly UndoCandidate[]) {
+  const { authoritative: state } = readApplication();
+  const view = state?.browser.views[String(state.active.revision)];
+  const logged = [view?.document.projection, view?.thread.projection].flatMap(
+    (projection) =>
+      projection?.entries
+        .map(({ event }) => event)
+        .filter(
+          (event) =>
+            event.widget === widget &&
+            event.verb === verb &&
+            projection.actions.includes(event.id),
+        ) ?? [],
+  );
+  const order = ({ seq }: { seq?: number }) => seq ?? Infinity;
+  return [...logged, ...shown].sort((a, b) => order(a) - order(b)).at(-1);
+}
+
+const wordsIn = (act: { detail?: unknown } | undefined) =>
+  (act?.detail as { words?: readonly string[] } | undefined)?.words ?? [];
 
 type DispatchDependencies = {
   afterEnqueue: (entry: DeliveryHandle) => void;
@@ -118,8 +143,26 @@ export function createCommandDispatch() {
         `<${descriptor.tag} id="${descriptor.id}"> cannot dispatch ${JSON.stringify(command.verb)}; its user verbs are: ${Object.keys(reading.actions).join(", ") || "none"}`,
       );
     if (!action.available) return null;
+    // Words an act takes out of the user's answer go back to the field they were written
+    // in, ahead of any there, as an undo of them does (records/undo.js). Newer words sent
+    // from that field (`attempt`) are the answer the user wrote in their place.
+    const returned =
+      descriptor.declaration.verbs?.[command.verb]?.words && !command.attempt
+        ? wordsIn(
+            newestAct(
+              descriptor.id,
+              command.verb,
+              action.inForce.map(({ event }) => event),
+            ),
+          ).filter((words) => !wordsIn(command).includes(words))
+        : [];
     const entry = startPost(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
+    if (returned.length) {
+      const field = widgetDraft(descriptor.id, command.verb);
+      const begun = loadDraft(field)?.text;
+      saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
+    }
     if (command.says) current().named(entry, command.says);
     return entry.answer;
   };

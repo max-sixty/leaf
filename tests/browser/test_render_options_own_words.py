@@ -31,6 +31,7 @@ from render_harness import (
     round_trip,
     select,
     sending,
+    stamp_page,
     stored_draft_text,
     told,
     undo,
@@ -181,6 +182,34 @@ def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, s
     expect(own).to_have_count(0)
     expect(steel).to_have_attribute("selected", "")
     expect(field).to_have_js_property("value", "Ask the neighbours first")
+
+
+def test_a_pick_on_an_older_version_leaves_the_words_it_replaces_in_the_field(
+    browser, serve
+):
+    """An older version draws the question as it stood then, unanswered. A pick there
+    still replaces the answer given since, on another device, so that answer's words go
+    to the field the pick stands over."""
+    url = serve(QUESTION_PAGE)
+    again = QUESTION_PAGE.replace("</h1>", ", again</h1>", 1)
+    stamp_page(serve.page_dir, again, "again")
+    phone = open_page(browser, live_url(url), context=browser.new_context())
+    write(
+        text_field(phone.locator("#bracket"), name="Something else", exact=True),
+        "Ask the neighbours first",
+    )
+    with sending(phone, "the answer in words"):
+        phone.keyboard.press("Enter")
+
+    older = open_page(browser, url, pin=True, context=browser.new_context())
+    group = older.locator("#bracket")
+    expect(group.locator("lf-option[data-lf-gen]")).to_have_count(0)
+    with sending(older, "the pick"):
+        older.locator("#br-steel").click()
+    assert answers(serve, "bracket")[-1] == {"value": ["br-steel"]}
+    expect(
+        text_field(group, name="Something else", exact=True)
+    ).to_have_js_property("value", "Ask the neighbours first")
 
 
 def test_undo_from_the_field_takes_back_the_answer_just_sent_from_it(browser, serve):

@@ -470,16 +470,6 @@ export const ReadUnsent = Command.make(
   { args: { group: Schema.String } },
   ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
 );
-export const ReturnWords = Command.make(
-  "ReturnOwnWords",
-  { args: WordsArgs },
-  ({ group, text }) =>
-    Effect.sync(() => {
-      const kept = draft(group, "choose");
-      kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
-      return Component.noop;
-    }),
-);
 
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
@@ -686,9 +676,7 @@ export const Options = Html.component({
           own.filter((words) => words !== text),
           `Took back “${text}”`,
         ),
-      )
-        .run(ReturnWords.make({ group: config.id, text }))
-        .run(ReachField.make().pipe(Command.asNoop));
+      ).run(ReachField.make().pipe(Command.asNoop));
     },
     Numbered: ($, { ids }) => {
       const fresh = ids.filter((id) => !$.model.numbered.includes(id));
@@ -716,9 +704,9 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       const own = ownWords($.props.state);
       if (config.multiple || !own.length) return $.run(choose(next, own, says));
-      return $.run(StandOnPick.make({ id }).pipe(Command.asNoop))
-        .run(choose(next, [], says))
-        .run(ReturnWords.make({ group: config.id, text: own.join("\n\n") }));
+      return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
+        choose(next, [], says),
+      );
     },
     // The second click of a double-click selected a word, so the first was on its way to
     // the word too, and the pick it made goes back.
@@ -734,11 +722,7 @@ export const Options = Html.component({
         .filter((option) => option.value === value)
         .map((option) => option.id);
       if (ids.length !== (value ? 1 : 0)) return $.model;
-      const own = ownWords($.props.state);
-      const asked = $.run(choose(ids, [], words));
-      return own.length
-        ? asked.run(ReturnWords.make({ group: config.id, text: own.join("\n\n") }))
-        : asked;
+      return $.run(choose(ids, [], words));
     },
     PressedDone: ($) => {
       const state = $.props.state;

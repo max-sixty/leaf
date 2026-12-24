@@ -15,6 +15,9 @@ import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.
 import { Notifications } from "/runtime/transport/notifications.js";
 import { byUser } from "./user-event.mjs";
 
+// jsdom lays nothing out, so no point of the window shows a block to read.
+document.elementsFromPoint = () => [];
+
 /** @param {string} key @param {any} [more] */
 const press = (key, more = {}) =>
   document.body.dispatchEvent(

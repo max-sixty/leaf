@@ -102,8 +102,9 @@ Resume a page from one session only:
 
 1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
    before claiming it. A page that no server serves and no live session holds isn't
-   listed: find its directory by name under `~/.local/state/leaf/pages/` or, for one
-   made in a sandbox, the project's `.leaf/`.
+   listed. Find it by its words, with `grep -il '<words>'
+   ~/.local/state/leaf/pages/*/index.html`, or in the project's `.leaf/` for one made in
+   a sandbox.
 2. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").
 3. Run `leaf page claim <page>`, with `--alongside` if this session already holds another.

@@ -213,7 +213,9 @@ def page_list() -> list[dict]:
     and each page a live session holds (`service.claim_is_active`), whether or not it
     is served, since which session holds a page matters most when its server is down.
     A claim outlives its session, so listing the rest would add every page a session
-    ever left, which this list would grow with for good.
+    ever left, which this list would grow with for good. So would `service.page_holder`,
+    which must count a session that another Leaf recorded as holding its page, ended or
+    not, since its readers act on the page.
 
     The counts a listing carries (`questions`, `threads`) are a serving page's; a page
     with no live listing, stopped or restarting, has none here, and `page state`

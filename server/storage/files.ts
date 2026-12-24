@@ -213,7 +213,7 @@ export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
     const reason =
       dirStat?.type === "Directory"
         ? `${pageDir} is not an initialized page; \`leaf page init\` makes it one and keeps its files`
-        : `no page at ${pageDir}; name the page's whole directory, which \`leaf page list\` prints, or make one with \`leaf page init <directory>\``;
+        : `no page at ${pageDir}; name the page's whole directory, or make one with \`leaf page init <directory>\``;
     return yield* new RefusedError({ reason });
   }
 

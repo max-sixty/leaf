@@ -60,8 +60,8 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
             " keeps its files"
             if page_dir.is_dir()
-            else f"no page at {page_dir}; name the page's whole directory, which"
-            " `leaf page list` prints, or make one with `leaf page init <directory>`"
+            else f"no page at {page_dir}; name the page's whole directory, or"
+            " make one with `leaf page init <directory>`"
         )
     acting_on(page_dir)
     if not renew:

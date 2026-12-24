@@ -416,6 +416,15 @@ lf-playground[controls="rail"] {
       inline-size: 100%;
       max-inline-size: none;
     }
+    /* Options fill the rows they take, on one track. */
+    fieldset:has(> label > input[type="radio"])::before {
+      content: "";
+    }
+    fieldset > label:has(> input[type="radio"]) {
+      flex: 1 1 auto;
+      border-radius: var(--lf-r);
+      background: none;
+    }
     :where(textarea) {
       inline-size: 100%;
     }

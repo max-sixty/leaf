@@ -15,12 +15,14 @@ start, and ends by itself five minutes after your last connection, or after an h
 Every command runs on that Mac over the SSH file this writes:
 
 \b
-- **The phone**: `agent-device open URL`, then `snapshot -i`, which lists what is on
-  screen with a reference for each part, then `press @e27 --settle`, `type "…"`,
-  `scroll down` or `screenshot x.png`. `agent-device help workflow` says the rest.
+- **The phone**: `agent-device open URL`, then `wait text "…"`, `find "…"`, which taps
+  the part whose label holds those words, `type "…"` and `screenshot x.png`.
+  `snapshot -i` lists what is on screen. With the keyboard up, scroll with
+  `gesture pan X Y DX DY MS`. `agent-device help workflow` says the rest.
 - **Leaf**: a clone of `main` in `leaf/`, where `git fetch origin BRANCH` brings a
-  pushed branch. The phone reaches the Mac at 127.0.0.1. Start a server as `(trap ""
-  HUP; exec COMMAND) > log 2>&1 < /dev/null &`, so that it outlives the command.
+  pushed branch and `uv run leaf-dev preview` serves an example or an `.html` file. The
+  phone reaches the Mac at 127.0.0.1. Start a server as `(trap "" HUP; exec COMMAND)
+  > log 2>&1 < /dev/null &`, so that it outlives the SSH command.
 - **Files**: `scp -F .tmp/phone/ssh iphone:x.png .`
 
 \b

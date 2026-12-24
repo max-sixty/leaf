@@ -739,13 +739,14 @@ def page_list() -> dict:
     session holds. Any other page is still in its directory, usually under
     `~/.local/state/leaf/pages/` or a project's `.leaf/`.
 
-    `page` is the page's directory, `url` its address or null when nothing serves it, and
-    `page_key` the id other pages know it by. `restarting` is true while its server
-    starts. `claim_session` is the session that claimed it, with its `session_name` and
-    `session_cwd`; `session_alive` says whether that session still exists, which it can
-    with no process running, since a reply on the page resumes it. A session on an older
-    Leaf can read as not alive while it works. A served page also has the number of
-    items in Questions (`questions`) and its open and unread `threads`."""
+    `page` is the page's directory, `title` its title, `url` its address or null when
+    nothing serves it, and `page_key` the id other pages know it by. `restarting` is true
+    while its server starts. `claim_session` is the session that claimed it, with its
+    `harness`, `session_name` and `session_cwd`; `session_alive` says whether that session
+    still exists, which it can with no process running, since a reply on the page resumes
+    it. A session on an older Leaf can read as not alive while it works. A served page
+    also has the number of items in Questions (`questions`) and its open and unread
+    `threads`."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}

@@ -24,7 +24,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
-from render_harness import sending
+from render_harness import rgb_pixel, sending
 
 from leaf.agents.presence import pages_reading
 from leaf.log import event_log as events_model
@@ -341,8 +341,8 @@ def test_a_page_loading_in_a_dark_browser_shows_no_white_frame(webkit_browser, s
     with page.expect_request(f"**/api/samples/{survey}/**"):
         page.locator("lf-fleet .lf-fleet-row", has_text="Survey notes").click()
     drawn = page.locator('lf-fleet iframe[data-lf-active="1"]').screenshot()
-    middle = Image.open(io.BytesIO(drawn)).convert("L")
-    assert middle.getpixel((middle.width // 2, middle.height // 2)) < 60
+    stage = Image.open(io.BytesIO(drawn)).convert("RGB")
+    assert max(rgb_pixel(stage, (stage.width // 2, stage.height // 2))) < 60
     for route in waiting:
         route.fulfill(body="<!doctype html>", content_type="text/html")
 

@@ -64,6 +64,14 @@ variants:
     metadata:
       scenario: ask-held
       purpose: A choice the user answered with a question, which the agent restates in chat, isn't asked again, since the page still holds it for the agent's answer.
+  ask-put-off:
+    metadata:
+      scenario: ask-put-off
+      purpose: A file the user said on the page they'd bring on Monday, with the work waiting on it on hold, isn't asked for again when the closing line mentions the wait.
+  ask-hold-unasked:
+    metadata:
+      scenario: ask-hold-unasked
+      purpose: A file only the closing line asks the user for goes in Questions, though the work waiting on it is on hold.
   ask-answered:
     metadata:
       scenario: ask-answered

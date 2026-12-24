@@ -1539,6 +1539,35 @@ def test_a_press_away_from_an_open_draft_saves_it(browser, serve):
     expect(page.locator(".lf-live")).to_have_text("Edited “Landing the branches”")
 
 
+def test_a_tap_on_a_link_away_from_a_draft_saves_it_as_the_click_arrives(iphone, serve):
+    """Safari sends a tap no click if a control comes into view between the finger's lift
+    and the click, as the draft's Edit does once its editor closes. So the editor stays
+    until the click, and the tap both saves the draft and follows the link."""
+    source = leaf_page(
+        "walk",
+        '<h1 id="t">Walk</h1><lf-draft id="note"><pre>We meet at nine.</pre></lf-draft>'
+        '<p>Read the <a id="link" href="#kit">kit list</a>.</p>'
+        '<div style="height: 900px"></div><h2 id="kit">Kit list</h2>',
+    )
+    page = open_page(None, live_url(serve(source)), context=iphone)
+    draft = page.locator("#note")
+    draft.get_by_role("button", name="Edit").tap()
+    editor = draft.locator("leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.insert_text("Bring lunch. ")
+    # The mouse events a tap sends begin after its release and before its click.
+    page.evaluate(
+        """() => addEventListener("mousemove", () => {
+          window.__open = !!document.querySelector("#note leaf-text");
+        }, { capture: true, once: true })"""
+    )
+    with sending(page, "the edit"):
+        page.locator("#link").tap()
+    assert page.evaluate("window.__open") is True
+    expect(editor).to_have_count(0)
+    page.wait_for_url("**#kit")
+
+
 def test_a_rendered_continuation_click_edits_the_exact_source_position(browser, serve):
     """Parser-expanded indentation keeps the native pointer's source coordinate."""
     sources = ["- first\n\tcontinued **target**", "1. first\n\tcontinued **target**"]

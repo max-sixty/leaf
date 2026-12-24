@@ -4096,11 +4096,8 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
     would stand the aim a control's gap outside: 0 is also where the outline of a box
     that states nothing stands.
 
-    A joined choice clips its cells, so a cell leaves no room for a mark outside it and
-    states its marks one band inside its edge (options.css). The aim and the comment's
-    mark both stand there: an aim standing outside, across the frame and the next cell,
-    while the comment's stood inside, would move the frame going from one to the
-    other."""
+    An option states its marks on its edge too (options.css). The aim and the comment's
+    mark both stand there, so the frame doesn't move going from one to the other."""
     page = open_page(
         browser,
         serve(
@@ -4131,7 +4128,7 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
         page.keyboard.down("Alt")
         expect(page.locator("[data-lf-aimed]")).to_have_id("ship-thursday")
         aimed = cell.evaluate(MARK)
-        assert aimed["offset"] + aimed["width"] <= 0, aimed
+        assert aimed["offset"] == 0, aimed
         page.mouse.down()
         page.mouse.up()
         page.keyboard.up("Alt")

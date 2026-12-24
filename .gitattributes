@@ -1,6 +1,7 @@
 # Generated vendor bundles and styles (build/browser/build.mjs).
 browser/vendor/** linguist-generated=true
 packages/*/vendor/** linguist-generated=true
+server/vendor/** linguist-generated=true
 browser/styles/vendor/** linguist-generated=true
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).
@@ -30,6 +31,8 @@ dev/leaf_dev/in_page/[!_]*.py linguist-generated=true
 /tests export-ignore
 /dev/** export-ignore
 /dev/pyproject.toml -export-ignore
+/server/**/*.test.ts export-ignore
+/server/tsconfig.json export-ignore
 /worker/** export-ignore
 /worker/pyproject.toml -export-ignore
 

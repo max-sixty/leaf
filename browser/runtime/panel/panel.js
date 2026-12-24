@@ -507,7 +507,10 @@ function panelCore({
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
-    partCommands: partCommands(messageCommands),
+    partCommands: partCommands({
+      ...messageCommands,
+      showTask: workLists.showTask,
+    }),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -1127,8 +1130,8 @@ export function createPanel(options              ) {
   // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
   // last held (records/editor-sessions.js), as the comment surface keeps its last box's.
-  // The entry module builds it on Effect UI's sync Scheduler, with the root's other
-  // views (leaf.js, `views`).
+  // The application builds it on Effect UI's sync Scheduler, with the root's other
+  // views (application.js, `applicationLayer`).
   const features = {
     panel: Layer.merge(
       FloatingPanel.toLayer(Panel),

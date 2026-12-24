@@ -23,21 +23,13 @@
    read uses `AtomRegistry.AtomRegistry` (`registry.get`); imperative code outside Effect
    passes `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's
    own. */
-import {
-  Cause,
-  Context,
-  Effect,
-  Exit,
-  Fiber,
-  Option,
-
-} from "/vendor/effect-ui.js";
+import { Cause, Effect, Exit, Fiber,            } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { MarginLayout } from "./host/app-services.js";
+import { Margin } from "./annotations/overlay.js";
 import {
   captureDocumentEntry,
-  documentContextFor,
+  getService,
 
 } from "./base/document-context.js";
 
@@ -87,10 +79,7 @@ export function holdPlace(
   column         ,
   standIn                                                ,
 ) {
-  const flush = Option.getOrUndefined(
-    Context.getOption(documentContextFor(document), MarginLayout),
-  );
-  return holdReadingPlace(column, standIn, flush);
+  return holdReadingPlace(column, standIn, getService(Margin).flushLayout);
 }
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing

@@ -4304,6 +4304,11 @@ data-width="available"><form><fieldset id="design"><legend>Design</legend>
     )
     assert scene["y"] + scene["height"] <= min(settings["y"], preview["y"])
     assert scene["x"] + scene["width"] >= settings["x"] + settings["width"] - 1
+    # Each form says which it is.
+    headings = page.locator("#rail > form").evaluate_all(
+        "forms => forms.map(form => getComputedStyle(form, '::before').content)"
+    )
+    assert headings == ['"Choices"', '"Scene"']
 
     split = page.get_by_role(
         "radio", name="Triage split in two panes A list beside the question"

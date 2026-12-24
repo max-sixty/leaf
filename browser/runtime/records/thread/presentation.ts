@@ -17,7 +17,6 @@ import { createStateAtom } from "../../base/state-atom.js";
 import { readerAt } from "./primary-reader.js";
 import { declareOutletSide } from "./surfaces.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
 import type { OpenPrimary, PrimaryPresentation } from "./destination.js";
 
@@ -47,17 +46,15 @@ type Entry = {
 };
 
 export function createThreadPresentation({
-  surfaceView,
+  composition,
   attachPrimary,
 }: {
-  surfaceView: ThreadCommands & {
-    composition: CompositionSurface;
-  };
+  composition: CompositionSurface;
   // Makes a reader the page's primary until what it returns gives the place up, refusing
   // a second while one holds it (records/thread/destination.js, `attachPrimary`).
   attachPrimary: (presentation: PrimaryPresentation) => () => void;
 }) {
-  declareOutletSide(surfaceView.composition);
+  declareOutletSide(composition);
 
   // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
   // chrome registers one that yields (`registerChromeThreadPresentation`, which the

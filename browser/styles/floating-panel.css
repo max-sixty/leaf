@@ -852,7 +852,7 @@
     /* Each mark's ink, which its pips and a long walk's track take. */
     --lf-stop-ink-user: var(--lf-ok);
     --lf-stop-ink-thread: var(--lf-accent);
-    --lf-stop-ink-draft: var(--lf-draft);
+    --lf-stop-ink-draft: var(--lf-faint);
     --lf-stop-ink-settled: var(--lf-muted);
     --lf-stop-ink-plain: var(--lf-muted);
     display: inline-flex;

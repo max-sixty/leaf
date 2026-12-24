@@ -10,19 +10,16 @@ transcript (`delivery.confirm_entered`). Between turns the adapter offers it
 (`codex_adapter.py`), and the website's host starts a turn with it
 (`worker/leaf_website`).
 
-A website or desktop delivery enters its turn as a `leaf_delivery` tool output
-(`app_server_turn_start_params`), so it adds no user message to the task's transcript.
+A website delivery enters its turn as a `leaf_delivery` tool output
+(`app_server_turn_start_params`), which adds no user message to the task's transcript.
 `start_app_server_delivery` sends `turn/start` with the delivery id as
-`clientUserMessageId`, and raises `AppServerDeliveryUncertain` when a failed start may
-have left a turn running.
+`clientUserMessageId`.
 """
 
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.delivery import (
-    DeliveryRefused,
     batch_data,
     deliverable,
     inline_context,
@@ -33,7 +30,6 @@ from leaf.agents.delivery import (
     wake_inputs,
 )
 from leaf.agents.presence import read_work
-from leaf.agents.thread import fail_answer
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, Refused
@@ -43,14 +39,9 @@ from leaf.records.transaction import (
     PageTransaction,
     held_pages,
     reading_page,
-    requires_agent_attention,
     restore_page_claim,
 )
 from leaf.records.work_state import WorkState
-
-
-class AppServerDeliveryUncertain(RuntimeError):
-    """A delivery may have started, but its acknowledgement was lost."""
 
 
 def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
@@ -76,30 +67,25 @@ def start_app_server_delivery(send, thread_id: str, payload: dict) -> dict:
     before the request, this boundary captures its epoch; the returned identity
     is adopted only against that epoch or its own synchronous provider prompt.
 
-    A definitive refusal (`AppServerRequestRejected`) means no turn exists. A
-    request that went out with no answer, or an answer without a turn, raises
-    `AppServerDeliveryUncertain`: a turn carrying this delivery may be running,
-    and the client decides what that means for the turn it may have made.
+    A start that names no turn, or that a newer session epoch overtook, raises
+    `RuntimeError`. A turn carrying this delivery may be running all the same, and the
+    client decides what that means for the turn it may have made.
     """
     try:
         expected = session_record(thread_id)
         started = send("turn/start", app_server_turn_start_params(thread_id, payload))
-    except AppServerRequestRejected:
-        raise
     # An interrupt mid-request passes through unwrapped, so it ends the process
     # rather than reading as a start to retry.
     except Exception as error:
-        raise AppServerDeliveryUncertain(
+        raise RuntimeError(
             f"the Codex App Server turn was not acknowledged: {error}"
         ) from error
     turn_id = (started.get("turn") or {}).get("id")
     if not turn_id:
-        raise AppServerDeliveryUncertain("Codex App Server returned no turn id")
+        raise RuntimeError("Codex App Server returned no turn id")
     admitted = start_session_turn(thread_id, turn_id, expected)
     if admitted is None:
-        raise AppServerDeliveryUncertain(
-            "a newer session epoch superseded the provider start"
-        )
+        raise RuntimeError("a newer session epoch superseded the provider start")
     return admitted
 
 
@@ -177,59 +163,6 @@ def record_taken(payload: dict, session_id: str, turn: str | None) -> list[Path]
             continue
         taken.append(page_dir)
     return taken
-
-
-UNCONFIRMED_DELIVERY = "delivery_unconfirmed"
-UNCONFIRMED_TEXT = (
-    "Leaf could not confirm this delivery and will not retry it automatically. "
-    "Send it again if I still need an answer."
-)
-
-
-def fail_unconfirmed(payload: dict, session_id: str) -> None:
-    """Tell the user, on each input of a delivery whose start nothing confirmed, that no
-    answer is coming, and let the cursor pass it, so nothing sends it again. What else
-    the delivery carried goes with the next one (`delivery.changes_since`). Input another
-    turn has taken since is that turn's to answer. A call cut short can be repeated
-    (`attempt`)."""
-    for batch in payload["batches"]:
-        page_dir = Path(batch["page"])
-        try:
-            # The page may have changed hands, or been replaced by another at its path.
-            with (
-                PageTransaction(page_dir) as page,
-                receive_batch(page, batch, session_id=session_id, confirm=False),
-            ):
-                waiting = {event["id"] for event in deliverable(page)}
-            events = [event for event in batch["events"] if event["id"] in waiting]
-            if not events:
-                continue
-            batch = {**batch, "events": events}
-            for event in filter(requires_agent_attention, events):
-                fail_answer(
-                    page_dir,
-                    event["id"],
-                    UNCONFIRMED_DELIVERY,
-                    UNCONFIRMED_TEXT,
-                    attempt=f"unconfirmed-{payload['id']}-{event['id']}",
-                    claimed_session=session_id,
-                )
-            # The failed pickup names every input the ack passes, as every ack's
-            # pickup does. On an input the failure answer settled it changes nothing:
-            # only an action still owed reads a failed pickup (`workflows`).
-            with (
-                PageTransaction(page_dir) as page,
-                receive_batch(page, batch, session_id=session_id) as events,
-            ):
-                record_pickup(
-                    page,
-                    events,
-                    phase="failed",
-                    session=session_id,
-                    failure=UNCONFIRMED_DELIVERY,
-                )
-        except (FileNotFoundError, DeliveryRefused):
-            continue
 
 
 def delivery_owed_updates(payload: dict) -> list[dict]:

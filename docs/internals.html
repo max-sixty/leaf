@@ -1285,10 +1285,10 @@ flowchart TD
                   </tr>
                   <tr>
                     <th scope="row">Codex</th>
-                    <td>Hooks + adapter queue / desktop tool output</td>
+                    <td>Hooks + adapter queue</td>
                     <td>
-                      Hook injects inline and transcript shows it, or a queued or
-                      desktop turn reads it
+                      Hook injects inline and transcript shows it, or a queued turn
+                      reads it
                     </td>
                   </tr>
                   <tr>
@@ -1345,9 +1345,8 @@ flowchart TD
                   <code>leaf server start</code> connects the page to the current Codex
                   task. <code>leaf page claim ./review</code> connects delivery when
                   claiming a page without serving it. An update the agent's hooks can't
-                  hand into a running turn goes to a chat the desktop app has open as a
-                  turn the app starts, with no message in the user’s name. In any other
-                  chat, an IDE or a terminal, it is queued as the task's next message.
+                  hand into a running turn is queued as the task's next message, in the
+                  desktop app, an IDE or a terminal alike.
                 </p>
                 <p id="host-website">
                   On leaf.page, the website host starts a Codex task over App Server for
@@ -1776,10 +1775,9 @@ flowchart TD
                     </td>
                     <td>
                       <lf-gloss
-                        ><span class="m-partial">Desktop</span
+                        ><span class="m-no"><span class="site-sr-only">No</span></span
                         ><span popover
-                          >Hidden tool output in the desktop app; visible user message
-                          on <code>codex queue</code>.</span
+                          >Visible user message on <code>codex queue</code>.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1905,7 +1903,7 @@ flowchart TD
                   </li>
                   <li>
                     <strong>Codex:</strong> runs a detached adapter process to queue the
-                    next turn or trigger desktop tool output.
+                    next turn.
                   </li>
                   <li>
                     <strong>Antigravity:</strong> has no between-turn watch; the page
@@ -3541,8 +3539,8 @@ flowchart TD
                   <tr id="stages-failed">
                     <th scope="row"><em>Not answered</em></th>
                     <td>
-                      The turn failed or delivery could not be confirmed (website and
-                      Codex adapter), so On Me asks the user to send it again.
+                      On leaf.page, the agent could not start or its turn ended without
+                      an answer, so On Me asks the user to send it again.
                     </td>
                   </tr>
                 </tbody>

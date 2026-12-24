@@ -2,10 +2,10 @@
 
 What running each route into the Codex desktop app showed, how to try them again, and
 the MCP designs that nobody is building. The adapter's own header
-(`src/leaf/agents/codex_desktop.py`) holds how the route Leaf uses works, [Session
-lifetime, “Watchers”](../src/leaf/session-lifetime.md#watchers) today's delivery, and
-[#4051](https://github.com/max-sixty/leaf/issues/4051) what the app would have to
-change.
+(`src/leaf/agents/codex_adapter.py`) holds how the route Leaf uses, `codex queue`, works,
+[Session lifetime, “Watchers”](../src/leaf/session-lifetime.md#watchers) today's
+delivery, and [#4051](https://github.com/max-sixty/leaf/issues/4051) what the app would
+have to change.
 
 ## Delivery without user messages
 
@@ -14,10 +14,12 @@ input. In the Codex 0.177.1 schema (`codex app-server generate-json-schema
 --experimental`), `turn/start` takes `toolOutput`, but `thread/queue/add` takes only
 `UserInput`, so a queued message reaches an idle chat as the user's own.
 
-- **The app's private router** (`$CODEX_HOME/ipc/ipc.sock`), which the adapter uses.
-  Desktop 26.1209.22210 refuses the connection, and neither of its bundles (`app.asar`,
-  `webview.asar`) contains the router's methods `thread-owner-discovery` and
-  `thread-follower-start-turn`, so there Leaf falls back to the queue.
+- **The app's private router** (`$CODEX_HOME/ipc/ipc.sock`) is gone. Desktop
+  26.1029.61003 started a turn on a tool output through it, in a chat a window had open.
+  Desktop 26.1209.22210 and 26.1215.61830 refuse the connection, and neither of their
+  bundles (`app.asar`, `webview.asar`) contains its methods `thread-owner-discovery` and
+  `thread-follower-start-turn`. The socket file stays behind, so its presence says
+  nothing.
 - **The local daemon and its proxy** reach no desktop chat. The app's chats run on an
   App Server child it speaks to over stdio, and `codex app-server daemon` is a separate
   process: `thread/list` shows every chat, since it reads the shared `CODEX_HOME`, but
@@ -32,13 +34,13 @@ input. In the Codex 0.177.1 schema (`codex app-server generate-json-schema
   and `codex app-server --listen ws://127.0.0.1:<port>` running. A second client then
   saw the open chat, started a turn in it with a tool output, and the window drew the
   answer with no user message. It wasn't built because a Dock launch doesn't set the
-  variable, a server has to keep running, and in that mode the app turns off its router
-  and its own config overrides.
+  variable, a server has to keep running, and in that mode the app turns off its own
+  config overrides.
 - **An `<external_event>`** is drawn only for a subscription from the `codex_apps` MCP
   server, which Leaf has none of.
 
-The router, bundle and `<external_event>` readings are from desktop 26.1209.22210. The
-others are from desktop 26.1029.61003 and a Codex 0.166.0 daemon, on 4 November 2026.
+The `<external_event>` reading is from desktop 26.1209.22210. The daemon and variable
+readings are from desktop 26.1029.61003 and a Codex 0.166.0 daemon, on 4 November 2026.
 
 ### Try a route without touching the user's app
 
@@ -67,19 +69,18 @@ open -n -g -j --env CODEX_HOME="$home" --env CODEX_ELECTRON_USER_DATA_PATH="$dat
   `extensionHostPath` in `~/.codex/chrome-native-hosts-v2.json`, or ChatGPT for Chrome
   stops reaching the user's app.
 
-### The transcript record that settles a start
+### The transcript record of a tool output
 
-When Leaf can't read the app's answer to a start, it settles the start from the chat's
-transcript (`harnesses.codex.codex_entered`). Codex 0.166.0-alpha.6, the app's bundled
-binary, wrote this for a tool output a probe sent, so its text is the probe's own:
+A turn the website's host starts opens on a tool output, and Leaf reads in the task's
+transcript that it entered the model's context (`harnesses.codex.codex_entered`). Codex
+0.166.0-alpha.6, the app's bundled binary then, wrote this for a tool output a probe
+sent, so its text is the probe's own:
 
 ```text
 {"timestamp":"2026-11-05T06:37:47.820Z","ordinal":24,"type":"event_msg","payload":{"type":"item_completed","thread_id":"01a1aa6d-7a33-7b10-bfa5-4abf3d94c58c","turn_id":"01a1aa6d-8980-78a3-a770-578d863dcacd","item":{"type":"FunctionCallOutput","id":"fco_01a1aa6d-8980-78a3-a770-579bc2e71e00","name":"leaf_delivery","output":"{\"id\": \"probe0001\", \"note\": \"Leaf probe baseline. Reply with exactly the word: baseline\"}"},"started_at_ms":1793860667820,"completed_at_ms":1793860667820}}
 ```
 
-Leaf envelopes of 55 bytes, 60 KB and 400 KB were each stored verbatim. No record was
-captured from a turn that a window of the app started, though the app's own chats record
-every completed item in the same envelope.
+Leaf envelopes of 55 bytes, 60 KB and 400 KB were each stored verbatim.
 
 Codex 0.177.4 runs no `UserPromptSubmit` hook for a turn that starts on a tool output,
 and its transcript already holds the output when that turn's other hooks run. So no hook

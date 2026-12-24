@@ -289,7 +289,7 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     # Clicking straight into the framed page from an unfocused `document.body` (no
     # `focusout`) shifts focus through `dom/focus.ts`'s `window` `blur` listener. Fleet
     # takes focus as the page arrives, so a press on the page's own words lets go of it.
-    expect(page.locator("lf-fleet .lf-fleet-shell")).to_be_focused()
+    expect(page.locator("lf-fleet")).to_be_focused()
     outside.click()
     page.wait_for_function("() => document.activeElement === document.body")
     page.mouse.click(frame_box["x"] + 200, frame_box["y"] + 200)

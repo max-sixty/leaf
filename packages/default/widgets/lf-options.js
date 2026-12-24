@@ -285,7 +285,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
   ReachedField: {},
   Wrote: { text: Schema.String },
   Sent: UnsentWords,
-  PressedCircle: UnsentWords,
   PressedOwn: { index: Schema.Number },
   Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
@@ -465,6 +464,17 @@ export const ReachField = Command.make("ReachOptionsField", {}, () =>
     if (!field) return;
     focusDestination(field, "move");
     scrollIntoView(field, { block: "nearest" });
+  }),
+);
+
+/** Words that answer the question leave the user on it, where the next key walks or
+ *  picks, as Send leaves a thread's box for its thread (records/thread/landing.js). A
+ *  question taking several stays open until Done, so its field keeps the user. */
+export const StandOnQuestion = Command.make("StandOnQuestion", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const group = Option.getOrNull(yield* refs.lookup(OptionsRoot));
+    if (group) focusDestination(group, "return");
   }),
 );
 
@@ -674,16 +684,14 @@ export const Options = Html.component({
         : $.model,
     Wrote: ($, { text }) =>
       $.run(KeepWords.make({ group: groupConfig($.props).id, text })),
-    Sent: ($, sent) =>
-      available($.props.state, "choose")
-        ? $.run(answerInWords($.props, $.reads.facts, sent))
-        : $.model,
-    PressedCircle: ($, beside) => {
+    Sent: ($, sent) => {
       if (!available($.props.state, "choose")) return $.model;
-      const reached = $.run(ReachField.make().pipe(Command.asNoop));
-      return beside.text
-        ? reached.run(answerInWords($.props, $.reads.facts, beside))
-        : reached;
+      const answers = sent.text !== "";
+      const land =
+        answers && !groupConfig($.props).multiple ? StandOnQuestion : ReachField;
+      return (answers ? $.run(answerInWords($.props, $.reads.facts, sent)) : $).run(
+        land.make().pipe(Command.asNoop),
+      );
     },
     PressedOwn: ($, { index }) => {
       const { props } = $;
@@ -911,9 +919,7 @@ export const Options = Html.component({
                         .key("circle")
                         .attr("part", "circle")
                         .attr("aria-hidden", "true")
-                        .on("click", () =>
-                          OptionsMessage.PressedCircle(unsent(groupId)),
-                        ),
+                        .on("click", () => OptionsMessage.Sent(unsent(groupId))),
                     )
                 : null,
               choosable && multiple

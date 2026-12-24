@@ -1,4 +1,4 @@
-/* Compiled from margin_status.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_status.py does inside the page: the contributions it
+/* Compiled from margin_status.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/status.spec.ts does inside the page: the contributions it
    stands (contributions.ts, `stand`), and the state it changes them by. */
 import { readApplication } from "/runtime/check-api.js";
 import {

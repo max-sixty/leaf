@@ -6,6 +6,7 @@ import { Cause, Config, Effect, Option, References } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { mcpCommand } from "./agents/mcp";
+import { packageCommand } from "./commands/package";
 import { pageCommand } from "./commands/page-events";
 import { runLeafCommand } from "./platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "./platform/env";
@@ -34,7 +35,7 @@ const leafCommand = Command.make("leaf").pipe(
     "Build and run interactive pages a session shares with its user.",
   ),
   Command.withGlobalFlags([rootFlag]),
-  Command.withSubcommands([pageCommand, mcpCommand]),
+  Command.withSubcommands([pageCommand, packageCommand, mcpCommand]),
 );
 
 const inHarnessSession: Effect.Effect<boolean> = Effect.gen(function* () {

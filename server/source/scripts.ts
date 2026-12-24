@@ -7,14 +7,14 @@
  */
 import * as acorn from "acorn";
 
-interface AstNode {
+export interface AstNode {
   readonly type: string;
   readonly start: number;
   readonly end: number;
   readonly [key: string]: unknown;
 }
 
-const isAstNode = (value: unknown): value is AstNode =>
+export const isAstNode = (value: unknown): value is AstNode =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as { readonly type?: unknown }).type === "string" &&
@@ -24,25 +24,76 @@ const isAstNode = (value: unknown): value is AstNode =>
 const isStringLiteral = (node: unknown): node is AstNode & { readonly value: string } =>
   isAstNode(node) && node.type === "Literal" && typeof node.value === "string";
 
-const parseProgram = (source: string): AstNode | undefined => {
+interface JsParseError {
+  readonly line: number;
+  readonly column: number;
+  readonly message: string;
+}
+
+type ParseProgramResult =
+  | { readonly program: AstNode; readonly error?: undefined }
+  | { readonly program?: undefined; readonly error: JsParseError };
+
+const acornErrorInfo = (error: unknown): JsParseError => {
+  const loc =
+    typeof error === "object" &&
+    error !== null &&
+    "loc" in error &&
+    typeof (error as { loc?: unknown }).loc === "object" &&
+    (error as { loc?: unknown }).loc !== null
+      ? (error as { loc: { line?: unknown; column?: unknown } }).loc
+      : undefined;
+  const line =
+    typeof loc?.line === "number" && Number.isInteger(loc.line) && loc.line >= 1
+      ? loc.line
+      : 1;
+  const column =
+    typeof loc?.column === "number" && Number.isInteger(loc.column) && loc.column >= 0
+      ? loc.column + 1
+      : 1;
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const message = rawMessage.replace(/\s*\(\d+:\d+\)$/, "");
+  return { line, column, message };
+};
+
+export const parseProgramResult = (source: string): ParseProgramResult => {
   const options: acorn.Options = {
     ecmaVersion: "latest",
     sourceType: "module",
     allowHashBang: true,
     allowReturnOutsideFunction: true,
   };
+  let moduleError: unknown;
   try {
-    return acorn.parse(source, options) as unknown as AstNode;
+    const parsed: unknown = acorn.parse(source, options);
+    if (isAstNode(parsed)) return { program: parsed };
+  } catch (error) {
+    moduleError = error;
+  }
+  try {
+    const parsed: unknown = acorn.parse(source, { ...options, sourceType: "script" });
+    if (isAstNode(parsed)) return { program: parsed };
   } catch {
-    try {
-      return acorn.parse(source, {
-        ...options,
-        sourceType: "script",
-      }) as unknown as AstNode;
-    } catch {
-      return undefined;
+    // Report the module parse error since Leaf browser modules are ES modules.
+  }
+  return { error: acornErrorInfo(moduleError ?? new Error("syntax error")) };
+};
+
+/** Direct AST child entries (`[fieldKey, childNode]`) of `node` in document order. */
+export const astChildren = (node: AstNode): Array<readonly [string, AstNode]> => {
+  const children: Array<readonly [string, AstNode]> = [];
+  for (const key of Object.keys(node)) {
+    if (key === "type" || key === "start" || key === "end") continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (isAstNode(item)) children.push([key, item]);
+      }
+    } else if (isAstNode(value)) {
+      children.push([key, value]);
     }
   }
+  return children;
 };
 
 /**
@@ -52,7 +103,7 @@ const parseProgram = (source: string): AstNode | undefined => {
  * to the browser.
  */
 export const extractJsImports = (source: string): ReadonlyArray<string> => {
-  const program = parseProgram(source);
+  const { program } = parseProgramResult(source);
   if (program === undefined) return [];
 
   const found: Array<readonly [number, number, string]> = [];
@@ -90,20 +141,9 @@ export const extractJsImports = (source: string): ReadonlyArray<string> => {
 
     // Push child nodes in reverse order so document-order traversal stays
     // stack-safe on deeply nested bundles.
-    const children: Array<AstNode> = [];
-    for (const key of Object.keys(node)) {
-      if (key === "type" || key === "start" || key === "end") continue;
-      const value = node[key];
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (isAstNode(item)) children.push(item);
-        }
-      } else if (isAstNode(value)) {
-        children.push(value);
-      }
-    }
+    const children = astChildren(node);
     for (let i = children.length - 1; i >= 0; i--) {
-      stack.push(children[i]!);
+      stack.push(children[i]![1]);
     }
   }
 

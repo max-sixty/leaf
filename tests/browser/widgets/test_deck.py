@@ -1112,6 +1112,51 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
 
 
+def test_a_swipe_begun_on_a_code_block_sends_the_card_on_and_adds_no_back_step(
+    browser, serve
+):
+    """A code block's lines wrap, so a sideways drag on one is the card's, though the
+    block could scroll that way. Moving through a deck leaves the browser's Back where it
+    was, since the user is still in the deck."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Code in a card",
+                '<h1>Code in a card</h1><lf-deck id="deck">'
+                + card("store", "Keep Redis?").replace(
+                    "</h3>", "</h3><pre><code>store = redis()</code></pre>", 1
+                )
+                + card("beta", "Ship the beta?")
+                + "</lf-deck>",
+            )
+        ),
+        context=context,
+    )
+    open_card(page, "store-ask")
+    page.wait_for_function(LANDED)
+    steps = page.evaluate("() => history.length")
+    box = page.locator("#store-ask pre").bounding_box()
+    x, y = box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2
+    cdp = devtools(page)
+    for dx in range(0, -201, -20):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove" if dx else "touchStart",
+                "touchPoints": [{"x": x + dx, "y": y, "id": 0}],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_function(f"() => ({OPEN})() === 'beta-ask'")
+    expect(page.locator("#beta-ask")).to_be_visible()
+    page.wait_for_function(LANDED)
+    assert page.evaluate("() => history.length") == steps
+
+
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
     """Text a card's content marks `contenteditable="false"`, as a diff's rows are, is
     no control, so a swipe begun on it holds the card as one begun on plain text does."""

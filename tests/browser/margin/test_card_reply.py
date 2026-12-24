@@ -3233,9 +3233,12 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     expect(preview.get_by_text("And by the window?")).to_be_in_viewport(ratio=1)
 
 
-def test_a_card_shows_a_second_reply_whole_with_no_new_reply(browser, serve):
+@pytest.mark.parametrize("working", [False, True], ids=["alone", "after working words"])
+def test_a_card_keeps_the_message_above_each_later_reply(browser, serve, working):
     """The agent's second reply to the user's turn, which the card has room for though not
-    for the turn with it, shows whole at the card's end, and nothing says it is new."""
+    for the turn with it, shows whole at the card's end, and nothing says it is new. So it
+    does where it replaces a working message that took as much room. A third too long to
+    fit with the second leaves the second in sight and waits behind New reply."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 520)
@@ -3244,12 +3247,36 @@ def test_a_card_shows_a_second_reply_whole_with_no_new_reply(browser, serve):
     expect(preview).to_be_visible()
     rendered(page)
     agent_says(page, serve.page_dir, "Tracing each one first.")
+    if working:
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Claude",
+                "parent": LONG_THREAD_ROOT["id"],
+                "revision": 1,
+                "text": "Reading how each layer closes. " * 16,
+                "ephemeral": True,
+            },
+        )
+        told(page)
+        rendered(page)
     agent_says(page, serve.page_dir, "Both layers now close. " * 30)
     rendered(page)
     transcript = preview.locator(".lf-thread-transcript")
+    press = preview.locator(".lf-new-reply")
+    second = preview.get_by_text("Both layers now close.")
     assert transcript.evaluate("l => l.scrollHeight - l.clientHeight") > 10
-    expect(preview.locator(".lf-new-reply")).to_have_count(0)
-    expect(preview.get_by_text("Both layers now close.")).to_be_in_viewport(ratio=1)
+    expect(press).to_have_count(0)
+    expect(second).to_be_in_viewport(ratio=1)
+    agent_says(page, serve.page_dir, "One more layer turned up. " * 90)
+    expect(press).to_have_text("New reply")
+    rendered(page)
+    expect(second).to_be_in_viewport(ratio=1)
+    press.click()
+    expect(preview.get_by_text("One more layer turned up.")).to_be_in_viewport()
+    expect(press).to_have_count(0)
 
 
 def test_new_reply_names_the_reply_out_of_sight_of_two_that_arrive_together(

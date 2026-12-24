@@ -25,6 +25,7 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  sending,
   tabOnto,
   told,
   waitForRevision,
@@ -876,3 +877,28 @@ test(
     await expect(why).toBeFocused();
   },
 );
+
+test("a question that a new version settles lets go of the option picked", async ({
+  page,
+  serve,
+  browserName,
+}) => {
+  test.skip(browserName === "firefox", "Firefox keeps focus on a folded option");
+  const question = (settled = "") =>
+    leafPage(
+      "Settled pick",
+      `<lf-group id="q" label="Which one?"><h2>Which one?</h2>
+<lf-options id="picks"${settled}><lf-option id="flag" label="Flag">Behind a flag.</lf-option>
+<lf-option id="fill" label="Fill">Fill it first.</lf-option></lf-options></lf-group>`,
+    );
+  const served = await serve(question());
+  await openPage(page, served.baseUrl);
+  const option = page.locator("#fill");
+  await sending(page, "the pick", () => option.click());
+  await expect(option).toBeFocused();
+
+  await served.publish(2, question(" settled"), "Filled it first");
+  await expect(page.locator("#picks .lf-settled")).toContainText("Settled: Fill");
+  await rendered(page);
+  await expect(option).not.toBeFocused();
+});

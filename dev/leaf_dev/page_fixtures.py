@@ -509,6 +509,7 @@ def prepare_page(
     current_note: str = "Draft as authored",
     earlier_note: str = "Earlier draft",
     each_version: Callable[[Path], None] | None = None,
+    dressed: Callable[[str], str] | None = None,
     assets: Path | None = None,
 ) -> PreparedPage:
     """Build one page directory from an authored fixture.
@@ -529,7 +530,7 @@ def prepare_page(
 
     `each_version` is called with each version's source once it is stamped and the
     seed events it holds are in the log, so it reads the page as a builder leaves it
-    at that version.
+    at that version. `dressed` gives each version's markup what its host adds to it.
     """
     selection = package_selection_args(fixture.packages)
     if initialize:
@@ -541,6 +542,8 @@ def prepare_page(
     for binding, path in fixture.bindings.items():
         run_leaf("file", "bind", str(page), binding, str(page / PAGE_FILES_DIR / path))
     markup = {version: authored_markup(version, assets) for version in fixture.versions}
+    if dressed is not None:
+        markup = {version: dressed(written) for version, written in markup.items()}
     (page / "index.html").write_text(markup[fixture.source], encoding="utf-8")
     if fixture.media.is_dir():
         shutil.copytree(fixture.media, page / "media", dirs_exist_ok=True)

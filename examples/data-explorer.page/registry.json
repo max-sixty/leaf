@@ -6,6 +6,14 @@
         "source": {
           "type": "string"
         },
+        "x": {
+          "description": "What the chart draws the planets by from left to right: `light`, the sunlight each gets, which is the default, or `size`, `distance`, `orbit` or `found`, the year it was found. The axis takes that range’s name, unit and scale.",
+          "enum": ["light", "size", "distance", "orbit", "found"]
+        },
+        "y": {
+          "description": "What the chart draws the planets by from bottom to top: `size`, which is the default, or any other value of `x`.",
+          "enum": ["light", "size", "distance", "orbit", "found"]
+        },
         "color": {
           "description": "What the chart’s dots are colored by: `star`, the star’s color, which is the default, or `how`, the way the planet was found. The Star color list or the Found by list beside the chart then says what each color means.",
           "enum": ["star", "how"]

@@ -112,15 +112,23 @@ export const scrollMoves = (
   );
 };
 
+// The style that says how `el` clips and scrolls what it holds: its own, but the root's
+// for a `body` whose overflow the browser hands to the window, which it does where the
+// root states none. That body still computes the overflow its author wrote.
+export const overflowStyle = (el: Element, style = getComputedStyle(el)) => {
+  const { body, documentElement } = el.ownerDocument;
+  const root = el === body ? getComputedStyle(documentElement) : null;
+  return root?.overflow === "visible" ? root : style;
+};
 // Whether the user can scroll along an axis whose computed overflow is `overflow`:
 // `auto` and `scroll`, not `hidden`, which only a script or a landing scrolls.
 export const userScrollport = (overflow: string) => /^(auto|scroll)$/.test(overflow);
 // Whether the user can scroll `box` down: it holds more than it shows there.
-export const userScrollsDown = (box: Element, { overflowY } = getComputedStyle(box)) =>
+export const userScrollsDown = (box: Element, { overflowY } = overflowStyle(box)) =>
   userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
 // Whether the user can scroll `box` along either axis.
 export function userScrolls(box: Element) {
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     userScrollsDown(box, style)

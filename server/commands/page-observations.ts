@@ -1,6 +1,6 @@
 /**
  * `leaf page observations PAGE [--tab ID] [--since ISO_TIME] [--until ISO_TIME] [--type TYPE]...`
- * CLI command (`src/leaf/commands/cli.py:observations`,
+ * CLI command (shares the on-disk contract with
  * `src/leaf/log/observation_log.py:read_observations`).
  *
  * Prints host-ordered diagnostics oldest first, one JSON record a line:

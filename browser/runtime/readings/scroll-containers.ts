@@ -9,7 +9,7 @@ import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
-import { userScrollsDown } from "../lib/scroll-range.js";
+import { overflowStyle, userScrollsDown } from "../lib/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import {
   aimedTop,
@@ -101,7 +101,7 @@ export function* carriersOf(node: Node | Range | null): Generator<Element> {
 export function* scrollChainOf(node: Element | null): Generator<Element> {
   for (let at = node; at && at !== pageScroller;) {
     const style = getComputedStyle(at);
-    if (userScrollsDown(at, style)) yield at;
+    if (userScrollsDown(at, overflowStyle(at, style))) yield at;
     const placer = placedBy(at, style);
     at = placer === undefined ? renderedParent(at) : placer;
   }

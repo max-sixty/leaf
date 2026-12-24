@@ -166,7 +166,7 @@ export const withPageTransaction = <A, E, R>(
           if (bytes.byteLength > 0 && bytes[bytes.byteLength - 1] !== 0x0a) {
             if (trailingChunkIsValidJson(bytes)) {
               yield* appendFdAtomic(lock.fd, NEWLINE, bytes.byteLength);
-              bytes = Uint8Array.of(...bytes, 0x0a);
+              bytes = Buffer.concat([bytes, NEWLINE]);
             } else {
               // Torn non-JSON fragment: leave untouched until an append ends it.
               needsLeadingNewline = true;
@@ -229,7 +229,7 @@ export const withPageTransaction = <A, E, R>(
                 const view = yield* loadPageSnapshotView(
                   resolvedPageDir,
                   currentEvents,
-                  events.map((event) => event["revision"]),
+                  events,
                 );
                 const now = yield* options.now ?? defaultNow;
                 const admitted = yield* Effect.fromResult(

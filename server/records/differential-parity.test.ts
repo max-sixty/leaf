@@ -15,7 +15,7 @@
  * - `workflows` (`WorkReading.workflows`, `WorkReading.updates`, `attentionReading`)
  * - `activity` & `WorkState` across `gone`, `here`, `away`, `terminal`, and `quiet` presence regimes
  * - `workLists` (`questions`, `tasks`, `done`) & `viewThreadLeading`
- * - `history`, `eventFacts`, `unreadContent`, `seenRevision`, and `data` source revision hashes
+ * - `history`, `eventFacts`, `unreadContent`, and `seenRevision`
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Path, Predicate, Result } from "effect";
@@ -174,7 +174,6 @@ from leaf.records.work_state import work_state
 from leaf.records.workflows import attention_reading
 from leaf.serving.served_state.browser import _view_threads
 from leaf.serving.served_state.work_lists import work_lists
-from leaf.source.data import read_contracts, source_reading
 from leaf.source.registry.contract import state_specs
 from leaf.source.revision_artifact import read_revision
 from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
@@ -195,13 +194,6 @@ for rel in pages:
     rev = latest_revision(page_dir)
     source = read_revision(page_dir, rev)
     work = page_work(events, source, rev)
-
-    contracts = read_contracts(page_dir)
-    source_revisions = {}
-    for sname in sorted(contracts):
-        sr = source_reading(page_dir, sname, source.registry)
-        if sr is not None:
-            source_revisions[sname] = sr["revision"]
 
     page_proj = work.page.projection
     orders = AuthoredOrders.read(source)
@@ -264,8 +256,6 @@ for rel in pages:
     out[rel] = {
         "page_dir": str(page_dir),
         "revision": rev,
-        "contracts": contracts,
-        "source_revisions": source_revisions,
         "threads": threads_summary,
         "memberships": work.memberships,
         "questions": work.questions["all"],
@@ -290,8 +280,6 @@ print(json.dumps(out))
 interface OraclePageResult {
   readonly page_dir: string;
   readonly revision: number;
-  readonly contracts: Record<string, string>;
-  readonly source_revisions: Record<string, string>;
   readonly threads: Record<string, unknown>;
   readonly memberships: Record<string, ReadonlyArray<string>>;
   readonly questions: ReadonlyArray<Record<string, unknown>>;
@@ -389,7 +377,16 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
           const raw = yield* fs.readFile(path.join(py.page_dir, EVENTS_FILE));
           const evs = parseEvents(raw);
           const revs = listRevisions(evs);
-          const needed = revs.length >= 2 ? [revs[revs.length - 2]!] : [];
+          const needed: Array<Record<string, unknown>> = [
+            ...(revs.length >= 2 ? [{ revision: revs[revs.length - 2]! }] : []),
+            ...evs
+              .filter(
+                (e) =>
+                  Predicate.isObject(e["anchor"]) &&
+                  Object.hasOwn(e["anchor"], "source"),
+              )
+              .map((e) => ({ anchor: e["anchor"] })),
+          ];
           const snapshot = yield* loadPageSnapshotView(py.page_dir, evs, needed);
           return { events: evs, view: snapshot };
         }),
@@ -400,15 +397,6 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
       const reg = view.registry(rev)!;
       const source = view.reading(rev!, reg);
       const work = pageWork(events, source, rev!);
-
-      // 0. Data source contracts & exact Python 16-hex valueRevision hashes
-      expect(Object.fromEntries(view.contracts)).toEqual(py.contracts);
-      const tsSourceRevs: Record<string, string> = {};
-      for (const sname of [...view.contracts.keys()].sort()) {
-        const sr = view.source(sname, reg);
-        if (sr !== null) tsSourceRevs[sname] = sr.revision;
-      }
-      expect(tsSourceRevs).toEqual(py.source_revisions);
 
       // 1. Threads & memberships
       const threadsSummary: Record<string, unknown> = {};

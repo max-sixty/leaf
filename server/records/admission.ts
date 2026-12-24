@@ -5,11 +5,9 @@
  * `src/leaf/source/{data,file_bindings}.py`, `src/leaf/log/event_log.py`).
  */
 import {
-  DateTime,
   Effect,
   Equal,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -48,8 +46,7 @@ import {
   schemaError,
   withLeafResources,
 } from "../source/schema";
-import { decodeUtf8Strict } from "../source/urls";
-import { canonicalPath, isAbsentError, isWithinDir } from "../storage/files";
+import { canonicalPath, isWithinDir } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { type EventMap, type EventRecord, acknowledged, loggedIds } from "./events";
@@ -110,8 +107,6 @@ import {
 export interface DataSourceReading {
   readonly contract: string;
   readonly revision: string;
-  readonly run: string;
-  readonly updated: string;
   readonly value?: unknown;
   readonly error?: string;
 }
@@ -226,27 +221,15 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
 
 const FILE_CONTRACT = "text-document";
 const FILE_BINDINGS_FILE = "files.json";
-const MAX_FILE_BYTES = 256 * 1024;
-const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
-const utf8Encoder = new TextEncoder();
-
-const DataSourceBodySchema = Schema.Struct({
-  format: Schema.Literal("leaf-data-source/16"),
-  contract: Schema.String,
-  run: Schema.String,
-  updated: Schema.String,
-  value: Schema.Unknown,
-});
-
 const DATA_SOURCE_RECORD = defineRecord({
   kind: "data-source",
   since: 16,
-  schema: DataSourceBodySchema,
+  schema: Schema.Struct({
+    format: Schema.Literal("leaf-data-source/16"),
+    contract: Schema.String,
+    value: Schema.Unknown,
+  }),
 });
-
-const decodeDataSource = Schema.decodeUnknownOption(
-  Schema.fromJsonString(DataSourceBodySchema),
-);
 
 const FILE_BINDINGS_RECORD = defineRecord({
   kind: "file-bindings",
@@ -277,234 +260,6 @@ const pythonJson = (value: unknown): string => {
  */
 export const valueRevision = (value: unknown): string =>
   sha256Hex(`${pythonJson(value)}\n`).slice(0, 16);
-
-const JSON_TOKEN_RE =
-  /"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}[\]:,]/gy;
-
-const skipJsonWs = (text: string, i: number): number => {
-  while (i < text.length) {
-    const c = text.charCodeAt(i);
-    if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d) i++;
-    else break;
-  }
-  return i;
-};
-
-/**
- * Extract the raw JSON substring of a top-level object property and normalize
- * its whitespace/exponents to Python's `json.dumps(..., ensure_ascii=False)`
- * spelling, preserving `.0` float spellings (e.g. `1236.0`), `e-08` exponents,
- * and file key order for all-digit object keys.
- */
-const rawJsonFieldRevision = (rawText: string, field: string): string | null => {
-  let pos = skipJsonWs(rawText, 0);
-  if (rawText[pos] !== "{") return null;
-  pos = skipJsonWs(rawText, pos + 1);
-
-  const nextToken = (): string | null => {
-    pos = skipJsonWs(rawText, pos);
-    JSON_TOKEN_RE.lastIndex = pos;
-    const m = JSON_TOKEN_RE.exec(rawText);
-    if (m === null) return null;
-    pos = JSON_TOKEN_RE.lastIndex;
-    return m[0];
-  };
-
-  while (pos < rawText.length && rawText[pos] !== "}") {
-    const keyTok = nextToken();
-    if (keyTok === null || !keyTok.startsWith('"')) return null;
-    const key = JSON.parse(keyTok) as string;
-    if (nextToken() !== ":") return null;
-    const valueStart = skipJsonWs(rawText, pos);
-    const out: Array<string> = [];
-    let depth = 0;
-    while (true) {
-      const tok = nextToken();
-      if (tok === null) return null;
-      if (key === field) {
-        if (tok === ":") out.push(": ");
-        else if (tok === ",") out.push(", ");
-        else if (tok.startsWith('"')) out.push(JSON.stringify(JSON.parse(tok)));
-        else if (
-          tok !== "{" &&
-          tok !== "}" &&
-          tok !== "[" &&
-          tok !== "]" &&
-          tok !== "true" &&
-          tok !== "false" &&
-          tok !== "null"
-        ) {
-          out.push(
-            tok
-              .replace(/[eE]([+-])?(\d)$/, (_, sign, d) => `e${sign ?? "+"}0${d}`)
-              .replace("E", "e"),
-          );
-        } else {
-          out.push(tok);
-        }
-      }
-      if (tok === "{" || tok === "[") depth++;
-      else if (tok === "}" || tok === "]") depth--;
-      if (depth === 0) break;
-    }
-    if (key === field && pos > valueStart) {
-      return sha256Hex(`${out.join("")}\n`).slice(0, 16);
-    }
-    pos = skipJsonWs(rawText, pos);
-    if (rawText[pos] === ",") pos++;
-  }
-  return null;
-};
-
-const boundFileLabels = (
-  paths: ReadonlyMap<string, string>,
-  pathService: Path.Path,
-): Map<string, string> => {
-  const result = new Map<string, string>();
-  if (paths.size === 0) return result;
-  const parents = [...paths.values()].map((p) => pathService.dirname(p));
-  const splitParts = (p: string): ReadonlyArray<string> =>
-    p.split("/").filter((part, idx) => idx === 0 || part.length > 0);
-  let common = splitParts(parents[0]!);
-  for (let i = 1; i < parents.length; i++) {
-    const parts = splitParts(parents[i]!);
-    let k = 0;
-    while (k < common.length && k < parts.length && common[k] === parts[k]) k++;
-    common = common.slice(0, k);
-  }
-  const folder = common.length <= 1 ? "/" : common.join("/");
-  if (folder !== "/") {
-    for (const [binding, filePath] of paths) {
-      result.set(binding, pathService.relative(folder, filePath));
-    }
-    return result;
-  }
-  const endings = new Map<string, number>();
-  for (const filePath of new Set(paths.values())) {
-    const parts = filePath.split("/").filter((s) => s.length > 0);
-    for (let count = 1; count <= parts.length; count++) {
-      const key = parts.slice(-count).join("\0");
-      endings.set(key, (endings.get(key) ?? 0) + 1);
-    }
-  }
-  for (const [binding, filePath] of paths) {
-    const parts = filePath.split("/").filter((s) => s.length > 0);
-    let label = pathService.basename(filePath);
-    for (let count = 1; count <= parts.length; count++) {
-      const tail = parts.slice(-count);
-      if (endings.get(tail.join("\0")) === 1) {
-        label = tail.join("/");
-        break;
-      }
-    }
-    result.set(binding, label);
-  }
-  return result;
-};
-
-const readBoundFileSource = Effect.fnUntraced(function* (
-  resolvedPageDir: string,
-  binding: string,
-  filePath: string,
-  label: string,
-): Effect.fn.Return<DataSourceReading, never, FileSystem.FileSystem | Path.Path> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const nowIso = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-
-  const failReading = (reason: string): DataSourceReading => ({
-    contract: FILE_CONTRACT,
-    revision: valueRevision(reason),
-    run: sha256Hex(`${filePath}\0${label}\0${reason}`).slice(0, 16),
-    updated: nowIso,
-    error: reason,
-  });
-
-  const realResult = yield* fs.realPath(filePath).pipe(
-    Effect.map(Result.succeed),
-    Effect.catch((err) => Effect.succeed(Result.fail(err.message))),
-  );
-  if (Result.isFailure(realResult)) {
-    return failReading(`Could not access the bound file: ${realResult.failure}.`);
-  }
-  if (realResult.success !== filePath) {
-    return failReading("The bound file path now contains a symlink; bind it again.");
-  }
-
-  const statResult = yield* fs.lstat(filePath).pipe(
-    Effect.map(Result.succeed),
-    Effect.catch((err) => Effect.succeed(Result.fail(err.message))),
-  );
-  if (Result.isFailure(statResult)) {
-    return failReading(`Could not access the bound file: ${statResult.failure}.`);
-  }
-  const stat = statResult.success;
-  if (stat.type !== "File") {
-    return failReading("The bound path is not a regular file.");
-  }
-  if (Number(stat.size) > MAX_FILE_BYTES) {
-    return failReading("File exceeds the 256 KiB limit.");
-  }
-
-  const rawResult = yield* fs.readFile(filePath).pipe(
-    Effect.map(Result.succeed),
-    Effect.catch((err) => Effect.succeed(Result.fail(err.message))),
-  );
-  if (Result.isFailure(rawResult)) {
-    return failReading(`Could not access the bound file: ${rawResult.failure}.`);
-  }
-  const raw = rawResult.success;
-  if (raw.byteLength > MAX_FILE_BYTES) {
-    return failReading("File exceeds the 256 KiB limit.");
-  }
-  const decoded = decodeUtf8Strict(raw);
-  if (Result.isFailure(decoded)) {
-    return failReading("File must be UTF-8 text.");
-  }
-  const text = decoded.success;
-  if (CONTROL_CHAR_RE.test(text)) {
-    return failReading("File contains binary control characters.");
-  }
-  const hasCrlf = text.includes("\r\n");
-  const normalized = text.replaceAll("\r\n", "\n");
-  if (
-    normalized.includes("\r") ||
-    (hasCrlf && text.replaceAll("\r\n", "").includes("\n"))
-  ) {
-    return failReading("File has mixed or unsupported line endings.");
-  }
-
-  const granted = isWithinDir(filePath, resolvedPageDir)
-    ? pathService.relative(resolvedPageDir, filePath)
-    : filePath;
-  const grantedBytes = utf8Encoder.encode(granted);
-  const digestInput = new Uint8Array(grantedBytes.byteLength + 1 + raw.byteLength);
-  digestInput.set(grantedBytes, 0);
-  digestInput[grantedBytes.byteLength] = 0;
-  digestInput.set(raw, grantedBytes.byteLength + 1);
-  const fileRevision = sha256Hex(digestInput);
-
-  const value = {
-    key: binding,
-    name: label,
-    text: normalized,
-    revision: fileRevision,
-  };
-  const mtimeMs = Option.isSome(stat.mtime) ? stat.mtime.value.getTime() : 0;
-  const ino = Option.isSome(stat.ino) ? String(stat.ino.value) : "0";
-  return {
-    contract: FILE_CONTRACT,
-    revision: valueRevision(value),
-    run: sha256Hex(`${filePath}\0${label}\0${ino}\0${mtimeMs}\0${stat.size}`).slice(
-      0,
-      16,
-    ),
-    updated: Option.isSome(stat.mtime)
-      ? DateTime.formatIso(DateTime.makeUnsafe(mtimeMs))
-      : nowIso,
-    value,
-  };
-});
 
 const judgeDataSource = (
   sourceName: string,
@@ -540,46 +295,6 @@ const judgeDataSource = (
       );
     }
   }
-  const records = Predicate.isObject(declaration["records"])
-    ? (declaration["records"] as Record<string, unknown>)
-    : undefined;
-  if (
-    records !== undefined &&
-    Predicate.isString(records["items"]) &&
-    Predicate.isString(records["key"]) &&
-    Predicate.isObject(reading.value)
-  ) {
-    const itemsField = records["items"];
-    const keyField = records["key"];
-    const items = (reading.value as Record<string, unknown>)[itemsField];
-    if (items !== undefined && items !== null) {
-      if (!Array.isArray(items)) {
-        return failWith(
-          `source '${sourceName}' contract '${reading.contract}' record field '${itemsField}' must be an array`,
-        );
-      }
-      const seen = new Set<string>();
-      const duplicates = new Set<string>();
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const key = Predicate.isObject(item)
-          ? (item as Record<string, unknown>)[keyField]
-          : undefined;
-        if (!Predicate.isString(key) || key.length === 0) {
-          return failWith(
-            `source '${sourceName}' contract '${reading.contract}' record ${i} needs a non-empty string '${keyField}'`,
-          );
-        }
-        if (seen.has(key)) duplicates.add(key);
-        seen.add(key);
-      }
-      if (duplicates.size > 0) {
-        return failWith(
-          `source '${sourceName}' contract '${reading.contract}' record keys must be unique; repeated ${JSON.stringify([...duplicates].sort())}`,
-        );
-      }
-    }
-  }
   return reading;
 };
 
@@ -599,7 +314,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
   function* (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
-    named: ReadonlyArray<unknown> = [],
+    batch: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     options?: LoadPageSnapshotOptions,
   ): Effect.fn.Return<
     PageView,
@@ -615,6 +330,10 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     >();
 
     const newest = revisions.at(-1);
+    const named = batch.map((event) => event["revision"]);
+    const anchored = batch.map((event) =>
+      Predicate.isObject(event["anchor"]) ? event["anchor"]["source"] : undefined,
+    );
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
       revMap.set(rev, {
@@ -634,28 +353,22 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       fallbackRegistry = candidate !== null ? candidate.registry : null;
     }
 
-    const fs = yield* FileSystem.FileSystem;
     const dataDir = pathService.join(resolvedPageDir, "data");
     const publicationPaths = yield* DATA_SOURCE_RECORD.glob(dataDir);
     const contracts = new Map<string, string>();
     const rawSources = new Map<string, DataSourceReading>();
 
     for (const logicalPath of publicationPaths) {
-      const rawFileText = yield* fs
-        .readFileString(DATA_SOURCE_RECORD.file(logicalPath, pathService))
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-      if (rawFileText === undefined) continue;
-      const decoded = decodeDataSource(rawFileText);
-      if (Option.isNone(decoded)) continue;
-      const pub = decoded.value;
       const sourceName = pathService.parse(logicalPath).name;
+      if (!anchored.includes(sourceName)) continue;
+      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
+        Effect.catchTag("RecordCorruptError", () => Effect.undefined),
+      );
+      if (pub === undefined) continue;
       contracts.set(sourceName, pub.contract);
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision:
-          rawJsonFieldRevision(rawFileText, "value") ?? valueRevision(pub.value),
-        run: pub.run,
-        updated: pub.updated,
+        revision: valueRevision(pub.value),
         value: pub.value,
       });
     }
@@ -676,29 +389,12 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
       const given = hostGrants?.bindings ?? {};
-      const permitted = new Map<string, string>();
-      for (const binding of Object.keys(ownBindings.bindings).sort()) {
-        const raw = ownBindings.bindings[binding]!;
+      for (const [binding, raw] of Object.entries(ownBindings.bindings)) {
         const target = pathService.resolve(resolvedPageDir, raw);
-        if (
-          isWithinDir(target, resolvedPageDir) ||
-          (Object.hasOwn(given, binding) && given[binding] === target)
-        ) {
-          permitted.set(binding, target);
+        if (isWithinDir(target, resolvedPageDir) || given[binding] === target) {
+          contracts.set(binding, FILE_CONTRACT);
+          rawSources.delete(binding);
         }
-      }
-      const labelsMap = boundFileLabels(permitted, pathService);
-      for (const [binding, filePath] of permitted) {
-        contracts.set(binding, FILE_CONTRACT);
-        rawSources.set(
-          binding,
-          yield* readBoundFileSource(
-            resolvedPageDir,
-            binding,
-            filePath,
-            labelsMap.get(binding)!,
-          ),
-        );
       }
     }
 

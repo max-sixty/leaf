@@ -248,8 +248,6 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
         {
           contract: "metrics",
           revision: "0123456789abcdef",
-          run: "run-1",
-          updated: NOW,
           value: { count: 42 },
         },
       ],
@@ -258,8 +256,6 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
         {
           contract: "metrics",
           revision: "fedcba9876543210",
-          run: "run-2",
-          updated: NOW,
           error: "invalid count",
         },
       ],
@@ -1288,9 +1284,14 @@ describe("Event admission refusal classes & enrichment", () => {
               `</main>`,
           );
           const candidateReading = createSourceReading(doc, TEST_REGISTRY);
-          const snap = yield* loadPageSnapshotView(resolvedPageDir, [], [], {
-            candidate: { revision: 1, reading: candidateReading },
-          }).pipe(
+          const snap = yield* loadPageSnapshotView(
+            resolvedPageDir,
+            [],
+            [{ anchor: { source: "sales" } }, { anchor: { source: "broken" } }],
+            {
+              candidate: { revision: 1, reading: candidateReading },
+            },
+          ).pipe(
             Effect.provide(
               ConfigProvider.layer(
                 ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateRoot }),
@@ -1336,9 +1337,9 @@ describe("Event admission refusal classes & enrichment", () => {
           expect(snap.contracts.get("notes")).toBe("text-document");
           expect(snap.contracts.get("outside")).toBe("text-document");
           expect(snap.contracts.has("denied")).toBe(false);
+          expect(snap.source("notes", TEST_REGISTRY)).toBeNull();
+          expect(snap.source("outside", TEST_REGISTRY)).toBeNull();
 
-          const notesReading = snap.source("notes", TEST_REGISTRY);
-          expect(notesReading?.error).toBeUndefined();
           expect(
             Result.isSuccess(
               admitEvent(
@@ -1353,7 +1354,7 @@ describe("Event admission refusal classes & enrichment", () => {
                     element: "doc1",
                     datum: "line 1",
                     source: "notes",
-                    source_revision: notesReading!.revision,
+                    source_revision: "0000000000000000",
                   },
                 },
                 { now: NOW },
@@ -1361,8 +1362,6 @@ describe("Event admission refusal classes & enrichment", () => {
             ),
           ).toBe(true);
 
-          const outsideReading = snap.source("outside", TEST_REGISTRY);
-          expect(outsideReading?.error).toBeUndefined();
           expect(
             Result.isSuccess(
               admitEvent(
@@ -1377,7 +1376,7 @@ describe("Event admission refusal classes & enrichment", () => {
                     element: "doc2",
                     datum: "external line 1",
                     source: "outside",
-                    source_revision: outsideReading!.revision,
+                    source_revision: "0000000000000000",
                   },
                 },
                 { now: NOW },

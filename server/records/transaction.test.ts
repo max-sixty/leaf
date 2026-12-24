@@ -16,9 +16,10 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, test } from "vitest";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
-import { canonicalJsonBytes, sha256Digest, sha256Hex } from "../source/html";
+import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { EVENTS_FILE, REVISIONS_DIR } from "../storage/files";
+import { sha256Hex } from "../storage/state-home";
 import {
   type EventRecord,
   acknowledged,

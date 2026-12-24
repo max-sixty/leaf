@@ -15,8 +15,6 @@ import { sha256Hex } from "../storage/state-home";
 import { exhibits, type RegistryObject } from "./registry";
 import { MEDIA_DIR, resourceReference } from "./urls";
 
-export { sha256Hex };
-
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
 type HtmlDocumentFragment = DefaultTreeAdapterTypes.DocumentFragment;

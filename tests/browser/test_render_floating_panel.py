@@ -4610,7 +4610,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     """Folding to the Leaf icon, from the Leaf menu or its key, is a choice the panel
     keeps across a reload, until the Leaf icon is pressed again; `c` still reaches the
     page's field, and Go-to's Threads door opens the panel's own Threads. Folded, the
-    Leaf icon stands as far from the window's right edge as from its foot."""
+    Leaf icon stands 4px in from the window's right edge."""
     url = serve(LONG_PAGE, comments=1)
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
@@ -4622,7 +4622,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     leaf = page.locator(".lf-fp-leaf").bounding_box()
     window = page.viewport_size
     right = window["width"] - (leaf["x"] + leaf["width"])
-    assert right == pytest.approx(0, abs=0.5)
+    assert right == pytest.approx(4, abs=0.5)
 
     page.reload()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -5961,10 +5961,12 @@ def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser,
         "placeholder", "Comment on “Harbour note 30.”"
     )
 
-    panel_menu(page, touch=True).locator(
-        '[data-lf-row="command:panel.floating.fold"]'
-    ).tap()
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    # The menu first keeps the row, which stood only for now, and then folds it.
+    for rest in ("row", "mark"):
+        panel_menu(page, touch=True).locator(
+            '[data-lf-row="command:panel.floating.fold"]'
+        ).tap()
+        expect(panel).to_have_attribute("data-lf-rest", rest)
     rendered(page)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     assert page.evaluate("getSelection().toString()") == "Harbour note 30."
@@ -5983,10 +5985,12 @@ def test_a_folded_draft_stays_folded_as_a_finger_selects_words(browser, serve):
     page.locator(".lf-fp-leaf").tap()
     field(page).tap()
     page.keyboard.type("Ask about the tide")
-    panel_menu(page, touch=True).locator(
-        '[data-lf-row="command:panel.floating.fold"]'
-    ).tap()
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    # The menu first keeps the row, which stood only for now, and then folds it.
+    for rest in ("row", "mark"):
+        panel_menu(page, touch=True).locator(
+            '[data-lf-row="command:panel.floating.fold"]'
+        ).tap()
+        expect(panel).to_have_attribute("data-lf-rest", rest)
 
     passage = page.locator("#passage")
     # A finger's hold selects no words under emulation, so the tap's click does.
@@ -6820,7 +6824,7 @@ def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve):
     context = browser.new_context(
         viewport={"width": 1280, "height": 800}, has_touch=True
     )
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url, context=context, init_script=ROW_STANDS)
     assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
     field_box = page.locator(".lf-fp-field")
     on_me = page.locator(".lf-fp-leaf")

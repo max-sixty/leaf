@@ -52,11 +52,7 @@ import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { wholeThread } from "./selectors.js";
 import { endThreadLanding } from "./reply-landing.js";
 import { threadReadingAtom } from "./thread-card.js";
-import {
-  threadChange,
-  transcriptMessage,
-  type ChangeReading,
-} from "./held-news.js";
+import { threadChange, transcriptMessage, type ChangeReading } from "./held-news.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
 
 type Extent = { extent: number; limit: number };

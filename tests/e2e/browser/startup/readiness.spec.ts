@@ -1467,8 +1467,11 @@ test("live revisions and arrival faults preserve words in replaced, removed, and
       };
     });
     await reloadReady(fresh);
-    const [err] = await consumeBrowserErrors(fresh, "caret refused");
-    expect(String(err!.values["text"] ?? "")).toContain("Revision continuity failed");
+    const errors = await consumeBrowserErrors(fresh, "caret refused");
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0]!.values["text"] ?? "")).toContain(
+      "Revision continuity failed",
+    );
     await expectDraft(fresh, "Name: Grace");
   });
 });

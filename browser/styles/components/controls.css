@@ -421,9 +421,9 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* Where nothing is unread, the Leaf icon and a thread's margin entry wear it in a faint grey
    for an unsent draft (panel/leaf-press.js, `marks`;
-   features/annotation-inventory.js; tokens.css, `--lf-draft`). */
+   features/annotation-inventory.js; tokens.css, `--lf-faint`). */
 .lf-unread-dot[data-lf-drafts] {
-  background: var(--lf-draft);
+  background: var(--lf-faint);
 }
 /* A control's badges: a count, and dots for news and for an error, on the top edge of
    the folded Leaf icon and of a margin entry. They stand in one row, so no badge covers
@@ -1713,10 +1713,19 @@ input[data-lf-voice="leaf"]::placeholder {
    base/contribution-model.js), draws its symbol in the muted grey, in the rail and as a
    pin, so it reads apart from a thread's entry in the thread's colour. The user chose
    the grey over a dashed contour. It stands a step further from the ground than the
-   Questions mark's dot for a draft (`--lf-draft`), since a press's symbol needs the muted
+   Questions mark's dot for a draft (`--lf-faint`), since a press's symbol needs the muted
    ink to read as one. */
 .lf-margin-face[data-lf-kinds="draft"] {
   --lf-entry-ink: var(--lf-muted);
+}
+/* A press that starts a thread wears the same bubble as a thread's or a draft's mark, so
+   it draws it in the faint grey, and takes its face's own ink under the pointer or
+   focus. A widget's Thread button (`ThreadMark`, threads.ts) has a kind once a thread or
+   a draft is there. The user chose the faint bubble over the muted grey, which looks the
+   same as a draft's, and over a plus in the bubble. */
+.lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds], :hover, :focus),
+.lf-icon-action:has(> [data-lf-icon="comment"]):not(:hover, :focus) {
+  color: var(--lf-faint);
 }
 /* An entry in force, such as a reaction the user left, wears the user's green wash
    and edge, a pin's included, matching the reaction in its message strip. Setting

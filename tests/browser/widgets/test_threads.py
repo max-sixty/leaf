@@ -35,7 +35,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -263,7 +263,7 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
         thread = page.locator(PANEL_THREAD)
         box = page.locator('.lf-fp-field leaf-text[name="reply"]')
     if reader == "on-me":
-        page.locator(".lf-fp-leaf").click()
+        open_on_me(page)
         panel_settled(page, view="on-list")
         mark = page.locator(f"{PANEL} #ps-redis").get_by_role("checkbox")
     else:

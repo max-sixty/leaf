@@ -116,4 +116,4 @@ is compiled and served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`), and
 `pnpm run check:browser`, which strictly type-checks every maintained module with no
 file pragma. Declare a new global, event detail or runtime element tag in
-`../types/runtime-globals.d.ts`.
+`../types/runtime-globals.ts`.

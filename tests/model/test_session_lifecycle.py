@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 
 import pytest
+from click.testing import CliRunner
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
@@ -41,6 +42,7 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
+from leaf.commands.cli import cli
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -172,6 +174,51 @@ def test_dead_session_sweep_retires_only_unclaimed_ended_or_dead_sessions(
     assert newer.exists()
     assert sessions_model.session_record("upgraded-session") is not None
     assert "lifecycle" in _session_suffixes("live-unclaimed")
+
+
+def test_a_session_replaces_its_list_of_changes_and_leaves_others_alone(
+    monkeypatch, tmp_path, dead_pid
+):
+    """`leaf session set` keeps exactly what it was last given, for a session that
+    holds no page too, whose list goes once its process has ended."""
+    repository = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repository)], check=True)
+    (repository / "src").mkdir()
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    monkeypatch.chdir(repository / "src")
+
+    def run(session, pid, *args):
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+        monkeypatch.setenv("CLAUDE_PID", str(pid))
+        result = CliRunner().invoke(cli, ["session", *args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    first = run(
+        "s1",
+        os.getpid(),
+        *("set", "--worktree", ".", "--worktree", str(other), "--branch", "cloud"),
+    )
+    assert first == {
+        "session": "s1",
+        # A directory inside a worktree names the worktree.
+        "worktrees": [str(repository), str(other)],
+        "branches": [{"repository": str(repository / ".git"), "branch": "cloud"}],
+    }
+    gone = run("s2", dead_pid, "set", "--worktree", str(other))
+    listed = run("s1", os.getpid(), "list")["sessions"]
+    assert sorted(listed, key=lambda entry: entry["session"]) == [first, gone]
+
+    # A directory outside Git would show nothing, so it is refused and changes nothing.
+    refused = CliRunner().invoke(cli, ["session", "set", "--worktree", str(tmp_path)])
+    assert refused.exit_code == 1
+    assert len(run("s1", os.getpid(), "list")["sessions"]) == 2
+
+    emptied = run("s1", os.getpid(), "set")
+    assert emptied == {"session": "s1", "worktrees": [], "branches": []}
+    service_model.retire_dead_sessions()
+    assert run("s1", os.getpid(), "list") == {"sessions": [emptied]}
 
 
 def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_codex_chat):

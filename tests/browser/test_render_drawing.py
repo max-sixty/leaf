@@ -134,7 +134,8 @@ DATA_REVISION_DIFF = """diff --git a/review.py b/review.py
 -    return "courtyard"
 +    return "terrace"
 """
-UPDATED_DATA_REVISION_DIFF = DATA_REVISION_DIFF.replace("terrace", "garden room")
+# The drawings stand on the removed line, which keeps its place while its words do.
+UPDATED_DATA_REVISION_DIFF = DATA_REVISION_DIFF.replace("courtyard", "cloister")
 
 
 def open_data_revision_diff(browser, serve):
@@ -896,23 +897,14 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
 
 def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     """The document plane is drawable, but a press on Leaf's chrome remains the
-    control's gesture rather than becoming a drawing; opening the Leaf menu keeps Draw
-    mode standing, while jumping to Threads via `g T` exits Draw mode cleanly."""
+    control's gesture rather than becoming a drawing: the Leaf icon opens Threads, which
+    exits Draw mode cleanly."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("w")
 
     exit_mode = mode_exit(page)
     expect(exit_mode).to_be_visible()
     page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="menu")
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    expect(page.locator(".lf-drawing-mark")).to_have_count(0)
-    page.locator(".lf-fp-leaf").click()
-    panel_settled(page, open=False)
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
     panel_settled(page, view="threads")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)

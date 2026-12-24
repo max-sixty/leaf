@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snag check</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f3,#161917);--card:light-dark(#fff,#212522);--ink:light-dark(#1b211d,#eceeea);--soft:light-dark(#59625c,#a5aea7);--line:light-dark(#cfd5d0,#3d4540);
+--fixed:light-dark(#1c6b41,#7fd3a2);--not:light-dark(#ad2f24,#ff9d90);--unsure:light-dark(#7a5200,#f0c265);--on:light-dark(#fff,#161917)}
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(var(--bar,110px) + 12px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif;-webkit-text-size-adjust:100%}
+nav{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+nav>div{max-width:620px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+nav a{color:inherit;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;min-height:44px;font-size:14px;line-height:1.2;display:flex;flex-direction:column;justify-content:center}
+nav a span{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+nav a.done span{color:var(--fixed);font-weight:600}
+main{max-width:620px;margin:auto;padding:16px 12px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:20px;margin:30px 0 10px}h3{font-size:17px;line-height:1.3;margin:0}
+p{margin:0}.soft{color:var(--soft);font-size:15px}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+article .soft{margin:4px 0 12px}
+.ans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;min-height:48px;padding:6px 4px;cursor:pointer;touch-action:manipulation}
+.ans button{font-size:16px}
+.ans button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:var(--on);font-weight:600}
+button.add{border:0;color:var(--soft);font-size:15px;text-decoration:underline;padding:6px 0;min-height:44px;margin-bottom:-10px}
+textarea{display:block;width:100%;font:16px/1.4 system-ui,sans-serif;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px;resize:vertical}
+button.main{width:100%;background:var(--ink);color:var(--bg);font-weight:600;margin-top:12px}
+:focus-visible{outline:3px solid var(--unsure);outline-offset:2px}
+#warn{color:var(--not);margin-top:8px}[hidden]{display:none!important}
+</style></head><body>
+<nav aria-label="Rooms"><div id="nav"></div></nav>
+<main>
+<h1>Snag check</h1><p class="soft" id="count"></p>
+<p id="warn" hidden>This phone isn't saving your answers. Keep this page open until you've sent them.</p>
+<noscript><p>The buttons can't work in this preview. Open the file in a web browser.</p></noscript>
+<div id="rooms"></div>
+<section id="send"><h2>Send to Claude</h2>
+<label for="extra">Anything new, or not on the list</label><textarea id="extra" rows="3"></textarea>
+<p class="soft" id="left" style="margin-top:14px"></p>
+<button class="main" id="copy">Copy everything</button>
+<p id="msg" role="status" class="soft" style="margin-top:8px"></p>
+<textarea id="out" rows="10" readonly aria-label="The text to send"></textarea>
+</section></main>
+<script>
+const ITEMS=[{"id": 1, "room": "Hall", "item": "Front door catches on the frame", "said": "Planed and rehung", "date": "8 Dec"}, {"id": 2, "room": "Hall", "item": "Coat cupboard light doesn't come on", "said": "New fitting", "date": "8 Dec"}, {"id": 3, "room": "Hall", "item": "Scuff on wall by the meter", "said": "Painted", "date": "15 Dec"}, {"id": 4, "room": "Hall", "item": "Skirting has come away behind the door", "said": "Refixed and filled", "date": "15 Dec"}, {"id": 5, "room": "Kitchen", "item": "Tap drips when turned off", "said": "New cartridge", "date": "9 Dec"}, {"id": 6, "room": "Kitchen", "item": "Drawer under the hob won't close fully", "said": "Runners adjusted", "date": "9 Dec"}, {"id": 7, "room": "Kitchen", "item": "Gap in the sealant behind the sink", "said": "Resealed", "date": "9 Dec"}, {"id": 8, "room": "Kitchen", "item": "Cooker hood blows air back into the room", "said": "Duct reconnected", "date": "11 Dec"}, {"id": 9, "room": "Kitchen", "item": "Chipped worktop edge by the fridge", "said": "Filled, colour matched", "date": "16 Dec"}, {"id": 10, "room": "Kitchen", "item": "Socket left of the kettle is dead", "said": "Rewired and tested", "date": "10 Dec"}, {"id": 11, "room": "Living room", "item": "Balcony door hard to lock", "said": "Lock adjusted", "date": "10 Dec"}, {"id": 12, "room": "Living room", "item": "Draught round the big window", "said": "New seal fitted", "date": "14 Dec"}, {"id": 13, "room": "Living room", "item": "Two floorboards creak near the radiator", "said": "Screwed down from above", "date": "14 Dec"}, {"id": 14, "room": "Living room", "item": "Radiator cold at the top", "said": "Bled", "date": "10 Dec"}, {"id": 15, "room": "Living room", "item": "Paint on the window glass", "said": "Cleaned off", "date": "16 Dec"}, {"id": 16, "room": "Main bedroom", "item": "Wardrobe doors don't line up", "said": "Hinges adjusted", "date": "11 Dec"}, {"id": 17, "room": "Main bedroom", "item": "Crack in the ceiling above the window", "said": "Filled and painted", "date": "15 Dec"}, {"id": 18, "room": "Main bedroom", "item": "Blind falls out of its bracket", "said": "New bracket", "date": "11 Dec"}, {"id": 19, "room": "Small bedroom", "item": "Door doesn't stay shut", "said": "Latch plate moved", "date": "8 Dec"}, {"id": 20, "room": "Small bedroom", "item": "Damp patch under the window", "said": "Outside sill resealed, stain painted over", "date": "14 Dec"}, {"id": 21, "room": "Small bedroom", "item": "No cover on the phone socket", "said": "Cover fitted", "date": "10 Dec"}, {"id": 22, "room": "Bathroom", "item": "Shower tray moves when you stand in it", "said": "Rebedded and sealed", "date": "17 Dec"}, {"id": 23, "room": "Bathroom", "item": "Extractor fan is very loud", "said": "Cleaned, says it is within normal range", "date": "11 Dec"}, {"id": 24, "room": "Bathroom", "item": "Cracked tile behind the basin", "said": "Waiting for tile, due January", "date": ""}, {"id": 25, "room": "Bathroom", "item": "Toilet keeps running after a flush", "said": "New valve", "date": "9 Dec"}, {"id": 26, "room": "Bathroom", "item": "Bath panel is loose", "said": "Refixed", "date": "17 Dec"}];
+const LABEL={fixed:'Fixed',not:'Not fixed',unsure:"Can't tell"},KEY='snag-check-v1';
+const $=id=>document.getElementById(id),rooms=[...new Set(ITEMS.map(i=>i.room))];
+let st={a:{},n:{},extra:''};
+try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+function el(t,p,...k){const e=Object.assign(document.createElement(t),p);e.append(...k);return e}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){$('warn').hidden=false}update()}
+function text(){
+  let s='Snag check results\n';
+  for(const r of rooms){s+='\n'+r.toUpperCase()+'\n';
+    for(const i of ITEMS.filter(i=>i.room===r)){const n=(st.n[i.id]||'').trim();
+      s+=`${i.id}. ${i.item}: ${(LABEL[st.a[i.id]]||'Not checked').toUpperCase()}${n?'\n   Note: '+n.replace(/\n/g,'\n   '):''}\n`}}
+  if(st.extra.trim())s+='\nNOT ON THE LIST\n'+st.extra.trim()+'\n';
+  return s}
+const links={};
+rooms.forEach((r,x)=>{
+  const c=el('span'),a=el('a',{href:'#r'+x},r,c);links[r]=[a,c];$('nav').append(a);
+  const sec=el('section',{id:'r'+x},el('h2',{textContent:r}));
+  for(const i of ITEMS.filter(i=>i.room===r)){
+    const note=el('textarea',{rows:2,value:st.n[i.id]||'',placeholder:'Note'});note.setAttribute('aria-label','Note: '+i.item);
+    const add=el('button',{className:'add',textContent:'Add a note'});
+    const btns=Object.keys(LABEL).map(k=>{const b=el('button',{textContent:LABEL[k]});b.style.setProperty('--c',`var(--${k})`);
+      b.onclick=()=>{if(st.a[i.id]===k)delete st.a[i.id];else st.a[i.id]=k;draw();save()};return[k,b]});
+    let open=false;
+    const draw=()=>{for(const[k,b]of btns)b.setAttribute('aria-pressed',st.a[i.id]===k);
+      const show=open||!!note.value||st.a[i.id]==='not'||st.a[i.id]==='unsure';note.hidden=!show;add.hidden=show};
+    note.oninput=()=>{open=true;st.n[i.id]=note.value;save()};
+    add.onclick=()=>{open=true;draw();note.focus()};
+    const g=el('div',{className:'ans'},...btns.map(b=>b[1]));g.setAttribute('role','group');g.setAttribute('aria-label',i.item);
+    sec.append(el('article',{},el('h3',{textContent:i.id+'. '+i.item}),el('p',{className:'soft',textContent:`Builder: ${i.said}${i.date?' ('+i.date+')':''}`}),g,add,note));draw()}
+  $('rooms').append(sec)});
+$('extra').value=st.extra;$('extra').oninput=e=>{st.extra=e.target.value;save()};
+function update(){
+  const left=ITEMS.filter(i=>!st.a[i.id]);
+  $('count').textContent=`${ITEMS.length-left.length} of ${ITEMS.length} answered. Tap an answer again to clear it.`;
+  $('left').textContent=left.length?`${left.length} without an answer. They'll go in as "not checked".`:'All answered.';
+  for(const r of rooms){const l=ITEMS.filter(i=>i.room===r),d=l.filter(i=>st.a[i.id]).length;
+    links[r][1].textContent=`${d} of ${l.length}`;links[r][0].className=d===l.length?'done':''}
+  $('out').value=text();$('msg').textContent=''}
+$('copy').onclick=async()=>{let ok=false;
+  try{await navigator.clipboard.writeText(text());ok=true}catch(e){$('out').focus();$('out').select();$('out').setSelectionRange(0,1e6);try{ok=document.execCommand('copy')}catch(e){}}
+  $('msg').textContent=ok?'Copied. Paste it into your chat with Claude.':"Couldn't copy. Select the text below and copy it yourself."};
+const bar=()=>document.documentElement.style.setProperty('--bar',document.querySelector('nav').offsetHeight+'px');
+addEventListener('resize',bar);bar();save();
+</script></body></html>

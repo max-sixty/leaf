@@ -439,6 +439,26 @@ test("startup refuses bare text staged inside another widget's root", () => {
   assert.equal(declaredRoot(inner), null, "the inner stage is refused for good");
 });
 
+test("a refused root is told to the page's readers", () => {
+  Object.assign(registry, {
+    "lf-staged": {
+      shadow: true,
+    },
+    $layer: { identity: "passage-told-refusal" },
+  });
+  document.body.innerHTML = "<main><p>Alpha</p><lf-staged id=told></lf-staged></main>";
+  pageText();
+  trackQuotes(["Alpha"]);
+  const heard = hearQuotes();
+  shadowStage(document.getElementById("told"), [document.createTextNode("Told words")]);
+  // The root joining the page is told too, before anything reads it.
+  heard.take();
+  pageText();
+  assert.deepEqual(heard.take(), ["Alpha"]);
+  heard.close();
+  trackQuotes([]);
+});
+
 // The sweep runs before every page upgrades, so it asks each stage once rather than
 // filtering every stage for each root it admits, which grew with the square of a page of
 // sibling widgets.

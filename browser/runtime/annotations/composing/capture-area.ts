@@ -87,12 +87,14 @@ const firstKey = (command: string) =>
 
 type Anchor = NonNullable<EventMap["comment"]["anchor"]>;
 
-// The capture standing: its key, which a new opening's view starts afresh from, and
-// where the user stood as it opened, which Escape hands them back to.
+// The latest capture: its key, which a new opening's view starts afresh from, and where
+// the user stood as it opened, which Escape hands them back to.
 const opening = createStateAtom<{ key: number; origin: Element | null } | null>(null);
 let openings = 0;
 const Opening = UiAtom.share(
-  Atom.make((get) => get(opening.atom)?.key ?? null),
+  Atom.make((get) =>
+    pageModeStands(get, "capture-area") ? (get(opening.atom)?.key ?? null) : null,
+  ),
   { name: "CaptureArea.opening" },
 );
 const Openable = UiAtom.share(
@@ -105,14 +107,10 @@ const Openable = UiAtom.share(
   { name: "CaptureArea.openable" },
 );
 
-const captureMode: PageMode = {
-  id: "capture-area",
-  nestsIn: ["design"],
-  ended: () => opening.set(null),
-};
+const captureMode: PageMode = { id: "capture-area", nestsIn: ["design"] };
 
-// Stand a capture: its mode first, which puts open views and comment boxes away, then
-// its opening, from where the user then stands.
+// Stand a capture. Its mode puts open views and comment boxes away, and the user's place
+// is read after that.
 class Open extends Command.Service<Open>()("CaptureArea.open", { args: {} }) {}
 
 const OverlayRef = Html.ref("CaptureArea.overlay", "div");
@@ -270,12 +268,11 @@ export const captureAreaCommands = Layer.mergeAll(
       const modes = yield* PageModes;
       return () =>
         Effect.sync(() => {
+          const key = ++openings;
+          opening.set({ key, origin: null });
           modes.enter(captureMode);
           const at = focused(readAtom);
-          opening.set({
-            key: ++openings,
-            origin: at === document.body ? null : at,
-          });
+          opening.set({ key, origin: at === document.body ? null : at });
         });
     }),
   ),
@@ -286,7 +283,7 @@ export const captureAreaCommands = Layer.mergeAll(
         Effect.gen(function* () {
           const origin = opening.peek()?.origin ?? null;
           if (back) yield* handOn(readAtom, OverlayRef, () => handBack(origin));
-          if (opening.peek()?.key === key) modes.leave("capture-area");
+          if (readAtom(Opening.atom) === key) modes.leave("capture-area");
         });
     }),
   ),
@@ -322,7 +319,7 @@ export const captureAreaCommands = Layer.mergeAll(
           yield* handOn(readAtom, OverlayRef, () => {
             adding = openWithMedia(anchor as Anchor | null, [blob]);
           });
-          if (opening.peek()?.key === key) modes.leave("capture-area");
+          if (readAtom(Opening.atom) === key) modes.leave("capture-area");
           if (warnings.length)
             void Promise.resolve(adding).then(() =>
               notifications.notice(`Captured — ${warnings.join(" ")}`),

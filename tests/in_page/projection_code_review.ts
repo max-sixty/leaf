@@ -1,4 +1,4 @@
-/* What tests/browser/projection/test_code_review.py reads inside the page. */
+/* What tests/e2e/browser/projection/code-review.spec.ts reads inside the page. */
 import {
   COMMENT_GAP,
   markRoom,

@@ -391,7 +391,7 @@ const FleetMessage = UiSchema.TaggedEnum({
 
 
 
-const HostRef = Html.ref("Fleet.host", "div");
+const HostRef = Renderer.ref             ("Fleet.host");
 const SearchRef = Html.ref("Fleet.search", "input");
 const RowRef = Html.ref("Fleet.row", "button");
 const HideRailRef = Html.ref("Fleet.hideRail", "button");
@@ -2307,6 +2307,7 @@ const Fleet = Html.component({
 
     const fleetKeys                          = {
       title: "In Fleet",
+      at: "host",
       rows: [
         {
           id: "fleet.next",
@@ -2691,22 +2692,20 @@ const Fleet = Html.component({
 
     return withKeys(h, fleetKeys, (keys) =>
       drawRoot(h, (root) =>
-        keys
-          .scope(root)
+        root
+          .ref(HostRef)
+          .attr("tabindex", "-1")
+          // Fleet's keys answer from the page's arrival, as the user works the page
+          // through them; a Fleet shown inside another page takes no focus.
+          .attr("autofocus", exhibit ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
           .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
           .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
-            keys
-              .scope(h.div)
-              .ref(HostRef)
+            h.div
               .class("lf-fleet-shell")
               .attr("data-lf-gen", "1")
-              .attr("tabindex", "-1")
-              // Fleet's keys answer from the page's arrival, as the user works the page
-              // through them; a Fleet shown inside another page takes no focus.
-              .attr("autofocus", exhibit ? undefined : "")
               .children(
                 hasSeat
                   ? h.div

@@ -527,7 +527,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await page.keyboard.press("j");
   await expect(shown).toContainText("Mount the poles");
 
-  // ...and from a comment on Fleet, whose box returns the user to Fleet itself.
+  // ...and from a comment on Fleet, whose box returns the user to Fleet.
   await page.keyboard.press("c");
   await expect(page.locator("leaf-text:focus")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -609,5 +609,43 @@ test(
     await framed.locator("#ladder-1").click();
     await expect(framed.locator('#ladder-1 [aria-checked="true"]')).toBeVisible();
     await expect(fold).not.toHaveAttribute("open");
+  },
+);
+
+test(
+  "a Sweep started from a row puts the user on a loaded page's thread",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const floor = await serve(leafPage("Sweep the floor", '<p id="floor">Floor.</p>'), {
+      events: [
+        {
+          kind: "comment",
+          author: "agent",
+          id: "f1002001",
+          revision: 1,
+          text: "Wax it?",
+          title: "Wax",
+          anchor: { section: "", element: "floor" },
+          question: true,
+        },
+      ],
+    });
+    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+    const [asking, quiet] = sessionPages(new URL(served.url).origin, {
+      "Sweep the floor": {},
+      "Cut the film": {},
+    });
+    const wax = { id: "f1002001", kind: "message", title: "Wax", target: null };
+    await listPages(page, [
+      { ...asking, url: floor.baseUrl, questions: [{ ...wax, thread: wax.id }] },
+      quiet,
+    ]);
+    await openPage(page, served.url);
+    const framed = page.locator('lf-fleet iframe[data-lf-active="1"]').contentFrame();
+    await expect(framed.locator("#floor")).toBeVisible();
+    await page.keyboard.press("j");
+    await expect(shownRow(page).last()).toContainText("Cut the film");
+    await page.keyboard.press("s");
+    await expect(framed.locator(".lf-page-thread")).toBeFocused();
   },
 );

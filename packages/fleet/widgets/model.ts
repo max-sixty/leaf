@@ -660,7 +660,7 @@ export function syncRailOrder(
 
 /** The keys `j` and `k` step through. Answering the shown page's last question moves its
  *  row away, so from there they go on from where it stood as the reader went into the
- *  page (`entered`), to the pages next to it then. */
+ *  page (`entered`): after the nearest page above it then that is still listed. */
 export function steppingOrder(
   visible: readonly FleetPage[],
   shown: string | null,
@@ -670,9 +670,13 @@ export function steppingOrder(
   const needed = visible.some(
     (page) => page.page_key === shown && needsAttention(page),
   );
-  return entered === null || needed
-    ? keys
-    : entered.filter((key) => key === shown || keys.includes(key));
+  if (shown === null || entered === null || needed) return keys;
+  const others = keys.filter((key) => key !== shown);
+  const above = entered
+    .slice(0, entered.indexOf(shown))
+    .findLast((key) => others.includes(key));
+  const at = above === undefined ? 0 : others.indexOf(above) + 1;
+  return others.toSpliced(at, 0, shown);
 }
 
 const compareEntries = (a: RailEntry, b: RailEntry) => {

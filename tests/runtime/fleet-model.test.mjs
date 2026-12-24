@@ -329,11 +329,13 @@ test("j and k go on from where an answered page's row stood", () => {
     "a",
     "d",
   ]);
-  // Once it doesn't, through those still listed as they stood, wherever its row is now,
-  // so `c`, a page of the same session, is next though it now stands above.
-  assert.deepEqual(steppingOrder(listed(["c"]), "b", entered), entered);
-  const folded = listed(["c"]).filter(({ page_key }) => page_key === "c");
-  assert.deepEqual(steppingOrder(folded, "b", entered), ["b", "c"]);
+  // Once it doesn't, through them with `b` where it stood, below `a`, though its row is
+  // now elsewhere or in a folded band.
+  assert.deepEqual(steppingOrder(listed(["a", "c"]), "b", entered), ["a", "b", "c", "d"]);
+  const folded = listed(["a", "c"]).filter(({ rank }) => rank === 2);
+  assert.deepEqual(steppingOrder(folded, "b", entered), ["a", "b", "c"]);
+  // With nothing above it left, it stands first, before pages listed since.
+  assert.deepEqual(steppingOrder(listed(["d"]), "b", ["b"]), ["b", "d", "a", "c"]);
   assert.deepEqual(steppingOrder(listed([]), "b", null), entered);
 });
 

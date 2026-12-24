@@ -94,7 +94,6 @@ export function makeStageMount<Msg>(callbacks: {
             nameShownPage(key);
 
             const base = { protocol: location.protocol, hostname: location.hostname };
-            const hasDeepLink = args.target !== null || args.thread !== null;
             const initialUrl = buildPageTargetUrl(url, base, {
               target: args.target,
               thread: args.thread,
@@ -106,18 +105,6 @@ export function makeStageMount<Msg>(callbacks: {
               title: args.title,
               url: initialUrl,
               evictFirst: args.isGone,
-              onSameOrigin: (entry) => {
-                if (!hasDeepLink) return;
-                const targetUrl = buildPageTargetUrl(url, base, {
-                  target: args.target,
-                  thread: args.thread,
-                  stripQuery: entry.loaded,
-                });
-                if (targetUrl !== entry.url || args.focusSeq !== lastFocusSeq) {
-                  entry.url = targetUrl;
-                  entry.iframe.src = targetUrl;
-                }
-              },
             });
 
             pool.activate(key);
@@ -125,7 +112,17 @@ export function makeStageMount<Msg>(callbacks: {
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
               const { target, thread } = args;
+              // A framed page takes focus only once its document has it, so the jump
+              // follows the focus.
               pool.focusActive(active, (entry) => {
+                if (existing && (target !== null || thread !== null)) {
+                  entry.url = buildPageTargetUrl(url, base, {
+                    target,
+                    thread,
+                    stripQuery: entry.loaded,
+                  });
+                  entry.iframe.src = entry.url;
+                }
                 if (target !== null && thread === null)
                   pool.postFocus(entry, { target, expanded: true, land: true });
               });

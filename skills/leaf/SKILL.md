@@ -40,6 +40,7 @@ allowed-tools:
   - Bash(leaf server run:*)
   - Bash(leaf server start:*)
   - Bash(leaf server stop:*)
+  - Bash(leaf session:*)
   - Bash(leaf task:*)
   - Bash(leaf thread:*)
   - Bash(leaf wait:*)

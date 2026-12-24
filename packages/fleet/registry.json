@@ -89,7 +89,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), and its name and working directory (`cwd`) as the harness gives them. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page.",
+        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu.",
 
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.py watch`, as the fleet package's instructions say, rather than by hand."
@@ -114,9 +114,51 @@
                   },
                   "cwd": {
                     "type": ["string", "null"]
+                  },
+                  "changes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "description": "The worktree's root, or null for a branch read from `origin`.",
+                          "type": ["string", "null"]
+                        },
+                        "repository": {
+                          "description": "The name of the directory its repository is in.",
+                          "type": "string"
+                        },
+                        "branch": {
+                          "description": "Its branch, or null where the worktree's HEAD is detached.",
+                          "type": ["string", "null"]
+                        },
+                        "added": {
+                          "description": "Lines added, those of uncommitted and untracked files included.",
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "removed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "landed": {
+                          "description": "Whether it has commits the default branch lacks, nothing uncommitted, and nothing that merging it would change, as after a squash merge. It stays true when later work changes the same lines. A worktree or branch with no commits of its own, whether never started or merged whole, is false with no lines.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "repository",
+                        "branch",
+                        "added",
+                        "removed",
+                        "landed"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
-                "required": ["harness", "session", "name", "cwd"],
+                "required": ["harness", "session", "name", "cwd", "changes"],
                 "additionalProperties": false
               }
             }

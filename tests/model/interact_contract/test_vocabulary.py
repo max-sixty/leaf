@@ -888,6 +888,66 @@ def test_revised_state_definitions_keep_original_history_and_admit_new_typed_sta
     assert original in events_model.read_events(page_dir)
 
 
+def test_an_answer_the_page_no_longer_offers_brings_back_none_it_replaced(page_dir):
+    from interact_support import state_json
+
+    from leaf.log.projection import page_reading
+    from leaf.source.revision_artifact import read_revision
+
+    declaration = _stateful_page_declaration(page_dir)
+    value = {"type": "string", "enum": ["later", "accept"]}
+    declaration["attributes"]["properties"]["value"] = value
+    authored = page_dir / "page" / "registry.json"
+    authored.write_text(json.dumps({"lf-local": declaration}))
+    source = page_dir / "index.html"
+    source.write_text(
+        PAGE.replace("</section>", '<lf-local id="checkout">Local</lf-local></section>')
+    )
+    stamp_version(page_dir)
+    revision = 1
+
+    def pick(picked):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": revision,
+                "widget": "checkout",
+                "verb": "first",
+                "detail": {"value": picked},
+            },
+        )
+
+    def offer(*offered):
+        value["enum"] = [*offered]
+        authored.write_text(json.dumps({"lf-local": declaration}))
+        activated = revisioning_model.activate_source(page_dir)
+        assert activated.error is None
+        return activated.revision
+
+    def stands():
+        """The answer in force, and each one an undo in the browser can reach."""
+        events = events_model.read_events(page_dir)
+        projection = page_reading(
+            read_revision(page_dir, revision), events, revision
+        ).projection
+        return (
+            [action["detail"]["value"] for action in state_json(page_dir)["state"]],
+            [action["detail"]["value"] for action in projection.in_force.values()],
+        )
+
+    pick("later")
+    pick("accept")
+    revision = offer("later", "leave")
+    assert stands() == ([], [])
+    revision = offer("later", "accept")
+    assert stands() == (["accept"], ["later", "accept"])
+    revision = offer("later", "leave")
+    pick("leave")
+    assert stands() == (["leave"], ["leave"])
+
+
 @pytest.mark.parametrize(
     "case",
     json.loads(

@@ -1201,9 +1201,9 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
         assert len(json.dumps(entry)) < 1500
 
 
-def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
-    """Done with nothing picked completes the answer with no option, so it quotes
-    none of the group's words."""
+def test_done_on_an_empty_pick_says_none_was_picked(page_dir, capsys):
+    """Done with nothing picked answers "none of these", in none of the group's
+    words."""
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     )
@@ -1226,6 +1226,7 @@ def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
     _, _, [shown] = delivered(capsys)
     assert shown["id"] == answered["id"]
     assert shown["subject"] == {"kind": "widget", "id": "plan-choice"}
+    assert shown["picked"] == []
     assert "says" not in shown and "names" not in shown
 
 
@@ -2745,6 +2746,40 @@ def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     [handed] = p.frozen(p.deliverable())["batches"]
     assert "8 January" not in json.dumps(handed["events"])
     assert p.heard() == ids(first, back, asked)
+
+
+def test_an_undo_says_what_it_took_back(changed_page):
+    """A session that has compacted, or has just taken the page over, holds no earlier
+    delivery to look the withdrawn id up in."""
+    p = changed_page
+    comment = p.comment()
+    acts = [
+        p.save("Pay by 13 January."),
+        p.act("one", "choose", {"value": ["ship"]}, answered=True),
+        p.post(
+            {
+                "kind": "edit",
+                "message": comment["id"],
+                "base": comment["id"],
+                "text": "Hold it.",
+            }
+        ),
+        p.post({"kind": "comment", "revision": 1, "emoji": "👍"}),
+        p.post({"kind": "comment", "revision": 1, "text": "Halve this."}),
+    ]
+    p.heard()
+    for event in reversed(acts):
+        p.undo(event, **({"answered": False} if "answered" in event else {}))
+    [handed] = p.frozen(p.deliverable())["batches"]
+    told = [event["withdrawn"] for event in handed["events"] if event["kind"] == "undo"]
+    said = ("kind", "text", "emoji", "verb", "detail")
+    assert [{key: was[key] for key in said if key in was} for was in told] == [
+        {"kind": "comment", "text": "Halve this."},
+        {"kind": "comment", "emoji": "👍"},
+        {"kind": "edit", "text": "Hold it."},
+        {"kind": "action", "verb": "choose", "detail": {"value": ["ship"]}},
+        {"kind": "action", "verb": "edit", "detail": {"value": "Pay by 13 January."}},
+    ]
 
 
 def test_a_change_not_sent_goes_once_it_is(changed_page):

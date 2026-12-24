@@ -52,8 +52,9 @@ reader's edit, and replaces theirs after a reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change. Show a change to an existing design
-beside that design, labelled “Existing” and “Proposed”. Give each whole design to pick
-its own radio button.
+beside that design. Call the design as it stands “Existing”, or by its branch, such as
+`main`, everywhere the page names it, a preset included. Call the one that follows the
+choices “Proposed”. Give each whole design to pick its own radio button.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
 `controls="top"` above it. A rail needs a Layout on `main` or a size container of your

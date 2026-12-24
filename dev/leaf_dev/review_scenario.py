@@ -20,8 +20,8 @@ from leaf.base.sessions import turn_closed
 from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf
 from leaf_dev.eval_cases import definition
-from leaf_dev.page_io import leaf_json, read_events, select_pickups
-from leaf_dev.serving import PageClient
+from leaf_dev.page_io import read_events, select_pickups
+from leaf_dev.serving import PageClient, read_page_state
 
 REQUEST = definition("delivery_eval")["prompts"]["initial"]
 
@@ -219,7 +219,7 @@ def claimed(page: Path) -> dict:
 def activity(page: Path) -> tuple[str, str]:
     """What the page's status reads (`leaf.records.activity`): whether anyone is there to
     take input, and where the agent's work stands."""
-    reading = leaf_json("page", "state", str(page))["activity"]
+    reading = read_page_state(ROOT, None, page)["activity"]
     return reading["presence"], reading["state"]
 
 

@@ -393,7 +393,7 @@ def generate(root: Path = ROOT) -> Path:
             if path.is_file() and path.read_bytes() == data:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
-            writes.append((path, data, False))
+            writes.append((path, data))
         replace_bytes(writes)
         for path in [
             *page_files(output).rglob("*"),

@@ -1,11 +1,9 @@
-"""Standalone `bin/leaf` CLI runner and lightweight on-disk page I/O for `leaf_dev`.
+"""Shared paths, JSON-derived facts, locking, and on-disk page readers for `leaf_dev`.
 
-Provides canonical repository/state paths, JSON-derived kernel/registry facts, POSIX
-locking and atomic writes, and direct JSON/JSONL readers for page logs, observations,
-layers, local packages, and content-addressed media so developer tooling does not
-import `src/leaf/` internals. Operations that depend on server semantics (page state,
-init, stamp, stop, package linting) go through `bin/leaf` via `run_leaf_cli` /
-`leaf_json`.
+Provides canonical repository/state paths, kernel/registry facts read from the
+committed JSON registries, POSIX locking and atomic writes, and direct JSON/JSONL
+readers for page logs, observations, layers, local packages, and content-addressed
+media so decoupled `leaf_dev` modules do not import `src/leaf/` internals.
 """
 
 from __future__ import annotations
@@ -19,10 +17,8 @@ import json
 import os
 import re
 import stat
-import subprocess
 import tempfile
 from collections.abc import Iterable, Iterator, Mapping
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -89,9 +85,6 @@ PATH_LOCKS = Path("/tmp") / f"leaf-path-locks-{os.getuid()}"
 
 _SHAPED = re.compile(r"(?P<stem>[^@/]+)@(?P<since>[0-9]+)(?P<suffix>(?:\.[^.@/]*)?)")
 _REVISION_NAME = re.compile(r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}")
-_RFC3339_DATE_TIME = re.compile(
-    r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$"
-)
 _JSON_BLOCK_OPEN = "```json\n"
 _JSON_BLOCK_CLOSE = "\n```"
 
@@ -101,86 +94,10 @@ def launcher() -> Path:
     return PLUGIN_ROOT / "bin" / "leaf"
 
 
-def run_leaf_cli(
-    *args: str,
-    input_text: str | None = None,
-    env: Mapping[str, str] | None = None,
-    cwd: Path | None = None,
-    check: bool = True,
-) -> subprocess.CompletedProcess[str]:
-    """Run `bin/leaf` with `args`, raising `click.ClickException` on failure when
-    `check` is True."""
-    completed = subprocess.run(
-        [str(launcher()), *args],
-        input=input_text,
-        env=dict(env) if env is not None else None,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if check and completed.returncode != 0:
-        detail = (completed.stderr or completed.stdout).strip()
-        raise click.ClickException(
-            f"leaf {' '.join(args)} exited {completed.returncode}"
-            + (f": {detail}" if detail else "")
-        )
-    return completed
-
-
-def leaf_json(
-    *args: str,
-    input_text: str | None = None,
-    env: Mapping[str, str] | None = None,
-    cwd: Path | None = None,
-) -> dict:
-    """Run a JSON-returning `bin/leaf` command and parse its stdout."""
-    completed = run_leaf_cli(*args, input_text=input_text, env=env, cwd=cwd, check=True)
-    return json.loads(completed.stdout)
-
-
-def _help_subcommands(help_text: str) -> list[str]:
-    """Subcommand names listed under Click's `Commands:` or Effect CLI's `SUBCOMMANDS`."""
-    names: list[str] = []
-    in_section = False
-    for line in help_text.splitlines():
-        stripped = line.strip()
-        if stripped in ("Commands:", "SUBCOMMANDS"):
-            in_section = True
-            continue
-        if in_section:
-            if not stripped:
-                continue
-            if not line.startswith("  "):
-                break
-            if match := re.match(r"^  ([a-z][a-z0-9-]*)(?:\s|$)", line):
-                names.append(match.group(1))
-    return names
-
-
-@functools.cache
-def leaf_cli_commands() -> list[str]:
-    """Every public command `bin/leaf --help` declares, as an agent types it."""
-    top = _help_subcommands(run_leaf_cli("--help").stdout)
-
-    def expand(name: str) -> list[str]:
-        children = _help_subcommands(run_leaf_cli(name, "--help").stdout)
-        return [f"{name} {child}" for child in children] if children else [name]
-
-    with ThreadPoolExecutor(max_workers=min(8, max(1, len(top)))) as pool:
-        groups = list(pool.map(expand, top))
-    return sorted(cmd for group in groups for cmd in group)
-
-
 @functools.cache
 def kernel_registry() -> dict:
     """The kernel registry (`browser/runtime/kernel-registry.json`), read once."""
     return json.loads(KERNEL_REGISTRY.read_text(encoding="utf-8"))
-
-
-def kernel_protocol() -> int:
-    """The page protocol version declared by the kernel registry."""
-    return kernel_registry()["$events"]["protocol"]
 
 
 def kernel_event_kinds() -> dict:
@@ -271,43 +188,20 @@ def _still_named(held: int, path: Path) -> bool:
 
 @contextlib.contextmanager
 def flocked(path: Path):
-    """Exclusive POSIX `flock(2)` lock on `path`, verifying inode identity after
-    acquisition and unlocking before close."""
-    events = path.name == EVENTS_FILE
-    flags = os.O_RDWR if events else os.O_RDWR | os.O_CREAT | os.O_APPEND
-    while True:
-        held = os.open(path, flags, 0o666)
+    """Hold an exclusive POSIX `flock(2)` lock on `path` while the block runs."""
+    with open(path, "a+b") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
-            fcntl.flock(held, fcntl.LOCK_EX)
-            if _still_named(held, path):
-                break
-            fcntl.flock(held, fcntl.LOCK_UN)
-        except BaseException:
-            os.close(held)
-            raise
-        os.close(held)
-    try:
-        with open(held, "r+b" if events else "a+b", closefd=False) as stream:
-            yield stream
-    finally:
-        fcntl.flock(held, fcntl.LOCK_UN)
-        os.close(held)
-
-
-def _fsync_parents(paths: Iterable[Path]) -> None:
-    for parent in {path.parent for path in paths}:
-        fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(fd)
+            yield
         finally:
-            os.close(fd)
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
-def replace_bytes(writes: list[tuple[Path, bytes, bool]]) -> None:
-    """Durably stage bytes before atomically replacing each `(target, data, preserve_mode)`."""
+def replace_bytes(writes: Iterable[tuple[Path, bytes]]) -> None:
+    """Stage bytes beside each target and replace them atomically."""
     staged: list[tuple[Path, Path]] = []
     try:
-        for target, data, preserve_mode in writes:
+        for target, data in writes:
             fd, name = tempfile.mkstemp(
                 prefix=".leaf-", suffix=".tmp", dir=target.parent
             )
@@ -315,23 +209,11 @@ def replace_bytes(writes: list[tuple[Path, bytes, bool]]) -> None:
             staged.append((tmp, target))
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
-                stream.flush()
-                if preserve_mode:
-                    with contextlib.suppress(FileNotFoundError):
-                        os.fchmod(stream.fileno(), stat.S_IMODE(target.stat().st_mode))
-                os.fsync(stream.fileno())
         for tmp, target in staged:
             os.replace(tmp, target)
-        _fsync_parents(target for target, _data, _mode in writes)
     finally:
         for tmp, _ in staged:
             tmp.unlink(missing_ok=True)
-
-
-def write_json(path: Path, obj: object) -> None:
-    """Atomically replace a JSON file, preserving a regular target's mode."""
-    data = (json.dumps(obj, ensure_ascii=False) + "\n").encode()
-    replace_bytes([(path, data, not path.is_symlink())])
 
 
 def now_iso() -> str:
@@ -339,23 +221,15 @@ def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="milliseconds")
 
 
-def aware_instant(value: str) -> datetime | None:
-    """Parse an RFC 3339 timestamp with explicit timezone offset, or None."""
-    if not _RFC3339_DATE_TIME.fullmatch(value):
-        return None
-    normalized = value[:-1] + "+00:00" if value[-1] in "Zz" else value
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    return parsed if parsed.utcoffset() is not None else None
-
-
 def observation_time(value: str) -> datetime:
-    """Parse an RFC 3339 timestamp with timezone offset, raising ValueError if invalid."""
-    if (instant := aware_instant(value)) is None:
+    """Parse an ISO 8601 / RFC 3339 timestamp with explicit timezone offset."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.utcoffset() is None:
         raise ValueError(f"{value!r} is not an RFC 3339 time with its timezone offset")
-    return instant
+    return parsed
 
 
 def initialized(page_dir: Path) -> bool:
@@ -551,7 +425,6 @@ def _trace_lines(page_dir: Path, pattern: re.Pattern[bytes] | None) -> list[byte
 def read_observations(
     page_dir: Path,
     *,
-    tab: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     types: tuple[str, ...] = (),
@@ -599,11 +472,7 @@ def read_observations(
         (stamp, row.get("sequence", 0), index, row)
         for index, (stamp, row) in enumerate(records)
     )
-    return [
-        row
-        for stamp, _, _, row in dated
-        if (tab is None or row.get("tab") == tab) and (since is None or stamp >= since)
-    ]
+    return [row for stamp, _, _, row in dated if since is None or stamp >= since]
 
 
 def distinct_observations(rows: Iterable[dict]) -> Iterator[dict]:
@@ -617,19 +486,12 @@ def distinct_observations(rows: Iterable[dict]) -> Iterator[dict]:
         yield row
 
 
-def _jsonl_line(record: dict) -> str:
-    line = json.dumps(record, ensure_ascii=False)
-    for ch in "\u2028\u2029\u0085":
-        line = line.replace(ch, f"\\u{ord(ch):04x}")
-    return line
-
-
 def append_observations(page_dir: Path, records: list[dict]) -> list[dict]:
     """Append diagnostic JSONL rows to `page_dir/observations.jsonl` under an
     exclusive lock, checking inode identity in case the writer rotated the file."""
     stamp = now_iso()
     stamped = [{"ts": stamp, **record} for record in records]
-    data = "".join(_jsonl_line(record) + "\n" for record in stamped).encode()
+    data = "".join(json.dumps(record) + "\n" for record in stamped).encode()
     path = page_dir / OBSERVATIONS_FILE
     while True:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -659,31 +521,22 @@ def layer_packages(page_dir: Path) -> list[str] | None:
 
 
 def local_package_roots(page_dir: Path) -> list[Path]:
-    """Resolved roots of local path-selected packages inside `page_dir`.
+    """Paths of local path-selected packages inside `page_dir`.
 
-    Returns `[]` when `layer.json` is absent or names a missing/unreadable local
-    package, matching `leaf.source.package_lint.local_packages`.
+    Returns `[]` when `layer.json` is absent or names a missing local package.
     """
     packages = layer_packages(page_dir)
     if packages is None:
         return []
-    page_root = page_dir.resolve()
+    base = Path(os.path.normpath(page_dir))
     roots: list[Path] = []
     for spec in packages:
         if re.fullmatch(HTML_NAME, spec) is not None:
             continue
-        candidate = (page_dir / spec).resolve()
+        candidate = Path(os.path.normpath(base / spec))
         if not candidate.is_dir():
             return []
-        registry = candidate / "registry.json"
-        if registry.is_file():
-            try:
-                parsed = json.loads(registry.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                return []
-            if not isinstance(parsed, dict):
-                return []
-        if candidate.is_relative_to(page_root):
+        if candidate.is_relative_to(base):
             roots.append(candidate)
     return roots
 
@@ -693,7 +546,11 @@ def package_declarations(package_root: Path) -> dict:
     registry = package_root / "registry.json"
     if not registry.is_file():
         return {}
-    return json.loads(registry.read_text(encoding="utf-8"))
+    try:
+        parsed = json.loads(registry.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def module_paths(
@@ -714,32 +571,18 @@ def module_paths(
     return found
 
 
-def lint_page_packages(page_dir: Path) -> list[dict]:
-    """Run Leaf's canonical package linter (`bin/leaf page _lint-packages`) and return
-    its finding dicts."""
-    if (
-        not local_package_roots(page_dir)
-        and not (page_dir / "page" / "widgets").is_dir()
-    ):
-        return []
-    return list(leaf_json("page", "_lint-packages", str(page_dir)).get("findings", []))
-
-
 def media_name(data: bytes, suffix: str) -> str:
     """Content-addressed filename for media bytes (`SHA-256[:16] + lowercase suffix`)."""
     return hashlib.sha256(data).hexdigest()[:MEDIA_DIGEST] + suffix.lower()
 
 
 def write_media(directory: Path, data: bytes, suffix: str) -> str:
-    """Write `data` into `directory` under `media_name`, refusing digest collisions."""
+    """Write `data` into `directory` under `media_name` if not already present."""
     name = media_name(data, suffix)
     target = directory / name
     directory.mkdir(exist_ok=True)
-    if target.exists() or target.is_symlink():
-        if target.is_symlink() or not target.is_file() or target.read_bytes() != data:
-            raise RuntimeError(f"media digest collision at {target}")
-    else:
-        replace_bytes([(target, data, False)])
+    if not target.exists():
+        target.write_bytes(data)
     return name
 
 

@@ -8,6 +8,7 @@
 
 import http.cookiejar
 import json
+import os
 import shutil
 import signal
 import subprocess
@@ -231,12 +232,14 @@ class PageClient:
             ) from error
 
 
-def read_page_state(arm: Path, state: Path, page: Path) -> dict:
+def read_page_state(arm: Path, state: Path | None, page: Path) -> dict:
     """Read this arm's canonical page, including its keyed server address.
 
     Live drivers choose their write destination here. Agent text and tool output
     can name other pages and remain only evidence of what the agent handed over.
     """
+    if state is None and (xdg := os.environ.get("XDG_STATE_HOME")):
+        state = Path(xdg)
     return json.loads(
         run_leaf(arm, state, "page", "state", str(page), check=True).stdout
     )

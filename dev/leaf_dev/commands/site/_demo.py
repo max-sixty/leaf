@@ -37,6 +37,7 @@ from leaf.records.stamping import (
 )
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import LEAF_COMMAND, ROOT
+from leaf_dev.arms import run_leaf
 from leaf_dev.browser import (
     Window,
     headless_shell,
@@ -47,7 +48,7 @@ from leaf_dev.browser import (
 from leaf_dev.claude_code_module import claude_code_module
 from leaf_dev.in_page import quotes
 from leaf_dev.page_fixtures import package_selection_args, source_packages
-from leaf_dev.page_io import read_observations, run_leaf_cli
+from leaf_dev.page_io import read_observations
 from leaf_dev.serving import PageClient
 
 DEMO_SOURCE = ROOT / "examples" / "review-a-plan.html"
@@ -375,12 +376,29 @@ def capture_demo() -> dict[str, bytes]:
         ),
     ):
         page_dir = Path(scratch) / "page"
-        run_leaf_cli("page", "init", *package_selection_args(packages), str(page_dir))
+        run_leaf(
+            ROOT,
+            None,
+            "page",
+            "init",
+            *package_selection_args(packages),
+            str(page_dir),
+            env=dict(os.environ),
+            check=True,
+        )
         (page_dir / "index.html").write_text(
             DEMO_SOURCE.read_text(encoding="utf-8"), encoding="utf-8"
         )
-        run_leaf_cli(
-            "page", "stamp", str(page_dir), "--text", "Plan for account deletion"
+        run_leaf(
+            ROOT,
+            None,
+            "page",
+            "stamp",
+            str(page_dir),
+            "--text",
+            "Plan for account deletion",
+            env=dict(os.environ),
+            check=True,
         )
         harness = session_harness()
         assert harness is not None  # `demo_session` names one
@@ -399,4 +417,12 @@ def capture_demo() -> dict[str, bytes]:
                 }
         finally:
             waiter.stop()
-            run_leaf_cli("server", "stop", str(page_dir))
+            run_leaf(
+                ROOT,
+                None,
+                "server",
+                "stop",
+                str(page_dir),
+                env=dict(os.environ),
+                check=True,
+            )

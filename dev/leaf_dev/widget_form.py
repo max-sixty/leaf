@@ -2,12 +2,11 @@
 
 A Promptfoo `python` assertion. Its `config` names the tags the case asked the author
 to write in a package: `drawing`, widgets that draw, and `drawless`, widgets that draw
-nothing. It reads the saved page directory with the readers Leaf and `leaf-dev` already
-have: the page's markup through `SourceDocument`, each package's declarations and the
-module each declared tag has among its `widgets/` (`module_paths`, as the layer
-resolves them), and each module's syntax tree (`javascript_language`, the grammar Leaf
-reads module imports with), so spacing, comments and the name a module imports under don't change a
-grade.
+nothing. It reads the saved page directory directly: the page's markup with
+`turbohtml`, each local package's declarations and `widgets/` modules
+(`page_io.local_package_roots`, `module_paths`), and each module's JavaScript syntax
+tree with `tree_sitter_javascript`, so spacing, comments and the name a module imports
+under don't change a grade.
 
 Every named tag must be declared by a package the page selects, whose copy it holds
 under `packages/`, and placed on the page. A drawing widget passes where its package's module for it calls
@@ -51,17 +50,11 @@ def nodes(node: Node, kind: str) -> Iterator[Node]:
 
 
 def _placed_lf_tags(html_text: str) -> set[str]:
-    tree = turbohtml.parse(html_text, source_locations=True)
-    tags: set[str] = set()
-    stack = [child for child in tree.children if isinstance(child, turbohtml.Element)]
-    while stack:
-        element = stack.pop()
-        if element.source_location is not None and element.tag.startswith("lf-"):
-            tags.add(element.tag)
-        stack.extend(
-            child for child in element.children if isinstance(child, turbohtml.Element)
-        )
-    return tags
+    return {
+        element.tag
+        for element in turbohtml.parse(html_text, scripting=True).find_all()
+        if element.tag.startswith("lf-") and element.closest("template") is None
+    }
 
 
 def said(node: Node | None) -> str:

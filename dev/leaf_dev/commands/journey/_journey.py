@@ -115,7 +115,6 @@ from leaf_dev.browser import WINDOWS, stand_for_person, unfold_row
 from leaf_dev.page_fixtures import copy_page_logs, record_run_context
 from leaf_dev.page_io import (
     inline_delivery,
-    leaf_json,
     read_events,
     read_observations,
     select_pickups,
@@ -138,7 +137,7 @@ from leaf_dev.review_scenario import (
     settled,
 )
 from leaf_dev.sandbox import stop_left_running
-from leaf_dev.serving import PageClient
+from leaf_dev.serving import PageClient, read_page_state
 from leaf_dev.startup import startup_profile, startup_reading
 from leaf_dev.website import (
     await_presentation,
@@ -1018,7 +1017,7 @@ class Terminal:
         )
         owed = [
             item["input"]
-            for item in leaf_json("page", "state", str(page))["workflows"]
+            for item in read_page_state(ROOT, None, page)["workflows"]
             if item["input"] in (words, pick)
         ]
         require(not owed, f"answered-twice: the thread still owes {owed}")

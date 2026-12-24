@@ -33,7 +33,9 @@ packages describe each page as it stands. Each table of runs names the first it 
 since the two began on different days and a command may have run before either.
 """
 
+import functools
 import json
+import re
 from collections import Counter, defaultdict
 from datetime import datetime
 from html.parser import HTMLParser
@@ -41,6 +43,8 @@ from pathlib import Path
 
 import click
 
+from leaf_dev import ROOT
+from leaf_dev.arms import run_leaf
 from leaf_dev.docs import registries
 from leaf_dev.page_io import (
     distinct_observations,
@@ -48,7 +52,6 @@ from leaf_dev.page_io import (
     is_preview,
     known_pages,
     layer_packages,
-    leaf_cli_commands,
     observation_time,
     read_observations,
 )
@@ -74,9 +77,37 @@ def declared_widgets() -> dict[str, str]:
     }
 
 
+def _help_subcommands(help_text: str) -> list[str]:
+    names: list[str] = []
+    in_section = False
+    for line in help_text.splitlines():
+        stripped = line.strip()
+        if stripped == "Commands:":
+            in_section = True
+            continue
+        if in_section:
+            if not stripped:
+                continue
+            if not line.startswith("  "):
+                break
+            if match := re.match(r"^  ([a-z][a-z0-9-]*)(?:\s|$)", line):
+                names.append(match.group(1))
+    return names
+
+
+@functools.cache
 def declared_leaf_commands() -> list[str]:
     """Every command `bin/leaf` shows in its help, as an agent types it."""
-    return leaf_cli_commands()
+    top = _help_subcommands(run_leaf(ROOT, None, "--help", check=True).stdout)
+    names: list[str] = []
+    for name in top:
+        children = _help_subcommands(
+            run_leaf(ROOT, None, name, "--help", check=True).stdout
+        )
+        names.extend(
+            f"{name} {child}" for child in children
+        ) if children else names.append(name)
+    return sorted(names)
 
 
 def families(ids: list[str]) -> dict[str, str]:

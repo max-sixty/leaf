@@ -14,6 +14,7 @@ layout. A prepared tree has no Git metadata, so `leaf-distribution.json` records
 producer its provenance names (`leaf.source.layer.payload_provenance`).
 """
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -23,7 +24,7 @@ import click
 from leaf.source.layer import payload_provenance
 from leaf_dev import ROOT, check_typescript
 from leaf_dev.arms import PAYLOAD, extract_payload
-from leaf_dev.page_io import ASSETS, KERNEL, PLUGIN_ROOT, write_json
+from leaf_dev.page_io import ASSETS, KERNEL, PLUGIN_ROOT
 
 
 def bundle_runtime(assets: Path, kernel: Path) -> None:
@@ -59,9 +60,10 @@ def prepare(output: Path) -> None:
         output / ASSETS.relative_to(PLUGIN_ROOT),
         output / KERNEL.relative_to(PLUGIN_ROOT),
     )
-    write_json(
-        output / "leaf-distribution.json",
-        {"producer": payload_provenance(root=ROOT)},
+    (output / "leaf-distribution.json").write_text(
+        json.dumps({"producer": payload_provenance(root=ROOT)}, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
     )
 
 

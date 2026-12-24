@@ -88,7 +88,7 @@ from leaf_dev.commands.journey._journey import (
     user_at,
 )
 from leaf_dev.eval_codex import records_for
-from leaf_dev.page_io import leaf_json, read_events
+from leaf_dev.page_io import read_events
 from leaf_dev.review_scenario import (
     REQUEST,
     SLEEP,
@@ -100,7 +100,7 @@ from leaf_dev.review_scenario import (
     require,
 )
 from leaf_dev.sandbox import codex_home, install_codex_plugin
-from leaf_dev.serving import PageClient
+from leaf_dev.serving import PageClient, read_page_state
 from leaf_dev.traces import blocks, now
 
 RESTART_TURN = "Reply with the single word OK."
@@ -307,7 +307,7 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
             require(
                 any(
                     item["thread"] == posted and item["next_actor"] == "user"
-                    for item in leaf_json("page", "state", str(page))["questions"]
+                    for item in read_page_state(ROOT, None, page)["questions"]
                 ),
                 "the question is not on the user in its thread",
             )

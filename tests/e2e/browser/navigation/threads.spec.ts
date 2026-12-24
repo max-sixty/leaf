@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
+import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openPanelThread,
   openThreads,
@@ -80,6 +81,7 @@ import {
 
 test.use({ watchShifts: false });
 
+const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const navigationThreads = inPage<typeof NavigationThreads>(
   "tests/in_page/navigation_threads.js",
@@ -901,6 +903,36 @@ test("the thread walk reaches drafts without a page box", async ({ page, serve }
   await expect(threadsView).toBeHidden();
   await expect(firstCard).toBeFocused();
   await expectWalkPosition(page, "1 of 4 threads and drafts");
+});
+
+test("a step off a draft that the user gives up closes nothing later", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("A step given up", '<h1>A step given up</h1><p id="first">First.</p>'),
+  );
+  const thread = appendComment(served, "About it.", { anchor: { element: "first" } });
+  await openPage(page, served.url);
+  await writeDraftElsewhere(page, "reply:gone-thread", "Orphaned reply words.");
+  await heardDraft(page, "reply:gone-thread", "Orphaned reply words.");
+  const threadsView = page.locator(panelView("threads"));
+  await page.keyboard.press("Shift+t");
+  await expect(page.locator(".lf-fp-draft")).toBeFocused();
+  await revealing.call("holdRevealOf", page.locator("#first"));
+  await page.keyboard.press("t");
+  await revealing.waitFor("revealStarted", page);
+  await page.keyboard.press("Escape");
+  await expect(threadsView).toBeHidden();
+  await revealing.call("releaseReveal", page);
+  await revealing.waitFor("revealSettled", page);
+
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+t");
+  await expect(threadsView).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(marginCard(page, thread)).toBeFocused();
+  await expect(threadsView).toBeVisible();
 });
 
 test("the thread walk reaches a page draft hidden by a folded panel", async ({

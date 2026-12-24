@@ -201,12 +201,9 @@ export function reveal(el                , mayReveal               ) {
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
-// Holding while a pointer is down anywhere would need no declaration, and is done only
-// for a reload, which would lose the press (dom/focus.js, `midUse`). A grab
-// by keyboard has no pointer; a press whose release the window never hears stays down
-// until the next press (dom/press.js, `pressing`), which would hold every revision on a
-// page the user is only reading; and Undo's availability follows these hands as a
-// signal, so a pointer's would drop its chip at every press.
+// A revision waits for a pointer that is down anywhere without being told
+// (dom/press.js, `pressHeld`). A grab by keyboard has no pointer, and Undo's availability
+// follows these hands as a signal, so a pointer's would drop its chip at every press.
 //
 // Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
 // down moves core's ⌘Z row — a row no widget declares. The hands are an

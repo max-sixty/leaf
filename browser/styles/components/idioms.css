@@ -313,21 +313,34 @@
     border: 0;
   }
   @container style(--lf-radio-group: 1) {
+    /* The options fill each row they take, so one track lies under them all. A
+     * fieldset's own box starts below its legend. */
     fieldset:has(> label > input[type="radio"]) {
-      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
-      --lf-radio-track: light-dark(
-        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-        oklab(from var(--lf-ground) calc(l - 0.032) a b)
-      );
+      position: relative;
+      isolation: isolate;
       display: inline-flex;
       flex-wrap: wrap;
       align-items: stretch;
       gap: 0;
+      inline-size: fit-content;
       min-inline-size: 0;
       max-inline-size: 100%;
       margin: 0;
       padding: 0;
       border: 0;
+    }
+    fieldset:has(> label > input[type="radio"])::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: var(--lf-r);
+      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
+      background: light-dark(
+        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+        oklab(from var(--lf-ground) calc(l - 0.032) a b)
+      );
+      pointer-events: none;
     }
     fieldset > legend {
       float: none;
@@ -340,6 +353,7 @@
       position: relative;
       isolation: isolate;
       display: inline-flex;
+      flex: 1 1 auto;
       align-items: center;
       justify-content: center;
       gap: var(--lf-sp-1);
@@ -350,8 +364,8 @@
       box-sizing: border-box;
       border-block: 1px solid transparent;
       border-inline: 0;
-      border-radius: 0;
-      background: var(--lf-radio-track);
+      border-radius: var(--lf-r);
+      background: none;
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
@@ -370,13 +384,9 @@
     }
     fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
       border-inline-start: 1px solid transparent;
-      border-start-start-radius: var(--lf-r);
-      border-end-start-radius: var(--lf-r);
     }
     fieldset > label:has(> input[type="radio"]):last-child {
       border-inline-end: 1px solid transparent;
-      border-start-end-radius: var(--lf-r);
-      border-end-end-radius: var(--lf-r);
     }
     /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {

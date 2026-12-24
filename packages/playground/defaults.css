@@ -568,26 +568,8 @@ lf-playground[controls="rail"] {
  * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
-    /* One track lies under every row, where each option's own would round its corners
-     * in the middle of an edge. A fieldset's box starts below its legend. */
     :where(:scope fieldset:has(> label > input[type="radio"])) {
-      position: relative;
-      isolation: isolate;
       inline-size: 100%;
-
-      &::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        border-radius: var(--lf-r);
-        background: var(--lf-radio-track);
-      }
-    }
-    fieldset > label:has(> input[type="radio"]) {
-      flex: 1 1 auto;
-      border-radius: var(--lf-r);
-      background: none;
     }
     :where(legend) {
       flex: 1 0 100%;

@@ -29,6 +29,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlSubscription,
   Mount,
   Option,
   Queue,
@@ -48,6 +49,7 @@ import {
   RecordAction,
 
 
+  sourceInline,
   sourceText,
   TakeBack,
   widgetProps,
@@ -75,6 +77,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
+import {                  hang, takeCopy } from "./pictures.js";
 
 
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -320,6 +323,8 @@ const FormArgs = Schema.Struct({
   seen: Schema.Number,
   /** Whether something in a live sample of the preview has focus. */
   sampleFocused: Schema.Boolean,
+  /** What each option of the setting the user points at would set, to be pictured. */
+  pictured: Schema.NullOr(Schema.Array(Schema.String)),
 });
 
 
@@ -440,6 +445,47 @@ const reading = (
           for (const type of ["input", "change"])
             control.dispatchEvent(new Event(type, { bubbles: true }));
         telling = false;
+      };
+
+      // What the preview would show with each of `queries` set, in the pictures the view
+      // has drawn. It is all one task: each option is set, the page's scripts draw it, a
+      // copy is taken, and the form is put back before anything is painted or recorded. A
+      // script may redraw what the user has focus or a selection in, so it isn't asked then.
+      const picture = (queries                   ) => {
+        const standing = values();
+        const { scrollX, scrollY } = window;
+        const at = [document.activeElement, getSelection()?.focusNode];
+        const theirs = at.some(
+          (node) =>
+            host.contains(node ?? null) &&
+            !forms().some((form) => form.contains(node ?? null)),
+        );
+        const fields = fieldsIn(host);
+        const set = (next        ) => {
+          const moved = Object.entries(next).flatMap(([name, value]) =>
+            write(fields.get(name) ?? [], value),
+          );
+          last = values();
+          say();
+          if (!theirs) tell(moved);
+        };
+        const kinds = [...fields].map(([name, all]) => ({
+          name,
+          kind: kindOf(all),
+          options: optionsIn(all),
+        }));
+        const copies = queries.map((query) => {
+          set({ ...standing, ...settingsOf(query, kinds) });
+          return takeCopy(
+            host,
+            appearanceOf(kinds.map((kind) => ({ ...kind, value: last[kind.name]  }))),
+          );
+        });
+        set(standing);
+        if (window.scrollX !== scrollX || window.scrollY !== scrollY)
+          window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+        const boxes = [...host.querySelectorAll             (".lf-playground-picture")];
+        send(Message.Pictured({ shows: hang(host, boxes, copies) }));
       };
 
       let shown = args.mine;
@@ -627,7 +673,7 @@ const reading = (
         host.addEventListener(
           "lf-layout",
           (event) => {
-            if (event.target === host || same(values(), last)) return;
+            if (telling || event.target === host || same(values(), last)) return;
             fill();
             report("page");
           },
@@ -638,7 +684,9 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
+          const pictures = !same(next.pictured, args.pictured) && next.pictured;
           args = next;
+          if (pictures) picture(pictures);
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           shown = next.mine;
           const writing = document.activeElement;
@@ -836,6 +884,39 @@ const Form = Mount.makeStream(
 
 // ---------- the author's nodes ----------
 
+/** An option whose outcome can be pictured beside its fellows': a radio, or a preset. */
+
+
+
+
+
+
+
+const elementsIn = ({ children }               ) =>
+  children.filter((node)                        => typeof node !== "string");
+
+/** The options of each `<fieldset>` that is one setting, or the presets. */
+function settingsIn(nodes                       , id                    ) {
+  const settings = new Map                                  ();
+  const visit = (node            ) => {
+    if (typeof node === "string" || node.tag === "lf-playground" || node.opaque) return;
+    if (node.tag === "fieldset") {
+      const choices = elementsIn(node).flatMap((each)           => {
+        if (isPreset(each, id)) return [{ node: each, query: each.attrs.value ?? "" }];
+        const radio = elementsIn(each).find((child) => attrOf(child, "type") === "radio");
+        const { name, value } = radio?.attrs ?? {};
+        return each.tag === "label" && name && value !== undefined
+          ? [{ node: each, query: new URLSearchParams([[name, value]]).toString() }]
+          : [];
+      });
+      if (choices.length > 1) settings.set(node, choices);
+    }
+    node.children.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return settings;
+}
+
 
 
 
@@ -945,6 +1026,8 @@ const Tip = Schema.Struct({
   words: InlineSchema,
 });
 
+const OptionAt = Schema.Struct({ setting: Schema.String, option: Schema.Number });
+
 const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
@@ -967,6 +1050,14 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
+  /** The pointer moved on the option at `at` of a setting, which waits for it to rest, or
+   *  the keys reached it. */
+  PointedOption: { at: OptionAt, keys: Schema.Boolean },
+  Hung: { at: OptionAt },
+  /** Whether the pictures of the setting pointed at show a difference. */
+  Pictured: { shows: Schema.Boolean },
+  PressedOption: { at: OptionAt },
+  PointedAway: {},
   /** The form was submitted by the button at `button`, or by Enter in a field, when the
    *  browser names the first one. `spoken` is what each `<output name>` said. */
   Submitted: {
@@ -1015,6 +1106,13 @@ const Model = Schema.Struct({
   pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
+  /** The option whose setting's pictures hang, and whether they show a difference. */
+  hung: Schema.NullOr(
+    Schema.Struct({ ...OptionAt.fields, shows: Schema.NullOr(Schema.Boolean) }),
+  ),
+  /** The option just pressed, which hangs no pictures over its result until the pointer
+   *  has been elsewhere. */
+  rested: Schema.NullOr(OptionAt),
   deck: Schema.NullOr(Schema.Number),
   sampleFocused: Schema.Boolean,
 });
@@ -1022,6 +1120,15 @@ const Model = Schema.Struct({
 
 export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
+);
+
+// How long a pointer rests on an option before its setting's pictures hang, so one
+// crossing the settings hangs none.
+const SETTLE_MS = 140;
+const HangPictures = Command.make(
+  "PlaygroundHang",
+  { args: { at: OptionAt }, mode: "switch" },
+  ({ at }) => Effect.as(Effect.sleep(SETTLE_MS), Message.Hung({ at })),
 );
 
 const Root = Renderer.ref             ("Playground.root");
@@ -1157,6 +1264,22 @@ const SampleHost = Html.component({
 const declares = (property        , value        ) =>
   CSS.supports(property, value) && !CSS.supports(property, `${value};`);
 
+/** Where CSS reads each field: an attribute and a custom property on the tag. */
+function appearanceOf(
+  fields                                                   ,
+)             {
+  const attributes                         = {};
+  const properties                         = {};
+  for (const { name, kind, value } of fields) {
+    if (!/^[\w-]+$/.test(name)) continue;
+    attributes[`data-lf-playground-field-${name}`] = words(value);
+    const property = `--lf-playground-field-${name}`;
+    const declared = kind === "text" ? JSON.stringify(words(value)) : words(value);
+    if (declares(property, declared)) properties[property] = declared;
+  }
+  return { attributes, properties };
+}
+
 export const Playground = Html.component({
   name: "Playground",
   props: Props,
@@ -1180,6 +1303,8 @@ export const Playground = Html.component({
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
       tip: null,
+      hung: null,
+      rested: null,
       deck: null,
     };
   },
@@ -1276,6 +1401,25 @@ export const Playground = Html.component({
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     AimedOption: ($, { tip }) => $.evolve({ tip }),
+    // Once a setting's pictures hang, its other options only move the emphasis.
+    PointedOption: ($, { at, keys }) => {
+      const { hung, rested } = $.model;
+      if (same(at, rested)) return $;
+      if (hung?.setting === at.setting)
+        return hung.option === at.option ? $ : $.evolve({ hung: { ...hung, ...at } });
+      return keys
+        ? $.evolve({ hung: { ...at, shows: null }, rested: null }).run(
+            Command.interrupt(HangPictures),
+          )
+        : $.evolve({ hung: null, rested: null }).run(HangPictures.make({ at }));
+    },
+    Hung: ($, { at }) => $.evolve({ hung: { ...at, shows: null } }),
+    Pictured: ($, { shows }) =>
+      $.model.hung ? $.evolve({ hung: { ...$.model.hung, shows } }) : $,
+    PressedOption: ($, { at }) =>
+      $.evolve({ hung: null, rested: at }).run(Command.interrupt(HangPictures)),
+    PointedAway: ($) =>
+      $.evolve({ hung: null, rested: null }).run(Command.interrupt(HangPictures)),
     // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
       const { mine, fields } = $.model;
@@ -1355,6 +1499,10 @@ export const Playground = Html.component({
       () => Stream.make(Message.ReadLog()),
     ),
     !props.exhibit && model.unsent && leaving,
+    model.hung?.shows &&
+      HtmlSubscription.shortcuts([
+        { key: "Escape", message: Message.PointedAway(), whileTyping: true },
+      ]),
   ],
   view: (h, model) => {
     const { props } = h;
@@ -1477,7 +1625,42 @@ export const Playground = Html.component({
           : previews.length === 1 && node === previews[0]
             ? "preview"
             : undefined;
+    // Pointing at an option hangs a picture of each option of its setting.
+    const settings = laidOut
+      ? settingsIn(children, props.id)
+      : new Map                                  ();
+    const optionAt = new Map(
+      [...settings].flatMap(([setting, choices]) =>
+        choices.map((each, option) => [each.node, { setting: setting.key, option }]),
+      ),
+    );
+    const hung = model.hung;
+    const hungChoices =
+      [...settings].find(([setting]) => setting.key === hung?.setting)?.[1] ?? [];
     const draw = (node            )                                     => {
+      const drawnNode = drawOne(node);
+      if (typeof node === "string") return drawnNode;
+      const at = optionAt.get(node);
+      const element = drawnNode                    ;
+      if (at)
+        return element
+          .on("pointermove", ({ pointerType }) =>
+            pointerType === "touch"
+              ? undefined
+              : Message.PointedOption({ at, keys: false }),
+          )
+          .on("pointerdown", Message.PressedOption({ at }))
+          .on("focusin", Message.PointedOption({ at, keys: true }))         ;
+      return settings.has(node)
+        ? (element
+            .attr("data-lf-playground-hung", hung?.setting === node.key ? "" : undefined)
+            .on("pointerleave", Message.PointedAway())
+            .on("focusout", ({ within }) =>
+              within ? undefined : Message.PointedAway(),
+            )         )
+        : drawnNode;
+    };
+    const drawOne = (node            )                                     => {
       if (typeof node === "string") return drawSource(h, node);
       const attrs = { "data-lf-scroll": scrolls(node) };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });
@@ -1496,15 +1679,7 @@ export const Playground = Html.component({
       });
     };
 
-    const attributes                         = {};
-    const properties                         = {};
-    for (const { name, kind, value } of model.fields) {
-      if (!/^[\w-]+$/.test(name)) continue;
-      attributes[`data-lf-playground-field-${name}`] = words(value);
-      const property = `--lf-playground-field-${name}`;
-      const declared = kind === "text" ? JSON.stringify(words(value)) : words(value);
-      if (declares(property, declared)) properties[property] = declared;
-    }
+    const { attributes, properties } = appearanceOf(model.fields);
 
     // Each submit button answers the playground's question by its digit in the form's
     // order. Questions offers it too where the user would send nothing there that they
@@ -1541,8 +1716,46 @@ export const Playground = Html.component({
           : Message.PressedKey({ button: null }),
       });
 
+    // Each option's picture, its name and the words of its `<small>`.
+    const drawPicture = ({ node, query }        , at        ) => {
+      const small = elementsIn(node).find(({ tag }) => tag === "small");
+      const stands = Object.entries(settingsOf(query, model.fields)).every(
+        ([name, value]) => same(values[name], value),
+      );
+      return h.div
+        .key(node.key)
+        .class("lf-playground-outcome")
+        .attr("data-lf-pointed", at === hung?.option ? "" : undefined)
+        .attr("data-lf-standing", stands ? "" : undefined)
+        .children(
+          h.div.class("lf-playground-picture"),
+          h.span
+            .class("lf-playground-outcome-name")
+            .children(
+              drawInline(
+                h,
+                sourceInline({
+                  ...node,
+                  children: node.children.filter((each) => each !== small),
+                }),
+              ),
+            ),
+          small && h.span.children(drawInline(h, sourceInline(small))),
+        );
+    };
+    const drawPictures = () =>
+      h.div
+        .key(`pictures:${hung?.setting}`)
+        .class("lf-ui lf-playground-pictures")
+        .attr("data-lf-runtime", "")
+        .attr("aria-hidden", "true")
+        .attr("data-lf-open", hung?.shows ? "" : undefined)
+        .popover("manual", true)
+        .children(hungChoices.map(drawPicture));
+
     const { mine, acted, seen, sampleFocused } = model;
-    const args = { interactive, children, mine, acted, seen, sampleFocused };
+    const pictured = hung && hungChoices.map(({ query }) => query);
+    const args = { interactive, children, mine, acted, seen, sampleFocused, pictured };
     return drawRoot(h, (root) => {
       const box = root
         .ref(Root)
@@ -1568,8 +1781,10 @@ export const Playground = Html.component({
             view: () =>
               contents(h, [
                 ...children.map(draw),
+                hung && hung.shows !== false && drawPictures(),
                 props.id &&
                   model.tip &&
+                  !hung?.shows &&
                   placedTip(h, {
                     at: `#${CSS.escape(props.id)} label:has(> input[name="${CSS.escape(model.tip.name)}"][value="${CSS.escape(model.tip.value)}"])`,
                     side: "bottom",

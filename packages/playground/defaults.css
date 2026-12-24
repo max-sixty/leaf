@@ -496,3 +496,66 @@ lf-playground[controls="rail"] {
     }
   }
 }
+
+/* ---------- pictures of each option (pictures.ts) ----------
+ *
+ * They hang clear of the settings, over the edge of the preview: under the form of the
+ * setting pointed at, or beside a rail. They take no pointer. The one pointed at stands in
+ * full ink and the others step back, and the one that stands wears the accent. */
+lf-playground {
+  anchor-scope: --lf-playground-setting, --lf-playground-form;
+}
+[data-lf-playground-hung] {
+  anchor-name: --lf-playground-setting;
+}
+form:has([data-lf-playground-hung]) {
+  anchor-name: --lf-playground-form;
+}
+.lf-playground-pictures {
+  position: fixed;
+  inset: anchor(--lf-playground-form bottom) var(--lf-sp-2) auto
+    anchor(--lf-playground-setting left);
+  justify-self: start;
+  box-sizing: border-box;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 14rem);
+  gap: var(--lf-sp-2);
+  margin: var(--lf-sp-1) 0 0;
+  padding: var(--lf-sp-2);
+  border: 0;
+  border-radius: calc(var(--lf-r) + var(--lf-sp-2));
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  box-shadow:
+    0 0 0 1px var(--lf-border),
+    var(--lf-raise-2);
+  font: var(--lf-font-tip);
+  pointer-events: none;
+
+  /* Drawn and measured before it shows. */
+  &:not([data-lf-open]) {
+    clip-path: inset(50%);
+  }
+}
+.lf-playground-outcome {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
+}
+.lf-playground-outcome-name {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+.lf-playground-picture {
+  position: relative;
+  margin-block-end: 4px;
+  overflow: clip;
+  border-radius: var(--lf-r);
+  background: var(--lf-paper);
+  box-shadow: 0 0 0 1px var(--lf-border);
+}
+.lf-playground-outcome[data-lf-standing] .lf-playground-picture {
+  box-shadow: 0 0 0 2px var(--lf-accent);
+}

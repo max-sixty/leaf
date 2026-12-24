@@ -757,14 +757,6 @@ def post_answer(reference: str, text=None, **options) -> dict:
     return post_reply(page_dir, address, text, attempt=attempt, check=check, **options)
 
 
-def _claimant(page: PageTransaction, session: str) -> dict:
-    """The voice of the `session` Leaf writes for, while it holds the page."""
-    claim = page.claim_of(session)
-    if claim is None:
-        raise DeliveryRefused(f"page is no longer claimed by session {session!r}")
-    return {"agent": claim["agent"], "session": claim["id"]}
-
-
 @contract_writer
 def post_line(
     page_dir: Path,
@@ -780,11 +772,19 @@ def post_line(
     turn's."""
     body = checked_text(page_dir, text, html=True)
     with PageTransaction(page_dir) as page:
-        voice = _claimant(page, session)
+        claim = page.claim_of(session)
+        if claim is None:
+            raise DeliveryRefused(f"page is no longer claimed by session {session!r}")
         owed = read_work(page_dir, page.events).reply_owed(thread)
         if owed is None or not fence(page):
             return None
-        line = {**voice, "parent": owed["parent"], "text": body, "ephemeral": True}
+        line = {
+            "agent": claim["agent"],
+            "session": claim["id"],
+            "parent": owed["parent"],
+            "text": body,
+            "ephemeral": True,
+        }
         return _append_reply(page, line)
 
 
@@ -797,17 +797,14 @@ def fail_answer(
     *,
     attempt: str,
     identity: dict | None = None,
-    claimed_session: str | None = None,
     fence: Callable[[PageTransaction], bool] | None = None,
 ) -> dict | None:
     """Tell the user no answer to one update is coming, which hands the next step back
     to them: in its thread by a reply carrying `failure`, or for a press on a page
     widget by a failed pickup. An update that is owed nothing takes nothing, except that
     a repeated failure answer is found by its `attempt` and returned. With `fence`,
-    writes only while it holds of the page. The voice is `identity`'s, or that of
-    `claimed_session` while it holds the page."""
+    writes only while it holds of the page."""
     with PageTransaction(page_dir) as page:
-        voice = _claimant(page, claimed_session) if claimed_session else identity
         if repeated := _attempted(page.events, attempt):
             return repeated
         answer = read_work(page_dir, page.events).answer_by_input.get(responds)
@@ -819,7 +816,7 @@ def fail_answer(
         return _append_reply(
             page,
             {
-                **(voice or {}),
+                **(identity or {}),
                 "parent": answer["parent"],
                 "text": text,
                 "responds": responds,

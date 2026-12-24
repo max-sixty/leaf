@@ -142,8 +142,7 @@ that the session holding the page before took and left unanswered.
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step.
 - **Codex**: the adapter (`codex_run.py`), a detached process, one for each Codex
-  session. It starts the turn through the desktop app where the app allows that, and
-  otherwise queues a pointer to the delivery as the session's next message. It lasts as
+  session. It queues a pointer to the delivery as the session's next message. It lasts as
   long as the session holds a page, whatever the pages' status, because Codex's desktop
   app unloads an idle chat without ending it.
 - **A host that drives App Server**, as the website's container does, starts each turn

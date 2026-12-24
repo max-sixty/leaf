@@ -107,8 +107,8 @@ def run_adapter(
                 dialog.close()
                 note_dialog(harness.session, False)
             if not offered:
-                # A second a pass, as well as each time a page moves: a turn's end and
-                # an unsettled start answer to Codex, not to the page's files.
+                # A second a pass, as well as each time a page moves: a turn's end
+                # answers to Codex, not to the page's files.
                 watch.await_news(mark, timeout=1)
         return 0
 

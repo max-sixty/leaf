@@ -39,12 +39,10 @@ Any open own task can start, change state or end. A new one waits for the agent
 external dependency (`on_hold`). Only waiting work without a live start wakes
 the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
 
-The agent names the dependency in `waiting_on` and can also give the other
-task's page directory and id in `following`. A page never reads another
-to fold its own log. Only the agent decides when that wait is over. A start
-promotes deferred or parked work to `waiting` and clears the wait. A status
-change clears the start and sets the new state. An ended own task reads `ended` with
-its outcome (`standing.ended`).
+The agent names the dependency in `waiting_on`. Only the agent decides when that
+wait is over. A start promotes deferred or parked work to `waiting` and clears the
+wait. A status change clears the start and sets the new state. An ended own task reads
+`ended` with its outcome (`standing.ended`).
 
 `gates` on a `task`, open `task_status`, or `reply` carrying `task` lists widget
 question ids (`widget:<id>`) that wait on the own task (`questions.apply_task_gates`).
@@ -323,7 +321,6 @@ class TaskReading:
                 identity := start["item"]
             ) in own_tasks:
                 own_tasks[identity].update(state="waiting", waiting_on=None)
-                own_tasks[identity].pop("following", None)
             elif (
                 event["kind"] == "task_status"
                 and (identity := event["item"]) in own_tasks
@@ -331,10 +328,6 @@ class TaskReading:
                 own_task = own_tasks[identity]
                 target = event["state"]
                 own_task["waiting_on"] = event.get("waiting_on")
-                if "following" in event:
-                    own_task["following"] = event["following"]
-                else:
-                    own_task.pop("following", None)
                 if target in _TERMINAL_STATES:
                     own_task.update(ended(target))
                     own_task["end"] = _end(event, event.get("detail"))

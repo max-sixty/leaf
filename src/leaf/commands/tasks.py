@@ -2,9 +2,8 @@
 (`cmd_create`) and updating a task's status (`cmd_status`: `running`, `waiting`,
 `later`, `on_hold`, `done`, `failed`, `dropped`).
 Each status but `running` is the state or outcome it writes (`records.tasks`).
-`cmd_show` reads one task from the active revision. Each write activates
-the saved source (`revisioning.activated_page`), then appends through the
-append door (`event_contracts`).
+Each write activates the saved source (`revisioning.activated_page`), then appends
+through the append door (`event_contracts`).
 
 What each record means, and what admission accepts of it, is `records.tasks`' and
 `goals`'.
@@ -13,8 +12,6 @@ What each record means, and what admission accepts of it, is `records.tasks`' an
 from collections.abc import Sequence
 from pathlib import Path
 
-from leaf.agents.presence import read_work
-from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding, Rejected
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
@@ -104,16 +101,6 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     return record
 
 
-def cmd_show(page_dir: Path, item: str) -> dict:
-    """The same standing the page shows, for an update's task or an own task, even one
-    opened in a reply."""
-    # A transaction would require write access and could finish an activation.
-    for record in read_work(page_dir, read_events(page_dir)).tasks:
-        if record["id"] == item:
-            return record
-    raise Rejected([Finding("unknown-task", values={"task": item})])
-
-
 @contract_writer
 def cmd_status(
     page_dir: Path,
@@ -121,7 +108,6 @@ def cmd_status(
     status: str,
     text: str | None = None,
     *,
-    following: dict | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
     """Update `item` to `status`:
@@ -132,8 +118,8 @@ def cmd_status(
       clearing any start or on-hold wait; `gates`, when given, replaces the widget
       questions gated off On Me while the task is open.
     - `on_hold`: park an open own task in `on_hold` with `text` as `waiting_on`
-      and an optional `following` reference, clearing any start. `gates`, when
-      given, replaces the widget questions gated off On Me.
+      and clear any start. `gates`, when given, replaces the widget questions
+      gated off On Me.
     - `done` / `failed` / `dropped`: end an open own task (`task_status`), or — with
       `done` — settle the task a press on a page widget opened, with optional `text`
       as `detail`.
@@ -149,7 +135,6 @@ def cmd_status(
                 "author": "agent",
                 "item": item,
                 **task_fields(status, text, gates),
-                **({"following": following} if following is not None else {}),
             },
         )
         return record

@@ -98,17 +98,19 @@ const lineStart = (data: Uint8Array, skipLines: number): number => {
 };
 
 /**
- * Parse events from raw log bytes as application readings consume them:
- * strips private session `context`, numbers each event by its 1-based line
+ * Parse events from raw log bytes: numbers each event by its 1-based line
  * (`before + i + 1`), splits strictly on LF (`0x0a`), decodes UTF-8 fatally
  * per line so torn multi-byte sequences or torn JSON fragments are skipped
  * without breaking surrounding `seq`s, and preserves unrecognized event kinds
- * and extra fields.
+ * and extra fields. Strips private session `context` by default; diagnostic
+ * readers (`observations`) pass `{ includeContext: true }` to retain it.
  */
 export const parseEvents = (
   data: Uint8Array,
   before = 0,
+  options?: { readonly includeContext?: boolean | undefined },
 ): ReadonlyArray<EventRecord> => {
+  const includeContext = options?.includeContext ?? false;
   const lines = splitLinesOnLf(data);
   const events: Array<EventRecord> = [];
   for (let i = 0; i < lines.length; i++) {
@@ -121,7 +123,7 @@ export const parseEvents = (
       continue;
     }
     if (!Predicate.isObject(parsed)) continue;
-    if ("context" in parsed) {
+    if (!includeContext && "context" in parsed) {
       const { context: _context, ...rest } = parsed;
       events.push({ ...rest, seq: before + i + 1 });
     } else {

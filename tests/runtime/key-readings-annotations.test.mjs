@@ -20,7 +20,7 @@ import {
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/host/app-services.js";
-import { Draw, drawingLayer } from "/runtime/annotations/composing/drawing.js";
+import { Draw, DrawKeys } from "/runtime/annotations/composing/drawing.js";
 import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
 import {
   CaptureArea,
@@ -80,13 +80,8 @@ async function keyboard(t, view, layer) {
     },
   };
 }
-// The scope an owner reports at `place`, as the keyboard takes it.
-const reported = (place) =>
-  read(OutsideScopes.atom).find(({ scope }) => scope === place);
-
 test("Draw mode's door, its keys and its Escape follow the mode and anchoring", async (t) => {
-  const keys = await keyboard(t);
-  hold(t, Layer.provide(drawingLayer, Draw.layer));
+  const keys = await keyboard(t, DrawKeys, Draw.layer);
   // The page's own undo, which the mode keeps `z` from.
   const withdraw = declareKeys(
     Atom.make(() => [
@@ -119,7 +114,6 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.exit", null, "draw.mode.exit"],
   );
-  assert.equal(reported("draw-mode")?.title, "In Draw mode");
   assert.equal(await keys.press("Escape"), true);
   assert.equal(pageModeStands(read, "draw"), false);
   assert.deepEqual(

@@ -4,7 +4,7 @@ import type { Page } from "playwright/test";
 import { dispatchTouch, openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, panelControl } from "../harness/waits.ts";
+import { openPage, panelControl, rendered, wordPoint } from "../harness/waits.ts";
 
 const SLIDER = leafPage(
   "A slider",
@@ -14,6 +14,30 @@ const SLIDER = leafPage(
 );
 const level = (page: Page) =>
   page.locator("#level").evaluate((input: HTMLInputElement) => input.value);
+
+const openCapture = async (page: Page) => {
+  await (await panelControl(page, "group:annotate")).press("Enter");
+  await page
+    .locator('.lf-fp-item[data-lf-row="command:capture.area.open"]')
+    .press("Enter");
+  const area = page.getByRole("region", { name: "Capture area" });
+  await expect(area).toBeFocused();
+  return area;
+};
+const WORDS = leafPage(
+  "Words",
+  '<p id="one">The first needle.</p><p id="two">The second line.</p>' +
+    '<p id="three"><a id="link" href="#one">A link home</a></p>',
+  { head: "<style>p { margin-block: 60px }</style>" },
+);
+const cursor = (page: Page, id: string) =>
+  page.locator(`#${id}`).evaluate((node) => getComputedStyle(node).cursor);
+const dragOver = async (page: Page, id: string) => {
+  const box = (await page.locator(`#${id}`).boundingBox())!;
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + 12, { steps: 4 });
+};
 
 test.describe("by touch", () => {
   test.use({ hasTouch: true });
@@ -54,13 +78,124 @@ test("Escape from a capture opened in the Leaf menu returns the user to the page
 }) => {
   await openPage(page, (await serve(SLIDER)).url);
   await page.locator("#level").focus();
-  await (await panelControl(page, "group:annotate")).press("Enter");
-  await page
-    .locator('.lf-fp-item[data-lf-row="command:capture.area.open"]')
-    .press("Enter");
-  const area = page.getByRole("region", { name: "Capture area" });
-  await expect(area).toBeFocused();
+  const area = await openCapture(page);
   await page.keyboard.press("Escape");
   await expect(area).toBeHidden();
   await expect(page.locator("#level")).toBeFocused();
+});
+
+test("the crosshair of a capture opened in the Leaf menu follows the pointer", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.locator("#one").hover();
+  await openCapture(page);
+  await page.locator("#two").hover();
+  expect(await cursor(page, "two")).toBe("crosshair");
+  expect(await cursor(page, "one")).not.toBe("crosshair");
+});
+
+test("a stroke keeps the crosshair of the element it began on, whose cursor shows", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.keyboard.press("w");
+  await dragOver(page, "one");
+  await page.locator("#two").hover();
+  expect(await cursor(page, "one")).toBe("crosshair");
+  await page.mouse.up();
+  await expect.poll(() => cursor(page, "two")).toBe("crosshair");
+});
+
+test("a click with no press before it reaches the page once a stroke is over", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.keyboard.press("w");
+  await dragOver(page, "one");
+  await page.mouse.up();
+  await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode");
+  // Safari sends one to a link for a tap beside it.
+  await page
+    .locator("#link")
+    .evaluate((link) =>
+      link.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      ),
+    );
+  expect(new URL(page.url()).hash).toBe("#one");
+});
+
+test("a double click on the marked match selects it once", async ({ page, serve }) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.keyboard.press("/");
+  await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+  await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
+  await page.evaluate(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records)
+        for (const node of addedNodes) said.push(node.textContent ?? "");
+    }).observe(document.querySelector(".lf-live[aria-live]")!, { childList: true });
+  });
+  const { x, y } = await wordPoint(page.locator("#one"), "needle");
+  await page.mouse.dblclick(x, y);
+  const box = page.locator(".lf-anchored-comment-box");
+  await expect(box).toBeVisible();
+  await rendered(page);
+  await expect(box).toBeVisible();
+  expect(await page.evaluate(() => String(getSelection()))).toBe("needle");
+  const said = await page.evaluate(
+    () => (window as unknown as { said: string[] }).said,
+  );
+  expect(said.filter((words) => words.includes("Selected."))).toHaveLength(1);
+});
+
+test("a stroke or an area whose press the browser takes away ends there", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  const lose = () =>
+    page.evaluate(() => document.body.dispatchEvent(new MouseEvent("contextmenu")));
+  await page.keyboard.press("w");
+  await dragOver(page, "one");
+  await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
+  await lose();
+  await expect(page.locator(".lf-drawing-mark")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode");
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+
+  const area = await openCapture(page);
+  await dragOver(page, "one");
+  const drawn = area.locator(".lf-region-selection");
+  await expect(drawn).toBeVisible();
+  await lose();
+  await expect(drawn).toBeHidden();
+  await page.mouse.up();
+  await expect(area).toBeVisible();
+});
+
+test("dragging a capture past the window's edge keeps the corner it began at", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  const area = await openCapture(page);
+  await page.mouse.move(200, 150);
+  await page.mouse.down();
+  await page.mouse.move(-60, -40);
+  await expect(area.locator(".lf-region-selection")).toBeVisible();
+  const box = await area.locator(".lf-region-selection").boundingBox();
+  await page.mouse.move(200, 150);
+  await page.mouse.up();
+  expect(box).toEqual({ x: 0, y: 0, width: 200, height: 150 });
 });

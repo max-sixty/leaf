@@ -84,7 +84,7 @@ test("Select mode's way out says where it goes as search opens over the hints", 
   assert.equal(wayOut(), "exit Select mode");
   // Its door is shut while it stands, so opening it again can't drop the letters typed.
   assert.equal(
-    keys()?.commands.some(({ at }) => at.command === "select.mode.open"),
+    keys()?.touch.find(({ at }) => at.command === "select.mode.open")?.runs,
     false,
   );
   assert.equal(await pressed("/"), true);

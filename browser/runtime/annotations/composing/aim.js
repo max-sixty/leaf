@@ -16,6 +16,7 @@ import {
   Effect,
   Equal,
   Layer,
+  Option,
 } from "/vendor/effect-ui.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { coarsePointer, eventSource, pointerAt } from "../../base/pointer.js";
@@ -23,6 +24,8 @@ import {
 
   createStateAtom,
   eventInvalidation,
+  invalidate,
+  invalidation,
   readAtom,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -30,6 +33,7 @@ import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { pageModeStands } from "../../dom/page-modes.js";
+import { pressHeld } from "../../dom/press.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
@@ -58,6 +62,10 @@ export const pressesMarkPage = (get          ) =>
 
 const AIM_MODIFIER = "Alt";
 const modifierHeld = createStateAtom(false);
+/** The pointer moved: heard after the page's own listeners, since a chart says what stands
+ *  under the pointer from its own, or told by the claim for a move it takes from the page. */
+export const pointerMoved = invalidation();
+const pointerLeft = eventInvalidation(document, "pointerout");
 // Whether ⌥ aims: not in Design mode, whose own presses comment, except under Select mode.
 const aims = (get          ) =>
   !pointerModeStands(get) && (!designStands(get) || choosingTarget(get));
@@ -101,46 +109,44 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
       // What an armed press at the pointer comments on, with the element hit. It asks the
       // page rather than the press, since the two can answer differently on an edge two
       // boxes share, and the user presses on what the box marks.
-      const armedTarget = (get          ) => {
-        const { x, y } = pointerAt();
-        const hit = elementFromPointAcross(x, y);
+      const armedTarget = (get          , hit                ) => {
         const at = designStands(get) ? hit : onPage(hit);
         const target =
           at && (designStands(get) ? designTarget(at, margin) : aimTargetAt(at));
         return target ? { target, at } : null;
       };
 
-      // Heard after the page's own listeners, since a chart says what stands under the
-      // pointer from its own.
-      const moves = ["pointermove", "pointerout"].map((type) =>
-        eventInvalidation(document, type),
-      );
       const pointed = Atom.make((get)          => {
-        for (const move of [pageMoved, ...moves]) get         (move);
+        for (const move of [pageMoved, pointerMoved, pointerLeft]) get         (move);
         const { x, y } = pointerAt();
         const pointerMode = pointerModeStands(get);
         const design = designStands(get);
         const shows = armed(get);
         if (x < 0 || !(pointerMode || design || shows)) return NOTHING;
         if (pointerMode) {
+          // A press shows the cursor of the element it began on, which holds the pointer
+          // (pointer-claim.js).
+          if (pressHeld(get))
+            return Option.getOrElse(get.self         (), () => NOTHING);
           const at = elementFromPointAcross(x, y);
           return { ...NOTHING, crosshair: at && !leafSurface(at) ? at : null };
         }
         // A finger doesn't hover: its last tap is not where it stands.
         if (coarsePointer.matches && !get(modifierHeld.atom)) return NOTHING;
         const hit = document.elementFromPoint(x, y);
+        const inner = elementFromPointAcross(x, y);
         const target = shows
-          ? (armedTarget(get)?.target ?? null)
+          ? (armedTarget(get, inner)?.target ?? null)
           : designTarget(innermostAt(hit, x, y), margin);
         if (!target) return NOTHING;
         return {
           target,
           placed: aimPlacement(target.element, target.surface),
           // A control keeps its own cursor.
-          hand: closestAcross(elementFromPointAcross(x, y), WORKS) ? null : hit,
+          hand: closestAcross(inner, WORKS) ? null : hit,
           crosshair: null,
         };
-      });
+      }).pipe(Atom.withEquality(Equal.equals));
 
       const paintHand = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.overItem);
       const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
@@ -154,6 +160,19 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
           },
           { immediate: true },
         ),
+      );
+      const signal = yield* Effect.abortSignal;
+      document.addEventListener(
+        "pointermove",
+        (event) => {
+          Atom.batch(() => {
+            // A page loaded under a held key hears no keydown.
+            if (!offlineInteractive)
+              modifierHeld.set(event.getModifierState(AIM_MODIFIER));
+            invalidate(pointerMoved);
+          });
+        },
+        { signal },
       );
       if (!offlineInteractive) yield* holdModifier;
 
@@ -172,16 +191,15 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
             : onPage(event.target instanceof Element ? event.target : null);
           const takes = choosing || event.getModifierState(AIM_MODIFIER);
           if (!aims(readAtom) || !takes || !on) return null;
-          const found = armedTarget(readAtom);
+          const { x, y } = pointerAt();
+          const found = armedTarget(readAtom, elementFromPointAcross(x, y));
           const target = found && captured(found.target);
           if (!target) return () => {};
           // The row pressed inside a target taller than the window, where its comment
           // stands. A drawing's part already names where on the picture it is.
           const point = target.anchor.part ? null : pointInto(target.element, found.at);
           const pressed = { ...target, point };
-          return () =>
-            // A double click's second click comes after the first chose.
-            choosingTarget(readAtom) ? choose(pressed) : commentOnTarget(pressed);
+          return () => (choosing ? choose(pressed) : commentOnTarget(pressed));
         },
       });
     }),
@@ -197,13 +215,6 @@ const holdModifier = Effect.gen(function* () {
         event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
       modifierHeld.set,
     ),
-  );
-  // A page loaded under a held key hears no keydown, and each move says it is held.
-  const signal = yield* Effect.abortSignal;
-  document.addEventListener(
-    "pointermove",
-    (event) => modifierHeld.set(event.getModifierState(AIM_MODIFIER)),
-    { signal },
   );
   yield* registered(() =>
     declareKeys(

@@ -5,8 +5,10 @@
  * What takes a press takes all of it, whatever mode ends meanwhile, so the page under the
  * pointer never acts on part of one: its pointer events, the mouse events its release
  * brings, and the second press of a double click, whose first may have ended the mode that
- * claimed it. A keyboard's activation of a control is no part of a press and always
- * passes: eating one once lost a Ctrl+Enter on the box a stroke had just opened.
+ * claimed it, and which does nothing. The claim ends with its press, and a press the
+ * browser takes away, as when the window loses focus, ends the stroke or the area drawn
+ * with it. A keyboard's activation of a control is no part of a press and always passes:
+ * eating one once lost a Ctrl+Enter on the box a stroke had just opened.
  *
  * Draw mode takes only its presses, so the page still hears the pointer hover, and a second
  * finger makes the touch a pan or a zoom, the browser's (chrome.css). Capture area takes
@@ -21,13 +23,20 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { eventSource, pressIsKeyboardActivation } from "../../base/pointer.js";
+import { invalidate } from "../../base/state-atom.js";
 import { pageModeStands } from "../../dom/page-modes.js";
-import { pressHolds } from "../../dom/press.js";
+import {
+  claimReleaseClick,
+  onPress,
+  pressHolds,
+  pressing,
+  pressRecords,
+} from "../../dom/press.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { offlineInteractive } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
-import { Aim } from "./aim.js";
+import { Aim, pointerMoved } from "./aim.js";
 import { Draw } from "./drawing.js";
 import { onMarkedMatch, PageFinder } from "./page-search.js";
 
@@ -44,10 +53,10 @@ export class PointerClaim extends Context.Service<
   Readonly<{ area: Stream.Stream<AreaPointer> }>
 >()("leaf/PointerClaim") {}
 
-// What takes a press: a drag, which hears each of its pointer events, or a click, which
-// acts as the press ends.
+// What takes a press: a drag, which hears each of its pointer events until the press ends
+// or the browser takes it away, or a click, which acts as the press ends.
 type Claim =
-  | Readonly<{ drags: true; hear: (event: PointerEvent) => void }>
+  | Readonly<{ drags: true; hear: (event: PointerEvent) => void; cancel: () => void }>
   | Readonly<{ drags: false; act: () => void }>;
 
 const ROOT_MARK = {
@@ -62,6 +71,9 @@ const pointerMode = Atom.make((get): PointerMode | null =>
       ? "draw"
       : null,
 );
+
+// The second press of a double click whose first press was claimed.
+const SPENT: Claim = { drags: true, hear: () => {}, cancel: () => {} };
 
 const POINTER_EVENTS = [
   "pointerdown",
@@ -93,60 +105,83 @@ export const pointerClaimLayer = Layer.effect(
     const area = yield* PubSub.unbounded<AreaPointer>();
     yield* Effect.addFinalizer(() => PubSub.shutdown(area));
     const mode = () => registry.get(pointerMode);
+    const tellArea = (event: AreaPointer) => PubSub.publishUnsafe(area, event);
     const drags: Record<PointerMode, Claim> = {
-      draw: { drags: true, hear: draw.hear },
+      draw: { drags: true, hear: draw.hear, cancel: draw.cancel },
       "capture-area": {
         drags: true,
         hear: ({ type, clientX: x, clientY: y }) =>
-          PubSub.publishUnsafe(area, { type: type as AreaPointer["type"], x, y }),
+          tellArea({ type: type as AreaPointer["type"], x, y }),
+        cancel: () => tellArea({ type: "pointercancel", x: 0, y: 0 }),
       },
     };
     const clicks = (act: (() => void) | null): Claim | null =>
       act && !offlineInteractive ? { drags: false, act } : null;
 
-    // The press under way, or the last one, and the one before it.
-    let claim: Claim | null = null;
-    let before: Claim | null = null;
+    const claims = pressRecords<Claim>();
+    // Whether the last press was claimed, and the one before it.
+    let claimed = false;
+    let claimedBefore = false;
 
     const pointer = (event: PointerEvent) => {
       const standing = mode();
       if (event.type === "pointerdown") {
         if (!event.isPrimary) {
-          if (standing === "draw") draw.hear(event);
+          // It makes the touch a pan or a zoom, which doesn't always cancel the first
+          // finger's pointer.
+          if (standing === "draw") draw.cancel();
           return;
         }
-        before = claim;
-        if (!standing) claim = clicks(aim.press(event));
-        else claim = event.button === 0 && outside(event) ? drags[standing] : null;
+        const taken = !standing
+          ? clicks(aim.press(event) ?? (onMarkedMatch(event) ? finder.choose : null))
+          : event.button === 0 && outside(event)
+            ? drags[standing]
+            : null;
+        if (taken) claims.keep(event, taken);
+        claimedBefore = claimed;
+        claimed = taken !== null;
         // The browser shows the cursor of the element that holds the pointer.
-        if (claim?.drags)
+        if (taken?.drags)
           (
             elementFromPointAcross(event.clientX, event.clientY) ??
             document.documentElement
           ).setPointerCapture(event.pointerId);
       }
+      const claim = claims.kept();
       if (claim && pressHolds(event)) {
         if (claim.drags) {
           take(event);
-          claim.hear(event);
+          if (event.type !== "pointercancel") claim.hear(event);
         }
         // Its default is left alone, since canceling a pointerdown's takes the click away.
         else if (event.type !== "pointermove") event.stopPropagation();
-      } else if (standing === "capture-area" && outside(event)) take(event);
+      } else if (standing === "capture-area" && outside(event)) {
+        take(event);
+        invalidate(pointerMoved);
+      }
     };
     const mouse = (event: MouseEvent) => {
       if (pressIsKeyboardActivation(event)) return;
       const standing = mode();
+      let claim = claims.kept();
       if (!claim && !standing) {
-        if (event.type === "mousedown")
-          claim =
-            event.detail > 1 && before && !before.drags
-              ? before
-              : clicks(onMarkedMatch(event) ? finder.choose : null);
-        else if (event.type === "click") claim = clicks(aim.press(event));
+        const press = pressing();
+        if (event.type === "click") claim = clicks(aim.press(event));
+        else if (
+          press &&
+          claimedBefore &&
+          event.type === "mousedown" &&
+          event.detail > 1
+        ) {
+          claim = claims.keep(press.start, SPENT);
+          // It is no press away from the box its first press opened.
+          claimReleaseClick();
+        }
       }
-      if (claim ? claim.drags : standing === "capture-area" && outside(event))
-        return take(event);
+      // A click with no press of its own, as Safari gives a link for a tap beside it, is no
+      // more the page's while Draw mode stands than its presses are.
+      const modes = standing === "capture-area" || (standing && event.type === "click");
+      if (claim ? claim.drags : modes && outside(event)) return take(event);
       if (!claim || claim.drags) return;
       if (["mousedown", "click", "auxclick"].includes(event.type))
         event.preventDefault();
@@ -160,6 +195,12 @@ export const pointerClaimLayer = Layer.effect(
       else if (onSlider(event)) event.preventDefault();
     };
 
+    yield* registered(() =>
+      onPress(() => (_, completed) => {
+        const claim = claims.kept();
+        if (!completed && claim?.drags) claim.cancel();
+      }),
+    );
     const signal = yield* Effect.abortSignal;
     for (const type of POINTER_EVENTS)
       document.addEventListener(type, pointer, { capture: true, signal });

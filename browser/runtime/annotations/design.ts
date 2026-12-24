@@ -1,5 +1,6 @@
 /* What Design mode (design-mode.js) draws: its keys, its legend and the aim's label, with
  * the geometry of both. */
+import { getService } from "../base/document-context.js";
 import { invalidate } from "../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { drawnMarkBox, inkedBox, shownBox, watchCovers } from "../dom/geometry.js";
@@ -28,7 +29,6 @@ import {
   Mount,
   Schema,
   Stream,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -553,11 +553,23 @@ const PlaceAimLabel = Mount.make(
       return Component.noop;
     }),
 );
+// The name of what the aim marks, and where the aim stands.
+const Aimed = UiAtom.share(
+  Atom.make((get) => {
+    const { target, placed } = get(getService(Aim).pointed);
+    const name = target ? designName(target.element) : "";
+    return {
+      name: target?.anchor.name ? `${target.anchor.name} · ${name}` : name,
+      placed,
+    };
+  }),
+  { name: "Design.aimed" },
+);
 const AimLabelBox = Html.component({
   name: "Design.aimLabelBox",
-  props: Schema.Struct({ name: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
+  reads: { aimed: Aimed },
 }).make({
   init: () => null,
   update: {},
@@ -565,39 +577,20 @@ const AimLabelBox = Html.component({
     h.div
       .class("lf-ui lf-inspect")
       .onMount(aimLabel.Stand({ key: LABEL }))
-      .children(h.props.name),
+      .children(h.reads.aimed.name),
 });
-// The name of what the aim marks, and where the aim stands.
-const AimLabelMessage = UiSchema.TaggedEnum({
-  Aimed: { name: Schema.String, placed: Schema.NullOr(AimPlaced) },
-});
-const aimed = Subscription.make("Design.aimed", null, () =>
-  Stream.unwrap(
-    Effect.map(Aim, ({ pointed }) =>
-      Stream.map(Atom.toStream(pointed), ({ target, placed }) => {
-        const name = target ? designName(target.element) : "";
-        return AimLabelMessage.Aimed({
-          name: target?.anchor.name ? `${target.anchor.name} · ${name}` : name,
-          placed,
-        });
-      }),
-    ),
-  ),
-);
 const AimLabel = Html.component({
   name: "Design.aimLabel",
-  model: Schema.Struct({ name: Schema.String, placed: Schema.NullOr(AimPlaced) }),
-  message: AimLabelMessage,
-  reads: { homes: AimLabelHomes },
-  children: ($) => ({
-    label: Component.child(AimLabelBox, { props: { name: $.model.name } }),
-  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { homes: AimLabelHomes, aimed: Aimed },
+  children: () => ({ label: Component.child(AimLabelBox, {}) }),
 }).make({
-  init: () => ({ name: "", placed: null }),
-  update: { Aimed: (_, { name, placed }) => ({ name, placed }) },
-  subscriptions: () => [aimed],
-  view: (h, { placed }) =>
-    h.div
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { placed } = h.reads.aimed;
+    return h.div
       .class("lf-ui")
       .attr("aria-hidden", "true")
       .onMount(PlaceAimLabel({ placed }))
@@ -610,7 +603,8 @@ const AimLabel = Html.component({
                 .key("unplaced")
                 .class("lf-paint-unplaced")
                 .children(h.children.label()),
-      ),
+      );
+  },
 });
 const Choosing = UiAtom.share(
   Atom.make((get) => choosingTarget(get)),

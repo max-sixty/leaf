@@ -114,7 +114,7 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
-import { Draw, drawingLayer } from "./annotations/composing/drawing.js";
+import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { Aim } from "./annotations/composing/aim.js";
@@ -652,7 +652,6 @@ export function applicationLayer({
         threadKeysLayer,
         boxActsLayer,
         reactionsLayer,
-        drawingLayer,
         writingResume.layer,
         trafficWatchLayer,
         revealOnShrink,

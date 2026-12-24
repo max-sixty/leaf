@@ -98,16 +98,12 @@ const sameVisibleBox = (a: Box, b: Box) =>
   Math.abs(a.right - b.right) < 0.5 &&
   Math.abs(a.bottom - b.bottom) < 0.5;
 
-/** Every target the user can see, as the mode they are in names them, with the box each
- *  shows. */
-function visibleTargets() {
+// Every target of the page, as the mode the user is in names them.
+const targetsOfPage = () =>
+  pageTargets().filter((target) => !inChrome(hintElement(target)));
+// Those of `page` the user can see, with the box each shows.
+function shownOf(page: readonly AimTarget[]) {
   const reading = room();
-  const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
-  // Every element the test of view reads, before it, so a target out of view is heard
-  // too, through a label scrolled apart from its control as well (dom/arrivals.js,
-  // `hearScrollsAround`).
-  for (const target of page)
-    for (const face of facesOf(target)) hearScrollsAround(face);
   const targets = page
     .filter(targetShown)
     .map((target) => ({
@@ -125,7 +121,7 @@ function visibleTargets() {
   // Direct aiming chooses the innermost stable addressable under the pointer. When an
   // ancestor and descendant paint the same visible box, naming both would offer two
   // keys for that one choice. Keep distinct nested extents and unrelated overlaps.
-  const unique = targets.filter(
+  return targets.filter(
     (outer) =>
       !targets.some(
         (inner) =>
@@ -135,7 +131,15 @@ function visibleTargets() {
           sameVisibleBox(outer.rect, inner.rect),
       ),
   );
-  return codedHints(unique);
+}
+// The targets the letters stand on.
+function lettered() {
+  const page = targetsOfPage();
+  // Every element the test of view reads, so a target out of view is heard too, through a
+  // label scrolled apart from its control as well (dom/arrivals.js, `hearScrollsAround`).
+  for (const target of page)
+    for (const face of facesOf(target)) hearScrollsAround(face);
+  return codedHints(shownOf(page));
 }
 
 // How much further than the nearest target one it holds may stand from a point beside
@@ -145,7 +149,7 @@ const NEAR_ENOUGH = 24;
  *  further than what it holds, so beside every target, one holding another about as near
  *  gives way to it, and among targets holding the point, the innermost has it. */
 export function nearestTarget({ x, y }: { x: number; y: number }) {
-  const near = visibleTargets()
+  const near = shownOf(targetsOfPage())
     .filter(({ rect }) => rect.width && rect.height)
     .map((target) => ({
       target,
@@ -267,7 +271,7 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
         say.announce(`Chosen ${target.label}.`);
       };
       const hints = createHintSession(letters, {
-        read: visibleTargets,
+        read: lettered,
         identity: hintElement,
         layout: (candidates) =>
           candidates.map((target) => {
@@ -298,18 +302,10 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
         ended: hints.disarm,
       };
 
-      const resume = () => {
-        releaseFocus();
-        hints.invalidate();
-        say.announce((get) => `Select mode. ${keysSaid(get)}`);
-      };
-
       return SelectMode.of({
         open: () => {
           if (!anchoringIsReady(readAtom)) return;
-          const under = pageModeStands(readAtom, "select-mode");
           modes.enter(mode);
-          if (under) return resume();
           void hints.arm((found) =>
             say.announce(
               (get) =>
@@ -317,7 +313,11 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
             ),
           );
         },
-        resume,
+        resume: () => {
+          releaseFocus();
+          hints.invalidate();
+          say.announce((get) => `Select mode. ${keysSaid(get)}`);
+        },
         back: () => {
           modes.leave("select-mode", { back: true });
           say.announce("Select mode closed.");

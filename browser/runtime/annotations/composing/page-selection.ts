@@ -22,7 +22,7 @@ import {
   selectionAtom,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { onPress, onPressAway } from "../../dom/press.js";
+import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
@@ -35,7 +35,7 @@ import {
   rangeHoldsWords,
   visualAt,
 } from "../../readings/anchor-resolution.js";
-import { pageWords } from "../../readings/passages.js";
+import { leafSurface, pageWords } from "../../readings/passages.js";
 import type { Anchor } from "../../../types/domain.js";
 import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect-ui.js";
 import { standingReactions } from "../margin-reactions.js";
@@ -70,14 +70,9 @@ export const selectedWords = (get: AtomRead = readAtom) => {
   return hasQuote(anchor) ? anchor : null;
 };
 
-// The press on the page under way, until the browser has delivered what its release owes.
-type PagePress = Readonly<{
-  // The intent to select page words, while the press does: from a primary button's press
-  // on them until a finger's or pen's release or a mouse's mouseup. A newer input
-  // supersedes it. It belongs to the content it began on, since a reading region can take
-  // focus after the pointerdown, and a press on a label holds the user where they were
-  // until its click (dom/focus.js, `heldByLabel`).
-  selecting: UserIntent | null;
+// What the selection keeps of the press under way, until the browser has delivered what its
+// release owes (dom/press.js, `pressRecords`).
+type PagePress = {
   // Where it began, and whether it has since moved off it.
   point: { x: number; y: number };
   dragged: boolean;
@@ -94,23 +89,25 @@ type PagePress = Readonly<{
   claimed: boolean;
   // The page's own words the press began with.
   words: string;
-  // Whether it is on Leaf's own controls, the box's included, which hold what is offered
-  // until the press is over: the press closes a box, whose words the field would else
-  // offer in place of the control under the pointer.
-  action: boolean;
-}>;
-const press = createStateAtom<PagePress | null>(null);
-const held = (more: Partial<PagePress>) => {
-  const now = press.peek();
-  if (now) press.set({ ...now, ...more });
 };
+const presses = pressRecords<PagePress>();
+// The intent to select page words, while a press does: from a primary button's press on
+// them until a finger's or pen's release or a mouse's mouseup. A newer input supersedes it.
+// It belongs to the content it began on, since a reading region can take focus after the
+// pointerdown, and a press on a label holds the user where they were until its click
+// (dom/focus.js, `heldByLabel`).
+const selecting = createStateAtom<UserIntent | null>(null);
 const selectFrom = (source: Node | null) =>
-  retainUserIntent({ source, fallback: heldByLabel() });
+  selecting.set(retainUserIntent({ source, fallback: heldByLabel() }));
+// Whether a press is on Leaf's own controls, the box's included, which hold what is offered
+// until it is over: the press closes a box, whose words the field would else offer in place
+// of the control under the pointer.
+const onControls = createStateAtom(false);
 /** Whether a mouse is selecting words, which have no box or offer until it completes. A
  *  finger's offer follows its selection, since Safari on iOS 27 holds back the release of a
  *  finger that dragged a selection's handle until the next one lands. */
 export const pressSelecting = (get: AtomRead) =>
-  !coarsePointer.matches && Boolean(get(press.atom)?.selecting?.());
+  !coarsePointer.matches && Boolean(get(selecting.atom)?.());
 
 // The step a gesture has queued to raise its selection (`queue`).
 const raising = createStateAtom<{
@@ -124,7 +121,7 @@ const raising = createStateAtom<{
  *  through a press on Leaf's own controls, whose focus can drop the page's selection. */
 export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
   (get): Quoted | null => {
-    if (get(press.atom)?.action || get(raising.atom))
+    if (get(onControls.atom) || get(raising.atom))
       return Option.getOrNull(get.self<Quoted | null>());
     if (pressSelecting(get) || get(takingFocus) || takesLetters(focused(get)))
       return null;
@@ -215,23 +212,17 @@ const queue = (raise: () => unknown, intent: UserIntent) => {
   });
   raising.set({ ticket, intent });
 };
-// Keep this gesture's pending snap, but replace work a newer gesture retired.
-const queueRaise = (intent: UserIntent) => {
-  if (!raising.peek()?.intent()) queue(raiseSelection, intent);
-};
 
 // What this drag has had inside the document, kept against a release that ends holding
 // something else. Only while both ends and the hand are still in it: `pageSelection`
 // answers for the end the press began at, which stays in the page for the whole of a drag
 // that leaves it.
-const rememberRange = () => {
+const rememberRange = (press: PagePress) => {
   const selection = pageSelection();
-  if (!selection || press.peek()?.away || leftThePage(selection)) return;
+  if (!selection || press.away || leftThePage(selection)) return;
   if (!hasQuote(selectionAnchor(selection))) return;
-  held({
-    range: pageRange(selection).cloneRange(),
-    backward: selectionBackward(selection),
-  });
+  press.range = pageRange(selection).cloneRange();
+  press.backward = selectionBackward(selection);
 };
 
 function pressed(ev: PointerEvent) {
@@ -244,8 +235,7 @@ function pressed(ev: PointerEvent) {
   // editors and controls, which are not page prose.
   const target = eventSource(ev);
   const selects = ev.button === 0 && pageWords(target);
-  press.set({
-    selecting: selects ? selectFrom(target) : null,
+  const press = presses.keep(ev, {
     point: { x: ev.clientX, y: ev.clientY },
     dragged: false,
     range: null,
@@ -253,54 +243,49 @@ function pressed(ev: PointerEvent) {
     away: false,
     claimed: false,
     words: words ? words.toString() : "",
-    action:
-      inChrome(target) ||
-      Boolean(
-        target instanceof Element &&
-        target.closest(".lf-react-surface, .lf-anchored-comment-box-draft"),
-      ),
   });
-  if (selects && words && target && pageRange(words).intersectsNode(target))
-    rememberRange();
+  onControls.set(Boolean(leafSurface(target)));
+  if (!selects) return;
+  selectFrom(target);
+  if (words && target && pageRange(words).intersectsNode(target)) rememberRange(press);
 }
 function moved(ev: PointerEvent) {
-  const now = press.peek();
-  if (!now?.selecting) return;
-  if (ev.defaultPrevented) return held({ claimed: true });
-  const dragged =
-    now.dragged || Math.hypot(ev.clientX - now.point.x, ev.clientY - now.point.y) > 3;
-  const away = !pageWords(eventSource(ev));
-  if (dragged !== now.dragged || away !== now.away) held({ dragged, away });
+  const press = presses.kept();
+  if (!press || !selecting.peek()) return;
+  if (ev.defaultPrevented) {
+    press.claimed = true;
+    return;
+  }
+  press.dragged ||=
+    Math.hypot(ev.clientX - press.point.x, ev.clientY - press.point.y) > 3;
+  press.away = !pageWords(eventSource(ev));
 }
 // A finger's or a pen's release, or a cancelled press. A mouse pointer is followed by the
 // compatibility mouseup below, which performs the sentence snap before the field opens.
 function released(ev: PointerEvent) {
-  const now = press.peek();
-  if (!now?.selecting) return;
-  // Opening or acting in chrome is a route away from the page, not a new selection: the
-  // native touch passage stands while focus moves through the panel and its controls.
-  const offered = readAtom(offeredWords) !== null && inChrome(eventSource(ev));
-  if (!offered && ev.type === "pointerup" && ev.pointerType === "mouse") return;
-  const raises = !offered && now.selecting() && !now.claimed;
-  if (raises) {
+  const intent = selecting.peek();
+  if (!intent || (ev.type === "pointerup" && ev.pointerType === "mouse")) return;
+  if (intent() && !presses.kept()?.claimed) {
     rememberPassage();
-    queueRaise(now.selecting);
+    queue(raiseSelection, intent);
   }
-  held({ selecting: null });
+  selecting.set(null);
 }
 // Where the pointer stopped is not the question; where the selection is, is. A mouseup
 // inside the runtime's layer can't re-decide the box out from under an open draft, while a
 // drag that ends on a widget's control was selecting that control's label. The snap runs
-// in the same queued step that raises the field, and only for the primary button, because
-// a right button's release precedes its context menu, and growing the selection there
-// rewrites what Copy was aimed at.
+// in the same queued step that raises the field.
 function mouseReleased(ev: MouseEvent) {
-  const now = press.peek();
+  const press = presses.kept();
+  const intent = selecting.peek();
   // Only a gesture begun in page words owns their selection: a release from chrome, such
-  // as resizing a panel, must not snap an existing passage.
-  if (!now?.selecting) return;
-  const intent = now.selecting;
-  if (now.claimed || now.action || !intent()) return held({ selecting: null });
+  // as resizing a panel, must not snap an existing passage. Nor does another button's,
+  // whose release precedes its context menu: growing the selection there rewrites what
+  // Copy was aimed at.
+  if (!press || !intent || ev.button !== 0) return;
+  const stands = intent();
+  selecting.set(null);
+  if (press.claimed || !stands) return;
   const selection = pageSelection();
   const quoted = hasQuote(selection ? selectionAnchor(selection) : null);
   // A drag whose far end left the document is the same release as one that ended holding
@@ -309,16 +294,17 @@ function mouseReleased(ev: MouseEvent) {
   // `leftThePage`), and a release with the hand over the layer has left it too. Asked here
   // and nowhere shared, because the gesture is what tells this from ⌘A, which means the
   // document and lands its far end past the page by definition.
-  const escaped = now.dragged && (now.away || leftThePage());
-  const completed = now.dragged && (escaped || !quoted) ? now.range : null;
-  const byGesture = now.dragged || ev.detail > 1 || selection?.toString() !== now.words;
+  const escaped = press.dragged && (press.away || leftThePage());
+  const completed = press.dragged && (escaped || !quoted) ? press.range : null;
+  const byGesture =
+    press.dragged || ev.detail > 1 || selection?.toString() !== press.words;
   // Put the drag's words back and keep the completed selection now, before its deferred
   // snap: Escape, or the key that opens a comment, can legitimately arrive first.
   if (completed) {
     const { startContainer, startOffset, endContainer, endOffset } = completed;
     const head: [Node, number] = [startContainer, startOffset];
     const tail: [Node, number] = [endContainer, endOffset];
-    if (now.backward) selectEnds(tail, head);
+    if (press.backward) selectEnds(tail, head);
     else selectEnds(head, tail);
   }
   if (byGesture && (completed || (quoted && !escaped))) rememberPassage();
@@ -326,11 +312,10 @@ function mouseReleased(ev: MouseEvent) {
     // A drag that crossed out before it covered anything has no passage to offer and no
     // words to put back. The browser's own selection stays, to copy.
     if (escaped && !completed) return putAwayBox();
-    if (ev.button === 0) snapSelection();
+    snapSelection();
     if (byGesture) rememberPassage();
     raiseSelection();
   }, intent);
-  held({ selecting: null });
 }
 // Touch handles and browser selection commands owe the page no mouseup or keyup. During a
 // drag the completed gesture snaps and places the passage, and a press on the box's
@@ -338,14 +323,14 @@ function mouseReleased(ev: MouseEvent) {
 // holding focus offers no passage.
 function selectionChanged() {
   const automatic = programmaticSelection(getSelection());
-  const now = press.peek();
-  if (now?.selecting?.()) {
-    rememberRange();
-    if (coarsePointer.matches && !now.claimed) rememberPassage();
+  const press = presses.kept();
+  if (press && selecting.peek()?.()) {
+    rememberRange(press);
+    if (coarsePointer.matches && !press.claimed) rememberPassage();
     return;
   }
   if (!takesLetters(focused(readAtom))) {
-    if (now?.action) return;
+    if (onControls.peek()) return;
     const selection = pageSelection();
     if (coarsePointer.matches && selection && !automatic) rememberPassage(selection);
   }
@@ -360,7 +345,7 @@ function keyReleased(ev: KeyboardEvent) {
   if (!pageWords(target) && !pageSelection()) return;
   if ((ev.shiftKey && CARET_KEYS.includes(ev.key)) || selectsAll(ev)) {
     rememberPassage();
-    queueRaise(retainUserIntent());
+    queue(raiseSelection, retainUserIntent());
   }
 }
 
@@ -377,7 +362,7 @@ function keyReleased(ev: KeyboardEvent) {
 export function clicksPage(ev: MouseEvent) {
   if (!pageWords(eventSource(ev))) return false;
   const words = pageSelection();
-  return !words || words.toString() === (press.peek()?.words ?? "");
+  return !words || words.toString() === (presses.kept()?.words ?? "");
 }
 
 // The box gets out of the way of a press away from it, whoever receives that press. A
@@ -418,9 +403,10 @@ export const selectionLayer = Layer.effectDiscard(
     // have coalesced its focus collapse and a later passage meanwhile.
     yield* registered(() =>
       onPress(() => () => () => {
-        const action = press.peek()?.action;
-        press.set(null);
-        if (action) selectionChanged();
+        const onThem = onControls.peek();
+        selecting.set(null);
+        onControls.set(false);
+        if (onThem) selectionChanged();
       }),
     );
     document.addEventListener("pointermove", moved, { signal });
@@ -429,7 +415,7 @@ export const selectionLayer = Layer.effectDiscard(
     document.addEventListener(
       "touchstart",
       (ev) => {
-        if (press.peek()?.selecting) held({ selecting: selectFrom(eventSource(ev)) });
+        if (selecting.peek()) selectFrom(eventSource(ev));
       },
       { signal },
     );

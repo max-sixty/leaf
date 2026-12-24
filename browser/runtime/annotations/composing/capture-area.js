@@ -31,11 +31,11 @@ import {
 } from "/vendor/effect-ui.js";
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
-import { contents, listenEvents, noop } from "../../lib/effect-helpers.js";
+import { contents, noop } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { eventInvalidation } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import { focused } from "../../dom/focus.js";
 import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { pageImage } from "../../host/page-image.js";
@@ -72,6 +72,7 @@ const WindowShare = UiAtom.share(
   }).pipe(Atom.withEquality(Equal.equals)),
   { name: "CaptureArea.window" },
 );
+
 
 
 const Region = Schema.Struct({
@@ -150,13 +151,18 @@ const fit = (box        , { right, bottom }        )         => {
     y: clamp(box.y, 0, bottom - height),
   };
 };
-// The area a drag from `from` to `to` draws.
-const dragged = (from                          , to                          ) => ({
-  x: Math.round(Math.min(from.x, to.x)),
-  y: Math.round(Math.min(from.y, to.y)),
-  width: Math.max(MIN_SIZE, Math.round(Math.abs(to.x - from.x))),
-  height: Math.max(MIN_SIZE, Math.round(Math.abs(to.y - from.y))),
-});
+// The area a drag from `from` to `to`, which may be past the window's edge, draws.
+const dragged = (from       , to       , window        ) => {
+  const x = clamp(to.x, 0, window.right);
+  const y = clamp(to.y, 0, window.bottom);
+  const box = {
+    x: Math.round(Math.min(from.x, x)),
+    y: Math.round(Math.min(from.y, y)),
+    width: Math.round(Math.abs(x - from.x)),
+    height: Math.round(Math.abs(y - from.y)),
+  };
+  return fit(box, window);
+};
 // The area an arrow key leaves: the preset where there is none, else moved, or resized
 // with Shift, `STEP` pixels.
 function stepped(box               , binding        , window        )         {
@@ -206,22 +212,21 @@ const pointed = Subscription.make("CaptureArea.pointer", null, () =>
     ),
   ),
 );
-// The user choosing a native editor elsewhere starts a new task, which ends the capture
-// without taking that focus back.
-const elsewhere = Subscription.make("CaptureArea.elsewhere", null, () =>
-  listenEvents                         ((send) =>
-    onCurrentLocation((node                ) => {
-      if (
-        node &&
-        node !== document.body &&
-        !closestAcross(
-          node,
-          ".lf-floating-panel, .lf-command-reference, .lf-capture-area",
-        )
-      )
-        send(AreaMessage.WentElsewhere());
-    }),
-  ),
+// Whether the user is in a control elsewhere, as one who chose a native editor is. That
+// starts a new task, which ends the capture without taking that focus back.
+const Elsewhere = UiAtom.share(
+  Atom.make((get) => {
+    const node = focused(get);
+    return Boolean(
+      node &&
+      node !== document.body &&
+      !closestAcross(
+        node,
+        ".lf-floating-panel, .lf-command-reference, .lf-capture-area",
+      ),
+    );
+  }),
+  { name: "CaptureArea.elsewhere" },
 );
 
 // The capture's keys, from what they read of it: whether the area takes a key, and
@@ -275,7 +280,13 @@ const Area = Html.component({
   name: "CaptureArea.area",
   model: AreaModel,
   message: AreaMessage,
-  reads: { window: WindowShare },
+  reads: {
+    window: WindowShare,
+    elsewhere: {
+      provider: Elsewhere,
+      onChange: (went) => (went ? AreaMessage.WentElsewhere() : undefined),
+    },
+  },
 }).make({
   init: ($) =>
     $.set({ box: null, drag: null, busy: false }).run(
@@ -299,7 +310,7 @@ const Area = Html.component({
       if (busy) return $.model;
       const from = type === "pointerdown" ? { x, y } : drag;
       if (!from) return $.model;
-      const box = fit(dragged(from, { x, y }), $.reads.window);
+      const box = dragged(from, { x, y }, $.reads.window);
       if (type === "pointerdown" || type === "pointermove")
         return $.evolve({ drag: from, box });
       const drew =
@@ -311,7 +322,7 @@ const Area = Html.component({
     },
     WentElsewhere: ($) => $.run(Leave.make({ back: false })),
   },
-  subscriptions: () => [pointed, elsewhere],
+  subscriptions: () => [pointed],
   view: (h, model) => {
     const { box, busy } = model;
     return h.div

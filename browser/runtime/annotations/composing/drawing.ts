@@ -43,8 +43,7 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
@@ -57,6 +56,7 @@ import { Errors } from "../../transport/errors.js";
 import {
   type AtomRead,
   createStateAtom,
+  readAtom,
   type StateReading,
 } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -66,13 +66,17 @@ import { boxDraftAtom } from "./box.js";
 import { nearestTarget } from "./select-mode.js";
 import {
   Atom,
-  AtomRegistry,
+  Command,
   Context,
   Effect,
   Equal,
+  Html,
   Layer,
+  Schema,
+  UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
-import { registered } from "../../lib/effect-helpers.js";
+import { contents } from "../../lib/effect-helpers.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
@@ -304,108 +308,6 @@ function undoTarget(get: AtomRead) {
   return open?.drawing ? open : null;
 }
 
-type DrawService = Readonly<{
-  /** Draws with an event of the press the pointer claim holds for Draw mode, or with a
-   *  second finger landing during it. */
-  hear: (event: PointerEvent) => void;
-  /** Takes back the last stroke of the draft at `anchor`. */
-  undo: (anchor: Anchor) => void;
-  /** Takes the drawing off the draft at `anchor`. */
-  remove: (anchor: Anchor) => void;
-}>;
-export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
-  static readonly layer = Layer.effect(
-    Draw,
-    Effect.gen(function* () {
-      const errors = yield* Errors;
-      const { announce } = yield* Notifications;
-      const drop = (why: string) => {
-        live.set(null);
-        announce(why);
-      };
-
-      const begin = (event: PointerEvent) => {
-        // A second finger makes the touch a pan or a zoom, the browser's (chrome.css),
-        // which doesn't always cancel the first finger's pointer.
-        if (!event.isPrimary) {
-          if (live.peek()) drop("Stroke canceled. Draw mode is still on.");
-          return;
-        }
-        const on = drawnOn(event);
-        // A moving visual freezes what it shows before the stroke reads its frame.
-        on?.element.dispatchEvent(
-          new Event("lf-inspect", { bubbles: true, composed: true }),
-        );
-        const held = on && draftDrawing(on.anchor);
-        const stroke =
-          on &&
-          extended(
-            { ...on, target: on.element, points: [], distance: 0, last: null },
-            event,
-          );
-        if (!stroke) errors.raiseError("Draw on or beside something on the page.");
-        else if (held && held.strokes.length >= MAX_DRAWING_STROKES)
-          errors.raiseError(`A drawing holds ${MAX_DRAWING_STROKES} strokes.`);
-        else live.set(stroke);
-      };
-      const lift = ({ anchor, frame, points, reference, distance }: Stroke) => {
-        if (distance < MIN_GESTURE || points.length < 2)
-          return drop("Drag to draw; a click leaves no mark.");
-        // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
-        const held = draftDrawing(anchor);
-        const strokes = [...(held?.strokes ?? []), points];
-        latest.set({ anchor, left: false });
-        // The box opens before the stroke goes, so a version waiting for the user to
-        // finish (engagement.js) finds one or the other.
-        openBox(anchor, { drawing: captured(strokes, frame, anchor, reference) });
-        live.set(null);
-        announce(held ? "Stroke added to the drawing." : "Drawing captured.");
-      };
-
-      return Draw.of({
-        hear: (event) => {
-          if (event.type === "pointerdown") return begin(event);
-          const drawing = live.peek();
-          if (!drawing) return;
-          if (event.type === "pointercancel")
-            return drop("Stroke canceled. Draw mode is still on.");
-          const stroke = extended(drawing, event);
-          if (!stroke) drop("Stroke canceled because its page element changed.");
-          else if (event.type === "pointerup") lift(stroke);
-          else live.set(stroke);
-        },
-        undo: (anchor) => {
-          const held = draftDrawing(anchor);
-          if (!held) return announce("No stroke to undo.");
-          const frame = frameOn(targetOf(anchor), held.frame);
-          const strokes = held.strokes.slice(0, -1);
-          // Where the element has gone, the words go too, since they spoke for strokes
-          // that are no longer all there.
-          const { says, ...unread } = held;
-          setDraftDrawing(
-            anchor,
-            !strokes.length
-              ? null
-              : frame
-                ? captured(strokes, frame, anchor, held.frame)
-                : { ...unread, strokes },
-          );
-          announce(
-            strokes.length
-              ? `Stroke undone; ${strokes.length} left.`
-              : "Last stroke undone; drawing removed.",
-          );
-        },
-        remove: (anchor) => {
-          if (!draftDrawing(anchor)) return;
-          setDraftDrawing(anchor, null);
-          announce("Drawing removed.");
-        },
-      });
-    }),
-  );
-}
-
 // The mode's scope keeps the toggle and Escape as the two ways out, and its undo with no
 // stroke to take back does nothing rather than falling through to undo a gesture the user
 // made outside the mode: the mode keeps the keys it declares while it can't run them.
@@ -413,7 +315,7 @@ const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
   scope: "draw-mode",
   command,
 }));
-const drawKeys = Atom.make((get): readonly KeyScope[] => {
+const drawScopes = Atom.make((get): readonly KeyScope[] => {
   const on = pageModeStands(get, "draw");
   const door: KeyScope = {
     scope: "page",
@@ -462,28 +364,150 @@ const drawKeys = Atom.make((get): readonly KeyScope[] => {
     },
   ];
 }).pipe(Atom.withEquality(Equal.equals));
-/** Draw mode's keys, for as long as the document's root stands. */
-export const drawingLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const modes = yield* PageModes;
-    const notifications = yield* Notifications;
-    const draw = yield* Draw;
-    yield* registered(() =>
-      declareKeys(drawKeys, (row, _scope, binding) => {
-        if (row.does !== "runs") return;
-        if (row.command === "draw.mode.enter") {
+class PressDraw extends Command.Service<PressDraw>()("leaf/PressDraw", {
+  args: { command: Schema.String },
+}) {}
+const DrawKeysMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
+/** Draw mode's keys, reported while the chrome draws them (document-root.js). */
+export const DrawKeys = Html.component({
+  name: "DrawKeys",
+  model: Schema.Null,
+  message: DrawKeysMessage,
+  reads: { scopes: UiAtom.share(drawScopes, { name: "DrawScopes" }) },
+}).make({
+  init: () => null,
+  update: { Pressed: ($, { command }) => $.run(PressDraw.make({ command })) },
+  view: (h) =>
+    contents(
+      h,
+      h.reads.scopes.map((scope) =>
+        KeyScopeRows(h, {
+          key: scope.scope,
+          props: { scope },
+          onEmit: { Pressed: ({ command }) => DrawKeysMessage.Pressed({ command }) },
+        }),
+      ),
+    ),
+});
+
+type DrawService = Readonly<{
+  /** Draws with an event of the press the pointer claim holds for Draw mode. */
+  hear: (event: PointerEvent) => void;
+  /** Drops the stroke being drawn, where its press won't end one. */
+  cancel: () => void;
+  /** Takes back the last stroke of the draft at `anchor`. */
+  undo: (anchor: Anchor) => void;
+  /** Takes the drawing off the draft at `anchor`. */
+  remove: (anchor: Anchor) => void;
+}>;
+export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
+  /** The strokes, and what the mode's keys do. */
+  static readonly layer = PressDraw.toLayer(
+    Effect.gen(function* () {
+      const modes = yield* PageModes;
+      const { announce } = yield* Notifications;
+      const draw = yield* Draw;
+      const press = (command: string) => {
+        if (command === "draw.mode.enter") {
           modes.enter(drawMode);
-          notifications.announce((get) => `Draw mode. ${sayKeys(get, DRAW_SAID)}`);
-        } else if (row.command === "draw.mode.undo") {
-          const on = undoTarget((atom) => registry.get(atom));
+          announce((get) => `Draw mode. ${sayKeys(get, DRAW_SAID)}`);
+        } else if (command === "draw.mode.undo") {
+          const on = undoTarget(readAtom);
           if (on) draw.undo(on.anchor);
         } else {
           modes.leave("draw");
-          notifications.announce("Draw mode off");
+          announce("Draw mode off");
         }
-        sayRan(row, binding);
-      }),
-    );
-  }),
-);
+      };
+      return ({ command }) => Effect.sync(() => press(command));
+    }),
+  ).pipe(
+    Layer.provideMerge(
+      Layer.effect(
+        Draw,
+        Effect.gen(function* () {
+          const errors = yield* Errors;
+          const { announce } = yield* Notifications;
+          const drop = (why: string) => {
+            live.set(null);
+            announce(why);
+          };
+
+          const begin = (event: PointerEvent) => {
+            const on = drawnOn(event);
+            // A moving visual freezes what it shows before the stroke reads its frame.
+            on?.element.dispatchEvent(
+              new Event("lf-inspect", { bubbles: true, composed: true }),
+            );
+            const held = on && draftDrawing(on.anchor);
+            const stroke =
+              on &&
+              extended(
+                { ...on, target: on.element, points: [], distance: 0, last: null },
+                event,
+              );
+            if (!stroke) errors.raiseError("Draw on or beside something on the page.");
+            else if (held && held.strokes.length >= MAX_DRAWING_STROKES)
+              errors.raiseError(`A drawing holds ${MAX_DRAWING_STROKES} strokes.`);
+            else live.set(stroke);
+          };
+          const lift = ({ anchor, frame, points, reference, distance }: Stroke) => {
+            if (distance < MIN_GESTURE || points.length < 2)
+              return drop("Drag to draw; a click leaves no mark.");
+            // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
+            const held = draftDrawing(anchor);
+            const strokes = [...(held?.strokes ?? []), points];
+            latest.set({ anchor, left: false });
+            // The box opens before the stroke goes, so a version waiting for the user to
+            // finish (engagement.js) finds one or the other.
+            openBox(anchor, { drawing: captured(strokes, frame, anchor, reference) });
+            live.set(null);
+            announce(held ? "Stroke added to the drawing." : "Drawing captured.");
+          };
+
+          return Draw.of({
+            hear: (event) => {
+              if (event.type === "pointerdown") return begin(event);
+              const drawing = live.peek();
+              if (!drawing) return;
+              const stroke = extended(drawing, event);
+              if (!stroke) drop("Stroke canceled because its page element changed.");
+              else if (event.type === "pointerup") lift(stroke);
+              else live.set(stroke);
+            },
+            cancel: () => {
+              if (live.peek()) drop("Stroke canceled. Draw mode is still on.");
+            },
+            undo: (anchor) => {
+              const held = draftDrawing(anchor);
+              if (!held) return announce("No stroke to undo.");
+              const frame = frameOn(targetOf(anchor), held.frame);
+              const strokes = held.strokes.slice(0, -1);
+              // Where the element has gone, the words go too, since they spoke for strokes
+              // that are no longer all there.
+              const { says, ...unread } = held;
+              setDraftDrawing(
+                anchor,
+                !strokes.length
+                  ? null
+                  : frame
+                    ? captured(strokes, frame, anchor, held.frame)
+                    : { ...unread, strokes },
+              );
+              announce(
+                strokes.length
+                  ? `Stroke undone; ${strokes.length} left.`
+                  : "Last stroke undone; drawing removed.",
+              );
+            },
+            remove: (anchor) => {
+              if (!draftDrawing(anchor)) return;
+              setDraftDrawing(anchor, null);
+              announce("Drawing removed.");
+            },
+          });
+        }),
+      ),
+    ),
+  );
+}

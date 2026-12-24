@@ -80,6 +80,7 @@ import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { pressesMarkPage } from "./annotations/composing/aim.js";
+import { DrawKeys } from "./annotations/composing/drawing.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
@@ -404,6 +405,7 @@ export const ChromeRoot = Html.component({
         CommentMarks(h, {}),
         CommentNotes(h, {}),
         VisualActions(h, {}),
+        DrawKeys(h, {}),
       ),
 });
 

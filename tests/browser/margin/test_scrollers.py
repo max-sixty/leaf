@@ -1538,6 +1538,54 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
     assert row.evaluate(top) == pytest.approx(stood + 60, abs=1)
 
 
+DRAWN_PAGE = leaf_page(
+    "a drawing that never rests",
+    """
+<h1>Drawing</h1>
+<p id="above">A paragraph above the drawing, with a comment.</p>
+<figure id="figure">
+  <svg id="drawing" viewBox="0 0 300 100" width="300" height="100">
+    <circle id="mark" cx="50" cy="50" r="9"/><g id="join"></g>
+  </svg>
+</figure>
+<p id="below">A paragraph below the drawing, with a comment.</p>
+""",
+)
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+@pytest.mark.parametrize("commented", [(), ("drawing",), ("figure",)])
+def test_a_drawing_redrawn_each_frame_lays_out_no_margin_pass(
+    browser, serve, commented, width
+):
+    """A frame that changes only what stands inside a drawing moves nothing outside it, so
+    the margin places nothing for it, with a comment on the drawing itself or none, in the
+    rail and as a phone's pins, which keep off the drawing's whole box."""
+    page = open_page(
+        browser,
+        serve(
+            DRAWN_PAGE,
+            events=[_comment_on(at) for at in ("above", *commented, "below")],
+        ),
+    )
+    resized(page, width, 900)
+    margins_laid_out(page)
+    assert margin_scrollers.passes_through_drawn_frames(page) == 0
+
+
+def test_a_comment_on_a_mark_in_a_drawing_follows_the_mark(browser, serve):
+    page = open_page(browser, serve(DRAWN_PAGE, events=[_comment_on("mark")]))
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    beside = """() =>
+      document.querySelector('[data-lf-margin-for="mark"]').getBoundingClientRect().top -
+      document.getElementById('mark').getBoundingClientRect().top"""
+    stood = page.evaluate(beside)
+    page.evaluate("() => { mark.style.transform = 'translateY(30px)'; }")
+    rendered(page)
+    assert page.evaluate(beside) == pytest.approx(stood, abs=1)
+
+
 def test_distant_margin_coordinates_follow_small_moves_without_restatement(
     browser, serve
 ):

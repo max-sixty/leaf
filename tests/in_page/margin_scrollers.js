@@ -386,3 +386,30 @@ export async function passesThroughTitleWrites(title        )                  {
   await frame();
   return passesCounted();
 }
+
+/** Redraw the page's drawing once a frame for twelve frames: a mark put in the `<svg>`
+ *  itself for the last (`#drawing`), one put in a group for another (`#join`), and one
+ *  restyled by class and by style (`#mark`). Count the margin's passes meanwhile. */
+export async function passesThroughDrawnFrames()                  {
+  const drawing = byQuery("#drawing");
+  const join = byQuery("#join");
+  const mark = byQuery("#mark")              ;
+  const circle = (r        ) => {
+    const made = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    made.setAttribute("r", String(r));
+    return made;
+  };
+  let last                 = null;
+  countPasses();
+  for (let i = 0; i < 12; i++) {
+    last?.remove();
+    last = drawing.appendChild(circle(2 + i));
+    join.replaceChildren(circle(3 + i));
+    mark.classList.toggle("hot");
+    mark.style.opacity = String(1 - i / 20);
+    await frame();
+  }
+  await frame();
+  await frame();
+  return passesCounted();
+}

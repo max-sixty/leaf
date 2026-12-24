@@ -1,14 +1,14 @@
 """Click declarations and production command wiring.
 
-Every command speaks JSON, since agents are its only readers: one JSON object on
-stdout. That is its result, or the refusal ending the command, `{"error",
-"findings"}` (`LeafGroup`), which its exit status marks. Agents often throw stdout
-away or take one field of it, so where stderr goes somewhere stdout doesn't
-(`output_streams`), the refusal's words print there as well. What a command says
-beside its result, such as a server it restarted, goes to the agent's next step where
-the command runs in a session whose hooks print the agent queue (`agent_queue.tell`),
-and otherwise, as with a failing command's notes, in the record's `findings`
-(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
+Every command speaks JSON, since agents are its usual readers: one JSON object on
+stdout, indented for a person at a terminal (`event_log.print_json`). That is its
+result, or the refusal ending the command, `{"error", "findings"}` (`LeafGroup`), which
+its exit status marks. Agents often throw stdout away or take one field of it, so where
+stderr goes somewhere stdout doesn't (`output_streams`), the refusal's words print there
+as well. What a command says beside its result, such as a server it restarted, goes to
+the agent's next step where the command runs in a session whose hooks print the agent
+queue (`agent_queue.tell`), and otherwise, as with a failing command's notes, in the
+record's `findings` (`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
 whatever the launcher, the interpreter and Leaf's dependencies print, such as a
 warning, a traceback or a library's log record, so Leaf puts nothing a reader parses
 there. Findings stay off stderr, where a library's log line breaks a parse of them.
@@ -142,14 +142,16 @@ def read_body(text: str | None, body_file: TextIO | None) -> str | None:
 
 
 def _stdout_records(invocation: dict) -> Callable[[dict], None]:
-    """Write Leaf's JSON lines and count the UTF-8 bytes actually emitted."""
-    from leaf.log.event_log import write_json_line
+    """Write a stream's JSON lines, or any other command's one object, and count the
+    UTF-8 bytes actually emitted."""
+    from leaf.log.event_log import print_json, write_json_line
 
     outcome = invocation.setdefault("outcome", {})
     outcome.setdefault("stdoutBytes", 0)
+    emit = write_json_line if invocation.get("prints_itself") else print_json
 
     def write(record: dict) -> None:
-        outcome["stdoutBytes"] += write_json_line(record)
+        outcome["stdoutBytes"] += emit(record)
 
     return write
 

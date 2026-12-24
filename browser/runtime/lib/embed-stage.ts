@@ -144,10 +144,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
     return existing;
   };
 
-  const activate = (
-    nextActiveKey: string | null,
-    keepKeys?: ReadonlySet<string>,
-  ) => {
+  const activate = (nextActiveKey: string | null, keepKeys?: ReadonlySet<string>) => {
     activeKey = nextActiveKey;
     for (const [entryKey, item] of entries) {
       const isActive = entryKey === nextActiveKey;

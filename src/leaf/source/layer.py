@@ -913,7 +913,6 @@ def _check_modules(
         PUBLIC_MODULES,
         dependency_reference,
         javascript_imports,
-        refuse_bare_import,
     )
 
     # One boundary holds whichever a page runs, the source modules or the compiled
@@ -947,7 +946,6 @@ def _check_modules(
             except UnicodeDecodeError as error:
                 raise artifact_error("script-not-utf8", module) from error
             for _, _, specifier in named:
-                refuse_bare_import(specifier, path)
                 dependency = dependency_reference(specifier, path, module=True)
                 if dependency is None:
                     continue

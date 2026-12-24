@@ -47,7 +47,8 @@ const BoundFile = Schema.Struct({
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares. */
+ *  every tab, and taking the action back gives back the words its verb declares. An
+ *  action without an attempt gives back those it leaves out of the user's answer. */
 export class RecordAction extends Command.Service              ()("leaf/RecordAction", {
   args: {
     verb: Schema.String,

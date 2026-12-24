@@ -340,7 +340,7 @@ export const ChromeRoot = Html.component({
         // (panel/page-keys/go-to-sequence.js). An export has neither.
         offlineInteractive ? null : PageStatus(h, {}),
         offlineInteractive ? null : GoToJumps(h, {}),
-        // Capture area's way in and the capture standing, over the chips
+        // Capture area's way in and the capture standing
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),
         // The reactions `e` raised in the margin: their keys while they stand, and the

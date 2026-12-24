@@ -218,6 +218,24 @@ def test_a_second_press_clears_a_rows_answer(browser, serve):
     }
 
 
+def test_a_row_says_what_its_answer_rests_on(browser, serve):
+    """The arrows go from row to row, and a row a screen reader lands on says its name,
+    its facts under their columns and where its answer stands, short of what a
+    disclosure in it holds."""
+    folded = branches(*FOUR).replace(
+        "<td>1 commits</td>",
+        "<td>1 commits<details><summary>Which</summary>Move the bar</details></td>",
+    )
+    page = open_page(browser, serve(folded, packages=("table",)))
+    row = page.locator("#nav")
+    expect(row).to_have_accessible_name("nav, Unmerged: 1 commits")
+    expect(row).to_have_accessible_description("proposed Delete")
+    expect(page.locator("#tax")).to_have_accessible_description("")
+    with sending(page, "an answer"):
+        row.locator("[data-lf-answer=Keep]").click()
+    expect(row).to_have_accessible_description("answered Keep")
+
+
 def test_a_key_stands_clear_of_the_name_under_it(browser, serve):
     """The room over an answer's name is the key's, whatever the page pads its cells by."""
     padded = branches(*FOUR).replace(

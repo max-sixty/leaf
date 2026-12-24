@@ -5,7 +5,7 @@ import type { Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   availableCommands,
   closePanelMenu,
@@ -34,17 +34,6 @@ const KEYS_PAGE = leafPage(
   <lf-option id="opt-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
 </lf-options></lf-group>
 <lf-draft id="draft-ops"><pre>Run the migration before deploying.</pre></lf-draft>
-`,
-);
-
-const LONG_PAGE = leafPage(
-  "long",
-  `
-<h1 id="t">Long</h1>
-${Array.from(
-  { length: 60 },
-  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n")}
 `,
 );
 

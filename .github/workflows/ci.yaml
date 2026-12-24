@@ -94,11 +94,6 @@ jobs:
       - name: Check bundles, browser, runtime and Worker
         run: pnpm run check
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.5"
-
       - name: Run Effect/Bun server tests
         run: pnpm run test:server
 
@@ -426,12 +421,6 @@ jobs:
 
       - name: Install GNU timeout
         run: brew install coreutils
-
-      - name: Set up Bun
-        if: ${{ !inputs.flake }}
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.5"
 
       - name: Run Effect/Bun server tests
         if: ${{ !inputs.flake }}

@@ -20,7 +20,7 @@ adapter as what listens for the task between turns:
   With `--sandbox`, the task's shell commands run in Codex's `workspace-write`
   sandbox, which may write the task's directory and the state home's pages directory,
   and nothing else in the state home. Nothing approves an escalation, so the task must
-  serve through the plugin's MCP server (`leaf.agents.mcp_tool`);
+  serve through the plugin's MCP server (`server/agents/mcp.ts`);
 - `release`: the task answers a comment in a turn Leaf starts while it is idle, or, with
   `--case working`, during the user's own turn;
 - `rich-choice` and `rich-question`: comments asking, in the author's own words, for

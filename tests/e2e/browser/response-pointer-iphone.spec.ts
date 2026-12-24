@@ -227,6 +227,8 @@ test("an answer to a reply sent over the keyboard comes into sight", async ({
   };
   await answers("--ephemeral", "--text", "Reading the plan");
   await answers("--text", `It closes on Sunday. ${long}`);
-  await expect(page.locator(PANEL_THREAD).getByText("It closes on Sunday.")).toBeInViewport();
+  await expect(
+    page.locator(PANEL_THREAD).getByText("It closes on Sunday."),
+  ).toBeInViewport();
   await expect(page.locator(".lf-awaited")).toBeHidden();
 });

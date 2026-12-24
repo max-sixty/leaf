@@ -4122,6 +4122,35 @@ def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
     ] == []
 
 
+def test_the_key_notice_gives_a_command_that_prints_a_working_link(server, page_dir):
+    """The command runs in the user's own shell, which has no `leaf`. Whoever reaches the
+    port sees it, so it shows no address that opens the page with the cookie alone, and
+    the host another site brought the request under never gets the key."""
+    server_model.ACCESS.write(
+        cleanup_model.state_home() / "access.json", {"token": TOKEN}
+    )
+    serving(page_dir, urllib.parse.urlsplit(server).port)
+    status, body = fetch(
+        f"{server}/", token=None, headers={"Accept": "text/html", "Host": "evil.test"}
+    )
+    assert status == 401
+    notice = body.decode()
+    assert TOKEN not in notice
+    assert "evil.test" not in notice
+    assert server_model.page_root(page_dir, TOKEN) not in notice
+    shown = re.search("<pre>(.*)</pre>", notice)
+    assert shown is not None
+    printed = subprocess.run(
+        ["sh", "-c", html.unescape(shown[1])],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    link = printed.stdout.strip()
+    assert fetch(link, token=None, headers={"Accept": "text/html"})[0] == 200
+
+
 def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     server, page_dir
 ):

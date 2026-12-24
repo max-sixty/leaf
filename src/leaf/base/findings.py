@@ -353,20 +353,14 @@ def _preview_shift(at: str, v: dict) -> str:
         else f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
-        return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
-        )
+        return f"{head}; keep control sizes constant across states"
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
-    return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
-    )
+    return f"{head}; hold the preview's {axis} across states"
 
 
 def _scroll_mark(v: dict) -> str:

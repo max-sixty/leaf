@@ -62,7 +62,3 @@ changes Leaf's panel too, and can move it to the page's foot. Leaf's panel,
 thread cards, and markers draw above everything else on the page: open page modals/menus in the
 top layer (`<dialog>` with `showModal()`, or `[popover]`), and call `requestFullscreen()`
 on `document.documentElement` so Leaf's panel stays visible.
-
-## Space for changing text
-
-Keep controls and content still and the same size while text or preview states change.

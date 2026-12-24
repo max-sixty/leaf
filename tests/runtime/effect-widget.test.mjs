@@ -4523,8 +4523,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
             calls.push(["openWork", id, caller]);
             return Promise.resolve(true);
           },
-          nextOnMe: (within, caller) => {
-            calls.push(["nextOnMe", within, caller]);
+          nextQuestion: (within, caller) => {
+            calls.push(["nextQuestion", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4580,7 +4580,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     );
     await Effect.runPromise(
       Effect.provide(
-        Effect.flatMap(Navigate, (invoke) => invoke({ to: { nextOnMeIn: "queue-1" } })),
+        Effect.flatMap(Navigate, (invoke) =>
+          invoke({ to: { nextQuestionIn: "queue-1" } }),
+        ),
         serviceLayer,
       ),
     );
@@ -4605,7 +4607,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
       ["openWork", "work-1", identity],
-      ["nextOnMe", "queue-1", identity],
+      ["nextQuestion", "queue-1", identity],
       [
         "navigateToDatum",
         identity,

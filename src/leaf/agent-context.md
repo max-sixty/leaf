@@ -72,7 +72,7 @@ and adds nothing to the conversation.
   (`mcp_tool.TOOL_SCHEMA`). It returns what the command printed.
 - **The Leaf skill** and its references: `skills/leaf/SKILL.md`.
 - **On Claude Code**, a note that the session was renamed, if the user has Leaf count
-  what waits on them in its name (`claude_code.on_me_title`).
+  what waits on them in its name (`claude_code.questions_title`).
 
 ## Size
 

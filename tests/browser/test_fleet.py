@@ -8,8 +8,8 @@ session asks Fleet's agent to end the session, and each page's Close page to clo
 page alone, while a session holding one page ends from its page's row; Sessions without
 a page lists the running sessions holding no page Fleet lists, each of which Ask for a
 page asks Fleet's agent to get one; a session shows what it has changed; each request
-leaves the list where the user pressed for it; and a row draws `>_` beside its On Me
-count when a terminal waits and softens the On Me count while its session is running.
+leaves the list where the user pressed for it; and a row draws `>_` beside its
+Questions count when a terminal waits and softens that count while its session runs.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
@@ -62,7 +62,7 @@ def _listed(origin, key, title, *, questions=(), session=None, name=None, **acti
             "next_transition_at": None,
             **activity,
         },
-        "on_user_items": [
+        "questions": [
             {
                 "id": f"widget:{q}",
                 "kind": "widget",
@@ -209,6 +209,53 @@ def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve
     expect(page.locator('lf-fleet iframe[data-lf-active="1"]')).to_be_focused()
     rendered(page)
     expect(titles).to_have_text(held)
+
+
+@pytest.mark.parametrize("resting", ["pointer", "focus"])
+def test_a_folded_session_that_asks_shows_while_the_other_rows_hold(
+    browser, serve, resting
+):
+    """With the pointer on the sidebar, or the focus left on New once its dialog closes, a
+    session under the folded Quiet that asks the user something draws its row there at
+    once, and joins Needs attention as the user leaves the sidebar."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    survey = "c" * 32
+    pages = [
+        _listed(origin, "a" * 32, "Cut the importer over", questions=("q1",)),
+        _listed(origin, survey, "Survey notes", state="idle"),
+        _listed(
+            origin, "d" * 32, "Draft the minutes", state="running", detail="writing"
+        ),
+    ]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title")
+    expect(titles).to_have_text(["Cut the importer over", "Draft the minutes"])
+
+    if resting == "focus":
+        new = page.get_by_role("button", name="New")
+        new.click()
+        page.keyboard.press("Escape")
+        expect(new).to_be_focused()
+        page.mouse.move(900, 400)
+    else:
+        page.locator(".lf-fleet-row", has_text="Draft the minutes").hover()
+    pages[1] = _listed(origin, survey, "Survey notes", questions=("q9",))
+    expect(titles).to_have_text(
+        ["Cut the importer over", "Draft the minutes", "Survey notes"]
+    )
+    asks = page.locator(".lf-fleet-row", has_text="Survey notes")
+    expect(asks.locator(".lf-fleet-count")).to_have_text("1")
+
+    # The rows glide as the pointer leaves, which the shift watch takes for no input; a
+    # press outside the sidebar that takes the focus from it is one.
+    if resting == "focus":
+        _leave_sidebar(page)
+        expect(titles).to_have_text(
+            ["Cut the importer over", "Survey notes", "Draft the minutes"]
+        )
 
 
 def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
@@ -660,9 +707,11 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
     expect(requests).to_have_count(2)
 
 
-def test_row_counts_show_terminal_beside_on_me_and_soften_while_running(browser, serve):
-    """A terminal wait with open On Me questions draws `>_` beside the solid On Me
-    count, and an idle page beneath a running session softens its On Me pill."""
+def test_row_counts_show_terminal_beside_questions_and_soften_while_running(
+    browser, serve
+):
+    """A terminal wait with open questions draws `>_` beside the solid Questions count,
+    and an idle page beneath a running session softens its Questions pill."""
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     prose = {"session": "prose", "name": "Campaign: prose"}
@@ -692,4 +741,4 @@ def test_row_counts_show_terminal_beside_on_me_and_soften_while_running(browser,
     minutes_pill = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
         ".lf-fleet-count"
     )
-    expect(minutes_pill).to_have_attribute("data-lf-count-kind", "onme-running")
+    expect(minutes_pill).to_have_attribute("data-lf-count-kind", "questions-running")

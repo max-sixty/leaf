@@ -3,7 +3,7 @@
 import { documentRuntime, walkPosition, widgetPlace } from "/runtime/check-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 
-/** The walk's position in words ("1 of 4 waiting on me"), or null with no walk under
+/** The walk's position in words ("Question 1 of 4"), or null with no walk under
  *  way. */
 export function position(): string | null {
   return walkPosition()?.text ?? null;

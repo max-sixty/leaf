@@ -137,10 +137,10 @@ export const questionNodeHere = (get          ) => {
   return node;
 };
 
-// The question view owns navigation to a question and Questions' reading of its answers.
-export function createQuestionView({
-  arrive,
-  openPageThread,
+const unansweredIds = () => new Set(readWork(readAtom).unanswered.map(({ id }) => id));
+
+/** Where being on a question puts the user, and returning them there. */
+export function createQuestionArrival({
   focusForNavigation,
   sourceControls,
 }
@@ -148,13 +148,111 @@ export function createQuestionView({
 
 
 
+ ) {
+  // Where an arrival lands: on the question, which is what the scroll has just brought to
+  // the top of the window and what the ring is about to name. Its controls are then the
+  // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
+  // keeps its place in document order and everything inside a question comes after it.
+  // The question's digits still answer as Tab moves into its controls; nearer widget
+  // scopes still own their local mechanics.
+  // The shared arrival owns focus and its temporary tab stop. The question view owns which node
+  // means being here, including the visible answering control of a boxless question.
+  function arrivalFocus(record      , review          = false, scope                 ) {
+    const item = questionNode(record, scope);
+    const source = questionSource(record, scope);
+    if (!item) return null;
+    // A boxless decided question can retain a zero-height layout rect after its
+    // content retires. It has no visible surface to receive the return focus.
+    const target =
+      !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
+        ? item
+        : (source.querySelector(QUESTION_CONTROL) ??
+          sourceControls(source)[0] ??
+          source);
+    reviewedThrough = review ? target : null;
+    return target;
+  }
+
+  // The opening focus target for an unaddressed arrival landing inside `container`
+  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
+  // question at or inside `container`, preferring an unanswered one, or null when
+  // `container` holds no drawn question. Never returns an element outside `container`
+  // (for example an enclosing named group around a deck).
+  function arrivalFocusIn(container         ) {
+    const { unanswered, all, places } = readWork(readAtom, container);
+    const landingFor = (record      )                 => {
+      const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
+      if (target && drawn(target) && renderedUnder(target, container)) return target;
+      const inRegion = places.get(record.id) ?? questionSource(record, container);
+      return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
+        ? inRegion
+        : null;
+    };
+    for (const record of [...unanswered, ...all]) {
+      const target = landingFor(record);
+      if (target) return target;
+    }
+    return null;
+  }
+
+  // The user's current location on a question, said in terms a replaced document can still answer.
+  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
+  // question is not unnamed. Its id is a declared identity that the inventory, the work
+  // lists' rows, and the walk already resolve against whichever document is current,
+  // so a user working a question when a revision lands is put back on the same question rather
+  // than dropped to `body`.
+  //
+  // The id is the whole of what is captured, and the question itself is the whole of what is
+  // handed back. Which control inside it they held is not something this can answer: the
+  // controls are the widget's, most carry no id of their own, and the first
+  // answering control is the walk's landing rule rather than a restore. Handing that back
+  // would guess: a user holding the second option would be given the first, and their
+  // next press would choose it. The question's own opening
+  // is the one place that cannot misfire, because it holds a lent tab stop rather than
+  // a decision: the widget's context routes are live there and Space decides nothing.
+  //
+  // Chrome is excluded because it has nothing to restore: a question row and a
+  // margin entry for the same question are keyed by that id already, so a patch hands each of
+  // them back as the same element, still holding the focus the user put on it.
+  function captureCurrentLocation() {
+    const held = focused(readAtom, document);
+    if (!held || held === document.body || inChrome(held)) return null;
+    return currentLocationQuestion(readAtom)?.id ?? null;
+  }
+
+  // Put the user back, once the arriving document has been upgraded and presented.
+  // Current location is restored rather than asserted: a user the revision left where they were
+  // is already there, and a question the revision took away is nowhere to stand, so
+  // each of those returns and `body` keeps the focus the replacement gave it.
+  function restoreCurrentLocation(item               ) {
+    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
+    const record = readWork(readAtom).byId.get(item);
+    const target = record && arrivalFocus(record);
+    if (target) focusForNavigation(target, "return");
+  }
+
+  return {
+    arrivalFocus,
+    arrivalFocusIn,
+    captureCurrentLocation,
+    restoreCurrentLocation,
+  };
+}
+
+// The question view owns navigation to a question and Questions' reading of its answers.
+export function createQuestionView({
+  arrivalFocus,
+  arrive,
+  openPageThread,
+  sourceControls,
+}
+
+
 
 
  ) {
   const hasRecord = (items                 , candidate             ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
-  const unansweredIds = () =>
-    new Set(readWork(readAtom).unanswered.map(({ id }) => id));
 
   // A thread question is part of the application reading before its message's markup
   // has a live reader node. Navigation and activation are the two boundaries that need
@@ -256,88 +354,6 @@ export function createQuestionView({
       { discard: true },
     ),
   );
-  // Where an arrival lands: on the question, which is what the scroll has just brought to
-  // the top of the window and what the ring is about to name. Its controls are then the
-  // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
-  // keeps its place in document order and everything inside a question comes after it.
-  // The question's digits still answer as Tab moves into its controls; nearer widget
-  // scopes still own their local mechanics.
-  // The shared arrival owns focus and its temporary tab stop. The question view owns which node
-  // means being here, including the visible answering control of a boxless question.
-  function arrivalFocus(record      , review          = false, scope                 ) {
-    const item = questionNode(record, scope);
-    const source = questionSource(record, scope);
-    if (!item) return null;
-    // A boxless decided question can retain a zero-height layout rect after its
-    // content retires. It has no visible surface to receive the return focus.
-    const target =
-      !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
-        ? item
-        : (source.querySelector(QUESTION_CONTROL) ??
-          sourceControls(source)[0] ??
-          source);
-    reviewedThrough = review ? target : null;
-    return target;
-  }
-
-  // The opening focus target for an unaddressed arrival landing inside `container`
-  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
-  // question at or inside `container`, preferring an unanswered one, or null when
-  // `container` holds no drawn question. Never returns an element outside `container`
-  // (for example an enclosing named group around a deck).
-  function arrivalFocusIn(container         ) {
-    const { unanswered, all, places } = readWork(readAtom, container);
-    const landingFor = (record      )                 => {
-      const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
-      if (target && drawn(target) && renderedUnder(target, container)) return target;
-      const inRegion = places.get(record.id) ?? questionSource(record, container);
-      return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
-        ? inRegion
-        : null;
-    };
-    for (const record of [...unanswered, ...all]) {
-      const target = landingFor(record);
-      if (target) return target;
-    }
-    return null;
-  }
-
-  // The user's current location on a question, said in terms a replaced document can still answer.
-  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
-  // question is not unnamed. Its id is a declared identity that the inventory, the work
-  // lists' rows, and the walk already resolve against whichever document is current,
-  // so a user working a question when a revision lands is put back on the same question rather
-  // than dropped to `body`.
-  //
-  // The id is the whole of what is captured, and the question itself is the whole of what is
-  // handed back. Which control inside it they held is not something this can answer: the
-  // controls are the widget's, most carry no id of their own, and the first
-  // answering control is the walk's landing rule rather than a restore. Handing that back
-  // would guess: a user holding the second option would be given the first, and their
-  // next press would choose it. The question's own opening
-  // is the one place that cannot misfire, because it holds a lent tab stop rather than
-  // a decision: the widget's context routes are live there and Space decides nothing.
-  //
-  // Chrome is excluded because it has nothing to restore: a question row and a
-  // margin entry for the same question are keyed by that id already, so a patch hands each of
-  // them back as the same element, still holding the focus the user put on it.
-  function captureCurrentLocation() {
-    const held = focused(readAtom, document);
-    if (!held || held === document.body || inChrome(held)) return null;
-    return currentLocationQuestion(readAtom)?.id ?? null;
-  }
-
-  // Put the user back, once the arriving document has been upgraded and presented.
-  // Current location is restored rather than asserted: a user the revision left where they were
-  // is already there, and a question the revision took away is nowhere to stand, so
-  // each of those returns and `body` keeps the focus the replacement gave it.
-  function restoreCurrentLocation(item               ) {
-    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
-    const record = readWork(readAtom).byId.get(item);
-    const target = record && arrivalFocus(record);
-    if (target) focusForNavigation(target, "return");
-  }
-
   // Where the user arrives at a page question: the region whose start has to be in front
   // of them for the question to make sense. The group the author declares round a
   // question is that region (`prompt.target`): its name, then the context and evidence,
@@ -548,9 +564,6 @@ export function createQuestionView({
 
   return {
     bulkAnswers,
-    captureCurrentLocation,
-    restoreCurrentLocation,
-    arrivalFocusIn,
     arriveAtRecord,
   };
 }

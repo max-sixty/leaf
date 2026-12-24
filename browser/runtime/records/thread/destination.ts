@@ -84,7 +84,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Layer, Option, Schema, type Effect } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -140,12 +140,9 @@ export type SendFrame = {
   field: DOMRect;
   fromEnd: number;
 };
-/** Opens a thread card once travel has revealed its target, returning its presentation promise or falsy when declined. */
-export type ThreadCardOpen = () =>
-  | { presented: PromiseLike<unknown> }
-  | null
-  | undefined
-  | false;
+/** A card opening for a thread, whose `presented` ends once the card stands for it, with
+ *  false where the thread left the card first; none where the card declined it. */
+export type ThreadCardOpen = { presented: Effect.Effect<boolean> } | null;
 /** What the margin supplies the opening for as long as it stands (`supplyCard`): its
  *  entries, as whether a card can stand for a thread as the margin last drew it, read
  *  through `get` (`stands`), and the thread an entry stands for (`standsFor`); their
@@ -165,7 +162,7 @@ export type MarginCard = {
   open: (
     id: string,
     options: { origin: SendFrame | null; card: boolean; reader?: ThreadReader },
-  ) => ReturnType<ThreadCardOpen>;
+  ) => ThreadCardOpen;
   stands: (get: AtomRead, key: string) => boolean;
   // The thread a margin entry stands for, the one its card shows first, or null.
   standsFor: (node: Element) => string | null;

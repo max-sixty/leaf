@@ -1,0 +1,14 @@
+/* The author's cells of an lf-table on a page with no theme, which would set its columns
+ * against each other and rule only the answers'. A theme's cells and the page's own come
+ * over these, which take a theme's own layer and weigh nothing in it. */
+@layer lf-reading-face {
+  :where(lf-table > table > thead > tr > th),
+  :where(lf-table > table > thead > tr > td),
+  :where(lf-table > table > tbody > tr > th),
+  :where(lf-table > table > tbody > tr > td) {
+    padding: 8px var(--lf-sp-3);
+    border-block-end: 1px solid var(--lf-rule);
+    vertical-align: top;
+    text-align: start;
+  }
+}

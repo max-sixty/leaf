@@ -14,6 +14,7 @@ import {
   compareWith,
   compose,
   draftControl,
+  openPage,
   panelView,
   roundTrip,
   scrollSettled,
@@ -59,9 +60,9 @@ interface ObservedWindow extends Window {
   pageHeard?: string[];
 }
 
-test("registered control keys activate once", async ({ serve, openLeafPage }) => {
+test("registered control keys activate once", async ({ page, serve }) => {
   const served = await serve(KEYS_PAGE);
-  const page = await openLeafPage(served.url);
+  await openPage(page, served.url);
 
   const pencil = draftControl(page, "edit", "draft-ops");
   expect(await pencil.evaluate((el) => el.localName)).toBe("button");
@@ -153,11 +154,11 @@ test("registered control keys activate once", async ({ serve, openLeafPage }) =>
 });
 
 test("global shortcuts leave other browser navigation keys alone", async ({
+  page,
   serve,
-  openLeafPage,
 }) => {
   const served = await serve(KEYS_PAGE);
-  const page = await openLeafPage(served.url);
+  await openPage(page, served.url);
 
   const keys = [
     "Space",
@@ -200,11 +201,11 @@ test("global shortcuts leave other browser navigation keys alone", async ({
 });
 
 test("keys typed into Leaf fields never bubble to the page", async ({
+  page,
   serve,
-  openLeafPage,
 }) => {
   const served = await serve(KEYS_PAGE);
-  const page = await openLeafPage(served.url);
+  await openPage(page, served.url);
 
   await page.evaluate(() => {
     const win = window as ObservedWindow;
@@ -342,11 +343,11 @@ async function readingKeysWalk(page: Page, down: string, up: string): Promise<vo
 
 for (const motion of ["reduce", "no-preference"] as const) {
   test(`the reading keys accumulate and reverse (motion=${motion})`, async ({
+    page,
     serve,
-    openLeafPage,
   }) => {
     const served = await serve(SMOOTH_LONG_PAGE);
-    const page = await openLeafPage(served.url);
+    await openPage(page, served.url);
     await page.emulateMedia({ reducedMotion: motion });
     for (const [down, up] of [
       ["d", "u"],
@@ -358,14 +359,14 @@ for (const motion of ["reduce", "no-preference"] as const) {
   });
 }
 
-test("the page has one door to a comparison", async ({ serve, openLeafPage }) => {
+test("the page has one door to a comparison", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
   await served.publish(
     2,
     LONG_PAGE.replace("Paragraph 3.", "Paragraph three."),
     "reworded a paragraph",
   );
-  const page = await openLeafPage(served.versionUrl(2));
+  await openPage(page, served.versionUrl(2));
   const versions = page.locator(panelView("versions"));
 
   const commands = await availableCommands(page);

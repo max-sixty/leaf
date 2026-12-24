@@ -18,7 +18,6 @@ import {
   confirmingResizeNotices,
   DRIVER_SOURCE_PATH,
   installRenderDriver,
-  type WatchedBrowser,
 } from "./watches.ts";
 
 const READ_TRAFFIC_SOURCE = fs
@@ -210,15 +209,8 @@ export async function waitUntilReady(
   throw new PageNotReadyError(stage, `${words}: no progress in ${timeoutMs}ms`);
 }
 
-/** Open a watched Leaf page at `url` and wait until it states readiness. */
-export async function openPage(
-  watchedBrowser: WatchedBrowser,
-  url: string,
-): Promise<Page> {
-  const page = await watchedBrowser.newPage({
-    viewport: { width: 1200, height: 900 },
-    colorScheme: "light",
-  });
+/** Navigate a watched `page` to `url` and wait until it states readiness. */
+export async function openPage(page: Page, url: string): Promise<Page> {
   await confirmingResizeNotices(page, async () => {
     await page.goto(url, {
       waitUntil: "load",

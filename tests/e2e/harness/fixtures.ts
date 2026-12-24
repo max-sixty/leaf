@@ -1,12 +1,7 @@
 /** Playwright `test.extend` fixtures wiring isolated session env, worker-scoped
  *  template caching, temporary Leaf servers, and watched `context` / `page`
  *  defaults with strict teardown ordering (watches drain before servers stop). */
-import {
-  test as base,
-  type BrowserContextOptions,
-  expect,
-  type Page,
-} from "playwright/test";
+import { test as base, type BrowserContextOptions, expect } from "playwright/test";
 import {
   createPageTemplateCache,
   createServeFixture,
@@ -14,7 +9,6 @@ import {
   type ServeFixture,
 } from "./serve.ts";
 import { createIsolatedSession, type IsolatedSession } from "./session.ts";
-import { openPage } from "./waits.ts";
 import {
   bindWatchedBrowser,
   type WatchedBrowser,
@@ -32,7 +26,6 @@ interface LeafTestFixtures {
   isolatedSession: IsolatedSession;
   serve: ServeFixture;
   watchedBrowser: WatchedBrowser;
-  openLeafPage: (url: string) => Promise<Page>;
 }
 
 interface LeafWorkerFixtures {
@@ -139,10 +132,6 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
 
     page: async ({ context }, use) => {
       await use(await context.newPage());
-    },
-
-    openLeafPage: async ({ watchedBrowser }, use) => {
-      await use((url) => openPage(watchedBrowser, url));
     },
   },
 );

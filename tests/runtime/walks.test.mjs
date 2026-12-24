@@ -5,14 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import {
-  Atom,
-  Context,
-  Effect,
-  Exit,
-  Layer,
-  Scope,
-} from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { letGo } from "/runtime/dom/focus-layers.js";
@@ -28,7 +21,9 @@ const press = (key, more = {}) =>
     byUser(new KeyboardEvent("keydown", { bubbles: true, key, ...more })),
   );
 const pressPage = () =>
-  document.body.dispatchEvent(byUser(new PointerEvent("pointerdown", { bubbles: true })));
+  document.body.dispatchEvent(
+    byUser(new PointerEvent("pointerdown", { bubbles: true })),
+  );
 
 /** Paragraphs to walk, one for each of `names`, and the service, which says into `said`.
  *  @param {any} t @param {string[]} names @param {any} [more] */
@@ -162,10 +157,13 @@ test("a control's walk goes on from its stop at each press of the control", asyn
     keys: [],
   });
   stand("a");
-  for (const _ of [1, 2, 3]) {
+  const pressControl = () => {
     pressPage();
     walks.step(walk, 1);
-  }
+  };
+  pressControl();
+  pressControl();
+  pressControl();
   assert.deepEqual(headings(arrivals), ["b", "c", "a"]);
 });
 

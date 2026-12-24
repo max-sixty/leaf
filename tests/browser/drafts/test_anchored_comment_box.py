@@ -367,7 +367,7 @@ def test_a_picture_still_uploading_joins_a_draft_the_thread_walk_passed(browser,
         lambda page: page.route("**/api/media", lambda route: held.append(route)),
     )
     page = open_page(controlled, serve(LONG_PAGE, anchored=[("p1", "Paragraph 1.")]))
-    compose(page, "#p3")
+    compose(page, "#p3", "Kept")
     box = page.locator(".lf-response-control")
     dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the pasted image")

@@ -57,7 +57,6 @@ where a package answers with the browser's own call instead.
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
-| The page place focus or the caret identifies, or none                                                      | `records/walks.js` `currentLocationOrigin`                                             |
 | Where a page walk starts, whether the user is on a stop or at it, and how each walk steps                  | `records/walks.js` `walkOrigin`, `stepFrom`, `Walks`                                   |
 | The question the user is in, answered or not, and the question a thread's view asks them                   | `records/current-target.js` `questionIn`, `questionAsked`                              |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                       | `lib/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |

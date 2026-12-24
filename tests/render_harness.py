@@ -938,14 +938,6 @@ def cursor_at(page, x, y):
     )
 
 
-def cursor_over(page, locator):
-    """Rest the pointer over the middle of `locator`, as a hover does, and return the
-    cursor the user sees there (`cursor_at`)."""
-    locator.hover()
-    box = locator.bounding_box()
-    return cursor_at(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-
-
 def comparison_view(url):
     """Whether `url` is a comparison's `/api/view` request."""
     return "/api/view?" in url
@@ -2045,22 +2037,6 @@ def export_bundle(exported: str) -> dict:
     packed = EXPORT_BUNDLE.search(exported)
     assert packed is not None
     return json.loads(gzip.decompress(base64.b64decode(packed[0])))
-
-
-def file_requests(page):
-    """What reads the URLs `page` requests from here on, for a test of what a
-    `file://` document, such as an export, fetches. Playwright's Firefox reports no
-    request a `file://` document makes, the document's own included, so there the
-    test skips at the read, having run that far (as `devtools` does)."""
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
-
-    def read():
-        if page.context.browser.browser_type.name == "firefox":
-            pytest.skip("Playwright's Firefox reports no request a file:// page makes")
-        return requests
-
-    return read
 
 
 def said(problem):

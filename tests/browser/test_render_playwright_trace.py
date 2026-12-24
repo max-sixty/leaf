@@ -193,10 +193,10 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
 
 
 @pytest.mark.parametrize(
-    ("width", "height", "row"), [(1280, 900, -1), (390, 600, 1)], ids=["wide", "phone"]
+    ("width", "height"), [(1280, 900), (390, 600)], ids=["wide", "phone"]
 )
 def test_a_moment_brings_the_timeline_back_with_the_picture(
-    browser, serve, width, height, row
+    browser, serve, width, height
 ):
     """The user reads down the moments, past the player, and presses one. The picture
     comes back into view with the timeline that says where it stands. On a phone, the
@@ -212,7 +212,7 @@ def test_a_moment_brings_the_timeline_back_with_the_picture(
     )
     resized(page, width, height)
     widget = page.locator("#one")
-    pressed = widget.locator(".lf-trace-bookmark").nth(row)
+    pressed = widget.locator(".lf-trace-bookmark").last
     pressed.evaluate("row => row.scrollIntoView({block: 'start', behavior: 'instant'})")
     pressed.click()
     scroll_settled(page)

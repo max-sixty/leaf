@@ -939,21 +939,15 @@ def action_rests_on(event: dict, inside: dict) -> list:
     The event keeps the identities the command named, not their ancestor path.
     Moving a named element out of the owner therefore changes its applicability.
     Literal detail values never acquire identity by coinciding with an HTML id.
-    An action that sends what the user set across the widget, as Done on a multiple
-    choice or a table and a form's send do, names no part of it and rests on every
-    element inside it. A decision on a proposal (`decides`) stands whatever a later
-    version rewrites within what was proposed.
+    An action that sends the widget's work (`sends`) names no part of it and rests on
+    every element inside it. A decision on a proposal (`decides`) stands whatever a
+    later version rewrites within what was proposed.
     """
     widget = event["widget"]
-    meaning = event["meaning"]
-    state = meaning.get("state")
-    sends = (
-        state
-        and meaning["unit"] == widget
-        and not (state["record"] or state["decides"] or unsent(event))
-    )
     held = inside.get(widget, {})
-    named = held if sends else (i for i in meaning["depends"] if i in held)
+    named = (
+        held if sends(event) else (i for i in event["meaning"]["depends"] if i in held)
+    )
     return list(dict.fromkeys([widget, *named]))
 
 
@@ -1010,11 +1004,25 @@ def unsent(action: dict) -> bool:
     return action["facts"].get("sent") is False
 
 
+def sends(action: dict) -> bool:
+    """Whether the action sends what the user set across its widget, as Done on a
+    multiple choice or a table and a form's send do. One about a single unit of the
+    widget, as a launch in `lf-fleet` is, leaves the rest unsent."""
+    meaning = action["meaning"]
+    state = meaning.get("state")
+    return bool(
+        state
+        and meaning["unit"] == action["widget"]
+        and not (state["record"] or state["decides"] or unsent(action))
+    )
+
+
 def unsent_reading(action: dict, sent: dict | None) -> dict:
-    """`action`, work the user hasn't sent, as a revision that restates its widget reads
-    it, where `sent` is what they last sent there. The revision answers what they sent,
-    so of an action that records its widget's values by name, as an `lf-playground`
-    tune does, the values they have changed since are left."""
+    """What of `action`, work the user hasn't sent, they have changed since `sent`, what
+    they last sent there. An action that records its widget's values by name, as an
+    `lf-playground` tune does, keeps the values that differ. A message about the widget
+    carries this, and it is what a revision that restates the widget leaves, since the
+    revision answers what they sent."""
     recorded = next(
         (
             name
@@ -1109,6 +1117,15 @@ class InForce:
             if actions
         }
 
+    def unsent(self) -> list[dict]:
+        """What the user has changed and not sent since: each winner that records such
+        work, without the values they had already sent (`unsent_reading`)."""
+        return [
+            unsent_reading(winner, self._last_sent(winner["widget"]))
+            for winner in self.winners().values()
+            if self._waits(winner)
+        ]
+
     def standing(self) -> dict[str, dict]:
         """Action id → the action as it stands, for every action in force."""
         return {
@@ -1129,7 +1146,7 @@ class InForce:
         """Stand `action` at its coordinate, as the revisions since the one it was made
         on read it."""
         widget = action["widget"]
-        if not unsent(action):
+        if sends(action):
             self._sent.setdefault(widget, OrderedDict())[action["id"]] = action
         restated = set(restated_under(action, self.floors, self.inside))
         reading = self._reading(action, restated) if restated else action
@@ -1143,14 +1160,20 @@ class InForce:
             self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
         return [Change(coordinate, before, reading)]
 
+    def _last_sent(self, widget: str) -> dict | None:
+        sent = self._sent.get(widget)
+        return sent[next(reversed(sent))] if sent else None
+
+    def _waits(self, action: dict) -> bool:
+        """Whether `action` records work the user hasn't sent since."""
+        sent = self._last_sent(action["widget"])
+        return unsent(action) and (sent is None or sent["seq"] < action["seq"])
+
     def _reading(self, action: dict, restated: set) -> dict | None:
         """`action` as a revision that restated `restated`, ids it rests on, reads it."""
         widget = action["widget"]
-        if restated == {widget} and unsent(action):
-            sends = self._sent.get(widget)
-            sent = sends[next(reversed(sends))] if sends else None
-            if sent is None or sent["seq"] < action["seq"]:
-                return unsent_reading(action, sent)
+        if restated == {widget} and self._waits(action):
+            return unsent_reading(action, self._last_sent(widget))
         return restated_reading(action, restated)
 
     def _withdraw(self, identity: str) -> list[Change]:

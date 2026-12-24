@@ -748,7 +748,7 @@ export function createVersionContinuity({
       unwait = afterSettling(
         () => prepared() && (regionsSettled(held()) ? close() : wait()),
       );
-      cap = setTimeout(
+      cap = window.setTimeout(
         () => nextAnimation(() => nextAnimation(() => mine === turn && close())),
         SETTLING_MS,
       );

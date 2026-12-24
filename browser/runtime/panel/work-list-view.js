@@ -326,7 +326,7 @@ const answersNodes =      (h                           , item              ) => 
             h,
             "lf-fp-reply",
             { key: `reply:${key}` },
-            PanelEvents.PressedThread({ key: waitingThread }),
+            PanelEvents.PressedReply({ key: waitingThread }),
             "Reply",
           ),
       ].filter((node) => node !== null && node !== false);
@@ -518,7 +518,7 @@ const workListItemView =      (
             h,
             "lf-fp-reply",
             { action: "reply", key: `reply:${key}` },
-            PanelEvents.PressedThread({ key: offered.thread }),
+            PanelEvents.PressedReply({ key: offered.thread }),
           ),
         show,
       );

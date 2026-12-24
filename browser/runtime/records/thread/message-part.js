@@ -147,31 +147,28 @@ export const watchHeldParts = (view         , again            ) => {
   };
 };
 
-/** Follows the user's arrivals in the parts a view draws, `partAt` naming the part a
- *  node stands in by its box and its thread's key. An arrival from outside a part of a
- *  thread whose parts hold news (`held`) shows what the thread holds, a press aside,
- *  which puts the user in it, and the view measures the thread's parts again
- *  (`measure`), keeping the control they arrived on where it stood until it has
- *  (readings/user-place.js, `holdUserPlace`). An arrival on the part's box itself keeps
- *  nothing: the hold would keep the controls below it still, and so move what the user
- *  arrived on up by the news. A drop leaves the user in the thread, for its owner to
- *  put them back in, and a return measures nothing. Returns the end of following. */
+/** Follows the user's arrivals in the parts a view draws, `partAt` naming the thread of
+ *  the part a node stands in by its key. An arrival from outside a part of a thread whose
+ *  parts hold news (`held`) shows what the thread holds, a press aside, which puts the
+ *  user in it, and the view measures the thread's parts again (`measure`), keeping what
+ *  they arrived on where it stood until it has (readings/user-place.js,
+ *  `holdUserPlace`). A drop leaves the user in the thread, for its owner to put them back
+ *  in, and a return measures nothing. Returns the end of following. */
 const followPartArrivals = (
-  partAt                                                         ,
+  partAt                                  ,
   held                          ,
   measure                                         ,
 ) => {
   let at                = null;
   return onCurrentLocation((node, cause) => {
     if (cause === "drop") return;
-    const part = node ? partAt(node) : null;
-    const key = part?.key ?? null;
-    const arrived = key !== null && key !== at;
+    const key = node ? partAt(node) : null;
+    const arrived = key !== at;
     at = key;
-    if (!part || !arrived || cause === "return" || !held(part.key)) return;
-    const keep = node === part.box ? () => {} : holdUserPlace();
-    if (cause !== "press") showHeld(part.key);
-    measure(part.key, keep);
+    if (key === null || !arrived || cause === "return" || !held(key)) return;
+    const keep = holdUserPlace();
+    if (cause !== "press") showHeld(key);
+    measure(key, keep);
   });
 };
 
@@ -449,15 +446,10 @@ export const measuringParts =    (
       },
     });
     const stopArrivals = followPartArrivals(
-      (node) => {
-        const part = under(node, view)
-          ? node.closest             ("[data-lf-part-of]")
-          : null;
-        const key = part?.dataset.lfPartOf;
-        return part && key
-          ? { box: part.querySelector(":scope > .lf-primary-part") ?? part, key }
-          : null;
-      },
+      (node) =>
+        (under(node, view) &&
+          node.closest             ("[data-lf-part-of]")?.dataset.lfPartOf) ||
+        null,
       held,
       (key, keep) => {
         keeping = keep;
@@ -467,6 +459,7 @@ export const measuringParts =    (
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         stopArrivals();
+        keeping?.();
         watchHeld(false);
         for (const [key, { stop }] of drawing) {
           stop();

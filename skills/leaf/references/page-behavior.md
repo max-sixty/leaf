@@ -4,9 +4,8 @@ Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/
 or from an external `http(s)://` URL. Leaf draws the page, then runs each script once, in
 document order, from `<head>`. So a script sees the whole page, `document.write` does
 nothing, and an inline handler like `onload` can fire before the function it calls is
-defined (attach listeners from script instead). The document has already parsed, so a script
-that waits for `DOMContentLoaded` or `load` checks `document.readyState` first, as on any
-page.
+defined (attach listeners from script instead). Leaf says `DOMContentLoaded` and `load` again
+once the scripts have run, so code that starts on either one works.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or

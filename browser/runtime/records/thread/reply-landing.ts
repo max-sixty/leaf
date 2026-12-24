@@ -401,10 +401,12 @@ export function readBoxPlace(input: Element) {
   if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
 
-// A user on a thread with words left in its reply box, as Escape leaves them, is still at
-// those words: the box stays as an answer joins, and what stands above it moves up. Once
-// the words are sent, nothing above the answer moves (the user's choice, held-news.js).
+// A user on a thread whose reply box holds something to send, as Escape leaves a draft
+// there, is still at that draft: the box and its Send stay as an answer joins, and what
+// stands above them moves up. Once it is sent, nothing above the answer moves (the user's
+// choice, held-news.js).
 standsAt(THREAD, (thread) => {
-  const box = thread.querySelector<HTMLElementTagNameMap["leaf-text"]>(SAY_BOX);
-  return box?.value.trim() ? box : null;
+  const box = thread.querySelector(SAY_BOX);
+  const send = box?.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
+  return send?.matches('[aria-disabled="false"]') ? box : null;
 });

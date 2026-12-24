@@ -53,6 +53,7 @@ from browser.threads import (
     long_diff_thread,
     open_panel_thread,
     paste,
+    paste_image,
     seated_page,
     summarize_thread,
     to_window_foot,
@@ -354,11 +355,12 @@ def test_an_answer_moves_only_what_follows_it_once_the_user_has_sent(
     assert reply.bounding_box()["y"] == pytest.approx(foot, abs=1)
 
 
+@pytest.mark.parametrize("draft", ["words", "picture"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_words_left_in_the_reply_box_stay_still_as_an_answer_joins(
-    request, serve, engine
+def test_a_draft_left_in_the_reply_box_stays_still_as_an_answer_joins(
+    request, serve, engine, draft
 ):
-    """Escape leaves the user on the thread with their words in its reply box, and the
+    """Escape leaves the user on the thread with their draft in its reply box, and the
     pointer where it rests, on Send. An answer then moves neither."""
     url, root = long_diff_thread(serve)
     page = open_page(request.getfixturevalue(engine), url)
@@ -366,7 +368,10 @@ def test_words_left_in_the_reply_box_stay_still_as_an_answer_joins(
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     reply = thread.locator(".lf-thread-reply")
     reply.locator("leaf-text").click()
-    write(reply.locator("leaf-text"), "Half a question")
+    if draft == "words":
+        write(reply.locator("leaf-text"), "Half a question")
+    else:
+        paste_image(reply.locator("leaf-text"), solid_png(40, 30, (255, 128, 64)))
     send = reply.get_by_role("button", name="Send", exact=True)
     send.hover()
     page.keyboard.press("Escape")

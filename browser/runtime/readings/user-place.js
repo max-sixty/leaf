@@ -131,10 +131,9 @@ import { browserScrolls, glidingTo } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
-// The box a control stands at, where a rule names one: a hidden stand-in where what it
-// stands for is (features/details-shelf.js), or the On Me card the `m` walk rings for the
-// stop it reached (panel/on-list-view.js, `WalkedCard`). The first rule matching the node
-// that names a box decides.
+// The box a control stands at, where a rule names one, as a hidden stand-in stands where
+// what it stands for is (features/details-shelf.js). The first rule matching the node that
+// names a box decides.
 const standing                                                = [];
 export function standsAt(selector        , at                                   ) {
   standing.push([selector, at]);

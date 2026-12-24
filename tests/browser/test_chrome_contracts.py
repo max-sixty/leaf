@@ -1950,6 +1950,32 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     assert event["text"] == "Still reachable"
 
 
+def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone, serve):
+    """iOS 27.2 draws a bar over the page above its keyboard, and about a second after the
+    keyboard rises gives the window's height as if the bar covered nothing. The box being
+    typed in stays above it, and comes down once the keyboard goes."""
+    page = open_page(
+        None,
+        serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    field = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    foot = """() => document.querySelector(".lf-floating-panel")
+      .getBoundingClientRect().bottom"""
+    field.tap()
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(f"({foot})() <= 384")
+    page.evaluate("window.__cover(230)")
+    rendered(page)
+    rendered(page)
+    assert page.evaluate(foot) <= 384
+    page.evaluate("window.__cover(0)")
+    page.wait_for_function(f"({foot})() > 600")
+
+
 @pytest.mark.parametrize(
     "surface, scheme",
     [

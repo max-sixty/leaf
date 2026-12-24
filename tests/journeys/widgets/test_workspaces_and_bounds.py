@@ -110,13 +110,14 @@ def test_a_page_up_in_a_log_a_stream_feeds_leaves_its_end(engine, aim, request, 
         # A browser starved of CPU can apply a key's or wheel's scroll after the 80ms
         # the reader's scroll waits for it to move the page (dom/arrivals.js), so the log
         # keeps its end in a trial: Firefox as late as 800ms after the input, and
-        # Chromium in the starved macOS nightly. #6348 tracks a fix in the code or this
-        # test that lets these marks go. `u` uses Leaf's own scroll, which this
+        # Chromium in the starved macOS nightly. Only starved test machines have shown
+        # it, and waiting for the late scroll would put a deadline in the code that holds
+        # the reader's place, so the marks stay. `u` uses Leaf's own scroll, which this
         # doesn't touch.
         request.applymarker(
             pytest.mark.xfail(
                 strict=False,
-                reason="#6348: a starved browser applies the scroll after the reader's wait ends",
+                reason="a starved browser applies the scroll after the reader's wait ends",
             )
         )
     page = open_page(

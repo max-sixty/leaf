@@ -344,17 +344,17 @@ class PreviewService:
         self.refused = False
         self.claim: dict | None = None
 
-    @contextlib.contextmanager
-    def starting(self):
-        """Prepare serving; claim the page only when the caller accepts on exit."""
-        from leaf.pages.hosting import claim_and_start
+    def start(self) -> str:
+        """Serve the page, claiming it for a `--user` preview."""
+        from leaf.base.harness import session_harness
+        from leaf.base.service import prepare_claim
+        from leaf.pages.hosting import start_page
 
         if not self.user:
-            yield self._serve_temporary()
-            return
-        with claim_and_start(self.page) as started:
-            self.claim = started.claim
-            yield started.url
+            return self._serve_temporary()
+        if (harness := session_harness()) is not None:
+            self.claim = prepare_claim(harness, self.page)
+        return start_page(self.page, alongside=True, claim=self.claim)
 
     def reading(self, url: str) -> str:
         """Describe the committed service at `url`: a `--user` one as one JSON line,
@@ -379,21 +379,17 @@ class PreviewService:
         still this session's and taking it again would reopen a turn the Stop hook
         closed, and it starts only a service still enabled, so a stop that lands
         first is kept."""
-        from leaf.base.detached import StartRefused
         from leaf.base.harness import claim_harness
-        from leaf.pages.hosting import start_server
+        from leaf.base.refusals import Refused
+        from leaf.pages.hosting import revive
 
         if self.refused:
             return
         try:
             leaf(self.launcher, self.runtime, "page", "init", str(self.page))
             if not self.running:
-                start_server(
-                    self.page,
-                    revive=True,
-                    harness=claim_harness(self.claim) if self.claim else None,
-                )
-        except (LeafFailed, StartRefused) as error:
+                revive(self.page, claim_harness(self.claim))
+        except (LeafFailed, Refused) as error:
             self.refused = True
             print(
                 f"The preview's server is down: {error}. It is tried again after the "
@@ -420,11 +416,7 @@ class PreviewService:
 
             with (
                 serving_locked(self.page) as lock,
-                restarting_server(
-                    self.page,
-                    claim_harness(self.claim) if self.claim else None,
-                    lock=lock,
-                ),
+                restarting_server(self.page, claim_harness(self.claim), lock=lock),
             ):
                 yield
             return
@@ -456,15 +448,22 @@ class PreviewService:
 
     def stop(self) -> None:
         """Stop serving and withdraw this preview's acquisition, keeping successors."""
-        from leaf.pages.hosting import cmd_stop
-        from leaf.records.transaction import ClaimTransition, restore_page_claim
+        from leaf.base.claims import claim_path, remove_claim
+        from leaf.base.leases import serving_locked
+        from leaf.base.service import page_claim, same_claim
+        from leaf.pages.hosting import end_server
+        from leaf.records.transaction import PageTransaction
 
-        if self.user:
-            cmd_stop(self.page, owner=self.claim)
-            if self.claim is not None:
-                restore_page_claim(self.page, ClaimTransition(None, self.claim, {}))
-        else:
+        if not self.user:
             self._close_temporary()
+            return
+        with serving_locked(self.page):
+            # None too where the stop interrupted a start that had yet to publish it.
+            held = page_claim(self.page)
+            if held is None or same_claim(held, self.claim):
+                end_server(self.page, stopping=True)
+                with PageTransaction(self.page):
+                    remove_claim(claim_path(self.page))
 
     @property
     def running(self) -> bool:
@@ -912,8 +911,7 @@ def serve_preview(
         # same write, so a reader of the log who waits for the URL meets it too.
         hold()
         try:
-            with service.starting() as url:
-                pass
+            url = service.start()
             roots = source_roots(source, runtime)
             watched = watch_paths(source, runtime, roots)
             changes = watch_changes(watched)

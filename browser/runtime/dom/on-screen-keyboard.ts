@@ -12,7 +12,7 @@
  * while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { coarsePointer } from "../base/pointer.js";
-import { cancelAnimation, nextAnimation, nextFrame } from "../lib/frame-pass.js";
+import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import {
@@ -80,5 +80,5 @@ export function holdPage(field: HTMLElement, editable: HTMLElement) {
   const away = box.top + box.height / 2 - centre;
   const authored = field.style.transform;
   field.style.transform = `translateY(${middle - centre - flat * away}px) scaleY(${flat})`;
-  nextFrame(() => (field.style.transform = authored));
+  nextRender(() => (field.style.transform = authored));
 }

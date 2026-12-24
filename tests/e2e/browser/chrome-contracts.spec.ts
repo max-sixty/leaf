@@ -2140,11 +2140,11 @@ test(
         )
       ).url,
     );
-    // The field's middle, its caret's height and its scroll: before focus, as it takes it
-    // and in the next frame. The words' box is as tall as the draft, and the caret flattens
-    // with the field.
-    const focused = (field: Locator) =>
-      field.evaluate((node) => {
+    // The field's middle, its caret's height and its scroll: before a tap, as the tap
+    // focuses it and in the next frame. The words' box is as tall as the draft, and the
+    // caret flattens with the field.
+    const tapped = async (field: Locator) => {
+      const reading = await field.evaluateHandle((node) => {
         const field = node as HTMLElement & { caretBox: DOMRect };
         const read = () => {
           const box = field.getBoundingClientRect();
@@ -2157,12 +2157,19 @@ test(
         };
         field.blur();
         const rest = read();
-        field.focus();
-        const taken = read();
-        return new Promise<Record<"rest" | "taken" | "drawn", typeof rest>>((resolve) =>
-          requestAnimationFrame(() => resolve({ rest, taken, drawn: read() })),
-        );
+        type Reading = Record<"rest" | "taken" | "drawn", typeof rest>;
+        const seen = new Promise<Reading>((resolve) => {
+          const focused = () => {
+            const taken = read();
+            requestAnimationFrame(() => resolve({ rest, taken, drawn: read() }));
+          };
+          field.addEventListener("focusin", focused, { once: true });
+        });
+        return { seen };
       });
+      await field.tap();
+      return reading.evaluate(({ seen }) => seen);
+    };
     const middle = await page.evaluate(() => (screen.height * 0.44) / 2);
     const panel = page
       .locator(".lf-floating-panel leaf-text")
@@ -2170,7 +2177,7 @@ test(
     await panel.tap();
     await writeField(panel, "A line.");
     await rendered(page);
-    const short = await focused(panel);
+    const short = await tapped(panel);
     expect(short.rest.middle, "a field below the keyboard's top").toBeGreaterThan(
       middle * 2,
     );
@@ -2180,7 +2187,7 @@ test(
 
     await writeField(panel, `${"A line of a long draft.\n\n".repeat(40)}Its end.`);
     await rendered(page);
-    const long = await focused(panel);
+    const long = await tapped(panel);
     expect(
       long.rest.scrolled,
       "a draft taller than what the keyboard leaves",
@@ -2191,7 +2198,7 @@ test(
     expect(long.drawn.caret).toBeCloseTo(long.rest.caret, 0);
     expect(long.drawn.scrolled).toBe(long.rest.scrolled);
 
-    const inline = await focused(page.locator("#inline"));
+    const inline = await tapped(page.locator("#inline"));
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
   },
 );

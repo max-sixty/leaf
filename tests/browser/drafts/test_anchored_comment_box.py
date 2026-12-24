@@ -671,7 +671,7 @@ def test_typing_beside_the_panel_keeps_a_phones_page_still(
     context = request.getfixturevalue(engine).new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(None, serve(source), context=context)
+    page = open_page(None, serve(source), context=context, init_script=ROW_STANDS)
     panel = page.locator(".lf-floating-panel")
     if folded:
         page.keyboard.press(".")

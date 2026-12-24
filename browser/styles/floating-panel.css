@@ -1177,6 +1177,7 @@
       > * {
         margin: 0;
         box-shadow: none;
+        font: var(--lf-font-fold-count);
       }
       > .lf-fp-badge {
         grid-area: 3 / 1;
@@ -1186,7 +1187,6 @@
         padding: 0;
         background: none;
         color: var(--lf-ok-ink);
-        font: var(--lf-font-fold-count);
         font-variant-numeric: tabular-nums;
       }
       > :is(.lf-fp-news-dot, .lf-fp-error-dot) {

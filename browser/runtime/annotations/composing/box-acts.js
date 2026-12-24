@@ -72,7 +72,6 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 
-import { margin } from "../overlay.js";
 import { visualActionAnchor } from "../visual-actions.js";
 import {
   box,
@@ -437,9 +436,6 @@ export function openBox(
   // A box on another draft stands in the draw that brings it (box-view.js,
   // `FloatingPlace`); this one stands again where its gesture now points.
   if (same) refreshBox();
-  // The thread card may cover a box floating on a new passage, and the user has moved on
-  // from its thread to a comment.
-  if (!same && !seated()) margin.peek()?.closeCard();
   if (intent) void land(intent);
   if (drawing) {
     setDraftDrawing(anchor, drawing);

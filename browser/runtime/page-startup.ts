@@ -29,7 +29,14 @@
    own. */
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { restoreDesignMode } from "./annotations/design-mode.js";
-import { Atom, AtomRegistry, Cause, Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Cause,
+  Context,
+  Effect,
+  Layer,
+} from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";
@@ -70,10 +77,24 @@ import { offlineInteractive, runtime } from "./state/context.js";
 import { whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient, type ServerClientService } from "./transport/server-client.js";
-import type { mountApplication } from "./application.js";
+import { Margin } from "./annotations/overlay.js";
+import type { createPanel } from "./panel/panel.js";
+import type { createQuestionArrival } from "./records/questions/view.js";
+import type { createWritingResume } from "./records/draft-resume.js";
+import type { createThreadDestinations } from "./records/thread/destination.js";
+
+/** The owners the page's boot and startup act through. */
+export class Application extends Context.Service<
+  Application,
+  Readonly<{
+    floatingPanel: ReturnType<typeof createPanel>;
+    questionArrival: ReturnType<typeof createQuestionArrival>;
+    writingResume: ReturnType<typeof createWritingResume>;
+    threadDestinations: ReturnType<typeof createThreadDestinations>;
+  }>
+>()("leaf/Application") {}
 
 export type PageStartupOptions = Readonly<{
-  app: ReturnType<typeof mountApplication>;
   // The served document's scripts, and nothing else of it: a closure here that named the
   // served source would hold it, and every node a revision has since removed, for as
   // long as the page stands.
@@ -118,7 +139,7 @@ const reporting = (report: (error: unknown) => void) =>
   );
 
 /** The page's startup, which the document's root builds once it has drawn the page. */
-export const pageStartup = ({ app, scripts, bootIntent }: PageStartupOptions) =>
+export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
@@ -127,7 +148,9 @@ export const pageStartup = ({ app, scripts, bootIntent }: PageStartupOptions) =>
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
-      const { floatingPanel, items, writingResume, threadDestinations, overlay } = app;
+      const { floatingPanel, questionArrival, writingResume, threadDestinations } =
+        yield* Application;
+      const margin = yield* Margin;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -160,7 +183,7 @@ export const pageStartup = ({ app, scripts, bootIntent }: PageStartupOptions) =>
         const threadAddress = createThreadAddress({
           shown: openThreadAtom,
           putAway: (list, from) => {
-            overlay?.inlineThreadView.dismiss();
+            margin.closeCard();
             return floatingPanel.putThreadAway(list, from);
           },
           openPageThread: anchorTravel.openPageThread,
@@ -208,7 +231,8 @@ export const pageStartup = ({ app, scripts, bootIntent }: PageStartupOptions) =>
             }
           }
           if (!host) return;
-          const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
+          const target =
+            (!offlineInteractive && questionArrival.arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
@@ -283,7 +307,7 @@ export const pageStartup = ({ app, scripts, bootIntent }: PageStartupOptions) =>
             Effect.ignore,
             Effect.forkScoped,
           );
-          overlay?.flushLayout();
+          margin.flushLayout();
           landFragment();
           yield* Effect.promise(() =>
             deferredArrival(arrive(restoration, landArrival)),

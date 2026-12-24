@@ -1,6 +1,6 @@
-/* Widget command construction and the checked submission boundary. Presentation
-   belongs to the composition root; its callbacks run after the ledger publishes
-   the command synchronously.
+/* The gestures a tab sends: their ledger, posting one, and a widget's commands, checked
+   before they are submitted. Presentation belongs to the composition root; its
+   callbacks run after the ledger publishes the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
    question as the gesture leaves its state (`awaits`): the ledger asks the widget
@@ -76,14 +76,10 @@ function newestAct(
 const wordsIn = (act: { detail?: unknown } | undefined) =>
   (act?.detail as { words?: readonly string[] } | undefined)?.words ?? [];
 
-type DispatchDependencies = {
-  afterEnqueue: (entry: DeliveryHandle) => void;
-  named: (entry: DeliveryHandle, says: string) => void;
-  withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
-};
-export function createCommandDispatch() {
+/** The gestures this tab has sent that the log hasn't answered. */
+export function createCommandLedger() {
   const submitted = new Set();
-  const ledger = createPendingLedger({
+  return createPendingLedger({
     newAttempt: randomId,
     enqueue: (event) => {
       // Capture local Send before publication or a prior transport can delay it.
@@ -105,13 +101,16 @@ export function createCommandDispatch() {
       });
     },
   });
-  let dependencies: DispatchDependencies | null = null;
-  const current = () => {
-    if (!dependencies) throw new Error("Leaf application has not been mounted");
-    return dependencies;
-  };
-  const startPost = (event: PendingCommand) => {
-    const { afterEnqueue } = current();
+}
+
+export function createSender({
+  ledger,
+  afterEnqueue,
+}: {
+  ledger: ReturnType<typeof createCommandLedger>;
+  afterEnqueue: (entry: DeliveryHandle) => void;
+}) {
+  const send = (event: PendingCommand) => {
     const entry = ledger.enqueue(event);
     if (!entry) {
       getService(Errors).raiseError(
@@ -122,10 +121,20 @@ export function createCommandDispatch() {
     afterEnqueue(entry);
     return entry;
   };
-  const post = (event: PendingCommand) =>
-    startPost(event)?.answer ?? Promise.resolve(null);
+  const post = (event: PendingCommand) => send(event)?.answer ?? Promise.resolve(null);
+  return { send, post };
+}
+
+export function createCommandDispatch({
+  send,
+  named,
+  withdraw,
+}: {
+  send: ReturnType<typeof createSender>["send"];
+  named: (entry: DeliveryHandle, says: string) => void;
+  withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
+}) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
-    const { withdraw } = current();
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
@@ -162,14 +171,14 @@ export function createCommandDispatch() {
             ),
           ).filter((words) => !wordsIn(command).includes(words))
         : [];
-    const entry = startPost(actionForWidget(descriptor, command, revision));
+    const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
     if (returned.length) {
       const field = widgetDraft(descriptor.id, command.verb);
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    if (command.says) current().named(entry, command.says);
+    if (command.says) named(entry, command.says);
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -211,14 +220,9 @@ export function createCommandDispatch() {
         ? units.get(args.unit ?? "")
         : units.values().next().value;
     if (!candidate) return null;
-    return current().withdraw(candidate);
+    return withdraw(candidate);
   };
   return Object.freeze({
-    ledger,
-    mount(installed: DispatchDependencies) {
-      dependencies = installed;
-    },
-    post,
     dispatchWidget,
     recordWidgetAction,
     takeBackWidgetAction,

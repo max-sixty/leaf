@@ -1,5 +1,5 @@
 /* What the application's owners hear stands in the scope of the document's root
-   (application.js, `layer`): closing that scope lets go of every listener, key and row
+   (application.js, `applicationLayer`): closing that scope lets go of every listener, key and row
    of the page's controls they added, and a root mounted again in a new scope adds each
    of them once. In a page a revision that replaces the document reloads it, so only
    this test closes and mounts the root again. */
@@ -71,7 +71,7 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { buildDocumentBaseLayer } = await import("/runtime/base/document-context.js");
 const { coreServicesLayer, mountDocument } = await import("/runtime/document-root.js");
 const { pageSourceAtom, sealed } = await import("/runtime/state/page-source.js");
-const { mountApplication } = await import("/runtime/application.js");
+const { applicationLayer } = await import("/runtime/application.js");
 const { readPageControls } = await import("/runtime/base/page-controls.js");
 const { OutsideScopes } = await import("/runtime/dom/keyboard/outside-keys.js");
 const annotationRenderer =
@@ -106,11 +106,10 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
   source.innerHTML = "<p>Body</p>";
   const fragment = document.createDocumentFragment();
   fragment.append(...source.childNodes);
-  const app = mountApplication({
+  const application = applicationLayer({
     initialDocument: { source, fragment, scripts: [] },
     annotationRenderer,
   });
-  assert.ok(app.overlay);
 
   // The document's root, in a scope of its own, as boot mounts it (browser/leaf.js).
   const mount = () => {
@@ -118,10 +117,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
     const memoMap = Layer.makeMemoMapUnsafe();
     const core = buildDocumentBaseLayer(document, coreServicesLayer, scope, memoMap);
     return mountDocument(
-      Layer.merge(app.overlay.chrome, app.panel).pipe(
-        Layer.provideMerge(app.layer),
-        Layer.provideMerge(Layer.succeedContext(core)),
-      ),
+      application.pipe(Layer.provideMerge(Layer.succeedContext(core))),
       unframed,
       Effect.void,
       Layer.empty,

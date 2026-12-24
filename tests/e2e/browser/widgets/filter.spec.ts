@@ -646,7 +646,7 @@ test("a finger scrolls past the bars and filters sideways", async ({
 }) => {
   test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
 
-  const served = await serve(runsPage());
+  const served = await serve(runsPage(40, 90, 600));
   const context = await browser.newContext({
     viewport: { width: 390, height: 500 },
     hasTouch: true,
@@ -655,6 +655,16 @@ test("a finger scrolls past the bars and filters sideways", async ({
   const page = await context.newPage();
   await openPage(page, served.url);
   const duration = new Bars(page);
+  const names = duration.field.locator(".lf-filter-axis > span");
+  await expect(names.nth(1)).toBeVisible();
+  const boxes = await Promise.all(
+    (await names.all()).map((name) => name.boundingBox()),
+  );
+  for (let i = 0; i + 1 < boxes.length; i += 1) {
+    const a = boxes[i]!;
+    const b = boxes[i + 1]!;
+    expect(a.x + a.width, JSON.stringify(boxes)).toBeLessThan(b.x);
+  }
   await duration.plot.scrollIntoViewIfNeeded();
   const cdp = await context.newCDPSession(page);
   try {
@@ -682,7 +692,7 @@ test("a finger scrolls past the bars and filters sideways", async ({
     const moved = await page.waitForFunction((from) => scrollY > from, scrolled);
     await moved.dispose();
     await scrollSettled(page);
-    await duration.reads("2", "11", "11 of 11");
+    await duration.reads("2", "600", "14 of 14");
 
     // A vertical swipe's momentum can leave the bars mostly above the 500px viewport
     // (where `scrollIntoViewIfNeeded` is a no-op if the bottom edge still intersects);
@@ -694,7 +704,7 @@ test("a finger scrolls past the bars and filters sideways", async ({
     const [startX, startY] = await duration.at(1);
     const [endX] = await duration.at(3);
     await swipe(startX, startY, endX - startX, 0);
-    await duration.reads("3", "5", "3 of 11 · 1 has no Duration");
+    await duration.reads("3", "9", "7 of 14 · 1 has no Duration");
   } finally {
     await cdp.detach();
   }

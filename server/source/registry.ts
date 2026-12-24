@@ -473,8 +473,6 @@ const GUARANTEES = {
   readAsWritten: "the user's recorded decisions are read as they were written",
 } as const;
 
-const quotePy = formatQuoted;
-
 const formatJsonPath = (path: ReadonlyArray<string | number>): string => {
   let out = "";
   for (const step of path) {
@@ -547,16 +545,16 @@ const FINDING_TEMPLATES = {
   ),
   "layer-idiom": declaredTemplate((v) =>
     v["restates"] === true
-      ? `${quotePy(String(v["selector"]))} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
-      : `${quotePy(String(v["selector"]))} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
+      ? `${formatQuoted(String(v["selector"]))} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
+      : `${formatQuoted(String(v["selector"]))} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
   ),
   "contract-schema": declaredTemplate(
     (v) =>
-      `$data contract ${quotePy(String(v["contract"]))} has an invalid JSON Schema: ${String(v["reason"])}`,
+      `$data contract ${formatQuoted(String(v["contract"]))} has an invalid JSON Schema: ${String(v["reason"])}`,
   ),
   "contract-reference": declaredTemplate(
     (v) =>
-      `$data contract ${quotePy(String(v["contract"]))} schema reference ${quotePy(String(v["reference"]))}` +
+      `$data contract ${formatQuoted(String(v["contract"]))} schema reference ${formatQuoted(String(v["reference"]))}` +
       " does not resolve within the package; data contracts must be self-contained",
   ),
   "invalid-declaration": declaredTemplate((v) => {
@@ -635,7 +633,7 @@ const FINDING_TEMPLATES = {
   "record-unit": declaredTemplate(
     (v) =>
       `verb \`${String(v["verb"])}\` (\`verbs\`) names a \`unit\` its \`${String(v["kind"])}\` record` +
-      ` already decides (${quotePy(String(v["unit"]))}); leave \`unit\` out`,
+      ` already decides (${formatQuoted(String(v["unit"]))}); leave \`unit\` out`,
   ),
   "attribute-content": declaredTemplate(
     (v) =>
@@ -690,8 +688,6 @@ export interface RegistryFinding extends StructuredFinding {
   readonly keeps: string;
 }
 
-export const formatFindingRefusal = (finding: RegistryFinding): string => finding.text;
-
 export const registryFinding = (
   code: RegistryFindingCode,
   registry?: string,
@@ -718,7 +714,7 @@ export class RegistryError extends Error {
   readonly findings: ReadonlyArray<RegistryFinding>;
 
   constructor(findings: ReadonlyArray<RegistryFinding>) {
-    super(findings.map(formatFindingRefusal).join("\n"));
+    super(findings.map((f) => f.text).join("\n"));
     this.name = "RegistryError";
     this.findings = findings;
   }

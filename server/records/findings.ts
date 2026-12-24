@@ -29,8 +29,6 @@ const GUARANTEES = {
   retried: "a retried write returns the event it first made, never a second",
 } as const;
 
-const quotePy = formatQuoted;
-
 const jsonValue = (value: unknown): string => JSON.stringify(value);
 
 export const elementAt = (tag: string, id = ""): string =>
@@ -40,11 +38,11 @@ const lineAt = (at: string, v: Readonly<Record<string, unknown>>): string =>
   `${at} (line ${String(v["line"])})`;
 
 const invalidRecordPrefix = (v: Readonly<Record<string, unknown>>): string =>
-  `<${String(v["tag"])}> ${String(v["kind"])} ${quotePy(String(v["verb"]))} is invalid: `;
+  `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} is invalid: `;
 
 const admittedParts = (prefixes: ReadonlyArray<string>): string =>
   prefixes.length > 0
-    ? `ids starting with ${prefixes.map(quotePy).join(" or ")}`
+    ? `ids starting with ${prefixes.map(formatQuoted).join(" or ")}`
     : "no visual parts";
 
 interface FindingTemplate {
@@ -56,7 +54,7 @@ const ADMISSION_TEMPLATES = {
   "attempt-conflict": {
     keeps: GUARANTEES.retried,
     say: (_at, v) =>
-      `attempt ${quotePy(String(v["attempt"]))} already belongs to another event`,
+      `attempt ${formatQuoted(String(v["attempt"]))} already belongs to another event`,
   },
   "foreign-layer": {
     keeps: GUARANTEES.readAsWritten,
@@ -95,13 +93,13 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
       v["kind"] === "report"
-        ? `unknown report widget ${quotePy(String(v["widget"]))} in revision r${String(v["revision"])}; reports name page widgets only`
-        : `unknown action widget ${quotePy(String(v["widget"]))} in revision r${String(v["revision"])} or agent-authored thread markup`,
+        ? `unknown report widget ${formatQuoted(String(v["widget"]))} in revision r${String(v["revision"])}; reports name page widgets only`
+        : `unknown action widget ${formatQuoted(String(v["widget"]))} in revision r${String(v["revision"])} or agent-authored thread markup`,
   },
   "foreign-verb": {
     keeps: GUARANTEES.ownVoice,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${quotePy(String(v["verb"]))} is a verb the ${String(v["writer"])} writes; this ${String(v["kind"])} came from the ${String(v["sender"])}`,
+      `<${String(v["tag"])}> ${formatQuoted(String(v["verb"]))} is a verb the ${String(v["writer"])} writes; this ${String(v["kind"])} came from the ${String(v["sender"])}`,
   },
   "undeclared-verb": {
     keeps: GUARANTEES.admits,
@@ -111,18 +109,18 @@ const ADMISSION_TEMPLATES = {
         v["kind"] === "report" && declared !== undefined && declared.length > 0
           ? `; it declares ${jsonValue(declared)}`
           : "";
-      return `<${String(v["tag"])}> does not declare ${String(v["kind"])} verb ${quotePy(String(v["verb"]))}${suffix}`;
+      return `<${String(v["tag"])}> does not declare ${String(v["kind"])} verb ${formatQuoted(String(v["verb"]))}${suffix}`;
     },
   },
   "invalid-detail": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${String(v["kind"])} ${quotePy(String(v["verb"]))} detail is invalid: ${String(v["error"])}`,
+      `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} detail is invalid: ${String(v["error"])}`,
   },
   "quoted-widget": {
     keeps: GUARANTEES.live,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${quotePy(String(v["widget"]))} stands inside an exhibit (\`exhibit\`)`,
+      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside an exhibit (\`exhibit\`)`,
   },
   "answered-missing": {
     keeps: GUARANTEES.decides,
@@ -137,27 +135,27 @@ const ADMISSION_TEMPLATES = {
   "foreign-destination": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `${invalidRecordPrefix(v)}position record destination ${quotePy(String(v["destination"]))} names no <${String(v["within"])}>`,
+      `${invalidRecordPrefix(v)}position record destination ${formatQuoted(String(v["destination"]))} names no <${String(v["within"])}>`,
   },
   "foreign-unit": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `${invalidRecordPrefix(v)}position record unit ${quotePy(String(v["unit"]))} is not owned by action widget ${quotePy(String(v["widget"]))}`,
+      `${invalidRecordPrefix(v)}position record unit ${formatQuoted(String(v["unit"]))} is not owned by action widget ${formatQuoted(String(v["widget"]))}`,
   },
   "nested-unit": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `${invalidRecordPrefix(v)}position record cannot put ${quotePy(String(v["unit"]))} inside itself or its descendant ${quotePy(String(v["destination"]))}`,
+      `${invalidRecordPrefix(v)}position record cannot put ${formatQuoted(String(v["unit"]))} inside itself or its descendant ${formatQuoted(String(v["destination"]))}`,
   },
   "outside-destination": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `${invalidRecordPrefix(v)}position record destination ${quotePy(String(v["destination"]))} is outside action widget ${quotePy(String(v["widget"]))}`,
+      `${invalidRecordPrefix(v)}position record destination ${formatQuoted(String(v["destination"]))} is outside action widget ${formatQuoted(String(v["widget"]))}`,
   },
   "unowned-placement": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `${invalidRecordPrefix(v)}position record cannot put <${String(v["unit_tag"])}> ${quotePy(String(v["unit"]))} within <${String(v["within"])}> ${quotePy(String(v["destination"]))}`,
+      `${invalidRecordPrefix(v)}position record cannot put <${String(v["unit_tag"])}> ${formatQuoted(String(v["unit"]))} within <${String(v["within"])}> ${formatQuoted(String(v["destination"]))}`,
   },
   "member-record-slot": {
     keeps: GUARANTEES.decides,
@@ -167,37 +165,37 @@ const ADMISSION_TEMPLATES = {
   "unknown-members": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `${invalidRecordPrefix(v)}${(v["strangers"] as ReadonlyArray<string>).join(", ")} name no member of ${quotePy(String(v["widget"]))}`,
+      `${invalidRecordPrefix(v)}${(v["strangers"] as ReadonlyArray<string>).join(", ")} name no member of ${formatQuoted(String(v["widget"]))}`,
   },
   "stale-move": {
     keeps: GUARANTEES.asSeen,
     say: (_at, v) =>
-      `${String(v["kind"])} ${quotePy(String(v["verb"]))} on ${quotePy(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} authors ${quotePy(String(v["container"]))} differently`,
+      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} authors ${formatQuoted(String(v["container"]))} differently`,
   },
   "stale-decision": {
     keeps: GUARANTEES.asSeen,
     say: (_at, v) =>
-      `${String(v["kind"])} ${quotePy(String(v["verb"]))} on ${quotePy(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since restated ${(v["restated"] as ReadonlyArray<string>).join(", ")}`,
+      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since restated ${(v["restated"] as ReadonlyArray<string>).join(", ")}`,
   },
   "left-out-widget": {
     keeps: GUARANTEES.asSeen,
     say: (_at, v) =>
-      `${String(v["kind"])} ${quotePy(String(v["verb"]))} on ${quotePy(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} holds no such widget`,
+      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} holds no such widget`,
   },
   "datum-unbound-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor source ${quotePy(String(v["source"]))} is not bound by element ${quotePy(String(v["element"]))}`,
+      `datum anchor source ${formatQuoted(String(v["source"]))} is not bound by element ${formatQuoted(String(v["element"]))}`,
   },
   "datum-unsupplied-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor source ${quotePy(String(v["source"]))} has never been supplied to this page`,
+      `datum anchor source ${formatQuoted(String(v["source"]))} has never been supplied to this page`,
   },
   "datum-undrawn-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor names what source ${quotePy(String(v["source"]))} holds now, an error rather than a value #${String(v["element"])} could draw: ${String(v["why"])}`,
+      `datum anchor names what source ${formatQuoted(String(v["source"]))} holds now, an error rather than a value #${String(v["element"])} could draw: ${String(v["why"])}`,
   },
   "hold-target": {
     keeps: GUARANTEES.admits,
@@ -207,51 +205,52 @@ const ADMISSION_TEMPLATES = {
   "part-with-passage": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `visual part ${quotePy(String(v["part"]))} names a box rather than a passage, so its anchor cannot also carry a quote or a datum`,
+      `visual part ${formatQuoted(String(v["part"]))} names a box rather than a passage, so its anchor cannot also carry a quote or a datum`,
   },
   "undeclared-part": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `visual part ${quotePy(String(v["part"]))} is not declared on element ${quotePy(String(v["element"]))}; ${admittedParts(v["prefixes"] as ReadonlyArray<string>)}`,
+      `visual part ${formatQuoted(String(v["part"]))} is not declared on element ${formatQuoted(String(v["element"]))}; ${admittedParts(v["prefixes"] as ReadonlyArray<string>)}`,
   },
   "unknown-parent": {
     keeps: GUARANTEES.admits,
-    say: (_at, v) => `unknown parent ${quotePy(String(v["parent"]))}`,
+    say: (_at, v) => `unknown parent ${formatQuoted(String(v["parent"]))}`,
   },
   "withdrawn-parent": {
     keeps: GUARANTEES.withdrawn,
-    say: (_at, v) => `parent ${quotePy(String(v["parent"]))} has been withdrawn`,
+    say: (_at, v) => `parent ${formatQuoted(String(v["parent"]))} has been withdrawn`,
   },
   "unknown-message": {
     keeps: GUARANTEES.admits,
-    say: (_at, v) => `unknown message ${quotePy(String(v["message"]))}`,
+    say: (_at, v) => `unknown message ${formatQuoted(String(v["message"]))}`,
   },
   "foreign-message": {
     keeps: GUARANTEES.ownVoice,
     say: (_at, v) =>
-      `message ${quotePy(String(v["message"]))} is not ${String(v["author"])}-authored`,
+      `message ${formatQuoted(String(v["message"]))} is not ${String(v["author"])}-authored`,
   },
   "wordless-message": {
     keeps: GUARANTEES.admits,
-    say: (_at, v) => `message ${quotePy(String(v["message"]))} has no words to revise`,
+    say: (_at, v) =>
+      `message ${formatQuoted(String(v["message"]))} has no words to revise`,
   },
   "withdrawn-message": {
     keeps: GUARANTEES.withdrawn,
-    say: (_at, v) => `message ${quotePy(String(v["message"]))} has been withdrawn`,
+    say: (_at, v) => `message ${formatQuoted(String(v["message"]))} has been withdrawn`,
   },
   "stale-edit": {
     keeps: GUARANTEES.asSeen,
     say: (_at, v) =>
-      `edit of ${quotePy(String(v["message"]))} was written over ${quotePy(String(v["base"]))}, and ${quotePy(String(v["latest"]))} has since revised it`,
+      `edit of ${formatQuoted(String(v["message"]))} was written over ${formatQuoted(String(v["base"]))}, and ${formatQuoted(String(v["latest"]))} has since revised it`,
   },
   "unchanged-edit": {
     keeps: GUARANTEES.edited,
     say: (_at, v) =>
-      `edit of ${quotePy(String(v["message"]))} says what the message already says`,
+      `edit of ${formatQuoted(String(v["message"]))} says what the message already says`,
   },
   "missing-thread": {
     keeps: GUARANTEES.admits,
-    say: (_at, v) => `unknown thread ${quotePy(String(v["thread"]))}`,
+    say: (_at, v) => `unknown thread ${formatQuoted(String(v["thread"]))}`,
   },
   "summary-endpoints": {
     keeps: GUARANTEES.admits,
@@ -260,16 +259,16 @@ const ADMISSION_TEMPLATES = {
   "summary-order": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `summary's \`from\` ${quotePy(String(v["from"]))} comes after its \`through\` ${quotePy(String(v["through"]))} in thread order`,
+      `summary's \`from\` ${formatQuoted(String(v["from"]))} comes after its \`through\` ${formatQuoted(String(v["through"]))} in thread order`,
   },
   "unknown-content-version": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `${quotePy(String(v["version"]))} is not a content version of agent message ${quotePy(String(v["message"]))}`,
+      `${formatQuoted(String(v["version"]))} is not a content version of agent message ${formatQuoted(String(v["message"]))}`,
   },
   "unknown-undo": {
     keeps: GUARANTEES.names,
-    say: (_at, v) => `unknown undoes ${quotePy(String(v["undoes"]))}`,
+    say: (_at, v) => `unknown undoes ${formatQuoted(String(v["undoes"]))}`,
   },
   "foreign-event": {
     keeps: GUARANTEES.ownVoice,
@@ -288,44 +287,44 @@ const ADMISSION_TEMPLATES = {
   "unknown-parent-task": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `${quotePy(String(v["parent"]))} is not a task you opened on this page; --parent takes the \`id\` that \`leaf task create\` or \`leaf thread reply --task\` printed`,
+      `${formatQuoted(String(v["parent"]))} is not a task you opened on this page; --parent takes the \`id\` that \`leaf task create\` or \`leaf thread reply --task\` printed`,
   },
   "unowed-start": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `${quotePy(String(v["item"]))} is not an open task of yours; pass the id a delivered update or \`leaf task create\` gave you. To show work that goes on after you have answered, open a task: \`leaf task create <page> <thread> --title "<the task>" --status running --text "<what you are doing>"\``,
+      `${formatQuoted(String(v["item"]))} is not an open task of yours; pass the id a delivered update or \`leaf task create\` gave you. To show work that goes on after you have answered, open a task: \`leaf task create <page> <thread> --title "<the task>" --status running --text "<what you are doing>"\``,
   },
   "update-status": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       v["settle"] !== undefined && v["settle"] !== null
-        ? `${quotePy(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["settle"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
-        : `${quotePy(String(v["item"]))} is a user update, whose task its answer ends; the reply that takes it in settles it, as its \`answer\` under \`activity.answers\` in \`leaf page state <page>\` says where it owes one. Or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
+        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["settle"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
+        : `${formatQuoted(String(v["item"]))} is a user update, whose task its answer ends; the reply that takes it in settles it, as its \`answer\` under \`activity.answers\` in \`leaf page state <page>\` says where it owes one. Or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
   "unowed-update": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `${quotePy(String(v["item"]))} is not a press on a page widget you owe an answer (it was already settled, superseded, withdrawn, or needs no answer); check \`leaf page state <page>\` for what is owed now`,
+      `${formatQuoted(String(v["item"]))} is not a press on a page widget you owe an answer (it was already settled, superseded, withdrawn, or needs no answer); check \`leaf page state <page>\` for what is owed now`,
   },
   "unasked-question": {
     keeps: GUARANTEES.askedAgain,
     say: (_at, v) =>
-      `no message in this thread asks the question ${quotePy(String(v["question"]))}; --question takes an id from the delivery's \`settled\` or \`leaf page state\`, and without an id it asks a new question`,
+      `no message in this thread asks the question ${formatQuoted(String(v["question"]))}; --question takes an id from the delivery's \`settled\` or \`leaf page state\`, and without an id it asks a new question`,
   },
   "ended-task": {
     keeps: GUARANTEES.ended,
     say: (_at, v) =>
-      `task ${quotePy(String(v["task"]))} has already ended (${String(v["state"])})`,
+      `task ${formatQuoted(String(v["task"]))} has already ended (${String(v["state"])})`,
   },
   "unknown-task": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `no task ${quotePy(String(v["task"]))} on this page; an update you have answered is settled and needs nothing more, a question ends with its thread or widget, and \`leaf page state <page>\` lists the open tasks`,
+      `no task ${formatQuoted(String(v["task"]))} on this page; an update you have answered is settled and needs nothing more, a question ends with its thread or widget, and \`leaf page state <page>\` lists the open tasks`,
   },
   "unknown-gate-target": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `${quotePy(String(v["target"]))} is not a widget question on this page; pass a widget question id (\`widget:<id>\`) from \`leaf page state\``,
+      `${formatQuoted(String(v["target"]))} is not a widget question on this page; pass a widget question id (\`widget:<id>\`) from \`leaf page state\``,
   },
 } satisfies Record<string, FindingTemplate>;
 

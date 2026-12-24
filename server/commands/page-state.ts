@@ -254,7 +254,7 @@ const WorkRecordSchema = Schema.StructWithRest(
   Schema.Struct({
     id: Schema.String,
     state: Schema.String,
-    owner: Schema.NullOr(Schema.Literals(["user", "agent"])),
+    next_actor: Schema.NullOr(Schema.Literals(["user", "agent"])),
     answered: Schema.Boolean,
     thread: Schema.NullOr(Schema.String),
     message: Schema.NullOr(Schema.String),
@@ -274,7 +274,7 @@ const WorkRecordSchema = Schema.StructWithRest(
 
 const WorkflowSchema = Schema.StructWithRest(
   Schema.Struct({
-    task: Schema.String,
+    task: Schema.NullOr(Schema.String),
     state: Schema.String,
     reason: Schema.NullOr(Schema.String),
     taken_in: Schema.Boolean,
@@ -310,7 +310,7 @@ const ThreadMessageSchema = Schema.StructWithRest(
       kind: Schema.Literal("thread"),
       thread: Schema.String,
     }),
-    content: Schema.Array(AnyRecord),
+    content: Schema.Array(Schema.Union([Schema.String, AnyRecord])),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 ).annotate({
@@ -602,13 +602,12 @@ const MESSAGE_COPY_KEYS = [
 
 const toWorkRecords = (
   records: ReadonlyArray<RenderedWorkRecord>,
-): Array<typeof WorkRecordSchema.Type> =>
-  records.map((r) => r as unknown as typeof WorkRecordSchema.Type);
+): Array<typeof WorkRecordSchema.Type> => [...records];
 
 const toWorkflows = (
   workflows: ReadonlyArray<ServedWorkflow>,
 ): Array<typeof WorkflowSchema.Type> =>
-  workflows.map((w) => ({ ...w }) as unknown as typeof WorkflowSchema.Type);
+  workflows.map((w): typeof WorkflowSchema.Type => ({ ...w }));
 
 // ============================================================================
 // Single-pass snapshot loading & focused whole / widget / thread projectors
@@ -1407,4 +1406,9 @@ export const pageStateCommand = resultCommand(
         ),
       );
     }).pipe(Effect.provide(LivePageStateDeps)),
-).pipe(Command.withDescription("Print where the page, a thread, or a widget stands."));
+).pipe(
+  Command.withShortDescription("Print where the page, a thread, or a widget stands."),
+  Command.withDescription(
+    "Print where the page, a thread, or a widget stands. First activates the saved source, so a valid save goes live even on a page nothing serves. Passing a message id prints its whole thread; passing a widget id prints its element, actions, reports, questions, and tasks.",
+  ),
+);

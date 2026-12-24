@@ -43,6 +43,7 @@ import type { LayerFileResource } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
 import { isElementName } from "./registry";
 import {
+  CAPTURED_KEEPS,
   MEDIA_DIR,
   SERVED_MEDIA_RE,
   type SourceFinding,
@@ -217,9 +218,6 @@ export const revisionLabels = (
 };
 
 // --- Artifact capture & stored revision materialization ---
-
-const CAPTURED_KEEPS =
-  "each revision draws every file it names, the same wherever it is shown";
 
 const cssSyntaxRefusal = (err: CssFinding): SourceFinding => ({
   code: err.code,

@@ -54,7 +54,7 @@ export type SourceFinding = StructuredFinding;
 const MOVE_UNDER_PAGE =
   "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
 
-const CAPTURED_KEEPS =
+export const CAPTURED_KEEPS =
   "each revision draws every file it names, the same wherever it is shown";
 const CONFINED_KEEPS = "no file from outside the page enters a revision or its export";
 const SHOWS_KEEPS = "the user sees what the agent wrote";

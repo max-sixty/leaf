@@ -11,8 +11,6 @@ on:
         description: The SSH public key to let in
         required: true
 
-run-name: phone ${{ inputs.key }}
-
 permissions: {}
 
 jobs:
@@ -26,6 +24,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
@@ -36,15 +38,14 @@ jobs:
         run: |
           ln -s "$PWD" ~/leaf
           uv sync --frozen
+          pnpm install --frozen-lockfile
           npm install --global agent-device@0.22.5
           mkdir -p ~/door/public
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz | tar xz -C ~/door
 
       - name: Start the iPhone
         run: |
-          phone=$(xcrun simctl list devices available --json | jq -r '
-            .devices | to_entries | map(select(.key | endswith("iOS-27-2")))[].value[]
-            | select(.name == "iPhone 17") | .udid')
+          phone=$(uv run --frozen python -c 'from leaf_dev.ios_safari import iphone; print(iphone()[0])')
           xcrun simctl bootstatus "$phone" -b
           agent-device prepare ios-runner --platform ios --udid "$phone" --timeout 900000
 
@@ -61,11 +62,10 @@ jobs:
           HostKey $PWD/host
           AuthorizedKeysFile $PWD/keys
           AuthenticationMethods publickey
-          StrictModes no
-          UsePAM no
+          ClientAliveInterval 15
           PidFile $PWD/pid
           Subsystem sftp internal-sftp
-          SetEnv PATH=$PATH UV_PYTHON=$UV_PYTHON AGENT_DEVICE_PLATFORM=ios AGENT_DEVICE_SESSION=phone AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS=0 AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS=0
+          SetEnv "PATH=$PATH" UV_PYTHON=$UV_PYTHON AGENT_DEVICE_PLATFORM=ios AGENT_DEVICE_SESSION=phone AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS=0 AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS=0
           END
           /usr/sbin/sshd -f "$PWD/sshd"
           ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel 2>&1 &

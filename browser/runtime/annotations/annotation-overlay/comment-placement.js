@@ -938,6 +938,10 @@ export function commentPlacement() {
   // Whether that landing has reopened the surface, and no placement has stood it
   // since.
   let reopened = false;
+  // Whether the opening has asked for its room. It asks once: with a keyboard up, an
+  // iPhone reports where its window stands only in the next frame, so until then the room
+  // reads as short as before the scroll, and asking again would scroll on to the page's end.
+  let asked = false;
   // The inline edge the placement holds the surface by, chosen with its side and held
   // with it, so words carried across their place's middle by a sideways scroll never
   // swap it.
@@ -952,6 +956,7 @@ export function commentPlacement() {
     input = null;
     opened = null;
     reopened = false;
+    asked = false;
     pending = null;
     carriedInline = null;
     initialHold = null;
@@ -1429,6 +1434,7 @@ export function commentPlacement() {
     forget,
     scrolled() {
       input = null;
+      asked = true;
     },
     choose({
       clear,
@@ -1508,10 +1514,11 @@ export function commentPlacement() {
       ) {
         opened = null;
         reopened = true;
+        asked = false;
         held = null;
         pin = null;
       }
-      const opening = (held === null && initialHold === null) || reopened;
+      const opening = !asked && ((held === null && initialHold === null) || reopened);
       side ??= commentSide({
         clear,
         extent,

@@ -28,6 +28,7 @@ from render_harness import (
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
+    held_frames,
     hold_routes,
     hold_selection,
     holding,
@@ -2955,25 +2956,16 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     editor = draft.locator("leaf-text")
     write(editor, "First **paragraph**.")
     editor.press("End")
-    # Return begins a line, twice a paragraph, and in a list the next item. On Android,
-    # CodeMirror holds each Return for a frame, so every step waits for the one before.
-    exact = "First **paragraph**."
-    for typed, put in (
-        (None, "\n"),
-        ("Second line.", "Second line."),
-        (None, "\n"),
-        (None, "\n"),
-        ("- `One`", "- `One`"),
-        (None, "\n- "),
-        ("Two", "Two"),
-    ):
-        if typed is None:
-            editor.press("Enter")
-        else:
-            page.keyboard.insert_text(typed)
-        exact += put
+    # Return begins a line, twice a paragraph, and in a list the next item, for someone
+    # who types on before the page draws a frame.
+    with held_frames(page):
+        for typed in (None, "Second line.", None, None, "- `One`", None, "Two"):
+            if typed is None:
+                editor.press("Enter")
+            else:
+                page.keyboard.insert_text(typed)
+        exact = "First **paragraph**.\nSecond line.\n\n- `One`\n- Two"
         expect(editor).to_have_js_property("value", exact)
-    assert exact == "First **paragraph**.\nSecond line.\n\n- `One`\n- Two"
     assert not [
         e for e in events_model.read_events(serve.page_dir) if e.get("verb") == "edit"
     ]

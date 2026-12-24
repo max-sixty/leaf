@@ -835,6 +835,7 @@ let draftReturn
 
 
 
+
 // ---------- returning to an entry ----------
 // One restoration at a time returns the user to the record of an entry they arrive at:
 // the document's own arrival, by a reload or by Back or Forward from another document
@@ -865,10 +866,13 @@ function beginRestoration(
   const signal = ended
     ? AbortSignal.any([ended, controller.signal])
     : controller.signal;
-  // One count of the user's inputs within the entry, from `since`, which the intent and
+  // One count of the user's inputs within the entry, from `since`, or from a later moment
+  // where what came before had nothing to act on (`countFromNow`), which the intent and
   // what the restoration owes both read.
-  const intent = retainUserIntent({ count: entryInputCount, since });
-  const moved = () => entryInputCount() !== since;
+  let idle = 0;
+  const count = () => entryInputCount() - idle;
+  const intent = retainUserIntent({ count, since });
+  const moved = () => count() !== since;
   const stands = () => !signal.aborted && !moved();
   const settled                             = Promise.withResolvers();
   const restoration              = {
@@ -888,6 +892,9 @@ function beginRestoration(
       }
     },
     owes: () => restoring === restoration && Boolean(record) && !moved(),
+    countFromNow: () => {
+      idle = entryInputCount() - since;
+    },
     settled: settled.promise,
   };
   let held = 0;

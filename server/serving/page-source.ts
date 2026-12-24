@@ -389,6 +389,16 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     return PubSub.publish(pagesBus, { _tag: "error", error }).pipe(Effect.asVoid);
   };
 
+  const notifyDrafts = (drafts: DraftsSummary): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const summary: DraftsSummary = { store: drafts.store, version: drafts.version };
+      lastDrafts = summary;
+      if (newsSubs > 0 && lastReading !== null) {
+        return publishNewsIfChanged(lastReading, summary);
+      }
+      return Effect.void;
+    });
+
   const refreshPageNews = Effect.gen(function* () {
     const [reading, drafts] = yield* Effect.all([
       newsToken,
@@ -839,19 +849,21 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     viewComparison,
     pageListing,
     sampleInputs,
-    notifyChanged: PubSub.publish(pageChangeBus, undefined).pipe(
+    // Until another tab hears that a draft was sent, typing there goes into it, so
+    // that news doesn't wait on the page's reading.
+    notifyChanged: Effect.suspend(() =>
+      newsSubs > 0
+        ? provideAll(readDrafts(canonicalDir)).pipe(
+            Effect.flatMap(notifyDrafts),
+            Effect.catch(broadcastNewsError),
+          )
+        : Effect.void,
+    ).pipe(
+      Effect.andThen(PubSub.publish(pageChangeBus, undefined)),
       Effect.andThen(Queue.offer(pageTriggerQueue, undefined)),
       Effect.asVoid,
     ),
-    notifyDrafts: (drafts) =>
-      Effect.suspend(() => {
-        const summary: DraftsSummary = { store: drafts.store, version: drafts.version };
-        lastDrafts = summary;
-        if (newsSubs > 0 && lastReading !== null) {
-          return publishNewsIfChanged(lastReading, summary);
-        }
-        return Effect.void;
-      }),
+    notifyDrafts,
     subscribeNews: ({ includePages, isSample }) =>
       Effect.gen(function* () {
         const wantPages = includePages && !isSample;

@@ -412,8 +412,11 @@ const reading = (
       const fill = (cleared = false) =>
         [...fieldsIn(host)].flatMap(([name, all]) => {
           const start = startOf(name, all);
-          const want = name in args.mine ? args.mine[name]  : start;
-          if (cleared && (!(name in args.mine) || words(read(all)))) return [];
+          const users = name in args.mine;
+          const want = users ? args.mine[name]  : start;
+          // Until the page's scripts have run, the rest is theirs to fill.
+          if (!users && !loaded) return [];
+          if (cleared && (!users || words(read(all)))) return [];
           const moved = write(all, want);
           // A list holds the options it still has; an option gone from the rest leaves
           // what the page starts on.

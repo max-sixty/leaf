@@ -1,4 +1,4 @@
-/* The contributed controls tests/browser/margin/test_entries.py stands on its page's
+/* The contributed controls tests/e2e/browser/margin/entries.spec.ts stands on its page's
    elements (contributions.ts, `stand`), the changes it makes to them, and what it hears
    the page say as they change: a picture's word that its parts moved (`LAYOUT`) and the
    margin's that it laid out its rows (`lf-margin-layout`). */
@@ -198,17 +198,15 @@ export function offerInline(): void {
 }
 
 /** Swap A and B, then, once the margin has drawn the swap, read the group: whether it
- *  is still `group`, whether A's control is still `control` and holds the user, and the
- *  order of A and B in it. */
-export async function swapInline(
-  group: Element,
-  control: Element,
-): Promise<{
+ *  is still `group`, whether A kept its node and holds the user, and the order of A
+ *  and B in it. */
+export async function swapInline(group: Element): Promise<{
   sameGroup: boolean;
   sameControl: boolean;
   focused: boolean;
   order: string[];
 }> {
+  const before = inline?.control("a", "inline", true);
   inlineSwapped = true;
   standInline();
   await taskEnd();
@@ -216,7 +214,7 @@ export async function swapInline(
   const a = inline?.control("a", "inline", true);
   return {
     sameGroup: now === group,
-    sameControl: a === control,
+    sameControl: a === before,
     focused: document.activeElement === a,
     order: entryKeys(now, ":scope > .lf-margin-entry").filter(
       (key): key is string => key === "a" || key === "b",
@@ -277,11 +275,14 @@ const standStayer = () =>
  *  "stayer", which the row the mover leaves would otherwise put its user on. */
 export function offerMovers(): void {
   const thread = byQuery(".lf-fp-view lf-suggestion#sug-m");
-  const carried = document.createElement("p");
-  carried.id = "carried";
-  carried.textContent = "A carried target";
+  let carried = document.getElementById("carried");
+  if (!carried) {
+    carried = document.createElement("p");
+    carried.id = "carried";
+    carried.textContent = "A carried target";
+  }
   const home = byId("h");
-  home.after(carried);
+  if (carried.previousElementSibling !== home) home.after(carried);
   moverPlaces = { page: home, thread, elsewhere: byId("insert"), carried };
   moverAt = "page";
   moverNext = false;

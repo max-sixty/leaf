@@ -411,6 +411,30 @@ def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
     assert top.bounding_box()["y"] - (title["y"] + title["height"]) > 0
 
 
+def test_an_axis_title_takes_a_forced_palette_s_text(browser, serve):
+    """A page of light colors alone keeps its dark ink under a dark forced palette,
+    where the title would be dark on black beside its axis's white numbers."""
+    body = """{
+  ariaLabel: "Checkout p99 by hour",
+  y: {label: "checkout p99 (ms)"},
+  marks: [Plot.lineY([[13, 181], [14, 268], [15, 404]])],
+}"""
+    head = "<style>:root { color-scheme: only light }</style>"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "forced axis", head + '<h1 id="t">p99</h1>' + chart_markup("c", body)
+            )
+        ),
+    )
+    page.emulate_media(forced_colors="active", color_scheme="dark")
+    number = page.locator('#c [data-lf-plot="y-axis tick label"] text').first
+    expect(page.locator('#c [data-lf-plot="y-axis label"] text')).to_have_css(
+        "fill", number.evaluate("text => getComputedStyle(text).fill")
+    )
+
+
 def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):
     """Plot draws no title over values it has no name for, so the plot gives up no room."""
     body = '{ariaLabel: "Checkout p99", marks: [Plot.lineY([181, 268, 404])]}'

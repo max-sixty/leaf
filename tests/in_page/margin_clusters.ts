@@ -1,4 +1,4 @@
-/* The contributions tests/browser/margin/test_clusters.py stands beside a widget's own
+/* The contributions tests/e2e/browser/margin/clusters.spec.ts stands beside a widget's own
    entries and a thread's marker, and the changes it makes to them
    (contributions.ts, `stand`). */
 import {

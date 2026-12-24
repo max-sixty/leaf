@@ -18,8 +18,7 @@ serializes that reading before adding wrappers, so a missing delimiter cannot pu
 the wrapper or a later sheet inside this sheet's last block, string or comment.
 """
 
-import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -61,15 +60,6 @@ def css_tokens(nodes) -> Iterator:
         for attribute in _CSS_HOLDS.get(node.type, ()):
             if (held := getattr(node, attribute)) is not None:
                 yield from css_tokens(held)
-
-
-def css_declarations(nodes) -> Iterator:
-    """Each declaration among a sheet's `nodes`, at any depth of nested rules."""
-    for node in nodes:
-        if node.type == "declaration":
-            yield node
-        elif node.type in ("qualified-rule", "at-rule") and node.content is not None:
-            yield from css_declarations(css_block(node.content))
 
 
 def _parse_errors(nodes) -> list:
@@ -115,64 +105,6 @@ def css_drops(
     # would move the line a finding names.
     walk(_parse_css(source, declarations, skip_comments=True))
     return tuple(found.values())
-
-
-# How a sheet or module sets a custom property by name: a declaration, an `@property`,
-# or the name as a string, as `style.setProperty("--x", …)` writes it. A template
-# literal that builds names from a prefix (`--lf-pane-${side}`) sets every name with
-# that prefix.
-_SETS_PROPERTY = re.compile(
-    r"(--[\w-]+)\s*:|@property\s+(--[\w-]+)|[\"'`](--[\w-]+)[\"'`]"
-)
-_BUILDS_PROPERTY = re.compile(r"`(--[\w-]+)\$\{")
-
-
-def set_properties(texts: Iterable[str]) -> tuple[frozenset[str], tuple[str, ...]]:
-    """The custom properties these sheets and modules set by name, and the prefixes
-    they build names from. A reading of text, not of a parsed sheet, so it over-counts:
-    a name a comment mentions counts as set, and only a read nothing names is missed."""
-    names, prefixes = set(), set()
-    for text in texts:
-        names |= {"".join(match) for match in _SETS_PROPERTY.findall(text)}
-        prefixes |= set(_BUILDS_PROPERTY.findall(text))
-    return frozenset(names), tuple(sorted(prefixes))
-
-
-def unguarded_reads(
-    css: str, is_set: Callable[[str], bool]
-) -> Iterator[tuple[str, int]]:
-    """Each `var(--name)` in a declaration's value that computes to nothing, as its name
-    and line: one with no fallback whose name `is_set` refuses. Such a declaration is
-    invalid at computed-value time, so the property falls back to what it inherits or
-    its initial value, and the page shows no sign of it. A fallback is read only when
-    its own `var()`'s name is unset, since a browser substitutes it only then: in
-    `var(--present, var(--missing))` nothing reads `--missing` while `--present` is
-    set. A rule's prelude, such as `@supports (color: var(--probe))`, tests syntax
-    rather than reading the property, so only declarations, at any depth of nested
-    rules, are read."""
-
-    def values(nodes):
-        for node in nodes:
-            if node.type == "function" and node.lower_name == "var":
-                arguments = [
-                    item
-                    for item in node.arguments
-                    if item.type not in ("whitespace", "comment")
-                ]
-                if arguments and arguments[0].type == "ident":
-                    name = arguments[0].value
-                    if is_set(name):
-                        continue
-                    if len(arguments) == 1:
-                        yield name, node.source_line
-                        continue
-            for part in ("content", "arguments"):
-                inner = getattr(node, part, None)
-                if isinstance(inner, list):
-                    yield from values(inner)
-
-    for declaration in css_declarations(css_stylesheet(css)):
-        yield from values(declaration.value)
 
 
 def _css_meaningful(tokens) -> list:

@@ -117,21 +117,6 @@ class Package:
         serialized = "".join(parts).translate(_CSS_SURROGATES)
         return serialized if serialized.endswith("\n") else serialized + "\n"
 
-    def sheets(self, *entries: str) -> set[str]:
-        """Each sheet of `entries` it holds, and every sheet those import."""
-        found: set[str] = set()
-        pending = [path for path in entries if path in self.files]
-        while pending:
-            path = pending.pop()
-            if path not in found:
-                found.add(path)
-                pending += [
-                    target
-                    for target in _imports(self.files[path], path, self.root)
-                    if target in self.files
-                ]
-        return found
-
     def write(self, directory: Path) -> None:
         """Write its files into `directory`, which composes as this value does."""
         for path, data in self.files.items():

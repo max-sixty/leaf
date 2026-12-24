@@ -14,6 +14,7 @@ from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
+    run_leaf,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -186,10 +187,7 @@ def test_the_starter_package_init_writes_draws_and_records(browser, serve, tmp_p
     choices, a press shows as chosen and reaches the log, Undo takes it back, and a
     quoted copy draws its choices disabled and records nothing."""
     package = tmp_path / "starter"
-    made = CliRunner().invoke(
-        cli_model.cli, ["package", "init", str(package), "--widget", "lf-thing"]
-    )
-    assert made.exit_code == 0, made.output
+    run_leaf("package", "init", package, "--widget", "lf-thing")
     markup = (
         '<h1 id="title">Starter</h1><lf-thing id="thing"></lf-thing>'
         '<lf-sample id="quoted" label="A quoted starter">'

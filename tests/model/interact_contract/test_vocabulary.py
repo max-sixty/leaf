@@ -888,6 +888,42 @@ def test_revised_state_definitions_keep_original_history_and_admit_new_typed_sta
     assert original in events_model.read_events(page_dir)
 
 
+def test_an_answer_the_page_no_longer_offers_brings_back_none_it_replaced(page_dir):
+    from interact_support import state_json
+
+    declaration = _stateful_page_declaration(page_dir)
+    value = {"type": "string", "enum": ["later", "accept"]}
+    declaration["attributes"]["properties"]["value"] = value
+    authored = page_dir / "page" / "registry.json"
+    authored.write_text(json.dumps({"lf-local": declaration}))
+    source = page_dir / "index.html"
+    source.write_text(
+        PAGE.replace("</section>", '<lf-local id="checkout">Local</lf-local></section>')
+    )
+    stamp_version(page_dir)
+    for picked in ("later", "accept"):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "checkout",
+                "verb": "first",
+                "detail": {"value": picked},
+            },
+        )
+
+    def stands(offered):
+        value["enum"] = offered
+        authored.write_text(json.dumps({"lf-local": declaration}))
+        assert revisioning_model.activate_source(page_dir).error is None
+        return [action["detail"]["value"] for action in state_json(page_dir)["state"]]
+
+    assert stands(["later", "leave"]) == []
+    assert stands(["later", "accept"]) == ["accept"]
+
+
 @pytest.mark.parametrize(
     "case",
     json.loads(

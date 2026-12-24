@@ -182,7 +182,7 @@ test("a page scroll that moves a region's shown bounds keeps the side", () => {
   const card = commentPlacement();
   assert.equal(card.choose({ ...input, boundary: region(58, 597) }).fresh, true);
   // A placement superseded before it lands opened nothing, so the next is still
-  // opening: a card opened as Floating UI first loads makes room clear of its target.
+  // opening, and makes room clear of its target.
   // It keeps the side the first chose, so it is not fresh.
   const again = card.choose({ ...input, boundary: region(58, 597) });
   assert.deepEqual([again.fresh, again.opening], [false, true]);

@@ -353,6 +353,59 @@ export async function holdRoutes(
   }
 }
 
+interface HeldFetchWindow extends Window {
+  lfHeldFetch?: {
+    readonly seen: PromiseWithResolvers<void>;
+    readonly release: PromiseWithResolvers<void>;
+    readonly fetch: typeof fetch;
+  };
+}
+
+/** Hold the page's `fetch` calls whose URL ends with `suffix` while `body` runs, the
+ *  way `holdRoutes` holds routes, but inside the page. A page route turns on the
+ *  browser's request interception, under which Chromium 161 refetches an image it has
+ *  already decoded rather than drawing it at once, so a test of what a picture draws
+ *  when its upload ends holds the upload here. Removing a route doesn't turn it off,
+ *  since adding any route also routes `/__lf_in_page/` for the page's life (watches.ts). */
+export async function holdFetches(
+  page: Page,
+  suffix: string,
+  body: (held: Promise<void>) => Promise<void>,
+): Promise<void> {
+  await page.evaluate((suffix) => {
+    const win = window as HeldFetchWindow;
+    const hold = {
+      seen: Promise.withResolvers<void>(),
+      release: Promise.withResolvers<void>(),
+      fetch: window.fetch,
+    };
+    win.lfHeldFetch = hold;
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith(suffix)) return hold.fetch.call(window, input, init);
+      hold.seen.resolve();
+      return hold.release.promise.then(() => hold.fetch.call(window, input, init));
+    };
+  }, suffix);
+  const held = page.evaluate(
+    () => (window as HeldFetchWindow).lfHeldFetch?.seen.promise,
+  );
+  try {
+    await body(held);
+  } finally {
+    if (!page.isClosed()) {
+      await page.evaluate(() => {
+        const win = window as HeldFetchWindow;
+        const hold = win.lfHeldFetch;
+        if (!hold) return;
+        window.fetch = hold.fetch;
+        delete win.lfHeldFetch;
+        hold.release.resolve();
+      });
+    }
+  }
+}
+
 /** Intercept matching requests on `page` in arrival order so the caller can inspect,
  *  fulfill, or release each route individually. */
 export async function holdMatching(

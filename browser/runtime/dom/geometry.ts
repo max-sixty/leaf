@@ -68,6 +68,13 @@ const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
+// The height above an on-screen keyboard, infinite with none up, which Safari can give too
+// large (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity };
+export const setAboveKeyboard = (height: number) => {
+  keyboard.above = height;
+};
+
 /* Shared readings of the boxes the page actually shows.
 
    `shownBox` returns an element's own box, or for one with no box of its own the
@@ -142,13 +149,13 @@ const visibleWindow = () => {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: Math.round(pageTop - scrollY),
     width,
-    height,
+    height: Math.min(height, keyboard.above),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = windowHeight();
+  const height = Math.min(windowHeight(), keyboard.above);
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -679,7 +686,7 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = windowHeight();
+  const shown = Math.min(windowHeight(), keyboard.above);
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))

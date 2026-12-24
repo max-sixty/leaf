@@ -41,8 +41,10 @@
         color: var(--lf-danger-ink);
       }
 
-      #pr-evidence-table code {
-        overflow-wrap: anywhere;
+      @media (width <= 40rem) {
+        #pr-evidence-table code {
+          overflow-wrap: anywhere;
+        }
       }
 
       #pr-flow-diagram .pele-node.removed rect {

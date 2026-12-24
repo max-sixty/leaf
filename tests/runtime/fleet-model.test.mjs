@@ -418,6 +418,8 @@ test("a new row places at once; another move waits while the move is held", () =
       ["quiet", ["b"], 0],
     ],
   );
+  // Quiet is folded, and still draws `b`, which has come to need the user.
+  assert.deepEqual(railRows(heldSections), ["a", "c", "b"]);
   // A filter shows the rows it matches where they stand.
   assert.deepEqual(
     sections(next, held.order, {}, "page one").map((s) => [s.id, keys(s)]),
@@ -440,6 +442,7 @@ test("a new row places at once; another move waits while the move is held", () =
       ["quiet", ["a"]],
     ],
   );
+  assert.deepEqual(railRows(sections(next, released.order)), ["c", "b"]);
 });
 
 test("waitingChanged answers the cases order.py answers too", () => {

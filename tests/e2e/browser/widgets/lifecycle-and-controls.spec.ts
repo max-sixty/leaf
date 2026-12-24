@@ -3,7 +3,7 @@
  *  diagram styling/events. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page, Route } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as WidgetsLifecycleAndControls from "../../../in_page/widgets_lifecycle_and_controls.ts";
 import { openDevtools, panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -14,11 +14,12 @@ import {
   allowClipboard,
   holdRoutes,
   openPage,
+  refuse,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { boxOf, widgetFixture } from "./helpers.ts";
+import { boxOf, pageWidgets, widgetFixture } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -48,45 +49,6 @@ const SLOW_VIEW_REGISTRY = {
   }),
 };
 
-function makeLayerPackage(
-  sessionDir: string,
-  name: string,
-  registry: Readonly<Record<string, unknown>>,
-  widgets: Readonly<Record<string, string>>,
-): string {
-  const dir = path.join(sessionDir, name);
-  const widgetsDir = path.join(dir, "widgets");
-  fs.mkdirSync(widgetsDir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "registry.json"), JSON.stringify(registry, null, 2));
-  for (const [file, code] of Object.entries(widgets)) {
-    fs.writeFileSync(path.join(widgetsDir, file), code);
-  }
-  return dir;
-}
-
-async function holdMatchingRoutes(
-  page: Page,
-  pattern: string,
-  count: number,
-  body: (allHeld: Promise<void>) => Promise<void>,
-): Promise<void> {
-  const allHeld = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  let seen = 0;
-  const disposable = await page.route(pattern, async (route: Route) => {
-    seen += 1;
-    if (seen >= count) allHeld.resolve();
-    await release.promise;
-    await route.continue().catch(() => {});
-  });
-  try {
-    await body(allHeld.promise);
-  } finally {
-    release.resolve();
-    if (!page.isClosed()) await disposable.dispose().catch(() => {});
-  }
-}
-
 const wordsPoint = (locator: Locator) =>
   locator.evaluate((el): [number, number] => {
     const range = document.createRange();
@@ -101,25 +63,6 @@ const typedInAFrame = (locator: Locator) =>
       frame.contentDocument?.querySelector("input")?.value.includes("typed"),
     ),
   );
-
-function failedLoadUrl(problem: {
-  readonly values: Readonly<Record<string, unknown>>;
-}): string | null {
-  const text = String(problem.values["text"] ?? "");
-  if (text.startsWith("Failed to load resource:")) {
-    return typeof problem.values["url"] === "string" ? problem.values["url"] : null;
-  }
-  const mod =
-    /^\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”/.exec(
-      text,
-    );
-  if (mod?.[1]) return mod[1];
-  const cors =
-    /(\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: “([^”]+)”\)/.exec(
-      text,
-    );
-  return cors ? (cors[1] ?? cors[2] ?? null) : null;
-}
 
 async function fullAxRoles(page: Page): Promise<Set<string>> {
   const cdp = await openDevtools(page);
@@ -138,7 +81,6 @@ async function fullAxRoles(page: Page): Promise<Set<string>> {
 }
 
 test("a source widget releases its fallback face when it renders", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -147,18 +89,6 @@ test("a source widget releases its fallback face when it renders", async ({
     attributes: { properties: {}, required: ["id"] },
     content: "data",
   };
-  const pkg = makeLayerPackage(
-    isolatedSession.dir,
-    "pkg-source",
-    {
-      "lf-source-view": sourceDecl,
-      "lf-source-stage": { ...sourceDecl, content: "markup", shadow: true },
-    },
-    {
-      "lf-source-view.js": widgetFixture("rendered-evidence.js"),
-      "lf-source-stage.js": widgetFixture("shadow-source-stage.js"),
-    },
-  );
   const served = await serve(
     leafPage(
       "Source states",
@@ -168,9 +98,20 @@ test("a source widget releases its fallback face when it renders", async ({
         '<lf-source-view id="nested"><pre>source data</pre></lf-source-view></lf-source-stage>' +
         '<lf-code id="code"><pre><code class="language-python">print(1)</code></pre></lf-code>' +
         '<lf-diagram id="diagram"><pre>flowchart LR\nA --> B</pre></lf-diagram>' +
-        '<lf-diff id="diff"><pre>diff --git a/a.py b/a.py\n--- a/a.py\n+++ a/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+        '<lf-diff id="diff"><pre>diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
     ),
-    { packages: ["diagram", "diff", pkg] },
+    {
+      files: pageWidgets(
+        {
+          "lf-source-view": sourceDecl,
+          "lf-source-stage": { ...sourceDecl, content: "markup", shadow: true },
+        },
+        {
+          "lf-source-view.js": widgetFixture("rendered-evidence.js"),
+          "lf-source-stage.js": widgetFixture("shadow-source-stage.js"),
+        },
+      ),
+    },
   );
 
   const readFace = (locator: Locator) =>
@@ -186,12 +127,11 @@ test("a source widget releases its fallback face when it renders", async ({
     });
 
   let fallback!: Awaited<ReturnType<typeof readFace>>;
-  await holdMatchingRoutes(
+  await holdRoutes(
     page,
     "**/widgets/lf-{code,diagram,diff,source-view}.js",
-    4,
-    async (allHeld) => {
-      await Promise.all([allHeld, page.goto(served.url, { waitUntil: "commit" })]);
+    async (held) => {
+      await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
       await expect(page.locator("#stage")).toHaveAttribute("data-lf-rendered", "");
       await expect(page.locator("#document pre")).toBeVisible();
       fallback = await readFace(page.locator("#document"));
@@ -242,20 +182,16 @@ test("a source widget releases its fallback face when it renders", async ({
 });
 
 test("a widget whose module loads takes no focus or typing", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const pkg = makeLayerPackage(isolatedSession.dir, "pkg-slow", SLOW_VIEW_REGISTRY, {
-    "lf-slow-view.js": BREAKABLE_VIEW,
-  });
   const served = await serve(
     leafPage(
       "Loading widget",
       '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1"><p>card words</p></lf-slow-view>' +
         '<div contenteditable="true"><lf-slow-view id="loose">loose words</lf-slow-view></div>',
     ),
-    { packages: [pkg] },
+    { files: pageWidgets(SLOW_VIEW_REGISTRY, { "lf-slow-view.js": BREAKABLE_VIEW }) },
   );
 
   const card = page.locator("#card");
@@ -281,13 +217,7 @@ test("a widget whose module loads takes no focus or typing", async ({
 test(
   "a loading widget's frames take no typing its draw would lose",
   { tag: "@webkit" },
-  async ({ isolatedSession, page, serve }) => {
-    const pkg = makeLayerPackage(
-      isolatedSession.dir,
-      "pkg-slow-frames",
-      SLOW_VIEW_REGISTRY,
-      { "lf-slow-view.js": BREAKABLE_VIEW },
-    );
+  async ({ page, serve }) => {
     const served = await serve(
       leafPage(
         "Loading frames",
@@ -298,7 +228,7 @@ test(
           '<dialog id="dialog"><iframe id="dialogued" srcdoc="<input aria-label=Dialogued>"></iframe></dialog>' +
           "</lf-tab></lf-tabs></lf-slow-view>",
       ),
-      { packages: [pkg] },
+      { files: pageWidgets(SLOW_VIEW_REGISTRY, { "lf-slow-view.js": BREAKABLE_VIEW }) },
     );
 
     const slow = page.locator("#slow");
@@ -335,20 +265,9 @@ test(
 );
 
 test("a failed widget's authored words stay usable and take no typing", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const pkg = makeLayerPackage(
-    isolatedSession.dir,
-    "pkg-broken",
-    {
-      "lf-broken-view": viewDeclaration("A view whose module throws as it draws.", {
-        mode: { type: "string" },
-      }),
-    },
-    { "lf-broken-view.js": BREAKABLE_VIEW },
-  );
   const served = await serve(
     leafPage(
       "Failed widget",
@@ -363,7 +282,16 @@ test("a failed widget's authored words stay usable and take no typing", async ({
         '<iframe srcdoc="<input aria-label=Nested>"></iframe></lf-tab></lf-tabs>' +
         '</lf-broken-view></div><h2 id="evidence">Evidence</h2>',
     ),
-    { packages: [pkg] },
+    {
+      files: pageWidgets(
+        {
+          "lf-broken-view": viewDeclaration("A view whose module throws as it draws.", {
+            mode: { type: "string" },
+          }),
+        },
+        { "lf-broken-view.js": BREAKABLE_VIEW },
+      ),
+    },
   );
   await openPage(page, served.url);
 
@@ -415,24 +343,12 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
   await openPage(page, served.baseUrl);
   await allowClipboard(page.context());
   await lifecycleInPage.call("saveDraft", page, "notes", "edit", saved);
-  await page.route("**/widgets/lf-draft.js*", (route) => route.abort());
+  await page.route("**/widgets/lf-draft.js*", refuse);
   await page.reload();
 
   const error = page.locator("#notes .lf-error");
   await expect(error).toBeVisible();
-  let seenLoad = false;
-  let seenFailed = false;
-  while (!seenLoad || !seenFailed) {
-    for (const problem of await consumeBrowserErrors(
-      page,
-      (p) => (failedLoadUrl(p) ?? "").endsWith("/widgets/lf-draft.js"),
-      '<lf-draft id="notes"> failed:',
-    )) {
-      if ((failedLoadUrl(problem) ?? "").endsWith("/widgets/lf-draft.js"))
-        seenLoad = true;
-      else seenFailed = true;
-    }
-  }
+  await consumeBrowserErrors(page, '<lf-draft id="notes"> failed:');
   await expect(error.locator(".lf-error-head")).toHaveText("<lf-draft> failed");
   await expect(error.locator(".lf-error-draft-label")).toHaveText("Your draft");
   await expect(error.locator("pre.lf-unsent")).toHaveText(saved);
@@ -442,7 +358,6 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
 });
 
 test("words typed in a widget outlast its failure and its recovery", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -455,18 +370,17 @@ test("words typed in a widget outlast its failure and its recovery", async ({
       '<div class="declared"><template shadowrootmode="open"><input aria-label="Shade" autocomplete="off"></template></div>' +
       '<div class="scripted"></div></lf-trip-view>',
   );
-  const pkg = makeLayerPackage(
-    isolatedSession.dir,
-    "pkg-trip",
-    {
-      "lf-trip-view": viewDeclaration(
-        "A view that draws its children unless told to fail.",
-        { mode: { type: "string" } },
-      ),
-    },
-    { "lf-trip-view.js": BREAKABLE_VIEW },
-  );
-  const served = await serve(source, { packages: [pkg] });
+  const served = await serve(source, {
+    files: pageWidgets(
+      {
+        "lf-trip-view": viewDeclaration(
+          "A view that draws its children unless told to fail.",
+          { mode: { type: "string" } },
+        ),
+      },
+      { "lf-trip-view.js": BREAKABLE_VIEW },
+    ),
+  });
   await openPage(page, served.baseUrl);
   const trip = page.locator("#trip");
   const draft = panelField(page);
@@ -530,47 +444,45 @@ test("words typed in a widget outlast its failure and its recovery", async ({
 });
 
 async function openFailedNote(
-  sessionDir: string,
   page: Page,
   serve: ServeFixture,
   authored: string,
 ): Promise<Locator> {
-  const pkg = makeLayerPackage(
-    sessionDir,
-    "pkg-note",
-    {
-      "lf-note-source": {
-        description: "A note the test makes readable.",
-        attributes: { properties: {}, required: ["id"] },
-        content: "empty",
-        outputs: { note: { contract: "text-document" } },
-      },
-      "lf-answer": {
-        description: "A question the user answers in a word or a press.",
-        attributes: { properties: {}, required: ["id"] },
-        content: "empty",
-      },
-      "lf-note-view": {
-        description: "A view of a note another widget holds.",
-        attributes: { properties: { for: { type: "string" } }, required: ["id"] },
-        content: "markup",
-        inputs: {
-          note: { reference: "for", property: "note", contract: "text-document" },
-        },
-      },
-    },
-    {
-      "lf-note-source.js": widgetFixture("unreadable-note.js"),
-      "lf-answer.js": widgetFixture("word-or-press-answer.js"),
-      "lf-note-view.js": widgetFixture("note-input-view.js"),
-    },
-  );
   const served = await serve(
     leafPage(
       "Recovered input",
       `<h1>Recovered input</h1><lf-note-source id="source"></lf-note-source><lf-note-view id="view" for="source">${authored}</lf-note-view>`,
     ),
-    { packages: [pkg] },
+    {
+      files: pageWidgets(
+        {
+          "lf-note-source": {
+            description: "A note the test makes readable.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "empty",
+            outputs: { note: { contract: "text-document" } },
+          },
+          "lf-answer": {
+            description: "A question the user answers in a word or a press.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "empty",
+          },
+          "lf-note-view": {
+            description: "A view of a note another widget holds.",
+            attributes: { properties: { for: { type: "string" } }, required: ["id"] },
+            content: "markup",
+            inputs: {
+              note: { reference: "for", property: "note", contract: "text-document" },
+            },
+          },
+        },
+        {
+          "lf-note-source.js": widgetFixture("unreadable-note.js"),
+          "lf-answer.js": widgetFixture("word-or-press-answer.js"),
+          "lf-note-view.js": widgetFixture("note-input-view.js"),
+        },
+      ),
+    },
   );
   const view = page.locator("#view");
   await holdRoutes(page, "**/widgets/lf-note-view.js", async (held) => {
@@ -588,16 +500,10 @@ async function openFailedNote(
 }
 
 test("a widget inside a widget whose input failed stays live", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const view = await openFailedNote(
-    isolatedSession.dir,
-    page,
-    serve,
-    '<lf-answer id="nested"></lf-answer>',
-  );
+  const view = await openFailedNote(page, serve, '<lf-answer id="nested"></lf-answer>');
   const nested = view.locator("#nested");
   await expect(nested).toHaveAttribute("data-lf-rendered", "");
   await expect(nested).not.toHaveAttribute("inert", "");
@@ -610,16 +516,10 @@ test("a widget inside a widget whose input failed stays live", async ({
 });
 
 test("a widget whose input fails before it draws draws once the input recovers", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const view = await openFailedNote(
-    isolatedSession.dir,
-    page,
-    serve,
-    "<p>authored</p>",
-  );
+  const view = await openFailedNote(page, serve, "<p>authored</p>");
   await expect(view.locator("p")).toHaveText("authored");
 
   await page.evaluate(() => {

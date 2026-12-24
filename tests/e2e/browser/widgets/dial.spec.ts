@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import { centre } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -15,6 +16,7 @@ import {
   PREVIEW,
   rendered,
   resized,
+  REST_MS,
   scrollSettled,
   waitUntilReady,
 } from "../../harness/waits.ts";
@@ -29,7 +31,6 @@ interface DialWindow extends Window {
   };
 }
 
-const REST_MS = 600;
 const FRAMES_SCRIPT = fs.readFileSync(
   path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
   "utf8",
@@ -79,10 +80,8 @@ const DIAL_PAGE = leafPage(
     "</lf-dial>",
 );
 
-async function depth(page: Page, label: string): Promise<void> {
-  const box = await boxOf(page.locator("lf-dial .lf-dial-depth", { hasText: label }));
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-}
+const depth = (page: Page, label: string) =>
+  pressVisible(page, page.locator("lf-dial .lf-dial-depth", { hasText: label }));
 
 async function top(page: Page, selector: string): Promise<number> {
   await page.waitForFunction(() => document.getAnimations().length === 0);
@@ -97,10 +96,7 @@ async function scrollToReadingLine(page: Page, selector: string): Promise<number
   return top(page, selector);
 }
 
-const centreX = async (locator: Locator) => {
-  const box = await boxOf(locator);
-  return box.x + box.width / 2;
-};
+const centreX = async (locator: Locator) => (await centre(locator))[0];
 
 const words = (count: number) => Array.from({ length: count }, () => "word").join(" ");
 

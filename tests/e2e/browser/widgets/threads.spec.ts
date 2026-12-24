@@ -22,18 +22,11 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { REPLY_HOST_PAGE } from "../projection/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const PANEL = ".lf-floating-panel";
-
-const REPLY_HOST_PAGE = leafPage(
-  "reply",
-  `
-<h1 id="h">Session store</h1>
-<p id="intro">Redis, with a signed-cookie fallback for reads.</p>
-`,
-);
 
 const THREAD_DIFF_PAGE = leafPage(
   "thread-diff",
@@ -309,66 +302,59 @@ test("an agent message edit updates the panel and its inline thread", async ({
   const panelThread = await openPanelThread(page, messageId);
   const panel = panelThread.locator(`.lf-msg[data-lf-event="${messageId}"]`);
   await expect(panel.locator(".lf-msg-text")).toHaveText("The north bracket fit.");
-  await page.evaluate((id) => {
-    const win = window as Window & {
-      __editedInline?: Element | null;
-      __editedPanel?: Element | null;
-    };
-    win.__editedInline = document.querySelector(`#cd-q .lf-msg[data-lf-event="${id}"]`);
-    win.__editedPanel = document.querySelector(
-      `.lf-fp-view .lf-msg[data-lf-event="${id}"]`,
+  const inlineWas = await inline.elementHandle();
+  const panelWas = await panel.elementHandle();
+  try {
+    const editId = "edited-agent-revision";
+    served.appendEvent({
+      kind: "edit",
+      id: editId,
+      author: "agent",
+      agent: "Indexer",
+      session: "worker-1",
+      message: messageId,
+      text:
+        "The north bracket fits.\n\n" +
+        "```python\ndef fitted():\n    return True\n```",
+    });
+    await told(page);
+    await page
+      .locator(".lf-fp-head")
+      .getByRole("button", { name: "1 new", exact: true })
+      .click();
+
+    await expect(inline.locator(".lf-msg-body")).toContainText(
+      "The north bracket fits.",
     );
-  }, messageId);
-
-  const editId = "edited-agent-revision";
-  served.appendEvent({
-    kind: "edit",
-    id: editId,
-    author: "agent",
-    agent: "Indexer",
-    session: "worker-1",
-    message: messageId,
-    text:
-      "The north bracket fits.\n\n" + "```python\ndef fitted():\n    return True\n```",
-  });
-  await told(page);
-  await page
-    .locator(".lf-fp-head")
-    .getByRole("button", { name: "1 new", exact: true })
-    .click();
-
-  await expect(inline.locator(".lf-msg-body")).toContainText("The north bracket fits.");
-  await expect(panel.locator(".lf-msg-text")).toContainText("The north bracket fits.");
-  await expect(panel.locator("pre code")).toHaveAttribute("data-lf-syntax", "python");
-  expect(
-    await panel
-      .locator("pre code")
-      .evaluate((code) =>
-        [...(CSS.highlights.get("lf-syntax-syn-keyword") ?? [])].some(
-          (r) =>
-            code.contains(r.startContainer) &&
-            (r.startContainer.textContent ?? "").slice(r.startOffset, r.endOffset) ===
-              "def",
+    await expect(panel.locator(".lf-msg-text")).toContainText(
+      "The north bracket fits.",
+    );
+    await expect(panel.locator("pre code")).toHaveAttribute("data-lf-syntax", "python");
+    expect(
+      await panel
+        .locator("pre code")
+        .evaluate((code) =>
+          [...(CSS.highlights.get("lf-syntax-syn-keyword") ?? [])].some(
+            (r) =>
+              code.contains(r.startContainer) &&
+              (r.startContainer.textContent ?? "").slice(r.startOffset, r.endOffset) ===
+                "def",
+          ),
         ),
-      ),
-  ).toBe(true);
-  await expect(inline.locator(":scope > .lf-msg-head .lf-edited")).toHaveText("edited");
-  await expect(panel.locator(":scope > .lf-msg-head .lf-edited")).toHaveText("edited");
-  await expect(page.locator(`.lf-msg[data-lf-event="${editId}"]`)).toHaveCount(0);
-  expect(
-    await page.evaluate((id) => {
-      const win = window as Window & {
-        __editedInline?: Element | null;
-        __editedPanel?: Element | null;
-      };
-      return (
-        win.__editedInline ===
-          document.querySelector(`#cd-q .lf-msg[data-lf-event="${id}"]`) &&
-        win.__editedPanel ===
-          document.querySelector(`.lf-fp-view .lf-msg[data-lf-event="${id}"]`)
-      );
-    }, messageId),
-  ).toBe(true);
+    ).toBe(true);
+    await expect(inline.locator(":scope > .lf-msg-head .lf-edited")).toHaveText(
+      "edited",
+    );
+    await expect(panel.locator(":scope > .lf-msg-head .lf-edited")).toHaveText(
+      "edited",
+    );
+    await expect(page.locator(`.lf-msg[data-lf-event="${editId}"]`)).toHaveCount(0);
+    expect(await inline.evaluate((el, was) => el === was, inlineWas)).toBe(true);
+    expect(await panel.evaluate((el, was) => el === was, panelWas)).toBe(true);
+  } finally {
+    await inlineWas.dispose();
+    await panelWas.dispose();
+  }
   const original = (await served.readEvents()).find((e) => e["id"] === messageId);
   expect(original?.["text"]).toBe("The north bracket fit.");
 });

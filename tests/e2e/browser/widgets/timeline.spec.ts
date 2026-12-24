@@ -78,18 +78,6 @@ const SHORT_RUNS = RUNS.replace(
   .replaceAll('label="Job A"', 'label="Job A" abbr="A"')
   .replaceAll('label="Job B"', 'label="Job B" abbr="B"');
 
-interface LabelReading {
-  readonly id: string;
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly stroke: number | null;
-  readonly moment: number;
-  readonly whole: number;
-  readonly clipped: boolean;
-  readonly length: number | null;
-}
-
 function readLabelBoxes(page: Page, timeline: string = "#race") {
   return page.evaluate((selector) => {
     const host = document.querySelector(selector)!;
@@ -127,10 +115,7 @@ function readLabelBoxes(page: Page, timeline: string = "#race") {
   }, timeline);
 }
 
-async function assertLabelsClear(
-  page: Page,
-  timeline: string = "#race",
-): Promise<Record<string, LabelReading>> {
+async function assertLabelsClear(page: Page, timeline: string = "#race") {
   const reading = await readLabelBoxes(page, timeline);
   for (const lane of reading.lanes) {
     for (const label of lane) {

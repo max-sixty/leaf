@@ -16,12 +16,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import {
-  boxOf,
-  elementDeclaration,
-  exampleMediaDir,
-  widgetFixture,
-} from "./helpers.ts";
+import { boxOf, exampleMediaDir, pageWidgets, widgetFixture } from "./helpers.ts";
 
 interface MotionWindow extends Window {
   detachedStudy?: Element;
@@ -37,8 +32,22 @@ const sketchFiles = (
   moduleSource: string,
   extra?: Readonly<Record<string, string | Uint8Array>>,
 ) => ({
-  "page/registry.json": JSON.stringify({ [tag]: elementDeclaration(tag) }),
-  [`page/widgets/${tag}.js`]: moduleSource,
+  ...pageWidgets(
+    {
+      [tag]: {
+        description: "A test motion sketch.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbatim: true,
+        content: "markup",
+      },
+    },
+    { [`${tag}.js`]: moduleSource },
+  ),
   ...extra,
 });
 
@@ -141,7 +150,7 @@ test("motion views seek together and play only while requested", async ({
   expect(Number(await forward.getAttribute("cx"))).toBeCloseTo(279.74, 2);
   expect(Number(await backward.getAttribute("cx"))).toBeCloseTo(20.26, 2);
   await page.clock.install({ time: 0 });
-  await page.clock.pauseAt(1);
+  await page.clock.pauseAt(1_000);
   await page.clock.runFor(160);
   await expect(time).toHaveValue("999");
 
@@ -154,13 +163,13 @@ test("motion views seek together and play only while requested", async ({
   await page.clock.runFor(160);
   let current = Number(await time.inputValue());
   expect(Math.abs(current - 40)).toBeLessThanOrEqual(4);
-  // The slider steps by 1 ms (`step="1"`), while sketches draw at exact fractional time.
-  const forwardCx = Number(await forward.getAttribute("cx"));
-  const backwardCx = Number(await backward.getAttribute("cx"));
-  expect(forwardCx + backwardCx).toBeCloseTo(300, 4);
-  expect(Math.abs(forwardCx - (20 + (260 * current) / 1000))).toBeLessThanOrEqual(0.15);
-  expect(Math.abs(backwardCx - (280 - (260 * current) / 1000))).toBeLessThanOrEqual(
-    0.15,
+  expect(Number(await forward.getAttribute("cx"))).toBeCloseTo(
+    20 + (260 * current) / 1000,
+    4,
+  );
+  expect(Number(await backward.getAttribute("cx"))).toBeCloseTo(
+    280 - (260 * current) / 1000,
+    4,
   );
   await play.click();
   await page.clock.runFor(160);
@@ -434,11 +443,7 @@ test("recordings a revision adds join the study's clock", async ({ page, serve }
 
   const play = page.locator("#study .lf-motion-play");
   await expect(play).toHaveAttribute("aria-disabled", "true");
-  await timeSlider(page).evaluate((el) => {
-    const input = el as HTMLInputElement;
-    input.value = "2000";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await timeSlider(page).fill("2000");
 
   const mediaDir = path.join(served.pageDir, "media");
   fs.mkdirSync(mediaDir, { recursive: true });
@@ -493,11 +498,7 @@ test("a nested study keeps its recordings to its own clock", async ({
       (v) => v.readyState >= 1,
     ),
   );
-  await timeSlider(page.locator("#outer > .lf-motion-controls")).evaluate((el) => {
-    const input = el as HTMLInputElement;
-    input.value = "2000";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await timeSlider(page.locator("#outer > .lf-motion-controls")).fill("2000");
   const readTimes = () =>
     page.evaluate(() =>
       Object.fromEntries(
@@ -537,7 +538,7 @@ test("scrolling over motion previews keeps playback running", async ({
   const time = timeSlider(page);
   const preview = page.locator("#preview-box");
   await page.clock.install({ time: 0 });
-  await page.clock.pauseAt(1);
+  await page.clock.pauseAt(1_000);
   await play.click();
   await expect(play).toHaveAccessibleName("Pause");
 

@@ -5,10 +5,18 @@ import path from "node:path";
 import type { Locator } from "playwright/test";
 import { REPO_ROOT } from "../../harness/session.ts";
 
-const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+export { widgetFixture } from "../startup/helpers.ts";
 
-export function widgetFixture(name: string): string {
-  return fs.readFileSync(path.join(WIDGET_FIXTURES, name), "utf8");
+export function pageWidgets(
+  registry: Readonly<Record<string, unknown>>,
+  widgets: Readonly<Record<string, string>>,
+): Record<string, string> {
+  return {
+    "page/registry.json": JSON.stringify(registry, null, 2),
+    ...Object.fromEntries(
+      Object.entries(widgets).map(([file, code]) => [`page/widgets/${file}`, code]),
+    ),
+  };
 }
 
 export function exampleMediaDir(): string {
@@ -24,24 +32,6 @@ export function exampleMediaDir(): string {
     "examples",
     "media",
   );
-}
-
-export function elementDeclaration(tag: string): Record<string, unknown> {
-  const name = tag.replace(/^lf-/, "");
-  return {
-    description:
-      `A dedicated block for ${name.replaceAll("-", " ")} content. Use it to keep ` +
-      "one technical point with its supporting evidence or rationale. Give the block a stable id.",
-    attributes: {
-      type: "object",
-      properties: {},
-      required: ["id"],
-      additionalProperties: false,
-    },
-    verbatim: true,
-    example: `<${tag} id="${name}"><p>The retry budget is three attempts before manual review.</p></${tag}>`,
-    content: "markup",
-  };
 }
 
 export async function boxOf(locator: Locator) {

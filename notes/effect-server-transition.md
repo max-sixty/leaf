@@ -126,12 +126,13 @@ verified 4.2.1 platform details are listed here.
   `claude_code.ClaudeCodeHarness.watches_between_turns`). Verify macOS
   (`libproc` + `sysctl(KERN_PROCARGS2)` or an existing binding) inside the Seatbelt
   sandbox alongside Linux `/proc`.
-- **File watching:** Start from Effect's `FileSystem.watch` (and `WatchBackend` if
-  needed) before building a custom observer. On macOS, `fs.watch(dir)` hears in-place
-  file appends when watch streams are available, but Bun silently drops directory
-  events when macOS `fseventsd` exhausts its client cap. Stage 1 must detect watch
-  exhaustion (and Linux directory replacement) behind a scoped `FileSystem.WatchBackend`
-  using the same `page_inputs` the reader consumes.
+- **File watching:** Use Effect's `FileSystem.watch` directly (merging with
+  `Stream.tick("1 second")` where a bounded fallback handles Linux rename-over-file and
+  macOS `fseventsd` silent drops). Never wrap `node:fs` in an Effect-per-method
+  `PosixFs` facade: use Effect's `FileSystem`, `Path`, `Stream`, and `Equal` directly
+  outside `server/platform/`, keeping `server/platform/` strictly to the narrow
+  syscalls and Bun quirks Effect does not expose. Introduce a richer page-input watch
+  layer only when a live consumer (such as Stage 3 serving) needs it.
 - **Schemas and validation:**
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
     and `$events.protocol`; never drop unrecognized event kinds or fields when reading
@@ -218,33 +219,36 @@ foundation exception, already proved on macOS and Linux CI and consumed directly
 Stage 1; its toy vertical slice did not prove log sharing, real pages, drafts, or the
 real browser runtime and was kept off `main`.
 
-1. **First live command (`leaf page events [--follow] [--after SEQ]`):** Build and test
-   this single live consumer first to settle every shared Stage 1 contract before
-   parallelizing the remaining streams:
-   - `PageTransaction`: one owner of the `events.jsonl` `FileLock`, inode check,
-     ordered lock hierarchy (serving → page → log → session → claims), durable append
-     and `fsync`, truncation rollback on failed write, and attempt idempotency.
-   - Event reading derived from `browser/runtime/kernel-registry.json` without dropping
-     unrecognized fields or kinds.
-   - Unified refusal schema (`{ error, findings }`) with HTTP status/finality, CLI
-     exit code, and MCP `isError` rendering.
-   - `RecordStore` and shared persisted record schemas (`SESSION`, `SESSION_RUNTIME`,
-     `CLAIM`): typed `@<since>` constructor, atomic `replaceBytes` + `fsyncParents`,
-     permissions, missing/corrupt reads, and baseline export.
-   - `kernel` facts, `page_inputs`, and a scoped watch backend covering macOS
-     `fseventsd` limit detection and Linux directory replacement.
-2. **Parallel Stage 1 streams (after the contracts above land):** Atomic durable
-   storage, leases, sessions, claims, harnesses (handling cross-user ancestry),
-   `ObservationLog` (with `interaction-batch.schema.json`), `leaf mcp` (via
-   `McpServer.addTool` with joint exit/drain deadline), and sandbox bridge
-   (reconsidering raw byte framing since `KEY` hashes the bridge file).
-3. **Distribution and first `bin/leaf` cutover:** Once the maintainer picks the
+1. **First live commands (`leaf page events [--follow] [--after SEQ]` and `leaf mcp`):**
+   Land only the code these live consumers actually call — never land speculative
+   `RecordStore`, `PageTransaction`, or custom `watch.ts` layers ahead of their first
+   live caller:
+   - `leaf page events`: `FileSystem.watch` + `Stream.tick("1 second")` +
+     `Stream.mapAccumEffect` over `FileSystem.File`-backed `readTail` and pure
+     `advanceTail`/`parseEvents` (preserving unrecognized event kinds and fields).
+   - `leaf mcp`: `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
+     deadline and shared upward `pluginRoot`/`launcher` discovery.
+   - Narrow `server/platform/` helpers (`writeFdLine`, `stdoutStderrApart`, `runMain`
+     with `SignalExit`, unified `RefusedError` + `printsItself` combinator).
+2. **Remaining Stage 1 streams (each lands its own storage/record primitives with its
+   first live consumer):**
+   - `RecordStore` and typed `@<since>` records (`SESSION`, `SESSION_RUNTIME`, `CLAIM`,
+     atomic `replaceBytes` + `fsyncParents`) land alongside leases, sessions, claims,
+     harnesses (handling cross-user ancestry), and `ObservationLog` (with
+     `interaction-batch.schema.json`).
+   - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file).
+   - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
+     idempotency land with Stage 2 admission when a live writer consumes them.
+3. **Distribution and first `bin/leaf` cutover:** Before switching `leaf page events`,
+   `leaf page observations`, and `leaf mcp` in `bin/leaf`, verify three pre-cutover
+   checks: integers `> 2^53` in `page events` JSON lines (JSON precision vs Python),
+   bare `leaf page` exit code (`0` in `effect/cli` vs `2` in Python), and bundling
+   `leaf mcp` (55 MB RSS bundled vs 177 MB from source). Once the maintainer picks the
    distribution model from the real installed payload trial (covering FFI, lazy
    Playwright launch, detached parent exit, `dev/leaf_dev/arms.py`,
    `.github/workflows/publish-site.yaml`, and `bin/leaf` launcher checks), switch
-   `leaf page events`, `leaf page observations`, and `leaf mcp` in `bin/leaf` and port
-   their `tests/model/` and `tests/process/` coverage into the CI-run `pnpm run
-   test:server` suite.
+   those commands in `bin/leaf` and port their `tests/model/` and `tests/process/`
+   coverage into the CI-run `pnpm run test:server` suite.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 

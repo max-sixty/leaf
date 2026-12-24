@@ -113,16 +113,14 @@ def handed(page_dir, input_id: str) -> bool:
 
 def left_owed_ids(page_dir: Path) -> list[str]:
     """The ids of what the watch would wake the session for on `page_dir`, as the
-    turn the claimant closed left it owed or running (`wake.left_owed`)."""
+    turn the claimant closed left it owed (`wake.left_owed`)."""
     with transaction_model.PageTransaction(page_dir) as page:
         left = wake_model.left_owed(page)
     if left is None:
         return []
-    return (
-        [item["input"] for item in left.updates]
-        + [own_task["id"] for own_task in left.own_tasks]
-        + [item["id"] for item in left.running]
-    )
+    return [item["input"] for item in left.updates] + [
+        own_task["id"] for own_task in left.own_tasks
+    ]
 
 
 def test_pages_follower_without_held_pages_does_not_open_a_watcher(
@@ -1850,14 +1848,13 @@ def _running_listed(item: str) -> str:
     )
 
 
-def test_a_start_stands_across_turns_and_the_watch_asks_once_what_carries_it(
+def test_a_start_stands_across_turns_and_wakes_nothing(
     claimed, interactive, monkeypatch, capsys
 ):
     """A start is the agent's word that it has the message in hand, which stands until
     it says otherwise, whatever the harness reports of background work and through an
-    interrupt (`activity.start_holds`). The first time a turn closes on it, the watch
-    asks once what carries it (`wake.left_owed`). Saying so in the turn that wakes
-    asks nothing more, and each prompt lists the message among what the agent marked
+    interrupt (`activity.start_holds`). A turn that closes on it wakes no other
+    (`wake.left_owed`), and each prompt lists the message among what the agent marked
     running. A turn for another thread's message and Escape leave it as it was."""
     serving(claimed, 1)
     live = {"state": "busy", "since": datetime.now().astimezone().isoformat()}
@@ -1897,15 +1894,9 @@ def test_a_start_stands_across_turns_and_the_watch_asks_once_what_carries_it(
     says("A fork reads the lease")
     hooks_model.cmd_hook("claude-code", stop)
     assert capsys.readouterr().out == ""
-    assert left_owed_ids(claimed) == [asked["id"]]
-    woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None
-    assert woke.startswith(
-        f"{claimed}: your turn left 1 item marked running: {asked['id']}"
-    )
     assert left_owed_ids(claimed) == []
 
-    # The woken turn says what carries the message, which asks nothing more.
+    # A later turn's prompt lists the message, and restating it wakes nothing either.
     hooks_model.cmd_hook("claude-code", prompt)
     assert _running_listed(asked["id"]) in context()
     says("A fork reads the lease and reports back")
@@ -1998,8 +1989,7 @@ def test_a_start_stands_through_a_turn_that_ends_with_no_stop(
     """Escape or a failed request ends a turn with no Stop, and the start the turn
     wrote stands whatever Claude Code's record reads after it: `busy` while an agent
     works, `shell` while a command runs, or `idle`. The next prompt lists it among
-    what the agent marked running, and the first close after asks once what carries
-    it."""
+    what the agent marked running, and the close after wakes nothing for it."""
     serving(claimed, 1)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
@@ -2069,7 +2059,7 @@ def test_a_start_stands_through_a_turn_that_ends_with_no_stop(
     )
     harness_says("idle")
     assert standing() == ("running", None)
-    assert left_owed_ids(claimed) == [asked["id"]]
+    assert left_owed_ids(claimed) == []
 
 
 @pytest.mark.parametrize("kind", ["update", "task"])
@@ -2079,8 +2069,7 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     """The wake names what the closed turn left owed, with what the agent can do about
     it, and records the reminder itself. So the turn it opens brings no second wake for
     the item when it ends, where its prompt hook recorded nothing. Starting the item
-    sets it running, which the next close asks about once; saying again that it runs,
-    as of a wait Leaf can't see, asks nothing more."""
+    wakes nothing either."""
     serving(claimed, 1)
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1", "background_tasks": []}
@@ -2132,12 +2121,6 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     turn()
     assert left_owed_ids(claimed) == []
     turn(starts=True)
-    assert left_owed_ids(claimed) == [owed]
-    woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None and f"marked running: {owed}" in woke
-    turn(starts=True)
-    assert left_owed_ids(claimed) == []
-    turn()
     assert left_owed_ids(claimed) == []
 
 
@@ -2201,12 +2184,11 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     assert own_task in capsys.readouterr().out
 
 
-def test_a_start_written_before_the_page_was_held_is_asked_about_once(
+def test_a_start_written_before_the_page_was_held_is_listed_once_it_is(
     page_dir, monkeypatch, interactive, capsys
 ):
     """A start the session wrote before it held the page is its word as any start of
-    the session's is: the first close after it asks once what carries its task,
-    and later turns, whose prompts list it, ask nothing more."""
+    the session's is: a close leaves its task in hand, and later prompts list it."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     serving(page_dir, 1)
@@ -2227,29 +2209,16 @@ def test_a_start_written_before_the_page_was_held_is_asked_about_once(
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
 
-    assert left_owed_ids(page_dir) == [own_task]
-    # A prompt that lists the task spends no check.
-    hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(own_task) in capsys.readouterr().out
-    hooks_model.cmd_hook("claude-code", stop)
-    capsys.readouterr()
-    assert left_owed_ids(page_dir) == [own_task]
-    woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None and f"marked running: {own_task}" in woke
-    hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(own_task) in capsys.readouterr().out
-    hooks_model.cmd_hook("claude-code", stop)
-    capsys.readouterr()
     assert left_owed_ids(page_dir) == []
+    hooks_model.cmd_hook("claude-code", prompt)
+    assert _running_listed(own_task) in capsys.readouterr().out
 
 
 def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
     claimed, interactive, monkeypatch, capsys
 ):
-    """An update's task reminded once and then started is asked about once more, at the
-    first close on it, however often it was named before; a started task likewise.
-    A waiting task that isn't running wakes once via `left_owed` until resumed,
-    deferred (`later`), held (`on_hold`), or ended."""
+    """A started update or task wakes nothing. A waiting task wakes once via
+    `left_owed` until resumed, deferred (`later`), held (`on_hold`), or ended."""
     serving(claimed, 1)
     live = {
         "state": "busy",
@@ -2261,8 +2230,7 @@ def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
-    # 1. An update's task reminded once, then started, is asked about once at the first
-    # close on it, and its start stands past the turn.
+    # 1. An update's task reminded once, then started, wakes nothing more.
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Run the audit."}
     )
@@ -2287,18 +2255,12 @@ def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
         ],
     )
     assert started.exit_code == 0, started.output
-    audit = {"id": "audit", "type": "subagent", "status": "running"}
-    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [audit]})
-    assert left_owed_ids(claimed) == [asked["id"]]
-    assert hooks_model.cmd_watch("claude-code", stop) is not None
-    hooks_model.cmd_hook("claude-code", prompt)
-    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": []})
+    hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == []
 
-    # 2. A started task is asked about once at the first close on it; moving it to
-    # `on_hold` or `later` stops all future wakes.
+    # 2. A started task wakes nothing, and neither does one moved to `on_hold`.
     reply = thread_model.post_reply(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
@@ -2326,19 +2288,6 @@ def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
         .exit_code
         == 0
     )
-    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [audit]})
-    capsys.readouterr()
-    live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert left_owed_ids(claimed) == [tid]
-    woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None
-    assert woke.startswith(f"{claimed}: your turn left 1 item marked running: {tid}")
-    assert "leaf task status" in woke
-    live.update(state="busy", since=datetime.now().astimezone().isoformat())
-    hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(tid) in capsys.readouterr().out
-
-    # If the reminded turn ignores it and ends, it does not wake a second time.
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())

@@ -916,8 +916,8 @@ function openSectionOf(
   return (
     sections.find(
       (section) =>
-        section.open &&
-        (section.entries.some((entry) => entryRows(entry).includes(key)) ||
+        section.drawn.some((entry) => entryRows(entry).includes(key)) ||
+        (section.open &&
           section.sessions.some((session) => sessionKey(session) === key)),
     )?.id ?? null
   );
@@ -2500,7 +2500,7 @@ const Fleet = Html.component({
                 .class("lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
                 .children(h.span.class("lf-fleet-band-label").children(section.label)),
-          section.open
+          section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) =>
                   renderRequest(h, request, {
@@ -2508,10 +2508,12 @@ const Fleet = Html.component({
                     exhibit,
                   }),
                 ),
-                section.entries.flatMap(drawEntry),
-                section.sessions.map((session) =>
-                  renderUnpaged(h, session, rowOptions),
-                ),
+                section.drawn.flatMap(drawEntry),
+                section.open
+                  ? section.sessions.map((session) =>
+                      renderUnpaged(h, session, rowOptions),
+                    )
+                  : null,
               )
             : null,
         );
@@ -2651,9 +2653,9 @@ const Fleet = Html.component({
             : box.onMount(
                 GlideRows({
                   order: sections
-                    .flatMap(({ id, requests: asked, open, entries: listed }) => [
+                    .flatMap(({ id, requests: asked, drawn }) => [
                       ...asked.map((request) => `${id}/${request.id}`),
-                      ...(open ? listed.flatMap(entryRows) : []),
+                      ...drawn.flatMap(entryRows),
                     ])
                     .join(" "),
                   glide: model.glide,

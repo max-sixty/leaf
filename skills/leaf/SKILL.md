@@ -155,9 +155,10 @@ a user's message gets no check, which would delay the answer they are waiting fo
 straight to the reply, which checks the saved source, or for a message in chat read
 `source.error` in `leaf page state <page>`.
 
-Leaf records what your own browser presses on the page as the user's answer. So try its
-controls on a copy of the page's directory: `leaf server start <copy> --lifetime
-persistent`, then `leaf server stop <copy>`.
+Leaf records what your own browser presses on the page as the user's, and pressing it
+back doesn't take it out. So try its controls on a copy of the page's directory, made
+before you serve the page: `leaf server start <copy> --lifetime persistent`, then
+`leaf server stop <copy>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone

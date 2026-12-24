@@ -636,13 +636,18 @@ def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, s
 
 
 def test_a_filter_reads_a_table_and_a_list_as_the_author_wrote_them(browser, serve):
+    """The table's rows are the filter's through a scroll box, and a card that holds a
+    table is still one row."""
     page = open_page(
         browser,
         serve(
-            runs_page().replace(
-                "</lf-filter>",
-                '</lf-filter><lf-filter id="fruit"><ul><li>Apple</li><li>Pear</li></ul>'
-                "</lf-filter>",
+            runs_page()
+            .replace("<table>", '<div style="overflow-x: auto"><table>')
+            .replace(
+                "</table></lf-filter>",
+                '</table></div></lf-filter><lf-filter id="fruit"><ul><li>Apple</li>'
+                "<li>Pear</li></ul><div>Quince<table><tbody><tr><td>Sour</td></tr>"
+                "<tr><td>Yellow</td></tr></tbody></table></div></lf-filter>",
             )
         ),
     )
@@ -661,5 +666,8 @@ def test_a_filter_reads_a_table_and_a_list_as_the_author_wrote_them(browser, ser
 
     fruit = page.locator("#fruit")
     fruit.get_by_role("searchbox").fill("pear")
-    expect(fruit.get_by_role("status")).to_have_text("1 of 2")
+    expect(fruit.get_by_role("status")).to_have_text("1 of 3")
     expect(fruit.get_by_text("Apple")).to_be_hidden()
+    fruit.get_by_role("searchbox").fill("sour")
+    expect(fruit.get_by_role("status")).to_have_text("1 of 3")
+    expect(fruit.get_by_text("Yellow")).to_be_visible()

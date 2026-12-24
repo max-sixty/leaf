@@ -165,12 +165,21 @@ const names = (list = "") =>
 const slug = (field: string) => `data-${field.toLowerCase().replaceAll(" ", "-")}`;
 
 /** The rows the filter holds, and the elements that hold them: a section, whose heading
- *  and field values its rows take, a list, and a table's body, whose fields are the
- *  columns its headings name. */
+ *  and field values its rows take, a list, a box round a table, and the table's body,
+ *  whose fields are the columns its headings name. */
 function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
   const rows = new Map<SourceElement, Row>();
   const holders = new Set<SourceElement>();
   const slugs = fields.map(slug);
+  // A `<div>` with nothing in it but a table, such as a scroll box, is no row of its own
+  // unless it gives a field.
+  const boxes = ({ tag, attrs, children }: SourceElement) =>
+    tag === "div" &&
+    elements(children).some((node) => node.tag === "table") &&
+    children.every((node) =>
+      typeof node === "string" ? !node.trim() : node.tag === "table",
+    ) &&
+    !slugs.some((slug) => slug in attrs);
 
   const table = (node: SourceElement, words: string) => {
     const parts = elements(node.children);
@@ -212,7 +221,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
       if (node.tag === "table") {
         holders.add(node);
         table(node, words);
-      } else if (node.tag === "ul" || node.tag === "ol") {
+      } else if (node.tag === "ul" || node.tag === "ol" || boxes(node)) {
         holders.add(node);
         read(node.children, group, words);
       } else if (node.tag === "section" && !group) {

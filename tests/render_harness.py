@@ -28,6 +28,7 @@ matching build is installed once with `playwright install chromium --only-shell`
 
 import base64
 import difflib
+import gzip
 import hashlib
 import io
 import itertools
@@ -2038,6 +2039,24 @@ def http_error_console(status):
 # Chrome's console line for a request that got no answer, as one a test's route
 # aborts. Firefox writes nothing on its console for it either.
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
+
+
+EXPORT_BUNDLE = re.compile(
+    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
+)
+
+
+def export_bundle(exported: str) -> dict:
+    """The document and resources that `exported`, a `--runtime` export, unpacks."""
+    packed = EXPORT_BUNDLE.search(exported)
+    assert packed is not None
+    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
+
+
+def with_export_bundle(exported: str, bundle: dict) -> str:
+    """`exported` holding `bundle` in place of its own."""
+    packed = base64.b64encode(gzip.compress(json.dumps(bundle).encode())).decode()
+    return EXPORT_BUNDLE.sub(packed, exported)
 
 
 def file_requests(page):

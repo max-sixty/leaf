@@ -1096,17 +1096,15 @@ test("a capture of no target opens its comment in view and Escape puts it away",
   await expect(field).toHaveCount(0);
 });
 
-test("a capture that fails to draw says so and closes", async ({
-  browser,
-  serve,
-}) => {
+test("a capture that fails to draw says so and closes", async ({ browser, serve }) => {
   const page = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
   const target = (await page.locator("#capture-target").boundingBox())!;
   const [left, top] = [Math.trunc(target.x) + 10, Math.trunc(target.y) + 10];
-  const from = page.locator("#capture-first");
+  const from = page.locator("#capture-copy");
+  await from.evaluate((copy) => copy.setAttribute("tabindex", "0"));
   await from.focus();
   const surface = await openCaptureArea(page);
   const drag = async () => {

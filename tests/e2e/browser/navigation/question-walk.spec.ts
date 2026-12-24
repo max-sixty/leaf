@@ -913,7 +913,9 @@ test("an absent walk destination returns to the caller's fallback", async ({
   await expectWalkPosition(page, null);
 
   await page.keyboard.press("t");
-  await expect(page.locator(".lf-live")).toContainText("Thread 1 of 1");
+  await expect(page.locator(".lf-live")).toContainText(
+    "Thread 1 of 1, A page-level thread.",
+  );
 });
 
 test("questions sharing context keep their source identity", async ({

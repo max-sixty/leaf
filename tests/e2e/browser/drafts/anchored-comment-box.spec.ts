@@ -34,6 +34,7 @@ import {
   sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { anchoredComment } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
@@ -451,6 +452,46 @@ test("a box takes no words while its picture uploads", async ({ page, serve }) =
   await expect(box).not.toHaveAttribute("aria-busy", "true");
   await page.keyboard.type("Later");
   await expect(box).toHaveJSProperty("value", "Later");
+});
+
+/** `t` on from a draft closes its box; the picture joins the draft, which `t` finds
+ *  again with it. */
+test("a picture still uploading joins a draft the thread walk passed", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    events: [anchoredComment("p1", "Paragraph 1.")],
+  });
+  const held = await holdMatching(page, () => true, "**/api/media");
+  await openPage(page, served.url);
+  await composeWith(page, "#p3", "Kept");
+  await dispatchPaste(page.locator(BOX), SAMPLE_PNG);
+  const uploadRoute = await held.next();
+  const draft = page.locator("#lf-anchored-comment-box-draft .lf-compose-field");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("h1").click();
+  await page.keyboard.press("t");
+  await page.keyboard.press("t");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  await expect(draft).toHaveCount(0);
+  await uploadRoute.continue();
+  await held.release();
+  await expect
+    .poll(
+      async () =>
+        Object.values(await draftsOnServer(page)).some((kept) =>
+          kept?.text?.includes("![Attached image]"),
+        ),
+      { message: "the picture never reached its draft" },
+    )
+    .toBe(true);
+  await page.keyboard.press("t");
+  await expect(draft).toBeFocused();
+  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
 });
 
 test("pictures uploading for two passages each join their own comment", async ({

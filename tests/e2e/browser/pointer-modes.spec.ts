@@ -4,7 +4,7 @@ import type { Page } from "playwright/test";
 import { dispatchTouch, openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, panelControl, rendered, wordPoint } from "../harness/waits.ts";
+import { openPage, panelControl, rendered, told, wordPoint } from "../harness/waits.ts";
 
 const SLIDER = leafPage(
   "A slider",
@@ -109,6 +109,33 @@ test("a stroke keeps the crosshair of the element it began on, whose cursor show
   await expect.poll(() => cursor(page, "two")).toBe("crosshair");
 });
 
+test("a version arriving during a stroke waits for the stroke to end", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(WORDS);
+  await openPage(page, served.baseUrl);
+  await page.keyboard.press("w");
+  await dragOver(page, "one");
+  await served.publish(
+    2,
+    WORDS.replace("second line", "revised line"),
+    "Revise a line",
+  );
+  await told(page);
+  await rendered(page);
+  await expect(page.locator("#two")).toHaveText("The second line.");
+  const box = (await page.locator("#one").boundingBox())!;
+  await page.mouse.move(box.x + 140, box.y + 12);
+  await page.mouse.up();
+  await expect(page.locator("#two")).toHaveText("The revised line.");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode");
+  await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+});
+
 test("a click with no press before it reaches the page once a stroke is over", async ({
   page,
   serve,
@@ -190,9 +217,31 @@ test("dragging a capture past the window's edge keeps the corner it began at", a
 }) => {
   await openPage(page, (await serve(WORDS)).url);
   const area = await openCapture(page);
+  const pressed = page.evaluate(
+    () =>
+      new Promise<number>((resolve) =>
+        addEventListener("pointerdown", (event) => resolve(event.pointerId), true),
+      ),
+  );
+  await rendered(page);
   await page.mouse.move(200, 150);
   await page.mouse.down();
-  await page.mouse.move(-60, -40);
+  // Playwright's Firefox reports no button down past the edge, where a hand's drag does.
+  await page.evaluate(
+    (pointerId) =>
+      document.body.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerId,
+          clientX: -60,
+          clientY: -40,
+          buttons: 1,
+          isPrimary: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    await pressed,
+  );
   await expect(area.locator(".lf-region-selection")).toBeVisible();
   const box = await area.locator(".lf-region-selection").boundingBox();
   await page.mouse.move(200, 150);

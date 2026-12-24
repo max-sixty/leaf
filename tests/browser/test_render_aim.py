@@ -1478,8 +1478,7 @@ def test_a_reflow_keeps_a_pointed_comment_in_its_row_and_its_reply_going(
     """Which margin row a pointed comment stands in is the document's to say, so a
     reflow that moves its line further from the target's top moves the row with it and
     changes nothing else: the row is the same element, and the reply the user is
-    writing keeps its words and the focus, in the floating panel once a phone's window
-    leaves no room for the card."""
+    writing keeps its words and the focus in its card."""
     page = open_page(
         browser,
         serve(
@@ -1525,10 +1524,9 @@ def test_a_reflow_keeps_a_pointed_comment_in_its_row_and_its_reply_going(
     assert [index for index, _ in after] == [index for index, _ in rows], (
         f"the reflow moved the comment to another margin row: {rows} then {after}"
     )
-    typed = page.locator(".lf-fp-field leaf-text")
-    expect(typed).to_be_focused()
-    expect(typed).to_have_js_property("value", "Still writing")
-    assert typed.evaluate("el => el.selectionStart") == len("Still writin")
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", "Still writing")
+    assert reply.evaluate("el => el.selectionStart") == len("Still writin")
 
 
 def test_undoing_a_settle_brings_a_pointed_comment_back_to_its_row(browser, serve):

@@ -523,19 +523,17 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
         for width in (480, 1200):
             resized(page, width, 900)
             rendered(page)
-            if reply and width == 480:
-                # A phone-width window shows the thread in the floating panel, whether
-                # or not the page draws its target, and the user goes on writing there
-                # with their words and caret.
+            if reply and target == contents and width == 480:
+                # Authored CSS hides the contents at this width, so its thread moves to
+                # the floating panel, and the user goes on writing there with their
+                # words and caret.
                 panel_field = page.locator(".lf-fp-field leaf-text")
                 expect(page.locator(".lf-fp-view")).to_have_count(1)
                 expect(panel_field).to_be_focused()
                 assert panel_field.evaluate("el => el.selectionStart") == len(words) - 1
                 assert _draft_in_view(page, words, panel_field)
                 continue
-            if reply:
-                # Show on page takes the thread to its card from the floating panel,
-                # which took it on the narrow window.
+            if reply and target == contents:
                 page.get_by_role("button", name="Show on page", exact=True).click()
             expect(field).to_have_js_property("value", words)
             if target == contents and width == 480:

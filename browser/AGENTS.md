@@ -110,7 +110,8 @@ they are in and the secondary controls named below.
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
   that. `ACTIONS` (`runtime/lib/icon-paths.js`) gives each action its one symbol and
-  name. An action with two states is one control whose symbol changes with the state. A
+  name. A press that makes a thing never wears that thing's own mark: a speech bubble
+  with a plus starts a thread, and the bubble alone marks one that is there. An action with two states is one control whose symbol changes with the state. A
   reaction shows its emoji alone, with no word or tooltip for its meaning: the
   maintainer chose to let the user and the agent work out what each one means.
 

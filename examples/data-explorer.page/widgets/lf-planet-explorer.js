@@ -35,7 +35,7 @@ import {
 import { ComposeThread } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import {
   ALL,
@@ -567,7 +567,7 @@ function showing(h, { filters }, { shown, without }, planets) {
         .attr("type", "button")
         .on("click", Msg.Asked({ datum: key }))
         .children(
-          iconSvg(h, "comment", "ask-icon"),
+          actionSvg(h, "comment", "ask-icon"),
           "Ask",
           h.span.children(
             !on.length
@@ -1133,7 +1133,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
             .attr("type", "button")
             .attr("aria-label", `Ask the agent about ${name}`)
             .on("click", Msg.Asked({ datum: name }))
-            .children(iconSvg(h, "comment", "ask-icon")),
+            .children(actionSvg(h, "comment", "ask-icon")),
         ),
     );
 }

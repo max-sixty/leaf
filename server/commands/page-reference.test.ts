@@ -289,7 +289,9 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
           "import json, shutil, sys",
           "from pathlib import Path",
           "from leaf.pages.vendoring import cmd_init",
-          "from leaf.source.vocabulary import cmd_reference",
+          "from leaf.source.layer import selected_vocabulary",
+          "from leaf.source.registry.storage import layer_record",
+          "from leaf.source.vocabulary import read_page_registry",
           "tmp = Path(sys.argv[1])",
           "cases = json.loads(sys.argv[2])",
           "out = {}",
@@ -299,7 +301,10 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
           "    fixture = case.get('pageFixtureDir')",
           "    if fixture:",
           "        shutil.copytree(fixture, page_dir / 'page')",
-          "    out[case['name']] = cmd_reference(page_dir)",
+          "    cand = read_page_registry(page_dir)",
+          "    rec = layer_record(page_dir)",
+          "    assert cand is not None and rec is not None",
+          "    out[case['name']] = {**cand.registry, '$instructions': selected_vocabulary(rec, page_dir).instructions}",
           "print(json.dumps(out, ensure_ascii=False))",
         ].join("\n");
 
@@ -311,24 +316,23 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
         assert.strictEqual(pyBatch.exitCode, 0, `${pyBatch.stderr}\n${pyBatch.stdout}`);
         const pyByName = JSON.parse(pyBatch.stdout) as Record<string, unknown>;
 
-        // Cross-check cold `server/main.ts page reference` against `uv run python -m leaf page reference` on all-docs.
+        // Cross-check live `bin/leaf page reference` (via server/vendor/tsconfig.json) against Python's serving vocabulary on all-docs.
         const allDocsDir = pathService.join(tmp, "all-docs");
-        const [pyCli, bunCli] = yield* Effect.all([
-          runProcess(
-            "uv",
-            ["run", "python", "-m", "leaf", "page", "reference", allDocsDir],
-            {
-              cwd: root,
-            },
-          ),
-          runMainCli(["page", "reference", allDocsDir]),
-        ]);
-        assert.strictEqual(pyCli.exitCode, 0, `${pyCli.stderr}\n${pyCli.stdout}`);
-        assert.strictEqual(bunCli.exitCode, 0, `${bunCli.stderr}\n${bunCli.stdout}`);
+        const binLeafCli = yield* runProcess(
+          pathService.join(root, "bin", "leaf"),
+          ["page", "reference", allDocsDir],
+          { cwd: root },
+        );
+        assert.strictEqual(
+          binLeafCli.exitCode,
+          0,
+          `${binLeafCli.stderr}\n${binLeafCli.stdout}`,
+        );
+        assert.strictEqual(binLeafCli.stderr, "");
         assertJsonParity(
-          JSON.parse(bunCli.stdout),
-          JSON.parse(pyCli.stdout),
-          "cold CLI all-docs",
+          JSON.parse(binLeafCli.stdout),
+          pyByName["all-docs"],
+          "bin/leaf page reference all-docs",
         );
 
         for (const testCase of cases) {

@@ -10,8 +10,8 @@
  */
 import {
   type ComponentValue,
-  SimpleBlockNode,
-  TokenNode,
+  type SimpleBlockNode,
+  type TokenNode,
   isFunctionNode,
   isSimpleBlockNode,
   isTokenNode,

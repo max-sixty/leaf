@@ -7,6 +7,7 @@
  * Unknown event kinds and unrecognized fields are preserved verbatim.
  */
 import {
+  Config,
   Effect,
   Equal,
   FileSystem,
@@ -15,6 +16,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { stdoutIsTty, writeFdLine } from "../platform/fs-ops";
 
 export type EventRecord = Readonly<Record<string, unknown>> & {
   readonly seq: number;
@@ -48,6 +50,40 @@ export const jsonlLine = (event: Readonly<Record<string, unknown>>): string =>
     LINE_BREAK_ESCAPE_RE,
     (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
   );
+
+const SESSION_ENV_VARS = [
+  "LEAF_SESSION_ID",
+  "CODEX_THREAD_ID",
+  "PI_SESSION_ID",
+  "ANTIGRAVITY_CONVERSATION_ID",
+  "CLAUDE_CODE_SESSION_ID",
+] as const;
+
+const inHarnessSession: Effect.Effect<boolean> = Effect.gen(function* () {
+  for (const name of SESSION_ENV_VARS) {
+    const value = yield* Config.option(Config.String(name)).pipe(
+      Effect.orElseSucceed(() => Option.none<string>()),
+    );
+    if (Option.isSome(value) && value.value.length > 0) return true;
+  }
+  return false;
+});
+
+/**
+ * Write one JSON object to stdout (`event_log.print_json`, `#11306`), indenting
+ * by two spaces only for a person at a terminal outside any agent harness, and
+ * exiting quietly on `EPIPE`.
+ */
+export const printJson = (
+  record: Readonly<Record<string, unknown>>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.gen(function* () {
+    const human = (yield* stdoutIsTty) && !(yield* inHarnessSession);
+    const body = human ? JSON.stringify(record, null, 2) : jsonlLine(record);
+    yield* writeFdLine(1, body).pipe(
+      Effect.catchTag("BrokenPipeError", () => Effect.void),
+    );
+  });
 
 const isAsciiWhitespace = (byte: number): boolean =>
   byte === 0x20 ||

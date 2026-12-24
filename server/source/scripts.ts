@@ -48,8 +48,9 @@ const parseProgram = (source: string): AstNode | undefined => {
 
 /**
  * Extract literal import/export specifiers from JavaScript source in document
- * order, keeping raw un-decoded specifiers (normalizing valid absolute URLs
- * via `URL.parse`, matching Python's `javascript_imports`).
+ * order that name a file (`/`, `./`, `../`) or `http(s):` URL, leaving package
+ * names, other schemes (such as `node:`), and escaped or computed specifiers
+ * to the browser (`src/leaf/source/resource_urls.py:javascript_imports`, `#11297`).
  */
 export const extractJsImports = (source: string): ReadonlyArray<string> => {
   const program = parseProgram(source);
@@ -57,12 +58,19 @@ export const extractJsImports = (source: string): ReadonlyArray<string> => {
 
   const found: Array<readonly [number, number, string]> = [];
   const recordLiteral = (lit: AstNode & { readonly value: string }): void => {
-    // Keep raw literal contents without decoding JS escape sequences so an
-    // escaped specifier cannot bypass local-path admission.
     let specifier = source.slice(lit.start + 1, lit.end - 1);
     const absolute = URL.parse(specifier);
-    if (absolute !== null) {
+    if (
+      absolute !== null &&
+      (absolute.protocol === "http:" || absolute.protocol === "https:")
+    ) {
       specifier = absolute.href;
+    } else if (
+      !specifier.startsWith("/") &&
+      !specifier.startsWith("./") &&
+      !specifier.startsWith("../")
+    ) {
+      return;
     }
     found.push([lit.start, lit.end, specifier]);
   };

@@ -2,7 +2,7 @@
  * Pure layer registry contract, merging, completion, validation, and stamping
  * (`src/leaf/source/registry/{contract,kernel,layer,page,state,validation,widgets}.py`).
  *
- * Pure synchronous TypeScript backed by `@cfworker/json-schema@4.1.9`
+ * Pure synchronous TypeScript backed by `@cfworker/json-schema@4.2.0`
  * (`server/source/schema.ts`), with zero filesystem I/O and zero `node:*` imports.
  * Composition follows one strict order: merge raw declarations -> resolve
  * `$modules` -> complete defaults -> validate declaration structure -> stamp

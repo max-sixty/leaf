@@ -632,14 +632,12 @@ def _read(page_dir: Path) -> None:
 def inspect_page(page_dir: Path, revision: int | None) -> dict:
     """Count the words of a page's source and list its CSS, scripts and own widgets.
 
-    `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
-    under `hidden`, and words `scanned` in short blocks such as headings and labels; each
-    `coverage` says what its counts leave out. These are measurements, not a check.
-    Opens no browser and leaves the saved source as it is.
+    Dispatched to `server/commands/page-inspect.ts` by `bin/leaf`.
     """
-    from leaf.serving.page_inspection import cmd_inspect
+    del page_dir, revision
+    from leaf.base.refusals import Refused
 
-    return cmd_inspect(page_dir, revision)
+    raise Refused("`leaf page inspect` runs through `bin/leaf` (Bun)")
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -667,12 +665,12 @@ def reference(page_dir: Path) -> dict:
     """Print the registry PAGE/index.html is checked against: what its packages and the
     page itself declare.
 
-    Keys are element names or CSS selectors. `$` keys hold facts of the whole layer, such
-    as `$data.contracts`, and `$instructions` the packages' instructions, by audience
-    and then package."""
-    from leaf.source.vocabulary import cmd_reference
+    Dispatched to `server/commands/page-reference.ts` by `bin/leaf`.
+    """
+    del page_dir
+    from leaf.base.refusals import Refused
 
-    return cmd_reference(page_dir)
+    raise Refused("`leaf page reference` runs through `bin/leaf` (Bun)")
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

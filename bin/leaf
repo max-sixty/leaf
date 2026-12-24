@@ -52,10 +52,11 @@
 # never with the reason, so there the hooks give the reason once, as the session starts,
 # in the field Codex shows its user (`systemMessage`), and otherwise say nothing.
 #
-# Commands ported to the Effect v4 server (`--root`, `mcp`, `page events`, and
-# `page observations`) run directly on Bun from `server/main.ts` with
-# `--tsconfig-override` pointing at `server/vendor/tsconfig.json`, dispatching before
-# the Python sandbox bridge check (`SANDBOX_RUNTIME`).
+# Commands ported to the Effect v4 server (`--root`, `mcp`, `page events`,
+# `page inspect`, `page observations`, and `page reference`) run directly on Bun
+# from `server/main.ts` with `--tsconfig-override` pointing at
+# `server/vendor/tsconfig.json`, dispatching before the Python sandbox bridge
+# check (`SANDBOX_RUNTIME`).
 #
 # A user who sets UV_PROJECT_ENVIRONMENT, as dev containers do, means their own
 # project's environment. uv would build Leaf's there, over their packages, and leave
@@ -155,7 +156,7 @@ if [ -n "$why" ]; then
     echo "$why" >&2
     exit 127
 fi
-if [ "${1:-}" = mcp ] || [ "${1:-}" = --root ] || { [ "${1:-}" = page ] && { [ "${2:-}" = events ] || [ "${2:-}" = observations ]; }; }; then
+if [ "${1:-}" = mcp ] || [ "${1:-}" = --root ] || { [ "${1:-}" = page ] && { [ "${2:-}" = events ] || [ "${2:-}" = inspect ] || [ "${2:-}" = observations ] || [ "${2:-}" = reference ]; }; }; then
     [ "${1:-}" = page ] || [ -x "$root/.venv/bin/leaf" ] ||
         UV_PROJECT_ENVIRONMENT="$root/.venv" "$uv" sync -q --no-dev --project "$root" >&2
     exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"

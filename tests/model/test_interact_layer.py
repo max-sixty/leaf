@@ -2293,8 +2293,7 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     assert state.exit_code == 0, state.output
     assert json.loads(state.output)["active"]["revision"] == 1
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
-    read = leaf("page", "reference", claimed)
-    assert read.exit_code == 0, read.output
+    assert vocabulary_model.read_page_registry(claimed) is not None
 
     assert composed == []
 
@@ -3718,9 +3717,14 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
     assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
-    reading = leaf("page", "reference", page)
-    assert reading.exit_code == 0, reading.output
-    vocab_instructions = json.loads(reading.output)["$instructions"]
+    reading = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reading.returncode == 0, reading.stderr + reading.stdout
+    vocab_instructions = json.loads(reading.stdout)["$instructions"]
     assert list(vocab_instructions) == ["author", "reviewer", "worker"]
     assert list(vocab_instructions["author"]) == ["solo", "night"]
     assert vocab_instructions == {
@@ -4090,9 +4094,14 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
     page = tmp_path / "patch-page"
     initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    reading = leaf("page", "reference", page)
-    assert reading.exit_code == 0, reading.output
-    producer = json.loads(reading.output)["$data"]["contracts"]["unified-diff"][
+    reading = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reading.returncode == 0, reading.stderr + reading.stdout
+    producer = json.loads(reading.stdout)["$data"]["contracts"]["unified-diff"][
         "instructions"
     ]["producer"]
     [(package, script)] = re.findall(
@@ -4195,25 +4204,34 @@ def test_page_reference_includes_shared_instructions(instruction_page, tmp_path)
     """`leaf page reference` is the one home for composed package instructions
     under `$instructions` (audience -> package -> Markdown) alongside widget
     declarations, without adding `$instructions` to the underlying served registry."""
-    result = leaf("page", "reference", instruction_page)
-    assert result.exit_code == 0, result.output
-    vocab = json.loads(result.output)
+    result = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(instruction_page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    vocab = json.loads(result.stdout)
     assert vocab["$instructions"] == {
         "author": {"instructed": "Shared composition instructions.\n"},
         "coordinator": {"instructed": "Assign the selected work.\n"},
     }
     assert "lf-instruction-owner" in vocab
     # Underlying candidate registry stays free of CLI-only `$instructions`.
-    assert (
-        "$instructions"
-        not in vocabulary_model.require_candidate(instruction_page).registry
-    )
+    candidate = vocabulary_model.read_page_registry(instruction_page)
+    assert candidate is not None
+    assert "$instructions" not in candidate.registry
 
     bare = tmp_path / "bare"
     assert leaf("page", "init", "--no-packages", bare).exit_code == 0
-    bare_vocab = leaf("page", "reference", bare)
-    assert bare_vocab.exit_code == 0, bare_vocab.output
-    assert json.loads(bare_vocab.output)["$instructions"] == {}
+    bare_vocab = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(bare)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bare_vocab.returncode == 0, bare_vocab.stderr + bare_vocab.stdout
+    assert json.loads(bare_vocab.stdout)["$instructions"] == {}
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4375,9 +4393,14 @@ def test_page_reference_reads_page_declarations_newer_than_the_active_revision(
             }
         ),
     )
-    reading = leaf("page", "reference", instruction_page)
-    assert reading.exit_code == 0, reading.output
-    instructions = json.loads(reading.output)["lf-instruction-owner"]["instructions"]
+    reading = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(instruction_page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reading.returncode == 0, reading.stderr + reading.stdout
+    instructions = json.loads(reading.stdout)["lf-instruction-owner"]["instructions"]
     assert instructions == "Use the new candidate contract."
     assert source.read_text() == original_html
 

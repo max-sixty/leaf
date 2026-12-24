@@ -8,9 +8,10 @@
  * and page widgets for the saved source or a named captured revision.
  * Opens no browser, activates no revision, and leaves the page untouched.
  */
-import { Console, Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { FileLock } from "../platform/file-lock";
+import { printJson } from "../records/events";
 import { inspectPage } from "../source/inspect";
 import { resolvePageDir } from "../storage/files";
 
@@ -37,6 +38,6 @@ export const pageInspectCommand = Command.make(
         Effect.provide(FileLock.layer),
         Effect.catchTag("PosixError", Effect.die),
       );
-      yield* Console.log(JSON.stringify(report));
+      yield* printJson(report);
     }),
 ).pipe(Command.withDescription("Count a page's words and list its CSS and scripts."));

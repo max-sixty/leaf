@@ -9,8 +9,7 @@
  */
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { writeFdLine } from "../platform/fs-ops";
-import { jsonlLine } from "../records/events";
+import { printJson } from "../records/events";
 import { cmdReference } from "../source/layer";
 import { resolvePageDir } from "../storage/files";
 
@@ -25,9 +24,7 @@ export const pageReferenceCommand = Command.make(
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
       const reference = yield* cmdReference(pageDir);
-      yield* writeFdLine(1, jsonlLine(reference)).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-      );
+      yield* printJson(reference);
     }),
 ).pipe(
   Command.withDescription("Print the elements a page may use, and how to use them."),

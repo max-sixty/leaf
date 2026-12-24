@@ -863,6 +863,81 @@ test(
   },
 );
 
+const SCRIPT_DRAWN_PAGE = leafPage(
+  "Lines a script draws",
+  `<h1>Title</h1><div id="lines"></div><script>document.getElementById("lines").innerHTML =
+  Array.from({ length: 80 }, (_, n) => "<p>Line " + n + ". Its own words, " + n + ".</p>").join("");</script>`,
+);
+
+for (const [where, source, scrolls] of [
+  ["down the page", leafPage("Lines", `<h1>Title</h1>${LINES}`), true],
+  ["down a pane", PANE_PAGE, true],
+  // The page has nothing to scroll until its script draws.
+  ["in what a script draws", SCRIPT_DRAWN_PAGE, false],
+] as const)
+  test(
+    `a scroll while a reload starts leaves the reader where they were (${where})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      await openPage(page, (await serve(heldBack(source))).url);
+      const line = page.locator("p", { hasText: "Line 30." });
+      await scrollToEl(line);
+      await scrollSettled(page);
+      const there = await topOf(line);
+      const born = await page.evaluate(() => performance.timeOrigin);
+      await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+        await page.evaluate(() => setTimeout(() => location.reload()));
+        await held;
+        await page.waitForFunction(
+          (origin: number) =>
+            performance.timeOrigin !== origin &&
+            document.querySelector(".lf-floating-panel") !== null,
+          born,
+        );
+        if (scrolls) expectNear(await topOf(line), there);
+        await page.evaluate(() =>
+          addEventListener("wheel", () => (document.body.dataset["wheeled"] = ""), {
+            capture: true,
+            once: true,
+          }),
+        );
+        await page.mouse.move(400, 300);
+        await page.mouse.wheel(0, -200);
+        await page.waitForSelector("body[data-wheeled]");
+        if (scrolls) await expect.poll(() => topOf(line)).toBeGreaterThan(there + 190);
+        else await page.keyboard.press("PageDown");
+      });
+      await waitUntilReady(page);
+      await scrollSettled(page);
+      expectNear(await topOf(line), there + 100, 102);
+    },
+  );
+
+test(
+  "a press while a reload starts keeps the reader at what they pressed",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(heldBack(SCRIPT_DRAWN_PAGE))).url);
+    await scrollToEl(page.locator("p", { hasText: "Line 30." }));
+    await scrollSettled(page);
+    const born = await page.evaluate(() => performance.timeOrigin);
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await page.evaluate(() => setTimeout(() => location.reload()));
+      await held;
+      await page.waitForFunction(
+        (origin: number) =>
+          performance.timeOrigin !== origin &&
+          document.querySelector(".lf-floating-panel") !== null,
+        born,
+      );
+      await page.locator("h1").click();
+    });
+    await waitUntilReady(page);
+    await scrollSettled(page);
+    await expect(page.locator("h1")).toBeInViewport();
+  },
+);
+
 test("a step after the user left a pending return keeps their newer place", async ({
   page,
   serve,

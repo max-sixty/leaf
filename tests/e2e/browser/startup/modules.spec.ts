@@ -1,5 +1,5 @@
 /** Which modules a page fetches and when: widget modules its markup uses, lazy
- *  renderers and placement, and startup that proceeds while the registry waits. */
+ *  renderers, and startup that proceeds while the registry waits. */
 import fs from "node:fs";
 import path from "node:path";
 import type { BrowserContext, CDPSession, ConsoleMessage, Page } from "playwright/test";
@@ -241,36 +241,78 @@ test("a page loads only the widget modules its markup uses, and loads a reply's 
   await expect(options.locator('lf-option [data-lf-offer="checkbox"]')).toHaveCount(2);
 });
 
-test("comment boxes wait for lazy placement and restore their drafts on reload", async ({
+test("a field opened as the page appears takes every letter", async ({
   browser,
   page,
   serve,
 }) => {
+  const served = await serve(LONG_PAGE, {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "About this bit.",
+        anchor: { element: "p3", quote: "Paragraph 3." },
+      },
+    ],
+  });
+
+  // The scripts a slow connection delivers after the page has shown.
+  await page.addInitScript(() => {
+    performance.setResourceTimingBufferSize(5000);
+    new MutationObserver((_, watch) => {
+      if (!document.querySelector("[data-lf-presented]")) return;
+      performance.mark("presented");
+      watch.disconnect();
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await openPage(page, served.url);
+  const late = await page.evaluate(() => {
+    const presented = performance.getEntriesByName("presented")[0]!.startTime;
+    return performance
+      .getEntriesByType("resource")
+      .filter(
+        ({ name, startTime }) =>
+          startTime >= presented && new URL(name).pathname.endsWith(".js"),
+      )
+      .map(({ name }) => name);
+  });
+  expect(late).not.toEqual([]);
+
+  const typesInto = async (aim: (slow: Page) => Promise<void>) => {
+    const slow = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const released = Promise.withResolvers<void>();
+    await slow.route(
+      (url) => late.includes(url.href),
+      async (route) => {
+        await released.promise;
+        await route.continue().catch(() => {});
+      },
+    );
+    await slow.goto(served.url);
+    await slow.locator("[data-lf-presented]").first().waitFor();
+    await aim(slow);
+    await slow.keyboard.press("c");
+    await slow.keyboard.type("Which of these?");
+    await expect(slow.locator("leaf-text:focus")).toHaveJSProperty(
+      "value",
+      "Which of these?",
+    );
+    released.resolve();
+  };
+  await typesInto(async (slow) => {
+    const { x, y } = (await slow.locator("#p5").boundingBox())!;
+    await select(slow, [x + 4, y + 6], [x + 150, y + 6]);
+  });
+  await typesInto((slow) => slow.keyboard.press("t"));
+  await typesInto(async () => {});
+});
+
+test("comment boxes keep their drafts on reload", async ({ browser, serve }) => {
   const served = await serve(LONG_PAGE);
 
-  // 1. Anchored comment focus waits while floating-ui is held, keeping the page selection intact.
-  const responseField = page.locator(".lf-response-control");
-  await holdRoutes(page, "**/vendor/floating-ui.esm.js", async (held) => {
-    await page.goto(served.url, { waitUntil: "load" });
-    await held;
-    await expect.poll(() => readiness(page)).toBe("arrived");
-
-    const p3 = (await page.locator("#p3").boundingBox())!;
-    await select(page, [p3.x + 4, p3.y + 6], [p3.x + 150, p3.y + 6]);
-    await page.keyboard.press("c");
-    await expect(responseField).toBeHidden();
-    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-      true,
-    );
-    expect(
-      await page.evaluate(() => (getSelection()?.toString().length ?? 0) > 0),
-    ).toBe(true);
-  });
-  await expect(responseField).toBeVisible();
-  await expect(responseField).toBeFocused();
-  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
-
-  // 2. Comment boxes mount their fields on first open and keep both page and anchored drafts across reload.
+  // Comment boxes mount their fields on first open and keep both page and anchored drafts across reload.
   const draftPage = await browser.newPage();
   await openPage(draftPage, served.url);
   const cardBox = draftPage.locator('.lf-fp-field leaf-text[name="comment"]');
@@ -384,7 +426,7 @@ test("a kept draft and an input method reach the editor as it loads", async ({
   await expect(field).toBeFocused();
 });
 
-test("unavailable lazy editor and floating-ui modules degrade cleanly", async ({
+test("an unavailable lazy editor module degrades cleanly", async ({
   browser,
   serve,
 }) => {
@@ -415,20 +457,6 @@ test("unavailable lazy editor and floating-ui modules degrade cleanly", async ({
   await expect(field).toHaveJSProperty("value", "Written\nplain");
   await expectFailedImport(editorPage, () => editorPage.keyboard.press("Enter"));
   await expect(editorPage.locator(".lf-live")).toHaveText("Message added");
-
-  const floatPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await floatPage.route("**/vendor/floating-ui.esm.js", refuse);
-  await floatPage.goto(served.url, { waitUntil: "load" });
-  await waitUntilReady(floatPage);
-  await focus.call("releaseFocus", floatPage);
-
-  await expectFailedImport(floatPage, () => floatPage.keyboard.press("t"));
-  await expect(floatPage.locator(".lf-margin-preview")).toBeHidden();
-  await expectFailedImport(floatPage, () =>
-    floatPage.locator("#p10").click({ modifiers: ["Alt"] }),
-  );
-  await expect(floatPage.locator(".lf-anchored-comment-box")).toBeHidden();
-  await expect(floatPage.locator(".lf-anchored-comment-box-draft")).toBeHidden();
 });
 
 test("a page with a diff loads the renderer when it draws lines", async ({

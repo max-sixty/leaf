@@ -295,6 +295,42 @@ def test_a_lazy_image_far_down_the_page_waits_for_the_reader(request, serve, eng
     page.wait_for_function(drawn, arg="far")
 
 
+def test_media_keeps_its_written_size_until_a_theme_fits_it(browser, serve):
+    """A page with no theme draws a picture at the width and height its author wrote, as
+    HTML does. A theme fits each picture to its container, as Leaf's own drawing idiom
+    and an option's card do on either page."""
+    picture = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+        "width='300' height='100'/%3E"
+    )
+    source = leaf_page(
+        "Sizes",
+        f"""<h1>Sizes</h1><div style="width: 800px">
+        <svg id="full" width="100%" height="400" viewBox="0 0 100 100"></svg>
+        <svg id="wide" width="1000" height="50" viewBox="0 0 1000 50"></svg>
+        <img id="square" width="200" height="200" src="{picture}" alt="Square" />
+        <svg id="drawing" class="lf-drawing" width="1000" viewBox="0 0 1000 50"></svg>
+        </div><lf-group id="pick"><h2>Which?</h2><lf-options id="screens" across>
+        <lf-option id="one"><h3>One</h3><svg id="screen" width="1400" height="300"
+          viewBox="0 0 1400 300"></svg></lf-option>
+        <lf-option id="two"><h3>Two</h3></lf-option></lf-options></lf-group>""",
+        layout=None,
+    )
+    for packages, sizes in (
+        ((), {"full": [800, 400], "wide": [1000, 50], "square": [200, 200]}),
+        (("ui",), {"full": [800, 800], "wide": [800, 40], "square": [200, 67]}),
+    ):
+        page = open_page(browser, serve(source, packages=packages, reading=False))
+        for name, size in sizes.items():
+            box = page.locator(f"#{name}").bounding_box()
+            assert box and [round(box["width"]), round(box["height"])] == size, name
+        card, screen = (page.locator(at).bounding_box() for at in ("#one", "#screen"))
+        assert card and screen
+        assert screen["x"] + screen["width"] <= card["x"] + card["width"]
+        drawing = page.locator("#drawing").bounding_box()
+        assert drawing and [drawing["width"], drawing["height"]] == [800, 40]
+
+
 def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):
     """`.lf-scroll` lets direct-child media keep its drawn width and scroll sideways,
     while images nested inside a scrolling table keep `max-width: 100%` and fit their

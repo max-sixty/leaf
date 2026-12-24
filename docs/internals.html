@@ -4611,8 +4611,8 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 <p id="revisions-older">
                   Viewing an older version from Versions resolves anchors against that
                   version. A thread whose element is missing from it reads
-                  <strong>Not found</strong>, and one whose element it has without the
-                  quoted words reads <strong>Changed</strong>.
+                  <strong>Not on the page now</strong>, and one whose element it has
+                  without the quoted words reads <strong>Changed</strong>.
                 </p>
               </details>
             </section>
@@ -6846,11 +6846,16 @@ flowchart LR
                 <strong>Another website</strong> open in the user’s browser can’t read a
                 Leaf page or write to it. It can’t open one either, since each page’s
                 address holds a part only the key’s holder can work out, except by going
-                Back to a page the user left in the same tab.
+                Back to a page the user left in the same tab or, in Chrome, by
+                redirecting a tab in which the user typed that website’s address. Where
+                the page is served over http on a hostname, a website on a sibling host,
+                as <code>other.example.com</code> is to <code>leaf.example.com</code>,
+                can open it too.
               </li>
               <li id="access-pages">
                 <strong>Another Leaf page</strong> on the machine can’t read this page’s
-                content or write to it from its scripts.
+                content or write to it from its scripts. Where the pages are served over
+                http on a hostname, its scripts can open this page in a tab.
               </li>
               <li id="access-accounts">
                 <strong>Another account</strong> on the machine can’t open Leaf’s files:

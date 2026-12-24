@@ -55,7 +55,13 @@ const validateTaskText = (
   text: string | undefined,
   prefix = "",
 ): Effect.Effect<void, RefusedError> => {
-  if ((status === "running" || status === "on_hold") && text === undefined) {
+  if (
+    (status === "running" ||
+      status === "on_hold" ||
+      status === "failed" ||
+      status === "dropped") &&
+    text === undefined
+  ) {
     return Effect.fail(
       new RefusedError({
         reason: `${prefix}${status} requires --text`,
@@ -310,7 +316,7 @@ const taskStatusCommand = resultCommand(
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription(
-          "a line the user reads (required with running or on_hold; optional detail with done/failed/dropped)",
+          "a line the user reads: what you are doing, required with running; what the task waits on, required with on_hold; why it ended, required with failed and dropped; where the result is, with done",
         ),
       ),
     ),

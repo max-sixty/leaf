@@ -33,14 +33,19 @@ import json
 import re
 from pathlib import Path
 
-from leaf.base.schema import ASSETS, BUNDLED_PACKAGES, MEDIA_DIR
-from leaf.base.state import KERNEL_REGISTRY
-from leaf.serving.media import media_name
-from leaf.source.registry.contract import complete_declarations, is_element_name
+from leaf.source.registry.contract import complete_declarations
 from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, declared_records, prompts
 from leaf_dev.example_data import PRODUCT_DOCS, WORKED_EXAMPLES, document_metadata
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets
+from leaf_dev.page_io import (
+    ASSETS,
+    BUNDLED_PACKAGES,
+    KERNEL_REGISTRY,
+    MEDIA_DIR,
+    is_element_name,
+    media_name,
+)
 
 DOCS = ROOT / PRODUCT_DOCS
 EXAMPLES = ROOT / WORKED_EXAMPLES

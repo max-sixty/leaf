@@ -105,7 +105,7 @@ describe("render/findings", () => {
           "/api/state",
         ).pipe(Effect.flip);
         assert.isTrue(disposed);
-        assert.include(httpErr.message, "HTTP 500 from /api/state");
+        assert.include(httpErr.message, "/api/state returned HTTP 500");
         assert.include(httpErr.message, "missing id");
       }),
   );

@@ -178,11 +178,11 @@ export const servedJson = <A = Record<string, unknown>>(
     const response = await page.request.get(target, { timeout: timeoutMs });
     try {
       if (!response.ok()) {
-        const detail = await response.text().catch(() => "");
+        const detail = (await response.text().catch(() => "")).trim();
         throw new Error(
-          detail.trim().length > 0
-            ? `HTTP ${response.status()} from ${path}: ${detail.trim()}`
-            : `HTTP ${response.status()} from ${path}`,
+          detail
+            ? `${path} returned HTTP ${response.status()}: ${detail}`
+            : `${path} returned HTTP ${response.status()}`,
         );
       }
       return (await response.json()) as A;

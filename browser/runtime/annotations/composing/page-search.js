@@ -8,7 +8,7 @@
  * comes from one reading of the page, in the task that asks. A change to the page's words
  * is answered a task later, so several changes find once. Until then a match in the list
  * can have left the page: a press that steps or selects finds again first (`refresh`), and
- * what draws a match or hears a press on it asks `matchIsRangeable`.
+ * the walk and a press on the marked match ask `matchIsRangeable`.
  *
  * The marks, the count, the walk's pips and what widgets read (`PageSearch`) all derive
  * from that one state. */
@@ -23,7 +23,6 @@ import {
   Html,
   Layer,
   ListNavigation,
-  PubSub,
   Schema,
   Stream,
   UiAtom,
@@ -45,6 +44,7 @@ import {
   pageModeHandBack,
   PageModes,
   pageModeStands,
+  takeHandBack,
 
 } from "../../dom/page-modes.js";
 import { AnchorTravel } from "../../features/anchor-travel.js";
@@ -137,12 +137,6 @@ const searchStands = (get          ) => get(search.atom).found.length > 0;
 export const SearchSteps = UiAtom.share(Atom.make(searchStands), {
   name: "SearchSteps",
 });
-/** The page's search asked for, standing already or not, which the floating panel's view
- *  hears to clear its field and land the user in it. */
-export class PageSearchAsks extends Context.Service
-
-
- ()("leaf/PageSearchAsks") {}
 
 // ---------- a match ----------
 
@@ -172,7 +166,6 @@ const sameMatch = (left       , right       ) =>
       start === right[index] .start &&
       end === right[index] .end,
   );
-const matchId = objectIds();
 
 // Whether any of a match's lines shows, clipped by what clips its own block.
 function matchShows(segments       ) {
@@ -228,13 +221,14 @@ export const searchMarksLayer = Layer.effectDiscard(
         const all = Object.assign(new Highlight(), { priority: 4 });
         const holding = new Map                 ();
         // One at a time, since a call takes only so many arguments.
-        for (const range of found.flatMap(matchRanges)) {
-          all.add(range);
-          for (const node of [range.startContainer, range.endContainer]) {
-            const element = holdingElement(node);
-            if (element) holding.set(element, "");
+        for (const match of found)
+          for (const range of matchRanges(match)) {
+            all.add(range);
+            for (const node of [range.startContainer, range.endContainer]) {
+              const element = holdingElement(node);
+              if (element) holding.set(element, "");
+            }
           }
-        }
         holders(holding);
         if (all.size) CSS.highlights.set(SEARCH_MATCH, all);
         else CSS.highlights.delete(SEARCH_MATCH);
@@ -258,35 +252,6 @@ export const searchMarksLayer = Layer.effectDiscard(
     yield* Effect.addFinalizer(() => Effect.sync(() => paint(NONE)));
   }),
 );
-
-// Where the search's walk stands. An open search owns its marked match; an accepted one
-// owns the selection made from it, and leaving that ends the walk.
-function walkStands(get          ) {
-  const { found, active, reading } = get(search.atom);
-  const segments = found[active];
-  if (!segments || !matchIsRangeable(segments)) return null;
-  if (!pageSearchOpen(get)) {
-    get(selectionAtom);
-    if (!selectionIs(segments)) return null;
-  }
-  return {
-    target: matchId(segments),
-    destination: (index        ) => matchId(found[index] ),
-    position: active + 1,
-    total: found.length,
-    noun: "Match",
-    qualifier: "",
-    marks:
-      found.length > CLICKABLE_PIPS_AT_MOST
-        ? undefined
-        : found.map((match)           => ({
-            mark: "plain",
-            unread: false,
-            working: false,
-            ...(matchIsRangeable(match) && { label: describe(match, reading ) }),
-          })),
-  };
-}
 
 // ---------- keys ----------
 
@@ -368,7 +333,7 @@ export class SearchPage extends Command.Service            ()("leaf/SearchPage",
   args: { value: Schema.String },
 }) {}
 const HandBack = leaveCommand("PickerKeys.handBack", () => {
-  const owed = readAtom(pageModeHandBack);
+  const owed = takeHandBack();
   return owed && { places: [owed.opener], from: null, intent: owed.intent };
 });
 const PickerKeysMessage = UiSchema.TaggedEnum({
@@ -438,7 +403,6 @@ export class PageFinder extends Context.Service                               ()
       const selectMode = yield* SelectMode;
       const travel = yield* AnchorTravel;
       const say = yield* Notifications;
-      const asks = yield* PageSearchAsks;
       // The travel to a match, which running `Effect.void` there stops.
       const showing = yield* FiberHandle.make      ();
       const runShowing = yield* FiberHandle.runtime(showing)       ().pipe(
@@ -507,11 +471,40 @@ export class PageFinder extends Context.Service                               ()
       // Each change is heard in the task that made it, and answered in a later one, when
       // the first of them finds again and the rest find nothing stale.
       yield* Stream.runForEach(walk.changes, () =>
-        search.peek().query
+        pageSearchOpen(readAtom)
           ? Effect.andThen(Effect.yieldNow, Effect.sync(refresh))
           : Effect.void,
       ).pipe(Effect.forkScoped({ startImmediately: true }));
 
+      const matchId = objectIds();
+      // Where the search's walk stands. An open search owns its marked match; an accepted one
+      // owns the selection made from it, and leaving that ends the walk.
+      const walkStands = (get          ) => {
+        const { found, active, reading } = get(search.atom);
+        const segments = found[active];
+        if (!segments || !matchIsRangeable(segments)) return null;
+        if (!pageSearchOpen(get)) {
+          get(selectionAtom);
+          if (!selectionIs(segments)) return null;
+        }
+        return {
+          target: matchId(segments),
+          destination: (index        ) => matchId(found[index] ),
+          position: active + 1,
+          total: found.length,
+          noun: "Match",
+          qualifier: "",
+          marks:
+            found.length > CLICKABLE_PIPS_AT_MOST
+              ? undefined
+              : found.map((match)           => ({
+                  mark: "plain",
+                  unread: false,
+                  working: false,
+                  ...(matchIsRangeable(match) && { label: describe(match, reading ) }),
+                })),
+        };
+      };
       const beginMatchWalk = (press                    = null) => {
         const { query, active, found } = search.peek();
         return (
@@ -581,7 +574,6 @@ export class PageFinder extends Context.Service                               ()
           if (!anchoringIsReady(readAtom)) return;
           clear();
           modes.enter(mode);
-          PubSub.publishUnsafe(asks, undefined);
           say.announce("Search the page.");
         },
         back: () => {
@@ -592,7 +584,7 @@ export class PageFinder extends Context.Service                               ()
         },
         // New words land on the first match from the top of the window down, else the first.
         find: (query) => {
-          if (!query) return search.set(NONE);
+          if (!query) return clear();
           const now = look(query);
           const { found } = now;
           const below = found.findIndex((match) => segmentsBox(match).bottom > 0);
@@ -614,7 +606,7 @@ export class PageFinder extends Context.Service                               ()
           const { found, active } = search.peek();
           const stood = was.found[was.active];
           const standing = found[active];
-          if (standing && (!stood || sameMatch(standing, stood))) accept(standing);
+          if (stood && standing && sameMatch(standing, stood)) accept(standing);
         },
         repeat: (direction) => {
           if (!accepted) return say.notice("No search to repeat");

@@ -55,7 +55,8 @@ import { retainUserIntent,                 } from "./user-intent.js";
 
 // The modes standing, outermost first.
 const standing = createStateAtom                     ([]);
-// Where the last mode the user backed out of hands them, until a mode next stands.
+// Where the last mode the user backed out of hands them, until a view takes it, or a mode
+// or another surface takes the user.
 const owed = createStateAtom
 
 
@@ -68,6 +69,13 @@ export const pageModeStands = (get          , id            ) =>
 export const pageModesStand = (get          ) => get(standing.atom).length > 0;
 /** The hand-back a view owes the user once it has drawn the mode gone. */
 export const pageModeHandBack = owed.atom;
+/** Takes the hand-back, so that the next mode left, with others standing under it, is owed
+ *  one of its own. */
+export const takeHandBack = () => {
+  const now = owed.peek();
+  owed.set(null);
+  return now;
+};
 
 
 
@@ -112,6 +120,7 @@ export class PageModes extends Context.Service                             ()(
         if (back) owed.set({ opener: ended.opener, intent: retainUserIntent() });
       },
       leaveAll: () => {
+        owed.set(null);
         for (let last; (last = standing.peek().at(-1));) end(last);
         yields?.({ views: false });
       },

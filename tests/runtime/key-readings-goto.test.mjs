@@ -10,7 +10,6 @@ import "./boot.mjs";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
   PageFinder,
-  PageSearchAsks,
   PickerKeys,
   pickerLayer,
 } from "/runtime/annotations/composing/page-search.js";
@@ -39,8 +38,6 @@ adoptRegistry(
 );
 
 test("Select mode's way out says where it goes as search opens over the hints", async (t) => {
-  // The channel search's asks go by, which the application provides (application.js).
-  t.after(provideDocumentLayer(document, viewChannel(PageSearchAsks)));
   const modes = getService(PageModes);
   // The keyboard as the document's root hosts it, with the picker's keys as the chrome
   // draws them.
@@ -54,7 +51,6 @@ test("Select mode's way out says where it goes as search opens over the hints", 
           Notifications.layer(() => false),
           Layer.succeed(PageModes, modes),
           Layer.succeed(PageWalk, getService(PageWalk)),
-          Layer.succeed(PageSearchAsks, getService(PageSearchAsks)),
           Layer.succeed(AnchorTravel, /** @type {any} */ ({})),
         ),
       ),

@@ -120,7 +120,6 @@ import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { Aim } from "./annotations/composing/aim.js";
 import {
   PageFinder,
-  PageSearchAsks,
   pickerLayer,
   searchMarksLayer,
 } from "./annotations/composing/page-search.js";
@@ -768,7 +767,6 @@ export function applicationLayer({
         // What reaches the floating panel's view from outside it, which its tellers and
         // the view share (panel/panel-events.js, `viewChannel`).
         viewChannel(PanelActs),
-        viewChannel(PageSearchAsks),
       ).pipe(Layer.provideMerge(PageModes.layer)),
     ),
   );

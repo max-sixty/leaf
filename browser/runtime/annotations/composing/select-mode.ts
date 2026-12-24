@@ -183,7 +183,10 @@ export const selectDoor = (get: AtomRead): KeyRow => ({
   description: "Comment on an element",
   keys: ["s"],
   touch: { words: "Select mode", group: "annotate" },
-  does: anchoringIsReady(get) ? "runs" : "unavailable",
+  does:
+    anchoringIsReady(get) && !pageModeStands(get, "select-mode")
+      ? "runs"
+      : "unavailable",
 });
 /** The mode's keys while it chooses a target, with page search's way in among them. Escape
  *  takes back a typed letter in a row of its own, so the way out always says what it

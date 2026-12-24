@@ -6943,8 +6943,8 @@ def test_a_walk_through_search_matches_in_closed_tabs_reaches_each_in_turn(
 
 
 def test_enter_selects_the_match_after_a_change_to_the_page(browser, serve):
-    """A change to the page's words, such as a step opening a match's tab, makes the
-    search find its matches again. Enter still selects the match the search stood on."""
+    """Enter in the task that put another match before the one the search stands on
+    still selects that one, and `n` goes on from it."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("needle")
@@ -6952,17 +6952,27 @@ def test_enter_selects_the_match_after_a_change_to_the_page(browser, serve):
     expect(status).to_have_text("1 of 4")
     page.evaluate(
         """() => {
-          const words = document.createElement("p");
-          words.innerHTML =
-            'Four documents. <span style="visibility: hidden">A needle unseen.</span>';
-          document.getElementById("docs").before(words);
+          document.addEventListener(
+            "keydown",
+            () => {
+              const words = document.createElement("p");
+              words.id = "added";
+              words.textContent = "A needle the agent added.";
+              document.getElementById("docs").before(words);
+            },
+            { capture: true, once: true },
+          );
         }"""
     )
     page.keyboard.press("Enter")
-    page.wait_for_function(
-        "() => getSelection().anchorNode?.parentElement?.closest('lf-text-document')"
-        "?.id === 'd0' && String(getSelection()) === 'needle'"
+    selected = (
+        "(id) => getSelection().anchorNode?.parentElement?.closest('lf-text-document')"
+        "?.id === id && String(getSelection()) === 'needle'"
     )
+    page.wait_for_function(selected, arg="d0")
+    expect(page.locator("#added")).to_be_visible()
+    page.keyboard.press("n")
+    page.wait_for_function(selected, arg="d1")
 
 
 def test_a_step_back_past_the_first_search_match_reaches_the_last(browser, serve):

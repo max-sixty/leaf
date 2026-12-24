@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Atom, Component, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
-import { PageSearchAsks } from "/runtime/annotations/composing/page-search.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
@@ -75,7 +74,7 @@ async function panel(props) {
       UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
       shownAnew(state.atom),
     ),
-    Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
+    viewChannel(PanelActs),
   );
   // The panel's view beside the keyboard, as the document's root draws both.
   const root = mountChrome(withKeyboard(view), host, Atom.make({}));

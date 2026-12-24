@@ -9,8 +9,8 @@
  *   `null` when search closes so DOM and `StaticRange` references drop immediately.
  * - The family's output atom returns `EMPTY_SEARCH_COUNTS` whenever the scope holds zero
  *   matches (avoiding re-renders on unrelated widgets) and reuses its prior reference via
- *   `get.self()` when stepping stays within the same slot. */
-import { Atom, Option, Schema, UiAtom } from "/vendor/effect-ui.js";
+ *   `get.self()` while the counts and the active slot are the same. */
+import { Atom, Equal, Option, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { PageSearch } from "/runtime/effect-widget.js";
 
 export const SearchCountsSchema = Schema.Struct({
@@ -109,7 +109,7 @@ export function createSearchCountsFamily                                        
       if (
         previous &&
         previous.open &&
-        previous.counts === indexed.counts &&
+        Equal.equals(previous.counts, indexed.counts) &&
         previous.active === active
       )
         return previous;

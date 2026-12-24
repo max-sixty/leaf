@@ -7,6 +7,7 @@ import { getService, provideDocumentLayer } from "/runtime/base/document-context
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   pageModeHandBack,
+  takeHandBack,
   PageModes,
   pageModeStands,
 } from "/runtime/dom/page-modes.js";
@@ -98,5 +99,18 @@ test("only a way out the user takes hands them back, to where they entered from"
   leave("select-mode", { back: true });
   assert.equal(readAtom(pageModeHandBack).opener, button);
   enter(mode("draw"));
+  assert.equal(readAtom(pageModeHandBack), null);
+});
+
+test("a hand-back is owed once, for each way out, and none once another surface takes the user", (t) => {
+  const { enter, leave, leaveAll, mode } = modesHeard(t);
+  enter(mode("design"));
+  enter(mode("page-search", { nestsIn: ["design"] }));
+  leave("page-search", { back: true });
+  assert.ok(takeHandBack());
+  assert.equal(readAtom(pageModeHandBack), null);
+  leave("design", { back: true });
+  assert.ok(readAtom(pageModeHandBack));
+  leaveAll();
   assert.equal(readAtom(pageModeHandBack), null);
 });

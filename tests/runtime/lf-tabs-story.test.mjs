@@ -516,7 +516,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.deepEqual(innerAt4, { open: true, counts: [2, 0, 1], active: 2 });
 
   // One more match in inactive part-b, outside inner-tabs: partsAtom updates, and
-  // innerAtom says what it said.
+  // innerAtom keeps the exact same state reference.
   showSearch({
     open: true,
     query: "copper",
@@ -528,7 +528,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     counts: [5, 1],
     active: 0,
   });
-  assert.deepEqual(registry.get(innerAtom), innerAt4);
+  assert.equal(registry.get(innerAtom), innerAt4);
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active into part-b marks part-b active and clears active on inner-tabs.

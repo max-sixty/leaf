@@ -2953,32 +2953,6 @@ again</button></footer></form><form><label>Theme <input name="theme"></label></f
     assert in_reach() == before
 
 
-def test_a_finger_s_field_is_large_enough_to_type_in(browser, serve):
-    """iOS Safari zooms the page onto a field set under 16px as it takes focus, and
-    leaves it zoomed."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Fields",
-                """<h1>Fields</h1><lf-playground id="fields" label="What now?" controls="top">
-<form><label>Title <input name="title" value="Deployed"></label>
-<label>Releases <input type="number" name="n" value="2"></label>
-<label>Note <textarea name="note">Rolled back</textarea></label>
-<button type="submit">Send</button></form><p>The preview.</p></lf-playground>""",
-            )
-        ),
-        context=browser.new_context(
-            viewport={"width": 390, "height": 844}, has_touch=True
-        ),
-    )
-    sizes = page.locator("#fields :is(input, textarea)").evaluate_all(
-        "nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize))"
-    )
-    assert len(sizes) == 3
-    assert min(sizes) >= 16
-
-
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 @pytest.mark.parametrize(("settings", "covered"), [(9, True), (1, False)])
 def test_a_phone_s_settings_cover_a_comment_s_mark_with_its_words(

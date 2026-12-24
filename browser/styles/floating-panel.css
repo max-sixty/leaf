@@ -101,8 +101,10 @@
   /* An on-screen keyboard moves the panel only while the user types in it. Moved for a
      box on the page, it would take the room that box and its words need. */
   .lf-floating-panel:not(:focus-within) {
-    --lf-safe-top: env(safe-area-inset-top, 0px);
     --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .lf-floating-panel:focus-within {
+    --lf-safe-top: calc(env(safe-area-inset-top, 0px) + var(--lf-window-pan, 0px));
   }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.
      Both fixed boxes resolve against the same viewport, including under root zoom. */

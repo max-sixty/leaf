@@ -7,9 +7,10 @@
  *
  * Safari can also pan the window up behind the keyboard, as when the user scrolls or a box
  * takes focus, which brings that much of the window's foot back into view and takes as
- * much of its top out of it. `--lf-window-pan` states that, and `--lf-safe-top` counts it,
- * so what Leaf fixes at the window's top stands where the user sees it. Pinch zoom shrinks the visible
- * viewport with no keyboard up, so while it is zoomed nothing is stated. */
+ * much of its top out of it. `--lf-window-pan` states that, and the floating panel counts it
+ * while the user types there (floating-panel.css), so a panel at the window's top stands
+ * where the user sees it. Pinch zoom shrinks the visible viewport with no keyboard up, so
+ * while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { nextAnimation } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";

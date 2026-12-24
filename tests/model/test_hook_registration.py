@@ -1380,10 +1380,9 @@ def test_the_hook_transport_imports_no_page_model():
     assert unlisted_dependencies(imported, EVERY_TURN_DEPENDENCIES) == {}
 
 
-# The browser run (`render_check/page_code.py`), and the Codex transport, whose import
-# registers an exit handler: a step that draws nothing in a browser and asks Codex
-# nothing loads neither.
-UNASKED = ("leaf.pages.render_check.page_code", "leaf.agents.codex")
+# Playwright and the Codex transport, whose import registers an exit handler: a step
+# that draws nothing in a browser and asks Codex nothing loads neither.
+UNASKED = ("playwright", "leaf.agents.codex")
 
 
 @pytest.mark.parametrize(

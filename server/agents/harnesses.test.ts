@@ -677,6 +677,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         const mockState = Layer.succeed(
           StateHome,
           StateHome.of({
+            root: "/state/leaf",
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",
@@ -686,6 +687,8 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
             sessionClaimsDir: (sid) => `/state/leaf/claims/${sid}`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
+            pageFiles: (kind, name, p) =>
+              `/state/leaf/${kind}/${name}-${p.slice(0, 12)}`,
           }),
         );
         const deniedClaims = yield* heldClaims().pipe(

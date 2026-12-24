@@ -121,10 +121,25 @@ const available = (
   verb                     ,
 )          => Boolean(state?.[verb]?.available);
 
+/** Whether Done sent what the user's picks still say. One they have changed since waits
+ * for Done again, which sends the new picks rather than taking the answer back. */
+const doneStands = (state                         )          => {
+  if (!isAnswered(state)) return false;
+  const sent = state?.answer?.detail;
+  const now = state?.choose?.detail;
+  if (!sent?.value || !now?.value) return true;
+  const picks = (detail                                   ) =>
+    JSON.stringify([
+      [...choiceIds(detail.value)].sort(),
+      (detail.words                                 ) ?? [],
+    ]);
+  return picks(sent) === picks(now);
+};
+
 const doneAvailable = (state                         )          => {
   const answer = state?.answer;
-  return answer && "action" in answer && answer.action
-    ? Boolean(answer.undoable)
+  return doneStands(state)
+    ? Boolean(answer && "undoable" in answer && answer.undoable)
     : Boolean(answer?.available);
 };
 
@@ -561,7 +576,7 @@ const groupKeys = (
               contextKeys: digit("done"),
               decision: true,
               commits: true,
-              chosen: isAnswered(state),
+              chosen: doneStands(state),
               title: "Done",
               when: doneAvailable(state),
               message: OptionsMessage.PressedDone(),
@@ -585,17 +600,24 @@ const choose = (
     ...(attempt && { attempt }),
   }).pipe(Command.asNoop);
 
+/** What the user has picked, with `text` joining it as an answer in their own words. */
+const pickedWith = (props              , facts            , text         ) => {
+  const config = groupConfig(props);
+  if (text !== undefined && !config.multiple) return { value: [], words: [text] };
+  const own = ownWords(props.state);
+  return {
+    value: pickedIds(props, allOptions(config, facts)),
+    words: text === undefined ? own : [...own.filter((words) => words !== text), text],
+  };
+};
+
 const answerInWords = (
   props              ,
   facts            ,
   { text, attempt }                                                ,
 ) => {
-  const config = groupConfig(props);
-  const picked = config.multiple ? pickedIds(props, allOptions(config, facts)) : [];
-  const others = config.multiple
-    ? ownWords(props.state).filter((words) => words !== text)
-    : [];
-  return choose(picked, [...others, text], `Answered “${text}”`, attempt);
+  const { value, words } = pickedWith(props, facts, text);
+  return choose(value, words, `Answered “${text}”`, attempt);
 };
 
 
@@ -743,7 +765,7 @@ export const Options = Html.component({
     PressedDone: ($) => {
       const state = $.props.state;
       if (!doneAvailable(state)) return $.model;
-      return isAnswered(state)
+      return doneStands(state)
         ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
         : $.run(ReadUnsent.make({ group: groupConfig($.props).id }));
     },
@@ -756,7 +778,7 @@ export const Options = Html.component({
       return (sends ? $.run(answerInWords(props, $.reads.facts, left)) : $).run(
         RecordAction.make({
           verb: "answer",
-          detail: {},
+          detail: pickedWith(props, $.reads.facts, sends ? left.text : undefined),
           says: "Marked answered",
         }).pipe(Command.asNoop),
       );
@@ -792,7 +814,7 @@ export const Options = Html.component({
     const own = ownWords(state).map((words) => ({ words, name: ownName(words) }));
     const { open } = model;
     const collapsed = settled && !open;
-    const answered = isAnswered(state);
+    const done = doneStands(state);
     const canChoose = available(state, "choose");
     const drawnOptions                = options.map((option, index) => {
       const checked = picked.has(option.id);
@@ -924,7 +946,7 @@ export const Options = Html.component({
                         (press) =>
                           keys
                             .control(press, "option.done")
-                            .attr("aria-pressed", answered ? "true" : "false")
+                            .attr("aria-pressed", done ? "true" : "false")
                             .attr(
                               "aria-disabled",
                               doneAvailable(state) ? undefined : "true",

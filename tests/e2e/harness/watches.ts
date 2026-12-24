@@ -142,14 +142,7 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (url.startsWith("chrome:")) return null;
   const kind = message.type();
   if (kind === "warning" && text.startsWith(REORDERED_MICROTASKS)) return null;
-  // Firefox attributes Playwright's trace recorder (`frameSnapshotStreamer`, reading
-  // `scrollTop` during reload under `trace: "retain-on-failure"`) to `"debugger eval code"`,
-  // outside the page's own scripts, alongside frame documents that flush layout early.
-  if (
-    kind === "warning" &&
-    text.startsWith(FORCED_LAYOUT) &&
-    (inSampleOrSrcdoc(url) || url === "debugger eval code")
-  ) {
+  if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
     return null;
   }
   if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return null;

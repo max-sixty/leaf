@@ -1,9 +1,8 @@
 /** A heading the page gives an address offers a link to it (`records/block-controls.js`). */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
-import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
@@ -16,7 +15,6 @@ import {
   told,
 } from "../harness/waits.ts";
 
-const copyOutcomes = inPage<typeof CopyOutcomes>("tests/in_page/copy_outcomes.js");
 const layoutPasses = inPage<typeof LayoutPasses>(
   "dev/leaf_dev/in_page/layout_passes.js",
 );
@@ -34,19 +32,8 @@ function shown(page: Page): Promise<number> {
   return page
     .locator(LINK)
     .evaluateAll(
-      (nodes) =>
-        nodes.filter((node) => getComputedStyle(node).opacity === "1").length,
+      (nodes) => nodes.filter((node) => getComputedStyle(node).opacity === "1").length,
     );
-}
-
-async function copiedBy(
-  control: Locator,
-  press: () => Promise<void>,
-): Promise<string> {
-  await copyOutcomes.call("hear", control);
-  await press();
-  await copyOutcomes.waitFor("count", control.page());
-  return control.page().evaluate(() => navigator.clipboard.readText());
 }
 
 async function selectWords(page: Page, passage: string): Promise<void> {
@@ -94,7 +81,7 @@ test("a heading copies the link to the section it opens", async ({ page, serve }
   await page.locator("section:not([id]) > h2").hover();
   await expect(page.locator(LINK)).toHaveCount(1);
 
-  // Being on the section shows no mark, since a route such as `m` lands there to act
+  // Being on the section shows no mark, since a route such as `q` lands there to act
   // on it. Enter copies its link and shows the mark with its result, and the command
   // reference names it.
   await page.evaluate(() => navigator.clipboard.writeText(""));
@@ -102,7 +89,7 @@ test("a heading copies the link to the section it opens", async ({ page, serve }
   expect(await shown(page)).toBe(0);
   // The command can draw a fresh button, so hear its copy on the chrome.
   const chrome = page.locator(CHROME_ROOT);
-  expect(await copiedBy(chrome, () => page.keyboard.press("Enter"))).toBe(link);
+  expect(await copiedText(chrome, () => page.keyboard.press("Enter"))).toBe(link);
   expect(await shown(page)).toBe(1);
 
   await page.evaluate(() => navigator.clipboard.writeText(""));
@@ -110,7 +97,7 @@ test("a heading copies the link to the section it opens", async ({ page, serve }
   const command = page
     .locator(".lf-command-reference")
     .getByRole("option", { name: /^Copy link to section\b/ });
-  expect(await copiedBy(chrome, () => command.click())).toBe(link);
+  expect(await copiedText(chrome, () => command.click())).toBe(link);
 
   // On the words inside the section, and on a link in its heading, Enter is theirs.
   await page.keyboard.press("Escape");
@@ -184,7 +171,7 @@ test("a tap shows a heading's link and a second tap copies it", async ({
 
   const control = page.locator(LINK);
   const expected = `${page.url().split("#")[0]}#rates%252Flimits`;
-  expect(await copiedBy(control, () => control.tap())).toBe(expected);
+  expect(await copiedText(control, () => control.tap())).toBe(expected);
 });
 
 test("each shown link stands by its heading", async ({ page, serve }) => {
@@ -300,11 +287,11 @@ test("enter copies a link no pointer has shown", async ({ page, serve }) => {
   await allowClipboard(page.context());
   await openPage(page, served.baseUrl);
 
-  await page.keyboard.press("m");
+  await page.keyboard.press("q");
   await expect(page.locator("#q")).toBeFocused();
   const expected = `${page.url().split("#")[0]}#q`;
   const chrome = page.locator(CHROME_ROOT);
-  expect(await copiedBy(chrome, () => page.keyboard.press("Enter"))).toBe(expected);
+  expect(await copiedText(chrome, () => page.keyboard.press("Enter"))).toBe(expected);
 });
 
 test("a heading's link takes its heading's scheme from its first showing", async ({

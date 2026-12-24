@@ -1,16 +1,13 @@
 /** A revision that replaces the document keeps a panel reply and the reader's place. */
-import type { Locator, Page } from "playwright/test";
-import type * as PanelMotion from "../../in_page/panel_motion.ts";
-import type * as ThreadReading from "../../in_page/thread_reading.ts";
+import type { Locator } from "playwright/test";
 import type * as VersionPicker from "../../in_page/version_picker.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
   openPage,
+  openPanelThread,
   panelView,
-  rendered,
   scrollSettled,
   told,
   waitForRevision,
@@ -18,11 +15,8 @@ import {
 
 test.use({ watchShifts: false });
 
-const panelMotion = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
-const PANEL = ".lf-floating-panel";
 const PANEL_THREAD = panelView("thread");
 
 const LANDING_WORDS =
@@ -43,33 +37,6 @@ window.__rendererLifetime={birth:performance.timeOrigin,hits:0,version:'${mode}'
 addEventListener('renderer-lifetime-probe',()=>window.__rendererLifetime.hits++);
 </script>`;
   return leafPage("Editor continuity", body).replace("</head>", `${module}</head>`);
-}
-
-async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
-  const view = page.locator(`${PANEL_THREAD}[data-lf-thread="${threadId}"]`);
-  if ((await view.count()) > 0) return view;
-
-  await threadReading.waitFor("threadRow", page, [threadId]);
-  const row = await threadReading.call("threadRow", page, threadId);
-  if (!row) throw new Error(`the page holds no thread ${threadId}`);
-
-  const host = page.locator(PANEL);
-  if ((await host.getAttribute("data-lf-open")) !== "threads") {
-    await rendered(page);
-    await page.locator(".lf-fp-leaf").click();
-    await page.locator(panelView("threads")).waitFor();
-    await panelMotion.waitFor("settled", page, [true, "threads"], {
-      polling: PROBE_POLL_MS,
-    });
-  }
-
-  await page.locator(`.lf-fp-thread[data-lf-key="${row.key}"]`).click();
-  await expect(view).toBeVisible();
-  await panelMotion.waitFor("settled", page, [true, "thread"], {
-    polling: PROBE_POLL_MS,
-  });
-  await scrollSettled(page);
-  return view;
 }
 
 async function writeIntoField(box: Locator, text: string): Promise<void> {
@@ -94,30 +61,26 @@ test("executable revision keeps a reader who scrolled away from their reply", as
   page,
   serve,
 }) => {
-  const served = await serve(editingRevisionSource("before"));
-  const [root] = served.appendEvents([
-    {
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: `Thread 0 opening. ${LANDING_WORDS}`,
-    },
-  ]);
-  if (!root) throw new Error("failed to seed opening thread");
-  served.appendEvents(
-    Array.from({ length: 23 }, (_, i) => {
-      const turn = i + 1;
-      const isAgent = turn % 2 === 1;
-      return {
+  const root = "long-thread";
+  const served = await serve(editingRevisionSource("before"), {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        id: root,
+        text: `Opening. ${LANDING_WORDS}`,
+      },
+      ...Array.from({ length: 23 }, (_, i) => ({
         kind: "reply",
-        author: isAgent ? "agent" : "user",
-        ...(isAgent ? { agent: "Codex" } : {}),
+        ...(i % 2 === 0
+          ? { author: "agent" as const, agent: "Codex" }
+          : { author: "user" as const }),
         parent: root,
-        text: `Turn ${turn} of thread 0. ${LANDING_WORDS}`,
-      };
-    }),
-  );
-
+        text: `Turn ${i + 1}. ${LANDING_WORDS}`,
+      })),
+    ],
+  });
   await openPage(page, served.baseUrl);
   const view = await openPanelThread(page, root);
   const scroller = `${PANEL_THREAD}[data-lf-thread="${root}"]`;

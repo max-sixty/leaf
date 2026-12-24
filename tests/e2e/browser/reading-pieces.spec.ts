@@ -8,9 +8,7 @@ import { openPage } from "../harness/waits.ts";
 // The test stages content into the page by script, which moves what follows it.
 test.use({ watchShifts: false });
 
-const readingPieces = inPage<typeof ReadingPieces>(
-  "tests/in_page/reading_pieces.js",
-);
+const readingPieces = inPage<typeof ReadingPieces>("tests/in_page/reading_pieces.js");
 
 const PAGE = `<!doctype html>
 <html lang="en"><head><title>Reading pieces</title></head>

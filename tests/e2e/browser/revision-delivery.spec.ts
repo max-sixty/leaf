@@ -30,16 +30,16 @@ test("a written address decodes once when the browser loads it", async ({
   );
 
   const files: Record<string, string> = {
-    "image.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="7"/>',
+    "page/image.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="7"/>',
   };
   for (const [key, [name]] of Object.entries(modules)) {
-    files[`${key}.mjs`] =
+    files[`page/${key}.mjs`] =
       `import { title } from "./${encodeURIComponent(name)}"; ` +
       `document.getElementById("${key}").textContent = title;`;
-    files[name] = 'export const title = "Exact file loaded";';
+    files[`page/${name}`] = 'export const title = "Exact file loaded";';
   }
 
-  const served = await serve(source, { packages: [], pageFiles: files });
+  const served = await serve(source, { packages: [], files });
   await openPage(page, served.url);
 
   for (const key of Object.keys(modules)) {

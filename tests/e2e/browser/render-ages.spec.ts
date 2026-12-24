@@ -49,9 +49,7 @@ test(
     await openPage(page, served.url);
 
     const age = page.locator("#ran lf-age");
-    const drawn = await age.evaluate(
-      (el) => el.shadowRoot?.textContent?.trim() ?? "",
-    );
+    const drawn = await age.evaluate((el) => el.shadowRoot?.textContent?.trim() ?? "");
     expect(drawn).toBe("3d ago");
 
     const box = await age.boundingBox();
@@ -108,10 +106,7 @@ test("a folded row holding an age stands where a move puts it", async ({
   await consumeBrowserErrors(page, { code: "moved-without-input" });
 });
 
-test("an age keeps its words on one line in either tree", async ({
-  page,
-  serve,
-}) => {
+test("an age keeps its words on one line in either tree", async ({ page, serve }) => {
   const recent = threeDaysAgoIso();
   const age = `<lf-age datetime="${recent}"></lf-age>`;
   const served = await serve(
@@ -121,8 +116,10 @@ test("an age keeps its words on one line in either tree", async ({
         `<lf-shadow-stage id="stage"><p>Ran ${age}.</p></lf-shadow-stage>`,
     ),
     {
-      layerRegistry: SHADOW_STAGE,
-      layerWidgets: { "lf-shadow-stage.js": SHADOW_STAGE_MODULE },
+      files: {
+        "page/registry.json": JSON.stringify(SHADOW_STAGE),
+        "page/widgets/lf-shadow-stage.js": SHADOW_STAGE_MODULE,
+      },
     },
   );
   await openPage(page, served.url);

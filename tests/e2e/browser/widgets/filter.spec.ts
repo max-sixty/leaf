@@ -359,9 +359,9 @@ test("custom runtime filter widget composes with lf-options via FilterShare", as
     </lf-group>
   `;
   const served = await serve(leafPage("Custom FilterShare", body), {
-    pageFiles: {
-      "registry.json": JSON.stringify({ "lf-min-size": customDecl }),
-      "widgets/lf-min-size.js": customJs,
+    files: {
+      "page/registry.json": JSON.stringify({ "lf-min-size": customDecl }),
+      "page/widgets/lf-min-size.js": customJs,
     },
   });
   await openPage(page, served.url);

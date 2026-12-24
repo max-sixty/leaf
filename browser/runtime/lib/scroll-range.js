@@ -61,7 +61,7 @@ export function scrollRange(box         )
 // starts follow its direction and wrap. No API reports a box's scroll range (Firefox's
 // own `scrollTopMin` aside), and a box standing at zero shows nothing of its side, so the
 // side is read from the style that decides it; Chromium and Firefox agree on every
-// combination of those (tests/browser/test_scroll_writes.py).
+// combination of those (tests/e2e/browser/scroll-writes.spec.ts).
 //
 // The page scrolls from its principal flow, which no flex flow of the root's reverses:
 // the root's writing mode and direction, or the body's where the page takes them from

@@ -2,18 +2,15 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Frame, Locator, Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as FrameVisibility from "../../in_page/frame_visibility.ts";
 import type * as RenderSampleDelivery from "../../in_page/render_sample_delivery.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../harness/session.ts";
-import { openPage } from "../harness/waits.ts";
-import {
-  confirmingResizeNotices,
-  consumeBrowserErrors,
-} from "../harness/watches.ts";
+import { contentFrameOf, oneFrame, openPage } from "../harness/waits.ts";
+import { confirmingResizeNotices, consumeBrowserErrors } from "../harness/watches.ts";
 
 const frameVisibility = inPage<typeof FrameVisibility>(
   "tests/in_page/frame_visibility.js",
@@ -60,17 +57,6 @@ async function expectSampleReady(sample: Locator): Promise<void> {
   await expect(sample.locator(".lf-sample-status")).toHaveText("");
 }
 
-async function contentFrameOf(iframe: Locator): Promise<Frame> {
-  const handle = await iframe.elementHandle();
-  try {
-    const frame = await handle.contentFrame();
-    if (!frame) throw new Error("iframe has no contentFrame");
-    return frame;
-  } finally {
-    await handle.dispose();
-  }
-}
-
 async function sampleRecords(
   page: Page,
   pageDir: string,
@@ -96,14 +82,10 @@ async function sampleRecords(
       .split("\n")
       .filter((line) => line.trim().length > 0)
       .map((line) => JSON.parse(line) as SampleRecord)
-      .filter(
-        (row) => row.type === "sample" && row.template === "practice-source",
-      );
+      .filter((row) => row.type === "sample" && row.template === "practice-source");
   };
 
-  await expect
-    .poll(() => read().some((row) => row.phase === waitPhase))
-    .toBe(true);
+  await expect.poll(() => read().some((row) => row.phase === waitPhase)).toBe(true);
   return read();
 }
 
@@ -136,8 +118,8 @@ test("sample startup exception keeps its name, stack, and document", async ({
 </script>`,
     ),
     {
-      pageFiles: {
-        "startup-fault.js":
+      files: {
+        "page/startup-fault.js":
           "function startPractice() { throw new TypeError('Sample startup failed'); } startPractice();",
       },
     },
@@ -156,13 +138,13 @@ test("sample startup exception keeps its name, stack, and document", async ({
   await expect(heard).toHaveAttribute("data-sample", "practice");
 
   const records = await sampleRecords(page, served.pageDir, "failed");
-  const failure = records.find((row) => row.phase === "failed");
-  expect(failure).toBeDefined();
-  expect(failure?.error?.name).toBe("TypeError");
-  expect(failure?.error?.message).toBe("Sample startup failed");
-  expect(failure?.error?.stack).toContain("startPractice");
-  expect(failure?.error?.stack).toContain(failure?.sample ?? "");
-  expect(records.at(-1)?.sample).toBe(failure?.sample);
+  const failure = records.find((row) => row.phase === "failed")!;
+  expect(failure.sample).toBeTruthy();
+  expect(failure.error?.name).toBe("TypeError");
+  expect(failure.error?.message).toBe("Sample startup failed");
+  expect(failure.error?.stack).toContain("startPractice");
+  expect(failure.error?.stack).toContain(failure.sample);
+  expect(records.at(-1)?.sample).toBe(failure.sample);
   await consumeBrowserErrors(page, "Sample startup failed");
 });
 
@@ -198,6 +180,7 @@ test("a sample whose entry module fails to load reports its failure", async ({
       state: "attached",
       timeout: HANDOVER_DEADLINE_MS,
     });
+    await oneFrame(page);
   });
 
   const sample = page.locator("#practice");
@@ -334,7 +317,9 @@ test("full view keeps the sample's room in the page", async ({ page, serve }) =>
   await expect
     .poll(() =>
       page.evaluate(() =>
-        Boolean(document.querySelector("#practice > .lf-sample-view")?.matches(":modal")),
+        Boolean(
+          document.querySelector("#practice > .lf-sample-view")?.matches(":modal"),
+        ),
       ),
     )
     .toBe(true);
@@ -346,7 +331,9 @@ test("full view keeps the sample's room in the page", async ({ page, serve }) =>
   await expect
     .poll(() =>
       page.evaluate(() =>
-        Boolean(document.querySelector("#practice > .lf-sample-view")?.matches(":modal")),
+        Boolean(
+          document.querySelector("#practice > .lf-sample-view")?.matches(":modal"),
+        ),
       ),
     )
     .toBe(false);
@@ -356,10 +343,7 @@ test("full view keeps the sample's room in the page", async ({ page, serve }) =>
   expect(Math.abs(returnedBox.y - top)).toBeLessThanOrEqual(1);
 });
 
-test("a page cache round trip keeps the sample connected", async ({
-  page,
-  serve,
-}) => {
+test("a page cache round trip keeps the sample connected", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "Cached sample",

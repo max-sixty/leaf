@@ -15,6 +15,8 @@ import {
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
+import type * as ThreadReading from "../../in_page/thread_reading.ts";
+import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import { inPage } from "./in-page.ts";
 import {
   HANDOVER_DEADLINE_MS,
@@ -52,6 +54,10 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
 );
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
+const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
+const threadsInPanel = inPage<typeof ThreadsInPanel>(
+  "dev/leaf_dev/in_page/threads_in_panel.js",
+);
 
 interface WatchGlobals extends Window {
   lfInputRenderingOpen?: () => boolean;
@@ -90,7 +96,7 @@ async function requestFrame(target: ReadyTarget): Promise<number> {
 
 /** Wait until one full rendering update (layout + ResizeObserver + IntersectionObserver)
  *  has run since the call (`render_probes.py:one_frame`). */
-async function oneFrame(target: ReadyTarget): Promise<void> {
+export async function oneFrame(target: ReadyTarget): Promise<void> {
   const asked = await requestFrame(target);
   const handle = await target.waitForFunction(
     (frame: number) => globalThis.__leafRenderDriver.framePresented(frame),
@@ -376,10 +382,14 @@ export async function allowClipboard(context: BrowserContext): Promise<void> {
   }
 }
 
-/** Click `control`, wait for its copy event to settle, and read clipboard. */
-export async function copiedText(control: Locator): Promise<string> {
+/** Press `control`, or run `press`, wait for `control` to hear the copy settle, and
+ *  read the clipboard. */
+export async function copiedText(
+  control: Locator,
+  press: () => Promise<void> = () => control.click(),
+): Promise<string> {
   await copyOutcomesInPage.call("hear", control);
-  await control.click();
+  await press();
   await copyOutcomesInPage.waitFor("count", control.page());
   return control.page().evaluate(() => navigator.clipboard.readText());
 }
@@ -552,7 +562,7 @@ async function menuTab(page: Page): Promise<Locator> {
   await rendered(page);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
-  if (open !== "menu" && open !== "on-list" && open !== "threads") {
+  if (open !== "menu" && open !== "work-list" && open !== "threads") {
     const leaf = page.locator(LEAF_ICON);
     await pressPanelTarget(page, leaf);
     if ((await host.getAttribute("data-lf-open")) === null) {
@@ -562,6 +572,38 @@ async function menuTab(page: Page): Promise<Locator> {
   return page
     .locator(".lf-fp-controls .lf-fp-filters button")
     .filter({ hasText: "Menu" });
+}
+
+/** Open the thread `threadId` in the panel from Threads and return its view. */
+export async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
+  const view = page.locator(`${panelView("thread")}[data-lf-thread="${threadId}"]`);
+  if ((await view.count()) > 0) return view;
+
+  await threadReading.waitFor("threadRow", page, [threadId]);
+  const row = await threadReading.call("threadRow", page, threadId);
+  if (!row) throw new Error(`the page holds no thread ${threadId}`);
+  if (row.anchored) {
+    await threadsInPanel.call("choose", page);
+  }
+
+  const host = page.locator(PANEL);
+  if ((await host.getAttribute("data-lf-open")) !== "threads") {
+    const back = page.getByRole("button", { name: "Back to Threads" });
+    if ((await back.count()) > 0) {
+      await back.click();
+    } else {
+      await rendered(page);
+      await page.locator(".lf-fp-leaf").click();
+    }
+    await page.locator(panelView("threads")).waitFor();
+    await panelSettled(page, true, "threads");
+  }
+
+  await page.locator(`.lf-fp-thread[data-lf-key="${row.key}"]`).click();
+  await expect(view).toBeVisible();
+  await panelSettled(page, true, "thread");
+  await scrollSettled(page);
+  return view;
 }
 
 /** Open the Leaf menu by pointer and return its view once settled. */
@@ -609,4 +651,16 @@ export async function compose(page: Page, passage: string): Promise<void> {
   await expect(page.locator(".lf-response-control:focus")).toHaveCount(0);
   await page.keyboard.press("c");
   await expect(page.locator(".lf-response-control")).toBeFocused();
+}
+
+/** The document `iframe` holds now. */
+export async function contentFrameOf(iframe: Locator): Promise<Frame> {
+  const handle = await iframe.elementHandle();
+  try {
+    const frame = await handle.contentFrame();
+    if (!frame) throw new Error("iframe has no contentFrame");
+    return frame;
+  } finally {
+    await handle.dispose();
+  }
 }

@@ -3,48 +3,48 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
-import type * as PanelMotion from "../../in_page/panel_motion.ts";
-import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../harness/session.ts";
-import {
-  openPage,
-  panelView,
-  rendered,
-  resized,
-  scrollSettled,
-} from "../harness/waits.ts";
+import { REPO_ROOT } from "../harness/session.ts";
+import { openPage, openPanelThread, resized, scrollSettled } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
-const panelMotion = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
-
-const PANEL = ".lf-floating-panel";
-const PANEL_THREAD = panelView("thread");
-
 const COMPARISON_PAGE = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "pages", "current-proposed-comparison.html"),
+  path.join(
+    REPO_ROOT,
+    "tests",
+    "fixtures",
+    "pages",
+    "current-proposed-comparison.html",
+  ),
   "utf8",
 );
+const COMPARISON_EVENTS = fs
+  .readFileSync(
+    path.join(
+      REPO_ROOT,
+      "tests",
+      "fixtures",
+      "pages",
+      "current-proposed-comparison.jsonl",
+    ),
+    "utf8",
+  )
+  .split("\n")
+  .filter((line) => line.trim().length > 0)
+  .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>);
 
-const HELD_FOLD_REGISTRY = {
-  "lf-held-fold": {
-    description: "Folds its children and draws them once the page lets it.",
-    attributes: { properties: {}, required: ["id"] },
-    content: "markup",
-    example: '<lf-held-fold id="example"><p>Folded.</p></lf-held-fold>',
-  },
-};
-
-const HELD_FOLD_WIDGETS = {
-  "lf-held-fold.js": fs.readFileSync(
+const HELD_FOLD = {
+  "page/registry.json": JSON.stringify({
+    "lf-held-fold": {
+      description: "Folds its children and draws them once the page lets it.",
+      attributes: { properties: {}, required: ["id"] },
+      content: "markup",
+      example: '<lf-held-fold id="example"><p>Folded.</p></lf-held-fold>',
+    },
+  }),
+  "page/widgets/lf-held-fold.js": fs.readFileSync(
     path.join(REPO_ROOT, "tests", "fixtures", "widgets", "held-fold.js"),
     "utf8",
   ),
@@ -56,7 +56,6 @@ const WORKSHOP_THREADS_PAGE = leafPage(
 <h1 id="title">Workshop agenda</h1>
 <p id="p-lunch">The workshop schedule leaves lunch open.</p>
 <p id="p-agenda">The sample agenda has room for one more topic.</p>
-<p id="p-projector">The room has a projector.</p>
 ${Array.from(
   { length: 24 },
   (_, i) => `<p id='after-${i}'>Paragraph ${i}. ${"Filler. ".repeat(30)}</p>`,
@@ -67,7 +66,6 @@ ${Array.from(
 const LUNCH_THREAD = "72e031c5bf0d485ba9054628e09869d4";
 const PHOTO_THREAD = "2be2443f0bb6cc49fc86b52f340e6073";
 const PHOTO_QUESTION = "99c0fe07394842658a16eaeb73300ca8";
-const PROJECTOR_THREAD = "bab3cdfcfb8c02aacbb27da731de947a";
 const WORKSHOP_THREAD_EVENTS = [
   {
     kind: "comment",
@@ -117,40 +115,6 @@ const WORKSHOP_THREAD_EVENTS = [
     text: "I also added the room number to the agenda. The image question above still needs your answer.",
     ts: "2026-09-02T00:12:56-07:00",
   },
-  {
-    kind: "comment",
-    author: "agent" as const,
-    agent: "Codex",
-    revision: 1,
-    id: PROJECTOR_THREAD,
-    anchor: { element: "p-projector" },
-    text: "Can the facilitator show a map?",
-    ts: "2026-09-02T00:12:33-07:00",
-  },
-  {
-    kind: "thread_title",
-    author: "agent" as const,
-    agent: "Codex",
-    thread: PROJECTOR_THREAD,
-    title: "Projector map",
-    ts: "2026-09-02T00:12:33-07:00",
-  },
-  {
-    kind: "reply",
-    author: "agent" as const,
-    agent: "Codex",
-    parent: PROJECTOR_THREAD,
-    responds: PROJECTOR_THREAD,
-    text: "Yes, the projector takes a laptop.",
-    ts: "2026-09-02T00:13:01-07:00",
-  },
-  {
-    kind: "resolve",
-    author: "agent" as const,
-    agent: "Codex",
-    thread: PROJECTOR_THREAD,
-    ts: "2026-09-02T00:13:02-07:00",
-  },
 ];
 
 interface FoldWindow extends Window {
@@ -199,44 +163,12 @@ async function expectCommentNotes(
     .toBe(count);
 }
 
-async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
-  const view = page.locator(`${PANEL_THREAD}[data-lf-thread="${threadId}"]`);
-  if ((await view.count()) > 0) return view;
-
-  await threadReading.waitFor("threadRow", page, [threadId]);
-  const row = await threadReading.call("threadRow", page, threadId);
-  if (!row) throw new Error(`the page holds no thread ${threadId}`);
-  if (row.anchored) {
-    await threadsInPanel.call("choose", page);
-  }
-
-  const host = page.locator(PANEL);
-  if ((await host.getAttribute("data-lf-open")) !== "threads") {
-    const back = page.getByRole("button", { name: "Back to Threads" });
-    if ((await back.count()) > 0) {
-      await back.click();
-    } else {
-      await rendered(page);
-      await page.locator(".lf-fp-leaf").click();
-    }
-    await page.locator(panelView("threads")).waitFor();
-    await panelMotion.waitFor("settled", page, [true, "threads"], {
-      polling: PROBE_POLL_MS,
-    });
-  }
-
-  await page.locator(`.lf-fp-thread[data-lf-key="${row.key}"]`).click();
-  await expect(view).toBeVisible();
-  await panelMotion.waitFor("settled", page, [true, "thread"], {
-    polling: PROBE_POLL_MS,
-  });
-  await scrollSettled(page);
-  return view;
-}
-
 async function goToPassage(page: Page, threadId: string): Promise<void> {
   await openPanelThread(page, threadId);
-  await page.locator(".lf-fp-head").getByRole("button", { name: "Show on page" }).click();
+  await page
+    .locator(".lf-fp-head")
+    .getByRole("button", { name: "Show on page" })
+    .click();
 }
 
 test("each comparison result keeps its own comment destination", async ({
@@ -269,6 +201,26 @@ test("each comparison result keeps its own comment destination", async ({
       },
     ],
   });
+  // Admit the fixture's recorded choice through `/api/event` so the server derives its
+  // `meaning` and `facts` just as `prepare_page` did for the Python fixture.
+  const handover = await page.request.get(served.url);
+  try {
+    expect(handover.ok()).toBe(true);
+  } finally {
+    await handover.dispose();
+  }
+  const origin = new URL(served.url).origin;
+  for (const event of COMPARISON_EVENTS) {
+    const admitted = await page.request.post(`${origin}/api/event`, {
+      headers: { Origin: origin },
+      data: event,
+    });
+    try {
+      expect(admitted.ok(), await admitted.text()).toBe(true);
+    } finally {
+      await admitted.dispose();
+    }
+  }
   await openPage(page, served.url);
   await resized(page, 1600, 700);
   await paneScrollBehavior(page.locator("#comparison-current"), "bounded");
@@ -379,8 +331,7 @@ test("a link into a widget's fold lands once the widget has drawn it", async ({
         '<div style="height:1600px"></div>',
     ),
     {
-      layerRegistry: HELD_FOLD_REGISTRY,
-      layerWidgets: HELD_FOLD_WIDGETS,
+      files: HELD_FOLD,
     },
   );
   await openPage(page, served.baseUrl);

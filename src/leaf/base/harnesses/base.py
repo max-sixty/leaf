@@ -247,12 +247,6 @@ class Harness:
         (`delivery.confirm_entered`)."""
         return []
 
-    def prompt_dropped(self, payload: dict, turn: str) -> bool:
-        """Whether the harness's own record, named in hook `payload`, shows that the
-        prompt of `turn` never reached the conversation: an interrupt dropped it
-        while its prompt hooks ran. False where the record can't tell."""
-        return False
-
     def nudge(
         self,
         line: Callable[[], str],

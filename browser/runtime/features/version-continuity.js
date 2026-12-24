@@ -1063,8 +1063,8 @@ export function createVersionContinuity({
     // lands it at parse time, before a widget hides the tabs around it, collapses a
     // disclosure over it, or declares a strip that covers it, and before presentation
     // adds controls above it; so the arrival lands it again at each step that changes
-    // the page's geometry: once widgets upgrade, before the first state read, once
-    // the page presents, and after declared deferred arrivals settle. Each landing uses
+    // the page's geometry: once widgets upgrade, once the page presents, and after
+    // declared deferred arrivals settle. Each landing uses
     // `scrollToFragment` — the target's start at its scroller's landing edge, or an
     // earlier visible `aria-details` subject's start when both fit the band — taken in the
     // geometry of that step, so an already-aligned target stays where it is. The fragment

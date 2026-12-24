@@ -41,7 +41,6 @@ let serverClient;
 test.beforeEach((t) => {
   t.after(provideDocumentLayer(document, coreServicesLayer));
   serverClient = getService(ServerClient);
-  serverClient.revealLayer();
 });
 
 const NEW_LAYER = { "Leaf-Release": "release-1", "Leaf-Layer": "layer-2" };

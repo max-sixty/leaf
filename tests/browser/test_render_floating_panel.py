@@ -77,7 +77,6 @@ from render_harness import (
     told,
     undo,
     wait_for_revision,
-    watched,
     with_deck_keys,
     write,
     write_draft_elsewhere,
@@ -6881,44 +6880,6 @@ def test_a_thread_s_messages_read_alike_in_its_card_and_the_panel(browser, serve
     reader = page.locator(f"{panel_view('thread')} .lf-msg")
     expect(reader).to_contain_text("Which job should come first?")
     assert reader.locator(".lf-msg-body").evaluate(face) == message
-
-
-def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
-    browser, serve
-):
-    """A page comment sent while the page still waits for its saved state is the thread
-    the user opened: its view draws it at once, Threads lists it above the line saying
-    the saved threads are still loading, and `t` walks to it once the view is put away.
-    A panel that read threads only from a settled reading would have its view say the
-    thread was not on the page, Threads list nothing, and `t` dropped."""
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.route("**/api/event", lambda route: held.append(route))
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    holding(page, held, 1, "the first state read")
-    wait_until_ready(page, through="upgraded")
-    words = "Sent before the page heard back."
-    write(field(page), words)
-    page.keyboard.press("Enter")
-    view = page.locator(panel_view("thread"))
-    expect(view).to_contain_text(words)
-
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    open_threads(page)
-    threads = page.locator(panel_view("threads"))
-    expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading threads…")
-
-    page.locator(".lf-fp-close").click()
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    expect(view).to_contain_text(words)
-    expect(view).to_be_focused()
 
 
 def test_a_refused_page_comment_hands_its_words_back_to_the_field(browser, serve):

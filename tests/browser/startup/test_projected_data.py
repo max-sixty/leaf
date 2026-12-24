@@ -301,10 +301,10 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
 
 
 def test_a_text_document_is_never_drawn_before_its_text_arrives(browser, serve):
-    """A document's source reads null until the page's first state answer brings its
-    text, as it does for a source with nothing to read. Drawn then, it showed a one-row
-    "no data" listing whose gutter widened when the text arrived, so no caption or
-    listing shows before the text does. The module may build its frame before then,
+    """A document's source reads null for a source with nothing to read, which draws a
+    one-row "no data" listing whose gutter would widen as text arrived. A document whose
+    source holds text never shows that listing: no caption or listing shows before the
+    text does. The module may build its frame before then,
     hidden until its text stands in it, so a drawing counts once it shows."""
     source_page = leaf_page(
         "waiting document",

@@ -272,11 +272,10 @@ def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
     assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "live-tok"
 
 
-def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
+def test_antigravity_live_turn_and_session_name(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
-    and `session_name()`, caches multiple sessions per `REGISTRY_READ_S` bucket,
-    keeps a per-conversation Connect `not_found` 404 from blacklisting the
-    Desktop App LS, and negative-caches CLI's unimplemented 404 per LS address."""
+    and `session_name()`, and caches multiple sessions per `REGISTRY_READ_S` bucket.
+    A conversation it doesn't have, or a CLI without the service, gives neither."""
     sid = "agy-live-1"
     sid_other = "agy-live-2"
     sid_missing = "agy-missing-1"
@@ -340,14 +339,8 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
-    # A per-conversation Connect `not_found` 404 returns None without blacklisting
-    # the Desktop App LS address for other conversations.
     assert missing_harness.session_name() is None
-    assert ("127.0.0.1:58802", os.getpid()) not in (
-        antigravity_model._antigravity_no_conversation_service
-    )
 
     turn = harness.live_turn()
     assert turn == {"state": "busy", "since": "2026-11-28T10:00:00Z"}
@@ -362,16 +355,13 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert turn2 == {"state": "idle", "since": "2026-11-28T10:05:00Z"}
     assert harness.session_name() == "Fallback summary title"
 
-    # CLI 404 negative cache: second call skips opener.open completely.
     sid_cli = "agy-cli-404"
     antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_cli, "antigravity"),
         {"address": "127.0.0.1:59999", "token": "tok", "pid": os.getpid()},
     )
-    attempts = []
 
     def fail_404(req, timeout=None):
-        attempts.append(req.full_url)
         raise urllib.error.HTTPError(
             req.full_url, 404, "Not Found", Message(), io.BytesIO()
         )
@@ -384,7 +374,6 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
     assert cli_harness.live_turn() is None
     assert cli_harness.session_name() is None
-    assert len(attempts) == 1
 
 
 def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
@@ -570,7 +559,6 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     monkeypatch.setattr(
         antigravity_model, "_antigravity_summaries", antigravity_model.Slot()
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
     monkeypatch.setattr(
         antigravity_model,
         "_fetch_antigravity_conversation",
@@ -1297,7 +1285,6 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
     def register(name: str, sid: str, address: str, pid: int = live_pid):
         page = tmp_path / name

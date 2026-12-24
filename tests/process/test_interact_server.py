@@ -48,6 +48,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     append_event,
+    break_state,
     claim_page,
     declare,
     declare_data_input,
@@ -406,6 +407,75 @@ def test_a_served_page_keeps_browser_state_under_its_directory(server, page_dir)
     assert (
         root.attrs["data-lf-page-scope"] == cleanup_model.page_key(page_dir)[:16] + "/"
     )
+
+
+def carried_answer(document: bytes) -> dict | None:
+    """The body of the state answer `document` carries for the page's first draw, in the
+    element leaf.page's Worker finds by these bytes (`deliverDocumentAnswer`,
+    `worker/src/storage.ts`)."""
+    carried = re.search(
+        rb'<script type="application/json" data-lf-first-answer data-lf-runtime>'
+        rb'(.*?)</script>.*<template id="lf-source">',
+        document,
+        re.S,
+    )
+    return carried and json.loads(carried[1])["body"]
+
+
+def test_a_document_and_the_answer_it_carries_show_one_revision_as_the_source_moves(
+    server, page_dir, monkeypatch
+):
+    """An agent saves the page again just as each read of it ends. The document at the
+    page's root and the state answer it carries still name one revision, so the page
+    doesn't draw one and then the other."""
+    activated = served_service.activated_page
+    saves = iter(range(2, 99))
+
+    @contextmanager
+    def save_again(directory):
+        with activated(directory) as answer:
+            yield answer
+        words = PAGE.replace("</main>", f"<p>Save {next(saves)}</p></main>")
+        (page_dir / "index.html").write_text(words)
+
+    monkeypatch.setattr(served_service, "activated_page", save_again)
+    fetch(f"{server}/")
+    status, document = fetch(f"{server}/")
+    assert status == 200
+    answer = carried_answer(document)
+    assert answer is not None
+    active = answer["active"]["url"]
+    said = re.compile(rb"<p>Save \d+</p>")
+    assert said.findall(document) == said.findall(fetch(server + active)[1]) != []
+
+
+@pytest.mark.parametrize("path", ["", "versions/v1.html"])
+def test_a_page_whose_state_cant_be_read_serves_its_document_with_the_fault(
+    server, page_dir, monkeypatch, path
+):
+    """A fault in the page's reading is the answer its document carries, as the state
+    route gives it, so the authored page opens and says it."""
+    stamp_version(page_dir)
+    break_state(monkeypatch)
+    status, document = fetch(f"{server}/{path}")
+    assert status == 200
+    assert b"The cutoff lives in" in document
+    failed, raw = fetch(f"{server}/api/state")
+    assert failed == 500
+    assert carried_answer(document) == json.loads(raw)
+    assert "error" in json.loads(raw)
+
+
+def test_a_document_fetched_for_its_markup_carries_no_state_answer(server, page_dir):
+    """A page that compares versions or follows a revision fetches the document for its
+    markup, naming itself as its requests do, and the server reads no state for it."""
+    _, raw = fetch(f"{server}/api/state")
+    url = json.loads(raw)["active"]["url"]
+    assert carried_answer(fetch(server + url)[1]) is not None
+    named = {"Leaf-Page": cleanup_model.page_key(page_dir)[:16] + "/"}
+    status, document = fetch(server + url, headers=named)
+    assert status == 200
+    assert carried_answer(document) is None
 
 
 def sample_log(child):
@@ -1892,14 +1962,17 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
     assert cache_control(f"{root}/leaf.js") == (200, immutable)
     assert cache_control(f"{root}/theme.css") == (200, immutable)
     assert cache_control(media[0]["path"]) == (200, immutable)
-    assert cache_control("/media/0123456789abcdef.png") == (404, "no-cache")
-    assert cache_control("/") == (200, "no-cache")
-    assert cache_control("/api/state") == (200, "no-cache")
-    assert cache_control(f"{root}/no-such-module.js") == (404, "no-cache")
+    assert cache_control("/media/0123456789abcdef.png") == (404, "private, no-cache")
+    assert cache_control("/") == (200, "private, no-cache")
+    assert cache_control("/api/state") == (200, "private, no-cache")
+    assert cache_control(f"{root}/no-such-module.js") == (404, "private, no-cache")
     # Media answers only at the page root, so the identity names none of it.
-    assert cache_control(f"{root}{media[0]['path']}") == (404, "no-cache")
-    assert cache_control("/revisions/0123456789abcdef/leaf.js") == (404, "no-cache")
-    assert cache_control(f"{revision}/leaf.js") == (404, "no-cache")
+    assert cache_control(f"{root}{media[0]['path']}") == (404, "private, no-cache")
+    assert cache_control("/revisions/0123456789abcdef/leaf.js") == (
+        404,
+        "private, no-cache",
+    )
+    assert cache_control(f"{revision}/leaf.js") == (404, "private, no-cache")
 
 
 def test_revisions_that_change_only_their_document_share_their_resources(

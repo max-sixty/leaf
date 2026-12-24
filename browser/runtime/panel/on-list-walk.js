@@ -84,7 +84,7 @@
    expected to change a lot. Change them freely.
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { savedReadingSettled,           } from "../dom/keyboard/bindings.js";
+import {           } from "../dom/keyboard/bindings.js";
 import {
   Atom,
   AtomRegistry,
@@ -305,7 +305,7 @@ const givesUser = (step          )          =>
 // through the panel leaves the panel a level of its own on the way out, whether this
 // walk opened it or the user already had it.
 const OnListWalkScope = UiAtom.share(
-  Atom.make((get)           => ({
+  Atom.make(()           => ({
     scope: "page",
     stands: "page",
     title: null,
@@ -313,7 +313,7 @@ const OnListWalkScope = UiAtom.share(
       command,
       title,
       keys: [key],
-      does: savedReadingSettled(get) ? "runs" : "pending",
+      does: "runs",
       repeat: true,
       travels: true,
     })),

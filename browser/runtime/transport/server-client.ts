@@ -279,10 +279,8 @@ const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 
 // How long a request may go unanswered before it ends on time alone, where no failed news
-// stream ends it first. The page's first read sets the value: the interface is usable at
-// upgrade while it finishes, so its network slot is bounded outside the hosted deploy
-// gate's 120-second revision wait, rather than aborting a live container's answer while
-// the gate is still waiting for it.
+// stream ends it first. It is no shorter than the hosted deploy gate's 120-second
+// revision wait, so it never aborts a live container's answer the gate still waits for.
 const ANSWER_TIMEOUT_MS = 120_000;
 
 // What an answer to an event may say (`ServedEventResponse`). Something between the page
@@ -322,7 +320,6 @@ export type ServerClientService = Readonly<{
   sessionIsActive: () => boolean;
   onSessionActive: (listener: () => void) => () => void;
   writeLaunchesAgent: () => boolean;
-  revealLayer: () => void;
   whileAnswering: <A, E, R>(
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
@@ -417,9 +414,6 @@ function createServerClient({
   let unloadAsked = false;
   let layerReloading = false;
   let agentStopped = false;
-  const { promise: layerReady, resolve: layerRevealed }: PromiseWithResolvers<void> =
-    Promise.withResolvers();
-  let layerKnown = false;
   // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
   // on it anew.
   const answersFail = Latch.makeUnsafe(false);
@@ -652,7 +646,6 @@ function createServerClient({
           message: "no agent or server is available in an interactive export",
         });
       const held = heldReading();
-      if (!layerKnown) yield* Effect.promise(() => layerReady);
       return yield* Effect.acquireUseRelease(
         Effect.sync(() => {
           traffic.count("sends");
@@ -725,7 +718,6 @@ function createServerClient({
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
       throw new Error("no agent or server is available in an interactive export");
-    await layerReady;
     traffic.count("sends");
     const init = { method: "POST", headers: { "Content-Type": file.type }, body: file };
     try {
@@ -751,11 +743,14 @@ function createServerClient({
       if (config.offlineInteractive) return;
       if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
       reportedErrors.add(site);
-      postEventFn({
-        kind: "error",
-        text,
-        ...(runtime.currentRevision != null && { revision: runtime.currentRevision }),
-      }).catch(() => {});
+      // Outside the document's scope, which a startup fault closes as it is reported.
+      Effect.runPromise(
+        postEventEffectFn({
+          kind: "error",
+          text,
+          ...(runtime.currentRevision != null && { revision: runtime.currentRevision }),
+        }),
+      ).catch(() => {});
     });
   }
 
@@ -793,10 +788,6 @@ function createServerClient({
       onSessionActive: (listener: () => void) =>
         subscribeActive(sessionActive.atom, listener),
       writeLaunchesAgent: () => agentStopped,
-      revealLayer: () => {
-        layerKnown = true;
-        layerRevealed();
-      },
       whileAnswering: whileAnsweringFn,
       abandonRequests: answersFail.release,
       postEvent: postEventFn,

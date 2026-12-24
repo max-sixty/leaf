@@ -1,8 +1,6 @@
 /** Words and acts the page's server never took, kept by the browser past the tab they
  *  were written in: back in their box as unsent words (or named as unsent acts) when
  *  the page next opens, and gone from the browser once the server answers for them. */
-import fs from "node:fs";
-import path from "node:path";
 import type {
   APIResponse,
   Browser,
@@ -15,6 +13,7 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import { postUserEvent, storedDrafts, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
   type ServedPage,
@@ -36,16 +35,17 @@ import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
   BOX,
   composeWith,
+  draftTexts,
   expectErrorWaitsInMenu,
   expectPanelSays,
   heardDraft,
   heardDraftSettled,
-  NOTED_PAGE,
   pageComment,
   press,
   restarting,
   storedDraftText,
   tabDrafts,
+  unlinkDrafts,
   withContext,
 } from "./helpers.ts";
 
@@ -157,12 +157,6 @@ const unanswered = (page: Page, count = 1) =>
   );
 const nothingKept = (page: Page) => unanswered(page, 0);
 
-function unlinkDrafts(pageDir: string) {
-  for (const name of fs.readdirSync(pageDir)) {
-    if (/^drafts(?:@\d+)?\.json$/.test(name)) fs.unlinkSync(path.join(pageDir, name));
-  }
-}
-
 async function pick(page: Page, option: string) {
   await page.locator(`#${option}`).click();
   await expect(page.locator(`#${option}`)).toHaveAttribute("selected", "");
@@ -197,8 +191,6 @@ const actsOf = async (served: ServedPage) =>
     .map((e) => e.kind);
 const commentsOf = async (served: ServedPage) =>
   (await served.readEvents()).filter((e) => e.kind === "comment").map((e) => e["text"]);
-const draftTexts = async (page: Page) =>
-  Object.values(await storedDrafts(page)).map((d) => d?.text ?? "");
 const unsentKeys = (page: Page) =>
   page.evaluate(() =>
     Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")),

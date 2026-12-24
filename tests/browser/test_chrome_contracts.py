@@ -1849,6 +1849,14 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     box = field.bounding_box()
     assert box["y"] >= 0, box
     assert box["y"] + box["height"] <= 367, box
+    if keyboard == "stands over the page":
+        # iOS 27.2 then stops counting the bar Safari draws over the page's foot, and the
+        # box grows with what is typed.
+        page.evaluate("window.__cover(247)")
+        write(field, "One line more.\n" * 14)
+        rendered(page)
+        box = field.bounding_box()
+        assert box["y"] + box["height"] <= 367, box
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
@@ -1962,6 +1970,93 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     ]
     assert event["text"] == "Still reachable"
+
+
+def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone, serve):
+    """iOS 27.2 draws a bar over the page above its keyboard, and about a second after the
+    keyboard rises gives the window's height as if the bar covered nothing. The box being
+    typed in stays above it, turns with the phone, and comes down once the keyboard goes."""
+    page = open_page(
+        None,
+        serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    field = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    foot = """() => document.querySelector(".lf-floating-panel")
+      .getBoundingClientRect().bottom"""
+    field.tap()
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(f"({foot})() <= 384")
+    page.evaluate("window.__cover(230)")
+    rendered(page)
+    rendered(page)
+    assert page.evaluate(foot) <= 384
+    page.set_viewport_size({"width": 714, "height": 402})
+    page.wait_for_function(f"({foot})() <= 172")
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(f"({foot})() > 360")
+    page.evaluate("window.__cover(0)")
+    page.wait_for_function(f"({foot})() > 600")
+
+
+def test_a_comments_thread_opens_where_safari_misreports_the_keyboard(iphone, serve):
+    """The panel opens the thread Send starts partly behind the keyboard, before it rises
+    clear of it, and doesn't take the room Safari misreports there for something it covers."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Phone", "<h1>Phone</h1><p id='words'>The kiln held its heat.</p>"
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.locator("#words").evaluate("(node) => getSelection().selectAllChildren(node)")
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(330)")
+    rendered(page)
+    page.evaluate("window.__cover(230)")
+    write(field, "Did it hold through the second firing as well? " * 6)
+    page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
+    view = page.locator(".lf-floating-panel .lf-fp-view")
+    expect(view).to_be_focused()
+    expect(view).to_contain_text("Did it hold")
+
+
+def test_a_box_stays_above_the_keyboard_with_safaris_toolbar_folded(iphone, serve):
+    """Safari folds its toolbar as the page scrolls, and `clientHeight` stays what it was
+    with the toolbar open. A box being typed in still stands above the keyboard."""
+    page = open_page(
+        None,
+        serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 754})
+    page.evaluate(
+        """Object.defineProperty(document.documentElement, "clientHeight", {
+          get: () => 714,
+        })"""
+    )
+    field = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    field.tap()
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(370)")
+    page.wait_for_function(
+        """() => {
+          const { bottom } = document.querySelector(".lf-floating-panel")
+            .getBoundingClientRect();
+          return bottom > 360 && bottom <= 384;
+        }"""
+    )
 
 
 @pytest.mark.parametrize(

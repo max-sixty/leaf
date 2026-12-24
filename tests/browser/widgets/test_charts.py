@@ -7,7 +7,7 @@ from itertools import pairwise
 
 import pytest
 from in_page import walk_words, widgets_charts
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_command
 from model_folds import CELLS
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -1379,6 +1379,50 @@ def test_a_finger_comments_on_the_point_it_taps(engine, request, serve):
     assert comment["anchor"]["part"] == POINT_IDS["p-line"]
 
 
+CLIMBS_PAGE = leaf_page(
+    "climbs",
+    '<h1 id="t">Climbs</h1>'
+    + chart_markup(
+        "climbs",
+        """{
+  ariaLabel: "Metres climbed each day",
+  marks: [
+    Plot.barY([120, 780], {x: ["Sat", "Sun"], y: [120, 780]}),
+    Plot.text(["fourteen", "nineteen"], {x: ["Sat", "Sun"], y: [120, 780], dy: -8}),
+  ],
+}""",
+    ),
+)
+SELECTED = "() => getSelection().toString().trim()"
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_finger_on_a_bar_selects_no_other_bar_s_words(engine, request, serve):
+    """Under a finger, a press that would select a word selects nothing on a bar, where the
+    browser would take the first label the drawing holds, and still selects a label."""
+    lent = request.getfixturevalue(engine)
+    page = open_page(
+        lent,
+        live_url(serve(CLIMBS_PAGE)),
+        context=lent.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    page.locator("#climbs [data-lf-plot=bar] rect").nth(1).dblclick()
+    assert page.evaluate(SELECTED) == ""
+    page.locator("#climbs [data-lf-plot=text] text", has_text="nineteen").dblclick()
+    page.wait_for_function(f"({SELECTED})() === 'nineteen'")
+
+
+def test_a_click_on_a_bar_lets_go_of_the_words_selected_before_it(browser, serve):
+    """So a comment begun after the click is about the bar, not the earlier words."""
+    page = open_page(browser, serve(CLIMBS_PAGE))
+    page.locator("#t").select_text()
+    assert page.evaluate(SELECTED) == "Climbs"
+    page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click()
+    assert page.evaluate(SELECTED) == ""
+
+
 def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve):
     """Focus lands on a chart's first point, the pointer then reads another, and Escape
     puts the tooltip away: the ring comes off the point it read, whichever route first
@@ -2188,6 +2232,32 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     expect(
         page.locator(f"#p-bins svg[role=img] {POINT_SHAPES['p-bins']}").nth(1)
     ).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+
+
+def test_a_comment_whose_chart_has_gone_is_headed_by_the_chart_alone(browser, serve):
+    """A point's id is its datum's values, which only its chart can word, so once a
+    version has dropped the chart, the thread's head names the chart and no point."""
+    url = serve(POINTS_PAGE)
+    comment = append_command(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why here?",
+            "anchor": {"element": "p-dots", "part": POINT_IDS["p-dots"]},
+        },
+    )
+    page = open_page(browser, live_url(url))
+    head = open_panel_thread(page, comment["id"]).locator(".lf-quote-label")
+    expect(head).to_have_text("§ chart · week 3, sessions 8,412")
+    stamp_page(
+        serve.page_dir,
+        leaf_page("chart points", '<h1 id="t">Points</h1>'),
+        "Dropped the charts",
+    )
+    wait_for_revision(page, 2)
+    expect(head).to_have_text("Not on the page now · § chart")
 
 
 def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(

@@ -2,13 +2,58 @@
 
 import pytest
 from browser.margin import PANE_PIN_PAGE, _comment_on
-from browser.margin.test_scrollers import WIDENED_TABLE_PAGE, _outline_and_copy_stand_on
 from in_page import margin_scrollers
-from render_harness import margins_laid_out, open_page, pane_scroll_behavior, resized
+from playwright.sync_api import expect
+from render_cases_layout import MARK
+from render_harness import (
+    leaf_page,
+    margins_laid_out,
+    open_page,
+    pane_scroll_behavior,
+    resized,
+)
 
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+WIDENED_TABLE_PAGE = leaf_page(
+    "a widened table",
+    "<h1>Seats</h1><p>A paragraph at the measure, long enough to fill the column it "
+    "stands in from one edge to the other.</p>"
+    '<table id="grid" data-width="wide"><thead><tr><th></th><th>Caret elsewhere</th>'
+    "<th>Caret in the field</th></tr></thead><tbody>"
+    + "<tr><th>No view open</th><td>The field's placeholder says it, in place of the "
+    "agent's status, for as long as the walk stands there.</td><td>The line over the "
+    "field says it. It takes its own room in the panel, so it covers nothing.</td></tr>"
+    * 3
+    + '<tr><th>Command</th><td colspan="2"><pre id="command"><code>uv run pytest '
+    "tests/journeys/margin/test_scrollers.py</code></pre></td></tr></tbody></table>"
+    + "<p>Prose after the table, so the page scrolls.</p>"
+    * 40,
+)
+
+
+def _outline_and_copy_stand_on(page, hovered, outlined):
+    """The outline Alt raises over `hovered` is drawn by `outlined`, so it moves with
+    that box through its transforms, and the Copy of the `#command` code block, which
+    CSS anchors alone, stands inside the block's top-right corner."""
+    hovered.hover()
+    page.keyboard.down("Alt")
+    target = page.locator(outlined)
+    expect(target).to_have_attribute("data-lf-aimed", "")
+    mark = target.evaluate(MARK)
+    page.keyboard.up("Alt")
+    assert mark and mark["style"] == "solid", mark
+    code = page.locator("#command").bounding_box()
+    page.mouse.move(code["x"] + 5, code["y"] + code["height"] / 2)
+    copy = page.locator(".lf-code-copy")
+    expect(copy).to_have_css("opacity", "1")
+    corner = copy.bounding_box()
+    inset = code["x"] + code["width"] - corner["x"] - corner["width"]
+    assert 0 <= inset <= 8, (corner, code)
+    assert 0 <= corner["y"] - code["y"] <= 8, (corner, code)
 
 
 @pytest.mark.parametrize("engine", ["firefox_browser", "webkit_browser"])

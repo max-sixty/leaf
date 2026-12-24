@@ -1,7 +1,6 @@
 /** Threads a widget seats inline (`ThreadCards` in `/runtime/threads.js`): fallback when
  *  a seat retires, an outlet a script moves or takes away, late seat mounting, unaddressed
  *  widgets, moving a datum seat while composing, and widget comment buttons / ThreadMark. */
-import crypto from "node:crypto";
 import type { Locator, Page } from "playwright/test";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
 import type * as StartupThreadSurfaces from "../../../in_page/startup_thread_surfaces.ts";
@@ -14,6 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
@@ -35,12 +35,8 @@ const startupThreadSurfaces = inPage<typeof StartupThreadSurfaces>(
 );
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
-const BEFORE_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#d2dceb"/></svg>';
-const AFTER_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#ebd7cd"/></svg>';
-const mediaPath = (svg: string) =>
-  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
+const BEFORE_SVG = solidSvg(320, 200, "#d2dceb");
+const AFTER_SVG = solidSvg(320, 200, "#ebd7cd");
 const BEFORE_SRC = mediaPath(BEFORE_SVG);
 const AFTER_SRC = mediaPath(AFTER_SVG);
 const SHOT_FILES: Readonly<Record<string, string>> = {

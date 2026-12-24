@@ -4,7 +4,7 @@ import type { Locator, Page } from "playwright/test";
 import { pastePngFromClipboard, textField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { compose, holdRoutes, openPage, rendered } from "../../harness/waits.ts";
+import { compose, holdFetches, openPage, rendered } from "../../harness/waits.ts";
 
 const WORDS = "The heading wraps here";
 
@@ -58,7 +58,7 @@ for (const box of BOXES) {
 
       const picture = page.locator(".lf-compose-media-item img");
       let mediaUploaded: Promise<unknown> | undefined;
-      await holdRoutes(page, "**/api/media", async (held) => {
+      await holdFetches(page, "/api/media", async (held) => {
         await pastePngFromClipboard(page, 240, 120);
         await held;
         await expect(picture).toHaveJSProperty("naturalWidth", 240);

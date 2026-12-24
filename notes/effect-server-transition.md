@@ -231,19 +231,25 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   holding stdout open cannot outlive the tool timeout.
 - **`page_memory.py` global weakref-8 event cache:** Dropped in `leaf page events`; add
   scoped caching only when a live serving consumer measures a need.
+
+### Marked to fix at cutover or later stages
+
 - **`src/leaf/source/registry/schema.py` accidental `FormatChecker` quirks and `oneOf`
   tie-breaks:** Python's `FormatChecker()` accidentally registered `idn-email` and
   `idn-hostname` only because `httpx` pulled `idna`, fell back to Draft 3 naive `time`,
   checked `email` as `"@" in s`, and reported `/kind` `const` on 2-branch discriminated
-  `oneOf` mismatches. Stage 2's `@cfworker/json-schema@4.2.0` wrapper enforces a clean
-  9-format `LEAF_FORMATS` allowlist (RFC 3339 `time`, real `email`, strict `date-time`,
-  WHATWG `uri`, Unicode `regex`) and type-matched `oneOf`/`anyOf` error descent.
+  `oneOf` mismatches. Replace in Stage 2 with `@cfworker/json-schema@4.2.0`, an
+  explicit 9-format `LEAF_FORMATS` allowlist (RFC 3339 `time`, real `email`, strict
+  `date-time`, WHATWG `uri`, Unicode `regex`), and type-matched `oneOf`/`anyOf` error
+  descent.
 - **`tests/in_page/*.py` (142 generated Python caller stubs) and monolithic browser
-  fixtures:** Replaced in `#10097` with `playwright/test` fixtures and a generic
-  zero-codegen `inPage<typeof Mod>` caller type-checked directly against
+  fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
+  a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
   `tests/in_page/*.ts`.
-
-### Marked to fix at cutover or later stages
+- **Loopback proxy bypass on Bun 1.3.5 (`HTTP_PROXY` without `NO_PROXY`):** Bun 1.3.5
+  ignores per-request `proxy: ""`, letting local Antigravity RPC tokens reach
+  `HTTP_PROXY`. Set `NO_PROXY=127.0.0.1` in `bin/leaf` before cutting over commands
+  that talk to local services.
 
 - **Bare CLI group exit codes (`leaf page` exits `2` on stderr in Click vs `0` on
   stdout in `effect/cli`):** Audit before Stage 1 `bin/leaf` cutover whether any
@@ -389,9 +395,11 @@ real browser runtime and was kept off `main`.
   per-platform compiled binaries via `bun build --compile` once Stage 1 tests the real
   installed command payload (including FFI, lazy Playwright launch, and detached parent
   exit on the pinned Bun version).
-- **Scope of `dev/leaf_dev/` migration:** Port all of `dev/leaf_dev/` to TypeScript so
-  the repository drops Python, or move only product-coupled tools and keep standalone
-  analysis/eval scripts in Python calling `bin/leaf`.
+- **Scope of `dev/leaf_dev/` migration (lower priority, deferred to Stage 4):** Decide
+  after the server, website, and `#10097` Playwright suite cut over whether to port
+  all of `dev/leaf_dev/` to TypeScript to drop Python from the repository, or move only
+  product-coupled tools and keep standalone analysis/eval scripts in Python calling
+  `bin/leaf`.
 
 **Settled:** Keep `leaf package run` supporting PEP 723 Python scripts (via optional
 host `uv`) and leave generalizing it to arbitrary executables or TypeScript scripts for

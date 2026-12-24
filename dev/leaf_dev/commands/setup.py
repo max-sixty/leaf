@@ -40,9 +40,9 @@ from urllib.request import Request, urlopen
 
 import click
 
-from leaf.base.state import flocked, launcher, state_home
 from leaf_dev import ROOT
 from leaf_dev.leaf_assets import pinned_assets
+from leaf_dev.page_io import flocked, launcher, leaf_state_home
 
 BROWSERS = ("chromium", "webkit", "firefox")
 PLAYWRIGHT = ("uv", "run", "--frozen", "playwright")
@@ -73,7 +73,7 @@ def ensure_bun() -> None:
             check.stderr.strip()
             or f"bin/leaf --root exited with status {check.returncode}"
         )
-    with flocked(state_home() / "bun.lock"):
+    with flocked(leaf_state_home() / "bun.lock"):
         if _check_bun().returncode == 0:
             return
         run(*BUN_INSTALL_COMMAND)
@@ -147,7 +147,7 @@ def setup() -> None:
             run("pnpm", "install", "--frozen-lockfile")
         ensure_bun()
         click.echo(f"✓ {pinned_assets()}")
-        with flocked(state_home() / "browsers.lock"):
+        with flocked(leaf_state_home() / "browsers.lock"):
             if sys.platform == "linux":
                 install_system_packages()
             # Unless told `--no-remove`, Playwright first reads every checkout's

@@ -25,11 +25,11 @@ from pathlib import Path
 
 import click
 
-from leaf.base.server import running_server
 from leaf_dev import ROOT
 from leaf_dev.arms import MODELS
 from leaf_dev.commands.journey._claude_code import ClaudeCode, claude_code_environment
 from leaf_dev.commands.journey._journey import Isolation
+from leaf_dev.page_io import leaf_json
 from leaf_dev.review_scenario import prepare
 from leaf_dev.sandbox import stop_left_running
 
@@ -69,7 +69,7 @@ def claude_code_session(stopping: bool) -> None:
     RECORD.parent.mkdir(exist_ok=True)
     RECORD.write_text(json.dumps({"pane": cc.pane, "root": str(root)}))
     cc.setup(place.page)
-    server = running_server(place.page)
+    server = leaf_json("page", "state", str(place.page))["server"]
     assert server is not None
     click.echo(
         json.dumps(

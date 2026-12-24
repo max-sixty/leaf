@@ -20,11 +20,10 @@ from pathlib import Path
 
 import click
 
-from leaf.base.schema import ASSETS, KERNEL
-from leaf.base.state import PLUGIN_ROOT, write_json
 from leaf.source.layer import payload_provenance
 from leaf_dev import ROOT, check_typescript
 from leaf_dev.arms import PAYLOAD, extract_payload
+from leaf_dev.page_io import ASSETS, KERNEL, PLUGIN_ROOT, write_json
 
 
 def bundle_runtime(assets: Path, kernel: Path) -> None:

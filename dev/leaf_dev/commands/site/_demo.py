@@ -27,10 +27,8 @@ from leaf.base.harness import detached_environment, session_harness
 from leaf.base.service import prepare_claim
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
-from leaf.log.observation_log import read_observations
-from leaf.pages.hosting import cmd_stop, start_page
+from leaf.pages.hosting import start_page
 from leaf.pages.render_check.scheme import rendered_revision
-from leaf.pages.vendoring import cmd_init
 from leaf.records.stamping import (
     authored_digest,
     authored_files,
@@ -48,7 +46,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.claude_code_module import claude_code_module
 from leaf_dev.in_page import quotes
-from leaf_dev.page_fixtures import source_packages
+from leaf_dev.page_fixtures import package_selection_args, source_packages
+from leaf_dev.page_io import read_observations, run_leaf_cli
 from leaf_dev.serving import PageClient
 
 DEMO_SOURCE = ROOT / "examples" / "review-a-plan.html"
@@ -376,11 +375,13 @@ def capture_demo() -> dict[str, bytes]:
         ),
     ):
         page_dir = Path(scratch) / "page"
-        cmd_init(page_dir, packages)
+        run_leaf_cli("page", "init", *package_selection_args(packages), str(page_dir))
         (page_dir / "index.html").write_text(
             DEMO_SOURCE.read_text(encoding="utf-8"), encoding="utf-8"
         )
-        cmd_stamp(page_dir, "Plan for account deletion")
+        run_leaf_cli(
+            "page", "stamp", str(page_dir), "--text", "Plan for account deletion"
+        )
         harness = session_harness()
         assert harness is not None  # `demo_session` names one
         url = start_page(page_dir, claim=prepare_claim(harness, page_dir))
@@ -398,4 +399,4 @@ def capture_demo() -> dict[str, bytes]:
                 }
         finally:
             waiter.stop()
-            cmd_stop(page_dir)
+            run_leaf_cli("server", "stop", str(page_dir))

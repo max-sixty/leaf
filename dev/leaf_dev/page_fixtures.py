@@ -22,19 +22,7 @@ from typing import Literal, Protocol
 import click
 from click.testing import CliRunner
 
-from leaf.base.event_reader import read_events
-from leaf.base.schema import (
-    HTML_NAME,
-    MEDIA_DIR,
-    MEDIA_TYPES,
-    OBSERVATIONS_ARCHIVE_DIR,
-    OBSERVATIONS_FILE,
-)
-from leaf.base.state import EVENTS_FILE
 from leaf.commands.cli import cli
-from leaf.log.observation_log import append_observations
-from leaf.serving.media import media_name
-from leaf.source.registry.storage import layer_packages
 from leaf.source.revision_artifact import (
     Resource,
     capture_artifact,
@@ -52,6 +40,18 @@ from leaf_dev.example_data import (
     seed_log,
 )
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
+from leaf_dev.page_io import (
+    EVENTS_FILE,
+    HTML_NAME,
+    MEDIA_DIR,
+    MEDIA_TYPES,
+    OBSERVATIONS_ARCHIVE_DIR,
+    OBSERVATIONS_FILE,
+    append_observations,
+    layer_packages,
+    media_name,
+    read_events,
+)
 
 DEFAULT_PACKAGES = ROOT / "examples" / "layer.json"
 # Where a page directory built from an example holds the files its editors edit.

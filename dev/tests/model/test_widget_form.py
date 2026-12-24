@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from leaf.source.registry.storage import write_layer
+from leaf_dev.page_io import LAYER_FILE, kernel_protocol, write_json
 from leaf_dev.widget_form import get_assert
 
 PAGE = '<lf-rating id="r"></lf-rating><lf-margin-note id="n">Caveat.</lf-margin-note>'
@@ -25,7 +25,10 @@ def grade(
     package = tmp_path / "page" / home
     (package / "widgets").mkdir(parents=True)
     (tmp_path / "page" / "index.html").write_text(page)
-    write_layer(tmp_path / "page", {"packages": list(selects)})
+    write_json(
+        tmp_path / "page" / LAYER_FILE,
+        {"format": f"leaf-layer/{kernel_protocol()}", "packages": list(selects)},
+    )
     (package / "registry.json").write_text(json.dumps({tag: {} for tag in declared}))
     for name, text in modules.items():
         (package / "widgets" / name).write_text(text)

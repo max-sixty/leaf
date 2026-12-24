@@ -25,7 +25,6 @@ from typing import NamedTuple
 
 import click
 
-from leaf.source.registry.kernel import kernel_event_kinds
 from leaf_dev import plain_html
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.page_fixtures import (
@@ -36,6 +35,7 @@ from leaf_dev.page_fixtures import (
     record_run_context,
     refresh_composition,
 )
+from leaf_dev.page_io import kernel_event_kinds
 
 
 def pages(*roots: Path) -> list[Path]:

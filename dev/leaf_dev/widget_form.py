@@ -17,20 +17,51 @@ package has no module for it and no module defines it either way.
 """
 
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 
-from tree_sitter import Node, Parser
+import tree_sitter_javascript
+import turbohtml
+from tree_sitter import Language, Node, Parser
 
-from leaf.source.package_lint import local_packages
-from leaf.source.registry.contract import module_paths, package_declarations
-from leaf.source.resource_urls import javascript_language, javascript_nodes
-from leaf.source.structure import SourceDocument
+from leaf_dev.page_io import (
+    local_package_roots,
+    module_paths,
+    package_declarations,
+)
 
 ADAPTER = "/runtime/effect-widget.js"
 
 
+@cache
+def _javascript_language() -> Language:
+    return Language(tree_sitter_javascript.language())
+
+
+def _javascript_nodes(root: Node) -> Iterator[Node]:
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.named_children))
+
+
 def nodes(node: Node, kind: str) -> Iterator[Node]:
-    return (child for child in javascript_nodes(node) if child.type == kind)
+    return (child for child in _javascript_nodes(node) if child.type == kind)
+
+
+def _placed_lf_tags(html_text: str) -> set[str]:
+    tree = turbohtml.parse(html_text, source_locations=True)
+    tags: set[str] = set()
+    stack = [child for child in tree.children if isinstance(child, turbohtml.Element)]
+    while stack:
+        element = stack.pop()
+        if element.source_location is not None and element.tag.startswith("lf-"):
+            tags.add(element.tag)
+        stack.extend(
+            child for child in element.children if isinstance(child, turbohtml.Element)
+        )
+    return tags
 
 
 def said(node: Node | None) -> str:
@@ -42,7 +73,7 @@ def definitions(module: Path) -> dict[str, set[str]]:
     `defineWidget` under, or to `defineWidget` on the namespace it imports the adapter
     as; and `plain` for a call to `customElements.define`, on whatever object."""
     found = {"component": set(), "plain": set()}
-    script = Parser(javascript_language()).parse(module.read_bytes()).root_node
+    script = Parser(_javascript_language()).parse(module.read_bytes()).root_node
     adapter = set()
     for statement in nodes(script, "import_statement"):
         specifier = said(statement.child_by_field_name("source"))[1:-1]
@@ -78,19 +109,15 @@ def definitions(module: Path) -> dict[str, set[str]]:
 def get_assert(output: str, context: dict) -> dict:
     page = Path(context["providerResponse"]["metadata"]["work"]) / "page"
     index = page / "index.html"
-    placed = (
-        {record["tag"] for record in SourceDocument(index.read_text()).lf_elements}
-        if index.is_file()
-        else set()
-    )
+    placed = _placed_lf_tags(index.read_text()) if index.is_file() else set()
     # The packages the page's layer record selects by path, whose copies it holds, each
     # with its declared tags and the module each has, as the layer resolves them.
     packages = {}
-    for package in local_packages(page):
-        declared = package_declarations(package)
-        packages[package.root] = (
+    for package_root in local_package_roots(page):
+        declared = package_declarations(package_root)
+        packages[package_root] = (
             declared,
-            module_paths(declared, package.files, "widgets"),
+            module_paths(declared, package_root, "widgets"),
         )
     modules = {
         str(path.relative_to(page)): definitions(path)

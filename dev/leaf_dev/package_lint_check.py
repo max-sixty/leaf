@@ -8,14 +8,14 @@ packages and `page/widgets/*.js`.
 
 from pathlib import Path
 
-from leaf.source.package_lint import lint_page_packages, local_packages
 from leaf_dev.draw_failures import reading
+from leaf_dev.page_io import lint_page_packages, local_package_roots
 
 
 def get_assert(output: str, context: dict) -> dict:
     metadata = context["providerResponse"]["metadata"]
     page = Path(metadata["work"]) / "page"
-    packages = local_packages(page)
+    packages = local_package_roots(page)
     if not packages:
         return {
             "pass": False,
@@ -36,7 +36,7 @@ def get_assert(output: str, context: dict) -> dict:
             ]
             problems.extend(errors or [f"page check failed (status {plain['status']})"])
 
-    lint_findings = [f.json() for f in lint_page_packages(page)]
+    lint_findings = lint_page_packages(page)
     for finding in lint_findings:
         problems.append(f"[{finding['code']}]: {finding['text']}")
 

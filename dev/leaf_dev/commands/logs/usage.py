@@ -41,16 +41,17 @@ from pathlib import Path
 
 import click
 
-from leaf.base.claims import known_pages
-from leaf.base.service import is_preview
-from leaf.log.observation_log import (
+from leaf_dev.docs import registries
+from leaf_dev.page_io import (
     distinct_observations,
+    is_element_name,
+    is_preview,
+    known_pages,
+    layer_packages,
+    leaf_cli_commands,
     observation_time,
     read_observations,
 )
-from leaf.source.registry.contract import is_element_name
-from leaf.source.registry.storage import layer_packages
-from leaf_dev.docs import registries
 
 
 class _Tags(HTMLParser):
@@ -74,21 +75,8 @@ def declared_widgets() -> dict[str, str]:
 
 
 def declared_leaf_commands() -> list[str]:
-    """Every command `leaf` shows in its help, as an agent types it."""
-    from leaf.commands.cli import cli
-
-    def walk(group: click.Group, prefix: str) -> list[str]:
-        names = []
-        for name, command in group.commands.items():
-            if command.hidden:
-                continue
-            if isinstance(command, click.Group):
-                names += walk(command, f"{prefix}{name} ")
-            else:
-                names.append(f"{prefix}{name}")
-        return names
-
-    return sorted(walk(cli, ""))
+    """Every command `bin/leaf` shows in its help, as an agent types it."""
+    return leaf_cli_commands()
 
 
 def families(ids: list[str]) -> dict[str, str]:

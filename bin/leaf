@@ -78,7 +78,18 @@
 # Claude Code's sandbox refuses what a command needs, so where it confines this
 # one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
 # (`bridge.py`). `-I` keeps the agent's directory off the module path.
-root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+# Follow symlinks on `$0` (such as `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf`
+# in leaf.page's container) so `$root` resolves to the plugin tree rather than the
+# symlink's directory; only invokes `readlink` when `$0` is actually a symlink.
+self=$0
+while [ -L "$self" ]; do
+    target=$(readlink "$self") || break
+    case "$target" in
+    /*) self=$target ;;
+    *) self="$(dirname -- "$self")/$target" ;;
+    esac
+done
+root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)
 python="$root/.venv/bin/python"
 if [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
     export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"

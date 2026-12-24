@@ -330,13 +330,25 @@ deleted** per stage.
      (`effect.js`, `parse5.js`, `tsconfig.json`, and `.LICENSES.txt`), built and
      verified by `build:browser` / `check:browser` and `dependency-bundles.mjs`. No
      first-party bundle is committed.
-   - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, bootstraps
-     `.venv` via `uv sync` on first `--root` or `mcp` run, and dispatches `--root`,
-     `mcp`, `page events`, and `page observations` (before `SANDBOX_RUNTIME`) to Bun.
-     `src/leaf/agents/mcp_tool.py` and Python's `mcp` CLI subcommand are deleted;
-     `page list` stays on Python until the unified session/claim/harness stage, and
-     Python's `page events` and `page observations` handlers remain until container
-     and Python test callers move.
+   - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, resolves
+     symlinks on `$0` (so `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` finds the
+     plugin root), bootstraps `.venv` via `uv sync` on first `--root` or `mcp` run,
+     and dispatches `--root`, `mcp`, `page events`, and `page observations` (before
+     `SANDBOX_RUNTIME`) to Bun.
+   - `worker/Dockerfile` and `worker/leaf_website/server.py` route the hosted
+     container's `leaf` entrypoint (`PATH`, `/usr/local/bin/leaf`, and
+     `LEAF_COMMAND`) through `bin/leaf`, so container runtime dispatches Stage 1
+     commands to Bun while unported Python commands run from the pre-built `.venv`.
+   - `src/leaf/agents/mcp_tool.py`, Python's `mcp` CLI subcommand,
+     `src/leaf/log/event_log.py:{follow_events,cmd_events}`,
+     `src/leaf/base/event_reader.py:_line_start` (and `Tail.read_on`'s `after`
+     parameter), `release_on_termination`'s `stops`/`status` parameters, Python's
+     `page events` and `page observations` CLI implementations (leaving thin
+     `os.execv` handoff stubs in `cli.py` for `leaf page --help` and direct Python
+     invocations), and redundant Python CLI tests are deleted. `page list` stays on
+     Python until the unified session/claim/harness stage, and
+     `observation_log.py:{read_observations,observation_time}` stay for `dev/leaf_dev/`
+     and Python tests until Stage 4.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 

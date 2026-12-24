@@ -1,4 +1,4 @@
-/* Compiled from reading_pieces.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_reading_pieces.py runs inside the page: the page's
+/* Compiled from reading_pieces.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/reading-pieces.spec.ts runs inside the page: the page's
    words as the walk keeps them (readings/passages.ts), and a search over them
    (readings/passage-search.ts, `pageMatches`). */
 import { pageMatches, pageText, registry } from "/runtime/check-api.js";

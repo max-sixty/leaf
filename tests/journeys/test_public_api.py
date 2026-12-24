@@ -3,7 +3,6 @@
 import json
 
 import pytest
-from browser.test_public_api import output_package, output_proof
 from in_page import public_api
 from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
@@ -13,6 +12,43 @@ from render_harness import open_page, resized, scroll_settled
 from leaf.pages.render_check.version import _render_page
 from leaf.pages.render_check.widget_quality import widget_findings
 from leaf.source.render_probes import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
+
+OUTPUT_PROOF_MODULE = (WIDGET_FIXTURES / "output-proof.js").read_text()
+
+
+def output_proof(value):
+    """An `lf-output-proof` whose second output is `value`."""
+    return (
+        f"<lf-output-proof id=\"proof\" output='{json.dumps(value)}'>"
+        "Output example.</lf-output-proof>"
+    )
+
+
+def output_package(path, value):
+    """A package whose `lf-output-proof` declares a count output, with an example whose
+    second output is `value`."""
+    tag = "lf-output-proof"
+    add_test_widget(path, tag, upgrade=True)
+    registry_path = path / "registry.json"
+    registry = json.loads(registry_path.read_text())
+    registry["$data"] = {
+        "contracts": {
+            "count": {
+                "description": "A measured count.",
+                "schema": {
+                    "type": "object",
+                    "properties": {"count": {"type": "integer"}},
+                    "required": ["count"],
+                    "additionalProperties": False,
+                },
+            }
+        }
+    }
+    registry[tag]["outputs"] = {"count": {"contract": "count"}}
+    registry[tag]["attributes"]["properties"]["output"] = {"type": "string"}
+    registry[tag]["example"] = output_proof(value)
+    registry_path.write_text(json.dumps(registry))
+    (path / "widgets/lf-output-proof.js").write_text(OUTPUT_PROOF_MODULE)
 
 
 @pytest.mark.parametrize("ending", ["removed", "navigated"])

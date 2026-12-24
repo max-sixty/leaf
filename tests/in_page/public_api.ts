@@ -1,4 +1,4 @@
-/* What tests/browser/test_public_api.py and its journeys namesake do inside the page,
+/* What public-API browser and journey tests do inside the page,
    through the public API a package reads (widget-api.ts) and the diagnostic entry. */
 import { reveal as revealElement } from "/runtime/check-api.js";
 import { readAtom, retainUserIntent, says } from "/runtime/widget-api.js";

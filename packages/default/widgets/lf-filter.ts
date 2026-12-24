@@ -44,7 +44,15 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { ANY, isOn, NumberRange, Range, roomOf, within } from "./filter-numbers.js";
+import {
+  ANY,
+  bare,
+  isOn,
+  NumberRange,
+  Range,
+  roomOf,
+  within,
+} from "./filter-numbers.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 
 export { FilterShare };
@@ -267,13 +275,9 @@ const PRECISE = 6;
 /** The number a value states in its field's unit, as `1,240`, `$3.10`, `~12 min` and
  *  `1 day` do, or null. */
 const numberIn = (value: string, unit: string) => {
-  const bare = value
-    .replace(unit, "")
-    .replace(unit.replace(/s$/u, ""), "")
-    .replace(/[,~≈\s]/gu, "")
-    .replace("−", "-");
-  return bare && Number.isFinite(Number(bare))
-    ? Number(Number(bare).toFixed(PRECISE))
+  const digits = bare(value, unit);
+  return digits && Number.isFinite(Number(digits))
+    ? Number(Number(digits).toFixed(PRECISE))
     : null;
 };
 const decimalsIn = (value: string) =>

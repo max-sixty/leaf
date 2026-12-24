@@ -542,11 +542,20 @@ def test_a_range_of_numbers_is_dragged_moved_pressed_typed_and_cleared(browser, 
     page.keyboard.press("Enter")
     duration.reads("2", "4", f"3 {left}")
     page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("1..5")
+    page.keyboard.type("5h")
     page.keyboard.press("Enter")
     duration.reads("2", "4", f"3 {left}")
-    # Words that are no number give way to the range as it stands.
+    # Words that are no number of minutes give way to the range as it stands.
     consume_browser_errors(page, {"code": "words-left-screen"})
+
+    # An end typed past the other opens it, to be typed next.
+    duration.field.get_by_role("textbox", name="from").click()
+    page.keyboard.type("8")
+    page.keyboard.press("Tab")
+    duration.reads("8", "11", f"4 {left}")
+    page.keyboard.type("9")
+    page.keyboard.press("Enter")
+    duration.reads("8", "9", f"2 {left}")
     duration.field.get_by_role("button", name="Clear Duration").click()
     duration.reads("2", "11", "11 of 11")
 
@@ -613,6 +622,27 @@ def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):
     start, end = duration.at(1), duration.at(3)
     swipe(*start, end[0] - start[0], 0)
     duration.reads("3", "9", "7 of 15 · 1 has no Duration")
+
+    # The same from a knob, where the hand is seldom level.
+    def right_knob():
+        duration.plot.scroll_into_view_if_needed()
+        scroll_settled(page)
+        (x, y), (next_x, _) = duration.at(3), duration.at(4)
+        return (x + next_x) / 2, y
+
+    knob = right_knob()
+    scrolled = page.evaluate("scrollY")
+    swipe(*knob, 0, -120)
+    page.wait_for_function("from => scrollY > from", arg=scrolled)
+    scroll_settled(page)
+    duration.reads("3", "9", "7 of 15 · 1 has no Duration")
+    swipe(*right_knob(), duration.at(5)[0] - duration.at(3)[0], 8)
+    duration.reads("3", "19", "9 of 15 · 1 has no Duration")
+
+    start = duration.field.get_by_role("textbox", name="from")
+    box = start.bounding_box()
+    page.touchscreen.tap(box["x"] - 10, box["y"] + box["height"] / 2)
+    expect(start).to_be_focused()
 
 
 def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, serve):

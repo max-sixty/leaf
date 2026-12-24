@@ -592,13 +592,6 @@ def _listed(findings: list[dict]) -> str:
 # What each element `structure.document_declarations` holds declares.
 _DECLARES = {"<base>": "base URL", "<meta>": "HTTP headers", "<script>": "import map"}
 
-# How a page names a module, since delivery owns the import map: said the same way
-# where a bare name is refused and where the page's own map is.
-_IMPORT_BY_URL = (
-    "import a file under page/ by its path, or a package by its full http(s) URL"
-    " (such as https://esm.sh/NAME)"
-)
-
 # The fix for a page's own file named outside page/, whichever reference names it.
 _MOVE_UNDER_PAGE = (
     "move the file into page/ beside index.html and name it by that path, such as"
@@ -916,7 +909,13 @@ _TEXT = {
         _SERVES,
         lambda at, v: (
             f"{_line(at, v)} declares the document's {_DECLARES[at]}; remove it"
-            + (f", and {_IMPORT_BY_URL}" if at == "<script>" else "")
+            # Delivery owns the import map.
+            + (
+                ", and import a file under page/ by its path, or a package by its full"
+                " http(s) URL (such as https://esm.sh/NAME)"
+                if at == "<script>"
+                else ""
+            )
         ),
     ),
     "allocation-value": _refuses(
@@ -1665,11 +1664,6 @@ _TEXT = {
     ),
     "dependency-unreadable": _captured(
         lambda v: f"cannot capture dependency: {v['error']}"
-    ),
-    "module-not-local": _captured(
-        lambda v: (
-            f"a bare module name has no import map to resolve it; {_IMPORT_BY_URL}"
-        )
     ),
     "module-type": _captured(
         lambda v: "a module dependency must be JavaScript or JSON"

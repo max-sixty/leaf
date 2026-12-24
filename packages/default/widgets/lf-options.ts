@@ -111,9 +111,10 @@ const ownWords = (state: WidgetState | undefined): readonly string[] =>
 const ownName = (words: string): Inline =>
   inlineFromHtml(renderInlineMarkdown(words, pageLinks));
 
-function isAnswered(state: WidgetState | undefined): boolean {
-  const answer = state?.answer;
-  return Boolean(answer && "action" in answer && answer.action);
+/** Whether an act of the user's stands at `verb`. */
+function acted(state: WidgetState | undefined, verb: "choose" | "answer"): boolean {
+  const held = state?.[verb];
+  return Boolean(held && "action" in held && held.action);
 }
 
 const available = (
@@ -122,12 +123,13 @@ const available = (
 ): boolean => Boolean(state?.[verb]?.available);
 
 /** Whether Done sent what the user's picks still say. Once they change one, the question
- * is open again until Done sends the new picks, as in `lf-table`. */
+ * is open again until Done sends the new picks, as in `lf-table`. A refused pick changes
+ * nothing they sent, so with no pick standing Done stands. */
 const doneStands = (state: WidgetState | undefined): boolean => {
-  if (!isAnswered(state)) return false;
+  if (!acted(state, "answer")) return false;
   const sent = state?.answer?.detail;
-  const now = state?.choose?.detail;
-  if (!sent?.value || !now?.value) return true;
+  const now = acted(state, "choose") && state?.choose?.detail;
+  if (!sent?.value || !now) return true;
   const picks = (detail: Readonly<Record<string, unknown>>) =>
     JSON.stringify([
       [...choiceIds(detail.value)].sort(),

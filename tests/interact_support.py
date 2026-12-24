@@ -1952,6 +1952,14 @@ def serve_held(directory, host: str | None = None) -> str:
     return url
 
 
+def clock_moves_on() -> None:
+    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
+    next is later."""
+    now = cleanup_model.now_iso()
+    while cleanup_model.now_iso() == now:
+        time.sleep(0.001)
+
+
 def harness_says(status, *, pid=None, ago=0):
     """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
     when its status moves to `status`, `ago` seconds before now."""

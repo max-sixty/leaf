@@ -15,6 +15,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     claim_page,
+    clock_moves_on,
     consume_pending_input,
     declare_work,
     delivered,
@@ -39,6 +40,7 @@ from interact_support import declare as declare_status
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
+from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -634,6 +636,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     present = {
         "handover": {"ts": old},
         "listening": True,
+        "unanswered_wake": None,
         "session_alive": True,
         "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
@@ -979,6 +982,57 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert bare.exit_code == 0, bare.output
     bare_body = json.loads(bare.stdout)
     assert "on_user" not in bare_body and "findings" not in bare_body
+
+
+def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
+    """Leaf wakes Claude Code for a comment, and Claude goes idle again without the
+    comment, as while Leaf's hooks fail. The page doesn't say that Claude awaits, though
+    a watch runs, and an error the page logs afterward changes nothing. While the wake
+    is on its way, once Claude takes the comment in, and as soon as a turn of Leaf's
+    opens, it does."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    claim = service_model.page_claim(claimed)
+    assert claim is not None
+    lease_path = leases_model.waiter_lease_path(claimed, claim["id"])
+    assert lease_path is not None
+    lease = leases_model.take_wait_lease(lease_path)
+    assert lease
+    try:
+        harness_says("idle")
+        comment = append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Shorten this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        append_carried_log_record(
+            claimed, {"kind": "error", "author": "page", "text": "a widget threw"}
+        )
+        assert activity_reading(claimed)["presence"] == "away"
+        assert _activity_at(claimed, 3)["intervention"] == "nudge"
+
+        with transaction_model.PageTransaction(claimed) as page:
+            delivery_model.record_pickup(page, [comment], phase="opened")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "And this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        clock_moves_on()
+        sessions_model.prompt_turn("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+    finally:
+        leases_model.release_lease(lease)
 
 
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):

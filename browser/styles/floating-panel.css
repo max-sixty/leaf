@@ -794,6 +794,7 @@
     color: var(--lf-danger-ink);
   }
   .lf-fp-field .lf-compose-error {
+    align-self: stretch;
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     padding-inline-start: var(--lf-thread-text-inset);
     background: var(--lf-field-ground);

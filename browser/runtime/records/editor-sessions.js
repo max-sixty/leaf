@@ -575,19 +575,15 @@ export class EditorSessions extends Context.Service
                   images.length > 1 && image instanceof File ? image.name : "Image";
                 return [`${name} not added — ${describeFailure(outcome.reason)}`];
               });
-              if (refusals.length)
-                yield* Effect.addFinalizer(() =>
-                  Effect.sync(
-                    () => void errors.raiseError(refusals.join(". "), { subject: key }),
-                  ),
-                );
-              if (!paths.length) return false;
               yield* decoded(paths.map(scopedMediaUrl));
+              if (refusals.length)
+                errors.raiseError(refusals.join(". "), { subject: key });
+              if (!paths.length) return false;
               // The box presenting the session takes them as a step of its history;
               // where none stands, as once a card holding the box has closed, they go
               // on the draft, beside what it holds there.
               const field = presenting(session);
-              const send = refusals.length ? null : pending.send;
+              const { send } = pending;
               if (field)
                 field.land(
                   paths,

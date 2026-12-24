@@ -1,12 +1,12 @@
 /** Of several pictures pasted at once, the ones Leaf takes stand in the box, and the box
- *  says whole which one it didn't take and why. */
+ *  says whole which one it didn't take and why, over all the words it holds. */
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
 import { compose, holdRoutes, openPage, rendered } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 
-const WORDS = "What the light does";
+const LINES = ["What the light does", "in the hall", "at four"];
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const COMMENT = {
@@ -68,7 +68,10 @@ for (const { box, enter } of [
       await enter(page);
       const field = page.locator("leaf-text:focus");
       await expect(field).toHaveCount(1);
-      await page.keyboard.type(WORDS);
+      for (const [at, line] of LINES.entries()) {
+        if (at) await page.keyboard.press("Shift+Enter");
+        await page.keyboard.type(line);
+      }
 
       await holdRoutes(page, "**/api/media", async (held) => {
         await pasteThree(page);
@@ -86,20 +89,28 @@ for (const { box, enter } of [
         await error.evaluate((cover) => {
           const words = document.createRange();
           words.selectNodeContents(cover);
-          return [...words.getClientRects()].every(({ left, right, top, bottom }) =>
-            [
-              [left + 1, top + 1],
-              [right - 1, bottom - 1],
-            ].every(([x, y]) => cover.contains(document.elementFromPoint(x!, y!))),
+          const said = [...words.getClientRects()].every(
+            ({ left, right, top, bottom }) =>
+              [
+                [left + 1, top + 1],
+                [right - 1, bottom - 1],
+              ].every(([x, y]) => cover.contains(document.elementFromPoint(x!, y!))),
           );
+          const over = cover.getBoundingClientRect();
+          const draft = cover.parentElement!.querySelector("leaf-text")!;
+          const under = draft.getBoundingClientRect();
+          return {
+            said,
+            covers: over.top <= under.top + 1 && over.bottom >= under.bottom - 1,
+          };
         }),
-      ).toBe(true);
+      ).toEqual({ said: true, covers: true });
       // The Send pressed meanwhile was for all three.
       expect(await served.readEvents()).toHaveLength(sent);
 
       await page.keyboard.press("ArrowLeft");
       await expect(error).toHaveCount(0);
-      await expect(field).toHaveJSProperty("value", WORDS);
+      await expect(field).toHaveJSProperty("value", LINES.join("\n"));
       await expect(pictures).toHaveCount(2);
       await consumeBrowserErrors(page, httpErrorConsole(400));
     },

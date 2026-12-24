@@ -117,6 +117,10 @@ lf-option {
  * and last that show. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
   --lf-option-pad: 8px;
+  &:not([settled], :has(> [part~="done"])) {
+    --lf-ring-at: 0px;
+    border-radius: var(--lf-r);
+  }
   & > :is(lf-option, [part~="write"]) {
     border-radius: 0;
   }

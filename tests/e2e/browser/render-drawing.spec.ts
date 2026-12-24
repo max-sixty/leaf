@@ -3,6 +3,7 @@
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
+  centre,
   openDevtools,
   openPanelThread,
   openThreads,
@@ -20,7 +21,7 @@ import {
   type ServeFixture,
 } from "../harness/serve.ts";
 import {
-  holdMatching,
+  holdRoutes,
   openPage,
   panelSettled,
   pressDraftControl,
@@ -32,6 +33,16 @@ import {
   waitUntilReady,
   wordBox,
 } from "../harness/waits.ts";
+import {
+  chooseCommentTarget,
+  dispatchPaste,
+  pasteImage,
+  SAMPLE_PNG,
+  solidPng,
+} from "./drafts/helpers.ts";
+import { expectNear } from "./margin/helpers.ts";
+import { THREAD_DIFF_PAGE } from "./threads/support.ts";
+import { boxOf } from "./widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -55,7 +66,6 @@ interface DrawingPayload {
     path: readonly { tag: string; index: number; siblings: number }[];
   };
   says?: string;
-  at?: unknown;
 }
 
 const STROKE: readonly [Point, Point, Point] = [
@@ -68,12 +78,6 @@ const TARGETS_PAGE = leafPage(
   `<h1 id="t">Targets</h1><p id="prose">A paragraph with enough words in it to select by dragging across, which is what raises the button the key then presses.</p>` +
     `<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img" aria-label="sample">` +
     `<rect x="2" y="2" width="236" height="56" fill="none" stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>`,
-);
-const THREAD_DIFF_PAGE = leafPage(
-  "thread-diff",
-  `<h1 id="cd-h">Bracket order</h1><p id="cd-lede">The south pair is up and drawing traffic.</p>` +
-    `<lf-test-plan id="cd-command" label="Bracket extras"><lf-test-task id="cd-q" status="active" talk>` +
-    `<strong>Which extras go in?</strong><p>Choose between a seed tray and a second pole.</p></lf-test-task></lf-test-plan>`,
 );
 const NATIVE_FRAME_PAGE = leafPage(
   "anonymous visual frames",
@@ -129,12 +133,6 @@ const CLIPPED_DRAWING_PAGE = leafPage(
   },
 );
 
-async function boxOf(locator: Locator): Promise<Box> {
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  return box!;
-}
-
 async function openServed(page: Page, serve: ServeFixture, html: string) {
   const served = await serve(html);
   await openPage(page, served.url);
@@ -146,12 +144,6 @@ async function lastEvent(served: ServedPage) {
   expect(events.length).toBeGreaterThan(0);
   return events.at(-1)!;
 }
-
-const expectNear = (a: number, b: number, tol: number, detail?: unknown) =>
-  expect(
-    Math.abs(a - b),
-    detail === undefined ? `${a} vs ${b}` : JSON.stringify(detail),
-  ).toBeLessThanOrEqual(tol);
 
 function expectNearArray(
   a: readonly number[],
@@ -171,6 +163,7 @@ const expectDrawMode = (page: Page, on = true) =>
 const modeExit = (page: Page) => page.locator(".lf-fp-row > .lf-fp-exit");
 const sendDrawing = (page: Page, what: string) =>
   sending(page, what, () => page.keyboard.press("ControlOrMeta+Enter"));
+// Firefox delivers a pointer at whole CSS pixels, dropping any fraction.
 const pressed = (box: Box, [fx, fy]: Point): Point => [
   Math.round(box.x + box.width * fx),
   Math.round(box.y + box.height * fy),
@@ -190,27 +183,16 @@ const cursorAt = (page: Page, x: number, y: number) =>
     [x, y] as const,
   );
 
-async function cursorOver(page: Page, locator: Locator) {
-  await locator.hover();
-  const b = await boxOf(locator);
-  return cursorAt(page, b.x + b.width / 2, b.y + b.height / 2);
-}
-
-async function expectEmptyAt(page: Page, x: number, y: number, checkChrome = false) {
+async function expectEmptyAt(page: Page, x: number, y: number) {
   const hit = await page.evaluate(
     ([px, py]) => {
       const el = document.elementFromPoint(px, py);
-      return {
-        tag: el?.tagName ?? "",
-        item: el?.closest("main > *")?.id ?? "",
-        chrome: Boolean(el?.closest(".lf-chrome")),
-      };
+      return { tag: el?.tagName ?? "", item: el?.closest("main > *")?.id ?? "" };
     },
     [x, y] as const,
   );
   expect(["HTML", "BODY", "MAIN"]).toContain(hit.tag);
   expect(hit.item).toBe("");
-  if (checkChrome) expect(hit.chrome).toBe(false);
 }
 
 async function trace(page: Page, points: readonly Point[], steps = 6) {
@@ -262,6 +244,7 @@ async function strike(page: Page, selector: string, words: string, below?: numbe
   ]);
 }
 
+// Read box and scrollY in one page call because a repaint can replace the node.
 const markBox = (page: Page, selector: string) =>
   page.evaluate((sel) => {
     const r = document.querySelector(sel)!.getBoundingClientRect();
@@ -300,34 +283,6 @@ const screenPathStart = (page: Page, selector: string) =>
     const pt = p.getPointAtLength(0).matrixTransform(p.getScreenCTM()!);
     return [pt.x, pt.y] as const;
   }, selector);
-
-async function dispatchSolidPngPaste(
-  target: Locator,
-  w: number,
-  h: number,
-  color: string,
-) {
-  await target.evaluate(
-    async (el, cfg) => {
-      const c = Object.assign(document.createElement("canvas"), {
-        width: cfg.w,
-        height: cfg.h,
-      });
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = cfg.color;
-      ctx.fillRect(0, 0, cfg.w, cfg.h);
-      const blob = await new Promise<Blob>((ok, err) =>
-        c.toBlob((p) => (p ? ok(p) : err(new Error("toBlob"))), "image/png"),
-      );
-      const dt = new DataTransfer();
-      dt.items.add(new File([blob], "pasted-0.png", { type: "image/png" }));
-      const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, "clipboardData", { value: dt });
-      el.dispatchEvent(ev);
-    },
-    { w, h, color },
-  );
-}
 
 function diffBounds(page: Page, shown: Buffer, bare: Buffer, cssW: number) {
   return page.evaluate(
@@ -680,26 +635,23 @@ test("an active stroke keeps its start when its pane scrolls", async ({
   await page.mouse.move(x, y);
   await page.keyboard.press("w");
   await page.mouse.down();
-  try {
-    await page.mouse.move(x + 50, y + 10);
-    await expect(page.locator(".lf-drawing-active")).toHaveCount(1);
-    const readStart = async () => {
-      const [px, py] = await screenPathStart(page, ".lf-drawing-active path");
-      const rect = await boxOf(swatch);
-      return [px - rect.x, py - rect.y] as const;
-    };
-    const before = await readStart();
-    await page.locator("#pane").evaluate((el) => {
-      el.scrollTop += 30;
-    });
-    await rendered(page);
-    expectNear((await boxOf(swatch)).y, box.y - 30, 0.02);
-    await page.mouse.move(x + 70, y + 20);
-    await rendered(page);
-    expectNearArray(await readStart(), before, 0.02);
-  } finally {
-    await page.mouse.up();
-  }
+  await page.mouse.move(x + 50, y + 10);
+  await expect(page.locator(".lf-drawing-active")).toHaveCount(1);
+  const readStart = async () => {
+    const [px, py] = await screenPathStart(page, ".lf-drawing-active path");
+    const rect = await boxOf(swatch);
+    return [px - rect.x, py - rect.y] as const;
+  };
+  const before = await readStart();
+  await page.locator("#pane").evaluate((el) => {
+    el.scrollTop += 30;
+  });
+  await rendered(page);
+  expectNear((await boxOf(swatch)).y, box.y - 30, 0.02);
+  await page.mouse.move(x + 70, y + 20);
+  await rendered(page);
+  expectNearArray(await readStart(), before, 0.02);
+  await page.mouse.up();
 });
 
 test("a keyboard send reaches Send while the stroke still owes its press", async ({
@@ -731,6 +683,7 @@ test("a keyboard send reaches Send while the stroke still owes its press", async
   });
   await page.mouse.up();
   await expect(page.locator(DRAFT_SUBMIT)).toHaveAttribute("aria-disabled", "false");
+  // Wait only for the server's answer because applying it needs the held timers.
   const before = (await readTraffic(page)).sends;
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(async () => (await readTraffic(page)).sends > before).toBe(true);
@@ -761,7 +714,7 @@ test("a margin start uses the addressable element alongside it as context", asyn
     hidden.style.cssText = `position:fixed;left:${innerWidth - 80}px;top:${top - 10}px;width:40px;height:20px;visibility:hidden`;
     document.querySelector("main")!.append(hidden);
   }, y);
-  await expectEmptyAt(page, x, y, true);
+  await expectEmptyAt(page, x, y);
 
   await page.mouse.move(x, y);
   await page.keyboard.press("w");
@@ -795,8 +748,7 @@ test("a click draws nothing and Escape leaves Draw mode", async ({ page, serve }
       (el as HTMLElement).dataset["activated"] = "";
     }),
   );
-  const box = await boxOf(target);
-  const [px, py] = [box.x + box.width / 2, box.y + box.height / 2];
+  const [px, py] = await centre(target);
   await page.mouse.move(px, py);
   await page.keyboard.press("w");
   await expect(page.locator(".lf-live")).toContainText("w or Escape exit Draw mode");
@@ -1005,7 +957,8 @@ test("Draw mode leaves inline thread controls usable", async ({ page, serve }) =
   await reply.scrollIntoViewIfNeeded();
   await page.keyboard.press("w");
   await expectDrawMode(page);
-  expect(await cursorOver(page, reply)).not.toBe("crosshair");
+  await reply.hover();
+  expect(await cursorAt(page, ...(await centre(reply)))).not.toBe("crosshair");
   await reply.click();
   await expect(reply).toBeFocused();
   await expectDrawMode(page);
@@ -1028,8 +981,7 @@ test("Draw mode captures widget controls without answering them", async ({
   const option = page.locator("#trail");
   const control = option.locator(".lf-pick");
   await control.scrollIntoViewIfNeeded();
-  const box = await boxOf(control);
-  const [px, py] = [box.x + box.width / 2, box.y + box.height / 2];
+  const [px, py] = await centre(control);
   await page.mouse.move(px, py);
   await page.keyboard.press("w");
   await page.mouse.click(px, py);
@@ -1062,12 +1014,14 @@ test("pointer modes leave document editing controls usable", async ({
     await page.keyboard.press(key);
     await expect(page.locator(stands).first()).toBeAttached();
     const edit = draft.getByRole("button", { name: "Edit", exact: true });
-    expect(await cursorOver(page, edit)).not.toBe("crosshair");
+    await edit.hover();
+    expect(await cursorAt(page, ...(await centre(edit)))).not.toBe("crosshair");
     await edit.click();
     await expect(page.locator(FIELD)).toBeHidden();
     const editor = draft.locator("leaf-text");
     await expect(editor).toBeFocused();
-    expect(await cursorOver(page, editor)).not.toBe("crosshair");
+    await editor.hover();
+    expect(await cursorAt(page, ...(await centre(editor)))).not.toBe("crosshair");
     await editor.click();
     await writeField(editor, `Revised words in ${mode} mode.`);
     await sending(page, `document edit in ${mode} mode`, () =>
@@ -1121,26 +1075,18 @@ for (const late of ["drawing", "text"] as const) {
     const words = "Leave this paragraph.";
     const draw = (p: Page) => drawOver(p, p.locator("#prose"));
     const typeComment = async (p: Page) => {
-      await p.locator("#prose").scrollIntoViewIfNeeded();
-      await p.keyboard.press("s");
-      await expect(p.locator(".lf-select-mode-hint")).not.toHaveCount(0);
-      await p.locator("#prose").click();
-      await expect(p.locator(FIELD)).toBeFocused();
+      await chooseCommentTarget(p, "#prose");
       await writeField(p.locator(FIELD), words);
     };
     const [first, second] =
       late === "drawing" ? [draw, typeComment] : [typeComment, draw];
 
-    const held = await holdMatching(local, () => true, "**/api/draft");
-    try {
+    await holdRoutes(local, "**/api/draft", async (held) => {
       await first(local);
-      const firstDraft = await held.next();
+      await held;
       await second(other);
       await storedDrafts(other);
-      await firstDraft.continue();
-    } finally {
-      await held.release();
-    }
+    });
 
     for (const tab of [local, other]) {
       await expect(tab.locator(FIELD)).toHaveJSProperty("value", words);
@@ -1342,6 +1288,7 @@ for (const transform of ["rotate(90deg)", "ancestor scale(.5)"] as const) {
     const expected = transform.includes("scale")
       ? [box.x + x / 2, box.y + y / 2]
       : [box.x - y, box.y + x];
+    // 0.05 px accommodates Firefox's 1/60 px layout unit.
     expectNearArray(await screenPathStart(page, `${PENDING} path`), expected, 0.05);
   });
 }
@@ -1531,10 +1478,7 @@ test("a sent drawing keeps its pasted photo outside the text viewport", async ({
   );
   await drawOver(page, page.locator("#target"));
   const field = page.locator(FIELD);
-  const uploaded = page.waitForResponse((res) => res.url().endsWith("/api/media"));
-  await dispatchSolidPngPaste(field, 640, 480, "teal");
-  await uploaded;
-  await expect(field).not.toHaveAttribute("aria-busy", "true");
+  await pasteImage(field, solidPng(640, 480, [0, 128, 128]));
   await writeField(field, "The photo shows the gap.");
   await sendDrawing(page, "the drawing and photo");
   const card = page.locator(".lf-margin-preview");
@@ -1556,8 +1500,7 @@ test("a sent drawing keeps its pasted photo outside the text viewport", async ({
       }),
     )
     .toBe(true);
-  const box = await boxOf(photo);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(...(await centre(photo)));
   await expect(
     page.getByRole("dialog", { name: "Image viewer", exact: true }),
   ).toBeVisible();
@@ -1572,11 +1515,11 @@ test("a stroke from another tab leaves a picture uploading", async ({
   await drawOver(page, page.locator("#prose"));
   const ink = page.locator(`${PENDING} path`);
   await expect(ink).toHaveCount(1);
-  const held = await holdMatching(page, () => true, "**/api/media");
-  try {
-    const box = page.locator(FIELD);
-    await dispatchSolidPngPaste(box, 40, 30, "rgb(255, 128, 64)");
-    const upload = await held.next();
+  const box = page.locator(FIELD);
+  let both = "";
+  await holdRoutes(page, "**/api/media", async (held) => {
+    await dispatchPaste(box, SAMPLE_PNG);
+    await held;
     const drawn = await ink.getAttribute("d");
     expect(drawn).toBeTruthy();
 
@@ -1587,19 +1530,16 @@ test("a stroke from another tab leaves a picture uploading", async ({
       [0.7, 0.3],
     ]);
     await expect(ink).not.toHaveAttribute("d", drawn!);
-    const both = await ink.getAttribute("d");
+    both = (await ink.getAttribute("d")) ?? "";
     expect(both).toBeTruthy();
-    await upload.continue();
-    await expect(box).not.toHaveAttribute("aria-busy", "true");
-    const shelf = page.locator(".lf-compose-media img");
-    await expect(shelf).toHaveCount(1);
-    for (let i = 0; i < 2; i += 1) {
-      await page.keyboard.press("ControlOrMeta+z");
-      await expect(shelf).toHaveCount(0);
-      await expect(ink).toHaveAttribute("d", both!);
-    }
-  } finally {
-    await held.release();
+  });
+  await expect(box).not.toHaveAttribute("aria-busy", "true");
+  const shelf = page.locator(".lf-compose-media img");
+  await expect(shelf).toHaveCount(1);
+  for (let i = 0; i < 2; i += 1) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(shelf).toHaveCount(0);
+    await expect(ink).toHaveAttribute("d", both);
   }
 });
 

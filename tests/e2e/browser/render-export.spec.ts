@@ -1,5 +1,4 @@
 /** Preview, print, and offline export (static and `--runtime`) browser contracts. */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -7,7 +6,7 @@ import zlib from "node:zlib";
 import type { Browser, Locator, Page, Route } from "playwright/test";
 import { openPanelThread, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { QUESTION_PAGE } from "../harness/pages.ts";
+import { mediaPath, QUESTION_PAGE, solidSvg } from "../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   exampleMediaDir,
@@ -24,6 +23,8 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { claimPage, expectNear } from "./margin/helpers.ts";
+import { boxOf } from "./widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -50,25 +51,6 @@ const fileUrl = (filePath: string) => pathToFileURL(filePath).href;
 const mediaBytes = (name: string) =>
   fs.readFileSync(path.join(exampleMediaDir(), name));
 
-function solidSvgMedia(width: number, height: number, fill: string) {
-  const content = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
-  const name = `${crypto.createHash("sha256").update(content).digest("hex").slice(0, 16)}.svg`;
-  return { url: `/media/${name}`, filePath: `media/${name}`, content };
-}
-
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  return box!;
-}
-
-function expectNear(actual: number, expected: number, tol: number, msg?: string) {
-  expect(
-    Math.abs(actual - expected),
-    msg ?? `${actual} vs ${expected}`,
-  ).toBeLessThanOrEqual(tol);
-}
-
 async function exportPage(
   session: IsolatedSession,
   pageDir: string,
@@ -91,29 +73,12 @@ async function openExport(
   session: IsolatedSession,
   pageDir: string,
   name: string,
-  opts?: {
-    draft?: boolean;
-    missingBrowser?: boolean;
-    ready?: boolean;
-    track?: boolean;
-  },
+  opts?: { draft?: boolean; missingBrowser?: boolean },
 ) {
   const exported = await exportPage(session, pageDir, name, { runtime: true, ...opts });
-  const external: string[] = [];
-  if (opts?.track) {
-    page.on("request", (req) => {
-      const u = req.url();
-      if (u !== exported.docUrl && !u.startsWith("data:") && !u.startsWith("blob:"))
-        external.push(u);
-    });
-  }
   await page.goto(exported.docUrl, { waitUntil: "load" });
-  if (opts?.ready) await waitUntilReady(page);
-  else
-    await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1", {
-      timeout: HANDOVER_DEADLINE_MS,
-    });
-  return { ...exported, external };
+  await waitUntilReady(page);
+  return exported;
 }
 
 async function openStatic(
@@ -170,8 +135,7 @@ function fileRequests(page: Page, browserName: string): () => string[] {
 }
 
 async function saysWhy(page: Page, control: Locator): Promise<boolean> {
-  const by = await control.boundingBox();
-  if (!by) return false;
+  const by = await boxOf(control);
   for (const tip of await page.getByText(COPY).filter({ visible: true }).all()) {
     const at = await tip.boundingBox();
     if (
@@ -258,7 +222,7 @@ test("exported workspace tabs open new evidence below the pinned strip", async (
     ),
   );
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
-  await openExport(page, session, served.pageDir, "evidence.html", { ready: true });
+  await openExport(page, session, served.pageDir, "evidence.html");
   await page.getByRole("tab", { name: "Review", exact: true }).click();
   await page.locator("#first p").nth(3).hover();
   await page.mouse.wheel(0, 150);
@@ -284,6 +248,7 @@ test("exported workspace tabs open new evidence below the pinned strip", async (
 
 test("interactive export runs captured local behavior without a host", async ({
   browser,
+  browserName,
   isolatedSession: session,
   page: live,
   serve,
@@ -333,15 +298,13 @@ test("interactive export runs captured local behavior without a host", async ({
     'throw new Error("mutable widget source escaped its revision");',
   );
   const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
-  const { out, result, external } = await openExport(
+  const readRequests = fileRequests(page, browserName);
+  const { out, docUrl, result } = await openExport(
     page,
     session,
     copyDir,
     "interactive.html",
-    {
-      missingBrowser: true,
-      track: true,
-    },
+    { missingBrowser: true },
   );
   expect(result["file"]).toBe(out);
   const [widget, seated] = [page.locator("#offline-widget"), page.locator("#seated")];
@@ -361,7 +324,9 @@ test("interactive export runs captured local behavior without a host", async ({
   await widget.locator("#force-attempt").click();
   await expect(widget.locator("#attempt-results")).toHaveText("unrecorded,unrecorded");
   await expect(widget.locator("#choice")).toHaveText("chosen");
-  expect(external).toEqual([]);
+  expect(
+    readRequests().filter((u) => !u.startsWith("data:") && !u.startsWith("blob:")),
+  ).toEqual([docUrl]);
 });
 
 test("an export draws the page as it stands with scripts off", async ({
@@ -369,12 +334,13 @@ test("an export draws the page as it stands with scripts off", async ({
   isolatedSession: session,
   serve,
 }) => {
-  const shot = solidSvgMedia(64, 40, "rgb(40, 90, 160)");
+  const shotSvg = solidSvg(64, 40, "rgb(40, 90, 160)");
+  const shotUrl = mediaPath(shotSvg);
   const served = await serve(
     leafPage(
       "Static export",
       `<h1>Static export</h1>` +
-        `<img id="shot" src="${shot.url}" width="64" height="40" alt="A captured screen">` +
+        `<img id="shot" src="${shotUrl}" width="64" height="40" alt="A captured screen">` +
         `<lf-offline-test id="offline-widget" choice="idle"></lf-offline-test>` +
         `<p id="rule"><lf-suggestion id="sug"><lf-old>Refill every feeder each morning</lf-old>` +
         `<lf-new>Refill each feeder when it runs empty</lf-new></lf-suggestion>.</p>` +
@@ -402,7 +368,7 @@ new ResizeObserver(() => { if (panel.offsetWidth) panel.querySelector("p").textC
 const plot = document.querySelector("#plot").getContext("2d");
 plot.fillStyle = "rgb(200, 40, 40)";
 plot.fillRect(0, 0, 30, 20);`,
-        [shot.filePath]: shot.content,
+        [shotUrl.slice(1)]: shotSvg,
       },
     },
   );
@@ -440,8 +406,15 @@ plot.fillRect(0, 0, 30, 20);`,
     loc.evaluate((el, [p, ps]) => getComputedStyle(el, ps)[p], [prop, pseudo] as const);
   await expect(widget.locator("#choice")).toHaveText("chosen");
   expect(await css(widget, "content", "::before")).toBe("none");
-  await expect(page.locator("#shot")).toHaveJSProperty("naturalWidth", 64);
-  await expect(page.locator("img#plot")).toHaveJSProperty("naturalWidth", 30);
+  // Scripts-off Firefox never settles Playwright's retrying JS-property matcher, so read once.
+  expect(
+    await page.locator("#shot").evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBe(64);
+  expect(
+    await page
+      .locator("img#plot")
+      .evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBe(30);
   await expect(page.locator("#ran")).toHaveText("20 Nov, 02:10 UTC");
   for (const age of [page.locator("#passed"), widget.locator("#chosen-at")]) {
     await expect(age).toHaveText(/2026.*\d:\d\d.* \S+$/);
@@ -677,16 +650,17 @@ test("a copy on a phone fits its drawings", async ({
   isolatedSession: session,
   serve,
 }) => {
-  const before = solidSvgMedia(1600, 800, "rgb(40, 90, 160)");
-  const after = solidSvgMedia(1600, 800, "rgb(160, 90, 40)");
+  const beforeSvg = solidSvg(1600, 800, "rgb(40, 90, 160)");
+  const afterSvg = solidSvg(1600, 800, "rgb(160, 90, 40)");
+  const [beforeUrl, afterUrl] = [mediaPath(beforeSvg), mediaPath(afterSvg)];
   const served = await serve(
     leafPage(
       "On a phone",
       '<h1>On a phone</h1><lf-chart id="load"><pre>{ariaLabel: "Load by plan", marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart>' +
-        `<lf-shot id="runs" alt="the runs" before="${before.url}" after="${after.url}"></lf-shot>` +
-        `<lf-shot id="pair" alt="the pair" before="${before.url}" after="${after.url}"></lf-shot>`,
+        `<lf-shot id="runs" alt="the runs" before="${beforeUrl}" after="${afterUrl}"></lf-shot>` +
+        `<lf-shot id="pair" alt="the pair" before="${beforeUrl}" after="${afterUrl}"></lf-shot>`,
     ),
-    { files: { [before.filePath]: before.content, [after.filePath]: after.content } },
+    { files: { [beforeUrl.slice(1)]: beforeSvg, [afterUrl.slice(1)]: afterSvg } },
   );
   const { page } = await openStatic(browser, session, served.pageDir, "phone.html", {
     width: 390,
@@ -1051,6 +1025,7 @@ test("an export without scripts links its contents to every heading", async ({
 });
 
 test("an interactive export reads each source offline", async ({
+  browserName,
   isolatedSession: session,
   page,
   serve,
@@ -1086,15 +1061,13 @@ test("an interactive export reads each source offline", async ({
     ),
   );
 
-  const { external } = await openExport(
+  const readRequests = fileRequests(page, browserName);
+  const { docUrl } = await openExport(
     page,
     session,
     served.pageDir,
     "data-interactive.html",
-    {
-      missingBrowser: true,
-      track: true,
-    },
+    { missingBrowser: true },
   );
   await expect(page.locator("#second")).toHaveAttribute("hidden", "");
   for (const [widget, source] of [
@@ -1132,7 +1105,9 @@ test("an interactive export reads each source offline", async ({
   });
   expect(keyword).not.toBeNull();
   expect(keyword!.token).not.toBe(keyword!.plain);
-  expect(external).toEqual([]);
+  expect(
+    readRequests().filter((u) => !u.startsWith("data:") && !u.startsWith("blob:")),
+  ).toEqual([docUrl]);
 });
 
 test("an export keeps a trace's images offline", async ({
@@ -1167,9 +1142,7 @@ test("an export keeps a trace's images offline", async ({
     viewport: { width: 1200, height: 900 },
   });
   const readRequests = fileRequests(page, browserName);
-  const { docUrl } = await openExport(page, session, served.pageDir, "trace.html", {
-    ready: true,
-  });
+  const { docUrl } = await openExport(page, session, served.pageDir, "trace.html");
 
   const trace = page.locator("#release-trace");
   const shown = trace.locator(".lf-trace-image img").first();
@@ -1222,9 +1195,7 @@ test("an export keeps UTF-8 and opens without Uint8Array.fromBase64", async ({
       },
     ),
   );
-  const { out, docUrl } = await openExport(page, session, served.pageDir, "cafe.html", {
-    ready: true,
-  });
+  const { out, docUrl } = await openExport(page, session, served.pageDir, "cafe.html");
   expect(
     fs
       .readFileSync(out)
@@ -1534,13 +1505,14 @@ for (const resolved of [false, true]) {
     page,
     serve,
   }) => {
-    const evidence = solidSvgMedia(24, 24, "navy");
+    const evidenceSvg = solidSvg(24, 24, "navy");
+    const evidenceUrl = mediaPath(evidenceSvg);
     const served = await serve(
       leafPage(
         "thread export",
         '<h1>Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
       ),
-      { files: { [evidence.filePath]: evidence.content } },
+      { files: { [evidenceUrl.slice(1)]: evidenceSvg } },
     );
     await served.setData(
       "review-patch",
@@ -1550,33 +1522,27 @@ for (const resolved of [false, true]) {
       kind: "comment",
       author: "user",
       revision: 1,
-      text: `Keep this check beside the changed line.\n\n![Review evidence](${evidence.url})`,
+      text: `Keep this check beside the changed line.\n\n![Review evidence](${evidenceUrl})`,
       anchor: {
         element: "patch",
         datum: JSON.stringify(["app.py", "new", 'return "new"']),
         source: "review-patch",
       },
     });
-    const run = (args: string[], input?: string) =>
-      runLeaf(args, session.env, input ? { input } : undefined);
     if (!resolved) {
-      await run(
-        ["hook", "--harness", "claude-code"],
-        JSON.stringify({
-          session_id: session.env["CLAUDE_CODE_SESSION_ID"],
-          hook_event_name: "PreToolUse",
-        }),
+      await claimPage(served.pageDir, session.env);
+      await runLeaf(
+        [
+          "task",
+          "status",
+          served.pageDir,
+          root.id,
+          "running",
+          "--text",
+          "checking the shard",
+        ],
+        session.env,
       );
-      await run(["page", "claim", "--alongside", served.pageDir]);
-      await run([
-        "task",
-        "status",
-        served.pageDir,
-        root.id,
-        "running",
-        "--text",
-        "checking the shard",
-      ]);
     } else {
       served.appendEvent({ kind: "resolve", author: "user", thread: root.id });
     }
@@ -1740,27 +1706,6 @@ test("an interactive export gates thread actions and comment affordances", async
   page,
   serve,
 }) => {
-  const companion = path.join(
-    REPO_ROOT,
-    "examples",
-    "developer",
-    "feature-gallery.page",
-  );
-  const registry = JSON.parse(
-    fs.readFileSync(path.join(companion, "registry.json"), "utf8"),
-  ) as Record<string, unknown>;
-  const pkgDir = path.join(session.dir, "offline-threads-pkg");
-  fs.mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
-  fs.writeFileSync(
-    path.join(pkgDir, "registry.json"),
-    JSON.stringify({
-      "lf-conversation-workspace": registry["lf-conversation-workspace"],
-    }),
-  );
-  fs.copyFileSync(
-    path.join(companion, "widgets", "lf-conversation-workspace.js"),
-    path.join(pkgDir, "widgets", "lf-conversation-workspace.js"),
-  );
   const patch =
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-old = 1\n+new = 2\n";
   const served = await serve(
@@ -1771,10 +1716,12 @@ test("an interactive export gates thread actions and comment affordances", async
       { head: '<style>@import url("/page/theme.css");</style>' },
     ),
     {
-      packages: ["diff", pkgDir],
-      files: {
-        "page/theme.css": fs.readFileSync(path.join(companion, "theme.css"), "utf8"),
-      },
+      pageFilesDir: path.join(
+        REPO_ROOT,
+        "examples",
+        "developer",
+        "feature-gallery.page",
+      ),
     },
   );
   await openExport(page, session, served.pageDir, "offline-threads.html", {

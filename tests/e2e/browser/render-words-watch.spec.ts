@@ -44,9 +44,6 @@ declare global {
     editContextRoots: WeakMap<Element, ShadowRoot>;
     editContextHolder: ShadowRoot;
     nativeEditingContext: NativeEditContext;
-    closeMotion: Animation;
-    box: HTMLElement;
-    destination: HTMLElement;
   }
 }
 
@@ -108,22 +105,6 @@ async function expectWordsLeft(
   ).toHaveLength(1);
 }
 
-const getGlobal = <T = unknown>(page: Page, key: string) =>
-  page.evaluate((k) => (window as unknown as Record<string, T>)[k], key);
-const setGlobal = (page: Page, key: string, value: unknown) =>
-  page.evaluate(
-    ([k, v]) => {
-      (window as unknown as Record<string, unknown>)[k] = v;
-    },
-    [key, value] as const,
-  );
-const waitFlag = (page: Page, key: string) =>
-  page.waitForFunction(
-    (k) => (window as unknown as Record<string, unknown>)[k] === true,
-    key,
-  );
-const callGlobal = (page: Page, key: string) =>
-  page.evaluate((k) => (window as unknown as Record<string, () => void>)[k]!(), key);
 const clearField = (locator: Locator, dispatchInput = true) =>
   locator.evaluate((el, emit) => {
     (el as HTMLInputElement).value = "";
@@ -327,8 +308,7 @@ test("native paste observes only its actual editor edit", async ({ page, serve }
       else await page.keyboard.press("ControlOrMeta+v");
       const words = op === "text" ? "Pasted words" : "Keep these words";
       await expect(field).toHaveJSProperty("value", words);
-      if (op === "image")
-        expect(await getGlobal<number>(page, "pastedPicture")).toBe(1);
+      if (op === "image") expect(await page.evaluate("window.pastedPicture")).toBe(1);
       await expectClean(page);
       await clearField(field);
       await expectWordsLeft(page, { words, place: [`leaf-text#field-${op}`] });
@@ -400,7 +380,7 @@ test("native editor commands (cut and drop) commit only their actual edit", asyn
         "Dropped words",
       );
     }
-    expect(await getGlobal(page, "nativeCommandEvents")).toEqual([
+    expect(await page.evaluate("window.nativeCommandEvents")).toEqual([
       { type: command, trusted: true },
     ]);
     await expectClean(page);
@@ -447,14 +427,16 @@ test("native editor commands (cut and drop) commit only their actual edit", asyn
     });
     await perform();
     await expect(field).toHaveJSProperty("value", "");
-    const words = await getGlobal<string>(page, "commandWordsBeforeClobber");
+    const words = (await page.evaluate("window.commandWordsBeforeClobber")) as
+      | string
+      | undefined;
     expect(words && words !== "Keep these words" && words.trim().length > 0).toBe(true);
     await expectWordsLeft(page, { words: words!, place: [name] });
   };
 
   await withPreservedClipboard(page, async () => {
     for (const command of ["cut", "drop"] as const) {
-      await setGlobal(page, "nativeCommandEvents", []);
+      await page.evaluate("window.nativeCommandEvents = []");
       await exerciseCommand(page.locator(`#field-${command}`), command);
     }
   });
@@ -538,7 +520,7 @@ test("EditContext tracks the exact native field and committed words", async ({
   ).toBe(true);
   await page.keyboard.insertText("Keep these words");
   await expect(field).toHaveJSProperty("value", "Keep these words");
-  expect(await getGlobal(page, "nativeTextUpdates")).toEqual([
+  expect(await page.evaluate("window.nativeTextUpdates")).toEqual([
     { trusted: true, bubbles: false, attached: true },
   ]);
   await expectClean(page);
@@ -580,7 +562,7 @@ test("EditContext tracks the exact native field and committed words", async ({
   );
   await page.keyboard.insertText(" continued");
   await expect(field).toHaveCount(0);
-  expect(await getGlobal(page, "wordsBeforeNativeClobber")).toBe(
+  expect(await page.evaluate("window.wordsBeforeNativeClobber")).toBe(
     "Keep these words continued",
   );
   await expectWordsLeft(page, { words: "Keep these words continued" });
@@ -693,69 +675,68 @@ test("a committed value editor close retires only its exact edit", async ({ page
 
   const [field, other] = [page.locator("#field"), page.locator("#other")];
   for (const exitKind of exitKinds) {
-    await page.goto(editorMarkup);
-    await setGlobal(page, "exitKind", exitKind);
-    if (exitKind === "other-field") await other.fill("Another edit stays mine");
-    await field.fill("Keep these words");
-    if (exitKind === "passive-close") {
-      await page.evaluate(() => {
-        (document.getElementById("editor") as HTMLElement & { open: boolean }).open =
-          false;
-      });
-      await expectClean(page);
-    }
-    if (exitKind === "different-value") {
-      await page.evaluate(() => {
-        (document.getElementById("editor") as HTMLElement & { value: string }).value =
-          "A different committed value";
-      });
-    }
-    if (exitKind === "tab") {
-      await field.press("Tab");
-      await expect(page.locator("#destination")).toBeFocused();
-      await page.evaluate(() => {
-        window.box.hidden = true;
-      });
-    } else {
-      if (exitKind === "outside-press") await page.locator("#destination").click();
-      else await field.press("Escape");
-      await page.waitForFunction(() => window.closeMotion?.playState === "paused");
-      const shown = exitKind === "replaced-in-dispatch" ? page.locator("#heir") : field;
-      await expect(shown).toBeVisible();
-      await expect(shown).toHaveValue("Keep these words");
-      if (exitKind === "edit-after-keyup") await other.fill("Another edit stays mine");
-      await expectClean(page);
-      expect(await getGlobal(page, "closePainted")).not.toBe(true);
-      if (exitKind === "passive-focus")
-        await page.evaluate(() => window.destination.focus());
-      if (exitKind === "other-field" || exitKind === "edit-after-keyup") {
-        await other.evaluate((el) => el.remove());
-        await expectWordsLeft(page, {
-          words: "Another edit stays mine",
-          place: ["textarea#other"],
-        });
+    await test.step(exitKind, async () => {
+      await page.goto(editorMarkup);
+      await page.evaluate(`window.exitKind = ${JSON.stringify(exitKind)}`);
+      if (exitKind === "other-field") await other.fill("Another edit stays mine");
+      await field.fill("Keep these words");
+      if (exitKind === "passive-close") {
+        await page.evaluate("document.getElementById('editor').open = false");
+        await expectClean(page);
       }
-      if (exitKind === "new-edit" || exitKind === "same-value-new-edit") {
-        await field.fill(
-          exitKind === "same-value-new-edit"
-            ? "Keep these words"
-            : "A new editing lifetime",
+      if (exitKind === "different-value") {
+        await page.evaluate(
+          "document.getElementById('editor').value = 'A different committed value'",
         );
       }
-      await page.evaluate(() => window.closeMotion.finish());
-      await waitFlag(page, "closePainted");
-    }
-    if (allowed.has(exitKind)) await expectClean(page);
-    else {
-      await expectWordsLeft(page, {
-        words: exitKind === "new-edit" ? "A new editing lifetime" : "Keep these words",
-        place: [
-          `textarea#${exitKind === "replaced-in-dispatch" ? "heir" : "field"}`,
-          "#shadow-root",
-          "native-value-editor#editor",
-        ],
-      });
-    }
+      if (exitKind === "tab") {
+        await field.press("Tab");
+        await expect(page.locator("#destination")).toBeFocused();
+        await page.evaluate("window.box.hidden = true");
+      } else {
+        if (exitKind === "outside-press") await page.locator("#destination").click();
+        else await field.press("Escape");
+        await page.waitForFunction("window.closeMotion?.playState === 'paused'");
+        const shown =
+          exitKind === "replaced-in-dispatch" ? page.locator("#heir") : field;
+        await expect(shown).toBeVisible();
+        await expect(shown).toHaveValue("Keep these words");
+        if (exitKind === "edit-after-keyup")
+          await other.fill("Another edit stays mine");
+        await expectClean(page);
+        expect(await page.evaluate("window.closePainted === true")).toBe(false);
+        if (exitKind === "passive-focus")
+          await page.evaluate("window.destination.focus()");
+        if (exitKind === "other-field" || exitKind === "edit-after-keyup") {
+          await other.evaluate((el) => el.remove());
+          await expectWordsLeft(page, {
+            words: "Another edit stays mine",
+            place: ["textarea#other"],
+          });
+        }
+        if (exitKind === "new-edit" || exitKind === "same-value-new-edit") {
+          await field.fill(
+            exitKind === "same-value-new-edit"
+              ? "Keep these words"
+              : "A new editing lifetime",
+          );
+        }
+        await page.evaluate("window.closeMotion.finish()");
+        await page.waitForFunction("window.closePainted === true");
+      }
+      if (allowed.has(exitKind)) await expectClean(page);
+      else {
+        await expectWordsLeft(page, {
+          words:
+            exitKind === "new-edit" ? "A new editing lifetime" : "Keep these words",
+          place: [
+            `textarea#${exitKind === "replaced-in-dispatch" ? "heir" : "field"}`,
+            "#shadow-root",
+            "native-value-editor#editor",
+          ],
+        });
+      }
+    });
   }
 });
 
@@ -784,9 +765,9 @@ test("a passive selection change cannot close a draft", async ({ page }) => {
     </script>`,
   );
   await page.locator("#field").fill("Half a thought");
-  await callGlobal(page, "selectPassage");
+  await page.evaluate("selectPassage()");
   await expect(page.locator("#field")).toHaveValue("");
-  expect(await getGlobal(page, "selectedWords")).toBe("artial word");
+  expect(await page.evaluate("window.selectedWords")).toBe("artial word");
   await expectWordsLeft(page, { words: "Half a thought", place: ["textarea#field"] });
 });
 
@@ -833,7 +814,7 @@ test("prevented, outside, summary-control, and cancelled disclosures cannot own 
     await page.locator("summary").click();
     if (!duringPress) {
       await expectDetailsOpen(page, true);
-      await callGlobal(page, "closeDetails");
+      await page.evaluate("closeDetails()");
     }
     await expectWordsLeft(page);
   }
@@ -909,19 +890,16 @@ test("a modal the browser dismisses puts away its fields, while timer closes fai
       await page.mouse.move(box!.x + 2, box!.y + 2);
     }
     if (press !== "none") await page.mouse.down();
-    try {
-      await page.evaluate(
-        () =>
-          new Promise<void>((done) =>
-            setTimeout(() => {
-              document.querySelector("dialog")!.close();
-              done();
-            }),
-          ),
-      );
-    } finally {
-      if (press !== "none") await page.mouse.up();
-    }
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          setTimeout(() => {
+            document.querySelector("dialog")!.close();
+            done();
+          }),
+        ),
+    );
+    if (press !== "none") await page.mouse.up();
     await expectWordsLeft(page);
   }
 });
@@ -948,19 +926,16 @@ test("a popover the browser closes puts away its fields, while timer closes fail
       await page.mouse.move(box!.x + 2, box!.y + 2);
       await page.mouse.down();
     }
-    try {
-      await page.evaluate(
-        () =>
-          new Promise<void>((done) =>
-            setTimeout(() => {
-              (document.getElementById("pop") as HTMLElement).hidePopover();
-              done();
-            }),
-          ),
-      );
-    } finally {
-      if (pressedInside) await page.mouse.up();
-    }
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          setTimeout(() => {
+            (document.getElementById("pop") as HTMLElement).hidePopover();
+            done();
+          }),
+        ),
+    );
+    if (pressedInside) await page.mouse.up();
     await expectWordsLeft(page);
   }
 });
@@ -1038,26 +1013,20 @@ test("message ports keep their scheduling source", async ({ page }) => {
       page,
       `<iframe id=frame sandbox="allow-scripts" srcdoc="${escapeAttr(child)}"></iframe>${parent}`,
     );
-    await waitFlag(page, "connected");
+    await page.waitForFunction("window.connected === true");
     const field = page.frameLocator("iframe").locator("#field");
     await field.fill("Keep my words");
-    if (cause === "passive") await callGlobal(page, "passive");
+    if (cause === "passive") await page.evaluate("passive()");
     else await page.locator("#clear").click();
     if (cause === "older-press") {
-      await page.waitForFunction(
-        () =>
-          typeof (window as unknown as Record<string, unknown>)["deliver"] ===
-          "function",
-      );
+      await page.waitForFunction("typeof window.deliver === 'function'");
       await field.fill("My newer words");
       await expectClean(page);
-      await callGlobal(page, "deliver");
+      await page.evaluate("deliver()");
     }
     await expect(field).toHaveValue("");
-    await page.waitForFunction(
-      () => (window as unknown as Record<string, unknown>)["answer"] !== undefined,
-    );
-    expect(await getGlobal(page, "answer")).toEqual([3, 1, 4]);
+    await page.waitForFunction("window.answer !== undefined");
+    expect(await page.evaluate("window.answer")).toEqual([3, 1, 4]);
     if (cause === "press") await expectClean(page);
     else await expectWordsLeft(page);
   }
@@ -1096,17 +1065,13 @@ test("unclassified worker ports keep native message values", async ({ page }) =>
       };
     </script>`,
   );
-  await waitFlag(page, "connected");
+  await page.waitForFunction("window.connected === true");
   await page.locator("#send").click();
-  await page.waitForFunction(() => {
-    const w = window as unknown as Record<string, unknown>;
-    return (
-      Boolean(w["workerFailed"]) ||
-      (w["answers"] as unknown[] | undefined)?.length === 2
-    );
-  });
-  expect(await getGlobal(page, "workerFailed")).toBeUndefined();
-  expect(await getGlobal(page, "answers")).toEqual([
+  await page.waitForFunction(
+    "Boolean(window.workerFailed) || window.answers?.length === 2",
+  );
+  expect(await page.evaluate("window.workerFailed")).toBeUndefined();
+  expect(await page.evaluate("window.answers")).toEqual([
     "native message",
     { command: "native object", bytes: [2, 7] },
   ]);
@@ -1167,50 +1132,45 @@ test("a component value edge needs its own matching paint", async ({ page }) => 
     "select-filter",
   ] as const;
   for (const scene of scenes) {
-    const nativeField = scene === "select-filter" ? "selected" : "field";
-    await loadHtml(
-      page,
-      `<div id=control></div><button id=clear>Clear</button><button id=other>Other</button><script>
-        const shadow = control.attachShadow({mode:'open'});
-        shadow.innerHTML = '<input id=field><input id=selected type=hidden>';
-        const field = shadow.querySelector('#field');
-        control.input = shadow.querySelector('#${nativeField}');
-        let value = '';
-        Object.defineProperty(control, 'value', { get: () => value, set: next => { value = next; } });
-        field.addEventListener('input', () => { value = field.value; });
-        clear.onclick = () => { control.value = ''; };
-        window.paint = () => { field.value = control.value; };
-      </script>`,
-    );
-    const field = page.locator("#field");
-    await field.fill("Keep my words");
-    if (["owned", "newer-edit", "different-paint", "select-filter"].includes(scene)) {
-      await page.locator("#clear").click();
-      await expect(field).toHaveValue("Keep my words");
-      expect(
-        await page
-          .locator("#control")
-          .evaluate((h) => (h as HTMLElement & { value: string }).value),
-      ).toBe("");
-      await expectClean(page);
-    }
-    if (scene === "newer-edit") await field.fill("My newer words");
-    if (["passive-host", "passive-before-press", "newer-edit"].includes(scene)) {
-      await page.evaluate(() => {
-        (document.getElementById("control") as HTMLElement & { value: string }).value =
-          "";
-      });
-      await expectClean(page);
-    }
-    if (scene === "passive-before-press") await page.locator("#other").click();
-    if (scene === "passive-native") await clearField(field, false);
-    else if (scene === "different-paint")
-      await field.evaluate((el) => {
-        (el as HTMLInputElement).value = "Different words";
-      });
-    else await callGlobal(page, "paint");
-    if (scene === "owned") await expectClean(page);
-    else await expectWordsLeft(page);
+    await test.step(scene, async () => {
+      const nativeField = scene === "select-filter" ? "selected" : "field";
+      await loadHtml(
+        page,
+        `<div id=control></div><button id=clear>Clear</button><button id=other>Other</button><script>
+          const shadow = control.attachShadow({mode:'open'});
+          shadow.innerHTML = '<input id=field><input id=selected type=hidden>';
+          const field = shadow.querySelector('#field');
+          control.input = shadow.querySelector('#${nativeField}');
+          let value = '';
+          Object.defineProperty(control, 'value', { get: () => value, set: next => { value = next; } });
+          field.addEventListener('input', () => { value = field.value; });
+          clear.onclick = () => { control.value = ''; };
+          window.paint = () => { field.value = control.value; };
+        </script>`,
+      );
+      const field = page.locator("#field");
+      await field.fill("Keep my words");
+      if (["owned", "newer-edit", "different-paint", "select-filter"].includes(scene)) {
+        await page.locator("#clear").click();
+        await expect(field).toHaveValue("Keep my words");
+        expect(await page.evaluate("control.value")).toBe("");
+        await expectClean(page);
+      }
+      if (scene === "newer-edit") await field.fill("My newer words");
+      if (["passive-host", "passive-before-press", "newer-edit"].includes(scene)) {
+        await page.evaluate("control.value = ''");
+        await expectClean(page);
+      }
+      if (scene === "passive-before-press") await page.locator("#other").click();
+      if (scene === "passive-native") await clearField(field, false);
+      else if (scene === "different-paint")
+        await field.evaluate((el) => {
+          (el as HTMLInputElement).value = "Different words";
+        });
+      else await page.evaluate("paint()");
+      if (scene === "owned") await expectClean(page);
+      else await expectWordsLeft(page);
+    });
   }
 });
 
@@ -1226,50 +1186,50 @@ test("an input attempt needs an actual edit to replace its words", async ({ page
     "cancelled-commit",
   ] as const;
   for (const attempt of attempts) {
-    const tag = attempt === "actual-edit" ? "textarea" : "input";
-    await loadHtml(
-      page,
-      `<div id=control></div><script>
-        const shadow = control.attachShadow({mode:'open'});
-        shadow.innerHTML = '<${tag} id=field></${tag}>';
-        const field = shadow.querySelector('#field');
-        control.input = field; control.value = '';
-        field.addEventListener('input', () => {
-          if (!['new-edit', 'same-value-new-edit'].includes('${attempt}') || control.value !== 'CANONICAL') control.value = field.value;
-        });
-        field.addEventListener('keydown', event => {
-          if (event.key === ('${attempt}' === 'cancelled-commit' ? 'x' : 'Enter') && '${attempt}' !== 'passive') control.value = 'CANONICAL';
-          if (event.key === 'x' && '${attempt}' === 'cancelled-commit') setTimeout(() => {field.value = control.value;window.painted = true;}, 0);
-          if (event.key === 'x' && '${attempt}' === 'cancelled-typing') setTimeout(() => {field.value = '';window.cleared = true;}, 0);
-        });
-        field.addEventListener('beforeinput', event => {
-          if (('${attempt}' === 'cancelled' && event.inputType === 'insertLineBreak') || (['cancelled-typing', 'cancelled-commit'].includes('${attempt}') && event.data === 'x')) event.preventDefault();
-        });
-        window.paint = () => {field.value = 'CANONICAL';};
-      </script>`,
-    );
-    const field = page.locator("#field");
-    await field.fill("Typed words");
-    if (attempt === "cancelled-typing" || attempt === "cancelled-commit") {
-      await field.press("x");
-      await waitFlag(page, attempt === "cancelled-typing" ? "cleared" : "painted");
-    } else {
-      await field.press("Enter");
-      await expectClean(page);
-      if (attempt === "new-edit" || attempt === "same-value-new-edit") {
-        await field.fill(
-          attempt === "same-value-new-edit" ? "Typed words" : "New words",
+    await test.step(attempt, async () => {
+      const tag = attempt === "actual-edit" ? "textarea" : "input";
+      await loadHtml(
+        page,
+        `<div id=control></div><script>
+          const shadow = control.attachShadow({mode:'open'});
+          shadow.innerHTML = '<${tag} id=field></${tag}>';
+          const field = shadow.querySelector('#field');
+          control.input = field; control.value = '';
+          field.addEventListener('input', () => {
+            if (!['new-edit', 'same-value-new-edit'].includes('${attempt}') || control.value !== 'CANONICAL') control.value = field.value;
+          });
+          field.addEventListener('keydown', event => {
+            if (event.key === ('${attempt}' === 'cancelled-commit' ? 'x' : 'Enter') && '${attempt}' !== 'passive') control.value = 'CANONICAL';
+            if (event.key === 'x' && '${attempt}' === 'cancelled-commit') setTimeout(() => {field.value = control.value;window.painted = true;}, 0);
+            if (event.key === 'x' && '${attempt}' === 'cancelled-typing') setTimeout(() => {field.value = '';window.cleared = true;}, 0);
+          });
+          field.addEventListener('beforeinput', event => {
+            if (('${attempt}' === 'cancelled' && event.inputType === 'insertLineBreak') || (['cancelled-typing', 'cancelled-commit'].includes('${attempt}') && event.data === 'x')) event.preventDefault();
+          });
+          window.paint = () => {field.value = 'CANONICAL';};
+        </script>`,
+      );
+      const field = page.locator("#field");
+      await field.fill("Typed words");
+      if (attempt === "cancelled-typing" || attempt === "cancelled-commit") {
+        await field.press("x");
+        await page.waitForFunction(
+          `window.${attempt === "cancelled-typing" ? "cleared" : "painted"} === true`,
         );
-        expect(
-          await page
-            .locator("#control")
-            .evaluate((h) => (h as HTMLElement & { value: string }).value),
-        ).toBe("CANONICAL");
+      } else {
+        await field.press("Enter");
+        await expectClean(page);
+        if (attempt === "new-edit" || attempt === "same-value-new-edit") {
+          await field.fill(
+            attempt === "same-value-new-edit" ? "Typed words" : "New words",
+          );
+          expect(await page.evaluate("control.value")).toBe("CANONICAL");
+        }
+        await page.evaluate("paint()");
       }
-      await callGlobal(page, "paint");
-    }
-    if (attempt === "single-line") await expectClean(page);
-    else await expectWordsLeft(page);
+      if (attempt === "single-line") await expectClean(page);
+      else await expectWordsLeft(page);
+    });
   }
 });
 
@@ -1282,7 +1242,7 @@ test("redirected native typing does not put away another edit", async ({ page })
   );
   await page.locator("#field").fill("Keep old field");
   await page.locator("#field").press("x");
-  await waitFlag(page, "cleared");
+  await page.waitForFunction("window.cleared === true");
   expect(await page.locator("#other").inputValue()).toBe("x");
   await expectWordsLeft(page);
 });
@@ -1313,11 +1273,11 @@ test("a new gesture supersedes a held key without revoking its owned close", asy
   await page.locator("#other").click();
   await page.locator("#other").fill("Other new edit stays watched");
   await page.keyboard.up("Escape");
-  await callGlobal(page, "beginClose");
-  await waitFlag(page, "reviewCloseCommitted");
+  await page.evaluate("beginClose()");
+  await page.waitForFunction("window.reviewCloseCommitted === true");
   await expectClean(page);
-  await callGlobal(page, "finishClose");
-  await waitFlag(page, "painted");
+  await page.evaluate("finishClose()");
+  await page.waitForFunction("window.painted === true");
   await expectClean(page);
   await clearField(page.locator("#other"), false);
   await expectWordsLeft(page, {
@@ -1339,7 +1299,7 @@ test("a slow send retains its input", async ({ page }) => {
     page,
     "send.onclick=()=>setTimeout(()=>{field.remove();window.done=true},3000);",
   );
-  await waitFlag(page, "done");
+  await page.waitForFunction("window.done === true");
   await expectClean(page);
 });
 
@@ -1404,10 +1364,10 @@ test("held interval send retains input while unrelated work during a send still 
       }, 0);
     };`,
   );
-  await waitFlag(page, "waiting");
+  await page.waitForFunction("window.waiting === true");
   await expectClean(page);
-  await setGlobal(page, "releaseSend", true);
-  await waitFlag(page, "done");
+  await page.evaluate("window.releaseSend = true");
+  await page.waitForFunction("window.done === true");
   await expectClean(page);
 
   await loadSend(
@@ -1415,12 +1375,12 @@ test("held interval send retains input while unrelated work during a send still 
     `new Promise(r => window.loseWords = r).then(() => { field.remove(); window.lost = true; });
     send.onclick = async () => { window.sending = true; await new Promise(r => window.completeSend = r); window.done = true; };`,
   );
-  await waitFlag(page, "sending");
-  await callGlobal(page, "loseWords");
-  await waitFlag(page, "lost");
+  await page.waitForFunction("window.sending === true");
+  await page.evaluate("loseWords()");
+  await page.waitForFunction("window.lost === true");
   await expectWordsLeft(page);
-  await callGlobal(page, "completeSend");
-  await waitFlag(page, "done");
+  await page.evaluate("completeSend()");
+  await page.waitForFunction("window.done === true");
 });
 
 test("pointerdown before release, post-press loss, replacement gaps, same-turn refills, and edits", async ({
@@ -1437,17 +1397,14 @@ test("pointerdown before release, post-press loss, replacement gaps, same-turn r
   expect(bounds).not.toBeNull();
   await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
   await page.mouse.down();
-  try {
-    await waitFlag(page, "closedByPress");
-    await expectClean(page);
-  } finally {
-    await page.mouse.up();
-  }
+  await page.waitForFunction("window.closedByPress === true");
+  await expectClean(page);
+  await page.mouse.up();
 
   await loadBoxPage(page, "");
   await page.locator("#elsewhere").click();
   await expectClean(page);
-  await page.evaluate(() => document.getElementById("box")!.remove());
+  await page.evaluate("document.getElementById('box').remove()");
   await expectWordsLeft(page);
 
   await loadHtml(
@@ -1465,9 +1422,9 @@ test("pointerdown before release, post-press loss, replacement gaps, same-turn r
   );
   await page.locator("#field").fill("Preserve this draft");
   await page.locator("#replace").click();
-  await waitFlag(page, "restored");
+  await page.waitForFunction("window.restored === true");
   await expectClean(page);
-  await page.evaluate(() => document.getElementById("field")!.remove());
+  await page.evaluate("document.getElementById('field').remove()");
   await expectWordsLeft(page);
 
   await loadHtml(
@@ -1480,14 +1437,14 @@ test("pointerdown before release, post-press loss, replacement gaps, same-turn r
   await page.locator("#field").pressSequentially("Two trays!");
   await expect(page.locator("#field")).toHaveValue("Two trays!");
   await expectClean(page);
-  await page.evaluate(() => document.getElementById("field")!.remove());
+  await page.evaluate("document.getElementById('field').remove()");
   await expectWordsLeft(page, { words: "Two trays!" });
 
   await loadBoxPage(page, "");
   await page.locator("#field").pressSequentially(" continued");
   await page.locator("#field").press("Backspace");
   await expectClean(page);
-  await page.evaluate(() => document.getElementById("box")!.remove());
+  await page.evaluate("document.getElementById('box').remove()");
   await expectWordsLeft(page, { words: "Half a thought continue" });
 });
 
@@ -1512,23 +1469,15 @@ test("captured async sends own their commits across listener, property, attribut
       `<textarea id=field></textarea><button id=send style="position:fixed;right:0;top:0"${attribute}>Send</button><script>${bind}</script>`,
     );
     const checkHandler = () =>
-      page.evaluate(
-        () =>
-          (document.getElementById("send") as HTMLButtonElement).onclick ===
-          (window as unknown as Record<string, unknown>)["sendHandler"],
-      );
+      page.evaluate("document.getElementById('send').onclick === window.sendHandler");
     if (registration === "property") expect(await checkHandler()).toBe(true);
     await page.locator("#field").fill("Preserve this draft");
     await page.locator("#send").click();
     if (registration === "property") expect(await checkHandler()).toBe(true);
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as Record<string, unknown>)["completeSend"] ===
-        "function",
-    );
+    await page.waitForFunction("typeof window.completeSend === 'function'");
     await expectClean(page);
-    await callGlobal(page, "completeSend");
-    await waitFlag(page, "done");
+    await page.evaluate("completeSend()");
+    await page.waitForFunction("window.done === true");
     await expectClean(page);
   }
 
@@ -1543,11 +1492,11 @@ test("captured async sends own their commits across listener, property, attribut
     };`,
   );
   await expectClean(page);
-  await callGlobal(page, "releaseFirst");
-  await waitFlag(page, "removed");
+  await page.evaluate("releaseFirst()");
+  await page.waitForFunction("window.removed === true");
   await expectClean(page);
-  await callGlobal(page, "releaseLast");
-  await waitFlag(page, "done");
+  await page.evaluate("releaseLast()");
+  await page.waitForFunction("window.done === true");
   await expectClean(page);
 });
 
@@ -1570,14 +1519,14 @@ test("passive async commits and native passive awaits cannot borrow a waiting se
     };`,
   );
   await expectClean(page);
-  await callGlobal(page, "releasePassive");
-  await waitFlag(page, "lost");
+  await page.evaluate("releasePassive()");
+  await page.waitForFunction("window.lost === true");
   await expectWordsLeft(page);
-  await callGlobal(page, "completeSend");
-  await waitFlag(page, "done");
-  expect(await getGlobal(page, "passiveDone")).not.toBe(true);
-  await callGlobal(page, "finishPassive");
-  await waitFlag(page, "passiveDone");
+  await page.evaluate("completeSend()");
+  await page.waitForFunction("window.done === true");
+  expect(await page.evaluate("window.passiveDone === true")).toBe(false);
+  await page.evaluate("finishPassive()");
+  await page.waitForFunction("window.passiveDone === true");
   await expectClean(page);
 
   for (const deferred of [false, true]) {
@@ -1589,10 +1538,10 @@ test("passive async commits and native passive awaits cannot borrow a waiting se
       `(async () => { await new Promise(r => window.releasePassive = r); ${effect} })(); ` +
         `send.onclick = async () => { releasePassive(); await new Promise(r => window.completeSend = r); window.done = true; };`,
     );
-    await waitFlag(page, "lost");
+    await page.waitForFunction("window.lost === true");
     await expectWordsLeft(page);
-    await callGlobal(page, "completeSend");
-    await waitFlag(page, "done");
+    await page.evaluate("completeSend()");
+    await page.waitForFunction("window.done === true");
     await expectClean(page);
   }
 });

@@ -8,6 +8,7 @@ import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../lib/shadow-tree.js";
 import {
   clippingAxes,
+  overflowStyle,
   hasArea,
   holds,
   intersect,
@@ -256,7 +257,7 @@ export function shownBand(el: Element, matrix?: DOMMatrixReadOnly): Box | null {
   // pinned to the viewport. Every other scroller's visible band can be derived from its
   // own box; the root is the platform-defined exception.
   if (el === doc.scrollingElement) return layoutWindow(doc);
-  const s = getComputedStyle(el);
+  const s = overflowStyle(el);
   const axes = clippingAxes(s);
   if (!axes.x && !axes.y) return null;
   if (isSVG(el) && el.ownerSVGElement) return drawnViewport(el);
@@ -384,7 +385,7 @@ export const scrollsBy = ({
   overflowY,
 }: Pick<CSSStyleDeclaration, "overflowX" | "overflowY">) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el: Element) => scrollsBy(getComputedStyle(el));
+const scrolls = (el: Element) => scrollsBy(overflowStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
 export const scrollContainer = (box: Element) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
@@ -394,7 +395,7 @@ export const scrollContainer = (box: Element) =>
 export function scrollsContent(box: Node | null) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     (scrollport(style.overflowY) && box.scrollHeight > box.clientHeight)
@@ -1764,7 +1765,7 @@ function clipEntries(item: Element, clips: ClipCache, stop?: Element) {
         axes:
           box === box.ownerDocument.scrollingElement
             ? { x: true, y: true }
-            : windowAxes(clippingAxes(getComputedStyle(box)), matrix),
+            : windowAxes(clippingAxes(overflowStyle(box)), matrix),
         // Read here rather than out of shownBand, whose answer is a band and is the
         // render check's too: what clips a box and what a box is positioned against are
         // two facts.

@@ -84,6 +84,15 @@ export function nearestScrollBy(start        , end        , low        , high   
   return 0;
 }
 
+// The style that says how `el` clips and scrolls what it holds: its own, but the root's
+// for a `body` whose overflow the browser hands to the window, which it does where the
+// root states none. That body still computes the overflow its author wrote.
+export const overflowStyle = (el         ) => {
+  const { body, documentElement } = el.ownerDocument;
+  const root = el === body ? getComputedStyle(documentElement) : null;
+  return root?.overflow === "visible" ? root : getComputedStyle(el);
+};
+
 // Which padding-box edges clip descendants. A `display: contents` element generates no
 // box and clips nothing regardless of its overflow or containment. Otherwise overflow is
 // per axis; paint containment and content visibility clip both even when overflow computes

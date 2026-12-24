@@ -17,6 +17,8 @@
    (dom/reach.js, `readStyles`) and the render probes read, and a box holding more than it
    shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
    (`userScrollsDown`), which the reading keys and the wheel move. */
+import { overflowStyle } from "./rect.js";
+
 // The height of the window a page is laid out in, less an on-screen keyboard drawn over its
 // foot, as Safari draws one before iOS 27.3 (browser-support.md). That shrinks the visible
 // viewport at an unchanged scale, where pinch zoom changes the scale.
@@ -116,11 +118,11 @@ export const scrollMoves = (
 // `auto` and `scroll`, not `hidden`, which only a script or a landing scrolls.
 export const userScrollport = (overflow        ) => /^(auto|scroll)$/.test(overflow);
 // Whether the user can scroll `box` down: it holds more than it shows there.
-export const userScrollsDown = (box         , { overflowY } = getComputedStyle(box)) =>
+export const userScrollsDown = (box         , { overflowY } = overflowStyle(box)) =>
   userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
 // Whether the user can scroll `box` along either axis.
 export function userScrolls(box         ) {
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     userScrollsDown(box, style)

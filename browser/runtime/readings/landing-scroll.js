@@ -126,7 +126,7 @@ import { atLayoutPrecision } from "../lib/keeps.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
-import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
+import { clippingAxes, nearestScrollBy, overflowStyle } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
   nativeLayerHolding,
@@ -267,9 +267,7 @@ function roomAround(shown             , where             , until          ) {
       landingBand(box, across);
     if (band) {
       const axes =
-        box === pageScroller
-          ? { x: true, y: true }
-          : clippingAxes(getComputedStyle(box));
+        box === pageScroller ? { x: true, y: true } : clippingAxes(overflowStyle(box));
       const inner = regions.get(box);
       const clearance =
         inner === null

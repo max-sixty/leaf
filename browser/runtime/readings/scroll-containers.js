@@ -101,7 +101,7 @@ export function* carriersOf(node                     )                     {
 export function* scrollChainOf(node                )                     {
   for (let at = node; at && at !== pageScroller;) {
     const style = getComputedStyle(at);
-    if (userScrollsDown(at, style)) yield at;
+    if (userScrollsDown(at)) yield at;
     const placer = placedBy(at, style);
     at = placer === undefined ? renderedParent(at) : placer;
   }

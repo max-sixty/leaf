@@ -13,7 +13,7 @@ import {
   TEXT_BOX,
   uiInside,
 } from "/runtime/check-api.js";
-import { clippingAxes } from "/runtime/lib/rect.js";
+import { clippingAxes, overflowStyle } from "/runtime/lib/rect.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import {
   builtIn,
@@ -31,7 +31,16 @@ import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
-export const rootOverflow = () => pageScroller.scrollWidth - pageScroller.clientWidth;
+// How far the user can scroll the page sideways: none where the window hides what runs
+// past it, by the root's own overflow or by the `body`'s it takes where the root has none.
+export const rootOverflow = () => {
+  const root = getComputedStyle(pageScroller);
+  const { overflowX } =
+    root.overflow === "visible" ? getComputedStyle(document.body) : root;
+  return /^(hidden|clip)$/.test(overflowX)
+    ? 0
+    : pageScroller.scrollWidth - pageScroller.clientWidth;
+};
 /** @param {Element} el */
 const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
 // A direct document child granted a wider track by its own declared width.
@@ -76,7 +85,7 @@ function overflowCulprits(drawn, named) {
       Boolean(
         parent &&
         parent !== pageScroller &&
-        (isSVG(parent) || clippingAxes(getComputedStyle(parent)).x || excluded(parent)),
+        (isSVG(parent) || clippingAxes(overflowStyle(parent)).x || excluded(parent)),
       );
     skip.set(el, out);
     return out;

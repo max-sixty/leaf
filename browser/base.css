@@ -293,8 +293,8 @@ html[data-lf-layout] {
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
  * `page check --render` tells the author what takes it out. The reading column keeps a
- * scrollbar to prevent a later height change from recentering the page; any other page
- * shows one only when it flows past the window. A served page's delivery marks it live on
+ * scrollbar to prevent a later height change from recentering the page. Any other page's
+ * root states no overflow, since a browser hands the window `body`'s own only then. A served page's delivery marks it live on
  * its root (`page_delivery` in src/leaf/serving/http_assets.py); an export draws no
  * chrome, and paper has no fixed chrome. */
 @media screen {
@@ -308,7 +308,6 @@ html[data-lf-layout] {
      * where it covers what the user reads. */
     box-sizing: border-box;
     padding-top: var(--lf-head-room);
-    overflow-y: auto;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
      * `lf-theme`, so a page's own `scroll-padding-top` on the root wins for the browser

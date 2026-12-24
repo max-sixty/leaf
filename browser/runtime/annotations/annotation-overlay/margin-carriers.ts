@@ -43,7 +43,7 @@ import {
   shownBand,
   shownParts,
 } from "../../dom/geometry.js";
-import { clippingAxes } from "../../lib/rect.js";
+import { clippingAxes, overflowStyle } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { standStore } from "../../readings/target-paint-geometry.js";
@@ -349,9 +349,7 @@ export function createCarriers() {
               holders[i + 1] ?? pageScroller,
             );
             const anchor = anchorElement(holder);
-            const axes = i
-              ? clippingAxes(getComputedStyle(holder))
-              : { x: true, y: true };
+            const axes = i ? clippingAxes(overflowStyle(holder)) : { x: true, y: true };
             return {
               anchor,
               reading: anchorReading(anchor),

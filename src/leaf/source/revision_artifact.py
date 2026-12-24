@@ -234,7 +234,7 @@ class RevisionArtifact:
             folder = posixpath.dirname(path)
             return held.keys() & {
                 posixpath.normpath(posixpath.join(folder, unquote(name)))
-                for name in set(_FILE_NAME.findall(text))
+                for name in set(_NAME.findall(text))
             }
 
         def mark(path: str) -> str:
@@ -268,7 +268,7 @@ class RevisionArtifact:
 
 # The files whose text names the others they draw with, and what may be a name there.
 _NAMING_TYPES = {"text/html", "text/css", "image/svg+xml", "application/javascript"}
-_FILE_NAME = re.compile(r"""[^\s"'`(),;=<>?#]+\.\w+""")
+_NAME = re.compile(r"""[^\s"'`(),;=<>?#&\\]+""")
 
 
 def document_drops(document: SourceDocument) -> list[Finding]:

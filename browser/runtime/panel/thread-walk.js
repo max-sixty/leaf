@@ -1,17 +1,18 @@
-/* Compiled from thread-walk.ts by build/typescript.mjs; edit that file. */ /* The thread walk, `t` and Shift+`t`: every thread standing on the page and every comment
-   the user began and hasn't sent, in page order, those with no place on the page last. A
-   reply or a rewrite is its thread's, whose stop opens the thread.
+/* Compiled from thread-walk.ts by build/typescript.mjs; edit that file. */ /* The thread walk, `t` and Shift+`t`: every thread standing on the page and every draft
+   that lights the Leaf icon's dot, in page order, those with no place on the page last. A
+   reply or a rewrite is its thread's while that lives, whose stop opens the thread.
 
-   A thread's stop opens the thread where it is read. A draft's opens its box with the
-   user on the box rather than in it, so the next `t` walks on and `c` puts the caret in
-   the words. */
+   A thread's stop opens the thread where it is read. A draft's opens where the draft is
+   written, or its row in Threads where no box stands for it, with the user on that rather
+   than in it, so the next `t` walks on and `c` or Enter acts on the draft. */
 import { Atom, Effect, ListNavigation } from "/vendor/effect-ui.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 
-import { draftAnchor, draftsAtom } from "../records/drafts.js";
+import { holdsDraft } from "../records/comment-field.js";
+import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
 import { engagedAtom } from "../records/editor-sessions.js";
 
 
@@ -22,6 +23,7 @@ import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import {
   draftedThreads,
+  draftThread,
   threadNamed,
   threadStateAtom,
 
@@ -30,6 +32,7 @@ import { threadTurn } from "../records/thread/workflow.js";
 
 
 import { isNews } from "../state/thread/model.js";
+import { panelRow } from "./panel-state.js";
 
 
 
@@ -38,6 +41,14 @@ const DRAFT_MARK           = Object.freeze({
   mark: "draft",
   unread: false,
   working: false,
+});
+
+const draftStop = (key        , place                )             => ({
+  key,
+  thread: null,
+  place,
+  mark: DRAFT_MARK,
+  name: () => "Draft",
 });
 
 // A thread's stop is keyed by its permanent key and a draft's by the draft's context.
@@ -63,23 +74,21 @@ const stopsAtom = Atom.make((get)                        => {
         name: () => threadName(thread),
       };
     });
-  const drafts = listed.flatMap((draft)               => {
-    const anchor = draftAnchor(draft);
-    if (!anchor) return [];
-    const { context } = draft;
-    return [
-      {
-        key: context,
-        thread: null,
-        place: draftPlace(get, { context, anchor }),
-        mark: DRAFT_MARK,
-        name: () => "Draft",
-      },
-    ];
-  });
+  const drafts = listed
+    .filter((draft) => !draftThread(draft, state))
+    .map((draft) => {
+      const anchor = draftAnchor(draft);
+      const { context } = draft;
+      return draftStop(context, anchor && draftPlace(get, { context, anchor }));
+    });
+  // The panel shows the page's own draft unless it rests folded.
+  if (holdsDraft(get, PAGE_DRAFT) && panelRow(get).restsFolded)
+    drafts.push(draftStop(PAGE_DRAFT, null));
   return byRenderedOrder([...threads, ...drafts], ({ place }) => place);
 }).pipe(Atom.keepAlive);
 
+const draftStoodOn = (get          ) =>
+  get(stopsAtom).find(({ key, thread }) => !thread && standsOnDraft(key, get))?.key;
 const stopOf = (get          , id                           ) => {
   const key = id && threadNamed(id, get(threadStateAtom))?.key;
   return key && get(stopsAtom).some((stop) => stop.key === key) ? key : null;
@@ -106,7 +115,7 @@ export const THREAD_WALK = {
   },
   // A thread's target, with the thread's card beside it, is at the thread, not on it.
   on: (get, at) =>
-    get(stopsAtom).find(({ key, thread }) => !thread && standsOnDraft(key, get))?.key ??
+    draftStoodOn(get) ??
     (at?.kind === "current-location" ? stopOf(get, at.thread) : null),
 }                                           ;
 
@@ -131,23 +140,31 @@ export const createThreadWalk = ({
 
 
 
- )                   => ({
-  ...THREAD_WALK,
-  near: (at) =>
-    at.kind === "enter"
-      ? null
-      : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
-  arrive: ({ key, thread }) =>
-    Effect.promise(async () =>
-      Boolean(
-        await (thread
-          ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
-          : showDraft(key)),
-      ),
-    ),
-  // Every other draft's box goes, its words kept, as the last thread's view does.
-  landed(stop) {
-    for (const { key, thread } of readAtom(stopsAtom))
-      if (!thread && key !== stop.key) closeDraft(key);
-  },
-});
+ )                   => {
+  // The drafts the walk has left or opened since it last landed.
+  const passed = new Set        ();
+  return {
+    ...THREAD_WALK,
+    near: (at) =>
+      at.kind === "enter"
+        ? null
+        : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
+    arrive: ({ key, thread }) =>
+      Effect.promise(async () => {
+        const from = draftStoodOn(readAtom);
+        if (from) passed.add(from);
+        if (!thread) passed.add(key);
+        return Boolean(
+          await (thread
+            ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
+            : showDraft(key)),
+        );
+      }),
+    // Those drafts go from view, their words kept, as the last thread's view does.
+    landed({ key }) {
+      passed.delete(key);
+      for (const draft of passed) closeDraft(draft);
+      passed.clear();
+    },
+  };
+};

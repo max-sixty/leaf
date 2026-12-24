@@ -374,6 +374,7 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
     Walks,
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      const read           = (atom) => registry.get(atom);
       const notifications = yield* Notifications;
       const arrival = yield* FiberHandle.make         ();
       const run = yield* FiberHandle.runtime(arrival)();
@@ -381,7 +382,7 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
       yield* registered(() => watchScrollEnds(() => invalidate(scrollSettled)));
       yield* registered(() =>
         onLetGo((node) => {
-          const at = parkingAt(readAtom, node);
+          const at = parkingAt(read, node);
           if (at === undefined) endChain();
           else parked.set(at);
         }),
@@ -389,9 +390,9 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
       yield* registered(() =>
         onCurrentLocation((node) => {
           if (
-            !flight.peek()?.chains &&
+            !read(flight.atom)?.chains &&
             node &&
-            (placeOf(readAtom, node) || closestAcross(node, PLACELESS))
+            (placeOf(read, node) || closestAcross(node, PLACELESS))
           )
             parked.set(null);
         }),
@@ -403,7 +404,7 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
             !inChrome(eventSource(event))
           )
             parked.set(null);
-          const walking = flight.peek();
+          const walking = read(flight.atom);
           if (!walking?.walk.keys.length) return;
           const goesOn =
             event instanceof KeyboardEvent &&
@@ -414,14 +415,14 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
         }),
       );
       function endChain() {
-        const walking = flight.peek();
+        const walking = read(flight.atom);
         if (walking?.chains) flight.set({ ...walking, chains: false });
       }
 
       const facts = (walk      ) => ({
         press: walk.press,
         jump: (index        ) => {
-          const stop = registry.get(walk.stops)[index];
+          const stop = read(walk.stops)[index];
           return stop ? go(walk, stop) : Promise.resolve(false);
         },
       });
@@ -430,12 +431,12 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
 
       // The words name the stop, which the pips show only to a user who sees them.
       function report(walk      , stop      ) {
-        const stops = registry.get(walk.stops);
-        const { noun, qualifier } = walk.names(readAtom);
+        const stops = read(walk.stops);
+        const { noun, qualifier } = walk.names(read);
         const index = stops.findIndex(({ key }) => key === stop.key);
         const at =
           begin(walk) ?? walkPositionLabel(noun, index + 1, stops.length, qualifier);
-        const name = inlineText(stop.name(readAtom));
+        const name = inlineText(stop.name(read));
         notifications.announce(
           name && name !== noun ? `${at}, ${excerptWords(name, LISTED_NAME)}` : at,
         );
@@ -470,14 +471,14 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
 
       return Walks.of({
         step(walk, dir, from) {
-          const stops = registry.get(walk.stops);
+          const stops = read(walk.stops);
           const neighbour = (key                           ) => {
             const index = stops.findIndex((stop) => stop.key === key);
             return index < 0
               ? null
               : stops[ListNavigation.step(index, stops.length - 1, dir)] ;
           };
-          const pending = flight.peek();
+          const pending = read(flight.atom);
           const ahead =
             pending?.walk === walk && pending.chains ? neighbour(pending.key) : null;
           if (ahead) return go(walk, ahead);
@@ -491,13 +492,13 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
             return stops.find((stop) => stop.key === key) ?? null;
           };
           const next =
-            neighbour(walk.on(readAtom, at)) ??
+            neighbour(walk.on(read, at)) ??
             stepFrom(stops, at, dir, (stop) => stop.place, near());
           return next ? go(walk, next) : Promise.resolve(false);
         },
         join(walk, key) {
-          const stop = registry.get(walk.stops).find((one) => one.key === key);
-          if (!stop || positionOf(walk, readAtom)?.target !== key) return false;
+          const stop = read(walk.stops).find((one) => one.key === key);
+          if (!stop || positionOf(walk, read)?.target !== key) return false;
           land(walk, stop);
           return true;
         },

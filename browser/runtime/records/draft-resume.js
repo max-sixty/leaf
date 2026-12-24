@@ -36,6 +36,7 @@ import {
   savedWritingSelection,
 } from "./drafts.js";
 import {
+  draftDestination,
   editorsForContext,
   findDraftHost,
   firstEditorForContext,
@@ -234,20 +235,20 @@ export function createWritingResume({
     // panel, is no fault of the revision shown.
     refuse(target);
   };
-  // The thread walk's way onto a draft it names by context (panel/thread-walk.js): the draft's
-  // box opens on its own record, as Resume writing opens it, and the user stands on the
-  // box rather than in it (`standsOnDraft`), so a walk key goes on walking and `c` puts
-  // the caret in the words. It answers whether the user arrived. Opening a draft is no
-  // content edit, so it leaves the writing place where it was. Back to such a stop opens
-  // the box where the user stands (`travel: false`, history.js).
+  // The thread walk's way onto a draft it names by context (panel/thread-walk.js): its
+  // destination opens on its own record (its box on the page, or its row in Threads when
+  // no box stands for it) and stands the user on its frame rather than in an editor
+  // (`standsOnDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
+  // It answers whether the user arrived. Opening a draft is no content edit, so it
+  // leaves the writing place where it was. Back to such a stop opens it where the user
+  // stands (`travel: false`, history.js).
   const showDraft = async (
     ctx        ,
     { travel = true, intent: asked }             = {},
   ) => {
-    const host = findDraftHost(ctx);
-    if (!host?.destination?.(ctx)?.frame) return false;
+    if (!draftDestination(ctx)?.frame) return false;
     const intent = asked ?? retainUserIntent();
-    const frame = await arriveEditor(() => findDraftHost(ctx)?.destination?.(ctx), {
+    const frame = await arriveEditor(() => draftDestination(ctx), {
       intent,
       caret: null,
       onFrame: true,

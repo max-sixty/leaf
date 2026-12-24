@@ -7,6 +7,7 @@
    where it stands. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -16,7 +17,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { readAtom } from "../base/state-atom.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
@@ -152,23 +152,24 @@ export const WalkKeys = Html.component({
 export const walkKeysLayer = (threads: Walk, questions: Walk) =>
   PressWalkKey.toLayer(
     Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
       const walks = yield* Walks;
       const { notice } = yield* Notifications;
       yield* registered(() => walks.rest(CHANGE_WALK));
       // A walk with no stops says so.
       const walk = (over: Walk, dir: Step, none: () => unknown) =>
-        readAtom(over.stops).length ? void walks.step(over, dir) : none();
+        registry.get(over.stops).length ? void walks.step(over, dir) : none();
       const walkThreads = (dir: Step) =>
         walk(threads, dir, () =>
           notice(
-            readAtom(threadCollectionAtom).phase === "offline"
+            registry.get(threadCollectionAtom).phase === "offline"
               ? THREADS_OFFLINE
               : NO_OPEN_THREADS,
           ),
         );
       const walkQuestions = (dir: Step) =>
         walk(questions, dir, () =>
-          notice(emptyWorkList(readAtom(workListsAtom).phase, "user")),
+          notice(emptyWorkList(registry.get(workListsAtom).phase, "user")),
         );
       const walkChanges = (dir: Step) =>
         walk(CHANGE_WALK, dir, () =>

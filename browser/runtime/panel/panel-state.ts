@@ -87,6 +87,10 @@ export interface PanelUiState {
   } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
+  // Temporarily unfolds a folded panel to show the page draft as a `t` walk stop without
+  // mutating the user's resting fold state (`restAtom`), cleared on step-off, Escape, or
+  // entering the page editor.
+  readonly draftShown: boolean;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
   readonly entry: PanelEntry | null;
@@ -140,7 +144,8 @@ export type PanelAction =
   | { readonly _tag: "ToggleFoldGroup"; readonly key: string }
   | { readonly _tag: "OfferUnread"; readonly opening: string }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
-  | { readonly _tag: "SetOpenItem"; readonly key: string | null };
+  | { readonly _tag: "SetOpenItem"; readonly key: string | null }
+  | { readonly _tag: "ShowPageDraft"; readonly shown: boolean };
 
 const EMPTY_TRAIL: readonly PanelRoute[] = Object.freeze([]);
 const EMPTY_UNFOLDED: ReadonlySet<string> = new Set();
@@ -161,6 +166,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   under: null,
   left: null,
   openItem: null,
+  draftShown: false,
   entry: null,
 });
 
@@ -173,7 +179,10 @@ function withTrail(
   state: PanelUiState,
   nextTrail: readonly PanelRoute[],
   overrides: Partial<
-    Pick<PanelUiState, "searching" | "threadExpanded" | "fieldExpanded" | "unfolded">
+    Pick<
+      PanelUiState,
+      "searching" | "threadExpanded" | "fieldExpanded" | "unfolded" | "draftShown"
+    >
   > & { entry?: PanelEntering } = {},
 ): PanelUiState {
   const trail =
@@ -203,6 +212,7 @@ function withTrail(
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
   const openItem = keyChanged ? null : state.openItem;
+  const draftShown = overrides.draftShown ?? false;
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
     ? overrides.entry
@@ -218,6 +228,7 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     openItem === state.openItem &&
+    draftShown === state.draftShown &&
     entry === state.entry
   ) {
     return state;
@@ -231,6 +242,7 @@ function withTrail(
     fieldExpanded,
     unfolded,
     openItem,
+    draftShown,
     entry,
   };
 }
@@ -331,6 +343,14 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
     case "SetOpenItem":
       if (action.key !== null && state.trail.at(-1)?.view !== "work-list") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
+    case "ShowPageDraft":
+      if (!action.shown)
+        return state.draftShown ? { ...state, draftShown: false } : state;
+      return withTrail(state, EMPTY_TRAIL, {
+        searching: false,
+        threadExpanded: false,
+        draftShown: true,
+      });
   }
 }
 
@@ -516,6 +536,7 @@ export function createPanelStore(
       left: null,
       searching: lists.some((route) => route.view === "threads") && before.searching,
       threadExpanded: open && before.threadExpanded,
+      draftShown: false,
     });
   };
   return {
@@ -610,6 +631,7 @@ export const offerUnread = () =>
   act({ _tag: "OfferUnread", opening: store.peek().opening });
 export const toggleOpenItem = (key: string) => act({ _tag: "ToggleOpenItem", key });
 export const setOpenItem = (key: string | null) => act({ _tag: "SetOpenItem", key });
+export const showPageDraft = (shown: boolean) => act({ _tag: "ShowPageDraft", shown });
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get: AtomRead = readAtom) => get(panelAtom).trail;
@@ -662,7 +684,7 @@ export const panelRow = (get: AtomRead = readAtom) => {
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
   const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
-  const folded = restsFolded && bare;
+  const folded = restsFolded && bare && !get(panelAtom).draftShown;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   return {

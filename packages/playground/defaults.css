@@ -487,6 +487,10 @@ lf-playground[controls="rail"] {
   :where(footer > .lf-playground-sends) {
     flex: 1 1 auto;
   }
+  /* A button among the settings stands as tall as they do. */
+  :where(:scope > button) {
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
+  }
   :where(.lf-playground-part) {
     display: contents;
   }
@@ -522,6 +526,24 @@ lf-playground[controls="rail"] {
   }
 }
 
+/* Settings that run on under the finish fade into it: the footer, or on a phone the strip
+ * that holds its buttons. */
+@media screen {
+  lf-playground[controls] > form[data-lf-more-below] {
+    & > footer::before,
+    & .lf-playground-sends::before {
+      position: absolute;
+      inset: auto 0 calc(100% + 1px);
+      block-size: var(--lf-sp-5);
+      background: linear-gradient(transparent, var(--lf-ground));
+      pointer-events: none;
+    }
+    & > footer::before {
+      content: "";
+    }
+  }
+}
+
 /* A column of settings, each as wide as the column. */
 @container style(--lf-playground-stacks: 1) {
   @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
@@ -536,14 +558,6 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
-    /* The button that sends takes the row that the reset's mark leaves it. */
-    :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
-      flex-wrap: nowrap;
-
-      & > [data-lf-playground-submit] {
-        flex: 1 1 auto;
-      }
-    }
     @media screen {
       :where(lf-playground-output[data-lf-playground-says]) {
         max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
@@ -555,16 +569,36 @@ lf-playground[controls="rail"] {
  * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
+    /* The group's one track lies under every row, where each option's own would round its
+     * corners in the middle of an edge. */
     :where(:scope fieldset:has(> label > input[type="radio"])) {
       inline-size: 100%;
+
+      &::before {
+        content: "";
+      }
     }
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
+      border-radius: var(--lf-r);
+      background: none;
     }
     :where(legend) {
       flex: 1 0 100%;
     }
-    /* Its mark stands on the settings' edge, its padding outside it. */
+    /* The button that sends takes the row that the reset's mark leaves it, and the mark's
+     * own drawing ends where the settings do. */
+    :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
+      flex-wrap: nowrap;
+
+      & > [data-lf-playground-submit] {
+        flex: 1 1 auto;
+      }
+      & > [type="reset"] {
+        margin-inline-end: calc((16px - var(--lf-icon-action-face)) / 2);
+      }
+    }
+    /* A box's own mark stands on the settings' edge, its padding outside it. */
     :where(label:has(> input[type="checkbox"])) {
       margin-inline-start: calc(-1 * var(--lf-choice-pad));
     }
@@ -595,7 +629,9 @@ lf-playground[controls="rail"] {
         border-block-end-width: var(--lf-foot-room);
         --lf-more-fade: 0px;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
-        box-shadow: var(--lf-raise-2);
+        box-shadow:
+          0 0 0 1px var(--lf-rule),
+          var(--lf-raise-2);
       }
       & > form ~ form {
         margin-block-start: 0;
@@ -608,6 +644,14 @@ lf-playground[controls="rail"] {
         & * {
           scroll-margin-block-end: var(--lf-bottom);
         }
+      }
+    }
+    lf-playground[controls] > form[data-lf-more-below] {
+      & > footer::before {
+        content: none;
+      }
+      & .lf-playground-sends::before {
+        content: "";
       }
     }
     /* The buttons that send stay in reach on a strip of the deck. The sentence scrolls with

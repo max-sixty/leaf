@@ -4688,7 +4688,6 @@ def test_the_covered_words_gate_lets_rows_scroll_under_a_sticky_heading(browser,
     at_rest = ("Before the note", "Note at rest")
     assert covered_at(200) == [at_rest]
     assert covered_at(10_000) == [("Row 19", "Over the last row"), at_rest]
-    page.close()
 
 
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(

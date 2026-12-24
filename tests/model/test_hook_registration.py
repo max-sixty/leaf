@@ -477,7 +477,7 @@ def _write_stub(path, body):
 def _write_bun_stub(path, version="1.4.5", body='echo "bun:$*"'):
     return _write_stub(
         path,
-        f'if [ "${{1:-}}" = "--version" ]; then echo "{version}"; exit 0; fi\n{body}',
+        f'case "$*" in *"-p Bun.version") echo "{version}"; exit 0 ;; esac\n{body}',
     )
 
 
@@ -601,6 +601,15 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
         "good-later\n",
         "",
     )
+
+    # A bun that can't run here, as Windows's in WSL -> uses the later bun, and without
+    # one says that none is installed.
+    windows = tmp_path / "windows"
+    _write_stub(windows / "bun", '[ "$1" = --version ] && echo 1.4.5 || exit 1')
+    assert run_with_path(windows, good_later).stdout == "good-later\n"
+    only_windows = run_with_path(windows)
+    assert (only_windows.returncode, only_windows.stdout) == (127, "")
+    assert INSTALL_BUN in only_windows.stderr
 
     # Only older buns on PATH -> refuses naming the first older version seen.
     only_old = run_with_path(old_first, old_second)

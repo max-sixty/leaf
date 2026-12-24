@@ -264,7 +264,9 @@ def test_the_band_opens_a_page_from_the_keyboard(
     # Whichever opener the platform runs records the address it was given, its last word.
     for opener in ["rundll32.exe"] if where == "wsl" else ["open", "xdg-open"]:
         stub = bin_dir / opener
-        stub.write_text(f'#!/bin/sh\nfor last; do :; done\nprintf %s "$last" > {opened}\n')
+        stub.write_text(
+            f'#!/bin/sh\nfor last; do :; done\nprintf %s "$last" > {opened}\n'
+        )
         stub.chmod(0o755)
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     ssh = where == "ssh"

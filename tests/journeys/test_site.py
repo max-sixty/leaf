@@ -366,6 +366,8 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
 
 
 def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
+    """On a phone the site's first two routes stand above it, and it moves down by their
+    height."""
     source = named_source("wt-merge")
     normal = open_page(browser, serve(source))
     published = open_page(browser, f"{hosted}/examples/wt-merge/")
@@ -374,9 +376,12 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
         .map(selector => {
           const node = document.querySelector(selector);
           const box = node.getBoundingClientRect();
+          const routes = document.querySelector('body > .example-nav');
+          const above = node.closest('main') && routes
+            ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
-            box: [box.x, box.y, box.width, box.height],
+            box: [box.x, box.y - above, box.width, box.height],
             padding: style.padding,
             font: style.fontFamily,
           }];
@@ -389,6 +394,8 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             resized(page, width, 900)
             rendered(page)
         assert published.evaluate(layout) == normal.evaluate(layout)
+        routes = published.locator("body > .example-nav a:visible")
+        expect(routes).to_have_text(["leaf", "Examples"] if width == 390 else [])
 
 
 def test_product_pages_are_published_as_complete_page_records(site):

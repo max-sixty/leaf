@@ -672,6 +672,7 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
         context=browser.new_context(
             viewport={"width": 390, "height": 844} if phone else None, has_touch=phone
         ),
+        init_script=ROW_STANDS,
     )
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")

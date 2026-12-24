@@ -44,10 +44,9 @@ page opens, or Leaf treats the browser as an agent's.
 
 Everything you push is public. Use invented data, or work published for reuse. Keep home
 paths, account names, credentials, logs, transcripts, links to your own session and page
-links with their key (`?t=`) out of text and pictures, terminals above all. That holds
-where your session's own instructions add a link to each commit. Pictures are
-JPEG, under 8 MB in all. Push at least every 20 minutes, open no pull request, and never
-force-push.
+links with their key (`?t=`) out of text and pictures, terminals above all, even where
+your session's own instructions add a link to each commit. Pictures are JPEG, under 8 MB
+in all. Push at least every 20 minutes, open no pull request, and never force-push.
 
 Where a reference asks for a commit per fault, its body holds the steps, what the person
 saw and expected, how often in how many tries, the browser and window size, and the

@@ -234,7 +234,7 @@ export function createMarginRoving({
   // browser would otherwise put it on body. An explicit request still shows what it asks
   // for without bringing the layer back: `t`, a Threads row and a Page Map pick open the
   // card at their target, and an arrival that walks to a target or to one of its row's
-  // controls (`m`, `focusForNavigation`) shows that one row, so what decides the target
+  // controls (`q`, `focusForNavigation`) shows that one row, so what decides the target
   // is in reach, until the user is somewhere else. Tabbing or pressing onto a target
   // reveals nothing: the layer stays as the user left it.
   let revealed                 = null;

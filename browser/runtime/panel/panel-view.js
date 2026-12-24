@@ -3,7 +3,7 @@
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `onListView`) and Threads' held-news notice inline as plain view functions.
+   `workListView`) and Threads' held-news notice inline as plain view functions.
 
    `panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, and derives one reactive reading the view draws (`panelProps`).
@@ -182,7 +182,7 @@ import {
   statusNodes,
   StatusWord,
 } from "./panel-helpers.js";
-import { onListView, onListWalkStops } from "./on-list-view.js";
+import { workListView, questionWalkStops } from "./work-list-view.js";
 import {
   threadsListView,
   threadsSearchStops,
@@ -293,7 +293,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   // `/` in a list, or Threads' search opening where Threads stood
   // (`threadsSearching`).
   Found: {},
-  // The active list tab changed while staying in the On view (`currentTab`).
+  // The active list tab changed while staying in the tabbed view (`currentTab`).
   ShownTab: { tab: TabId },
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
@@ -338,8 +338,8 @@ export function panelWalkModel(stage                        , searchMode = "") {
         ? { ...empty, rovingKeys: stops }
         : { ...empty, stops, rovingKeys: stops, defaultAtKey };
     }
-    case "on-list": {
-      const stops = onListWalkStops(body.props);
+    case "work-list": {
+      const stops = questionWalkStops(body.props);
       return { ...empty, stops, rovingKeys: stops };
     }
     case "versions":
@@ -587,11 +587,11 @@ const standsInList = (stops                   , focus                 ) =>
   stops.length > 0 && (focus.row !== null || focus.view);
 
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
-// views' own `/`, the walk through the open view's rows, the On tabs from the open view,
-// a row of it or a tab, and Versions' column and keys. Versions is a list for choosing,
-// so a digit shows that version pinned, `l` opens the live latest revision and `v`
-// compares with the version the user is on; the page's other keys answer there as they
-// do in Threads.
+// views' own `/`, the walk through the open view's rows, the tabbed view's tabs from the
+// open view, a row of it or a tab, and Versions' column and keys. Versions is a list for
+// choosing, so a digit shows that version pinned, `l` opens the live latest revision and
+// `v` compares with the version the user is on; the page's other keys answer there as
+// they do in Threads.
 const panelScope = (
   props                    ,
   { focus }                    ,
@@ -774,7 +774,7 @@ const DeclareThreadParts = Mount.make(
 // Owns the floating panel's roving `tabindex`, its one writer across commits and focus
 // moves, so a step's landing (`LandOnStop`) roves the stop as the user lands on it.
 // The stop is held by its walk key rather than its node, so a row drawn afresh under the
-// same key, as an On Me card that moves to another group is, keeps the stop before focus
+// same key, as a question card that moves to another group is, keeps the stop before focus
 // follows it there. Where focus stands outside the list, the stop stands on the row the
 // Model names (`walkTo`) while it is drawn, as a press of Threads' notice leaves it.
 export const PanelWalk = Mount.make(
@@ -1063,7 +1063,9 @@ const headView = (
               ? actionPress(
                   h,
                   "symbol",
-                  onPage.inMessage ? "lf-fp-on-page" : "lf-fp-on-page lf-thread-move",
+                  onPage.inMessage
+                    ? "lf-fp-work-page"
+                    : "lf-fp-work-page lf-thread-move",
                   onPage.inMessage ? "Show in message" : undefined,
                   {
                     action: onPage.inMessage ? "show" : "show-on-page",
@@ -1147,8 +1149,8 @@ const stageView = (
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),
     );
-  if (body.kind === "on-list")
-    return base.children(onListView(h, body.props, callbacks?.partCommands ?? null));
+  if (body.kind === "work-list")
+    return base.children(workListView(h, body.props, callbacks?.partCommands ?? null));
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
@@ -1383,12 +1385,12 @@ const LeafSays = Html.component({
 });
 
 // The row standing for the thread `key` in the list the stage shows: its own row in
-// Threads, or the On card or line asking a message of it.
+// Threads, or the work-list card or line asking a message of it.
 const threadStop = (stage                 , key        )                => {
   const { body } = stage;
   if (body.kind === "threads")
     return threadsWalkStops(body.props).stops.includes(key) ? key : null;
-  if (body.kind !== "on-list" || body.props.kind !== "list") return null;
+  if (body.kind !== "work-list" || body.props.kind !== "list") return null;
   for (const group of body.props.groups)
     for (const item of group.items)
       if ("card" in item && item.message?.threadKey === key)
@@ -1422,11 +1424,11 @@ const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
 );
 
 // The stop standing for the row `key` names in the list the stage shows: the stop
-// itself, or the On card or line of the item it names.
+// itself, or the work-list card or line of the item it names.
 const rowStop = (stage                 , stops                   , key        ) =>
   stops.includes(key)
     ? key
-    : stage.body.kind === "on-list"
+    : stage.body.kind === "work-list"
       ? (stops.find((stop) => stop === `card:${key}` || stop === `line:${key}`) ?? null)
       : null;
 
@@ -1486,8 +1488,8 @@ const LandInPageField = Command.make("FloatingPanel.landInPageField", {}, () =>
     return Component.noop;
   }),
 );
-// The line of On's item `key` folded back from its card, where the user is handed back,
-// as returning (dom/focus.js, `focusDestination`).
+// The line of work-list item `key` folded back from its card, where the user is handed
+// back, as returning (dom/focus.js, `focusDestination`).
 const LandOnLine = Command.make(
   "FloatingPanel.landOnLine",
   { args: { key: Schema.String } },
@@ -1700,11 +1702,11 @@ export function panelLeafView     (
                       .class("lf-fp-badge lf-badge-count")
                       .attr(
                         "data-lf-shown",
-                        badges.onUser > 0 || badges.cleared ? "" : undefined,
+                        badges.questions > 0 || badges.cleared ? "" : undefined,
                       )
                       .children(
-                        badges.onUser > 0
-                          ? String(badges.onUser)
+                        badges.questions > 0
+                          ? String(badges.questions)
                           : badges.cleared
                             ? iconSvg(h, "check", "lf-action-icon")
                             : undefined,
@@ -1718,8 +1720,8 @@ export function panelLeafView     (
 }
 
 // What a draw shows the user anew, which lands them as it commits: a list they entered
-// (`entered`), Threads' search opening where Threads stood (`Found`), or On turned to
-// another tab, whose name comes into sight where the strip overflows
+// (`entered`), Threads' search opening where Threads stood (`Found`), or the tabbed view
+// turned to another tab, whose name comes into sight where the strip overflows
 // (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last read to
 // tell what is new.
 

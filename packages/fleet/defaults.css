@@ -380,14 +380,9 @@ lf-fleet {
     color: var(--lf-ink-2);
   }
 
-  .lf-fleet-count[data-lf-count-kind="onme"] {
+  .lf-fleet-count[data-lf-count-kind="questions"] {
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
-  }
-
-  .lf-fleet-count[data-lf-count-kind="stranded"] {
-    background: var(--lf-chip);
-    color: var(--lf-muted);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {

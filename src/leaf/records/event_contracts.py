@@ -659,7 +659,7 @@ def _parent_error(event: dict, events: list) -> Finding | None:
 def _named_question_error(event: dict, events: list) -> Finding | None:
     """A message's `question` names questions its own thread asks in words
     (`questions.questions_in_words`). An event naming any other would put nothing
-    back on On Me."""
+    back in Questions."""
     if not isinstance(event.get("question"), list):
         return None
     threads = thread_names(events)

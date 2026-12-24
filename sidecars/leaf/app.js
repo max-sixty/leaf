@@ -3,7 +3,7 @@
  *
  * When this conversation has one live page, the iframe fills the pane with no
  * top bar: Antigravity's tab already names Leaf, and the embedded page's own
- * heading and floating panel hold its title, status, On Me/unread counts, and Copy
+ * heading and floating panel hold its title, status, Questions/unread counts, and Copy
  * link. A top strip appears only when switching is needed: a
  * tab strip for 2+ pages in this conversation, or a back bar when viewing
  * another conversation's page from the empty-state list.
@@ -64,7 +64,7 @@
 
   function defaultPage(pages) {
     return (
-      pages.find((p) => !p.restarting && p.on_user > 0) ||
+      pages.find((p) => !p.restarting && p.questions > 0) ||
       pages.find((p) => !p.restarting && p.threads.unread > 0) ||
       pages[0] ||
       null
@@ -94,7 +94,7 @@
       parts.push("Restarting…");
       return parts.join(" · ");
     }
-    if (page.on_user > 0) parts.push(`On Me ${page.on_user}`);
+    if (page.questions > 0) parts.push(`Questions ${page.questions}`);
     if (page.threads.unread > 0) parts.push(`${page.threads.unread} unread`);
     return parts.join(" · ");
   }
@@ -110,9 +110,9 @@
     const title = document.createElement("span");
     title.className = "tab-title";
 
-    const onMe = document.createElement("span");
-    onMe.className = "tab-on-me";
-    onMe.hidden = true;
+    const questions = document.createElement("span");
+    questions.className = "tab-question";
+    questions.hidden = true;
 
     const unread = document.createElement("span");
     unread.className = "tab-unread";
@@ -123,7 +123,7 @@
     restarting.textContent = "Restarting…";
     restarting.hidden = true;
 
-    btn.append(title, onMe, unread, restarting);
+    btn.append(title, questions, unread, restarting);
     btn.onclick = () => selectTab(page.page);
     return btn;
   }
@@ -156,16 +156,16 @@
         btn.setAttribute("aria-label", summary);
       }
 
-      const [titleEl, onMeEl, unreadEl, restartingEl] = btn.children;
+      const [titleEl, questionEl, unreadEl, restartingEl] = btn.children;
       setText(titleEl, page.title);
       if (page.restarting) {
-        setHidden(onMeEl, true);
+        setHidden(questionEl, true);
         setHidden(unreadEl, true);
         setHidden(restartingEl, false);
       } else {
         setHidden(restartingEl, true);
-        setHidden(onMeEl, page.on_user <= 0);
-        if (page.on_user > 0) setText(onMeEl, `On Me ${page.on_user}`);
+        setHidden(questionEl, page.questions <= 0);
+        if (page.questions > 0) setText(questionEl, `Questions ${page.questions}`);
         setHidden(unreadEl, page.threads.unread <= 0);
         if (page.threads.unread > 0) setText(unreadEl, `${page.threads.unread} unread`);
       }
@@ -202,10 +202,10 @@
       span.textContent = "Restarting…";
       meta.appendChild(span);
     } else {
-      if (page.on_user > 0) {
+      if (page.questions > 0) {
         const span = document.createElement("span");
-        span.className = "meta-on-me";
-        span.textContent = `On Me ${page.on_user}`;
+        span.className = "meta-question";
+        span.textContent = `Questions ${page.questions}`;
         meta.appendChild(span);
       }
       if (page.threads.unread > 0) {

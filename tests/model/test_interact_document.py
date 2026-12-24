@@ -2671,10 +2671,9 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
 
 
 def test_page_state_folds_the_log_onto_the_published_page(page_dir):
-    """`page state` is /api/state folded for the agent: the On Me list,
-    the current state replay paints, as one queryable
-    object — the position a session picking up a persistent page would otherwise
-    re-derive from the raw log."""
+    """`page state` is /api/state folded for the agent: the Questions list, the current
+    state replay paints, as one queryable object — the position a session picking up a
+    persistent page would otherwise re-derive from the raw log."""
     opts = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Table by table.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)
@@ -3814,7 +3813,7 @@ def test_a_quoted_question_does_not_hide_a_real_request_in_the_same_goal(page_di
 
 
 def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
-    """A page's On Me holds only what the page asks. A decision in an interactive
+    """A page's Questions holds only what the page asks. A decision in an interactive
     sample takes the reader's pick into the page's log, as a demonstration: it asks
     for nothing, and the pick wakes no agent."""
     markup = (

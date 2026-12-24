@@ -73,7 +73,7 @@ def test_question_binding_badges_follow_the_visible_margin_entries(
         ),
         context=context,
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#s-replace")).to_be_focused()
     # Each answer wears the digit that runs it in its own face (contribution-controls.js,
     # `entryFace`).
@@ -146,7 +146,7 @@ def test_a_touch_screen_names_the_answers_keys_and_wears_none(browser, serve):
         serve(MARGIN_ACTIONS_PAGE, website_publication={"agent": "Leaf guide"}),
         context=context,
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#s-replace")).to_be_focused()
     item = page.locator('[data-lf-margin-for="s-replace"]')
     for answer, digit in (("Accept", "1"), ("Reject", "2")):

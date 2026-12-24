@@ -779,7 +779,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         ),
     )
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator(".lf-fp-chooser > select")).to_be_attached()
     faces = page.evaluate("""() => {
         const adopted = new CSSStyleSheet();

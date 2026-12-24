@@ -3429,7 +3429,7 @@ def test_a_page_another_leaf_serves_is_listed_by_what_this_one_can_read(page_dir
     unread = listings_model.DEFAULTS
     assert rows["B lacks"]["session_cwd"] == unread["session_cwd"]
     assert rows["B lacks"]["activity"] == unread["activity"]
-    assert rows["B lacks"]["on_user_items"] == same["on_user_items"]
+    assert rows["B lacks"]["questions"] == same["questions"]
     for name in ("agent", "activity", "threads"):
         assert rows["C retypes"][name] == unread[name]
     assert rows["C retypes"]["session_cwd"] == same["session_cwd"]

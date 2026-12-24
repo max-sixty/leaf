@@ -6914,47 +6914,17 @@ def _needles_in_tabs(serve):
     )
 
 
-# The page's clock run fast, so each slice of a page search takes one step.
-FAST_CLOCK = """() => {
-  const now = performance.now.bind(performance);
-  let ahead = 0;
-  performance.now = () => now() + (ahead += 20);
-}"""
-# The tasks the runtime yields to held, so a page search stands unfinished between two
-# slices until `__held` runs, or `__release` runs them all.
-HOLD_TASKS = """() => {
-  const { scheduler } = window;
-  const post = scheduler.postTask.bind(scheduler);
-  window.__held = [];
-  scheduler.postTask = (task) => (window.__held.push(task), Promise.resolve());
-  window.__release = () => {
-    delete scheduler.postTask;
-    for (const task of window.__held.splice(0)) post(task);
-  };
-}"""
-# Run one held task, unless the search has landed on a match. The count draws a microtask
-# after the slice that moves it, so each poll reads what the slice before it drew.
-RUN_UNTIL_LANDED = """() => {
-  if (/ of /.test(document.querySelector(".lf-page-search-status").textContent))
-    return true;
-  window.__held.shift()?.();
-  return false;
-}"""
-
-
 def test_a_walk_through_search_matches_in_closed_tabs_reaches_each_in_turn(
     browser, serve
 ):
     """Tab walks a search's matches in order across documents in closed tabs. Bringing a
     match into sight opens its tab, which changes the page, so the next step searches
-    again; it stands where it stood before stepping, however few matches each of the
-    search's slices takes (`FAST_CLOCK`)."""
+    again; it stands where it stood before stepping."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("needle")
     status = page.locator(".lf-page-search-status")
     expect(status).to_have_text("1 of 4")
-    page.evaluate(FAST_CLOCK)
     for key, position in (("Tab", 2), ("Tab", 3), ("Tab", 4), ("Shift+Tab", 3)):
         page.keyboard.press(key)
         expect(status).to_have_text(re.compile(rf"^{position} of "))
@@ -6972,22 +6942,14 @@ def test_a_walk_through_search_matches_in_closed_tabs_reaches_each_in_turn(
     page.wait_for_function(selected, arg="d3")
 
 
-def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
-    browser, serve
-):
+def test_enter_selects_the_match_after_a_change_to_the_page(browser, serve):
     """A change to the page's words, such as a step opening a match's tab, makes the
-    search find its matches again. Enter pressed before it does selects the
-    match the search stood on; read off the matches found so far, it fell through to the
-    field and selected nothing. Each slice takes one step (`FAST_CLOCK`) and waits to be run
-    (`HOLD_TASKS`), and the search's first step finds a match the page hides."""
+    search find its matches again. Enter still selects the match the search stood on."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
-    page.evaluate(FAST_CLOCK)
-    page.evaluate(HOLD_TASKS)
     page.get_by_role("searchbox", name="Search page text").fill("needle")
     status = page.locator(".lf-page-search-status")
-    page.wait_for_function(RUN_UNTIL_LANDED)
-    expect(status).to_have_text("1 of 1")
+    expect(status).to_have_text("1 of 4")
     page.evaluate(
         """() => {
           const words = document.createElement("p");
@@ -7003,31 +6965,14 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     )
 
 
-def test_a_step_back_past_the_first_search_match_waits_for_the_last(browser, serve):
-    """While a page search still runs, Shift+Tab from its first match comes round to a
-    last match the search hasn't found. The step waits, with the count reading as busy,
-    and lands there once the search has it, with the page free meanwhile. Each slice
-    takes one step (`FAST_CLOCK`) and waits to be run (`HOLD_TASKS`)."""
+def test_a_step_back_past_the_first_search_match_reaches_the_last(browser, serve):
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
-    page.evaluate(FAST_CLOCK)
-    page.evaluate(HOLD_TASKS)
     page.get_by_role("searchbox", name="Search page text").fill("needle")
     status = page.locator(".lf-page-search-status")
-    page.wait_for_function(RUN_UNTIL_LANDED)
-    # The count stays busy while the search still finds, and says so no longer once
-    # it ends, so a listener hears it once.
-    expect(status).to_have_text("1 of 1")
-    expect(status).to_have_attribute("aria-busy", "true")
+    expect(status).to_have_text("1 of 4")
     page.keyboard.press("Shift+Tab")
-    expect(status).to_have_text("…")
-    expect(status).to_have_attribute("aria-busy", "true")
-    expect(page.get_by_role("tab", name="Doc 0")).to_have_attribute(
-        "aria-selected", "true"
-    )
-    page.evaluate("() => window.__release()")
     expect(status).to_have_text("4 of 4")
-    expect(status).not_to_have_attribute("aria-busy", re.compile(".*"))
     expect(page.get_by_role("tab", name="Doc 3")).to_have_attribute(
         "aria-selected", "true"
     )
@@ -7035,10 +6980,8 @@ def test_a_step_back_past_the_first_search_match_waits_for_the_last(browser, ser
 
 def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser, serve):
     """After Enter closes the search and the page changes, Shift+n searches again from
-    the match it selected, though another match is the first in the window. It waits
-    with the selection where it was while the search runs, then comes round from the
-    first match to the last. Each slice takes one step (`FAST_CLOCK`) and waits to be
-    run (`HOLD_TASKS`)."""
+    the match it selected, though another match is the first in the window, and comes
+    round from the first match to the last."""
     lines = "\n".join(f"Line {n}." for n in range(60))
     documents = "".join(
         f'<lf-text-document id="d{i}" label="doc-{i}.md">'
@@ -7055,8 +6998,6 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
         "?.id === id && String(getSelection()) === 'needle'"
     )
     page.wait_for_function(selected, arg="d0")
-    page.evaluate(FAST_CLOCK)
-    page.evaluate(HOLD_TASKS)
     page.evaluate(
         """() => {
           document.getElementById("d1").scrollIntoView({ block: "start" });
@@ -7066,9 +7007,6 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
         }"""
     )
     page.keyboard.press("Shift+n")
-    page.wait_for_function("() => window.__held.length > 0")
-    assert page.evaluate(selected, "d0")
-    page.evaluate("() => window.__release()")
     page.wait_for_function(selected, arg="d9")
 
 

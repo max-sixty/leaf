@@ -152,7 +152,7 @@ test("each part of the page belongs to the last row above it", async (t) => {
   assert.equal(rowOf(null), -1);
 });
 
-test("a search marks its rows as matches stream in and the page changes under it", async (t) => {
+test("a search marks its rows as its matches change and the page changes under it", async (t) => {
   const page = (/** @type {string} */ last) =>
     `<main>${TOC}<h1>Plan</h1><section id="a"><h2>A</h2><p>alpha</p></section>` +
     `<section id="b"><h2>B</h2><p>beta</p></section>${last}</main>`;

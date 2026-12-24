@@ -402,7 +402,7 @@ test("horizontal TabViews watches its strip's rows", () =>
       scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {
+test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and longer lists", (t) => {
   const main = document.createElement("main");
   main.innerHTML =
     '<lf-tabs id="page-parts" list="side">' +
@@ -479,13 +479,13 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     rangeOn(/** @type {Node} */ (main.querySelector("#b-prose")?.firstChild)),
   ];
 
-  // First streaming slice: matches 0..3
+  // Stepping hands over the same list.
+  const firstFour = allMatches.slice(0, 4);
   showSearch({
     open: true,
     query: "copper",
-    finding: true,
     active: 2,
-    matches: allMatches.slice(0, 4),
+    matches: firstFour,
   });
   assert.deepEqual(registry.get(partsAtom), {
     open: true,
@@ -500,29 +500,26 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   showSearch({
     open: true,
     query: "copper",
-    finding: true,
     active: 3,
-    matches: allMatches.slice(0, 4),
+    matches: firstFour,
   });
   assert.equal(registry.get(innerAtom), innerAt2);
 
-  // Second streaming slice appends shadow match in inactive tab-3.
+  // A longer list ends with a shadow match in inactive tab-3.
   showSearch({
     open: true,
     query: "copper",
-    finding: true,
     active: 4,
     matches: allMatches.slice(0, 5),
   });
   const innerAt4 = registry.get(innerAtom);
   assert.deepEqual(innerAt4, { open: true, counts: [2, 0, 1], active: 2 });
 
-  // Third streaming slice appends match in inactive part-b (outside inner-tabs):
-  // partsAtom updates while innerAtom keeps the exact same state reference.
+  // One more match in inactive part-b, outside inner-tabs: partsAtom updates, and
+  // innerAtom says what it said.
   showSearch({
     open: true,
     query: "copper",
-    finding: false,
     active: 4,
     matches: allMatches,
   });
@@ -531,14 +528,13 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     counts: [5, 1],
     active: 0,
   });
-  assert.equal(registry.get(innerAtom), innerAt4);
+  assert.deepEqual(registry.get(innerAtom), innerAt4);
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active into part-b marks part-b active and clears active on inner-tabs.
   showSearch({
     open: true,
     query: "copper",
-    finding: false,
     active: 5,
     matches: allMatches,
   });

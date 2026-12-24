@@ -4,16 +4,11 @@
  * marked match selects it. An accepted search stays, so its place still shows and `n` and
  * `N` go on from it.
  *
- * `search` is the search's whole state, which `PageFinder` alone writes. One fiber finds
- * the matches (`seek`), a slice at a time with the page free between slices, since a query
- * can match a million times. The first slice comes in the keystroke's own task. New words,
- * or a change to the page, replace that fiber. After a change to the page the list, its
- * marks and the match the user stands on stay until that match is found again, so a match
- * in the list can have left the page, and whoever acts on one or reads it aloud asks
- * `matchIsRangeable` first.
- *
- * A step waits, in a fiber of its own, until it can be answered as it would be with every
- * match in. A newer press replaces a step that waits, and the count shows the wait.
+ * `search` is the search's whole state, which `PageFinder` alone writes, and every match
+ * comes from one reading of the page, in the task that asks. A change to the page's words
+ * is answered a task later, so several changes find once. Until then a match in the list
+ * can have left the page: a press that steps or selects finds again first (`refresh`), and
+ * what draws a match or hears a press on it asks `matchIsRangeable`.
  *
  * The marks, the count, the walk's pips and what widgets read (`PageSearch`) all derive
  * from that one state. */
@@ -38,12 +33,7 @@ import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { sameFields } from "../../base/snapshot.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  firstReading,
-  readAtom,
-} from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { landAtReading } from "../../dom/focus-layers.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -57,13 +47,12 @@ import {
   pageModeStands,
   type PageMode,
 } from "../../dom/page-modes.js";
-import { onUserInput } from "../../dom/user-inputs.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
 import { AnchorTravel } from "../../features/anchor-travel.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { holdWords } from "../../lib/keeps.js";
+import { keepsOnEach } from "../../lib/keeps.js";
 import { holds } from "../../lib/rect.js";
 import {
+  holdingElement,
   isNativeLayer,
   renderedParent,
   renderedUnder,
@@ -82,7 +71,6 @@ import { contextAround, pageMatches } from "../../readings/passage-search.js";
 import {
   PageWalk,
   quoteFrom,
-  spanIn,
   wholePage,
   type PageReading,
   type Segment,
@@ -106,8 +94,6 @@ import {
 
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";
-// How long a slice finds matches before the page may draw.
-const SLICE_MS = 8;
 const NEXT_MATCH: FieldPress = Object.freeze({
   action: "next-match",
   command: "page.search.next",
@@ -125,10 +111,6 @@ type Search = Readonly<{
   ranges: readonly StaticRange[];
   /** The match the user stands on, or -1. */
   active: number;
-  /** The reading still being searched. */
-  finding: PageReading | null;
-  /** The press waiting for the search, if one is. */
-  waits: object | null;
 }>;
 const NONE: Search = Object.freeze({
   query: "",
@@ -136,8 +118,6 @@ const NONE: Search = Object.freeze({
   found: [],
   ranges: EMPTY_SEARCH_MATCHES,
   active: -1,
-  finding: null,
-  waits: null,
 });
 const search = createStateAtom<Search>(NONE);
 
@@ -147,24 +127,16 @@ export const pageSearchOpen = (get: AtomRead) => pageModeStands(get, "page-searc
 export const PageSearch: UiAtom.Shared<"PageSearch", PageSearchState> = UiAtom.share(
   Atom.make((get): PageSearchState => {
     if (!pageSearchOpen(get)) return EMPTY_PAGE_SEARCH;
-    const { query, finding, active, ranges } = get(search.atom);
-    return { open: true, query, finding: finding !== null, active, matches: ranges };
+    const { query, active, ranges } = get(search.atom);
+    return { open: true, query, active, matches: ranges };
   }).pipe(Atom.withEquality<PageSearchState>(sameFields)),
   { name: "PageSearch" },
 );
-const searchStands = (get: AtomRead) => {
-  const { found, finding } = get(search.atom);
-  return found.length > 0 || finding !== null;
-};
-/** Whether a step has a search to answer it. */
+const searchStands = (get: AtomRead) => get(search.atom).found.length > 0;
+/** Whether a step has a match to go to. */
 export const SearchSteps = UiAtom.share(Atom.make(searchStands), {
   name: "SearchSteps",
 });
-/** Whether a press waits for the search. */
-export const SearchWaits = UiAtom.share(
-  Atom.make((get) => get(search.atom).waits !== null),
-  { name: "SearchWaits" },
-);
 /** The page's search asked for, standing already or not, which the floating panel's view
  *  hears to clear its field and land the user in it. */
 export class PageSearchAsks extends Context.Service<
@@ -181,14 +153,6 @@ const matchIsRangeable = (segments: Match) =>
     ({ node, start, end }) =>
       node.isConnected && start >= 0 && start <= end && end <= node.length,
   );
-// Whether the page still says a match's words where `reading` had them.
-const stillSaid = (segments: Match, reading: PageReading) => {
-  const now = wholePage();
-  const said = (page: PageReading) => page.raw.slice(...spanIn(page, segments));
-  return (
-    segments.every(({ node }) => now.positions.has(node)) && said(now) === said(reading)
-  );
-};
 const staticRange = (from: Segment, to: Segment) => {
   const [startContainer, startOffset] = segmentBounds(from);
   const [, , endContainer, endOffset] = segmentBounds(to);
@@ -253,48 +217,36 @@ const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words
 // ---------- what follows the search ----------
 
 type Marks = Pick<Search, "found" | "active">;
-/** Marks an open search's matches, for as long as the document's root stands. A longer
- *  list adds its own matches to the marks that stand. */
+/** Marks an open search's matches, for as long as the document's root stands. */
 export const searchMarksLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const words = holdWords(RUNTIME_PAINT_ATTRIBUTE.searchWords);
-    let painted: (Marks & { all: Highlight }) | null = null;
-    const clear = () => {
-      if (!painted) return;
-      CSS.highlights.delete(SEARCH_MATCH);
-      CSS.highlights.delete(SEARCH_ACTIVE);
-      words.clear();
-      painted = null;
-    };
-    const mark = (all: Highlight, matches: readonly Match[]) => {
-      for (const segments of matches) {
-        if (!matchIsRangeable(segments)) continue;
-        const ranges = matchRanges(segments);
-        words.add(ranges);
-        for (const range of ranges) all.add(range);
-      }
-    };
+    const holders = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.searchWords);
+    let painted: Marks = NONE;
     const paint = ({ found, active }: Marks) => {
-      if (!found.length) return clear();
-      const was = painted;
-      const from = was?.found.length ?? 0;
-      const extended = was && found[0] === was.found[0] && found.length >= from;
-      const all = extended ? was.all : Object.assign(new Highlight(), { priority: 4 });
-      if (extended) mark(all, found.slice(from));
-      else {
-        CSS.highlights.set(SEARCH_MATCH, all);
-        words.replace(() => mark(all, found));
+      if (found !== painted.found) {
+        const all = Object.assign(new Highlight(), { priority: 4 });
+        const holding = new Map<Element, string>();
+        // One at a time, since a call takes only so many arguments.
+        for (const range of found.flatMap(matchRanges)) {
+          all.add(range);
+          for (const node of [range.startContainer, range.endContainer]) {
+            const element = holdingElement(node);
+            if (element) holding.set(element, "");
+          }
+        }
+        holders(holding);
+        if (all.size) CSS.highlights.set(SEARCH_MATCH, all);
+        else CSS.highlights.delete(SEARCH_MATCH);
       }
-      painted = { found, active, all };
       const current = found[active];
-      if (extended && current === was.found[was.active]) return;
-      if (current && matchIsRangeable(current))
+      if (current && current !== painted.found[painted.active])
         CSS.highlights.set(
           SEARCH_ACTIVE,
           Object.assign(new Highlight(...matchRanges(current)), { priority: 5 }),
         );
-      else CSS.highlights.delete(SEARCH_ACTIVE);
+      else if (!current) CSS.highlights.delete(SEARCH_ACTIVE);
+      painted = { found, active };
     };
     yield* registered(() =>
       registry.subscribe(
@@ -303,7 +255,7 @@ export const searchMarksLayer = Layer.effectDiscard(
         { immediate: true },
       ),
     );
-    yield* Effect.addFinalizer(() => Effect.sync(clear));
+    yield* Effect.addFinalizer(() => Effect.sync(() => paint(NONE)));
   }),
 );
 
@@ -463,11 +415,6 @@ export const PickerKeys = Html.component({
 
 // ---------- the finder ----------
 
-// Where a search lands: on the match the user stood on, found again, else on the one at
-// its index; or, for new words, on the first match from the top of the window down, else
-// the first. `show` brings it into view.
-type Landing = Readonly<{ was: Match | null; index: number; show: boolean }>;
-
 type PageFinderService = Readonly<{
   open: () => void;
   back: () => void;
@@ -492,16 +439,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const travel = yield* AnchorTravel;
       const say = yield* Notifications;
       const asks = yield* PageSearchAsks;
-      // Each holds one piece of work, and running `Effect.void` there stops it.
-      const finding = yield* FiberHandle.make<void>();
-      const stepping = yield* FiberHandle.make<void>();
+      // The travel to a match, which running `Effect.void` there stops.
       const showing = yield* FiberHandle.make<void>();
-      const runFinding = yield* FiberHandle.runtime(finding)<never>().pipe(
-        Effect.map(unhandledRunner),
-      );
-      const runStep = yield* FiberHandle.runtime(stepping)<never>().pipe(
-        Effect.map(unhandledRunner),
-      );
       const runShowing = yield* FiberHandle.runtime(showing)<never>().pipe(
         Effect.map(unhandledRunner),
       );
@@ -514,9 +453,6 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       // stands over the page's words, so it closes as a later step goes elsewhere or the
       // search is canceled. The maintainer may reverse this call.
       let openedPopover: Element | null = null;
-
-      const change = (next: Partial<Search>) =>
-        search.set({ ...search.peek(), ...next });
 
       const closePopover = (keep: Node | null = null) => {
         const popover = openedPopover;
@@ -551,85 +487,22 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           }),
         );
 
-      const seek = Effect.fnUntraced(function* (query: string, lands: Landing | null) {
+      const look = (query: string): Search => {
         const reading = wholePage();
-        const matches = pageMatches(query);
-        let found: readonly Match[] = [];
-        let ranges: readonly StaticRange[] = EMPTY_SEARCH_MATCHES;
-        let landed = !lands;
-        // The match to land on.
-        let at = -1;
-        if (lands?.was) change({ finding: reading });
-        for (let first = true, ended = false; ; first = false) {
-          const slice: Match[] = [];
-          const until = performance.now() + SLICE_MS;
-          do {
-            const { done, value } = matches.next();
-            if (done) ended = true;
-            else if (value?.length) {
-              if (
-                !landed &&
-                at < 0 &&
-                (lands!.was
-                  ? sameMatch(value, lands!.was)
-                  : segmentsBox(value).bottom > 0)
-              )
-                at = found.length + slice.length;
-              slice.push(value);
-            }
-          } while (!ended && performance.now() < until);
-          if (slice.length) {
-            found = [...found, ...slice];
-            ranges = Object.freeze([...ranges, ...slice.map(matchRange)]);
-          }
-          if (ended && !landed && at < 0)
-            at = lands!.was
-              ? Math.min(lands!.index, found.length - 1)
-              : found.length && 0;
-          const landing = !landed && (at >= 0 || ended);
-          if (landed || landing || !lands!.was)
-            change({
-              query,
-              reading,
-              found,
-              ranges,
-              finding: ended ? null : reading,
-              ...((first || !landed) && { active: found.length ? at : -1 }),
-            });
-          if (landing) {
-            landed = true;
-            if (accepted?.query === query && found[at] && !pageSearchOpen(readAtom))
-              accepted = { query, index: at };
-            const match = found[at];
-            if (lands!.show && match) show(match);
-          }
-          if (ended) return;
-          yield* Effect.yieldNow;
-          // The change's own task finds again (`refresh`).
-          if (wholePage() !== reading) return;
-        }
-      });
-      // Finds the matches again where the page's words have changed, with the user left
-      // where they stand. A search the field no longer shows stops instead, unless `n`
-      // waits for it, and the next `n` starts it again.
+        const found = pageMatches(query);
+        const ranges = Object.freeze(found.map(matchRange));
+        return { query, reading, found, ranges, active: -1 };
+      };
+      // Finds the matches again where the page's words have changed, with the user on the
+      // match they stood on, or where that has gone, on the one at its place.
       const refresh = () => {
-        const { query, reading, found, active, finding, waits } = search.peek();
-        const open = pageSearchOpen(readAtom);
-        if (!query || !(open || finding) || (finding ?? reading) === wholePage())
-          return;
-        if (!open && !waits) {
-          runFinding(Effect.void);
-          return change({ finding: null });
-        }
-        const was = found[active] ?? null;
-        runFinding(
-          seek(
-            query,
-            open || was
-              ? { was, index: Math.max(active, 0), show: open && !was && !!finding }
-              : null,
-          ),
-        );
+        const { query, reading, found, active } = search.peek();
+        if (!query || !pageSearchOpen(readAtom) || reading === wholePage()) return;
+        const now = look(query);
+        const was = found[active];
+        const at = was ? now.found.findIndex((match) => sameMatch(match, was)) : -1;
+        const beside = Math.min(Math.max(active, 0), now.found.length - 1);
+        search.set({ ...now, active: at < 0 ? beside : at });
       };
       // Each change is heard in the task that made it, and answered in a later one, when
       // the first of them finds again and the rest find nothing stale.
@@ -638,34 +511,6 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           ? Effect.andThen(Effect.yieldNow, Effect.sync(refresh))
           : Effect.void,
       ).pipe(Effect.forkScoped({ startImmediately: true }));
-
-      const nextInput = Effect.callback<null>((resume) => {
-        const stop = onUserInput(() => resume(Effect.succeed(null)));
-        return Effect.sync(stop);
-      });
-      // Waits until `enough` holds of the search in the page as it is now, or it has every
-      // match, and answers whether the press is still the user's latest act. Their next
-      // act ends the wait.
-      const settled = Effect.fnUntraced(function* (enough: (now: Search) => boolean) {
-        const intent = retainUserIntent();
-        const answers = (now: Search) =>
-          now.finding === null || (now.reading === now.finding && enough(now));
-        if (!answers(search.peek())) {
-          const waits = {};
-          change({ waits });
-          yield* Effect.raceFirst(
-            firstReading((get) => answers(get(search.atom)) || null),
-            nextInput,
-          ).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                if (search.peek().waits === waits) change({ waits: null });
-              }),
-            ),
-          );
-        }
-        return intent();
-      });
 
       const beginMatchWalk = (press: FieldPress | null = null) => {
         const { query, active, found } = search.peek();
@@ -690,23 +535,20 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const goTo = (index: number, lands: boolean) => {
         const { found, reading } = search.peek();
         const segments = found[index]!;
-        change({ active: index });
+        search.set({ ...search.peek(), active: index });
         show(segments);
         const said = lands ? land(segments) : beginMatchWalk();
         say.announce(`${said}: ${sentence(describe(segments, reading!))}`);
       };
       const jump = (query: string, index: number) => {
         const now = search.peek();
-        const segments = now.found[index];
         if (now.query !== query || now.reading !== wholePage()) return;
-        if (!segments || !matchIsRangeable(segments)) return;
+        if (!now.found[index]) return;
         if (accepted?.query === query) accepted = { query, index };
         goTo(index, true);
       };
 
       const clear = () => {
-        runStep(Effect.void);
-        runFinding(Effect.void);
         runShowing(Effect.void);
         closePopover();
         search.set(NONE);
@@ -748,70 +590,46 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           if (over) selectMode.resume();
           else say.announce("Page search closed.");
         },
+        // New words land on the first match from the top of the window down, else the first.
         find: (query) => {
-          runStep(Effect.void);
-          if (query) runFinding(seek(query, { was: null, index: 0, show: true }));
-          else {
-            runFinding(Effect.void);
-            search.set(NONE);
-          }
+          if (!query) return search.set(NONE);
+          const now = look(query);
+          const { found } = now;
+          const below = found.findIndex((match) => segmentsBox(match).bottom > 0);
+          const active = found.length ? Math.max(below, 0) : -1;
+          search.set({ ...now, active });
+          if (found[active]) show(found[active]);
         },
-        step: (direction) =>
-          void runStep(
-            Effect.gen(function* () {
-              refresh();
-              const moves = yield* settled(({ found, active }) =>
-                direction > 0 ? active >= 0 && active + 1 < found.length : active > 0,
-              );
-              const { found, active } = search.peek();
-              if (moves && found.length)
-                goTo(ListNavigation.step(active, found.length - 1, direction), false);
-            }),
-          ),
-        // Where the page no longer has the match, it selects none in its place, and waits
-        // for the search to say where the user stands instead.
+        step: (direction) => {
+          refresh();
+          const { found, active } = search.peek();
+          if (found.length)
+            goTo(ListNavigation.step(active, found.length - 1, direction), false);
+        },
+        // Where the page no longer has the match, it selects none in its place, and the
+        // count says where the user stands instead.
         choose: () => {
-          const { found, active, reading } = search.peek();
-          const was = found[active];
-          runStep(Effect.void);
-          if (was && stillSaid(was, reading!)) return accept(was);
-          runStep(
-            Effect.gen(function* () {
-              refresh();
-              if (!(yield* settled((now) => now.active >= 0)) || was) return;
-              const now = search.peek();
-              const standing = now.found[now.active];
-              if (standing) accept(standing);
-            }),
-          );
+          const was = search.peek();
+          refresh();
+          const { found, active } = search.peek();
+          const stood = was.found[was.active];
+          const standing = found[active];
+          if (standing && (!stood || sameMatch(standing, stood))) accept(standing);
         },
         repeat: (direction) => {
           if (!accepted) return say.notice("No search to repeat");
-          const { query } = accepted;
-          runStep(
-            Effect.gen(function* () {
-              const now = search.peek();
-              if (now.query !== query || (now.finding ?? now.reading) !== wholePage())
-                runFinding(seek(query, null));
-              const moves = yield* settled(({ found }) => {
-                const { index } = accepted!;
-                return direction > 0
-                  ? found.length > index + 1
-                  : index > 0 && found.length > index;
-              });
-              if (!moves) return;
-              const { index } = accepted!;
-              const last = search.peek().found.length - 1;
-              if (last < 0) {
-                accepted = null;
-                say.notice(`No matches left for “${query}”`);
-                return;
-              }
-              const next = ListNavigation.step(Math.min(index, last), last, direction);
-              accepted = { query, index: next };
-              goTo(next, true);
-            }),
-          );
+          const { query, index } = accepted;
+          const now = search.peek();
+          if (now.query !== query || now.reading !== wholePage())
+            search.set(look(query));
+          const last = search.peek().found.length - 1;
+          if (last < 0) {
+            accepted = null;
+            return say.notice(`No matches left for “${query}”`);
+          }
+          const next = ListNavigation.step(Math.min(index, last), last, direction);
+          accepted = { query, index: next };
+          goTo(next, true);
         },
       });
     }),

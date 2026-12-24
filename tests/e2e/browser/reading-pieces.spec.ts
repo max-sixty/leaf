@@ -35,8 +35,7 @@ const WRITTEN: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ["na<em>i\u0308</em>ve reading", "naive", ["na|i\u0308|ve"]],
 ];
 
-// The first is long enough that the page's letters are read in more than one piece.
-const WRITTEN_MARKUP = ["zz ".repeat(5000), ...new Set(WRITTEN.map(([said]) => said))]
+const WRITTEN_MARKUP = [...new Set(WRITTEN.map(([said]) => said))]
   .map((said) => `<p>${said}</p>`)
   .join("");
 const WRITTEN_QUERIES = WRITTEN.map(([, typed]) => typed);

@@ -19,13 +19,11 @@
 
 
 
-
 export const EMPTY_SEARCH_MATCHES                         = Object.freeze([]);
 
 export const EMPTY_PAGE_SEARCH                  = Object.freeze({
   open: false,
   query: "",
-  finding: false,
   active: -1,
   matches: EMPTY_SEARCH_MATCHES,
 });

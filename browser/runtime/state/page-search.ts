@@ -15,7 +15,6 @@
 export type PageSearchState = {
   readonly open: boolean;
   readonly query: string;
-  readonly finding: boolean;
   readonly active: number;
   readonly matches: readonly StaticRange[];
 };
@@ -25,7 +24,6 @@ export const EMPTY_SEARCH_MATCHES: readonly StaticRange[] = Object.freeze([]);
 export const EMPTY_PAGE_SEARCH: PageSearchState = Object.freeze({
   open: false,
   query: "",
-  finding: false,
   active: -1,
   matches: EMPTY_SEARCH_MATCHES,
 });

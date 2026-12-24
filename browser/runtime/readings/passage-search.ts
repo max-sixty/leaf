@@ -1,6 +1,6 @@
 /* Live user page search and language-aware display context around a passage.
 
-   Streams the page's visible/revealable search matches in reading order
+   Finds the page's visible/revealable search matches in reading order
    (`pageMatches`), keeping CSS visibility rules out of the shared passage reading, and
    extracts bounded word-aligned display context (`contextAround`) for Search and Design
    descriptions. */
@@ -67,23 +67,10 @@ function foldLetters(raw: string): Folded {
   plain(raw.length);
   return { text: parts.join(""), places };
 }
-// A page's words fold a piece at a time, none cutting a letter from its marks, and each
-// piece is a step that finds nothing, so a search can pause between two.
-const PIECES = /[^]{1,10000}\p{M}*/gu;
 const foldedReadings = new WeakMap<PageReading, Folded>();
-function* foldReading(reading: PageReading): Generator<null, Folded> {
-  const kept = foldedReadings.get(reading);
-  if (kept) return kept;
-  const parts: string[] = [];
-  const places: number[] = [];
-  for (const { 0: piece, index } of reading.raw.matchAll(PIECES)) {
-    const folded = foldLetters(piece);
-    parts.push(folded.text);
-    for (const place of folded.places) places.push(index + place);
-    yield null;
-  }
-  const folded = { text: parts.join(""), places };
-  foldedReadings.set(reading, folded);
+function foldReading(reading: PageReading) {
+  let folded = foldedReadings.get(reading);
+  if (!folded) foldedReadings.set(reading, (folded = foldLetters(reading.raw)));
   return folded;
 }
 
@@ -184,11 +171,11 @@ function searchableWords() {
 // must identify one occurrence or detach. It does keep the passage reader's other rules —
 // elastic whitespace, an edge read inside a word or as a gap between two
 // (quote-search.js), and no match crossing an opaque passage fence — so choosing a result
-// produces exactly the kind of segments capture and resolution use. Each is found as it
-// is asked for, and a match the page doesn't show is a step that finds nothing (null).
-function* findText(text: PageReading, query: string): Generator<Segment[] | null> {
+// produces exactly the kind of segments capture and resolution use.
+function findText(text: PageReading, query: string): Segment[][] {
   const words = foldLetters(query).text.split(COLLAPSE).filter(Boolean);
-  if (!words.length) return;
+  if (!words.length) return [];
+  const found: Segment[][] = [];
   // A gap is whitespace and edges in any order, as one character class: a nested
   // quantifier such as `(?:[ws]+|edge)+` tries every split of a whitespace run, so a
   // word followed by a long run, and not by the next word, takes time exponential in
@@ -200,7 +187,7 @@ function* findText(text: PageReading, query: string): Generator<Segment[] | null
     "gu",
   );
   const searchable = searchableWords();
-  const { text: folded, places } = yield* foldReading(text);
+  const { text: folded, places } = foldReading(text);
   for (let match; (match = pattern.exec(folded));) {
     const from = places[match.index] as number;
     // A letter written as several, or with marks after it, is found whole.
@@ -210,22 +197,18 @@ function* findText(text: PageReading, query: string): Generator<Segment[] | null
     const segments = spanOf(text, from, to);
     if (withinCell(text, from, to) && segments.every(searchable)) {
       pattern.lastIndex = end;
-      yield segments;
+      found.push(segments);
       // A rejected match must not consume the beginning of a reachable one.
     } else {
       const start = folded.slice(match.index, match.index + 2);
       const point = start[Symbol.iterator]().next();
       if (!point.done) pattern.lastIndex = match.index + point.value.length;
-      yield null;
     }
   }
+  return found;
 }
 
-// Every match of a search over the page's words, in reading order. Each is found as it is
-// asked for, so whoever asks can take them a few at a time: checking each match of a query
-// that matches a great many times is one the page shows (`searchableWords`) can take
-// seconds. The matches are of the page's reading as it stood when the search began, and
-// its reader asks again once the page's words have changed.
+/** Every match of a search over the page's words, in reading order. */
 export const pageMatches = (query: string) => findText(wholePage(), query);
 
 // How many characters of the words on each side of something a description of it

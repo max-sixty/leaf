@@ -115,7 +115,6 @@ import {
   PressPicker,
   SearchPage,
   SearchSteps,
-  SearchWaits,
 } from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
@@ -1290,39 +1289,32 @@ const modeContent = (h: H, mode: FloatingPanelProps["mode"]) => {
   return [mode.text];
 };
 
-// Each search slice publishes its matches once. Only the status needs to draw when
-// another slice arrives, even when the panel holds a long list above the field.
+// Only the status draws when the search moves, even when the panel holds a long list above
+// the field.
 export const PageMatchCount = Html.component({
   name: "PageMatchCount",
   props: Schema.Struct({}),
   model: Schema.Null,
   message: Schema.Never,
-  reads: { search: PageSearch, waits: SearchWaits },
+  reads: { search: PageSearch },
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
-    const { query, matches, active, finding } = h.reads.search;
-    // A step that waits for the search reads as one that has yet to land.
-    const landing = h.reads.waits || (finding && active < 0);
+    const { query, matches, active } = h.reads.search;
     const position = `${matches.length ? active + 1 : 0} of ${matches.length}`;
-    const label = landing
-      ? "Searching"
-      : matches.length
-        ? `Match ${position}${finding ? " so far" : ""}`
-        : "No matches";
+    const label = matches.length ? `Match ${position}` : "No matches";
     return h.span
       .class("lf-page-search-status")
       .attr("role", "status")
       .attr("aria-label", query ? label : undefined)
-      .attr("aria-busy", query && finding ? "true" : undefined)
-      .children(query ? (landing ? "…" : position) : "");
+      .children(query ? position : "");
   },
 });
 
 // The page search's steps back and ahead, each the press of the picker's row for it
 // (annotations/composing/page-search.js, `PressPicker`), as `Shift+Tab` and `Tab` step
-// in the search's field. They stand disabled while no search answers a step
+// in the search's field. They stand disabled while the search has no match
 // (`SearchSteps`).
 const STEPS = [
   { action: "previous-match", command: "page.search.match.previous" },

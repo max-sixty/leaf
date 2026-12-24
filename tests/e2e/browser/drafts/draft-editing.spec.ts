@@ -25,6 +25,7 @@ import {
   compareWith,
   copiedText,
   draftControl,
+  heldFrames,
   holdMatching,
   holdRoutes,
   openPage,
@@ -2982,22 +2983,15 @@ for (const [label, android] of [
     await writeField(editor, "First **paragraph**.");
     await editor.press("End");
 
-    let exact = "First **paragraph**.";
-    for (const [typed, put] of [
-      [null, "\n"],
-      ["Second line.", "Second line."],
-      [null, "\n"],
-      [null, "\n"],
-      ["- `One`", "- `One`"],
-      [null, "\n- "],
-      ["Two", "Two"],
-    ] as const) {
-      if (typed === null) await editor.press("Enter");
-      else await page.keyboard.insertText(typed);
-      exact += put;
+    // Typed on before the page draws a frame.
+    const exact = "First **paragraph**.\nSecond line.\n\n- `One`\n- Two";
+    await heldFrames(page, async () => {
+      for (const typed of [null, "Second line.", null, null, "- `One`", null, "Two"])
+        await (typed === null
+          ? editor.press("Enter")
+          : page.keyboard.insertText(typed));
       await expectVal(editor, exact);
-    }
-    expect(exact).toBe("First **paragraph**.\nSecond line.\n\n- `One`\n- Two");
+    });
     expect(await actionValues(served)).toEqual([]);
     await sending(page, "the exact source edit", () =>
       editor.press("ControlOrMeta+Enter"),

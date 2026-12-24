@@ -130,27 +130,27 @@
 #              whose turn your answer leaves, which completing what was asked doesn't
 #              settle. `--question` when it is the user's (a decision, something to
 #              try or review before deciding, or an answer or permission) — puts the
-#              reply in Questions even where the decision itself is already there. When
-#              choices are listable, put them in an asking widget such as `<lf-options
-#              id="…">` holding an `<lf-option id="…">` per choice so the user answers
-#              with a press (`references/threads.md`, "Ask for a pick"). `--task
-#              "<what you owe>"` when it is yours, with `--running "<line>"` to start
-#              now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-#              externally. Where either belongs to a larger task of yours, name that
-#              task with `--parent <task>`. `--done` when nobody has a next move, or
-#              `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The
-#              user closes the thread, so add `--resolve` with either only where they
-#              asked you to, another clause says to, or nothing they could say would
-#              change the outcome.
+#              reply in Questions even where the decision itself is already there.
+#              When choices are listable, put them in an asking widget such as
+#              `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+#              user answers with a press (`references/threads.md`, "Ask for a pick").
+#              `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+#              to start now, `--later` for deferred work, or `--on-hold "<what>"` if
+#              blocked externally. Where either belongs to a larger task of yours,
+#              name that task with `--parent <task>`. `--done` when nobody has a next
+#              move, or `--no-reply` (no text) to settle quietly as for 👍 or
+#              "thanks!". The user closes the thread, so add `--resolve` with either
+#              only where they asked you to, another clause says to, or nothing they
+#              could say would change the outcome.
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
-#              they left Questions when the user wrote and return there once you answer,
-#              unless an open task names them in `gates`. Where your answer is a
-#              `--task` that one of them waits on, such as what the user asked to see
-#              before deciding or carrying out an answer they gave in words, add
-#              `--gates <id>` for it: the decision then stays out of Questions until the task
-#              ends. Leave out one the user can decide now.
+#              they left Questions when the user wrote and return there once you
+#              answer, unless an open task names them in `gates`. Where your answer is
+#              a `--task` that one of them waits on, such as what the user asked to
+#              see before deciding or carrying out an answer they gave in words, add
+#              `--gates <id>` for it: the decision then stays out of Questions until
+#              the task ends. Leave out one the user can decide now.
 #      clause 10, applies:
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
@@ -321,9 +321,9 @@
 #              who reads the page as a file (`leaf page export`). The declaration says
 #              whose turn your answer leaves, which completing what was asked doesn't settle.
 #              `--question` when it is the user's (a decision, something to try or review
-#              before deciding, or an answer or permission) — puts the reply in Questions even
-#              where the decision itself is already there. When choices are listable, put
-#              them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+#              before deciding, or an answer or permission) — puts the reply in Questions
+#              even where the decision itself is already there. When choices are listable,
+#              put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
 #              id="…">` per choice so the user answers with a press (`references/threads.md`,
 #              "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
 #              "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -384,9 +384,9 @@ comment:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -446,9 +446,9 @@ comment on a decision:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -461,12 +461,12 @@ comment on a decision:
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
-        they left Questions when the user wrote and return there once you answer, unless
-        an open task names them in `gates`. Where your answer is a `--task` that
-        one of them waits on, such as what the user asked to see before deciding
+        they left Questions when the user wrote and return there once you answer,
+        unless an open task names them in `gates`. Where your answer is a `--task`
+        that one of them waits on, such as what the user asked to see before deciding
         or carrying out an answer they gave in words, add `--gates <id>` for it:
-        the decision then stays out of Questions until the task ends. Leave out one the
-        user can decide now.
+        the decision then stays out of Questions until the task ends. Leave out
+        one the user can decide now.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -522,9 +522,9 @@ comment on the page, written while slides showed:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -596,9 +596,9 @@ comment with a drawing:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -659,9 +659,9 @@ comment with a pasted image:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -722,9 +722,9 @@ comment on a page with a held task:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -799,9 +799,9 @@ suggestion:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -869,9 +869,9 @@ design comment:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -942,9 +942,9 @@ comment with unsent widget work:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1013,9 +1013,9 @@ reaction on the page:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1075,9 +1075,9 @@ reply:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1137,9 +1137,9 @@ reply in an untitled thread:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1203,9 +1203,9 @@ reply with a pasted image:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1274,9 +1274,9 @@ reply in a long thread:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1346,9 +1346,9 @@ reply in words to a choice the agent sent:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1390,10 +1390,10 @@ reply in words that answered the agent's question:
         as when they asked something back or the step is still to do: give `--question`
         its id on your reply in this thread, which asks again, repeating the flag
         for each such: `leaf thread reply <answer.ref> --question <id> --text "<your
-        reply>"`. The same question returns to Questions, standing on your reply. One
-        they answered stays answered, and anything more you need from them, even
-        on the same subject, is a new question: ask it with `--question` and no
-        id.
+        reply>"`. The same question returns to Questions, standing on your reply.
+        One they answered stays answered, and anything more you need from them,
+        even on the same subject, is a new question: ask it with `--question` and
+        no id.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
@@ -1423,9 +1423,9 @@ reply in words that answered the agent's question:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1499,9 +1499,9 @@ reply with unsent widget work:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1573,9 +1573,9 @@ reaction on a message:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1641,9 +1641,9 @@ rewritten message:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1708,9 +1708,9 @@ deleted message:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1785,9 +1785,9 @@ rewritten message in a summarized thread:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1867,9 +1867,9 @@ rewritten message with unsent widget work:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -1940,9 +1940,9 @@ rewritten suggestion:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -2008,9 +2008,9 @@ deleted suggestion:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
@@ -2338,9 +2338,9 @@ pick inside a thread:
         who reads the page as a file (`leaf page export`). The declaration says
         whose turn your answer leaves, which completing what was asked doesn't settle.
         `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply in Questions even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+        before deciding, or an answer or permission) — puts the reply in Questions
+        even where the decision itself is already there. When choices are listable,
+        put them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
         id="…">` per choice so the user answers with a press (`references/threads.md`,
         "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`

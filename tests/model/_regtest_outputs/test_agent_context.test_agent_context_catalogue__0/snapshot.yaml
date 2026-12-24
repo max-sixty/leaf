@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4938
-      handling_bytes: 3546
+      total_bytes: 4942
+      handling_bytes: 3550
       threads_bytes: 454
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5686
-      handling_bytes: 3665
+      total_bytes: 5690
+      handling_bytes: 3669
       threads_bytes: 1033
       events_bytes: 486
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14568
+  delivery_clauses_distinct_total_chars: 14591
   typical_event_clause_chars:
-    comment_untitled: 3491
-    reply_titled: 3599
-    reaction_on_reply: 4202
+    comment_untitled: 3495
+    reply_titled: 3603
+    reaction_on_reply: 4206
     action_page_question: 1487
-    action_in_thread: 3650
+    action_in_thread: 3654
     resolve: 476
-    edit_rewrite: 3896
+    edit_rewrite: 3900
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 205
@@ -48,10 +48,10 @@ budget_summary:
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
     turn_end_check_found_overtaken: 1184
-    turn_end_check_told_new_thread: 406
-    turn_end_check_told_again_widget: 436
-    turn_end_check_unasked: 296
-    turn_end_check_owed: 290
+    turn_end_check_told_new_thread: 413
+    turn_end_check_told_again_widget: 443
+    turn_end_check_unasked: 303
+    turn_end_check_owed: 303
     summary_fork_told: 281
     summary_fork_handed: 170
     status_reminder_with_line: 203
@@ -78,8 +78,8 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
-    summary_fork: 2287
-    turn_end_check_static_without_page_text: 7734
+    summary_fork: 2291
+    turn_end_check_static_without_page_text: 7783
 
 delivery_clauses_index:
   c01:
@@ -136,7 +136,7 @@ delivery_clauses_index:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
     opening: This thread's entry in the batch's `threads` has a
   c10:
-    chars: 680
+    chars: 688
     applies_to: [handling.reply]
     when:
       - {"required": ["settled"]}
@@ -249,12 +249,12 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c30:
-    chars: 2937
+    chars: 2941
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
   c31:
-    chars: 461
+    chars: 472
     applies_to: [answering.reply]
     when:
       - {"required": ["discussed"]}
@@ -361,23 +361,23 @@ lifecycle_notices:
     ```
     Leaf changed nothing for this; act on it if it still holds.
   turn_end_check_told_new_thread: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
     It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
   turn_end_check_told_again_widget: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
     It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
   turn_end_check_unasked: |-
-    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" Questions in <page> with this message:
+    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions on <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
   turn_end_check_owed: >-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout
-    window" Questions again, in the thread of message:m1 on <page>, but that thread
-    waits on your reply: thread t1 has an unanswered user message. The question
-    is Questions again once you reply there, so Leaf asked nothing.
+    window" in Questions again, in the thread of message:m1 on <page>, but that
+    thread waits on your reply: thread t1 has an unanswered user message. The question
+    is back in Questions once you reply there, so Leaf asked nothing.
   summary_fork_told: |-
     Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
     > Agreed to ship behind a flag and defer the schema cleanup.
@@ -551,13 +551,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5973
+    turn_end_check_md: 6010
     guidance_paragraphs:
-      'conversation-loop.md: The user''s **Questions** list holds': 528
+      'conversation-loop.md: The user''s **Questions** list holds': 540
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 6987
-    total_static_chars: 7734
+    writer_system: 7011
+    total_static_chars: 7783
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: a question already settled

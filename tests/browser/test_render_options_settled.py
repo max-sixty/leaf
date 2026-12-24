@@ -235,7 +235,7 @@ def test_a_settled_question_folds_an_answer_in_words_with_its_options(browser, s
 
 
 def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):
-    """Print drops the dead controls but retains the selected option's check."""
+    """Print drops the dead controls, and a check leads the name of the option picked."""
     page = open_page(browser, serve(SETTLED_PAGE))
     row = page.locator("#transport .lf-settled")
     expect(row).to_contain_text("Settled: Lax cookie")
@@ -247,9 +247,9 @@ def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):
     expect(row).to_be_hidden()
     expect(pick).to_be_hidden()
     expect(page.locator("#opt-strict .lf-pick")).to_be_hidden()
-    after = "el => getComputedStyle(el, '::after').content"
-    assert page.locator("#opt-lax").evaluate(after) == '"✓"'
-    assert page.locator("#opt-strict").evaluate(after) == "none"
+    lead = "el => getComputedStyle(el, '::before').content"
+    assert page.locator("#opt-lax strong").evaluate(lead) == '"✓"'
+    assert page.locator("#opt-strict strong").evaluate(lead) == "none"
 
 
 def test_a_settled_question_keeps_its_heading_above_the_answer(browser, serve):

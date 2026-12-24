@@ -515,6 +515,24 @@ in [page-authoring.md](page-authoring.md), "Style the page", and for a rule in a
 layer in [page-margins-and-layers.md](page-margins-and-layers.md), "Page CSS and Leaf's
 controls".
 
+## Framing other Leaf pages (`?focus=` and `leaf-embed`)
+
+A workspace package that embeds other served Leaf pages on the same host (such as `fleet`
+or `inbox`) uses `/runtime/lib/embed-stage.js` (`createEmbedStagePool`) for the warm
+iframe pool and cross-port handshake with `browser/runtime/base/embed-host.ts`:
+
+- Append `?focus=<target>` to a served page URL to isolate one decision (an `<lf-group>`,
+  its enclosing `<section>`/`<article>`/pane when it is the sole asking group there, or
+  `thread:<id>` for an anchored thread) without detaching page scripts or reloading.
+- After an iframe loads, post `{ type: "leaf-embed", kind: "hello" }` to its exact origin
+  (never `"*"`). The framed page accepts messages only from an ancestor on the same
+  hostname or loopback.
+- Once connected, the host may post
+  `{ type: "leaf-embed", kind: "focus", target, expanded?, land? }` to switch targets,
+  toggle full-page view (`expanded: true`), or land keyboard focus on the slice's asking
+  control (`land: true`) without reloading, and listens for
+  `{ type: "leaf-embed", kind: "return" }` when Escape reaches the framed page's floor.
+
 ## Pages without Leaf
 
 Widgets need Leaf's runtime. `leaf page export` writes a page to one file that keeps

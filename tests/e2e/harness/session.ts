@@ -1,10 +1,13 @@
 /** Per-test isolated Leaf environment and shared suite timing/path constants. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright/test";
+import {
+  HARNESS_IDENTITY_ENV_VARS,
+  SANDBOX_ENV_VARS,
+} from "../../../server/platform/env.ts";
 
 export const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -42,34 +45,11 @@ const FAILING_HARNESS_PROGRAMS = path.join(
 
 export const LINUX_FONTCONFIG = path.join(REPO_ROOT, "tests", "fonts.conf");
 
-let cachedScrubbedEnvVars: readonly string[] | undefined;
-
-/** Read harness identity and sandbox env names once per worker from their
- *  canonical Python homes (`leaf.base.harness.IDENTITY_VARIABLES` and
- *  `leaf.base.machine.SANDBOX_REMEDIES`). Switch to a direct TypeScript import
- *  once Stage 3 retires Python's harness modules. */
-function scrubbedEnvVars(): readonly string[] {
-  if (cachedScrubbedEnvVars !== undefined) return cachedScrubbedEnvVars;
-  const query =
-    "import json; from leaf.base import harness, machine; " +
-    "print(json.dumps(sorted((*harness.IDENTITY_VARIABLES, *machine.SANDBOX_REMEDIES))))";
-  const [exec, args]: readonly [string, readonly string[]] = fs.existsSync(VENV_PYTHON)
-    ? [VENV_PYTHON, ["-P", "-c", query]]
-    : [
-        "uv",
-        ["run", "-q", "--no-dev", "--project", REPO_ROOT, "python", "-P", "-c", query],
-      ];
-  const stdout = execFileSync(exec, args, {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    timeout: SERVED_TIMEOUT_MS,
-  });
-  cachedScrubbedEnvVars = [
-    "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-    ...(JSON.parse(stdout) as string[]),
-  ];
-  return cachedScrubbedEnvVars;
-}
+const SCRUBBED_ENV_VARS: readonly string[] = [
+  ...HARNESS_IDENTITY_ENV_VARS,
+  ...SANDBOX_ENV_VARS,
+  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+];
 
 export interface IsolatedSession {
   readonly dir: string;
@@ -88,7 +68,7 @@ export function createIsolatedSession(): IsolatedSession {
   }
 
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of scrubbedEnvVars()) {
+  for (const key of SCRUBBED_ENV_VARS) {
     delete env[key];
   }
 

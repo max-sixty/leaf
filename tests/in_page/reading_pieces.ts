@@ -66,3 +66,17 @@ export function needles(): string[] {
   outro().before(box);
   return [...pageMatches("needle")].flatMap((match) => match?.[0]?.node.data ?? []);
 }
+
+/** The words each search in `queries` finds in `markup`, put before the outro. */
+export function finds(markup: string, queries: string[]): string[][] {
+  const box = document.createElement("section");
+  box.innerHTML = markup;
+  outro().before(box);
+  return queries.map((query) =>
+    [...pageMatches(query)].flatMap((match) =>
+      match
+        ? [match.map(({ node, start, end }) => node.data.slice(start, end)).join("|")]
+        : [],
+    ),
+  );
+}

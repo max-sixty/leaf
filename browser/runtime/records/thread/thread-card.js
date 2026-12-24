@@ -149,9 +149,9 @@ import { inlineText, joinInline } from "../../lib/inline.js";
 
 // What a thread says of the words it is about: where they stand, the words, whether they
 // still stand on the page, and a status word, in Leaf's voice, where the page no longer
-// reads as the quote does: a revision took the words out of the active revision, which
-// may not be the revision shown, where they can still stand; they can't be found on the
-// page; they come from earlier data; or they have changed, so the thread stands on what
+// reads as the quote does: what it is about isn't on the page, since a revision, an older
+// version or the page's own script, as one filtering a table does, leaves it out; its
+// words come from earlier data; or they have changed, so the thread stands on what
 // held them (`resolveAnchor`'s fallback for words it doesn't place once). An element a
 // revision took away is named as it was while it stood (`goneLabel`). Words the page
 // shows more than once, with no context to pick a copy, have no status: they are on the
@@ -190,11 +190,9 @@ export function quoteReading(get          , thread              ) {
       !standsIn(thread.anchor, placement),
     );
   const status = detached
-    ? !thread.anchor || gone
-      ? leafSays("Not on the page now")
-      : repeated
-        ? null
-        : leafSays("Not found")
+    ? thread.anchor && !gone && repeated
+      ? null
+      : leafSays("Not on the page now")
     : anchored && placement?.status === "outdated"
       ? leafSays("Earlier data")
       : changed

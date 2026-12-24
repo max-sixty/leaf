@@ -24,6 +24,56 @@ import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
 
 const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Search finds a word however its letters are written, as the browser's own find does:
+// in either case, in full or half width, and with or without its accents or vowel
+// points. The collator says which marks only accent a letter, since a Hindi vowel sign
+// is a letter of its own. A kana's voicing mark makes another letter, which only the
+// Japanese reader's find, and no collator, says.
+const letters = new Intl.Collator("und", { sensitivity: "base" });
+const MARKED = /\P{ASCII}\p{M}*|\p{ASCII}\p{M}+/gu;
+const folds = new Map                ();
+function foldLetter(written        ) {
+  let folded = folds.get(written);
+  if (folded === undefined) {
+    folded = written
+      .normalize("NFKD")
+      .replace(/(?![\u3099\u309a])\p{M}/gu, (mark) =>
+        letters.compare("a", `a${mark}`) ? mark : "",
+      )
+      .normalize("NFC")
+      .toUpperCase();
+    folds.set(written, folded);
+  }
+  return folded;
+}
+
+
+// Words as search compares them, and where the letter behind each character starts.
+function foldLetters(raw        )         {
+  const places           = [];
+  const parts           = [];
+  let read = 0;
+  const plain = (end        ) => {
+    parts.push(raw.slice(read, end).toUpperCase());
+    for (; read < end; read++) places.push(read);
+  };
+  for (const { 0: written, index } of raw.matchAll(MARKED)) {
+    plain(index);
+    const folded = foldLetter(written);
+    parts.push(folded);
+    for (let i = 0; i < folded.length; i++) places.push(index);
+    read = index + written.length;
+  }
+  plain(raw.length);
+  return { text: parts.join(""), places };
+}
+const foldedReadings = new WeakMap                     ();
+function foldReading(reading             ) {
+  let folded = foldedReadings.get(reading);
+  if (!folded) foldedReadings.set(reading, (folded = foldLetters(reading.raw)));
+  return folded;
+}
+
 // Search counts the words its travel can reveal, but not source data CSS hides. A box
 // that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
 // closed popover, a `hidden="until-found"` fold or an unchosen authored view, vetoes no
@@ -124,7 +174,7 @@ function searchableWords() {
 // produces exactly the kind of segments capture and resolution use. Each is found as it
 // is asked for, and a match the page doesn't show is a step that finds nothing (null).
 function* findText(text             , query        )                              {
-  const words = query.split(COLLAPSE).filter(Boolean);
+  const words = foldLetters(query).text.split(COLLAPSE).filter(Boolean);
   if (!words.length) return;
   // A gap is whitespace and edges in any order, as one character class: a nested
   // quantifier such as `(?:[ws]+|edge)+` tries every split of a whitespace run, so a
@@ -134,19 +184,25 @@ function* findText(text             , query        )                            
     words
       .map((w) => [...w].map(escape).join(`${EDGE}*`))
       .join(`[${COLLAPSE_CHARS}${EDGE}]+`),
-    "giu",
+    "gu",
   );
   const searchable = searchableWords();
-  for (let match; (match = pattern.exec(text.raw));) {
-    const from = match.index;
-    const to = from + match[0].length;
+  const { text: folded, places } = foldReading(text);
+  for (let match; (match = pattern.exec(folded));) {
+    const from = places[match.index]          ;
+    // A letter written as several, or with marks after it, is found whole.
+    let end = match.index + match[0].length;
+    while (places[end] === places[end - 1]) end++;
+    const to = places[end] ?? text.raw.length;
     const segments = spanOf(text, from, to);
-    if (withinCell(text, from, to) && segments.every(searchable)) yield segments;
-    // A rejected match must not consume the beginning of a reachable one.
-    else {
-      const start = text.raw.slice(from, from + 2);
+    if (withinCell(text, from, to) && segments.every(searchable)) {
+      pattern.lastIndex = end;
+      yield segments;
+      // A rejected match must not consume the beginning of a reachable one.
+    } else {
+      const start = folded.slice(match.index, match.index + 2);
       const point = start[Symbol.iterator]().next();
-      if (!point.done) pattern.lastIndex = from + point.value.length;
+      if (!point.done) pattern.lastIndex = match.index + point.value.length;
       yield null;
     }
   }

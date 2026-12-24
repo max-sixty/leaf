@@ -14,7 +14,7 @@ import {
   uiInside,
 } from "/runtime/check-api.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { userScrollport } from "/runtime/lib/scroll-range.js";
+import { overflowStyle, userScrollport } from "/runtime/lib/scroll-range.js";
 import {
   builtIn,
   closings,
@@ -31,7 +31,17 @@ import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
-export const rootOverflow = () => pageScroller.scrollWidth - pageScroller.clientWidth;
+// Whether the window hides what runs past it sideways, by the root's own overflow or by
+// the `body`'s it takes where the root has none.
+const windowHides = () => {
+  const root = getComputedStyle(pageScroller);
+  const { overflowX } =
+    root.overflow === "visible" ? getComputedStyle(document.body) : root;
+  return /^(hidden|clip)$/.test(overflowX);
+};
+// How far the user can scroll the page sideways.
+export const rootOverflow = () =>
+  windowHides() ? 0 : pageScroller.scrollWidth - pageScroller.clientWidth;
 /** @param {Element} el */
 const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
 // A direct document child granted a wider track by its own declared width.
@@ -76,7 +86,7 @@ function overflowCulprits(drawn, named) {
       Boolean(
         parent &&
         parent !== pageScroller &&
-        (isSVG(parent) || clippingAxes(getComputedStyle(parent)).x || excluded(parent)),
+        (isSVG(parent) || clippingAxes(overflowStyle(parent)).x || excluded(parent)),
       );
     skip.set(el, out);
     return out;
@@ -797,8 +807,10 @@ function misplacements() {
   // in the clip is half unreadable: the group above leaves 7px of a 192px note
   // showing, which is nothing an "overlaps at all" reading would have objected to.
   // A box's blank padding is no loss, so what is asked is where its content stands.
-  /** @param {CSSStyleDeclaration} s */
-  const scrolls = (s) => userScrollport(s.overflowX);
+  const windowScrolls = !windowHides();
+  /** @param {Element} box @param {CSSStyleDeclaration} s */
+  const scrolls = (box, s) =>
+    box === pageScroller ? windowScrolls : userScrollport(s.overflowX);
   const lost = new Map();
   // Up the containing blocks rather than the markup, since those are the boxes that
   // hold this one: an absolutely-placed box hangs off the nearest ancestor that
@@ -856,7 +868,7 @@ function misplacements() {
     /** @param {{left: number, right: number}} box */
     const pastClip = ({ left, right }) =>
       Math.round(
-        !scrolls(s)
+        !scrolls(a, s)
           ? Math.max(band.left - left, right - band.right)
           : s.direction === "rtl"
             ? right - band.right + a.scrollLeft

@@ -217,6 +217,10 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       .lf-tabstrip .lf-tab-btn {
         padding-inline: 1px;
         font: var(--lf-font-compact);
+        /* On the name's edge, clear of the box's own and of the mark beside it. */
+        &:focus-visible > .lf-tab-name {
+          --lf-ring-at: 0px;
+        }
         /* The mark stands by its own name, not midway to the next. */
         & > .lf-tab-status {
           margin-inline: 0 6px;

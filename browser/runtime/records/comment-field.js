@@ -1604,7 +1604,7 @@ export const WidgetField =    (
   h           ,
   {
     key,
-    props: { widget, verb, ...props },
+    props: { widget, verb, unit, ...props },
     onEmit,
   }
 
@@ -1619,9 +1619,10 @@ export const WidgetField =    (
 
 
 
+
    ,
 ) => {
-  const draft = widgetDraft(widget, verb);
+  const draft = widgetDraft(widget, verb, unit);
   return CommentField(h, {
     key: `${key}:${draft}`,
     props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },

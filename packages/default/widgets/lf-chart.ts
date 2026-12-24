@@ -43,6 +43,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { bodyText } from "/runtime/lib/data-body.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -74,8 +75,6 @@ const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
 });
-const sourceOf = (value: string | null | undefined) =>
-  (value ?? "").replace(/^\n+/, "").trimEnd();
 const PlotInfo = Schema.Struct({
   axis: Schema.Literals(["x", "y"]),
   lengths: Schema.Array(Schema.Number),
@@ -610,7 +609,7 @@ export const Chart = Html.component({
   },
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
-    const source = sourceOf(h.props.value);
+    const source = bodyText(h.props.value);
     const stated = Number(h.props.attrs?.["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")

@@ -52,6 +52,7 @@ import {
   consumeBrowserErrors,
   drainBrowserErrors,
   httpErrorConsole,
+  takeBrowserErrors,
 } from "../../harness/watches.ts";
 import {
   askedAgain,
@@ -438,7 +439,7 @@ async function runMakeAgain(
   const port = Number(new URL(served.baseUrl).port);
   const cleanup: Array<() => Promise<void>> = [];
   try {
-    drainBrowserErrors(page, () => false);
+    expect(takeBrowserErrors(page), "unexpected problems before restart").toEqual([]);
     await served.stop();
     fs.renameSync(
       served.pageDir,
@@ -460,7 +461,7 @@ async function runMakeAgain(
     await duringRestart();
     await expect(page.getByText("Made again.")).toBeAttached();
     await waitUntilReady(page);
-    drainBrowserErrors(page, () => true);
+    takeBrowserErrors(page);
     await afterRestart();
     await page.close();
   } finally {

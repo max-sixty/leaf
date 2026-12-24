@@ -8,15 +8,16 @@ import path from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { isDeepStrictEqual } from "node:util";
 import { buildSync } from "esbuild";
-import type {
-  Browser,
-  BrowserContext,
-  BrowserContextOptions,
-  ConsoleMessage,
-  Frame,
-  Page,
-  Request,
-  Response,
+import {
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type ConsoleMessage,
+  type Frame,
+  type Page,
+  type Request,
+  type Response,
+  test,
 } from "playwright/test";
 import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
@@ -535,6 +536,9 @@ export function createWatchedBrowser(
     options: BrowserContextOptions | undefined,
     nativeFrames: boolean,
   ): Promise<BrowserContext> {
+    if (options?.isMobile) {
+      test.skip(engineName === "firefox", "Playwright's Firefox emulates no phone");
+    }
     const context = await browser.newContext(options);
     ownedContexts.add(context);
     const javaScriptEnabled = options?.javaScriptEnabled ?? true;

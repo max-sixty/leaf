@@ -6,26 +6,26 @@ import {
   rewriteSameHostUrl,
 
 } from "/runtime/lib/same-host-url.js";
+import { Schema } from "/vendor/effect-ui.js";
 
 
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+export const InboxDecision = Schema.Struct({
+  key: Schema.String,
+  pageKey: Schema.String,
+  pageTitle: Schema.String,
+  url: Schema.String,
+  agent: Schema.String,
+  sessionName: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  kind: Schema.String,
+  title: Schema.String,
+  target: Schema.NullOr(Schema.String),
+  thread: Schema.NullOr(Schema.String),
+});
 
 
 /** Flatten live neighboring pages' `questions` into individual decision rows,
@@ -164,12 +164,13 @@ export function provenanceLabel(decision               )         {
   return parts.join(" · ");
 }
 
-/** Pick up to `limit` distinct live neighbor pages ahead of `activeKey` for background
- *  iframe warm-up so page-to-page advances feel instant. */
+// How many neighboring pages warm in the background, so going on to one feels instant.
+const PREFETCHED = 2;
+
+/** The decisions after `activeKey` whose pages warm in the background, one a page. */
 export function prefetchCandidates(
   open                          ,
   activeKey               ,
-  limit = 2,
 )                           {
   const active = open.find((d) => d.key === activeKey);
   const seenPages = new Set        (active ? [active.pageKey] : []);
@@ -180,7 +181,7 @@ export function prefetchCandidates(
     if (seenPages.has(item.pageKey)) continue;
     seenPages.add(item.pageKey);
     picked.push(item);
-    if (picked.length >= limit) break;
+    if (picked.length >= PREFETCHED) break;
   }
   return picked;
 }

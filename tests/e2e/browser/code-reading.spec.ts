@@ -48,6 +48,39 @@ for (const gesture of ["click", "Enter"] as const) {
   });
 }
 
+test(
+  "a line of code reads left to right whatever its words are written in",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const code = "שלום = greet()";
+    await openPage(
+      page,
+      (
+        await serve(
+          leafPage(
+            "Greeting",
+            `<h1>Greeting</h1><lf-code id="greeting"><pre><code>${code}</code></pre></lf-code>`,
+          ),
+        )
+      ).baseUrl,
+    );
+    const line = page.locator("#greeting .lf-code-line");
+    await expect(line).toHaveText(code);
+    const [name, call] = await line.evaluate((node) => {
+      const words = document
+        .createTreeWalker(node, NodeFilter.SHOW_TEXT)
+        .nextNode() as Text;
+      return ["ש", "("].map((letter) => {
+        const range = new Range();
+        range.setStart(words, words.data.indexOf(letter));
+        range.setEnd(words, words.data.indexOf(letter) + 1);
+        return range.getBoundingClientRect().left;
+      });
+    });
+    expect(name).toBeLessThan(call!);
+  },
+);
+
 test("sample code copy keeps its clipboard boundary", async ({
   browserName,
   page,

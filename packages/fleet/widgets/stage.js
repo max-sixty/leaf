@@ -39,14 +39,6 @@ const StageArgs = {
 
 
 
-
-
-
-
-
-
-
-
 function nameShownPage(key        ) {
   const url = new URL(location.href);
   url.searchParams.set(PAGE_PARAM, pageId(key));
@@ -93,8 +85,7 @@ export function makeStageMount     (callbacks
 
             nameShownPage(key);
 
-            const base = { protocol: location.protocol, hostname: location.hostname };
-            const initialUrl = buildPageTargetUrl(url, base, {
+            const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
               thread: args.thread,
               stripQuery: false,
@@ -116,7 +107,7 @@ export function makeStageMount     (callbacks
               // follows the focus.
               pool.focusActive(active, (entry) => {
                 if (existing && (target !== null || thread !== null)) {
-                  entry.url = buildPageTargetUrl(url, base, {
+                  entry.url = buildPageTargetUrl(url, location, {
                     target,
                     thread,
                     stripQuery: entry.loaded,

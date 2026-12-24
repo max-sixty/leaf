@@ -187,9 +187,9 @@ function statusWords({
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
   // the agent keeps the sentence current, and a sentence the server stops believing
-  // becomes a stall, which dates itself. The disclosure says how long ago it was
-  // written. Rejected: a row dated by the sentence's age, which can read
-  // "3m ago" for most of a turn while the session is visibly moving.
+  // becomes a stall, which dates itself. On Claude and the folded icon's tooltip say
+  // how long ago it was written. Rejected: a row dated by the sentence's age, which can
+  // read "3m ago" for most of a turn while the session is visibly moving.
   //
   // Until the agent writes that sentence the row says Working, Leaf's reading of the
   // harness, in Leaf's voice, and the agent's sentence takes its place: the words in

@@ -4206,7 +4206,7 @@ def fleet_agent_order(page: Page) -> None:
     working = {"state": "running"}
     importer = {"session": "importer", "name": "Importer release"}
     camera = fleet_row(origin, "camera", "Nest box camera", "Claude", 1, 0)
-    camera["on_user_items"][0]["title"] = "Which box should it watch first?"
+    camera["questions"][0]["title"] = "Which box should it watch first?"
     pages = [
         camera,
         fleet_row(

@@ -513,7 +513,7 @@ test("what waits is named by its first question, or else its first unread thread
       livePage({ page_key: "a", unread_threads: unread }),
       livePage({
         page_key: "b",
-        on_user_items: [
+        questions: [
           { id: "w:1", kind: "widget", title: "", target: "w1", thread: null },
           {
             id: "w:2",

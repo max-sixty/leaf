@@ -1000,7 +1000,7 @@ export function priorityCounter(page           )                         {
  *  the first thread with messages they haven't read. */
 export function waitingTitle(pages                      )                {
   const waiting = [
-    ...pages.flatMap((page) => page.on_user_items),
+    ...pages.flatMap((page) => page.questions),
     ...pages.flatMap(dedupedUnreadThreads),
   ];
   return waiting.find((item) => item.title)?.title ?? null;

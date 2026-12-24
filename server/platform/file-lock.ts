@@ -175,6 +175,7 @@ export class FileLock extends Context.Service<
       filePath: string,
       content?: Uint8Array | string,
     ): Effect.Effect<HeldLock, FileLockError, Scope.Scope>;
+    unlinkIfUnheld(filePath: string): Effect.Effect<boolean>;
   }
 >()("leaf/server/platform/FileLock") {
   static readonly layerNoDeps: Layer.Layer<FileLock, never, Posix> = Layer.effect(
@@ -509,6 +510,45 @@ export class FileLock extends Context.Service<
         };
       });
 
+      const unlinkIfUnheld = Effect.fn("FileLock.unlinkIfUnheld")(function* (
+        filePath: string,
+      ): Effect.fn.Return<boolean> {
+        return yield* Effect.sync(() => {
+          let fd: number;
+          try {
+            fd = fs.openSync(filePath, fs.constants.O_RDONLY);
+          } catch {
+            return false;
+          }
+          try {
+            if (posix.flock(fd, LOCK_EX | LOCK_NB) !== 0) {
+              return false;
+            }
+            const held = fs.fstatSync(fd, { bigint: true });
+            let current: fs.BigIntStats;
+            try {
+              current = fs.statSync(filePath, { bigint: true });
+            } catch {
+              return false;
+            }
+            if (held.dev !== current.dev || held.ino !== current.ino) {
+              return false;
+            }
+            try {
+              fs.unlinkSync(filePath);
+            } catch (cause) {
+              if (errorCode(cause) !== "ENOENT") return false;
+            }
+            return true;
+          } catch {
+            return false;
+          } finally {
+            posix.flock(fd, LOCK_UN);
+            closeFdQuiet(fd);
+          }
+        });
+      });
+
       return FileLock.of({
         acquire,
         withLock,
@@ -516,6 +556,7 @@ export class FileLock extends Context.Service<
         takeLease,
         probeHeld,
         supersede,
+        unlinkIfUnheld,
       });
     }),
   );

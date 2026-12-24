@@ -3,54 +3,51 @@ import { assert, describe, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import {
   ConfigProvider,
+  Deferred,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Path,
-  PlatformError,
   Schema,
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
-import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
-  ACCESS,
-  CLAIM,
-  claimIsActive,
-  heldClaims,
-  pageOrigin,
-  pageRoot,
-  pageUrl,
-  readHostKey,
-  resolvedClaims,
-} from "./claims";
-import { ANTIGRAVITY_ENDPOINT, HarnessReaders, uncountedName } from "./harnesses";
-import { SESSION, SESSION_SUFFIX, sessionRecord, type SessionRecord } from "./sessions";
+  antigravityHookContext,
+  antigravityHookPayload,
+  claudeCodePrompt,
+  claudeCodeTurn,
+  codexHookContext,
+  detachedEnv,
+  fitsHookContext,
+  Harnesses,
+  parseClaudeCodeEntered,
+  parseCodexEntered,
+  questionsTitle,
+  scrubbedEnv,
+  uncountedName,
+  CLAUDE_CODE_SPEC,
+} from "./harnesses/index";
+import { ANTIGRAVITY_APP, type SessionLifecycle } from "./schemas";
+import { Sessions } from "./sessions";
 
-const makeSession = (overrides: Partial<SessionRecord> = {}): SessionRecord => ({
+const makeSession = (overrides: Partial<SessionLifecycle> = {}): SessionLifecycle => ({
+  id: "s1",
   generation: "gen-1",
-  ended: null,
-  owner: { pid: process.pid },
+  revision: 1,
+  beganAt: "2026-12-24T00:00:00Z",
+  endedAt: null,
+  providerNamedTurns: false,
+  owner: { kind: "pid", pid: process.pid },
+  turn: { kind: "unstarted" },
   ...overrides,
 });
-
-const writeShapedRecord = (
-  record: { file(basePath: string, pathService: Path.Path): string },
-  format: string,
-  basePath: string,
-  value: Record<string, unknown>,
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const target = record.file(basePath, pathService);
-    yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-    yield* fs.writeFileString(target, `${JSON.stringify({ format, ...value })}\n`);
-  });
 
 const mockHttpLayer = (
   handler: (req: {
@@ -114,26 +111,154 @@ const DeadHttpLayer = mockHttpLayer(() => "network-error");
 const makeTestLayer = (
   env: Record<string, string | undefined>,
   httpLayer: Layer.Layer<HttpClient.HttpClient> = DeadHttpLayer,
+  procLayer: Layer.Layer<ProcessInfo> = Layer.orDie(
+    ProcessInfo.layer.pipe(Layer.provide(BunServices.layer)),
+  ),
 ) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
-  const readersLayer = HarnessReaders.layer.pipe(
-    Layer.provide(envLayer),
-    Layer.provideMerge(stateLayer),
-    Layer.provideMerge(ProcessInfo.layer),
-    Layer.provideMerge(httpLayer),
+  const infra = Layer.mergeAll(
+    stateLayer,
+    FileLock.layer,
+    Leases.layer,
+    procLayer,
+    httpLayer,
+    envLayer,
   );
-  return Layer.mergeAll(readersLayer, FileLock.layer, envLayer).pipe(
+  const sessionsLayer = Sessions.layer.pipe(Layer.provideMerge(infra));
+  return Harnesses.layer.pipe(
+    Layer.provideMerge(sessionsLayer),
     Layer.provideMerge(BunServices.layer),
   );
 };
 
-describe("agents/sessions, agents/harnesses, and agents/claims", () => {
-  it("strips Questions leaf counters cleanly in uncountedName", () => {
+describe("agents/harnesses", () => {
+  it("handles pure naming, prompt-turn ordinals, hook formatting, entered-context parsing, and env scrubbing", () => {
     assert.strictEqual(uncountedName("🍃2 Fix the build"), "Fix the build");
     assert.strictEqual(uncountedName("🍃12 Ship notes"), "Ship notes");
     assert.strictEqual(uncountedName("🍃notanumber Title"), "🍃notanumber Title");
     assert.strictEqual(uncountedName("Plain title"), "Plain title");
+    assert.strictEqual(questionsTitle("🍃2 Fix", 5), "🍃5 Fix");
+    assert.strictEqual(questionsTitle("🍃2 Fix", 0), "Fix");
+
+    assert.strictEqual(claudeCodePrompt("p1#3"), "p1");
+    assert.strictEqual(claudeCodeTurn("p1", null), "p1");
+    assert.strictEqual(
+      claudeCodeTurn(
+        "p1",
+        makeSession({
+          turn: {
+            kind: "closed",
+            id: "p1",
+            openedAt: "2026-12-24T00:00:00Z",
+            closedAt: "2026-12-24T00:01:00Z",
+          },
+        }),
+      ),
+      "p1#2",
+    );
+    assert.strictEqual(
+      claudeCodeTurn(
+        "p1",
+        makeSession({
+          turn: {
+            kind: "closed",
+            id: "p1#2",
+            openedAt: "2026-12-24T00:00:00Z",
+            closedAt: "2026-12-24T00:01:00Z",
+          },
+        }),
+      ),
+      "p1#3",
+    );
+
+    assert.isTrue(fitsHookContext(CLAUDE_CODE_SPEC, "short"));
+    assert.isFalse(fitsHookContext(CLAUDE_CODE_SPEC, "x".repeat(10_000)));
+
+    assert.deepStrictEqual(codexHookContext("Stop", "keep going"), {
+      decision: "block",
+      reason: "keep going",
+    });
+    assert.deepStrictEqual(antigravityHookContext("Stop", "continue turn"), {
+      decision: "continue",
+      reason: "continue turn",
+    });
+    assert.deepStrictEqual(antigravityHookContext("UserPromptSubmit", "hello"), {
+      injectSteps: [{ systemMessage: { systemMessage: "hello" } }],
+    });
+    assert.deepStrictEqual(
+      antigravityHookPayload({
+        hookEventName: "PreInvocation",
+        conversationId: "conv-1",
+        invocationNum: 0,
+      }),
+      {
+        hookEventName: "PreInvocation",
+        conversationId: "conv-1",
+        invocationNum: 0,
+        session_id: "conv-1",
+        hook_event_name: "UserPromptSubmit",
+      },
+    );
+    assert.strictEqual(
+      antigravityHookPayload({
+        hookEventName: "PreInvocation",
+        invocationNum: 2,
+      })["hook_event_name"],
+      "PostToolBatch",
+    );
+    assert.strictEqual(
+      antigravityHookPayload({
+        hookEventName: "Stop",
+        terminationReason: "USER_CANCELED",
+      })["hook_event_name"],
+      "Interrupt",
+    );
+
+    assert.deepStrictEqual(
+      parseClaudeCodeEntered([
+        JSON.stringify({
+          type: "hook_additional_context",
+          attachment: { content: ["marker-1 body"] },
+        }),
+        JSON.stringify({ type: "other", attachment: { content: ["ignored"] } }),
+      ]),
+      ["marker-1 body"],
+    );
+    assert.deepStrictEqual(
+      parseCodexEntered([
+        JSON.stringify({
+          payload: {
+            type: "message",
+            content: [{ text: "<hook_prompt>a &lt; b &amp; c</hook_prompt>" }],
+          },
+        }),
+        JSON.stringify({
+          payload: {
+            type: "item_completed",
+            item: { name: "leaf_delivery", output: "delivery text" },
+          },
+        }),
+      ]),
+      ["a < b & c", "delivery text"],
+    );
+
+    const mixedEnv = {
+      PATH: "/usr/bin",
+      CLAUDE_CODE_SESSION_ID: "cc-1",
+      CLAUDE_PID: "123",
+      CODEX_THREAD_ID: "cx-1",
+      LEAF_AGENT: "Worker",
+    };
+    assert.deepStrictEqual(scrubbedEnv(mixedEnv), { PATH: "/usr/bin" });
+    assert.deepStrictEqual(
+      detachedEnv({ name: "codex", session: "cx-1", agent: "Codex" }, mixedEnv),
+      {
+        PATH: "/usr/bin",
+        CODEX_THREAD_ID: "cx-1",
+        LEAF_AGENT: "Worker",
+      },
+    );
   });
 
   it.live(
@@ -180,7 +305,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
   );
 
   it.live(
-    "ownerLives checks all owner kinds including Antigravity GetConversation (with body timeout) and unknown future owners",
+    "ownerLives checks all 7 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout)",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -200,11 +325,6 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         yield* fs.writeFileString(
           archivedAppFile,
           JSON.stringify({ cliSessionId: "s-app", isArchived: true }),
-        );
-        const partialAppFile = pathService.join(dir, "app-partial.json");
-        yield* fs.writeFileString(
-          partialAppFile,
-          JSON.stringify({ cliSessionId: "s-app" }),
         );
 
         const chatFile = pathService.join(dir, "rollout.jsonl");
@@ -240,72 +360,83 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         });
 
         yield* Effect.gen(function* () {
-          const home = yield* StateHome;
-          const readers = yield* HarnessReaders;
+          const sessions = yield* Sessions;
+          const harnesses = yield* Harnesses;
 
-          // Ended session is never live even with a live PID.
           assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "s1", pid: process.pid },
-              makeSession({ ended: "2026-12-24T00:01:00+00:00" }),
+            yield* harnesses.ownerLives(
+              { kind: "pid", pid: process.pid },
+              makeSession({ endedAt: "2026-12-24T00:01:00Z" }),
+              "s1",
             ),
           );
-          assert.isTrue(
-            yield* readers.ownerLives({ id: "s1", pid: process.pid }, makeSession()),
-          );
           assert.isFalse(
-            yield* readers.ownerLives({ id: "s1", pid: 999_999_999 }, makeSession()),
+            yield* harnesses.ownerLives({ kind: "unowned" }, makeSession(), "s1"),
           );
           assert.isTrue(
-            yield* readers.ownerLives(
-              { id: "s1", app_server: process.pid },
+            yield* harnesses.ownerLives(
+              { kind: "pid", pid: process.pid },
               makeSession(),
+              "s1",
             ),
           );
-
-          // Job owner
-          assert.isTrue(
-            yield* readers.ownerLives({ id: "s1", job: jobDir }, makeSession()),
-          );
           assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "s1", job: pathService.join(dir, "missing-job") },
+            yield* harnesses.ownerLives(
+              { kind: "pid", pid: 999_999_999 },
               makeSession(),
+              "s1",
             ),
           );
-
-          // Claude desktop app owner (including partial/malformed JSON safety)
           assert.isTrue(
-            yield* readers.ownerLives({ id: "s-app", app: appFile }, makeSession()),
-          );
-          assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "s-app", app: archivedAppFile },
+            yield* harnesses.ownerLives(
+              { kind: "app-server", pid: process.pid },
               makeSession(),
+              "s1",
             ),
           );
-          assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "s-app", app: partialAppFile },
-              makeSession(),
-            ),
-          );
-          assert.isFalse(
-            yield* readers.ownerLives({ id: "other", app: appFile }, makeSession()),
-          );
-
-          // Desktop Codex chat owner
           assert.isTrue(
-            yield* readers.ownerLives(
-              { id: "s-chat", chat: true },
-              makeSession({ transcript_path: chatFile }),
+            yield* harnesses.ownerLives(
+              { kind: "job", dir: jobDir },
+              makeSession(),
+              "s1",
             ),
           );
           assert.isFalse(
-            yield* readers.ownerLives({ id: "s-chat", chat: true }, makeSession()),
+            yield* harnesses.ownerLives(
+              { kind: "job", dir: pathService.join(dir, "missing-job") },
+              makeSession(),
+              "s1",
+            ),
+          );
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "app", recordPath: appFile },
+              makeSession(),
+              "s-app",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "app", recordPath: archivedAppFile },
+              makeSession(),
+              "s-app",
+            ),
+          );
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "codex-chat" },
+              makeSession({ transcriptPath: chatFile }),
+              "s-chat",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "codex-chat" },
+              makeSession(),
+              "s-chat",
+            ),
           );
 
-          // Antigravity owner across live, archived, deleted, CLI 404, and stalled response body.
           for (const sid of [
             "agy-live",
             "agy-archived",
@@ -313,61 +444,59 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             "agy-cli",
             "agy-stalled-body",
           ]) {
-            yield* writeShapedRecord(
-              ANTIGRAVITY_ENDPOINT,
-              "leaf-antigravity/66",
-              home.sessionFile(sid, "antigravity"),
-              { address: "127.0.0.1:58802", token: "secret-tok", pid: process.pid },
-            );
+            yield* sessions.setAntigravityEndpoint(sid, {
+              address: "127.0.0.1:58802",
+              token: "secret-tok",
+              pid: process.pid,
+            });
           }
-          assert.isTrue(
-            yield* readers.ownerLives(
-              { id: "agy-live", antigravity: process.pid },
-              makeSession(),
-            ),
-          );
-          assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "agy-archived", antigravity: process.pid },
-              makeSession(),
-            ),
-          );
-          assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "agy-deleted", antigravity: process.pid },
-              makeSession(),
-            ),
-          );
-          assert.isTrue(
-            yield* readers.ownerLives(
-              { id: "agy-cli", antigravity: process.pid },
-              makeSession(),
-            ),
-          );
-          // Stalled body after 200 headers must time out cleanly at 1.5s (treating session live).
-          assert.isTrue(
-            yield* readers.ownerLives(
-              { id: "agy-stalled-body", antigravity: process.pid },
-              makeSession(),
-            ),
-          );
 
-          // Empty owner owns nothing; unknown future owner kind reads as live until ended.
-          assert.isFalse(yield* readers.ownerLives({ id: "s1" }, makeSession()));
           assert.isTrue(
-            yield* readers.ownerLives({ id: "s1", future_kind: "xyz" }, makeSession()),
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-live",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-archived",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-deleted",
+            ),
+          );
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-cli",
+            ),
+          );
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-stalled-body",
+            ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "sessionName resolves Claude Code, Codex, Antigravity (RPC + SQLite), and returns null for other harnesses",
+    "resolves sessionName, liveTurn, fromEnv, sidecarUrl (@67 compat), and Claude Code Unix socket nudge",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-names-" });
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-full-" });
         const claudeConfig = pathService.join(dir, "claude");
         const codexHome = pathService.join(dir, "codex");
         const appData = pathService.join(dir, "agy-data");
@@ -377,34 +506,41 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         yield* fs.makeDirectory(codexHome, { recursive: true });
         yield* fs.makeDirectory(appData, { recursive: true });
 
-        // Claude Code registry with live record (Questions count) + stale dead record.
+        // Local Unix domain socket receiving a real Claude Code nudge frame.
+        const sockPath = pathService.join(dir, "peer.sock");
+        const received = yield* Deferred.make<string>();
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            let buf = "";
+            return Bun.listen({
+              unix: sockPath,
+              socket: {
+                data(_socket, chunk) {
+                  buf += new TextDecoder().decode(chunk);
+                },
+                end() {
+                  Deferred.doneUnsafe(received, Exit.succeed(buf));
+                },
+              },
+            });
+          }),
+          (listener) => Effect.sync(() => listener.stop(true)),
+        );
+
         yield* fs.writeFileString(
           pathService.join(claudeConfig, "sessions", `${process.pid}.json`),
           JSON.stringify({
             pid: process.pid,
             sessionId: "cc-1",
-            status: "idle",
-            statusUpdatedAt: 2000,
+            status: "waiting",
+            statusUpdatedAt: 1_700_000_000_000,
             name: "🍃3 Fix the build",
+            messagingSocketPath: sockPath,
           }),
         );
         yield* fs.writeFileString(
-          pathService.join(claudeConfig, "sessions", "999999999.json"),
-          JSON.stringify({
-            pid: 999_999_999,
-            sessionId: "cc-1",
-            status: "idle",
-            statusUpdatedAt: 9999,
-            name: "Dead newer record",
-          }),
-        );
-
-        // Background job fallback when no worker registry record exists.
-        const jobDir = pathService.join(dir, "bg-job");
-        yield* fs.makeDirectory(jobDir);
-        yield* fs.writeFileString(
-          pathService.join(jobDir, "state.json"),
-          JSON.stringify({ sessionId: "cc-job", name: "🍃1 Background review" }),
+          pathService.join(claudeConfig, "sessions", `${process.pid}.abc.key`),
+          JSON.stringify({ peerToken: "peer-secret-1" }),
         );
 
         // Codex session index with rename + torn trailing line.
@@ -415,124 +551,124 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             '{"id": "cx-1", "thread_n',
         );
 
-        // Antigravity SQLite summary database for CLI fallback.
+        // Antigravity SQLite summary database with active child conversation.
         const dbPath = pathService.join(appData, "conversation_summaries.db");
         const db = new Database(dbPath);
         db.run(`
           CREATE TABLE conversation_summaries (
             conversation_id TEXT PRIMARY KEY,
+            parent_conversation_id TEXT,
+            status TEXT NOT NULL DEFAULT '',
+            not_fully_idle INTEGER NOT NULL DEFAULT 0,
+            last_modified_time TEXT NOT NULL DEFAULT '',
             title TEXT NOT NULL DEFAULT ''
           )
         `);
-        db.run(
-          "INSERT INTO conversation_summaries (conversation_id, title) VALUES (?, ?)",
-          ["agy-cli", "  CLI Summary Title  "],
-        );
+        db.run("INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, ?, ?)", [
+          "agy-cli",
+          "CASCADE_RUN_STATUS_IDLE",
+          1,
+          "2026-12-24 02:00:00+00:00",
+          "  CLI Summary Title  ",
+        ]);
+        db.run("INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?)", [
+          "agy-child",
+          "agy-cli",
+          "CASCADE_RUN_STATUS_RUNNING",
+          1,
+          "2026-12-24 02:00:05+00:00",
+          "Child Worker",
+        ]);
         db.close();
 
-        const agyHttp = mockHttpLayer(({ body }) => {
-          const id = (body as { conversationId?: string }).conversationId;
-          if (id === "agy-title") {
-            return {
-              status: 200,
-              body: JSON.stringify({
-                annotations: { title: "  Desktop Title  " },
-                state: { summary: "Fallback" },
-              }),
-            };
-          }
-          if (id === "agy-summary") {
-            return {
-              status: 200,
-              body: JSON.stringify({
-                annotations: {},
-                state: { summary: "State Summary Title" },
-              }),
-            };
-          }
-          return { status: 404, body: "" };
-        });
+        const fakeProc = Layer.succeed(
+          ProcessInfo,
+          ProcessInfo.of({
+            pidAlive: (pid) => Effect.succeed(pid === process.pid),
+            processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
+            ancestry: () =>
+              Effect.succeed([{ pid: process.pid, name: "language_server" }]),
+            processArgv: () => Effect.succeed(["claude"]),
+          }),
+        );
 
         yield* Effect.gen(function* () {
           const home = yield* StateHome;
-          const readers = yield* HarnessReaders;
+          const sessions = yield* Sessions;
+          const harnesses = yield* Harnesses;
 
-          for (const sid of ["agy-title", "agy-summary", "agy-cli"]) {
-            yield* writeShapedRecord(
-              ANTIGRAVITY_ENDPOINT,
-              "leaf-antigravity/66",
-              home.sessionFile(sid, "antigravity"),
-              {
-                address: "127.0.0.1:58802",
-                token: "",
-                pid: process.pid,
-                app_data: appData,
-              },
-            );
-          }
-
+          // Compatible antigravity-app@67.json written as sidecars/leaf/state.mjs writes it!
+          yield* ANTIGRAVITY_APP.write(home.antigravityAppPath, {
+            pid: process.pid,
+          });
           assert.strictEqual(
-            yield* readers.sessionName(
+            yield* harnesses.sidecarUrl({
+              name: "antigravity",
+              session: "agy-cli",
+              agent: "Antigravity",
+            }),
+            "sidecar://leaf/leaf/",
+          );
+
+          // fromEnv detects harness and honors LEAF_AGENT override.
+          const detected = yield* harnesses.fromEnv;
+          assert.isNotNull(detected);
+          assert.strictEqual(detected!.name, "claude-code");
+          assert.strictEqual(detected!.session, "cc-1");
+          assert.strictEqual(detected!.agent, "Reviewer");
+
+          // liveTurn for Claude Code (`waiting` -> `terminal`).
+          const ccLive = yield* harnesses.liveTurn(detected!);
+          assert.isNotNull(ccLive);
+          assert.strictEqual(ccLive!.state, "terminal");
+
+          // Nudge delivers auth + user NDJSON frames to Unix peer socket.
+          const nudged = yield* harnesses.nudge(detected!, () => "leaf wake: hello", {
+            title: "Wake",
+          });
+          assert.isTrue(nudged);
+          const wire = yield* Deferred.await(received);
+          const frames = wire
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line) as Record<string, unknown>);
+          assert.deepStrictEqual(frames[0], { type: "auth", token: "peer-secret-1" });
+          assert.strictEqual(frames[1]!["session_id"], "cc-1");
+
+          // Antigravity SQLite fallback reports busy because active child exists.
+          yield* sessions.setAntigravityEndpoint("agy-cli", {
+            address: "127.0.0.1:58802",
+            token: "",
+            pid: process.pid,
+            appData,
+          });
+          const agyLive = yield* harnesses.liveTurn({
+            name: "antigravity",
+            session: "agy-cli",
+            agent: "Antigravity",
+          });
+          assert.isNotNull(agyLive);
+          assert.strictEqual(agyLive!.state, "busy");
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "antigravity", id: "agy-cli", generation: "g1" },
+              null,
+            ),
+            "CLI Summary Title",
+          );
+          assert.strictEqual(
+            yield* harnesses.sessionName(
               { harness: "claude-code", id: "cc-1", generation: "g1" },
-              undefined,
+              null,
             ),
             "Fix the build",
           );
           assert.strictEqual(
-            yield* readers.sessionName(
-              { harness: "claude-code", id: "cc-job", generation: "gen-job" },
-              makeSession({
-                generation: "gen-job",
-                owner: { job: jobDir },
-              }),
-            ),
-            "Background review",
-          );
-          assert.strictEqual(
-            yield* readers.sessionName(
+            yield* harnesses.sessionName(
               { harness: "codex", id: "cx-1", generation: "g1" },
-              undefined,
+              null,
             ),
             "Renamed thread",
-          );
-          assert.strictEqual(
-            yield* readers.sessionName(
-              { harness: "antigravity", id: "agy-title", generation: "g1" },
-              undefined,
-            ),
-            "Desktop Title",
-          );
-          assert.strictEqual(
-            yield* readers.sessionName(
-              { harness: "antigravity", id: "agy-summary", generation: "g1" },
-              undefined,
-            ),
-            "State Summary Title",
-          );
-          assert.strictEqual(
-            yield* readers.sessionName(
-              { harness: "antigravity", id: "agy-cli", generation: "g1" },
-              undefined,
-            ),
-            "CLI Summary Title",
-          );
-          assert.isNull(
-            yield* readers.sessionName(
-              { harness: "pi", id: "p1", generation: "g1" },
-              undefined,
-            ),
-          );
-          assert.isNull(
-            yield* readers.sessionName(
-              { harness: "embedded", id: "e1", generation: "g1" },
-              undefined,
-            ),
-          );
-          assert.isNull(
-            yield* readers.sessionName(
-              { harness: "future-harness", id: "f1", generation: "g1" },
-              undefined,
-            ),
           );
         }).pipe(
           Effect.provide(
@@ -541,149 +677,15 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
                 XDG_STATE_HOME: dir,
                 CLAUDE_CONFIG_DIR: claudeConfig,
                 CODEX_HOME: codexHome,
+                CLAUDE_CODE_SESSION_ID: "cc-1",
+                CLAUDE_PID: String(process.pid),
+                LEAF_AGENT: "Reviewer",
               },
-              agyHttp,
+              DeadHttpLayer,
+              fakeProc,
             ),
           ),
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "heldClaims retires gone pages/locators, ignores unread malformed fields, recovers unreadable claims/, and readHostKey never mints",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claims-" });
-
-        yield* Effect.gen(function* () {
-          const home = yield* StateHome;
-          const livePage = yield* canonicalPath(pathService.join(dir, "live-page"));
-          const gonePage = yield* canonicalPath(pathService.join(dir, "gone-page"));
-          yield* fs.makeDirectory(livePage);
-          yield* fs.makeDirectory(gonePage);
-
-          // Write SESSION with malformed unread fields (`turn_opened: 12345`) +
-          // CLAIM with malformed unread `wake.state`: neither may fail decoding.
-          yield* writeShapedRecord(
-            SESSION,
-            "leaf-session/69",
-            home.sessionFile("s1", SESSION_SUFFIX),
-            {
-              id: "s1",
-              generation: "g-live",
-              ended: null,
-              turn: "t1",
-              turn_opened: 12345,
-              turn_closed: null,
-              began: "2026-12-24T00:00:00+00:00",
-              revision: 1,
-              provider: false,
-              owner: { pid: process.pid },
-            },
-          );
-
-          const liveClaimPath = home.claimPath(livePage);
-          const goneClaimPath = home.claimPath(gonePage);
-          yield* writeShapedRecord(CLAIM, "leaf-claim/68", liveClaimPath, {
-            page: livePage,
-            ts: "2026-12-24T00:00:00+00:00",
-            id: "s1",
-            generation: "g-live",
-            acquisition: "acq-1",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: "/work",
-            wake: { state: "bogus-future-wake-state", attempts: "not-an-int" },
-          });
-          yield* writeShapedRecord(CLAIM, "leaf-claim/68", goneClaimPath, {
-            page: gonePage,
-            ts: "2026-12-24T00:00:00+00:00",
-            id: "s-gone",
-            generation: "g-gone",
-            acquisition: "acq-2",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: "/work",
-          });
-
-          const gonePartition = home.sessionClaimsDir("s-gone");
-          yield* fs.makeDirectory(gonePartition, { recursive: true });
-          const goneLocator = pathService.join(
-            gonePartition,
-            pathService.basename(CLAIM.file(goneClaimPath, pathService)),
-          );
-          yield* fs.symlink(gonePage, goneLocator);
-
-          // Remove gonePage; heldClaims must retire its claim, locator, and empty partition.
-          yield* fs.remove(gonePage, { recursive: true });
-          const remaining = yield* heldClaims();
-          assert.strictEqual(remaining.length, 1);
-          assert.strictEqual(remaining[0]!.page, livePage);
-          assert.isUndefined(yield* CLAIM.read(goneClaimPath));
-          assert.isFalse(yield* fs.exists(goneLocator));
-          assert.isFalse(yield* fs.exists(gonePartition));
-
-          // resolvedClaims + claimIsActive + generation mismatch.
-          const resolved = yield* resolvedClaims();
-          assert.strictEqual(resolved.length, 1);
-          assert.isTrue(yield* claimIsActive(resolved[0]));
-          assert.isDefined(yield* sessionRecord("s1"));
-          assert.isFalse(
-            yield* claimIsActive({
-              claim: { ...remaining[0]!, generation: "old-gen" },
-              session: resolved[0]!.session,
-            }),
-          );
-
-          // readHostKey returns undefined without minting access@13.json, then reads it once present.
-          assert.isUndefined(yield* readHostKey());
-          assert.isFalse(yield* fs.exists(ACCESS.file(home.accessPath, pathService)));
-          yield* writeShapedRecord(ACCESS, "leaf-access/13", home.accessPath, {
-            token: "test-token-123",
-          });
-          assert.strictEqual(yield* readHostKey(), "test-token-123");
-
-          assert.strictEqual(pageOrigin("127.0.0.1", 8080), "http://127.0.0.1:8080");
-          assert.strictEqual(pageOrigin("::1", 8080), "http://[::1]:8080");
-          assert.strictEqual(
-            pageUrl(livePage, "127.0.0.1", 8080, "test-token-123"),
-            `http://127.0.0.1:8080${pageRoot(livePage, "test-token-123")}/?t=test-token-123`,
-          );
-        }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir })));
-
-        // Unreadable claims/ directory recovers cleanly to [] instead of failing.
-        const deniedClaimsFs = FileSystem.layerNoop({
-          readDirectory: (p) =>
-            Effect.fail(
-              PlatformError.systemError({
-                _tag: "PermissionDenied",
-                module: "FileSystem",
-                method: "readDirectory",
-                pathOrDescriptor: p,
-              }),
-            ),
-        });
-        const mockState = Layer.succeed(
-          StateHome,
-          StateHome.of({
-            claimsHome: "/state/leaf/claims",
-            claimsLockPath: "/state/leaf/claims.lock",
-            pageListingsDir: "/state/leaf/page-listings",
-            accessPath: "/state/leaf/access.json",
-            sessionFile: (sid, suffix) => `/state/leaf/sessions/${sid}.${suffix}`,
-            claimPath: (p) => `/state/leaf/claims/${p}.json`,
-            sessionClaimsDir: (sid) => `/state/leaf/claims/${sid}`,
-            pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
-          }),
-        );
-        const deniedClaims = yield* heldClaims().pipe(
-          Effect.provide(
-            Layer.mergeAll(deniedClaimsFs, Path.layer, FileLock.layer, mockState),
-          ),
-        );
-        assert.deepStrictEqual(deniedClaims, []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

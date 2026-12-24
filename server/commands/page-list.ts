@@ -15,26 +15,20 @@ import {
 } from "effect";
 import { Command } from "effect/cli";
 import * as parse5 from "parse5";
-import {
-  claimIsActive,
-  pageUrl,
-  readHostKey,
-  type ResolvedClaim,
-  resolvedClaims,
-  restartingService,
-  runningServer,
-  SERVER_LOCK,
-  SERVING_LOCK,
-} from "../agents/claims";
-import { HarnessReaders } from "../agents/harnesses";
+import { Claims } from "../agents/claims";
+import { Harnesses } from "../agents/harnesses/index";
+import type { ResolvedClaim } from "../agents/schemas";
+import { Sessions } from "../agents/sessions";
 import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { parseEvents } from "../records/events";
+import { PageServices, pageUrl } from "../serving/service-record";
 import { canonicalPath, EVENTS_FILE, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
@@ -267,21 +261,21 @@ const verifyLiveCandidate = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   LivePageListing | undefined,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome
+  FileSystem.FileSystem | Path.Path | Leases | StateHome
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
+  const leases = yield* Leases;
   const home = yield* StateHome;
   return yield* Effect.gen(function* () {
     const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-    if (yield* fileLock.probeHeld(serverLock)) {
+    if (yield* leases.isHeld(serverLock)) {
       const held = yield* fs.readFileString(serverLock);
       return held === candidate.serverId ? candidate.listing : undefined;
     }
     if (
       pruneStale &&
-      !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
+      !(yield* leases.isHeld(pathService.join(candidate.page, SERVING_LOCK)))
     ) {
       yield* fs.remove(home.pageListingPath(candidate.page), { force: true });
     }
@@ -294,9 +288,10 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
 ): Effect.fn.Return<
   readonly [LivePageListing | undefined, boolean, string | null],
   RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome
+  FileSystem.FileSystem | Path.Path | Leases | StateHome | PageServices
 > {
   const home = yield* StateHome;
+  const pageServices = yield* PageServices;
   // O(1) direct check for a listing published after the initial scan.
   const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
@@ -306,10 +301,10 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
     }
   }
   const service =
-    (yield* runningServer(canonicalPageDir)) ??
-    (yield* restartingService(canonicalPageDir));
+    (yield* pageServices.runningServer(canonicalPageDir)) ??
+    (yield* pageServices.restartingService(canonicalPageDir));
   if (service !== undefined) {
-    const token = yield* readHostKey();
+    const token = yield* pageServices.readHostKey;
     const url =
       token !== undefined
         ? pageUrl(canonicalPageDir, service.host, service.port, token)
@@ -355,10 +350,17 @@ export type PageListEntry = typeof PageListEntry.Type;
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
+  | FileSystem.FileSystem
+  | Path.Path
+  | Leases
+  | StateHome
+  | Claims
+  | Harnesses
+  | PageServices
 > {
   const pathService = yield* Path.Path;
-  const readers = yield* HarnessReaders;
+  const claimsService = yield* Claims;
+  const harnesses = yield* Harnesses;
 
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
@@ -372,7 +374,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   }
 
   const claims = new Map<string, ResolvedClaim>();
-  for (const resolved of yield* resolvedClaims()) {
+  for (const resolved of yield* claimsService.list()) {
     claims.set(yield* canonicalPath(resolved.claim.page), resolved);
   }
 
@@ -400,7 +402,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const listing = listings.get(page);
     const resolved = claims.get(page);
     const claim = resolved?.claim;
-    const session = resolved?.session;
+    const session = resolved?.session ?? null;
     const unlistedState = unlisted.get(page);
     const restarting = unlistedState !== undefined ? unlistedState[0] : false;
     let url: string | null = unlistedState !== undefined ? unlistedState[1] : null;
@@ -421,14 +423,14 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     }
 
     let alive: boolean | null =
-      resolved !== undefined ? yield* claimIsActive(resolved) : null;
+      resolved !== undefined ? yield* claimsService.isActive(resolved) : null;
     // Another Leaf holds the session's record, and the page's own server reads it.
-    if (claim !== undefined && listing !== undefined && session === undefined) {
+    if (claim !== undefined && listing !== undefined && session === null) {
       alive = listing.presence !== "gone";
     }
 
     const sessionName =
-      claim !== undefined ? yield* readers.sessionName(claim, session) : null;
+      claim !== undefined ? yield* harnesses.sessionName(claim, session) : null;
 
     listed.push({
       page,
@@ -454,18 +456,31 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   return listed;
 });
 
-const LivePageListDeps = HarnessReaders.layer.pipe(
-  Layer.provideMerge(StateHome.layer),
-  Layer.provideMerge(FileLock.layer),
-  Layer.provideMerge(ProcessInfo.layer),
-  Layer.provideMerge(BunHttpClient.layer),
+const BaseInfraLayer = Layer.mergeAll(
+  StateHome.layer,
+  FileLock.layer,
+  Leases.layer,
+  ProcessInfo.layer,
+  BunHttpClient.layer,
 );
+
+const SessionsAndServicesLayer = Layer.mergeAll(
+  Sessions.layer,
+  PageServices.layer,
+).pipe(Layer.provideMerge(BaseInfraLayer));
+
+const HarnessesLayer = Harnesses.layer.pipe(
+  Layer.provideMerge(SessionsAndServicesLayer),
+);
+
+const LivePageListDeps = Claims.layer.pipe(Layer.provideMerge(HarnessesLayer));
 
 /**
  * `leaf page list` subcommand (`src/leaf/commands/cli.py:page_list`).
  *
- * Self-provides `StateHome`, `HarnessReaders`, `FileLock`, `ProcessInfo`, and
- * `BunHttpClient` over the ambient `FileSystem` and `Path` from `Command.Environment`.
+ * Self-provides `Claims`, `Harnesses`, `Sessions`, `PageServices`, `StateHome`,
+ * `FileLock`, `Leases`, `ProcessInfo`, and `BunHttpClient` over the ambient
+ * `FileSystem`, `Path`, and `ChildProcessSpawner` from `Command.Environment`.
  */
 export const pageListCommand = resultCommand(
   "list",

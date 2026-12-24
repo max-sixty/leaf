@@ -1,12 +1,12 @@
 /**
  * Machine-scoped Leaf state home service, content-addressed keys, and
- * permission-preserving mode checks (`src/leaf/base/state.py`,
- * `src/leaf/base/claims.py`, `src/leaf/agents/page_listings.py`).
+ * permission-preserving mode checks (`src/leaf/base/state.py`).
  *
  * `StateHome` resolves `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`)
  * once at layer construction, holds its mode at `0o700` without calling `chmod`
  * when permissions already match (safe in read-only sandboxes), and exposes
- * synchronous path builders.
+ * synchronous canonical path builders. Claims live flat at
+ * `claims/<page-key>@1.json` with no symlink-locator shadow directories.
  */
 import {
   Config,
@@ -22,6 +22,8 @@ import { homeDir } from "../platform/fs-ops";
 import { canonicalPath } from "./files";
 
 const PAGE_LISTINGS_DIR = "page-listings";
+
+type SessionLeaseKind = "wait" | "adapter" | "fork-lane" | "follower";
 
 export const sha256Hex = (input: string): string => {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -59,14 +61,38 @@ export const holdMode = Effect.fn("stateHome.holdMode")(function* (
 });
 
 export interface StateHomeService {
+  readonly root: string;
+  readonly canonicalRoot: string;
+  readonly sessionsDir: string;
   readonly claimsHome: string;
   readonly claimsLockPath: string;
   readonly pageListingsDir: string;
   readonly accessPath: string;
+  readonly accessLockPath: string;
+  readonly antigravityAppPath: string;
+  readonly deliveriesDir: string;
+  readonly httpConnectionsDir: string;
+  readonly fileBindingsDir: string;
+  readonly renderReadingsDir: string;
+  readonly drawnVisualsDir: string;
+  readonly bridgeDir: string;
+  readonly packagesDir: string;
+  readonly screensDir: string;
+  readonly picturesDir: string;
+  readonly pagesDir: string;
   readonly sessionFile: (sessionId: string, suffix: string) => string;
+  readonly sessionLockPath: (sessionId: string) => string;
+  readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
+  readonly completionPath: (sessionId: string, completionId: string) => string;
+  readonly completionsLockPath: (sessionId: string) => string;
   readonly claimPath: (canonicalPageDir: string) => string;
-  readonly sessionClaimsDir: (sessionId: string) => string;
   readonly pageListingPath: (canonicalPageDir: string) => string;
+  readonly deliveryPath: (deliveryId: string) => string;
+  readonly httpConnectionPath: (canonicalPageDir: string) => string;
+  readonly fileBindingPath: (canonicalPageDir: string) => string;
+  readonly renderReadingPath: (canonicalPageDir: string) => string;
+  readonly drawnVisualsPath: (canonicalPageDir: string) => string;
+  readonly bridgePath: (bridgeKey: string, suffix: string) => string;
 }
 
 export class StateHome extends Context.Service<StateHome, StateHomeService>()(
@@ -101,28 +127,84 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       );
 
       const canonicalRoot = yield* canonicalPath(root);
+      const sessionsDir = pathService.join(root, "sessions");
       const claimsHome = pathService.join(canonicalRoot, "claims");
       const claimsLockPath = pathService.join(canonicalRoot, "claims.lock");
       const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);
       const accessPath = pathService.join(root, "access.json");
-      const sessionsDir = pathService.join(root, "sessions");
+      const accessLockPath = pathService.join(root, "access.lock");
+      const antigravityAppPath = pathService.join(root, "antigravity-app.json");
+      const deliveriesDir = pathService.join(root, "deliveries");
+      const httpConnectionsDir = pathService.join(root, "http-connections");
+      const fileBindingsDir = pathService.join(root, "file-bindings");
+      const renderReadingsDir = pathService.join(root, "render-readings");
+      const drawnVisualsDir = pathService.join(root, "drawn-visuals");
+      const bridgeDir = pathService.join(root, "bridge");
+      const packagesDir = pathService.join(root, "packages");
+      const screensDir = pathService.join(root, "screens");
+      const picturesDir = pathService.join(root, "pictures");
+      const pagesDir = pathService.join(root, "pages");
+
+      const sessionFile = (sessionId: string, suffix: string): string =>
+        pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`);
 
       return StateHome.of({
+        root,
+        canonicalRoot,
+        sessionsDir,
         claimsHome,
         claimsLockPath,
         pageListingsDir,
         accessPath,
-        sessionFile: (sessionId, suffix) =>
-          pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`),
+        accessLockPath,
+        antigravityAppPath,
+        deliveriesDir,
+        httpConnectionsDir,
+        fileBindingsDir,
+        renderReadingsDir,
+        drawnVisualsDir,
+        bridgeDir,
+        packagesDir,
+        screensDir,
+        picturesDir,
+        pagesDir,
+        sessionFile,
+        sessionLockPath: (sessionId) => sessionFile(sessionId, "lock"),
+        sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),
+        completionPath: (sessionId, completionId) =>
+          sessionFile(sessionId, `completion.${completionId}.json`),
+        completionsLockPath: (sessionId) => sessionFile(sessionId, "completions.lock"),
         claimPath: (canonicalPageDir) =>
           pathService.join(claimsHome, `${pageKeyOfCanonical(canonicalPageDir)}.json`),
-        sessionClaimsDir: (sessionId) =>
-          pathService.join(claimsHome, sessionKey(sessionId)),
         pageListingPath: (canonicalPageDir) =>
           pathService.join(
             pageListingsDir,
             `${pageKeyOfCanonical(canonicalPageDir)}.json`,
           ),
+        deliveryPath: (deliveryId) =>
+          pathService.join(deliveriesDir, `${deliveryId}.json`),
+        httpConnectionPath: (canonicalPageDir) =>
+          pathService.join(
+            httpConnectionsDir,
+            `${pageKeyOfCanonical(canonicalPageDir)}.json`,
+          ),
+        fileBindingPath: (canonicalPageDir) =>
+          pathService.join(
+            fileBindingsDir,
+            `${pageKeyOfCanonical(canonicalPageDir)}.json`,
+          ),
+        renderReadingPath: (canonicalPageDir) =>
+          pathService.join(
+            renderReadingsDir,
+            `${pageKeyOfCanonical(canonicalPageDir)}.json`,
+          ),
+        drawnVisualsPath: (canonicalPageDir) =>
+          pathService.join(
+            drawnVisualsDir,
+            `${pageKeyOfCanonical(canonicalPageDir)}.json`,
+          ),
+        bridgePath: (bridgeKey, suffix) =>
+          pathService.join(bridgeDir, `${bridgeKey}.${suffix}`),
       });
     }),
   );

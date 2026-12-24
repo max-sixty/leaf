@@ -2,13 +2,43 @@
  * Plugin root discovery, canonical page path resolution, and Leaf-owned
  * symlink refusal (`src/leaf/base/state.py`, `src/leaf/commands/cli.py`).
  */
-import { Effect, FileSystem, Path, PlatformError } from "effect";
+import { Effect, FileSystem, Option, Path, PlatformError, Schema } from "effect";
+import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 
 export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
+export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
+
+const KernelProtocolSchema = Schema.fromJsonString(
+  Schema.Struct({
+    $events: Schema.Struct({
+      protocol: Schema.Int,
+    }),
+  }),
+);
+const decodeKernelProtocol = Schema.decodeUnknownOption(KernelProtocolSchema);
+
+/**
+ * Read the page protocol of the Leaf installation at `rootDir` from disk
+ * (`src/leaf/base/state.py:installed_protocol`), or `undefined` if unreadable.
+ */
+export const installedProtocol = Effect.fn("files.installedProtocol")(function* (
+  rootDir: string,
+): Effect.fn.Return<number | undefined, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const text = yield* fs
+    .readFileString(
+      pathService.join(rootDir, "browser", "runtime", "kernel-registry.json"),
+    )
+    .pipe(Effect.orElseSucceed(() => undefined));
+  if (text === undefined) return undefined;
+  const parsed = decodeKernelProtocol(text);
+  return Option.isSome(parsed) ? parsed.value.$events.protocol : undefined;
+});
 
 const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
 

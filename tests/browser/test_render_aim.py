@@ -67,6 +67,7 @@ from render_harness import (
     expect_comment_notes,
     expect_design_mode,
     gesture_writes,
+    go_to_versions,
     judge_watches,
     leaf_page,
     mode_exit,
@@ -100,7 +101,7 @@ from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, panel_tab, text_field
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import layout_passes, quotes
 
@@ -264,6 +265,8 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     # Open by script so the pointer remains parked on the target while the view arrives.
     page.locator(".lf-fp-leaf").evaluate("node => node.click()")
+    panel_settled(page, view="threads")
+    panel_tab(page, "On Me").evaluate("node => node.click()")
     panel_settled(page, view="on-list")
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     aligned = page.evaluate(
@@ -2024,7 +2027,7 @@ def test_nothing_aims_while_capture_area_takes_the_page(browser, serve, design):
     if design:
         page.keyboard.press("l")
         expect_design_mode(page)
-    open_capture_area(page)
+    open_capture_area(page, nested=design)
     heading.hover()
     expect(aimed).to_have_count(0)
     page.keyboard.down("Alt")
@@ -3035,8 +3038,8 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
-    at the panel's row's end. The Leaf menu opens over Design mode without leaving it,
-    while jumping to Threads via `g T` exits Design mode cleanly."""
+    at the panel's row's end. Versions opens over Design mode without leaving it, while
+    Threads, by the Leaf icon, exits it cleanly."""
     page = open_page(browser, serve(LONG_PAGE, comments=1))
     resized(page, 1280, 800)
 
@@ -3060,11 +3063,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     exit_mode = mode_exit(page)
     exit_mode.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
-    page.locator(".lf-fp-leaf").click()
-    menu = page.locator(panel_view("menu"))
-    panel_settled(page, view="menu")
-    expect(menu).to_be_visible()
-    menu.hover()
+    go_to_versions(page).hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
     expect(anchored_comment_box).to_be_hidden()
     expect_design_mode(page)
@@ -3073,13 +3072,11 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect_design_mode(page)
     assert comments() == seeded, "a press on the chrome posted a comment"
 
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
+    page.locator(".lf-fp-leaf").click()
     panel = page.locator(panel_view("threads"))
     panel_settled(page, view="threads")
-    expect(panel).to_be_visible()
     expect_design_mode(page, on=False)
-    page.locator(".lf-fp-close").click()
+    page.locator(".lf-fp-leaf").click()
     panel_settled(page, open=False)
 
     page.keyboard.press("l")
@@ -4845,11 +4842,7 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
 
 
 def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, serve):
-    """A chip the picker seats below a neighbour's, which rides the scroll, rides it too
-    (readings/key-badges/hints.js, `seatHints`): only what stands still as the page scrolls, the
-    window's edge or the chrome, holds a chip where the window does. Held because the
-    chrome at the foot shared its column, such a chip would stand still mid-page
-    through a scroll and jump once it settled."""
+    """A chip the picker seats below its neighbour's rides the scroll with it."""
     source = LONG_PAGE.replace(
         "<p id='p10'>",
         "<section id='outer' style='padding-bottom: 12px'><p id='inner'>A nested"

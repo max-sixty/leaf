@@ -372,11 +372,9 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     focused button still owns Space; focus therefore returns to the page rather than
     merely blurring to nowhere."""
     url = serve(LONG_PAGE, comments=1)
-    # Something waits on the user, so the Leaf icon opens On Me.
-    panel_comment(serve.page_dir, "Ship it today?", author="agent", question=True)
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
-    panel = page.locator(panel_view("on-list"))
+    panel = page.locator(panel_view("threads"))
     ringed = """() => getComputedStyle(document.querySelector('.lf-fp-leaf'))
       .outlineStyle !== 'none'"""
     top = "() => document.scrollingElement.scrollTop"
@@ -421,7 +419,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened by a key, the user stands in the view, on its first row where it has one.
     page.wait_for_function(
         "view => document.querySelector(view)?.contains(document.activeElement)",
-        arg=panel_view("on-list"),
+        arg=panel_view("threads"),
     )
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

@@ -377,8 +377,11 @@
       border-start-end-radius: var(--lf-r);
       border-end-end-radius: var(--lf-r);
     }
+    /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {
       position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 0;
       opacity: 0;
       inline-size: 1px;
       block-size: 1px;

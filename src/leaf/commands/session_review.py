@@ -224,7 +224,7 @@ def _read_page(
     message_kinds: frozenset[str],
     harness: str | None,
 ) -> dict[str, Any] | None:
-    rows = read_observations(page_dir, until=until, types=_OBS_TYPES, gaps=False)
+    rows = read_observations(page_dir, until=until, types=_OBS_TYPES)
     timings = page_timings(
         page_dir, since=since, until=until, records=lambda _: None, observations=rows
     )

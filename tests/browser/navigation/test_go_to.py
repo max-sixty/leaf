@@ -393,8 +393,8 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
 def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve):
     """Adjacent footnote markers are narrower than a key, so no chip beside one could say
-    which it names: each is withheld, while the page's other links keep theirs and each
-    marker's code still takes it."""
+    which it names: each is withheld, while the page's other links keep theirs. The walk
+    shows the chip of the marker it stands on, and each marker's code still takes it."""
     page = open_page(browser, serve(CROWDED_PAGE))
     resized(page, 1280, 800)
     page.keyboard.press("g")
@@ -404,8 +404,50 @@ def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve
     markers = {address_code(page, "Link", f"fn{n}") for n in (1, 2, 3)}
     assert len(shown) == 2, shown
     assert not markers & set(shown), (markers, shown)
+    for _ in range(5):
+        page.keyboard.press("Tab")
+        walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+        if walked.count() and walked.get_attribute("data-lf-hint-code") in markers:
+            break
+    expect(walked).to_be_visible()
+    assert len(address_codes(page, ROUTE_CHIPS)) == 3
     page.keyboard.type(address_code(page, "Link", "fn1"))
     page.wait_for_url(re.compile(r"#s1$"))
+
+
+def test_the_walk_s_chip_is_drawn_over_the_chips_beside_it(browser, serve):
+    """Rows shorter than a chip leave some without one, and the walk shows such a row's
+    chip where another already stands."""
+    rows = "".join(f'<a href="#top">row {at}</a>' for at in range(12))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Short rows",
+                "<style>#rows { position: absolute; left: 0 } #rows a { display: block; "
+                f'font-size: 10px; line-height: 12px }}</style><h1 id="top">Short rows</h1>'
+                f'<div id="rows">{rows}</div>',
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    shown = set(address_codes(page, ROUTE_CHIPS))
+    walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if walked.get_attribute("data-lf-hint-code") not in shown:
+            break
+    assert walked.get_attribute("data-lf-hint-code") not in shown, shown
+    rendered(page)
+    # The keycap, inside the chip's translucent edge.
+    x, y, width, height = walked.bounding_box().values()
+    box = {"x": x + 3, "y": y + 3, "width": width - 6, "height": height - 6}
+    drawn = page.screenshot(clip=box)
+    page.add_style_tag(
+        content=".lf-key-hint:not(.lf-current) { visibility: hidden !important }"
+    )
+    assert page.screenshot(clip=box) == drawn
 
 
 @pytest.mark.parametrize(
@@ -1642,6 +1684,51 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+
+
+def test_a_segmented_choice_s_letter_leaves_its_words_clear(browser, serve):
+    """`g` stands a letter by each choice of a radio group drawn as segments, whose own
+    radio is hidden, and the user can still read the words they are choosing between."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Tone",
+                '<h1 id="t">Tone</h1><fieldset id="tone" class="lf-radio-group">'
+                "<legend>Button tone</legend>"
+                + "".join(
+                    f'<label><input type="radio" name="tone" value="{tone}">'
+                    f"<span>{tone}</span></label>"
+                    for tone in ("Quiet", "Soft", "Bold")
+                )
+                + "</fieldset>",
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    chips = page.locator(CHIPS)
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    letters = chips.evaluate_all(
+        "nodes => nodes.map(n => n.getBoundingClientRect().toJSON())"
+    )
+    for words in page.locator("#tone label span").all():
+        box = words.evaluate("node => node.getBoundingClientRect().toJSON()")
+        near = [
+            chip
+            for chip in letters
+            if chip["right"] > box["left"] - 40
+            and chip["left"] < box["right"]
+            and chip["bottom"] > box["top"] - 40
+            and chip["top"] < box["bottom"]
+        ]
+        assert near, "the choice has no letter"
+        assert not [
+            chip
+            for chip in near
+            if min(chip["right"], box["right"]) - max(chip["left"], box["left"]) > 1
+            and min(chip["bottom"], box["bottom"]) - max(chip["top"], box["top"]) > 1
+        ], (box, near)
 
 
 def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):

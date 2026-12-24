@@ -16,11 +16,14 @@ session that another's conversation is moved to starts with its pages
 ("Serving again"). The owner is what keeps the session alive: a process, or something
 that outlives one, such as a background job's record or a desktop chat
 (`harness.owner_lives`). When a harness process exits, or says it has ended a session it
-owned, that session ends. A session whose owner outlives the process only has its turn
-closed, and it goes on holding its pages (`sessions.end_harness_instance`). Codex's word
-that a session ended can reach Leaf seconds late, after the user has resumed that
-session, so it ends nothing once a later turn has opened. In a session whose host starts
-the turns through Codex's App Server, only the host closes a turn.
+owned, that session ends. `leaf session end` ends a session whatever its owner. It is
+for one stopped in its harness in a way Leaf can't see, such as a background job that
+`claude stop` stopped while its record still stands. A session whose owner outlives the
+process only has its turn closed, and it goes on holding its pages
+(`sessions.end_harness_instance`). Codex's word that a session ended can reach Leaf
+seconds late, after the user has resumed that session, so it ends nothing once a later
+turn has opened. In a session whose host starts the turns through Codex's App Server,
+only the host closes a turn.
 
 A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
 by what Leaf reads in Codex's transcript, and takes the harness's own id for it where
@@ -74,8 +77,7 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 The page reads `running`, `stalled`, `waiting` or `idle`. Beside that, `presence` says
 whether anyone would take input (`here`, `away` between turns, or `gone` when no session
 holds the page), and `intervention` names what only the user can do: answer a dialog in
-the agent's terminal (`terminal`), have a session read what Leaf can't bring it
-(`relay`), prompt an idle session (`nudge`), or ask a session to
+the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
 claim the page (`reclaim`). The module's header defines each. Another page learns this
 page's activity only from the listing that this page's own server publishes
 (`page_listing_publisher.py`).
@@ -168,10 +170,9 @@ environment of another harness, as when one was started from inside the other.
 Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
 of those events continues one: the watch opens the next turn for what waits. Where the
 module paused after a failure, or Claude Code never loaded it, nothing hands input over.
-Then no watch runs, and taking a page tells the agent to run `leaf wait`
-(`Harness.hooks_silent`). Where Claude Code never loaded the module, the page tells the
-user that comments don't reach the agent (`activity.py`, `relay`); a pause shows only in
-the terminal, in the band above the prompt.
+Then no watch runs, and the page's server wakes the idle session for input ("Nudging a
+session with no watcher") with a message that names `leaf wait`, which hands it over. A
+pause shows in the terminal, in the band above the prompt.
 
 **When Stop keeps a turn going.** Elsewhere it does so for a page whose layer
 record could not be renewed, or whose source fails the checks once it was

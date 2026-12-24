@@ -685,13 +685,7 @@ def _read(page_dir: Path) -> None:
     metavar="N",
     help="inspect revision N instead of the saved source",
 )
-@click.option(
-    "--compare-to",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="also print what changed since revision N",
-)
-def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -> dict:
+def inspect_page(page_dir: Path, revision: int | None) -> dict:
     """Count the words of a page's source and list its CSS, scripts and own widgets.
 
     `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
@@ -701,7 +695,7 @@ def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -
     """
     from leaf.serving.page_inspection import cmd_inspect
 
-    return cmd_inspect(page_dir, revision, compare_to)
+    return cmd_inspect(page_dir, revision)
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -972,8 +966,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
     "types",
     multiple=True,
     metavar="TYPE",
-    help="only records of this `type`, and any `interaction_gap`, which marks lost ones; "
-    "repeat for more; an unknown type is not refused",
+    help="only records of this `type`; repeat for more; an unknown type is not refused",
 )
 def observations(
     page_dir: Path,
@@ -1840,6 +1833,67 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     from leaf.agents.thread import cmd_reopen
 
     return cmd_reopen(page_dir, message)
+
+
+@cli.group(short_help="Name a session's worktrees and branches, or end a session.")
+def session() -> None:
+    """Name and read the Git worktrees and branches that hold a session's work, and end
+    a session."""
+
+
+@session.command("set", short_help="Replace this session's worktrees and branches.")
+@click.option(
+    "--worktree",
+    "worktrees",
+    metavar="PATH",
+    multiple=True,
+    type=click.Path(exists=True, file_okay=False, resolve_path=True, path_type=Path),
+    help="a worktree holding this session's work; repeat for more",
+)
+@click.option(
+    "--branch",
+    "branches",
+    metavar="NAME",
+    multiple=True,
+    help="a branch on `origin` of the repository this runs in, without `origin/`, for "
+    "work with no worktree here; it shows once fetched here; repeat for more",
+)
+def session_set(worktrees: tuple[Path, ...], branches: tuple[str, ...]) -> dict:
+    """Name every worktree and branch that holds this session's work, its subagents'
+    included.
+
+    The list is complete each time, and empty with no option. What the user is shown of
+    the session, as in Fleet, is then exactly this list, where before the first `set` it
+    is the worktree the session works in."""
+    from leaf.agents.session_changes import cmd_set
+
+    return cmd_set(worktrees, branches)
+
+
+@session.command("list", short_help="Print the list of each session that set one.")
+def session_list() -> dict:
+    """Print, in `sessions`, the `worktrees` and `branches` of each session that has run
+    `leaf session set`."""
+    from leaf.agents.session_changes import cmd_list
+
+    return cmd_list()
+
+
+@session.command("end", short_help="End a session its harness has stopped.")
+@click.argument("session_id", metavar="SESSION")
+def session_end_stated(session_id: str) -> dict:
+    """State that SESSION, a harness's session id, has ended, where its harness stopped
+    it in a way Leaf can't see. Stop it there first: this stops nothing itself.
+
+    Leaf then counts none of its pages as held, and their session servers stop. Resuming
+    the session brings them back. Refuses a session Leaf has no record of."""
+    from leaf.base.refusals import Refused
+    from leaf.base.sessions import end_session, session_record
+
+    if session_record(session_id) is None:
+        raise Refused(f"Leaf has no record of a session {session_id}")
+    end_session(session_id)
+    return {"session": session_id}
 
 
 @cli.group(short_help="Create tasks and update work status.")

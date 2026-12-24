@@ -132,20 +132,6 @@ class Package:
                 ]
         return found
 
-    @property
-    def paths(self) -> list[Path]:
-        """Where everything it holds really stands, each symlink resolved: its root, its
-        directories and its files. Whether two packages share a file is a fact of the
-        disk the value was read from."""
-        return [
-            path.resolve()
-            for path in (
-                self.root,
-                *(self.root / name for name in PACKAGE_DIRS),
-                *(self.root / name for name in self.files),
-            )
-        ]
-
     def write(self, directory: Path) -> None:
         """Write its files into `directory`, which composes as this value does."""
         for path, data in self.files.items():

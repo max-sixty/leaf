@@ -652,9 +652,9 @@ def test_words_typed_from_on_me_are_never_under_its_list(
 
 
 def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):
-    """`o` presses the Leaf icon, which names it, so with a question waiting it opens
-    On Me with the question's card under the user, and a second `o` puts the view away,
-    leaving the user on the page rather than on nothing. ← and → turn the view's tabs
+    """`o` presses the Leaf icon, which names it, so with a question waiting it still
+    opens Threads, and a second `o` puts the view away, leaving the user on the page
+    rather than on nothing. ← and → turn the view's tabs
     round from either end, landing on each list as a key opening it lands, or, from the
     tab strip, on the tab, stepping from the tab focus stands on. A tab the view
     doesn't show names the door that opens its list. `g A` opens the agent's list as
@@ -667,9 +667,10 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("aria-keyshortcuts", "o")
     page.locator("#h").click()
     page.keyboard.press("o")
-    expect(tab).to_contain_text("On Me")
-    expect(page.locator(".lf-fp-on-item").first).to_be_focused()
+    expect(tab).to_contain_text("Threads")
     for name, route in (
+        ("Menu", "menu"),
+        ("On Me", "on-list"),
         (agent, "on-list"),
         ("Threads", "threads"),
         ("Menu", "menu"),

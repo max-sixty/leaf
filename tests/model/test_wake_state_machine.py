@@ -992,7 +992,6 @@ def _fold_case():
         "listening": True,
         "unanswered_wake": None,
         "turn_takes_input": True,
-        "input_reaches": True,
         "input_wakes": False,
     }
 

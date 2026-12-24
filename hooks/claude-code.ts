@@ -11,10 +11,10 @@
  * each one and what its result means, as instructions the module runs and reports on
  * (`src/leaf/agents/instructions.py`, whose header holds that contract), so a change to
  * Leaf's forks needs no change here. The module adds what only it sees: the tool calls
- * the main thread is running (`running`), the main thread's last request
- * (`lastStep`), and the end of a main-loop turn (`turnEnded`) and of a spawn fork
- * (`spawnFork`). A subagent the session spawns runs these hooks too, naming itself
- * (`agentId`), and they leave its calls and turns alone, but for Leaf's hook before a
+ * the main thread is running (`running`), and the end of a main-loop turn
+ * (`turnEnded`) and of a spawn fork (`spawnFork`). A subagent the session spawns runs
+ * these hooks too, naming itself (`agentId`), and they leave its calls and turns alone,
+ * but for Leaf's hook before a
  * `leaf` command and starting the pages follower after it, as any session's do, and
  * for the end of a spawn fork the module started. The session's input reaches only its
  * main thread, which passes a subagent what it needs.
@@ -37,8 +37,8 @@
  * `hooks.json` has command hooks for the ones it would need, the starts after a
  * compaction and at a resume. An organization can also refuse the module whole (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
- * (`announce`), is missing: the watch stands down, and a `leaf` command that takes a page
- * tells the agent to wait for input itself (`ClaudeCodeHarness.hooks_silent`).
+ * (`announce`), is missing: the watch stands down, and the page's server messages the idle
+ * session, naming the command that hands the input over (`wake.input_line`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.
@@ -808,69 +808,11 @@ async function turnEnded($: EngineInterface, session: string) {
   }
 }
 
-// The main thread's last request (`turn.step`): the model and effort it named, how
-// many messages it carried, and the newest row of the conversation as it went out
-// (`sent`), by the transcript's id as `$.session.messages` gives it. Each fork hands
-// Leaf that request with the newest row by the time of the fork (`row`), so a fork's
-// diagnostics say where a replay cuts the transcript (`resends`). The fork reads the
-// conversation as it would next go out: with a tool call running, to `sent`, since
-// the call's tool_use can't go out before its result; otherwise to `row`, a turn's
-// final reply included (`notes/fork-replies.md`, under the fork probes).
-//
-// A compaction or a rewind rewrites the conversation, and a fork after it resends the
-// rewritten one. Each read of the newest row goes on from the row read before
-// (`newestRow`), and Claude Code denies the read where a rewrite dropped that row. A
-// compaction almost always keeps at most the last turn's final reply, which comes
-// after that row; the odd one that keeps the turn's last tool calls, that row among
-// them, goes unseen. No row then marks where the rewritten conversation ends: a
-// compaction's summary comes by a door the module has no hook on, and a row the
-// compaction kept keeps its id and its place before the compaction in the
-// transcript. So the forks from a rewrite until the second request after it name no
-// row and say only that the conversation was rewritten (`rewritten`), and a replay
-// takes the transcript as it stood when the fork ran: the first request's newest row
-// may be one the compaction kept, and the second's is one added since. A hook on
-// `session.compact` or on the compaction's door would hear each compaction, but on a
-// machine with managed settings `cc-plugin-sec-default` sends both past a person's
-// plugins, and Claude Code then tells the user that the plugin's hook was skipped
-// (read in 2.1.329's source).
-let lastStep:
-  | {
-      model: string;
-      effort?: string | number;
-      messages: number;
-      sent: string | undefined;
-    }
-  | undefined;
-
-/** The newest row of the main conversation, read on from `after`, the newest read
- * before: `after` itself where none has come since, or undefined where the
- * conversation no longer holds `after`, rewritten since. With no row read before, the
- * newest row. Claude Code before 2.1.326 refuses both reads, so there the step's hook
- * fails, in the debug log alone, and a fork hands Leaf no request (measured at
- * 2.1.325). */
-async function newestRow($: EngineInterface, after: string | undefined) {
-  const rows = await $.session.messages(after === undefined ? { last: 1 } : { after });
-  return Array.isArray(rows) ? (rows.at(-1)?.uuid ?? after) : undefined;
-}
-
-/** What a fork made now resends of the main thread's conversation: its last request
- * with the newest row by now (`row`), or, where the conversation has been rewritten
- * since, that request's model and effort and that it was rewritten (`rewritten`). */
-async function resends($: EngineInterface) {
-  if (lastStep === undefined) return undefined;
-  const { sent, messages, ...named } = lastStep;
-  const row = sent === undefined ? undefined : await newestRow($, sent);
-  return row === undefined
-    ? { ...named, rewritten: true }
-    : { ...named, messages, sent, row };
-}
-
 /** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
- * (`instructions.light_fork`), and
- * what Leaf notes of the fork: its `answer`, or why it gave none (`failed`, a thrown
- * error included), with its time, its usage, and what it resent of the main thread's
- * conversation (`resent`, `resends`). `$.model.fork` resends it with the main thread's
- * model, system prompt and tools, so the cache serves the conversation, and denies the
+ * (`instructions.light_fork`), and what Leaf notes of the fork: its `answer`, or why it
+ * gave none (`failed`, a thrown error included), with its time and its usage.
+ * `$.model.fork` resends the conversation with the main thread's model, system prompt
+ * and tools, so the cache serves the conversation, and denies the
  * fork every tool call; it takes no answer schema, so Leaf checks the answer against
  * its own. Claude Code's debug log has its own line for the fork's tokens (`Forked
  * agent [plugin_model_fork] finished`), and redacts a `*_tokens` field, so the module
@@ -880,7 +822,6 @@ async function lightFork(
   $: EngineInterface,
   forked: LightForkRequest,
 ): Promise<Record<string, unknown>> {
-  const resent = await resends($).catch(() => undefined);
   const started = await $.clock.now();
   let ran: Record<string, unknown>;
   try {
@@ -892,11 +833,7 @@ async function lightFork(
   } catch (error) {
     ran = { failed: String(error) };
   }
-  return {
-    ...ran,
-    elapsed_ms: (await $.clock.now()) - started,
-    ...(resent ? { resent } : {}),
-  };
+  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
 // The tool calls the main thread is running, by their tool_use ids, which a fork
@@ -1055,19 +992,6 @@ export const register: Register = (on, options) => {
     ranLeaf = false;
     const context = await deliver($, "PostToolBatch", next.signal, result.context);
     return context ? { ...result, context } : result;
-  });
-
-  on("turn.step", async function* ($, e, next) {
-    if (e.agentId === undefined) {
-      const sent = await newestRow($, lastStep?.sent);
-      lastStep = {
-        model: e.model,
-        messages: e.messageCount,
-        ...(e.effort === undefined ? {} : { effort: e.effort }),
-        sent,
-      };
-    }
-    return yield* next(e);
   });
 
   // A resumed or cleared session raises no session.start, so its first turn follows.

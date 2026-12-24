@@ -400,8 +400,6 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Whether Leaf brings the claimant its input (`Harness.input_reaches`).
-        "input_reaches": harness is None or harness.input_reaches(),
         # Where the claimant is working (`prepare_claim`), shown in About this page and in
         # each entry `readLivePages` returns, so a widget can tell apart pages that share
         # a title. It outlives the session that wrote it, as every other fact in this

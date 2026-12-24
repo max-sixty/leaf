@@ -214,9 +214,9 @@ VIEWS: tuple[View, ...] = (
                 target="Close search",
             ),
             DiscoveryTask(
-                id="page-menu",
-                ask="Open the menu",
-                target="Menu",
+                id="page-threads",
+                ask="Open the list of the page's comment threads",
+                target="Threads",
             ),
         ),
     ),
@@ -234,9 +234,9 @@ VIEWS: tuple[View, ...] = (
         ),
         tasks=(
             DiscoveryTask(
-                id="open-waiting",
-                ask="Open the panel showing items waiting on you",
-                target="On Me",
+                id="open-threads",
+                ask="Open the list of the page's comment threads",
+                target="Threads",
             ),
             DiscoveryTask(
                 id="open-comment",

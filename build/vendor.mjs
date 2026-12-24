@@ -9,25 +9,22 @@
  *
  * Each row of `bundles` bundles only what its consumer needs, from the installed
  * packages and the registry's declarations; a directory under `build/entries/` named
- * after a row holds that row's inputs. A `.patch` beside this file starts with the
- * name of the row that applies it. Every version a bundle carries is the one
+ * after a row holds that row's inputs. Every version a bundle carries is the one
  * `pnpm-lock.yaml` resolved: `package.json` names each package an entry imports, and
  * the lock settles the rest of the closure. An upstream module a bundle adapts is
- * edited as esbuild loads it, through `adapt`: a `seam` replaces text that must occur
- * exactly as often as stated, and a `.patch` beside this file applies a recorded
- * upstream backport. A changed seam, a patch that no longer applies, or an adaptation
- * whose module the bundle no longer loads fails the build, so an upgrade rechecks
- * each one. `node_modules` is never written.
+ * edited as esbuild loads it, through `adapt`: each edit replaces text that must
+ * occur exactly as often as stated. Text that changed, or an adaptation whose module the bundle
+ * no longer loads, fails the build, so an upgrade rechecks each one. `node_modules` is
+ * never written.
  *
  * Every output passes through `build/browser/shipped.mjs`: it refuses a module an
  * export cannot load, and each bundle's `<name>.LICENSES.txt` states the packages that
  * reached it. `build/browser/build.mjs` writes and checks these outputs with its own.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyPatch, parsePatch } from "diff";
 import { build } from "./esbuild.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
 
@@ -52,34 +49,17 @@ const seriesColors = () =>
     (_, i) => `var(--lf-series-${i + 1})`,
   );
 
-/** Replace text an upstream module must contain exactly `count` times. */
-export function seam(source, original, replacement, what, count = 1) {
-  if (source.split(original).length - 1 !== count)
-    throw new Error(`${what} seam changed: ${original}`);
-  return source.replaceAll(original, replacement);
-}
-
-/** Apply recorded patches to the modules they name, in order. */
-function patches(...files) {
-  const recorded = files.flatMap((file) =>
-    parsePatch(readFileSync(input(file), "utf8")).map((patch) => ({
-      file,
-      patch,
-      module: patch.newFileName.slice(patch.newFileName.indexOf("node_modules/")),
-    })),
-  );
-  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-  return {
-    file: new RegExp(`(?:${recorded.map(({ module }) => escape(module)).join("|")})$`),
-    edit: (source, at) =>
-      recorded
-        .filter(({ module }) => at.endsWith(module))
-        .reduce((text, { file, patch }) => {
-          const patched = applyPatch(text, patch);
-          if (patched === false) throw new Error(`${file} no longer applies to ${at}`);
-          return patched;
-        }, source),
-  };
+/**
+ * One adaptation's edits, applied to its module's `source`. Each is the text to replace,
+ * what stands in its place, and how often the module must hold it, once unless stated.
+ */
+export function applyEdits(source, { file, edits }) {
+  for (const [original, replacement, count = 1] of edits) {
+    if (source.split(original).length - 1 !== count)
+      throw new Error(`${file} no longer holds ${count} of: ${original}`);
+    source = source.replaceAll(original, () => replacement);
+  }
+  return source;
 }
 
 /**
@@ -93,37 +73,77 @@ export function adapt(adaptations) {
   return {
     name: "leaf-adapt",
     setup(builder) {
-      adaptations.forEach(({ file, edit }, index) =>
-        builder.onLoad({ filter: file }, async ({ path: at }) => {
-          used.add(index);
+      for (const adaptation of adaptations)
+        builder.onLoad({ filter: adaptation.file }, async ({ path: at }) => {
+          used.add(adaptation);
           return {
-            contents: await edit(await readFile(at, "utf8"), at),
+            contents: applyEdits(await readFile(at, "utf8"), adaptation),
             resolveDir: path.dirname(at),
             // esbuild reads what a plugin returns as JavaScript unless told otherwise.
             loader: builder.initialOptions.loader?.[path.extname(at)],
           };
-        }),
-      );
+        });
       builder.onEnd((result) => {
         if (result.errors.length) return;
-        for (const [index, { file }] of adaptations.entries())
-          if (!used.has(index)) throw new Error(`no module matches adaptation ${file}`);
+        for (const adaptation of adaptations)
+          if (!used.has(adaptation))
+            throw new Error(`no module matches adaptation ${adaptation.file}`);
       });
     },
   };
 }
 
-/** Bind side-effect-free libraries to the shared module a page serves at `target`. */
-const bindTo = (filter, target) => ({
-  name: `leaf-bind ${target}`,
-  setup(builder) {
-    builder.onResolve({ filter }, () => ({
-      path: target,
-      external: true,
-      sideEffects: false,
-    }));
-  },
-});
+/** The edits the runtime's comment fields need and the file editor's long files don't. */
+const fullViewportEdits = [
+  // The runtime's editor draws the whole document. A draft's editor stands in the
+  // page's flow in place of a body the page drew whole. CodeMirror, which has no
+  // option for this, draws only the lines near the window and stands an estimated
+  // height in for the rest, so opening a draft scrolled past its top would move the
+  // words on screen by the estimate's error. The file editor's bundle keeps
+  // CodeMirror's viewport for the long files it scrolls in a box of its own.
+  // CodeMirror 6.44.2.
+  [
+    "    getViewport(bias, scrollTarget) {",
+    "    getViewport(bias, scrollTarget) {\n        return new Viewport(0, this.state.doc.length);",
+  ],
+  [
+    "    viewportIsAppropriate({ from, to }, bias = 0) {",
+    "    viewportIsAppropriate({ from, to }, bias = 0) {\n        return from == 0 && to == this.state.doc.length;",
+  ],
+  [
+    "    ensureLineGaps(current, mayMeasure) {",
+    "    ensureLineGaps(current, mayMeasure) {\n        return [];",
+  ],
+  // Omit empty `cm-widgetBuffer` images around hidden `NullWidget` replacements
+  // (`Decoration.replace({})`) and text-only `Spelled` entity widgets (`noBuffer`).
+  // An `<img>` between adjacent text nodes breaks HarfBuzz kerning and ligatures
+  // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
+  // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
+  // introducing spurious line-break opportunities. Interactive/replaced widgets
+  // keep their buffers.
+  // CodeMirror 6.44.2.
+  [
+    `        if (!noSpace && !(widget.flags & 16 /* TileFlag.Before */))
+            parent.append(this.getBuffer(1));`,
+    `        if (!noSpace && !(widget.flags & 16 /* TileFlag.Before */) && !widget.isHidden && !widget.widget.noBuffer)
+            parent.append(this.getBuffer(1));`,
+  ],
+  [
+    `    flushBuffer() {
+        if (this.afterWidget && !(this.afterWidget.flags & 32 /* TileFlag.After */)) {
+            this.afterWidget.parent.append(this.getBuffer(-1));
+            this.afterWidget = null;
+        }
+    }`,
+    `    flushBuffer() {
+        if (this.afterWidget) {
+            if (!(this.afterWidget.flags & 32 /* TileFlag.After */) && !this.afterWidget.isHidden && !this.afterWidget.widget.noBuffer)
+                this.afterWidget.parent.append(this.getBuffer(-1));
+            this.afterWidget = null;
+        }
+    }`,
+  ],
+];
 
 /**
  * Leaf's edits to CodeMirror, which every bundle holding CodeMirror's core applies:
@@ -154,14 +174,12 @@ const codemirrorAdaptations = (fullViewport = false) => [
   // CodeMirror 6.44.2.
   {
     file: /@codemirror\/view\/dist\/index\.js$/,
-    edit: (source) => {
-      let edited = seam(
-        seam(
-          source,
-          "Math.abs(contentWidth - oldContentWidth) > oracle.charWidth",
-          "Math.abs(Math.max(5, contentWidth / oracle.charWidth) - oracle.lineLength) > 1",
-          "CodeMirror wrapping measurement",
-        ),
+    edits: [
+      [
+        "Math.abs(contentWidth - oldContentWidth) > oracle.charWidth",
+        "Math.abs(Math.max(5, contentWidth / oracle.charWidth) - oracle.lineLength) > 1",
+      ],
+      [
         "                x = cur;\n            cur = cur.assignedSlot || cur.parentNode;",
         `                x = cur;
             if (getComputedStyle(cur).position == "fixed" && !cur.offsetParent) {
@@ -170,20 +188,31 @@ const codemirrorAdaptations = (fullViewport = false) => [
                 break;
             }
             cur = cur.assignedSlot || cur.parentNode;`,
-        "CodeMirror scroll walk",
-      );
-      // CodeMirror 6.44.3 reads a line break after a line's DOM only when
-      // `isEmptyToEnd` finds content after it, and that check counts a line with no
-      // next sibling as empty, as the last line inside a `BlockWrapper` is. Letters
-      // typed at the end of such a line then join it to the next one: a list item in
-      // a comment field or draft swallows the line break after it. Read the break
-      // from the line's tile alone, as 6.44.2 did.
-      edited = seam(
-        edited,
-        "if ((tile ? tile.breakAfter : isBlockElement(cur)) && !isEmptyToEnd(cur, end))",
-        "if (tile ? tile.breakAfter : isBlockElement(cur) && !isEmptyToEnd(cur, end))",
-        "CodeMirror line break after a wrapper's last line",
-      );
+      ],
+      // CodeMirror 6.44.3 reads the line break after a line's DOM only when
+      // `isEmptyToEnd` finds content after it, and that check looks no further than the
+      // line's own siblings, so the last line inside a `BlockWrapper` counts as the
+      // document's last. Letters typed at the end of a list item then join it to the
+      // next line. Look on from each parent up to the content element. Without the
+      // check, as in 6.44.2, the document's last line is read with a break after it: on
+      // an iPhone, where the browser deletes before the editor does, Delete on a new
+      // empty line then takes the letter before it.
+      // 6.44.4 looks on as this does, in `isAtDocEnd`, but never past a block widget:
+      // where one stands below the line, a typed letter throws `Invalid array length`
+      // and is lost. Keep an edit here until a release steps past it.
+      [
+        `    for (let cur = node.nextSibling; cur && node != end; cur = cur.nextSibling) {
+        let tile = Tile.get(node);`,
+        `    const following = (at) => {
+        while (!at.nextSibling) {
+            at = at.parentNode;
+            if (!at || (Tile.get(at) && !Tile.get(at).parent)) return null;
+        }
+        return at.nextSibling;
+    };
+    for (let cur = following(node); cur; cur = following(cur)) {
+        let tile = Tile.get(cur);`,
+      ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
       // lines, where the cursor and selection stand, a gutter's height, the width of
@@ -197,76 +226,17 @@ const codemirrorAdaptations = (fullViewport = false) => [
       // rendering update, so the lines a scroll brings into view still draw before
       // that update paints. CodeMirror's maintainer takes the warning as the cost of
       // viewporting (https://code.haverbeke.berlin/codemirror/dev/issues/1678), so the
-      // seam stays until an upgrade's listener stops measuring. CodeMirror 6.44.3.
-      edited = seam(
-        edited,
+      // edit stays until an upgrade's listener stops measuring. CodeMirror 6.44.3.
+      [
         `        this.view.inputState.runHandlers("scroll", e);
         if (this.intersecting)
             this.view.measure();`,
         `        this.view.inputState.runHandlers("scroll", e);
         if (this.intersecting)
             this.view.requestMeasure();`,
-        "CodeMirror measure on scroll",
-      );
-      // The runtime's editor draws the whole document. A draft's editor stands in the
-      // page's flow in place of a body the page drew whole. CodeMirror, which has no
-      // option for this, draws only the lines near the window and stands an estimated
-      // height in for the rest, so opening a draft scrolled past its top would move the
-      // words on screen by the estimate's error. The file editor's bundle keeps
-      // CodeMirror's viewport for the long files it scrolls in a box of its own.
-      // CodeMirror 6.44.2.
-      if (fullViewport)
-        edited = seam(
-          seam(
-            seam(
-              edited,
-              "    getViewport(bias, scrollTarget) {",
-              "    getViewport(bias, scrollTarget) {\n        return new Viewport(0, this.state.doc.length);",
-              "CodeMirror full viewport",
-            ),
-            "    viewportIsAppropriate({ from, to }, bias = 0) {",
-            "    viewportIsAppropriate({ from, to }, bias = 0) {\n        return from == 0 && to == this.state.doc.length;",
-            "CodeMirror full viewport check",
-          ),
-          "    ensureLineGaps(current, mayMeasure) {",
-          "    ensureLineGaps(current, mayMeasure) {\n        return [];",
-          "CodeMirror full viewport line gaps",
-        );
-      // Omit empty `cm-widgetBuffer` images around hidden `NullWidget` replacements
-      // (`Decoration.replace({})`) and text-only `Spelled` entity widgets (`noBuffer`).
-      // An `<img>` between adjacent text nodes breaks HarfBuzz kerning and ligatures
-      // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
-      // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
-      // introducing spurious line-break opportunities. Interactive/replaced widgets
-      // keep their buffers.
-      // CodeMirror 6.44.2.
-      if (fullViewport)
-        edited = seam(
-          seam(
-            edited,
-            `        if (!noSpace && !(widget.flags & 16 /* TileFlag.Before */))
-            parent.append(this.getBuffer(1));`,
-            `        if (!noSpace && !(widget.flags & 16 /* TileFlag.Before */) && !widget.isHidden && !widget.widget.noBuffer)
-            parent.append(this.getBuffer(1));`,
-            "CodeMirror hidden replace leading buffer",
-          ),
-          `    flushBuffer() {
-        if (this.afterWidget && !(this.afterWidget.flags & 32 /* TileFlag.After */)) {
-            this.afterWidget.parent.append(this.getBuffer(-1));
-            this.afterWidget = null;
-        }
-    }`,
-          `    flushBuffer() {
-        if (this.afterWidget) {
-            if (!(this.afterWidget.flags & 32 /* TileFlag.After */) && !this.afterWidget.isHidden && !this.afterWidget.widget.noBuffer)
-                this.afterWidget.parent.append(this.getBuffer(-1));
-            this.afterWidget = null;
-        }
-    }`,
-          "CodeMirror hidden replace trailing buffer",
-        );
-      return edited;
-    },
+      ],
+      ...(fullViewport ? fullViewportEdits : []),
+    ],
   },
   // CodeMirror's style-mod provider expands its selectors and mounts its sheets,
   // and has no cascade-layer option. Wrap each module's rules once generated, so
@@ -278,34 +248,25 @@ const codemirrorAdaptations = (fullViewport = false) => [
   // it, which a layer first named in the head's first child would take.
   {
     file: /style-mod\/src\/style-mod\.js$/,
-    edit: (source) => {
-      const generation =
-        "for (let prop in spec) render(splitSelector(prop), spec[prop], this.rules)";
-      const placing = "target.insertBefore(this.styleTag, target.firstChild)";
-      return seam(
-        seam(
-          source,
-          generation,
-          generation +
-            '\n    this.rules = ["@layer lf-base {\\n" + this.getRules() + "\\n}"]',
-          "CodeMirror style-module generation",
-        ),
-        placing,
+    edits: [
+      [
+        "for (let prop in spec) render(splitSelector(prop), spec[prop], this.rules)",
+        'for (let prop in spec) render(splitSelector(prop), spec[prop], this.rules)\n    this.rules = ["@layer lf-base {\\n" + this.getRules() + "\\n}"]',
+      ],
+      [
+        "target.insertBefore(this.styleTag, target.firstChild)",
         "target.appendChild(this.styleTag)",
-        "CodeMirror style-module placement",
-      );
-    },
+      ],
+    ],
   },
 ];
 
 /**
  * Each bundle, by name. A row's `out` is its first output, which names the bundle's
- * license notices. Rows give esbuild either `entry`, a module's source, or their own
- * entry points, and may add `adapt`ations, esbuild options, and a `place` for an
- * output committed outside the build's directory, and name in `inlined` the packages
- * a prebuilt input carries inside it, which no input names (`bundledPackages`), and
- * in `notice` the license file of an input no package ships. A `copy` row takes a
- * published file as it stands instead, and may `finish` it.
+ * license notices. A row gives esbuild its entry points, and may add `adapt`ations and
+ * esbuild options, name in `inlined` the packages a prebuilt input carries inside it,
+ * which no input names (`bundledPackages`), and in `notice` the license file of an
+ * input no package ships.
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
@@ -322,20 +283,19 @@ const bundles = {
   // mount.
   //
   // Works around Effect: Effect UI creates MathML elements as XHTML.
-  //   `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
-  //   (creating `<math>` and its descendants as XHTML). The seam adds HTML5 MathML
-  //   namespace creation, `fits`, and case-preserving MathML attribute normalization
-  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace
-  //   (Effect-TS/effect#11760).
+  //   `dom.js`: Effect UI creates `<math>` and what stands in it in the XHTML namespace,
+  //   where a browser draws a formula's words as plain text. The edit creates them in
+  //   MathML's, except under the elements that hold words or HTML. Removed by Effect UI
+  //   creating MathML in its namespace (Effect-TS/effect#11760).
   //
   // Works around Effect: a text write collapses every selection in the node.
   //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
   //   collapses every Range in the node to its start: the user's selection in words a
   //   live revision kept goes, when the revision rewrites other words of the same text
-  //   node (runtime/records/leaf-root.js). The seam writes only the run between the
+  //   node (runtime/records/leaf-root.js). The edit writes only the run between the
   //   words the two share at either end (`replaceData`), so a selection on either side
   //   stays put. Removed by Effect UI writing only the changed run, or by a Leaf design
-  //   that preserves selections across live revisions without the seam (not filed; React
+  //   that preserves selections across live revisions without the edit (not filed; React
   //   and Vue overwrite text nodes the same way).
   //
   // Works around Effect: a dialog closed by anything else reopens unheard.
@@ -346,7 +306,7 @@ const bundles = {
   //   queued `close` event (the focus `close()` hands back starts one, and Firefox can
   //   run the next frame first), so the host shows the dialog again and then drops that
   //   `close` as belonging to an earlier showing. The dialog stays open and its Model
-  //   never hears the close. The seam leaves such a dialog closed until its `close`
+  //   never hears the close. The edit leaves such a dialog closed until its `close`
   //   event has reached the Model, whose prop then decides; a dialog the host closed
   //   itself, as `pause` does, still reopens. Removed by Effect UI waiting for that
   //   `close` before showing the dialog again (not filed).
@@ -359,15 +319,15 @@ const bundles = {
   //   and indexing readers by their bound ancestors (`byBound` WeakMap) keeps
   //   `tree.drawn` `O(readers inside kept)` instead of `O(total readers)`. Count guards
   //   on `readers.add`/`delete`, `made.readers`, and `dirty.push` fail the build if an
-  //   upgrade adds one outside these seams. Removed by Effect UI indexing dirty
+  //   upgrade adds one outside these edits. Removed by Effect UI indexing dirty
   //   ancestors and bound-child readers (not filed).
   //
   // Works around Effect: Atom.batch rebuilds kept-alive atoms nothing reads.
-  //   `effect-ui-atom-batch.patch`: local fix for Effect-TS/effect#11584 (carrying the
-  //   change from Effect-TS/effect#11585, closed unmerged while #11584 settles the
-  //   intended behavior), so `Atom.batch` leaves unobserved lazy atoms stale until read
-  //   while still rebuilding observed atoms and atoms written during the batch (`Atom.fn`
-  //   / `Atom.fnSync`). Removed by an Effect release that fixes Effect-TS/effect#11584.
+  //   `AtomRegistry.js`: a batch rebuilds every atom it made stale, so a lazy atom nothing
+  //   reads runs before the state it needs stands. The edits, from Effect-TS/effect#11585
+  //   (closed unmerged while #11584 settles the intended behavior), leave such an atom
+  //   stale until read, and still rebuild observed atoms and atoms written during the
+  //   batch (`Atom.fn`). Removed by an Effect release that fixes Effect-TS/effect#11584.
   //
   // Works around Effect: a settled lazy child keeps removed nodes alive.
   //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
@@ -378,13 +338,13 @@ const bundles = {
   //
   // Works around Effect: a dropped row lands away from its marked place.
   //   `sortableDrag.js`: `Sortable` reads the slot under the pointer only as the pointer
-  //   moves or lets go, so a scroll leaves the marked place behind. The seams read it on
+  //   moves or lets go, so a scroll leaves the marked place behind. The edits read it on
   //   each scroll, and drop at the marked place unless the pointer moved. Reading it
   //   every frame loses wheel ticks in WebKit. Removed by Effect doing both (not filed).
   //
   // Works around Effect: a drag past a scroller's edge stops scrolling it.
   //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
-  //   seams read a pointer past an edge as on it. Removed by Effect doing so (not filed).
+  //   edits read a pointer past an edge as on it. Removed by Effect doing so (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -392,214 +352,181 @@ const bundles = {
     adapt: [
       {
         file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
-        edit: (source) =>
+        edits: [
           [
-            [
-              'export const SVG = "http://www.w3.org/2000/svg";',
-              'export const SVG = "http://www.w3.org/2000/svg";\n' +
-                "/** @internal */\n" +
-                'export const MATHML = "http://www.w3.org/1998/Math/MathML";\n' +
-                'const HTML_NS = "http://www.w3.org/1999/xhtml";\n' +
-                'const MATHML_TEXT = /*#__PURE__*/new Set(["mi", "mo", "mn", "ms", "mtext"]);\n' +
-                "/** @internal */\n" +
-                "export const inMath = (parent, tag) => {\n" +
-                "  if (parent?.namespaceURI !== MATHML) return false;\n" +
-                "  const name = parent.localName;\n" +
-                '  if (name === "annotation-xml") {\n' +
-                '    if (tag === "svg") return false;\n' +
-                '    const encoding = parent.getAttribute("encoding")?.toLowerCase();\n' +
-                '    return encoding !== "text/html" && encoding !== "application/xhtml+xml";\n' +
-                "  }\n" +
-                '  if (MATHML_TEXT.has(name)) return tag === "mglyph" || tag === "malignmark";\n' +
-                "  return true;\n" +
-                "};\n" +
-                'const namespaceOf = (parent, tag) => inSvg(parent) ? SVG : inMath(parent, tag) ? MATHML : tag === "svg" ? SVG : tag === "math" ? MATHML : HTML_NS;',
-              "Effect UI MathML namespace",
-            ],
-            [
-              'export const fits = (parent, node) => node.nodeType !== 1 || (node.localName === "svg" || inSvg(parent)) === (node.namespaceURI === SVG);',
-              "export const fits = (parent, node) => node.nodeType !== 1 || node.namespaceURI === namespaceOf(parent, node.localName);",
-              "Effect UI MathML fits",
-            ],
-            [
-              "return html === name || element.namespaceURI !== SVG ? html : attributeName(name, true);",
-              "return html === name || element.namespaceURI !== SVG && element.namespaceURI !== MATHML ? html : attributeName(name, true);",
-              "Effect UI MathML attributeOf",
-            ],
-            [
-              'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);',
-              "const ns = namespaceOf(parent, tag);\n" +
-                "      if (ns !== HTML_NS) return document.createElementNS(ns, tag);",
-              "Effect UI MathML createElement",
-            ],
-            [
-              "return node.namespaceURI === SVG ? attrs : canonicalAttrs(attrs);",
-              "return node.namespaceURI === SVG || node.namespaceURI === MATHML ? attrs : canonicalAttrs(attrs);",
-              "Effect UI MathML normalizeAttrs",
-            ],
-            [
-              "node.data = text;",
-              "const held = node.data;\n" +
-                "      if (held === text) return;\n" +
-                "      let start = 0;\n" +
-                "      const shorter = Math.min(held.length, text.length);\n" +
-                "      while (start < shorter && held[start] === text[start]) start++;\n" +
-                "      let end = 0;\n" +
-                "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
-                "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
-              "Effect UI text writes",
-            ],
-            [
-              "  const showDialog = (dialog, want) => {\n    adoptShowing(dialog);\n",
-              "  const showDialog = (dialog, want) => {\n" +
-                "    if (want !== false && !dialog.open && showings.get(dialog)?.at(-1)?.closed === false) return;\n" +
-                "    adoptShowing(dialog);\n",
-              "Effect UI dialog closed elsewhere",
-            ],
-          ].reduce(
-            (edited, [original, replacement, what]) =>
-              seam(edited, original, replacement, what),
-            source,
-          ),
+            'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);',
+            'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);\n' +
+              '      const MATHML = "http://www.w3.org/1998/Math/MathML";\n' +
+              '      if (tag === "math" || parent?.namespaceURI === MATHML && !/^(m[inos]|mtext|annotation-xml)$/.test(parent.localName)) return document.createElementNS(MATHML, tag);',
+          ],
+          [
+            "node.data = text;",
+            "const held = node.data;\n" +
+              "      if (held === text) return;\n" +
+              "      let start = 0;\n" +
+              "      const shorter = Math.min(held.length, text.length);\n" +
+              "      while (start < shorter && held[start] === text[start]) start++;\n" +
+              "      let end = 0;\n" +
+              "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
+              "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
+          ],
+          [
+            "  const showDialog = (dialog, want) => {\n    adoptShowing(dialog);\n",
+            "  const showDialog = (dialog, want) => {\n" +
+              "    if (want !== false && !dialog.open && showings.get(dialog)?.at(-1)?.closed === false) return;\n" +
+              "    adoptShowing(dialog);\n",
+          ],
+        ],
+      },
+      {
+        file: /effect\/dist\/reactivity\/AtomRegistry\.js$/,
+        edits: [
+          [
+            "    atom.write(this.ensureNode(atom).writeContext, value);\n  }\n",
+            "    this.write(atom, this.ensureNode(atom), value);\n  }\n" +
+              "  write(atom, node, value) {\n" +
+              "    node.writing++;\n" +
+              "    if (batchState.depth > 0) batchState.written.add(node);\n" +
+              "    try {\n      atom.write(node.writeContext, value);\n" +
+              "    } finally {\n      node.writing--;\n    }\n  }\n",
+          ],
+          [
+            "atom.write(node.writeContext, result[1]);",
+            "this.write(atom, node, result[1]);",
+          ],
+          [
+            "atom.write(node.writeContext, f(node.value()));",
+            "this.write(atom, node, f(node.value()));",
+          ],
+          ["  failed = false;\n", "  failed = false;\n  writing = 0;\n"],
+          [
+            "  notify: /*#__PURE__*/new Set()\n};",
+            "  notify: /*#__PURE__*/new Set(),\n  written: /*#__PURE__*/new Set()\n};",
+          ],
+          [
+            "    notify.clear();\n",
+            "    notify.clear();\n    batchState.written.clear();\n",
+          ],
+          [
+            "    node.disposeLifetime();\n  }\n  node.value();\n}",
+            "    node.disposeLifetime();\n  }\n" +
+              "  if (node.isObserved || node.writing > 0 || batchState.written.has(node)) node.value();\n" +
+              "  else node.invalidateChildren();\n}",
+          ],
+        ],
       },
       {
         file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
-        edit: (source) =>
+        edits: [
+          ["readers.add(", "readers.add(", 2],
+          ["readers.delete(", "readers.delete(", 3],
+          ["made.readers", "made.readers", 1],
           [
-            ["readers.add(", "readers.add(", 2],
-            ["readers.delete(", "readers.delete(", 3],
-            ["made.readers", "made.readers", 1],
-            [
-              "      providers: new Map(),\n      readers: new Set(),",
-              "      providers: new Map(),\n      byBound: new WeakMap(),",
-            ],
-            [
-              "      for (const reader of made.readers) {\n" +
-                "        if (reader.failure !== undefined || !within(reader, kept)) continue;\n" +
-                "        if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
-                "        if (!drawn || bindAll(reader)) report(reader);\n" +
-                "      }",
-              "      const readers = made.byBound.get(kept);\n" +
-                "      if (readers !== undefined) {\n" +
-                "        for (const reader of Array.from(readers)) {\n" +
-                "          if (reader.closed || reader.failure !== undefined) continue;\n" +
-                "          if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
-                "          if (!drawn || bindAll(reader)) report(reader);\n" +
-                "        }\n" +
-                "      }",
-            ],
-            [
-              "    sharedOf(inst.tree).readers.add(inst);",
-              "    const byBound = sharedOf(inst.tree).byBound;\n" +
-                "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
-                "      if (at.at?.v.bound === undefined) continue;\n" +
-                "      let under = byBound.get(at);\n" +
-                "      if (under === undefined) byBound.set(at, under = new Set());\n" +
-                "      under.add(inst);\n" +
-                "    }",
-            ],
-            [
-              "  shared.readers.delete(inst);",
-              "  if (reading !== undefined) {\n" +
-                "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
-                "      const under = shared.byBound.get(at);\n" +
-                "      if (under === undefined) continue;\n" +
-                "      under.delete(inst);\n" +
-                "      if (under.size === 0) shared.byBound.delete(at);\n" +
-                "    }\n" +
-                "  }",
-            ],
-          ].reduce(
-            /** @param {string} edited @param {[string, string, number?]} entry */
-            (edited, [original, replacement, count]) =>
-              seam(edited, original, replacement, "Effect UI shared index", count),
-            source,
-          ),
+            "      providers: new Map(),\n      readers: new Set(),",
+            "      providers: new Map(),\n      byBound: new WeakMap(),",
+          ],
+          [
+            "      for (const reader of made.readers) {\n" +
+              "        if (reader.failure !== undefined || !within(reader, kept)) continue;\n" +
+              "        if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
+              "        if (!drawn || bindAll(reader)) report(reader);\n" +
+              "      }",
+            "      const readers = made.byBound.get(kept);\n" +
+              "      if (readers !== undefined) {\n" +
+              "        for (const reader of Array.from(readers)) {\n" +
+              "          if (reader.closed || reader.failure !== undefined) continue;\n" +
+              "          if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
+              "          if (!drawn || bindAll(reader)) report(reader);\n" +
+              "        }\n" +
+              "      }",
+          ],
+          [
+            "    sharedOf(inst.tree).readers.add(inst);",
+            "    const byBound = sharedOf(inst.tree).byBound;\n" +
+              "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
+              "      if (at.at?.v.bound === undefined) continue;\n" +
+              "      let under = byBound.get(at);\n" +
+              "      if (under === undefined) byBound.set(at, under = new Set());\n" +
+              "      under.add(inst);\n" +
+              "    }",
+          ],
+          [
+            "  shared.readers.delete(inst);",
+            "  if (reading !== undefined) {\n" +
+              "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
+              "      const under = shared.byBound.get(at);\n" +
+              "      if (under === undefined) continue;\n" +
+              "      under.delete(inst);\n" +
+              "      if (under.size === 0) shared.byBound.delete(at);\n" +
+              "    }\n" +
+              "  }",
+          ],
+        ],
       },
       {
         file: /effect\/dist\/ui\/internal\/kernel\.js$/,
-        edit: (source) =>
+        edits: [
+          ["dirty.push(", "dirty.push(", 1],
           [
-            ["dirty.push(", "dirty.push(", 1],
-            [
-              "  inst.tree.dirty.push(inst);",
-              "  const dirty = inst.tree.dirty;\n" +
-                "  dirty.push(inst);\n" +
-                "  const byPath = (dirty.byPath ??= new Map());\n" +
-                "  const same = byPath.get(inst.path);\n" +
-                "  if (same === undefined) byPath.set(inst.path, [inst]);\n" +
-                "  else same.push(inst);",
-            ],
-            [
-              "    for (let index = 0; index < dirty.length; index++) {\n" +
-                "      const at = dirty[index];\n" +
-                '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
-                "    }",
-              '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
-                "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
-                "      if (same === undefined) continue;\n" +
-                "      for (let index = 0; index < same.length; index++) {\n" +
-                "        if (same[index].dirty) above.push(same[index]);\n" +
-                "      }\n" +
-                "    }",
-            ],
-          ].reduce(
-            /** @param {string} edited @param {[string, string, number?]} entry */
-            (edited, [original, replacement, count]) =>
-              seam(
-                edited,
-                original,
-                replacement,
-                "Effect UI dirty ancestor lookup",
-                count,
-              ),
-            seam(
-              seam(
-                source,
-                "  const old = rec.kids[0];\n  const outer = slot;\n  slot = at;\n",
-                "  const old = rec.kids[0];\n  const outer = slot;\n  const from = born.length;\n  slot = at;\n",
-                "Effect UI settle stack",
-              ),
-              '    fail(owner, "view", Cause.die(error));\n  } finally {\n    slot = outer;\n  }\n};\nconst noContent',
-              '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
-              "Effect UI settle stack",
-            ),
-          ),
+            "  inst.tree.dirty.push(inst);",
+            "  const dirty = inst.tree.dirty;\n" +
+              "  dirty.push(inst);\n" +
+              "  const byPath = (dirty.byPath ??= new Map());\n" +
+              "  const same = byPath.get(inst.path);\n" +
+              "  if (same === undefined) byPath.set(inst.path, [inst]);\n" +
+              "  else same.push(inst);",
+          ],
+          [
+            "    for (let index = 0; index < dirty.length; index++) {\n" +
+              "      const at = dirty[index];\n" +
+              '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
+              "    }",
+            '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+              "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
+              "      if (same === undefined) continue;\n" +
+              "      for (let index = 0; index < same.length; index++) {\n" +
+              "        if (same[index].dirty) above.push(same[index]);\n" +
+              "      }\n" +
+              "    }",
+          ],
+          [
+            "  const old = rec.kids[0];\n  const outer = slot;\n  slot = at;\n",
+            "  const old = rec.kids[0];\n  const outer = slot;\n  const from = born.length;\n  slot = at;\n",
+          ],
+          [
+            '    fail(owner, "view", Cause.die(error));\n  } finally {\n    slot = outer;\n  }\n};\nconst noContent',
+            '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
+          ],
+        ],
       },
       {
         file: /effect\/dist\/ui\/kit\/internal\/sortableDrag\.js$/,
-        edit: (source) =>
+        edits: [
           [
-            [
-              'document.addEventListener("selectionchange", unselect, signal);',
-              'document.addEventListener("selectionchange", unselect, signal);\n' +
-                '      document.addEventListener("scroll", () => {\n' +
-                '        if (self.phase === "dragging") follow();\n' +
-                "      }, { ...signal, capture: true });",
-              "Effect UI drag under a still pointer",
-            ],
-            [
-              '      if (self.phase === "dragging") {\n        x = up.clientX;',
-              '      if (self.phase === "dragging" && (x !== up.clientX || y !== up.clientY)) {\n        x = up.clientX;',
-              "Effect UI drop at the marked place",
-            ],
-            [
-              "    if (!inside(rect, x, y)) continue;\n" +
-                "    const dx = toward(rect.left, rect.right, x);\n" +
-                "    const dy = toward(rect.top, rect.bottom, y);",
-              "    const within = (low, high, at) => Math.min(Math.max(at, low), high);\n" +
-                "    const dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
-                "    const dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
-              "Effect UI scroll past an edge",
-            ],
-            [
-              "scrollNear(under ?? row, x, y)",
-              "scrollNear(listAt(node, under) === undefined ? node : under, x, y)",
-              "Effect UI scroll from outside every list",
-            ],
-          ].reduce((text, args) => seam(text, ...args), source),
+            'document.addEventListener("selectionchange", unselect, signal);',
+            'document.addEventListener("selectionchange", unselect, signal);\n' +
+              '      document.addEventListener("scroll", () => {\n' +
+              '        if (self.phase === "dragging") follow();\n' +
+              "      }, { ...signal, capture: true });",
+          ],
+          [
+            '      if (self.phase === "dragging") {\n        x = up.clientX;',
+            '      if (self.phase === "dragging" && (x !== up.clientX || y !== up.clientY)) {\n        x = up.clientX;',
+          ],
+          [
+            "    if (!inside(rect, x, y)) continue;\n" +
+              "    const dx = toward(rect.left, rect.right, x);\n" +
+              "    const dy = toward(rect.top, rect.bottom, y);",
+            "    const within = (low, high, at) => Math.min(Math.max(at, low), high);\n" +
+              "    const dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
+              "    const dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
+          ],
+          [
+            "scrollNear(under ?? row, x, y)",
+            "scrollNear(listAt(node, under) === undefined ? node : under, x, y)",
+          ],
+        ],
       },
-      patches("effect-ui-atom-batch.patch"),
     ],
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
@@ -619,11 +546,10 @@ const bundles = {
     adapt: [
       {
         file: /markdown-it\/dist\/markdown-it\.mjs$/,
-        edit: (source) =>
-          /** @type {[string, string, number?][]} */ ([
-            [
-              "var StateBlock = class {",
-              `function sourceSpan(state, line, from, to) {
+        edits: [
+          [
+            "var StateBlock = class {",
+            `function sourceSpan(state, line, from, to) {
                 const start = state.src.lastIndexOf("\\n", from - 1) + 1;
                 return [line, from - start, to - start];
               }
@@ -635,76 +561,72 @@ const bundles = {
                 return spans.map(([b, c]) => [line, at + b, at + c]);
               }
               var StateBlock = class {`,
-            ],
-            [
-              'const token = state.push("fence", "code", 0);',
-              `const token = state.push("fence", "code", 0);
+          ],
+          [
+            'const token = state.push("fence", "code", 0);',
+            `const token = state.push("fence", "code", 0);
           token.lfSource = { markers: [sourceSpan(state, startLine, state.bMarks[startLine] + state.tShift[startLine], state.eMarks[startLine])] };
           if (haveEndMarker) token.lfSource.markers.push(sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], state.eMarks[nextLine]));`,
-            ],
-            [
-              'token_o.markup = "########".slice(0, level);',
-              `token_o.lfSource = { markers: [sourceSpan(state, startLine, state.bMarks[startLine] + state.tShift[startLine], state.skipSpaces(pos)), sourceSpan(state, startLine, max, state.eMarks[startLine])] };
+          ],
+          [
+            'token_o.markup = "########".slice(0, level);',
+            `token_o.lfSource = { markers: [sourceSpan(state, startLine, state.bMarks[startLine] + state.tShift[startLine], state.skipSpaces(pos)), sourceSpan(state, startLine, max, state.eMarks[startLine])] };
           token_o.markup = "########".slice(0, level);`,
-            ],
-            [
-              "token_o.markup = String.fromCharCode(marker);",
-              `token_o.lfSource = { markers: [sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], state.eMarks[nextLine])] };
+          ],
+          [
+            "token_o.markup = String.fromCharCode(marker);",
+            `token_o.lfSource = { markers: [sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], state.eMarks[nextLine])] };
           token_o.markup = String.fromCharCode(marker);`,
-            ],
-            ["const oldBMarks = [];", "const markers = []; const oldBMarks = [];"],
-            [
-              "oldBMarks.push(state.bMarks[nextLine]);\n\t\t\tstate.bMarks[nextLine] = pos;",
-              "markers.push(sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], pos));\n\t\t\toldBMarks.push(state.bMarks[nextLine]);\n\t\t\tstate.bMarks[nextLine] = pos;",
-            ],
-            [
-              'token_o.markup = ">";',
-              'token_o.lfSource = { markers }; token_o.markup = ">";',
-            ],
-            [
-              "function escapedSplit(str) {\n\tconst result = [];",
-              "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",
-            ],
-            [
-              "result.push(current + str.substring(lastPos, pos));",
-              "result.push(current + str.substring(lastPos, pos));\n\t\t\t\tspans.push([cellStart, pos]);\n\t\t\t\tcellStart = pos + 1;",
-            ],
-            [
-              "result.push(current + str.substring(lastPos));",
-              "result.push(current + str.substring(lastPos));\n\tspans.push([cellStart, max]);\n\tresult.spans = spans;",
-            ],
-            [
-              'if (columns.length && columns[0] === "") columns.shift();',
-              'if (columns.length && columns[0] === "") { columns.shift(); columns.spans.shift(); }',
-              2,
-            ],
-            [
-              'if (columns.length && columns[columns.length - 1] === "") columns.pop();',
-              'if (columns.length && columns[columns.length - 1] === "") { columns.pop(); columns.spans.pop(); }',
-              2,
-            ],
-            [
-              "token_to.map = tableLines;",
-              "token_to.map = tableLines;\n\ttoken_to.lfSource = { aligns };",
-            ],
-            [
-              "token_htro.map = [startLine, startLine + 1];",
-              "token_htro.map = [startLine, startLine + 1];\n\ttoken_htro.lfSource = { markers: rowSpans(state, startLine, columns.spans) };",
-            ],
-            [
-              "token_tro.map = [nextLine, nextLine + 1];",
-              "token_tro.map = [nextLine, nextLine + 1];\n\t\ttoken_tro.lfSource = { markers: rowSpans(state, nextLine, columns.spans) };",
-            ],
-            [
-              'token = state.push("list_item_open", "li", 1);',
-              `token = state.push("list_item_open", "li", 1);
+          ],
+          ["const oldBMarks = [];", "const markers = []; const oldBMarks = [];"],
+          [
+            "oldBMarks.push(state.bMarks[nextLine]);\n\t\t\tstate.bMarks[nextLine] = pos;",
+            "markers.push(sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], pos));\n\t\t\toldBMarks.push(state.bMarks[nextLine]);\n\t\t\tstate.bMarks[nextLine] = pos;",
+          ],
+          [
+            'token_o.markup = ">";',
+            'token_o.lfSource = { markers }; token_o.markup = ">";',
+          ],
+          [
+            "function escapedSplit(str) {\n\tconst result = [];",
+            "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",
+          ],
+          [
+            "result.push(current + str.substring(lastPos, pos));",
+            "result.push(current + str.substring(lastPos, pos));\n\t\t\t\tspans.push([cellStart, pos]);\n\t\t\t\tcellStart = pos + 1;",
+          ],
+          [
+            "result.push(current + str.substring(lastPos));",
+            "result.push(current + str.substring(lastPos));\n\tspans.push([cellStart, max]);\n\tresult.spans = spans;",
+          ],
+          [
+            'if (columns.length && columns[0] === "") columns.shift();',
+            'if (columns.length && columns[0] === "") { columns.shift(); columns.spans.shift(); }',
+            2,
+          ],
+          [
+            'if (columns.length && columns[columns.length - 1] === "") columns.pop();',
+            'if (columns.length && columns[columns.length - 1] === "") { columns.pop(); columns.spans.pop(); }',
+            2,
+          ],
+          [
+            "token_to.map = tableLines;",
+            "token_to.map = tableLines;\n\ttoken_to.lfSource = { aligns };",
+          ],
+          [
+            "token_htro.map = [startLine, startLine + 1];",
+            "token_htro.map = [startLine, startLine + 1];\n\ttoken_htro.lfSource = { markers: rowSpans(state, startLine, columns.spans) };",
+          ],
+          [
+            "token_tro.map = [nextLine, nextLine + 1];",
+            "token_tro.map = [nextLine, nextLine + 1];\n\t\ttoken_tro.lfSource = { markers: rowSpans(state, nextLine, columns.spans) };",
+          ],
+          [
+            'token = state.push("list_item_open", "li", 1);',
+            `token = state.push("list_item_open", "li", 1);
           token.lfSource = { markers: [sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], Math.min(posAfterMarker + 1, contentStart))], indent: indent - state.blkIndent };`,
-            ],
-          ]).reduce(
-            (text, [original, replacement, count]) =>
-              seam(text, original, replacement, "Markdown block source", count),
-            source,
-          ),
+          ],
+        ],
       },
     ],
   }),
@@ -726,34 +648,31 @@ const bundles = {
     adapt: [
       {
         file: /pele\/dist\/pele\.js$/,
-        edit: (source) =>
+        edits: [
+          // Pele consumes every HTML-looking label tag, discarding unsupported
+          // tags such as a literal <img> code sample. Consume only the formatting
+          // tags its tokenizer recognizes; other characters stay in its text buffer
+          // and the SVG builder escapes them. Breaks are handled before this scan.
           [
-            // Pele consumes every HTML-looking label tag, discarding unsupported
-            // tags such as a literal <img> code sample. Consume only the formatting
-            // tags its tokenizer recognizes; other characters stay in its text buffer
-            // and the SVG builder escapes them. Breaks are handled before this scan.
-            [
-              "if(y||aT.has(m)){c+=d[0].length;continue}",
-              "if(y){c+=d[0].length;continue}",
-              "Pele literal unsupported label tags",
-            ],
-            // Pele measures labels on an OffscreenCanvas where one exists. Firefox's
-            // resolves `system-ui`, Leaf's sans, to another face than the page draws
-            // in, so at 12px "admits it, reads the whole log" measured 144px where the
-            // page draws it 166px, and labels ran past their boxes. A canvas the
-            // document makes measures in the page's own fonts, in every engine.
-            [
-              'if(e.OffscreenCanvas)return new e.OffscreenCanvas(1,1).getContext("2d");if(e.document)return e.document.createElement("canvas").getContext("2d")',
-              'if(e.document)return e.document.createElement("canvas").getContext("2d");if(e.OffscreenCanvas)return new e.OffscreenCanvas(1,1).getContext("2d")',
-              "Pele text measurer",
-            ],
-            // Pele fills each line of a wrapped label before starting the next, so a
-            // label a word too long for its box ended in a line of one word. Draw the
-            // narrowest label that takes no more lines, as CSS's `text-wrap: balance`
-            // does (https://github.com/obsidianmd/pele/issues/145).
-            [
-              "function Dg(e,t,n,r,i,s){",
-              `function Dg(e,t,n,r,i,s){
+            "if(y||aT.has(m)){c+=d[0].length;continue}",
+            "if(y){c+=d[0].length;continue}",
+          ],
+          // Pele measures labels on an OffscreenCanvas where one exists. Firefox's
+          // resolves `system-ui`, Leaf's sans, to another face than the page draws
+          // in, so at 12px "admits it, reads the whole log" measured 144px where the
+          // page draws it 166px, and labels ran past their boxes. A canvas the
+          // document makes measures in the page's own fonts, in every engine.
+          [
+            'if(e.OffscreenCanvas)return new e.OffscreenCanvas(1,1).getContext("2d");if(e.document)return e.document.createElement("canvas").getContext("2d")',
+            'if(e.document)return e.document.createElement("canvas").getContext("2d");if(e.OffscreenCanvas)return new e.OffscreenCanvas(1,1).getContext("2d")',
+          ],
+          // Pele fills each line of a wrapped label before starting the next, so a
+          // label a word too long for its box ended in a line of one word. Draw the
+          // narrowest label that takes no more lines, as CSS's `text-wrap: balance`
+          // does (https://github.com/obsidianmd/pele/issues/145).
+          [
+            "function Dg(e,t,n,r,i,s){",
+            `function Dg(e,t,n,r,i,s){
                 const wrap = (width) => {
                   const lines = [], widths = [];
                   greedyLines(e, t, n, width, lines, widths);
@@ -769,38 +688,29 @@ const bundles = {
                 s.push(...label.widths);
               }
               function greedyLines(e,t,n,r,i,s){`,
-              "Pele balanced label lines",
-            ],
-            // Pele's flowchart renderers write an edge's classes on its group, but
-            // its converters replace the authored classes with fixed ones, and an
-            // edge label's group takes none. Carry the authored classes to both, as
-            // a node's reach its group, so page CSS can mark an edge in theme tokens.
-            [
-              'minlen:b.length,classes:"edge-thickness-normal edge-pattern-solid flowchart-link",arrowTypeStart:"none"',
-              'minlen:b.length,classes:"edge-thickness-normal edge-pattern-solid flowchart-link "+b.classes.join(" "),arrowTypeStart:"none"',
-              "Pele edge classes",
-            ],
-            [
-              'classes:x.stroke==="invisible"?"":"edge-thickness-normal edge-pattern-solid flowchart-link",',
-              'classes:(x.stroke==="invisible"?"":"edge-thickness-normal edge-pattern-solid flowchart-link ")+x.classes.join(" "),',
-              "Pele edge classes",
-            ],
-            [
-              'function ln(e,t,n,r,i,s){let a=t.width+8,o=t.height;return`<g class="pele-edge-label" data-id',
-              'function ln(e,t,n,r,i,s,cl=""){let a=t.width+8,o=t.height;return`<g class="pele-edge-label${cl}" data-id',
-              "Pele edge label classes",
-            ],
-            [
-              'ln(ne.id,q,J,te,se?.text??"",h)',
-              'ln(ne.id,q,J,te,se?.text??"",h,ue)',
-              "Pele edge label classes",
-            ],
-            [
-              'ln(ne.id,q,J,te,k?.text??"",y)',
-              'ln(ne.id,q,J,te,k?.text??"",y,Nt(ne.classes.replace(/edge-thickness-normal|edge-pattern-solid|flowchart-link/g,"")))',
-              "Pele edge label classes",
-            ],
-          ].reduce((text, edit) => seam(text, ...edit), source),
+          ],
+          // Pele's flowchart renderers write an edge's classes on its group, but
+          // its converters replace the authored classes with fixed ones, and an
+          // edge label's group takes none. Carry the authored classes to both, as
+          // a node's reach its group, so page CSS can mark an edge in theme tokens.
+          [
+            'minlen:b.length,classes:"edge-thickness-normal edge-pattern-solid flowchart-link",arrowTypeStart:"none"',
+            'minlen:b.length,classes:"edge-thickness-normal edge-pattern-solid flowchart-link "+b.classes.join(" "),arrowTypeStart:"none"',
+          ],
+          [
+            'classes:x.stroke==="invisible"?"":"edge-thickness-normal edge-pattern-solid flowchart-link",',
+            'classes:(x.stroke==="invisible"?"":"edge-thickness-normal edge-pattern-solid flowchart-link ")+x.classes.join(" "),',
+          ],
+          [
+            'function ln(e,t,n,r,i,s){let a=t.width+8,o=t.height;return`<g class="pele-edge-label" data-id',
+            'function ln(e,t,n,r,i,s,cl=""){let a=t.width+8,o=t.height;return`<g class="pele-edge-label${cl}" data-id',
+          ],
+          ['ln(ne.id,q,J,te,se?.text??"",h)', 'ln(ne.id,q,J,te,se?.text??"",h,ue)'],
+          [
+            'ln(ne.id,q,J,te,k?.text??"",y)',
+            'ln(ne.id,q,J,te,k?.text??"",y,Nt(ne.classes.replace(/edge-thickness-normal|edge-pattern-solid|flowchart-link/g,"")))',
+          ],
+        ],
       },
     ],
     platform: "browser",
@@ -842,12 +752,11 @@ const bundles = {
   // its core and utility packages as bare imports, which a page cannot resolve, so the
   // three become one module exporting only the middleware Leaf's floating chrome uses.
   //
-  // `floating-ui-zoom.patch` backports upstream CSS-zoom support, merged but absent
-  // from published 1.8.0 (floating-ui/floating-ui#3492, commit
-  // 584a3afb1174ec00a371624afde50fc052b75a32). `floating-ui-element-zoom.patch`
-  // locally completes the same platform conversion, kept apart from the verbatim
-  // backport: relative CSS zoom scales positioning pixels, and parent borders cross
-  // into viewport pixels with its scale.
+  // Floating UI reads CSS zoom only where the box's offset parent is the window. The edits
+  // read a box's zoom against an element's too, as where a page zooms the comment box
+  // inside a transformed block. The core's overflow then divides by the scale that
+  // conversion gave, since `getScale` leaves the box's own zoom out. Floating UI 1.8.1,
+  // not filed.
   "floating-ui": () => ({
     out: `${assets}/vendor/floating-ui.esm.js`,
     entryPoints: [input("entries/floating-ui/entry.mjs")],
@@ -858,7 +767,38 @@ const bundles = {
         `/*! @floating-ui/dom ${version("@floating-ui/dom")} — MIT` +
         " — licenses: floating-ui.LICENSES.txt */",
     },
-    adapt: [patches("floating-ui-zoom.patch", "floating-ui-element-zoom.patch")],
+    adapt: [
+      {
+        file: /@floating-ui\/dom\/dist\/floating-ui\.dom\.mjs$/,
+        edits: [
+          [
+            "function getCurrentCSSZoom(element) {",
+            "function getRelativeZoom(floating, offsetParent) {\n" +
+              "  return getCurrentCSSZoom(floating) / (isElement(offsetParent) ? getCurrentCSSZoom(offsetParent) : 1);\n" +
+              "}\nfunction getCurrentCSSZoom(element) {",
+          ],
+          [
+            "  if (!isElement(offsetParent) && elements) {\n" +
+              "    scale = createCoords(getCurrentCSSZoom(elements.floating));\n  }\n",
+            "  const zoom = elements ? getRelativeZoom(elements.floating, offsetParent) : 1;\n" +
+              "  rect = { x: rect.x * zoom, y: rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom };\n",
+          ],
+          [
+            "const zoom = isElement(offsetParent) ? 1 : getCurrentCSSZoom(floating);",
+            "const zoom = getRelativeZoom(floating, offsetParent);",
+          ],
+        ],
+      },
+      {
+        file: /@floating-ui\/core\/dist\/floating-ui\.core\.mjs$/,
+        edits: [
+          [
+            "const offsetScale = (await (platform.isElement == null ? void 0 : platform.isElement(offsetParent))) && (await (platform.getScale == null ? void 0 : platform.getScale(offsetParent))) || {",
+            "const offsetScale = {",
+          ],
+        ],
+      },
+    ],
   }),
 
   // Share one Shiki engine between code blocks and Pierre, loading grammars only for
@@ -898,16 +838,15 @@ const bundles = {
     adapt: [
       {
         file: /temml\/dist\/Temml-Local\.css$/,
-        edit: (source) =>
-          seam(
-            source,
+        edits: [
+          [
             "url('Temml.woff2')",
             `url(data:font/woff2;base64,${readFileSync(
               input("entries/temml/leaf-math-script.woff2.base64"),
               "utf8",
             ).trim()})`,
-            "Temml font",
-          ),
+          ],
+        ],
       },
     ],
   }),
@@ -971,12 +910,6 @@ const bundles = {
   // them in are decided inside Plot's tip mark, by functions Plot doesn't export.
   // The chart's preview says a point by those decisions, so Plot's published module,
   // `dist/plot.js`, exports them (`tipSources` and `tipRows` in the entry).
-  //
-  // `build/@observablehq__plot.patch` has Plot's pointer pool rank only the pointers
-  // that picked something. Unpatched, a pointer or facet that picks nothing outranks a
-  // pick farther than its 40px reach, so a faceted chart with `tip: "x"` shows no tip,
-  // and lf-chart's pick (chart-points.js `nearest`) no longer matches Plot's. The hunk
-  // goes once Plot ships the fix (observablehq/plot#2475).
   plot: () => ({
     out: `${packageVendor("default")}/plot.esm.js`,
     entryPoints: [input("entries/plot/entry.mjs")],
@@ -992,57 +925,58 @@ const bundles = {
     adapt: [
       {
         file: /@observablehq\/plot\/dist\/plot\.js$/,
-        edit: (source) =>
+        edits: [
+          // Plot's pointer pool lets a facet that picked nothing outrank a pick farther
+          // than its 40px reach, so an author's own pointer in a faceted chart shows
+          // nothing, and lf-chart's own pick (chart-points.js, `nearest`) stops matching
+          // Plot's. The edit goes once Plot ships its fix (observablehq/plot#2475).
           [
-            [
-              '  const valueType = typeof value;\n  return valueType === "string"',
-              `  const valueType = typeof value;
+            "if (!best || c.ri < best.ri) best = c;",
+            "if (c.ii != null && (!best || c.ri < best.ri)) best = c;",
+          ],
+          [
+            '  const valueType = typeof value;\n  return valueType === "string"',
+            `  const valueType = typeof value;
   const has = (row) => typeof row !== "object" || row === null || Array.isArray(row) || value in row || value in Object(row.properties);
   if (valueType === "string" && Array.isArray(data) && data.length && !data.some(has))
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
-              "Plot column no row has",
-            ],
-            [
-              'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
-              'labelAnchor ?? "top"',
-              "Plot vertical axis title default",
-            ],
-            [
-              "\nfunction getSourceChannels(channels, scales) {",
-              "\nexport function getSourceChannels(channels, scales) {",
-              "Plot tip sources",
-            ],
-            [
-              "\nfunction* formatChannels(i, index, channels, scales, values) {",
-              "\nexport function* formatChannels(i, index, channels, scales, values) {",
-              "Plot tip rows",
-            ],
-            // Categorical color scales up to `$series.steps` default to Leaf's theme
-            // series tokens; larger domains keep Plot's 10-color palette so categories
-            // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
-            // continuous scales keep Plot's own defaults.
-            [
-              '    if (scheme === undefined && range === undefined) {\n      scheme = type === "ordinal" ? "turbo" : "observable10";\n    }',
-              `    if (scheme === undefined && range === undefined) {\n      if (type === "ordinal") scheme = "turbo";\n      else {\n        const leafSeries = ${JSON.stringify(seriesColors())};\n        range = (d) => d.length <= leafSeries.length ? leafSeries : ordinalScheme("observable10");\n      }\n    }`,
-              "Plot categorical color default",
-            ],
-            [
+          ],
+          [
+            'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
+            'labelAnchor ?? "top"',
+          ],
+          [
+            "\nfunction getSourceChannels(channels, scales) {",
+            "\nexport function getSourceChannels(channels, scales) {",
+          ],
+          [
+            "\nfunction* formatChannels(i, index, channels, scales, values) {",
+            "\nexport function* formatChannels(i, index, channels, scales, values) {",
+          ],
+          // Categorical color scales up to `$series.steps` default to Leaf's theme
+          // series tokens; larger domains keep Plot's 10-color palette so categories
+          // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
+          // continuous scales keep Plot's own defaults.
+          [
+            '    if (scheme === undefined && range === undefined) {\n      scheme = type === "ordinal" ? "turbo" : "observable10";\n    }',
+            `    if (scheme === undefined && range === undefined) {\n      if (type === "ordinal") scheme = "turbo";\n      else {\n        const leafSeries = ${JSON.stringify(seriesColors())};\n        range = (d) => d.length <= leafSeries.length ? leafSeries : ordinalScheme("observable10");\n      }\n    }`,
+          ],
+          [
+            "    margin,\n" +
+              '    marginTop = margin === undefined ? (anchor === "top" ? 30 : 0) : margin,\n' +
+              "    marginRight = margin === undefined ? 20 : margin,\n" +
+              '    marginBottom = margin === undefined ? (anchor === "bottom" ? 30 : 0) : margin,\n' +
+              "    marginLeft = margin === undefined ? 20 : margin,\n" +
+              "    label,",
+            "    label,\n" +
               "    margin,\n" +
-                '    marginTop = margin === undefined ? (anchor === "top" ? 30 : 0) : margin,\n' +
-                "    marginRight = margin === undefined ? 20 : margin,\n" +
-                '    marginBottom = margin === undefined ? (anchor === "bottom" ? 30 : 0) : margin,\n' +
-                "    marginLeft = margin === undefined ? 20 : margin,\n" +
-                "    label,",
-              "    label,\n" +
-                "    margin,\n" +
-                '    marginTop = margin === undefined ? (anchor === "top" ? (label === null ? 30 : 44) : 0) : margin,\n' +
-                "    marginRight = margin === undefined ? 20 : margin,\n" +
-                '    marginBottom = margin === undefined ? (anchor === "bottom" ? (label === null ? 30 : 44) : 0) : margin,\n' +
-                "    marginLeft = margin === undefined ? 20 : margin,",
-              "Plot horizontal axis margin default",
-            ],
-          ].reduce((text, edit) => seam(text, ...edit), source),
+              '    marginTop = margin === undefined ? (anchor === "top" ? (label === null ? 30 : 44) : 0) : margin,\n' +
+              "    marginRight = margin === undefined ? 20 : margin,\n" +
+              '    marginBottom = margin === undefined ? (anchor === "bottom" ? (label === null ? 30 : 44) : 0) : margin,\n' +
+              "    marginLeft = margin === undefined ? 20 : margin,",
+          ],
+        ],
       },
     ],
     banner: {
@@ -1056,9 +990,7 @@ const bundles = {
   // textual evidence to open. Independent builds keep the shared public barrel
   // from hoisting the renderer into the parser's eager dependency graph.
   // Pierre's static renderer reads Leaf's syntax module for grammars, Shiki core
-  // and the token theme. Its grammar and core imports are made static below so
-  // offline exports can inline them without bundling Shiki's full catalogs.
-  // The unused WASM import carries no binary or separate module.
+  // and the token theme.
   pierre: () => ({
     out: `${packageVendor("diff")}/pierre-diffs.esm.js`,
     entryPoints: {
@@ -1074,70 +1006,31 @@ const bundles = {
         // delta's `--max-line-distance` default: the share of both lines' characters
         // the word diff removed or added.
         file: /@pierre\/diffs\/dist\/utils\/computeLineDiffRanges\.js$/,
-        edit: (source) =>
-          seam(
-            source,
+        edits: [
+          [
             '\tif (lineDiffType === "word-line") return',
             "\tlet leafChanged = 0;\n" +
               "\tfor (const item of lineDiff) if (item.added || item.removed) leafChanged += item.value.length;\n" +
               "\tif (leafChanged > 0.6 * (deletionLine.length + additionLine.length)) return NO_RANGES;\n" +
               '\tif (lineDiffType === "word-line") return',
-            "Pierre changed-word distance",
-          ),
-      },
-      {
-        file: /@pierre\/diffs\/dist\/highlighter\/backends\/shiki\.js$/,
-        edit: (source) =>
-          seam(
-            source,
-            'import("shiki/wasm")',
-            "Promise.resolve({default: undefined})",
-            "Pierre unused WASM import",
-          ),
-      },
-      {
-        file: /@pierre\/diffs\/dist\/highlighter\/languages\/resolveLanguage\.js$/,
-        edit: (source) =>
-          'import { bundledLanguages } from "shiki/langs";\n' +
-          seam(
-            source,
-            'const { bundledLanguages } = await import("shiki/langs");',
-            "",
-            "Pierre shared grammar catalog",
-          ),
-      },
-      {
-        file: /@pierre\/diffs\/dist\/highlighter\/themes\/themeResolver\.js$/,
-        edit: (source) =>
-          'import * as leafShikiCore from "shiki/core";\n' +
-          seam(
-            source,
-            'createCachedLoader(() => import("shiki/core"))',
-            "createCachedLoader(() => Promise.resolve(leafShikiCore))",
-            "Pierre shared Shiki core",
-          ),
+          ],
+        ],
       },
     ],
     platform: "browser",
-    external: ["/runtime/widget-api.js"],
+    alias: {
+      ...Object.fromEntries(
+        ["core", "langs", "wasm", "engine/javascript", "engine/oniguruma"].map(
+          (name) => [`shiki/${name}`, input("entries/pierre/shiki-leaf.mjs")],
+        ),
+      ),
+      "@pierre/theming/themes": input("entries/pierre/themes-leaf.mjs"),
+    },
+    external: ["/vendor/syntax.esm.js"],
     target: "chrome105",
     banner: {
       js: `/*! @pierre/diffs ${version("@pierre/diffs")} — Apache-2.0 — licenses: pierre-diffs.LICENSES.txt */`,
     },
-    plugins: [
-      bindTo(
-        /^(?:shiki(?:\/(?:core|langs))?|\/vendor\/syntax\.esm\.js)$/,
-        "./syntax.esm.js",
-      ),
-      {
-        name: "leaf-pierre-shims",
-        setup(builder) {
-          builder.onResolve({ filter: /^@pierre\/theming\/themes$/ }, () => ({
-            path: input("entries/pierre/themes-leaf.mjs"),
-          }));
-        },
-      },
-    ],
   }),
 
   // The optional file navigator uses Trees' vanilla model and its own shadow-DOM
@@ -1156,104 +1049,84 @@ const bundles = {
         // Trees treats a nonempty query with no matches as unfiltered, exposing
         // unrelated root rows. The controller must retain an empty filtered set;
         // its existing empty-query branch remains the route back to all files.
-        edit: (source) =>
-          seam(
-            seam(
-              source,
-              'this.#searchMode === "hide-non-matches" && matchingPathSet.size > 0',
-              'this.#searchMode === "hide-non-matches"',
-              "Trees empty search-result set",
-            ),
+        edits: [
+          [
+            'this.#searchMode === "hide-non-matches" && matchingPathSet.size > 0',
+            'this.#searchMode === "hide-non-matches"',
+          ],
+          [
             'this.#searchMode !== "hide-non-matches" || this.#searchMatchPathSet.size === 0',
             'this.#searchMode !== "hide-non-matches"',
-            "Trees empty search-result visibility",
-          ),
+          ],
+        ],
       },
       {
-        file: /@pierre\/trees\/dist\/render\/scrollTarget\.js$/,
         // Trees measures its viewport with getBoundingClientRect, so a reveal target
         // can be fractional (138.16) where the browser holds the box at a device
-        // pixel (138). Compared exactly, the target never equals where the box
-        // stands, so each focus change writes a scroll that moves nothing and stops
-        // one under way. A target within a pixel is where the box already stands.
-        edit: (source) =>
-          seam(
-            seam(
-              source,
-              "return nextScrollTop === currentScrollTop ? null : nextScrollTop;",
-              "return Math.abs(nextScrollTop - currentScrollTop) < 1 ? null : nextScrollTop;",
-              "Trees scroll-target comparison",
-              3,
-            ),
+        // pixel (138, or 138.18 at 110% zoom). Compared exactly, the target never equals
+        // where the box stands, so each focus change writes a scroll that moves nothing
+        // and stops one under way. A target within a pixel is where the box already stands.
+        file: /@pierre\/trees\/dist\/render\/scrollTarget\.js$/,
+        edits: [
+          [
+            "return nextScrollTop === currentScrollTop ? null : nextScrollTop;",
+            "return Math.abs(nextScrollTop - currentScrollTop) < 1 ? null : nextScrollTop;",
+            3,
+          ],
+          [
             "return preservedScrollTop === currentScrollTop ? null : preservedScrollTop;",
             "return Math.abs(preservedScrollTop - currentScrollTop) < 1 ? null : preservedScrollTop;",
-            "Trees preserved scroll-target comparison",
-          ),
+          ],
+        ],
       },
       {
         file: /@pierre\/trees\/dist\/render\/FileTreeView\.js$/,
-        // The viewport's clamp compares the box's scrollTop with a maximum computed
-        // from the same fractional measure. At the list's end Chrome holds the box at
-        // 1039 while the maximum comes out at 1038.94, so every scroll event and
-        // model change there would write a scroll that moves nothing. A box within a
-        // pixel of the maximum already stands at it.
+        // The viewport's clamp compares the box with a maximum computed from the same
+        // measure, so at the list's end every scroll and model change writes one too.
         //
         // Upstream (beta.6 and 1.0.0) gives the root `role="tree"`, and the root also
         // holds the search field. A tree may own only tree items and groups, so the
         // field breaks the tree's role for assistive technology. The role moves to
         // the scroller, which holds only the rows; the root keeps the keys and the
-        // layout, which `style.js`'s seam below moves with it.
+        // layout, which `style.js`'s edit below moves with it.
         //
         // A press elsewhere on the page blurs the search, which closes. Trees still
         // counts itself the focus's owner then, so its next draw takes the focus back to
         // a row: the page scrolls to the tree and the press lands on nothing.
-        edit: (source) =>
-          seam(
-            seam(
-              seam(
-                seam(
-                  source,
-                  "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
-                  "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
-                  "Trees viewport clamp",
-                ),
-                'onBlur: () => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n',
-                'onBlur: (event) => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n\t\t\t\t\t\tif (!rootRef.current?.contains(event.relatedTarget)) domFocusOwnerRef.current = false;\n',
-                "Trees search blur",
-              ),
-              '\t\trole: "tree",\n\t\ttabIndex: -1,',
-              "\t\ttabIndex: -1,",
-              "Trees root role",
-            ),
+        edits: [
+          [
+            "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
+            "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
+          ],
+          ['\t\trole: "tree",\n\t\ttabIndex: -1,', "\t\ttabIndex: -1,"],
+          [
             '\t\t\t\t"data-file-tree-virtualized-scroll": "true",\n',
             '\t\t\t\t"data-file-tree-virtualized-scroll": "true",\n\t\t\t\trole: "tree",\n',
-            "Trees scroller role",
-          ),
+          ],
+          [
+            'onBlur: () => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n',
+            'onBlur: (event) => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n\t\t\t\t\t\tif (!rootRef.current?.contains(event.relatedTarget)) domFocusOwnerRef.current = false;\n',
+          ],
+        ],
       },
       {
         file: /@pierre\/trees\/dist\/style\.js$/,
-        edit: (source) =>
-          seam(
-            source,
-            '[role=\\"tree\\"] {',
-            '[data-file-tree-virtualized-root=\\"true\\"] {',
-            "Trees root layout",
-          ),
+        edits: [
+          ['[role=\\"tree\\"] {', '[data-file-tree-virtualized-root=\\"true\\"] {'],
+        ],
       },
       {
         file: /@pierre\/trees\/dist\/utils\/cssWrappers\.js$/,
-        edit: (source) =>
-          seam(
-            seam(
-              source,
-              "return `${LAYER_ORDER}\n@layer base {\n  ${coreCSS}\n}`;",
-              "return `@layer lf-base {\n${LAYER_ORDER}\n@layer base {\n  ${coreCSS}\n}\n}`;",
-              "Trees core CSS cascade",
-            ),
+        edits: [
+          [
+            "return `${LAYER_ORDER}\n@layer base {\n  ${coreCSS}\n}`;",
+            "return `@layer lf-base {\n${LAYER_ORDER}\n@layer base {\n  ${coreCSS}\n}\n}`;",
+          ],
+          [
             "return `${LAYER_ORDER}\n@layer unsafe {\n  ${unsafeCSS}\n}`;",
             "return `@layer lf-base {\n${LAYER_ORDER}\n@layer unsafe {\n  ${unsafeCSS}\n}\n}`;",
-            "Trees override CSS cascade",
-          ),
+          ],
+        ],
       },
     ],
     banner: {
@@ -1264,69 +1137,39 @@ const bundles = {
 
 /** One bundle's outputs, its license notices last, keyed by repository path. */
 async function bundle(spec) {
-  const {
-    out,
-    entry,
-    copy,
-    typeEntry: _typeEntry,
-    finish = (source) => source,
-    adapt: adaptations = [],
-    inlined = [],
-    notice,
-    place = {},
-    plugins = [],
-    ...options
-  } = spec;
-  const outputs = new Map();
-  let packages;
-  if (copy) {
-    const name = copy
-      .split("/")
-      .slice(0, copy.startsWith("@") ? 2 : 1)
-      .join("/");
-    outputs.set(
-      out,
-      Buffer.from(
-        finish(await readFile(path.join(root, "node_modules", copy), "utf8")),
-      ),
-    );
-    packages = [path.join(root, "node_modules", name)];
-  } else {
-    const result = await build({
-      absWorkingDir: root,
-      ...(entry === undefined
-        ? {}
-        : { stdin: { contents: entry, resolveDir: root, sourcefile: "entry.mjs" } }),
-      ...(options.outdir ? {} : { outfile: out }),
-      plugins: [...plugins, ...(adaptations.length ? [adapt(adaptations)] : [])],
-      bundle: true,
-      format: "esm",
-      minify: true,
-      legalComments: "inline",
-      // A page runs every bundle, and an element with id="process" is a global, so
-      // `typeof process` there finds an object with no `env`. vscode-textmate reads
-      // `process.env` whenever `process` is defined, and highlighting threw. Defining
-      // `process` turns off esbuild's own `NODE_ENV` for minified browser builds, so
-      // that is stated too.
-      define: { process: "undefined", "process.env.NODE_ENV": '"production"' },
-      metafile: true,
-      write: false,
-      logLevel: "warning",
-      ...options,
-    });
-    for (const file of result.outputFiles) {
-      const name = path.relative(root, file.path).split(path.sep).join("/");
-      outputs.set(place[name] ?? name, Buffer.from(file.contents));
-    }
-    packages = bundledPackages(result.metafile, root, inlined);
-  }
+  const { out, adapt: adaptations = [], inlined, notice, ...options } = spec;
+  const result = await build({
+    absWorkingDir: root,
+    ...(options.outdir ? {} : { outfile: out }),
+    plugins: [adapt(adaptations)],
+    bundle: true,
+    format: "esm",
+    minify: true,
+    legalComments: "inline",
+    // A page runs every bundle, and an element with id="process" is a global, so
+    // `typeof process` there finds an object with no `env`. vscode-textmate reads
+    // `process.env` whenever `process` is defined, and highlighting threw. Defining
+    // `process` turns off esbuild's own `NODE_ENV` for minified browser builds, so
+    // that is stated too.
+    define: { process: "undefined", "process.env.NODE_ENV": '"production"' },
+    metafile: true,
+    write: false,
+    logLevel: "warning",
+    ...options,
+  });
+  const outputs = new Map(
+    result.outputFiles.map((file) => [
+      path.relative(root, file.path).split(path.sep).join("/"),
+      Buffer.from(file.contents),
+    ]),
+  );
   for (const [name, bytes] of outputs)
     if (name.endsWith(".js")) checkModule(bytes.toString(), name);
-  const notices = `${path.posix.dirname(out)}/${path.posix.basename(out).split(".")[0]}.LICENSES.txt`;
+  const title = path.posix.basename(out).split(".")[0];
   outputs.set(
-    notices,
+    `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
-      licenseNotices(path.posix.basename(notices, ".LICENSES.txt"), packages) +
+      licenseNotices(title, bundledPackages(result.metafile, root, inlined)) +
         (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );
@@ -1369,9 +1212,7 @@ export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 
 /** Every bundle's outputs, and the library's syntax table, keyed by repository path. */
 export async function vendorOutputs() {
-  const built = await Promise.all(
-    Object.values(bundles).map(async (spec) => bundle(await spec())),
-  );
+  const built = await Promise.all(Object.values(bundles).map((spec) => bundle(spec())));
   return new Map([
     ...built.flatMap((outputs) => [...outputs]),
     [`${assets}/runtime/lib/syntax-languages.js`, await syntaxLoaders()],
@@ -1380,36 +1221,20 @@ export async function vendorOutputs() {
 
 /** Resolve a vendored public module to the entry that selects its native exports.
  * The checker follows the installed dependency's declarations through that entry. */
-export async function vendorTypePaths() {
+export function vendorTypePaths() {
   const paths = {};
   for (const create of Object.values(bundles)) {
-    const spec = await create();
-    if ("typeEntry" in spec) {
-      paths[`/vendor/${path.basename(spec.out)}`] = [spec.typeEntry];
+    const { out, entryPoints } = create();
+    if (Array.isArray(entryPoints)) {
+      paths[`/vendor/${path.basename(out)}`] = entryPoints;
       continue;
     }
-    if (!("entryPoints" in spec)) continue;
-    if (Array.isArray(spec.entryPoints)) {
-      if (spec.entryPoints.length === 1)
-        paths[`/vendor/${path.basename(spec.out)}`] = spec.entryPoints;
-    } else {
-      for (const [name, entry] of Object.entries(spec.entryPoints)) {
-        if (path.isAbsolute(entry)) {
-          paths[`/vendor/${name}.js`] = [entry];
-          continue;
-        }
-        const resolved = fileURLToPath(import.meta.resolve(entry));
-        // A bare entry can ship its declaration beside the exported JavaScript.
-        // Keep that maintained contract instead of treating the dependency as JS.
-        const declaration = resolved.replace(
-          /\.(mjs|cjs|js)$/,
-          (_, extension) => ({ mjs: ".d.mts", cjs: ".d.cts", js: ".d.ts" })[extension],
-        );
-        paths[`/vendor/${name}.js`] = [
-          declaration !== resolved && existsSync(declaration) ? declaration : resolved,
-        ];
-      }
-    }
+    for (const [name, entry] of Object.entries(entryPoints))
+      paths[`/vendor/${name}.js`] = [
+        path.isAbsolute(entry)
+          ? entry
+          : fileURLToPath(import.meta.resolve(entry)).replace(/\.mjs$/, ".d.mts"),
+      ];
   }
   return paths;
 }

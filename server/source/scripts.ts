@@ -7,14 +7,14 @@
  */
 import * as acorn from "acorn";
 
-interface AstNode {
+export interface AstNode {
   readonly type: string;
   readonly start: number;
   readonly end: number;
   readonly [key: string]: unknown;
 }
 
-const isAstNode = (value: unknown): value is AstNode =>
+export const isAstNode = (value: unknown): value is AstNode =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as { readonly type?: unknown }).type === "string" &&
@@ -24,25 +24,41 @@ const isAstNode = (value: unknown): value is AstNode =>
 const isStringLiteral = (node: unknown): node is AstNode & { readonly value: string } =>
   isAstNode(node) && node.type === "Literal" && typeof node.value === "string";
 
-const parseProgram = (source: string): AstNode | undefined => {
+export const parseProgram = (source: string): AstNode | undefined => {
   const options: acorn.Options = {
     ecmaVersion: "latest",
     sourceType: "module",
     allowHashBang: true,
     allowReturnOutsideFunction: true,
   };
+  let parsed: unknown;
   try {
-    return acorn.parse(source, options) as unknown as AstNode;
+    parsed = acorn.parse(source, options);
   } catch {
     try {
-      return acorn.parse(source, {
-        ...options,
-        sourceType: "script",
-      }) as unknown as AstNode;
+      parsed = acorn.parse(source, { ...options, sourceType: "script" });
     } catch {
       return undefined;
     }
   }
+  return isAstNode(parsed) ? parsed : undefined;
+};
+
+/** Direct AST child entries (`[fieldKey, childNode]`) of `node` in document order. */
+export const astChildren = (node: AstNode): Array<readonly [string, AstNode]> => {
+  const children: Array<readonly [string, AstNode]> = [];
+  for (const key of Object.keys(node)) {
+    if (key === "type" || key === "start" || key === "end") continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (isAstNode(item)) children.push([key, item]);
+      }
+    } else if (isAstNode(value)) {
+      children.push([key, value]);
+    }
+  }
+  return children;
 };
 
 /**
@@ -90,20 +106,9 @@ export const extractJsImports = (source: string): ReadonlyArray<string> => {
 
     // Push child nodes in reverse order so document-order traversal stays
     // stack-safe on deeply nested bundles.
-    const children: Array<AstNode> = [];
-    for (const key of Object.keys(node)) {
-      if (key === "type" || key === "start" || key === "end") continue;
-      const value = node[key];
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (isAstNode(item)) children.push(item);
-        }
-      } else if (isAstNode(value)) {
-        children.push(value);
-      }
-    }
+    const children = astChildren(node);
     for (let i = children.length - 1; i >= 0; i--) {
-      stack.push(children[i]!);
+      stack.push(children[i]![1]);
     }
   }
 

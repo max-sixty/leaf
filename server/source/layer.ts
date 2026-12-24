@@ -19,7 +19,13 @@ import {
   Schema,
 } from "effect";
 import { RefusedError } from "../platform/refusals";
-import { expandHome, isAbsentError, pluginRoot, statIfExists } from "../storage/files";
+import {
+  expandHome,
+  isAbsentError,
+  lstatIfExists,
+  pluginRoot,
+  statIfExists,
+} from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
@@ -59,25 +65,19 @@ export interface PackageSnapshot {
   readonly files: ReadonlyArray<string>;
   readonly registryText: string | undefined;
   readonly instructions: ReadonlyArray<readonly [audience: string, text: string]>;
+  readonly bytes?: ReadonlyMap<string, Uint8Array>;
+}
+
+export interface SelectablePackage {
+  readonly name: string;
+  readonly root: string;
+  readonly installed: boolean;
 }
 
 export interface ComposedPage extends PageRegistry {
   readonly instructions: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly packages: ReadonlyArray<PackageSnapshot>;
 }
-
-const lstatIfExists = Effect.fnUntraced(function* (
-  targetPath: string,
-): Effect.fn.Return<
-  FileSystem.File.Info | undefined,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs
-    .lstat(targetPath)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-});
 
 const inspectEntry = Effect.fnUntraced(function* (
   targetPath: string,
@@ -97,20 +97,19 @@ const inspectEntry = Effect.fnUntraced(function* (
   return { stands: true, type: target?.type };
 });
 
-const readUtf8File = Effect.fnUntraced(function* (
+export const utf8Text = (
   fullPath: string,
-): Effect.fn.Return<
-  string,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const bytes = yield* fs.readFile(fullPath);
-  return yield* Effect.try({
+  bytes: Uint8Array,
+): Effect.Effect<string, RefusedError> =>
+  Effect.try({
     try: () => utf8FatalDecoder.decode(bytes),
     catch: () => new RefusedError({ reason: `${fullPath} must be UTF-8` }),
   });
-});
+
+const readUtf8File = (fullPath: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFile(fullPath)).pipe(
+    Effect.flatMap((bytes) => utf8Text(fullPath, bytes)),
+  );
 
 // --- Layer record (`layer.json`) ---
 
@@ -352,9 +351,10 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
   };
 });
 
-const namedPackage = Effect.fn("layer.namedPackage")(function* (
+/** Select one installed snapshot or bundled package with `name`. */
+export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   name: string,
-  bundledPackagesDir: string,
+  bundledPackagesDir?: string,
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | PlatformError.PlatformError,
@@ -362,6 +362,8 @@ const namedPackage = Effect.fn("layer.namedPackage")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const bundledDir =
+    bundledPackagesDir ?? pathService.join(yield* pluginRoot(), "packages");
   const installedLink = pathService.join(
     yield* stateHomeRoot(),
     "packages",
@@ -387,10 +389,43 @@ const namedPackage = Effect.fn("layer.namedPackage")(function* (
       reason: `installed package '${name}' has lost ${snapshot}; install it again`,
     });
   }
-  const bundled = pathService.join(bundledPackagesDir, name);
+  const bundled = pathService.join(bundledDir, name);
   const bundledInfo = yield* statIfExists(bundled);
   return bundledInfo?.type === "Directory" ? bundled : undefined;
 });
+
+/** Every bundled and installed package this machine can select, sorted by name. */
+export const selectablePackages = Effect.fn("layer.selectablePackages")(
+  function* (): Effect.fn.Return<
+    ReadonlyArray<SelectablePackage>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const bundledDir = pathService.join(yield* pluginRoot(), "packages");
+    const installedDir = pathService.join(yield* stateHomeRoot(), "packages", "names");
+    const names = [
+      ...(yield* fs.readDirectory(bundledDir)),
+      ...(yield* fs
+        .readDirectory(installedDir)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])))),
+    ];
+    const result: Array<SelectablePackage> = [];
+    for (const name of [...new Set(names)].sort()) {
+      const root = yield* namedPackage(name, bundledDir).pipe(
+        Effect.catchTag("RefusedError", () => Effect.undefined),
+      );
+      if (root === undefined) continue;
+      result.push({
+        name,
+        root,
+        installed: root !== pathService.join(bundledDir, name),
+      });
+    }
+    return result;
+  },
+);
 
 /** Resolve package selection strings in order. */
 export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
@@ -513,6 +548,17 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
   );
 });
 
+/**
+ * The layer a page selecting `pkg` alone composes: kernel, bundled `default`,
+ * then `pkg`, once.
+ */
+export const packageLayer = Effect.fn("layer.packageLayer")(function* (
+  pkg: PackageSnapshot,
+) {
+  const base = yield* readLayerPackages({ packages: [] }, pkg.root);
+  return [...base.filter((each) => each.root !== pkg.root), pkg];
+});
+
 // --- Shared composition boundary & candidate page vocabulary ---
 
 const readPageWidgetPaths = Effect.fnUntraced(function* (
@@ -545,7 +591,7 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
   return found.sort();
 });
 
-const parsePackageDeclarations = (
+export const parsePackageDeclarations = (
   packages: ReadonlyArray<PackageSnapshot>,
 ): ReadonlyArray<RegistryObject> => {
   const result: Array<RegistryObject> = [];

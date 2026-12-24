@@ -24,6 +24,17 @@ export class RefusedError extends Schema.TaggedError<
   }
 }
 
+/**
+ * Quiet non-zero process exit for a command whose output already carried the
+ * result (such as a check report or a package script's own status).
+ */
+export class ExitStatusError extends Schema.TaggedError<
+  ExitStatusError,
+  { readonly brand: unique symbol }
+>()("ExitStatusError", {
+  exitCode: Schema.Int,
+}) {}
+
 export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
   error: refusal.reason,
   findings: refusal.findings ?? [],

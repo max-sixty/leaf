@@ -3,8 +3,14 @@
  * findings.
  */
 import { Result } from "effect";
-import { type CaptureFindingCode, formatFindingRefusal } from "./registry";
+import {
+  type CaptureFindingCode,
+  formatFindingRefusal,
+  type SourceFinding,
+} from "./registry";
 import { extractJsImports } from "./scripts";
+
+export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
 
@@ -47,13 +53,6 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export interface SourceFinding {
-  readonly code: string;
-  readonly severity: "error" | "advice";
-  readonly values: Readonly<Record<string, unknown>>;
-  readonly text: string;
-}
-
 export const captureFinding = (
   code: CaptureFindingCode,
   file?: string,
@@ -95,11 +94,10 @@ const safeUnquote = (value: string): string =>
   });
 
 /**
- * Normalize a POSIX path without relying on `node:path` (`posixpath.normpath`),
- * preserving leading `//` exactly as Python's `posixpath.normpath` does so
- * protocol-relative escapes are detected.
+ * Normalize a POSIX path without relying on `node:path`, preserving leading
+ * `//` so protocol-relative escapes are detected.
  */
-export const posixNormPath = (input: string): string => {
+const posixNormPath = (input: string): string => {
   if (input === "") return ".";
   const leadingSlashes = /^\/+/.exec(input)?.[0].length ?? 0;
   const prefix = leadingSlashes === 2 ? "//" : leadingSlashes > 0 ? "/" : "";
@@ -117,6 +115,13 @@ export const posixNormPath = (input: string): string => {
     }
   }
   return prefix + stack.join("/") || ".";
+};
+
+/** Resolve `target` relative to `importerRel`'s directory as a normalized POSIX path. */
+export const besidePath = (importerRel: string, target: string): string => {
+  const slash = importerRel.lastIndexOf("/");
+  const dir = slash >= 0 ? importerRel.slice(0, slash) : "";
+  return posixNormPath(dir ? `${dir}/${target}` : target);
 };
 
 const encodeImporterPath = (importer: string): string =>

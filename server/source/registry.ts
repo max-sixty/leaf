@@ -9,7 +9,7 @@
  * cross-declaration relations -> derive states, decisions, retractions, and
  * goals.
  */
-import { Equal, Predicate } from "effect";
+import { Effect, Equal, Predicate, Schema } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { RefusedError } from "../platform/refusals";
@@ -27,6 +27,15 @@ import {
   unresolvedSchemaReference,
   withLeafResources,
 } from "./schema";
+
+export const SourceFindingSchema = Schema.Struct({
+  code: Schema.String,
+  severity: Schema.Literals(["error", "advice"]),
+  at: Schema.optionalKey(Schema.String),
+  values: Schema.Record(Schema.String, Schema.Unknown),
+  text: Schema.String,
+}).annotate({ identifier: "SourceFinding" });
+export type SourceFinding = typeof SourceFindingSchema.Type;
 
 export type RegistryObject = Record<string, unknown>;
 
@@ -414,7 +423,7 @@ const GUARANTEES = {
 const MOVE_UNDER_PAGE =
   "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
 
-const quotePy = (value: string): string =>
+export const quotePy = (value: string): string =>
   `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 
 const formatJsonPath = (path: ReadonlyArray<string | number>): string => {
@@ -689,6 +698,9 @@ const FINDING_TEMPLATES = {
 
 export type RegistryFindingCode = keyof typeof FINDING_TEMPLATES;
 
+export const isRegistryFindingCode = (code: string): code is RegistryFindingCode =>
+  Object.hasOwn(FINDING_TEMPLATES, code);
+
 export interface RegistryFinding {
   readonly code: RegistryFindingCode;
   readonly severity: "error";
@@ -739,6 +751,16 @@ export const registryError = (
   tag = "",
   values: Record<string, unknown> = {},
 ): RegistryError => new RegistryError([registryFinding(code, registry, tag, values)]);
+
+/** Run a pure registry reader inside Effect, turning `RegistryError` into `RefusedError`. */
+export const tryRegistry = <A>(run: () => A): Effect.Effect<A, RefusedError> =>
+  Effect.try({
+    try: run,
+    catch: (error) => {
+      if (error instanceof RegistryError) return error.toRefusedError();
+      throw error;
+    },
+  });
 
 const gatherFindings = (
   units: ReadonlyArray<() => void>,
@@ -1809,4 +1831,146 @@ export const composeRegistry = (options: {
     }
   }
   return { registry: ordered, declarations: pageDeclarations };
+};
+
+// --- Declaration advice ---
+
+const ANSWER_KINDS: ReadonlyArray<string> = Object.keys(
+  defaultKernelRegistry.$events.answering,
+);
+
+const eventClauseAdvice = (
+  declarations: RegistryObject,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const regEvents = registry["$events"];
+  const kindsObj =
+    Predicate.isObject(regEvents) && Predicate.isObject(regEvents["kinds"])
+      ? regEvents["kinds"]
+      : {};
+  const declared: Readonly<
+    Record<(typeof LAYER_OWNED_EVENTS)[number], ReadonlyArray<string>>
+  > = {
+    handling: Object.keys(kindsObj).sort(),
+    answering: ANSWER_KINDS,
+  };
+  const declEvents = declarations["$events"];
+  if (!Predicate.isObject(declEvents)) return [];
+
+  const found: Array<SourceFinding> = [];
+  for (const key of LAYER_OWNED_EVENTS) {
+    const clausesByKind = declEvents[key];
+    if (!Predicate.isObject(clausesByKind)) continue;
+    const allowed = declared[key];
+    for (const kind of Object.keys(clausesByKind)) {
+      if (allowed.includes(kind)) continue;
+      found.push({
+        code: "undeclared-event-kind",
+        severity: "advice",
+        values: { key, kind, declared: [...allowed], registry: path },
+        text:
+          `${path}: $events.${key} names ${quotePy(kind)}, which is none of ` +
+          `${allowed.join(", ")}, so no delivery carries its clauses`,
+      });
+    }
+  }
+  return found;
+};
+
+const elementMembers = (registry: RegistryObject): Map<string, Set<string>> => {
+  const members = new Map<string, Set<string>>();
+  for (const [name, entry] of Object.entries(elementDeclarations(registry))) {
+    const owners = entry["owners"];
+    if (!Array.isArray(owners)) continue;
+    for (const owner of owners) {
+      if (!Predicate.isString(owner)) continue;
+      let set = members.get(owner);
+      if (set === undefined) {
+        set = new Set<string>();
+        members.set(owner, set);
+      }
+      set.add(name);
+    }
+  }
+  return members;
+};
+
+const positionContainers = (
+  tag: string,
+  registry: RegistryObject,
+  members: ReadonlyMap<string, ReadonlySet<string>>,
+): Array<string> => {
+  const inside = new Set<string>();
+  const frontier: Array<string> = [tag];
+  while (frontier.length > 0) {
+    const current = frontier.pop()!;
+    for (const member of members.get(current) ?? []) {
+      if (member === tag || inside.has(member)) continue;
+      const memberDecl = registry[member] as ElementDeclaration | undefined;
+      if (
+        memberDecl !== undefined &&
+        stateSpecs(memberDecl).some(([, spec]) => spec.record?.kind === "position")
+      ) {
+        continue;
+      }
+      inside.add(member);
+      frontier.push(member);
+    }
+  }
+  inside.add(tag);
+  return [...inside].filter((name) => members.has(name)).sort();
+};
+
+const widgetAdvice = (
+  tag: string,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const decl = registry[tag] as ElementDeclaration | undefined;
+  if (decl === undefined) return [];
+  const members = elementMembers(registry);
+  const found: Array<SourceFinding> = [];
+  for (const [verb, spec] of stateSpecs(decl)) {
+    if (spec.record?.kind !== "position" || spec.record.within === undefined) {
+      continue;
+    }
+    const within = spec.record.within;
+    const containers = positionContainers(tag, registry, members);
+    if (containers.includes(within)) continue;
+    const suggestion =
+      containers.length > 0
+        ? containers.map((name) => `<${name}>`).join(" or ")
+        : "this widget's own tag, and give the elements it reorders `owners` naming this widget";
+    found.push({
+      code: "position-container",
+      severity: "advice",
+      at: `<${tag}>`,
+      values: { verb, within, containers, registry: path },
+      text:
+        `${path}: <${tag}> verb \`${verb}\` (\`verbs\`) records positions within <${within}>, ` +
+        "but no declaration places an element of that tag, holding members of its own, at or " +
+        "inside this widget, so a drop of the widget's own members is refused; " +
+        `set \`verbs.${verb}.record.within\` to ${suggestion}`,
+    });
+  }
+  return found;
+};
+
+/**
+ * Advice for one package's or page's own registry declarations against the
+ * composed vocabulary.
+ */
+export const declarationAdvice = (
+  declarations: RegistryObject,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const found = eventClauseAdvice(declarations, registry, path);
+  for (const tag of Object.keys(declarations)) {
+    if (isElementName(tag) && Object.hasOwn(registry, tag)) {
+      found.push(...widgetAdvice(tag, registry, path));
+    }
+  }
+  return found;
 };

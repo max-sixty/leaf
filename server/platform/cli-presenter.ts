@@ -23,7 +23,12 @@ import {
 } from "effect/cli";
 import { jsonlLine } from "../records/events";
 import { resultHelp, ResultWriter } from "./command-result";
-import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
+import {
+  ExitStatusError,
+  RefusedError,
+  type RefusalJson,
+  toRefusalJson,
+} from "./refusals";
 
 export interface CliRunResult {
   readonly exitCode: number;
@@ -42,6 +47,11 @@ export interface RunLeafCommandOptions {
 
 const PrintsItselfAnnotation = Context.Reference<boolean>(
   "leaf/server/platform/PrintsItselfAnnotation",
+  { defaultValue: () => false },
+);
+
+const PassthroughArgsAnnotation = Context.Reference<boolean>(
+  "leaf/server/platform/PassthroughArgsAnnotation",
   { defaultValue: () => false },
 );
 
@@ -70,6 +80,31 @@ export const printsItself = <const Name extends string, Input, E, R, ContextInpu
     ),
   );
 
+/**
+ * Passes every argument after the command's name through unparsed, except a
+ * leading `--help` or `-h`, for a command that hands them to another program.
+ */
+export const passthroughArgs = <const Name extends string, Input, E, R, ContextInput>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+): Command.Command<Name, Input, ContextInput, E, R> =>
+  command.pipe(Command.annotate(PassthroughArgsAnnotation, true));
+
+/** Put `--` ahead of a `passthroughArgs` command's arguments, ending its options. */
+const endPassthroughOptions = (
+  command: Command.Command.Any,
+  args: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const [first, ...rest] = args;
+  if (first === undefined) return args;
+  if (Context.get(command.annotations, PassthroughArgsAnnotation)) {
+    return ["--", "--help", "-h"].includes(first) ? args : ["--", ...args];
+  }
+  const sub = command.subcommands
+    .flatMap((group) => group.commands)
+    .find(({ alias, name }) => name === first || alias === first);
+  return sub === undefined ? args : [first, ...endPassthroughOptions(sub, rest)];
+};
+
 const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
   builtIns: [GlobalFlag.Help, GlobalFlag.Version],
 });
@@ -78,7 +113,11 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
   options: RunLeafCommandOptions,
-): Effect.Effect<CliRunResult, Exclude<E, RefusedError>, R | Command.Environment> =>
+): Effect.Effect<
+  CliRunResult,
+  Exclude<E, RefusedError | ExitStatusError>,
+  R | Command.Environment
+> =>
   Effect.gen(function* () {
     const writeStdout = options.writeStdout ?? ((line: string) => Console.log(line));
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
@@ -146,43 +185,51 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     return yield* Command.runWith(command, {
       version: options.version,
       renderErrors: false,
-    })(args).pipe(
+    })(endPassthroughOptions(command, args)).pipe(
       Effect.provide(runLayer),
       Effect.as<CliRunResult>({ exitCode: 0 }),
-      Effect.catch((error): Effect.Effect<CliRunResult, Exclude<E, RefusedError>> => {
-        if (CliError.isCliError(error) && error._tag === "ShowHelp") {
-          return Effect.gen(function* () {
-            const captured = yield* Ref.get(capturedHelpRef);
-            if (error.errors.length === 0) {
-              if (Option.isSome(captured)) {
-                yield* writeStdout(formatHelp(captured.value));
+      Effect.catch(
+        (
+          error,
+        ): Effect.Effect<CliRunResult, Exclude<E, RefusedError | ExitStatusError>> => {
+          if (CliError.isCliError(error) && error._tag === "ShowHelp") {
+            return Effect.gen(function* () {
+              const captured = yield* Ref.get(capturedHelpRef);
+              if (error.errors.length === 0) {
+                if (Option.isSome(captured)) {
+                  yield* writeStdout(formatHelp(captured.value));
+                }
+                return { exitCode: 0 };
               }
-              return { exitCode: 0 };
-            }
-            const usage = Option.isSome(captured) ? captured.value.usage : undefined;
-            const toStderr =
-              Option.isSome(captured) &&
-              Context.get(captured.value.annotations, PrintsItselfAnnotation);
-            const refusal: RefusalJson = {
-              error: error.errors.map((e) => e.message).join("; "),
-              findings: [],
-              ...(usage !== undefined ? { usage } : {}),
-            };
-            yield* emitRefusal(refusal, toStderr);
-            return { exitCode: 2, refusal };
-          });
-        }
+              const usage = Option.isSome(captured) ? captured.value.usage : undefined;
+              const toStderr =
+                Option.isSome(captured) &&
+                Context.get(captured.value.annotations, PrintsItselfAnnotation);
+              const refusal: RefusalJson = {
+                error: error.errors.map((e) => e.message).join("; "),
+                findings: [],
+                ...(usage !== undefined ? { usage } : {}),
+              };
+              yield* emitRefusal(refusal, toStderr);
+              return { exitCode: 2, refusal };
+            });
+          }
 
-        if (error instanceof RefusedError) {
-          return Effect.gen(function* () {
-            const toStderr = yield* Ref.get(activePrintsItselfRef);
-            const refusal = toRefusalJson(error);
-            yield* emitRefusal(refusal, toStderr);
-            return { exitCode: error.exitCode ?? 1, refusal };
-          });
-        }
+          if (error instanceof ExitStatusError) {
+            return Effect.succeed({ exitCode: error.exitCode });
+          }
 
-        return Effect.fail(error as Exclude<E, RefusedError>);
-      }),
+          if (error instanceof RefusedError) {
+            return Effect.gen(function* () {
+              const toStderr = yield* Ref.get(activePrintsItselfRef);
+              const refusal = toRefusalJson(error);
+              yield* emitRefusal(refusal, toStderr);
+              return { exitCode: error.exitCode ?? 1, refusal };
+            });
+          }
+
+          return Effect.fail(error as Exclude<E, RefusedError | ExitStatusError>);
+        },
+      ),
     );
   });

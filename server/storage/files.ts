@@ -2,7 +2,7 @@
  * Plugin root discovery, canonical page path resolution, and Leaf-owned
  * symlink refusal (`src/leaf/base/state.py`, `src/leaf/commands/cli.py`).
  */
-import { Effect, FileSystem, Path, PlatformError } from "effect";
+import { Effect, FileSystem, Path, PlatformError, type Scope } from "effect";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 
@@ -115,6 +115,57 @@ export const statIfExists = Effect.fnUntraced(function* (
     .stat(targetPath)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
 });
+
+export const lstatIfExists = Effect.fnUntraced(function* (
+  targetPath: string,
+): Effect.fn.Return<
+  FileSystem.File.Info | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs
+    .lstat(targetPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+});
+
+export interface FileWrite {
+  readonly path: string;
+  readonly data: Uint8Array;
+}
+
+/**
+ * Stage every write beside its target, then rename each into place in order, so a
+ * reader sees a whole file and a failed write changes none. A symlink's target is
+ * replaced, and an existing file keeps its mode.
+ */
+export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
+  writes: ReadonlyArray<FileWrite>,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | Scope.Scope
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const staged = yield* Effect.forEach(
+    writes,
+    Effect.fnUntraced(function* ({ data, path }) {
+      const target = yield* canonicalPath(path);
+      const tmp = yield* fs.makeTempFileScoped({
+        directory: pathService.dirname(target),
+        prefix: ".leaf-",
+      });
+      yield* fs.writeFile(tmp, data);
+      const existing = yield* statIfExists(target);
+      if (existing !== undefined) yield* fs.chmod(tmp, existing.mode & 0o7777);
+      return { tmp, target };
+    }),
+  );
+  yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {
+    discard: true,
+  });
+}, Effect.scoped);
 
 /**
  * Canonicalize `targetPath` via `FileSystem.realPath`, following dangling

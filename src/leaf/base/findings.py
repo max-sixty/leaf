@@ -952,7 +952,7 @@ _TEXT = {
         ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
     ),
     # Static CSS and JS conventions checked identically on bundled and author packages
-    # (`source/css_lint.py`, `source/js_lint.py`, `source/package_lint.py`).
+    # (`server/source/css-lint.ts`, `server/source/js-lint.ts`, `server/source/package-lint.ts`).
     "css-responsive-query": lambda at, v: {
         "media-width": (
             "{sheet}:{line}: query `@container` instead of viewport `@media` width"

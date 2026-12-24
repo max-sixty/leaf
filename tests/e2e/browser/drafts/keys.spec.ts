@@ -141,7 +141,9 @@ test("registered control keys activate once", async ({ serve, openLeafPage }) =>
   await expect(page.locator(`#${chosen}[selected]`)).toHaveCount(1);
 
   await roundTrip(page);
-  const chooses = served.readEvents().filter((event) => event["verb"] === "choose");
+  const chooses = (await served.readEvents()).filter(
+    (event) => event["verb"] === "choose",
+  );
   expect(
     chooses.length,
     "the first press sent nothing, so the repeats below had nothing to duplicate",
@@ -246,8 +248,7 @@ test("keys typed into Leaf fields never bubble to the page", async ({
   expect(await heard(), "the page heard keys typed into a comment").toEqual([]);
 
   await sending(page, "the comment", () => page.keyboard.press("Enter"));
-  const commentTexts = served
-    .readEvents()
+  const commentTexts = (await served.readEvents())
     .filter((event) => event.kind === "comment")
     .map((event) => event["text"]);
   expect(commentTexts, "Enter typed into the comment no longer sent it").toEqual([
@@ -363,10 +364,11 @@ test("the page has one door to a comparison", async ({ serve, openLeafPage }) =>
     LONG_PAGE.replace("Paragraph 3.", "Paragraph three."),
     "reworded a paragraph",
   );
-  const page = await openLeafPage(served.url.replace("v1.html", "v2.html"));
+  const page = await openLeafPage(served.versionUrl(2));
   const versions = page.locator(panelView("versions"));
 
   const commands = await availableCommands(page);
+  expect(commands["command.reference.open"]).toContain("?");
   const equalsBound = Object.entries(commands).filter(([, keys]) => keys.includes("="));
   expect(equalsBound).toEqual([]);
 

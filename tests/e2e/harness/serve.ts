@@ -1,8 +1,9 @@
-/** Leaf page initialization (worker-cached), stamping, event reading, and temporary
- *  HTTP server lifecycle backed by `bin/leaf`. */
+/** Leaf page initialization (worker-cached), stamping, canonical event reading,
+ *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
 import { promisify } from "node:util";
 import {
@@ -23,9 +24,6 @@ const DEFAULT_SERVE_PACKAGES: readonly string[] = [
   "./tests/fixtures/packages/work",
 ];
 
-const liveServers = new Set<ChildProcess>();
-let exitHookRegistered = false;
-
 function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   try {
@@ -40,17 +38,6 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
       }
     }
   }
-}
-
-function registerExitCleanup(): void {
-  if (exitHookRegistered) return;
-  exitHookRegistered = true;
-  process.once("exit", () => {
-    for (const child of liveServers) {
-      killProcessGroup(child, "SIGTERM");
-    }
-    liveServers.clear();
-  });
 }
 
 async function runLeaf(
@@ -157,31 +144,16 @@ interface LeafEvent {
   readonly [key: string]: unknown;
 }
 
-/** Read a page's `events.jsonl` the way `leaf.base.event_reader.parse_events` does:
- *  newline-delimited UTF-8 JSON records with 1-based `seq` and private `context`
- *  omitted. */
-function readEvents(pageDir: string): LeafEvent[] {
-  const logPath = path.join(pageDir, "events.jsonl");
-  if (!fs.existsSync(logPath)) return [];
-  const data = fs.readFileSync(logPath);
-  const lines = data.toString("utf8").split("\n");
-  if (lines.length > 0 && lines[lines.length - 1] === "") {
-    lines.pop();
-  }
-  const events: LeafEvent[] = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (!line || !line.trim()) continue;
-    try {
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      delete parsed["context"];
-      parsed["seq"] = i + 1;
-      events.push(parsed as LeafEvent);
-    } catch {
-      // Torn line from a concurrent append or crash; skip matching event_reader.py.
-    }
-  }
-  return events;
+/** Read a page's events through canonical `leaf page events`. */
+async function readEvents(
+  pageDir: string,
+  env: NodeJS.ProcessEnv,
+): Promise<LeafEvent[]> {
+  const stdout = await runLeaf(["page", "events", pageDir], env);
+  return stdout
+    .split("\n")
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line) as LeafEvent);
 }
 
 type PageLayout = "column" | "workspace" | null;
@@ -221,7 +193,7 @@ interface ServedPage {
   readonly pageDir: string;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
-  readEvents(): LeafEvent[];
+  readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
 
@@ -237,14 +209,12 @@ async function startTemporaryServer(
   pageDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
-  registerExitCleanup();
   const child = spawn(LEAF_BIN, ["server", "run", "--lifetime", "temporary", pageDir], {
     cwd: REPO_ROOT,
     env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
-  liveServers.add(child);
 
   const stderrChunks: string[] = [];
   child.stderr.setEncoding("utf8");
@@ -252,18 +222,15 @@ async function startTemporaryServer(
     stderrChunks.push(chunk);
   });
 
-  const exited = new Promise<void>((resolve) => {
-    child.once("exit", () => {
-      liveServers.delete(child);
-      resolve();
-    });
+  const exited = new Promise<{
+    code: number | null;
+    signal: NodeJS.Signals | null;
+  }>((resolve) => {
+    child.once("exit", (code, signal) => resolve({ code, signal }));
   });
 
   const stop = async (): Promise<void> => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      liveServers.delete(child);
-      return;
-    }
+    if (child.exitCode !== null || child.signalCode !== null) return;
     killProcessGroup(child, "SIGTERM");
     const forceTimer = setTimeout(() => {
       killProcessGroup(child, "SIGKILL");
@@ -273,68 +240,54 @@ async function startTemporaryServer(
       await exited;
     } finally {
       clearTimeout(forceTimer);
-      liveServers.delete(child);
     }
   };
 
-  const baseUrl = await new Promise<string>((resolve, reject) => {
-    let buffer = "";
-    const timer = setTimeout(() => {
-      cleanupListeners();
-      void stop();
-      reject(
-        new Error(
-          `leaf server run --lifetime temporary ${pageDir} did not print its URL within ${SERVED_TIMEOUT_MS}ms\n${stderrChunks.join("")}`,
-        ),
-      );
-    }, SERVED_TIMEOUT_MS);
-
-    const onStdout = (chunk: string) => {
-      buffer += chunk;
-      const newline = buffer.indexOf("\n");
-      if (newline === -1) return;
-      const line = buffer.slice(0, newline).trim();
-      cleanupListeners();
-      try {
-        const record = JSON.parse(line) as { url?: unknown };
-        if (typeof record.url !== "string" || !record.url) {
-          throw new Error(`missing url in server record: ${line}`);
-        }
-        resolve(record.url);
-      } catch (err) {
-        void stop();
-        reject(err);
-      }
-    };
-
-    const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-      cleanupListeners();
-      reject(
-        new Error(
+  const lines = readline.createInterface({ input: child.stdout });
+  let startupTimer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const firstLine = await Promise.race([
+      new Promise<string>((resolve, reject) => {
+        lines.once("line", resolve);
+        lines.once("close", () =>
+          reject(
+            new Error(
+              `leaf server run closed stdout before printing URL:\n${stderrChunks.join("")}`,
+            ),
+          ),
+        );
+      }),
+      exited.then(({ code, signal }) => {
+        throw new Error(
           `leaf server run exited before printing URL (code=${String(code)}, signal=${String(signal)}):\n${stderrChunks.join("")}`,
-        ),
-      );
-    };
+        );
+      }),
+      new Promise<never>((_resolve, reject) => {
+        child.once("error", reject);
+      }),
+      new Promise<never>((_resolve, reject) => {
+        startupTimer = setTimeout(() => {
+          reject(
+            new Error(
+              `leaf server run --lifetime temporary ${pageDir} did not print its URL within ${SERVED_TIMEOUT_MS}ms\n${stderrChunks.join("")}`,
+            ),
+          );
+        }, SERVED_TIMEOUT_MS);
+      }),
+    ]);
 
-    const onError = (err: Error) => {
-      cleanupListeners();
-      reject(err);
-    };
-
-    const cleanupListeners = () => {
-      clearTimeout(timer);
-      child.stdout.off("data", onStdout);
-      child.off("exit", onExit);
-      child.off("error", onError);
-    };
-
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", onStdout);
-    child.once("exit", onExit);
-    child.once("error", onError);
-  });
-
-  return { baseUrl, stop };
+    const record = JSON.parse(firstLine.trim()) as { url?: unknown };
+    if (typeof record.url !== "string" || !record.url) {
+      throw new Error(`missing url in server record: ${firstLine}`);
+    }
+    return { baseUrl: record.url, stop };
+  } catch (err) {
+    await stop();
+    throw err;
+  } finally {
+    if (startupTimer !== undefined) clearTimeout(startupTimer);
+    lines.close();
+  }
 }
 
 export interface ServeFixture {
@@ -349,9 +302,12 @@ export function createServeFixture(
   templates: PageTemplateCache,
 ): ServeFixture {
   const servers: ServedPage[] = [];
+  let nextPageIndex = 0;
 
   const serveFn = async (html: string, options?: ServeOptions): Promise<ServedPage> => {
-    const pageDir = path.join(sessionDir, `page${servers.length}`);
+    // Allocate synchronously before the first await so concurrent `serve()` calls
+    // never collide on one page directory.
+    const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
     await templates.copyTo(pageDir, options);
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
     const stamped = await stampVersion(pageDir, "t", env);
@@ -379,7 +335,7 @@ export function createServeFixture(
         return next;
       },
       readEvents() {
-        return readEvents(pageDir);
+        return readEvents(pageDir, env);
       },
       stop: running.stop,
     };

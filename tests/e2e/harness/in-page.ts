@@ -2,18 +2,11 @@
  *
  * Modules run inside the page's own module graph so `/runtime/*` imports resolve
  * against the served page's import map. TypeScript checks export names, target
- * shape (`Page | Frame` vs `Locator | ElementHandle`), argument types, and return
- * types directly against the `.ts` source with zero codegen and zero `any`. */
+ * shape (`Page | Frame` vs `Locator`), serializable arguments, and return types
+ * directly against the `.ts` source with zero codegen and zero `any`. */
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  ElementHandle,
-  Frame,
-  JSHandle,
-  Locator,
-  Page,
-  Route,
-} from "playwright/test";
+import type { Frame, JSHandle, Locator, Page, Route } from "playwright/test";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const IN_PAGE_PATH = "/__lf_in_page/";
@@ -24,9 +17,7 @@ const ARM_PROBE_PATTERN = /\/favicon\.ico\?lf-interception-armed=\d+$/;
 const routedPages = new WeakSet<Page>();
 const armedPages = new WeakSet<Page>();
 
-/** Turn Chromium request interception on and verify it catches a probe before a
- *  route is relied on. Chromium's `Fetch.enable` can otherwise lose requests issued
- *  immediately after `page.route()` resolves. */
+/** Verify Chromium request interception is live before relying on routes. */
 async function armInterception(page: Page): Promise<void> {
   if (armedPages.has(page)) return;
   armedPages.add(page);
@@ -66,9 +57,13 @@ async function fulfillInPage(route: Route): Promise<void> {
   await route.fulfill({ path: filePath, contentType: "text/javascript" });
 }
 
+// Ensure `/__lf_in_page/` sits at the top of `page`'s LIFO route stack, surviving
+// later catch-all routes and prior `page.unrouteAll()` calls.
 async function routeInPageModules(page: Page): Promise<void> {
-  if (routedPages.has(page)) return;
   await armInterception(page);
+  if (routedPages.has(page)) {
+    await page.unroute(IN_PAGE_ROUTE, fulfillInPage);
+  }
   await page.route(IN_PAGE_ROUTE, fulfillInPage);
   routedPages.add(page);
 }
@@ -79,26 +74,39 @@ export function clearInPageRoutes(page: Page): void {
 }
 
 type ExportedFn = (...args: never[]) => unknown;
-
 type Fn<Mod, K extends keyof Mod> = Mod[K] extends ExportedFn ? Mod[K] : never;
+
+type ContainsFunction<T> = [T] extends [never]
+  ? false
+  : T extends (...args: never[]) => unknown
+    ? true
+    : T extends Date | RegExp
+      ? false
+      : T extends readonly (infer U)[]
+        ? ContainsFunction<U>
+        : T extends object
+          ? true extends { [K in keyof T]: ContainsFunction<T[K]> }[keyof T]
+            ? true
+            : false
+          : false;
 
 type FnKeys<Mod> = {
   [K in keyof Mod & string]: Mod[K] extends ExportedFn ? K : never;
 }[keyof Mod & string];
 
-type CallableFnKeys<Mod> = {
-  [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly Node[], ...unknown[]]
-    ? never
-    : K;
-}[FnKeys<Mod>];
-
 type CallTarget<F extends ExportedFn> =
-  Parameters<F> extends [Node, ...unknown[]]
-    ? Locator | ElementHandle<Node>
-    : Page | Frame;
+  Parameters<F> extends [Node, ...unknown[]] ? Locator : Page | Frame;
 
 type CallArgs<F extends ExportedFn> =
   Parameters<F> extends [Node, ...infer Rest] ? Rest : Parameters<F>;
+
+type CallableFnKeys<Mod> = {
+  [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly Node[], ...unknown[]]
+    ? never
+    : ContainsFunction<CallArgs<Fn<Mod, K>>> extends true
+      ? never
+      : K;
+}[FnKeys<Mod>];
 
 type SyncDocumentFnKeys<Mod> = {
   [K in FnKeys<Mod>]: Mod[K] extends (...args: infer Args) => infer R
@@ -106,7 +114,9 @@ type SyncDocumentFnKeys<Mod> = {
       ? never
       : Args extends [Node, ...unknown[]] | [readonly Node[], ...unknown[]]
         ? never
-        : K
+        : ContainsFunction<Args> extends true
+          ? never
+          : K
     : never;
 }[FnKeys<Mod>];
 
@@ -131,25 +141,13 @@ interface InPageModule<Mod> {
   ): Promise<JSHandle<ReturnType<Fn<Mod, K>>>>;
 }
 
-function isPageOrFrame(
-  target: Page | Frame | Locator | ElementHandle<Node>,
-): target is Page | Frame {
+function isPageOrFrame(target: Page | Frame | Locator): target is Page | Frame {
   return "mainFrame" in target || "parentFrame" in target;
 }
 
-function isLocator(target: Locator | ElementHandle<Node>): target is Locator {
-  return "page" in target && typeof target.page === "function";
-}
-
-async function pageOf(
-  target: Page | Frame | Locator | ElementHandle<Node>,
-): Promise<Page> {
+function pageOf(target: Page | Frame | Locator): Page {
   if ("mainFrame" in target) return target;
-  if ("parentFrame" in target) return target.page();
-  if (isLocator(target)) return target.page();
-  const frame = await target.ownerFrame();
-  if (!frame) throw new Error("the element is in no frame");
-  return frame.page();
+  return target.page();
 }
 
 interface ModuleCallRequest {
@@ -158,15 +156,27 @@ interface ModuleCallRequest {
   readonly args: readonly unknown[];
 }
 
-/** Bind a compiled `tests/in_page/*.js` module to its TypeScript namespace type.
- *
- * Usage:
- * ```ts
- * import type * as Landing from "../../../in_page/landing.ts";
- * const landing = inPage<typeof Landing>("tests/in_page/landing.js");
- * const band = await landing.call("band", page);
- * ```
- */
+/** Shared browser-side entry: trailing argument is the request, matching Python's
+ *  in-page bridge (`dev/leaf_dev/in_page/__init__.py`). */
+async function invokeInPage(
+  ...inputs: [ModuleCallRequest] | [Node, ModuleCallRequest]
+): Promise<unknown> {
+  const request = inputs.pop() as ModuleCallRequest;
+  const base = /^https?:/.test(document.baseURI)
+    ? document.baseURI
+    : "http://in-page.invalid";
+  const href = new URL(`/__lf_in_page/${request.module}`, base).href;
+  const mod = (await import(href)) as Record<string, (...params: unknown[]) => unknown>;
+  const fn = mod[request.name];
+  if (typeof fn !== "function") {
+    throw new Error(
+      `in-page module ${request.module} exports no function ${request.name}`,
+    );
+  }
+  return fn(...inputs, ...request.args);
+}
+
+/** Bind a compiled `tests/in_page/*.js` module to its TypeScript namespace type. */
 export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
   if (!MODULE_PATTERN.test(jsRelativePath)) {
     throw new Error(`invalid in-page module path: ${jsRelativePath}`);
@@ -174,64 +184,20 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
 
   return {
     async call(name, target, ...args) {
-      const page = await pageOf(target);
-      await routeInPageModules(page);
+      await routeInPageModules(pageOf(target));
       const request: ModuleCallRequest = {
         module: jsRelativePath,
         name,
         args: args as readonly unknown[],
       };
-
-      if (isPageOrFrame(target)) {
-        const result = await target.evaluate(
-          async ({ module, name: fnName, args: fnArgs }: ModuleCallRequest) => {
-            const base = /^https?:/.test(document.baseURI)
-              ? document.baseURI
-              : "http://in-page.invalid";
-            const href = new URL(`/__lf_in_page/${module}`, base).href;
-            const mod = (await import(href)) as Record<
-              string,
-              (...params: unknown[]) => unknown
-            >;
-            const fn = mod[fnName];
-            if (typeof fn !== "function") {
-              throw new Error(`in-page module ${module} exports no function ${fnName}`);
-            }
-            return fn(...fnArgs);
-          },
-          request,
-        );
-        return result as never;
-      }
-
-      const invokeOnElement = async (
-        element: Node,
-        { module, name: fnName, args: fnArgs }: ModuleCallRequest,
-      ) => {
-        const base = /^https?:/.test(document.baseURI)
-          ? document.baseURI
-          : "http://in-page.invalid";
-        const href = new URL(`/__lf_in_page/${module}`, base).href;
-        const mod = (await import(href)) as Record<
-          string,
-          (...params: unknown[]) => unknown
-        >;
-        const fn = mod[fnName];
-        if (typeof fn !== "function") {
-          throw new Error(`in-page module ${module} exports no function ${fnName}`);
-        }
-        return fn(element, ...fnArgs);
-      };
-
-      const result = isLocator(target)
-        ? await target.evaluate(invokeOnElement, request)
-        : await target.evaluate(invokeOnElement, request);
+      const result = isPageOrFrame(target)
+        ? await target.evaluate(invokeInPage, request)
+        : await target.evaluate(invokeInPage, request);
       return result as never;
     },
 
     async waitFor(name, target, ...rest) {
-      const page = await pageOf(target);
-      await routeInPageModules(page);
+      await routeInPageModules(pageOf(target));
       const hasArgs = Array.isArray(rest[0]);
       const fnArgs: readonly unknown[] = hasArgs ? (rest[0] as readonly unknown[]) : [];
       const options = (hasArgs ? rest[1] : rest[0]) as WaitForOptions | undefined;

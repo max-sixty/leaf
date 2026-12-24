@@ -1,7 +1,12 @@
 /** Playwright `test.extend` fixtures wiring isolated session env, worker-scoped
- *  template caching, temporary Leaf servers, and watched browsers with strict
- *  teardown ordering (watches drain before servers stop). */
-import { test as base, expect, type Page } from "playwright/test";
+ *  template caching, temporary Leaf servers, and watched `context` / `page`
+ *  defaults with strict teardown ordering (watches drain before servers stop). */
+import {
+  test as base,
+  type BrowserContextOptions,
+  expect,
+  type Page,
+} from "playwright/test";
 import {
   createPageTemplateCache,
   createServeFixture,
@@ -9,7 +14,7 @@ import {
   type ServeFixture,
 } from "./serve.ts";
 import { createIsolatedSession, type IsolatedSession } from "./session.ts";
-import { openPage, type OpenPageOptions } from "./waits.ts";
+import { openPage } from "./waits.ts";
 import { createWatchedBrowser, type WatchedBrowser } from "./watches.ts";
 
 export interface LeafTestOptions {
@@ -23,7 +28,7 @@ interface LeafTestFixtures {
   isolatedSession: IsolatedSession;
   serve: ServeFixture;
   watchedBrowser: WatchedBrowser;
-  openLeafPage: (url: string, options?: OpenPageOptions) => Promise<Page>;
+  openLeafPage: (url: string) => Promise<Page>;
 }
 
 interface LeafWorkerFixtures {
@@ -69,9 +74,9 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
       }
     },
 
-    // Depends on `serve` (which is lazy and costs nothing when unused) so Playwright
-    // guarantees `watchedBrowser` drains health watches and closes pages BEFORE
-    // `serve` stops its HTTP servers, regardless of test parameter order.
+    // Depends on `serve` (lazy, zero cost when unused) so Playwright guarantees
+    // `watchedBrowser` drains health watches and closes contexts BEFORE `serve`
+    // stops its HTTP servers, regardless of test parameter order.
     watchedBrowser: async (
       { browser, serve: _serve, watchShifts, cpuThrottle },
       use,
@@ -86,8 +91,42 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
       }
     },
 
+    // Override Playwright's default `context` and `page` fixtures so tests using
+    // `async ({ page })` or `async ({ context })` cannot bypass health watches.
+    context: async (
+      {
+        watchedBrowser,
+        contextOptions,
+        viewport,
+        colorScheme,
+        reducedMotion,
+        forcedColors,
+        javaScriptEnabled,
+        hasTouch,
+        isMobile,
+      },
+      use,
+    ) => {
+      const options: BrowserContextOptions = {
+        ...contextOptions,
+        ...(viewport !== undefined ? { viewport } : {}),
+        ...(colorScheme !== undefined ? { colorScheme } : {}),
+        ...(reducedMotion !== undefined ? { reducedMotion } : {}),
+        ...(forcedColors !== undefined ? { forcedColors } : {}),
+        ...(javaScriptEnabled !== undefined ? { javaScriptEnabled } : {}),
+        ...(hasTouch !== undefined ? { hasTouch } : {}),
+        ...(isMobile !== undefined ? { isMobile } : {}),
+      };
+      const context = await watchedBrowser.newContext(options);
+      await use(context);
+    },
+
+    page: async ({ context }, use) => {
+      await use(await context.newPage());
+    },
+
     openLeafPage: async ({ watchedBrowser }, use) => {
-      await use((url, options) => openPage(watchedBrowser, url, options));
+      await use((url) => openPage(watchedBrowser, url));
     },
   },
 );

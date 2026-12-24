@@ -731,7 +731,7 @@ export function createVersionContinuity({
     };
     const prepared = () => renderingState().preparationsSettled;
     let unwait = () => {};
-    let cap                                         = 0;
+    let cap = 0;
     // The cap's turn: a preparation beginning, a later wait or the window closing ends
     // it, standing down closing frames an expired cap has already queued.
     let turn = 0;
@@ -748,7 +748,7 @@ export function createVersionContinuity({
       unwait = afterSettling(
         () => prepared() && (regionsSettled(held()) ? close() : wait()),
       );
-      cap = setTimeout(
+      cap = window.setTimeout(
         () => nextAnimation(() => nextAnimation(() => mine === turn && close())),
         SETTLING_MS,
       );

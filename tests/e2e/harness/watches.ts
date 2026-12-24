@@ -5,6 +5,8 @@
  * `tests/render_harness.py` and `src/leaf/pages/render_check/scheme.py`. */
 import fs from "node:fs";
 import path from "node:path";
+import { clearTimeout, setTimeout } from "node:timers";
+import { isDeepStrictEqual } from "node:util";
 import { buildSync } from "esbuild";
 import type {
   Browser,
@@ -54,8 +56,6 @@ type ProblemMatcher =
       Record<string, unknown>
     >);
 
-/** Marks console text only Chromium writes (e.g. failed resource loads), which
- *  Firefox skips when matching expected problems. */
 interface ChromiumOnlyText {
   readonly chromiumOnly: true;
   readonly text: string;
@@ -65,61 +65,37 @@ type ExpectedProblem = ProblemMatcher | ChromiumOnlyText;
 
 interface WatchState {
   readonly errors: BrowserProblem[];
+  readonly waiters: Set<() => void>;
   readonly javaScriptEnabled: boolean;
   resizeNotices: BrowserProblem[] | null;
 }
 
 const pageWatchStates = new WeakMap<Page, WatchState>();
 const driverInstalled = new WeakSet<Page>();
-const watchBundleCache = new Map<boolean, string>();
 const watchScriptCache = new Map<string, string>();
-let staticWatchSources: {
-  platform: string;
-  write: string;
-  inputWork: string;
-} | null = null;
 
-function readStaticWatches() {
-  if (!staticWatchSources) {
-    staticWatchSources = {
-      platform: fs.readFileSync(WATCH_PLATFORM_PATH, "utf8"),
-      write: fs.readFileSync(WRITE_WATCH_PATH, "utf8"),
-      inputWork: fs.readFileSync(INPUT_WORK_WATCH_PATH, "utf8"),
-    };
-  }
-  return staticWatchSources;
-}
-
-function bundleWatchRuntime(shifts: boolean): string {
-  const cached = watchBundleCache.get(shifts);
+/** Build and cache the combined health-sensor init script by its variants. */
+function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
+  const key = `${shifts}:${nativeFrames}`;
+  const cached = watchScriptCache.get(key);
   if (cached !== undefined) return cached;
-  const result = buildSync({
+  const bundle = buildSync({
     entryPoints: [WATCH_RUNTIME_PATH],
     bundle: true,
     write: false,
     tsconfig: TSCONFIG_PATHS,
     define: { SURVEY_SHIFTS: JSON.stringify(shifts) },
   });
-  const text = result.outputFiles[0]?.text;
-  if (text === undefined) {
+  const runtimeWatch = bundle.outputFiles[0]?.text;
+  if (runtimeWatch === undefined) {
     throw new Error(`esbuild produced no output for ${WATCH_RUNTIME_PATH}`);
   }
-  watchBundleCache.set(shifts, text);
-  return text;
-}
-
-/** Combine every browser health sensor into one init script so ordering is fixed. */
-function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
-  const key = `${shifts}:${nativeFrames}`;
-  const cached = watchScriptCache.get(key);
-  if (cached !== undefined) return cached;
-  const { platform, write, inputWork } = readStaticWatches();
   const sensors = [
-    platform,
-    write,
+    fs.readFileSync(WATCH_PLATFORM_PATH, "utf8"),
+    fs.readFileSync(WRITE_WATCH_PATH, "utf8"),
     ...(nativeFrames ? ["window.lfWatchPlatform.nativeFrames();"] : []),
-    inputWork,
-    bundleWatchRuntime(shifts),
+    fs.readFileSync(INPUT_WORK_WATCH_PATH, "utf8"),
+    runtimeWatch,
   ];
   const script =
     "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n" +
@@ -222,10 +198,6 @@ function placeStepMatches(actual: string, expected: string): boolean {
   return expectedClasses.every((cls) => actualSet.has(cls));
 }
 
-function deepEqual(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 function isProblem(problem: BrowserProblem, expected: ProblemMatcher): boolean {
   if (typeof expected === "function") return expected(problem);
   if (typeof expected === "string") {
@@ -247,7 +219,7 @@ function isProblem(problem: BrowserProblem, expected: ProblemMatcher): boolean {
         if (typeof a !== "string" || typeof e !== "string") return false;
         if (!placeStepMatches(a, e)) return false;
       }
-    } else if (!deepEqual(actual, value)) {
+    } else if (!isDeepStrictEqual(actual, value)) {
       return false;
     }
   }
@@ -282,11 +254,25 @@ function stateOf(page: Page): WatchState {
   return state;
 }
 
-function takeBrowserErrors(page: Page): BrowserProblem[] {
-  const state = stateOf(page);
-  const taken = state.errors.slice();
-  state.errors.length = 0;
-  return taken;
+function recordError(state: WatchState, problem: BrowserProblem): void {
+  state.errors.push(problem);
+  for (const wake of state.waiters) wake();
+  state.waiters.clear();
+}
+
+function waitForFirstError(page: Page, state: WatchState): Promise<void> {
+  if (state.errors.length > 0 || page.isClosed()) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      state.waiters.delete(done);
+      page.off("close", done);
+      resolve();
+    };
+    const timer = setTimeout(done, SERVED_TIMEOUT_MS);
+    state.waiters.add(done);
+    page.once("close", done);
+  });
 }
 
 export async function consumeBrowserErrors(
@@ -300,11 +286,8 @@ export async function consumeBrowserErrors(
   if (!matchers.length) return [];
 
   const state = stateOf(page);
-  const deadline = Date.now() + SERVED_TIMEOUT_MS;
-  while (state.errors.length === 0 && !page.isClosed() && Date.now() < deadline) {
-    await page.waitForTimeout(25);
-  }
-  const errors = takeBrowserErrors(page);
+  await waitForFirstError(page, state);
+  const errors = state.errors.splice(0);
   const ok =
     errors.length > 0 &&
     errors.every((error) => matchers.some((matcher) => isProblem(error, matcher)));
@@ -334,7 +317,7 @@ export async function confirmingResizeNotices(
     try {
       await act();
     } catch (err) {
-      errors.push(...notices);
+      for (const notice of notices) recordError(state, notice);
       throw err;
     } finally {
       state.resizeNotices = outside;
@@ -351,23 +334,27 @@ export async function confirmingResizeNotices(
     confirmingNotices = await runNoticed(again ?? attempt);
   } catch (err) {
     for (const notice of notices) {
-      if (!errors.some((e) => deepEqual(e, notice))) errors.push(notice);
+      if (!errors.some((e) => isDeepStrictEqual(e, notice))) {
+        recordError(state, notice);
+      }
     }
     throw err;
   } finally {
     const repeated = errors.slice(start);
     for (const problem of first) {
-      const idx = repeated.findIndex((candidate) => deepEqual(candidate, problem));
+      const idx = repeated.findIndex((candidate) =>
+        isDeepStrictEqual(candidate, problem),
+      );
       if (idx !== -1) {
         repeated.splice(idx, 1);
       } else {
-        errors.push(problem);
+        recordError(state, problem);
       }
     }
   }
   if (confirmingNotices.length > 0) {
     const firstNotice = confirmingNotices[0]!;
-    errors.push({
+    recordError(state, {
       ...firstNotice,
       values: { ...firstNotice.values, confirmation: "recurred" },
     });
@@ -428,15 +415,9 @@ interface WatchPageOptions {
   readonly cpuThrottle?: number | null;
 }
 
-export interface WatchedContext {
-  readonly raw: BrowserContext;
-  newPage(options?: { readonly nativeFrames?: boolean }): Promise<Page>;
-  close(): Promise<void>;
-}
-
 export interface WatchedBrowser {
   readonly unwatched: Browser;
-  newContext(options?: BrowserContextOptions): Promise<WatchedContext>;
+  newContext(options?: BrowserContextOptions): Promise<BrowserContext>;
   newPage(
     options?: BrowserContextOptions & { readonly nativeFrames?: boolean },
   ): Promise<Page>;
@@ -454,8 +435,18 @@ export function createWatchedBrowser(
   browser: Browser,
   defaults: WatchedBrowserOptions,
 ): WatchedBrowser {
-  const ownedContexts: BrowserContext[] = [];
+  const ownedContexts = new Set<BrowserContext>();
   const watchedPages: Page[] = [];
+
+  async function closeContext(context: BrowserContext): Promise<void> {
+    if (!ownedContexts.delete(context)) return;
+    for (const page of context.pages()) {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      clearInPageRoutes(page);
+    }
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await context.close();
+  }
 
   async function instrumentPage(page: Page, options: WatchPageOptions): Promise<Page> {
     if (pageWatchStates.has(page)) return page;
@@ -463,11 +454,18 @@ export function createWatchedBrowser(
     const javaScriptEnabled = options.javaScriptEnabled ?? true;
     const state: WatchState = {
       errors: [],
+      waiters: new Set(),
       javaScriptEnabled,
       resizeNotices: null,
     };
     pageWatchStates.set(page, state);
     watchedPages.push(page);
+
+    const originalUnrouteAll = page.unrouteAll.bind(page);
+    page.unrouteAll = async (unrouteOptions) => {
+      clearInPageRoutes(page);
+      return originalUnrouteAll(unrouteOptions);
+    };
 
     page.context().setDefaultTimeout(SERVED_TIMEOUT_MS);
 
@@ -512,12 +510,12 @@ export function createWatchedBrowser(
               (wrongType.has(cutMatch[1]) && !typeRefused.has(cutMatch[1])) ||
               cutMatch[1].startsWith("file:"))))
       ) {
-        state.errors.push(problem);
+        recordError(state, problem);
       }
     });
 
     page.on("pageerror", (error: Error) => {
-      state.errors.push(exceptionFinding(error));
+      recordError(state, exceptionFinding(error));
     });
 
     if (!javaScriptEnabled) return page;
@@ -535,7 +533,7 @@ export function createWatchedBrowser(
         if (problem.code === "resize-loop" && state.resizeNotices !== null) {
           state.resizeNotices.push(problem);
         } else {
-          state.errors.push(problem);
+          recordError(state, problem);
         }
       },
     );
@@ -544,7 +542,7 @@ export function createWatchedBrowser(
     await page.exposeBinding(
       "__leafWatchFinding",
       (_source, found: Record<string, unknown>) => {
-        state.errors.push(readWatchFinding(found));
+        recordError(state, readWatchFinding(found));
       },
     );
     const shifts = options.watchShifts ?? defaults.watchShifts;
@@ -556,40 +554,41 @@ export function createWatchedBrowser(
   return {
     unwatched: browser,
 
-    async newContext(options?: BrowserContextOptions): Promise<WatchedContext> {
+    async newContext(options?: BrowserContextOptions): Promise<BrowserContext> {
       const context = await browser.newContext(options);
-      ownedContexts.push(context);
+      ownedContexts.add(context);
       const javaScriptEnabled = options?.javaScriptEnabled ?? true;
-      return {
-        raw: context,
-        async newPage(pageOptions?: { readonly nativeFrames?: boolean }) {
-          const page = await context.newPage();
-          return instrumentPage(page, {
-            javaScriptEnabled,
-            watchShifts: defaults.watchShifts,
-            cpuThrottle: defaults.cpuThrottle,
-            ...(pageOptions?.nativeFrames !== undefined
-              ? { nativeFrames: pageOptions.nativeFrames }
-              : {}),
-          });
-        },
-        async close() {
-          for (const page of context.pages()) {
-            await page.unrouteAll({ behavior: "ignoreErrors" });
-            clearInPageRoutes(page);
+      return new Proxy(context, {
+        get(target, prop) {
+          if (prop === "newPage") {
+            return async () =>
+              instrumentPage(await target.newPage(), {
+                javaScriptEnabled,
+                watchShifts: defaults.watchShifts,
+                cpuThrottle: defaults.cpuThrottle,
+              });
           }
-          await context.unrouteAll({ behavior: "ignoreErrors" });
-          await context.close();
+          if (prop === "close") {
+            return () => closeContext(target);
+          }
+          const value: unknown = Reflect.get(target, prop, target);
+          return typeof value === "function" ? value.bind(target) : value;
         },
-      };
+      });
     },
 
     async newPage(
       options?: BrowserContextOptions & { readonly nativeFrames?: boolean },
     ): Promise<Page> {
       const { nativeFrames, ...contextOptions } = options ?? {};
-      const context = await this.newContext(contextOptions);
-      return context.newPage(nativeFrames !== undefined ? { nativeFrames } : undefined);
+      const context = await browser.newContext(contextOptions);
+      ownedContexts.add(context);
+      return instrumentPage(await context.newPage(), {
+        javaScriptEnabled: contextOptions.javaScriptEnabled ?? true,
+        watchShifts: defaults.watchShifts,
+        cpuThrottle: defaults.cpuThrottle,
+        ...(nativeFrames !== undefined ? { nativeFrames } : {}),
+      });
     },
 
     async finish({ drainWatches }): Promise<void> {
@@ -627,18 +626,21 @@ export function createWatchedBrowser(
         }
       }
 
-      for (const context of ownedContexts.slice().reverse()) {
-        for (const page of context.pages()) {
-          await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
-          clearInPageRoutes(page);
+      const closeErrors: unknown[] = [];
+      for (const context of [...ownedContexts].reverse()) {
+        try {
+          await closeContext(context);
+        } catch (err) {
+          closeErrors.push(err);
         }
-        await context.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
-        await context.close().catch(() => undefined);
       }
 
       if (drainError) throw drainError;
       if (drainWatches && problems.length > 0) {
         throw new Error(`Browser problems detected:\n${problems.join("\n")}`);
+      }
+      if (closeErrors.length > 0) {
+        throw closeErrors[0];
       }
     },
   };

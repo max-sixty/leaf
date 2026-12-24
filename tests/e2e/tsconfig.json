@@ -1,37 +1,16 @@
 {
-  "extends": "../../browser/types/tsconfig.paths.json",
+  "extends": "../../browser/types/tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": [
-      "ES2022",
-      "ES2023.Array",
-      "ES2024.Promise",
-      "ES2024.Collection",
-      "ES2025.Collection",
-      "ESNext.TypedArrays",
-      "DOM",
-      "DOM.Iterable",
-      "ESNext.Disposable"
-    ],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "strict": true,
-    "allowJs": true,
-    "allowUnusedLabels": false,
-    "allowUnreachableCode": false,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noUncheckedSideEffectImports": true,
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "noEmit": true,
+    "checkJs": false,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "plugins": []
   },
-  "include": ["../../browser/types/*.d.ts", "../../playwright.config.ts", "**/*.ts"]
+  "include": [
+    "../../browser/types/*.d.ts",
+    "../../.config/playwright.config.ts",
+    "**/*.ts"
+  ]
 }

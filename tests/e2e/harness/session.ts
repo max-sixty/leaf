@@ -30,7 +30,7 @@ const FAILING_HARNESS_PROGRAMS = path.join(
   "failing",
 );
 
-const LINUX_FONTCONFIG = path.join(REPO_ROOT, "tests", "fonts.conf");
+export const LINUX_FONTCONFIG = path.join(REPO_ROOT, "tests", "fonts.conf");
 
 // Scrub every harness identity and sandbox variable so tests never act as or leak
 // into the developer's live session (matches `harness.IDENTITY_VARIABLES` and

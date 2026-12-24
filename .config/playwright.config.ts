@@ -1,9 +1,10 @@
 import { defineConfig } from "playwright/test";
-import type { LeafTestOptions } from "./tests/e2e/harness/fixtures.ts";
+import type { LeafTestOptions } from "../tests/e2e/harness/fixtures.ts";
 import {
   HANDOVER_DEADLINE_MS,
+  LINUX_FONTCONFIG,
   SERVED_TIMEOUT_MS,
-} from "./tests/e2e/harness/session.ts";
+} from "../tests/e2e/harness/session.ts";
 
 // Matches `FIREFOX_PREFS` in `dev/leaf_dev/browser.py`.
 const FIREFOX_PREFS = {
@@ -24,18 +25,35 @@ function parseCpuThrottle(raw: string | undefined): number | null {
   return rate;
 }
 
+function browserLaunchEnv(): Record<string, string> | undefined {
+  if (process.platform !== "linux") return undefined;
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  env["FONTCONFIG_FILE"] = LINUX_FONTCONFIG;
+  return env;
+}
+
 const cpuThrottle = parseCpuThrottle(process.env["LEAF_CPU_THROTTLE"]);
+const launchEnv = browserLaunchEnv();
+const chromiumLaunchOptions = launchEnv ? { env: launchEnv } : undefined;
 
 export default defineConfig<LeafTestOptions>({
-  testDir: "tests/e2e",
-  outputDir: ".tmp/playwright-results",
-  timeout: SERVED_TIMEOUT_MS,
+  testDir: "../tests/e2e",
+  outputDir: "../.tmp/playwright-results",
+  globalSetup: "../tests/e2e/harness/global-setup.ts",
+  // Match the handover progress budget so individual actions/expectations still
+  // fail at SERVED_TIMEOUT_MS without cutting a valid handover short.
+  timeout: HANDOVER_DEADLINE_MS,
   expect: {
     timeout: SERVED_TIMEOUT_MS,
   },
   use: {
     actionTimeout: SERVED_TIMEOUT_MS,
     navigationTimeout: HANDOVER_DEADLINE_MS,
+    viewport: { width: 1200, height: 900 },
+    colorScheme: "light",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     cpuThrottle,
@@ -44,17 +62,26 @@ export default defineConfig<LeafTestOptions>({
     {
       name: "smoke",
       testMatch: /smoke\/.*\.spec\.ts/,
-      use: { browserName: "chromium" },
+      use: {
+        browserName: "chromium",
+        ...(chromiumLaunchOptions ? { launchOptions: chromiumLaunchOptions } : {}),
+      },
     },
     {
       name: "browser",
       testMatch: /browser\/.*\.spec\.ts/,
-      use: { browserName: "chromium" },
+      use: {
+        browserName: "chromium",
+        ...(chromiumLaunchOptions ? { launchOptions: chromiumLaunchOptions } : {}),
+      },
     },
     {
       name: "journeys",
       testMatch: /journeys\/.*\.spec\.ts/,
-      use: { browserName: "chromium" },
+      use: {
+        browserName: "chromium",
+        ...(chromiumLaunchOptions ? { launchOptions: chromiumLaunchOptions } : {}),
+      },
     },
     {
       name: "browser-firefox",
@@ -63,6 +90,7 @@ export default defineConfig<LeafTestOptions>({
         browserName: "firefox",
         launchOptions: {
           firefoxUserPrefs: { ...FIREFOX_PREFS },
+          ...(launchEnv ? { env: launchEnv } : {}),
         },
       },
     },

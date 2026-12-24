@@ -26,7 +26,7 @@
     "check:tools": "tsc --project build/tsconfig.json",
     "check:e2e": "tsc --noEmit --project tests/e2e/tsconfig.json",
     "check": "pnpm run check:hooks && pnpm run check:tools && pnpm run check:framework && pnpm run test:runtime && pnpm run check:worker && pnpm run check:server && pnpm run check:e2e",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --config .config/playwright.config.ts",
     "test:worker": "vitest run --root worker",
     "test:server": "bun --bun node_modules/vitest/vitest.mjs run server",
     "test:dev-node": "node --test dev/tests/node/*.cjs",

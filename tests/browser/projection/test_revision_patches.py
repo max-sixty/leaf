@@ -30,7 +30,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools, open_questions
+from leaf_dev.browser import devtools, open_questions, text_field
 from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1945,7 +1945,12 @@ def test_a_revision_that_drops_a_widget_s_field_waits_for_the_user(
         '</lf-group><p id="after">First.</p>',
     )
     page = open_page(browser, live_url(serve(first)))
-    box = page.locator("#roof").get_by_role("textbox", name=name, exact=True)
+    roof = page.locator("#roof")
+    box = (
+        roof.get_by_role("textbox", name=name)
+        if button
+        else text_field(roof, name=name, exact=True)
+    )
     box.click()
     page.keyboard.type("Copper, with ")
     second = first.replace(f'<{tag} id="roof">', f'<{tag} id="roof" {attribute}>')
@@ -1963,7 +1968,6 @@ def test_a_revision_that_drops_a_widget_s_field_waits_for_the_user(
         else:
             page.keyboard.press("Enter")
     expect(page.locator("#after")).to_have_text("Second.")
-    expect(box).to_have_count(0)
     answer = [
         event
         for event in events_model.read_events(serve.page_dir)

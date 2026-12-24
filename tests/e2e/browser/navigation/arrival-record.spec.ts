@@ -876,7 +876,7 @@ for (const [where, source, scrolls] of [
   ["in what a script draws", SCRIPT_DRAWN_PAGE, false],
 ] as const)
   test(
-    `a wheel turned while a reload starts leaves the reader where they were (${where})`,
+    `a scroll while a reload starts leaves the reader where they were (${where})`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       await openPage(page, (await serve(heldBack(source))).url);
@@ -905,6 +905,7 @@ for (const [where, source, scrolls] of [
         await page.mouse.wheel(0, -200);
         await page.waitForSelector("body[data-wheeled]");
         if (scrolls) await expect.poll(() => topOf(line)).toBeGreaterThan(there + 190);
+        else await page.keyboard.press("PageDown");
       });
       await waitUntilReady(page);
       await scrollSettled(page);

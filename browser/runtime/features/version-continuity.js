@@ -58,6 +58,7 @@ import {
   placeKept,
   scrollChoices,
   scrollLimit,
+  scrollsFor,
 } from "../dom/scrolling.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 
@@ -1185,15 +1186,14 @@ export function createVersionContinuity({
     const currentIntent = restoration.intent;
     // Until its place lands by its words (`landArrival`), the page stands at the offset
     // the reader left, so a scroll meanwhile goes on from there rather than from the top.
-    // Nothing done while the page was still blank ends the arrival, and nor does a wheel
-    // turned on one too short to reach that offset until its scripts draw, where it moved
-    // nothing.
+    // Nothing done while the page was still blank ends the arrival, and nor does a scroll
+    // that moved nothing, on a page too short to reach that offset until its scripts draw.
     const { record: left } = restoration;
     let standing                                        = left ? [] : null;
-    let onlyWheels = true;
+    let onlyScrolls = true;
     const standWhereLeft = () => {
       if (!left || !standing) return;
-      if (onlyWheels && standing.every(([box, top]) => box.scrollTop === top))
+      if (onlyScrolls && standing.every(([box, top]) => box.scrollTop === top))
         restoration.countFromNow();
       standing = null;
       if (!currentIntent()) return;
@@ -1215,7 +1215,7 @@ export function createVersionContinuity({
     };
     standWhereLeft();
     const stopHearing = onUserInput((event) => {
-      onlyWheels &&= event.type === "wheel";
+      onlyScrolls &&= scrollsFor(event);
     });
     installReadingContinuity();
     addEventListener(

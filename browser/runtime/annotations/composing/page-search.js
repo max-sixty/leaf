@@ -82,6 +82,7 @@ import { contextAround, pageMatches } from "../../readings/passage-search.js";
 import {
   PageWalk,
   quoteFrom,
+  spanIn,
   wholePage,
 
 
@@ -180,6 +181,14 @@ const matchIsRangeable = (segments       ) =>
     ({ node, start, end }) =>
       node.isConnected && start >= 0 && start <= end && end <= node.length,
   );
+// Whether the page still says a match's words where `reading` had them.
+const stillSaid = (segments       , reading             ) => {
+  const now = wholePage();
+  const said = (page             ) => page.raw.slice(...spanIn(page, segments));
+  return (
+    segments.every(({ node }) => now.positions.has(node)) && said(now) === said(reading)
+  );
+};
 const staticRange = (from         , to         ) => {
   const [startContainer, startOffset] = segmentBounds(from);
   const [, , endContainer, endOffset] = segmentBounds(to);
@@ -759,19 +768,23 @@ export class PageFinder extends Context.Service                               ()
                 goTo(ListNavigation.step(active, found.length - 1, direction), false);
             }),
           ),
-        // Waits for the search to say where the match stands in the page as it is now, and
-        // selects none in its place where the page no longer has it.
-        choose: () =>
-          void runStep(
+        // Where the page no longer has the match, it selects none in its place, and waits
+        // for the search to say where the user stands instead.
+        choose: () => {
+          const { found, active, reading } = search.peek();
+          const was = found[active];
+          runStep(Effect.void);
+          if (was && stillSaid(was, reading )) return accept(was);
+          runStep(
             Effect.gen(function* () {
-              const was = search.peek().found[search.peek().active];
               refresh();
-              if (!(yield* settled(({ active }) => active >= 0))) return;
-              const { found, active } = search.peek();
-              const standing = found[active];
-              if (standing && (!was || sameMatch(was, standing))) accept(standing);
+              if (!(yield* settled((now) => now.active >= 0)) || was) return;
+              const now = search.peek();
+              const standing = now.found[now.active];
+              if (standing) accept(standing);
             }),
-          ),
+          );
+        },
         repeat: (direction) => {
           if (!accepted) return say.notice("No search to repeat");
           const { query } = accepted;

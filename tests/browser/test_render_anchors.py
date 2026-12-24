@@ -6918,16 +6918,12 @@ FAST_CLOCK = """() => {
   performance.now = () => now() + (ahead += 20);
 }"""
 # The tasks the runtime yields to held, so a page search stands unfinished between two
-# slices until `__held` runs, or `__release` runs them all. Each keeps the input that
-# asked for it, as the watch keeps it for a task it wraps (`input_work_watch.js`).
+# slices until `__held` runs, or `__release` runs them all.
 HOLD_TASKS = """() => {
   const { scheduler } = window;
   const post = scheduler.postTask.bind(scheduler);
   window.__held = [];
-  scheduler.postTask = (task) => {
-    window.__held.push(window.lfInputWork.capture(task));
-    return Promise.resolve();
-  };
+  scheduler.postTask = (task) => (window.__held.push(task), Promise.resolve());
   window.__release = () => {
     delete scheduler.postTask;
     for (const task of window.__held.splice(0)) post(task);
@@ -6977,7 +6973,7 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     browser, serve
 ):
     """A change to the page's words, such as a step opening a match's tab, makes the
-    search find its matches again. Enter pressed before it does waits, then selects the
+    search find its matches again. Enter pressed before it does selects the
     match the search stood on; read off the matches found so far, it fell through to the
     field and selected nothing. Each slice takes one step (`FAST_CLOCK`) and waits to be run
     (`HOLD_TASKS`), and the search's first step finds a match the page hides."""
@@ -6998,8 +6994,6 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
         }"""
     )
     page.keyboard.press("Enter")
-    expect(status).to_have_text("…")
-    page.evaluate("() => window.__release()")
     page.wait_for_function(
         "() => getSelection().anchorNode?.parentElement?.closest('lf-text-document')"
         "?.id === 'd0' && String(getSelection()) === 'needle'"

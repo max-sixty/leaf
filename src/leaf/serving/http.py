@@ -102,7 +102,7 @@ color:color-mix(in srgb,CanvasText 64%,Canvas);cursor:pointer;user-select:none}
 pre button:hover{color:CanvasText}
 pre svg{width:12px;fill:none;stroke:currentColor;stroke-width:1.6;
 stroke-linecap:round;stroke-linejoin:round}
-@media(hover:hover){pre:not(:hover,:focus-within) button{opacity:0}}
+@media(hover:hover){pre:not(:hover,:has(:focus-visible)) button{opacity:0}}
 @media(hover:none){pre{padding-right:2.25rem}}
 """
 _COPY_SCRIPT = """

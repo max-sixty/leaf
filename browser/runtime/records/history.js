@@ -1187,7 +1187,10 @@ export function mountHistory({
         !event.defaultPrevented && location.href === url.href && followFragment(url);
       if (arrive) void arrive();
     };
-    if (hashChange) window.addEventListener("hashchange", land, { once: true });
+    // No `hashchange` comes of a link the page handles itself, so the next one heard may
+    // be the one Leaf fires for a later step Back to this address (`tellTraversal`).
+    const hear = ({ isTrusted }       ) => isTrusted && land();
+    if (hashChange) window.addEventListener("hashchange", hear, { once: true });
     else nextRender(land);
   });
 }

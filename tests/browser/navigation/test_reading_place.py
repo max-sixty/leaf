@@ -642,6 +642,32 @@ def test_a_link_the_page_cancels_lands_nothing(request, serve, engine):
     expect(help_link).to_be_focused()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_links_the_page_handles_itself_land_nothing_later(request, serve, engine):
+    """A page that handles its own links through the Navigation API hears no `hashchange`
+    of them, and a step Back to one's address returns to where the user was there."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(TARGET_PAGE)))
+    page.evaluate(
+        """() => navigation.addEventListener("navigate", (event) => {
+          if (event.sourceElement) event.intercept({ handler() {} });
+        })"""
+    )
+    page.locator("#to-section").click()
+    page.wait_for_function("location.hash === '#section'")
+    rendered(page)
+    page.locator("#to-help").click()
+    page.wait_for_function("location.hash === '#help'")
+    rendered(page)
+    page.evaluate("scrollTo(0, 0)")
+    page.go_back()
+    page.wait_for_function("location.hash === '#section'")
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    scroll_settled(page)
+    expect(page.locator("#section")).not_to_be_focused()
+    assert page.evaluate("scrollY") < 200
+
+
 QUEUE_PAGE = leaf_page(
     "Queue",
     """

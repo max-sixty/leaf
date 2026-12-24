@@ -8,17 +8,16 @@ While a turn runs, its hooks hand it the input, between its steps and as it woul
 at once where nothing would show it the turn's end. It asks the pages what waits each time
 (`codex.waiting_delivery`), so what a turn read or answered meanwhile is never offered.
 
-Where the desktop app exposes its router, the adapter asks the app to start a turn
-with the complete delivery as a tool output (`codex_desktop.py`). If the router is absent
-or refuses the start, the adapter uses `codex queue` as it does in a terminal.
-Codex shows that message in the user's name. Send only the XML pointer so the
-one line the user sees identifies Leaf as its source.
+The adapter queues a pointer to the delivery (`codex queue`), in a terminal and in the
+desktop app alike. Codex shows that message in the user's name, since its queue takes no
+other input (`notes/codex-integration.md`). Send only the XML pointer so the one line the
+user sees identifies Leaf as its source.
 
 Input in the queue is still unread, so the page doesn't acknowledge it and the hooks of
 whichever turn runs next hand it over. The adapter queues each input once
 (`codex.needs_turn`), whether or not Codex ever opens its pointer. What comes before a
 pointer opens is handed over by that turn's hooks, so the adapter queues no second pointer
-until a turn has opened, or until one should have (`SETTLE_WINDOW`), since Codex may have
+until a turn has opened, or until one should have (`POINTER_WINDOW`), since Codex may have
 lost the first.
 
 On the macOS desktop, the adapter wakes a queued chat
@@ -33,21 +32,10 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 
-from leaf.agents.codex import (
-    AppServerDeliveryUncertain,
-    fail_unconfirmed,
-    record_taken,
-    waiting_delivery,
-)
-from leaf.agents.codex_desktop import DesktopUnavailable, start_desktop_delivery
-from leaf.agents.delivery import (
-    confirm_entered,
-    delivery_pointer_xml,
-    inline_delivery,
-)
+from leaf.agents.codex import record_taken, waiting_delivery
+from leaf.agents.delivery import confirm_entered, delivery_pointer_xml
 from leaf.agents.presence import session_turn_running
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
@@ -61,10 +49,9 @@ from leaf.records.transaction import held_pages
 from leaf.source.layer import is_running_leaf
 
 QUEUE_TIMEOUT = 20
-# How long an idle chat may take to show a start the app never confirmed: longer than
-# the app's router waits on one (`app_server.START_TIMEOUT`), with room for the app to
-# load the chat first. Codex opens a queued pointer sooner, within its ten-second check.
-SETTLE_WINDOW = 60
+# How long an idle chat may take to open a queued pointer: longer than Codex's ten-second
+# check of its queue, with room for the app to load the chat first.
+POINTER_WINDOW = 60
 
 
 def _run_codex(codex_path: str, *arguments: str) -> None:
@@ -102,10 +89,6 @@ def queue_delivery(
     _run_codex(codex_path, *arguments)
 
 
-def _in_desktop_chat() -> bool:
-    return os.environ.get("CODEX_INTERNAL_ORIGINATOR_OVERRIDE") == "Codex Desktop"
-
-
 def _wake_desktop_queue(thread_id: str) -> None:
     """Resume an already queued desktop chat without opening or focusing it.
 
@@ -113,7 +96,10 @@ def _wake_desktop_queue(thread_id: str) -> None:
     Codex still owns dispatch and starts only when idle. If the wake fails, the
     accepted message remains in the queue for Codex's external-write watcher.
     """
-    if sys.platform != "darwin" or not _in_desktop_chat():
+    if (
+        sys.platform != "darwin"
+        or os.environ.get("CODEX_INTERNAL_ORIGINATOR_OVERRIDE") != "Codex Desktop"
+    ):
         return
     try:
         subprocess.run(
@@ -139,44 +125,30 @@ def adapter_start_lock_path(session_id: str) -> Path:
     return session_file(session_id, "start")
 
 
-@dataclass(frozen=True)
-class Handed:
-    """A delivery given to Codex that no page says it has yet: the turn that took it, or
-    None for its queue. `asked` is when the app was asked for a turn it never confirmed."""
-
-    payload: dict
-    turn: str | None = None
-    asked: float | None = None
-
-
 class Offers:
     """One adapter's offers to its task, one delivery at a time.
 
-    `handed` is what the last offer left unsettled, and nothing else is offered until
-    `_settle` clears it: page writes cut short after Codex took the delivery, or a
-    desktop start the app may have run. It lives in this process alone, since what it
-    guards is recorded elsewhere: an adapter started after this one died finds in the
-    pages what was handed over, and in the task's transcript what reached the model.
+    `handed` is the delivery Codex's queue took whose page writes were cut short, and
+    nothing else is offered until `_settle` writes them.
     """
 
     def __init__(self, codex_path: str, harness: Harness):
         self.codex_path = codex_path
         self.harness = harness
         self.session_id = harness.session
-        self.handed: Handed | None = None
+        self.handed: dict | None = None
         # When Codex's queue last took a pointer, and the session's latest turn then.
         self.queued: tuple[float, str | None] | None = None
 
     def step(self, waits: bool) -> bool:
-        """Settle the last offer, then offer the task what waits on its pages where the
-        caller found some (`waits`) and no running turn would take it through a hook.
-        Return whether Codex took something."""
+        """Offer the task what waits on its pages where the caller found some (`waits`)
+        and no running turn would take it through a hook. Return whether Codex took
+        something."""
         # Resume may start with no input and therefore no prompt hook, so read the
         # provider's lifecycle first, which also closes an interrupted turn.
         observed = sync_transcript_turn(self.session_id)
-        if self.handed is not None:
-            self._settle()
-        if self.handed is not None or not waits:
+        self._settle()
+        if not waits:
             return False
         if (hooks_ran(self.session_id) or self._transcript()) and (
             self._pointer_waits(observed) or self._turn_running()
@@ -192,14 +164,12 @@ class Offers:
             # queued is about to open.
             return False
         # An interrupted turn runs no later hook to confirm what it read.
-        self._confirm_entered()
+        confirm_entered(self.harness, {"transcript_path": self._transcript()})
         payload = waiting_delivery(self.session_id)
         if payload is None or session_record(self.session_id) != observed:
             # A prompt, an ending or a tool step came while the pages were read, and
             # its hooks may hand over the same input: look again.
             return False
-        if _in_desktop_chat() and self._started_in_desktop_chat(payload):
-            return self.handed is None
         queue_delivery(
             self.codex_path, self.session_id, delivery_pointer_xml(payload["id"])
         )
@@ -207,61 +177,18 @@ class Offers:
         # dies here leaves the input to be queued again rather than risk losing it. The
         # second turn's `leaf delivery read` says it repeats the first
         # (`delivery.earlier_pickup`).
-        self.handed = Handed(payload)
+        self.handed = payload
         self.queued = time.monotonic(), observed["turn"] if observed else None
         self._settle()
         _wake_desktop_queue(self.session_id)
         return True
 
-    def _started_in_desktop_chat(self, payload: dict) -> bool:
-        """Whether the desktop app took this delivery's start, confirmed or not. False
-        leaves it to the queue, with the reason in the adapter's log."""
-        try:
-            self.handed = Handed(
-                payload, start_desktop_delivery(self.session_id, payload)
-            )
-        except DesktopUnavailable as error:
-            print(
-                f"Codex desktop start not taken; queueing instead: {error}",
-                file=sys.stderr,
-                flush=True,
-            )
-            return False
-        except AppServerDeliveryUncertain as error:
-            print(
-                "Codex desktop start unconfirmed; settling it from the chat's "
-                f"transcript: {error}",
-                file=sys.stderr,
-                flush=True,
-            )
-            self.handed = Handed(payload, asked=time.monotonic())
-            return True
-        self._settle()
-        return True
-
     def _settle(self) -> None:
-        """Write on the pages what became of the delivery last handed over, and clear it.
-
-        The app may have run a start it never confirmed, and may still steer it into a
-        running turn. So such a delivery stands until the chat's transcript shows it, or
-        until the chat has been idle past `SETTLE_WINDOW`, when the user is told that
-        nothing confirmed it and Leaf doesn't send it again."""
-        assert self.handed is not None
-        payload = self.handed.payload
-        if self.handed.asked is None:
-            record_taken(payload, self.session_id, self.handed.turn)
-        elif self._entered(payload["id"]):
-            self._confirm_entered()
-        elif (
-            self._turn_running()
-            or time.monotonic() - self.handed.asked <= SETTLE_WINDOW
-        ):
-            return
-        else:
-            # A turn the user prompted meanwhile may have been handed the same input.
-            self._confirm_entered()
-            fail_unconfirmed(payload, self.session_id)
-        self.handed = None
+        """Write on the pages that Codex's queue holds the last delivery, where that is
+        still unwritten."""
+        if self.handed is not None:
+            record_taken(self.handed, self.session_id, None)
+            self.handed = None
 
     def _pointer_waits(self, observed: dict | None) -> bool:
         """Whether the last pointer queued may still open a turn: none has opened since,
@@ -269,7 +196,7 @@ class Offers:
         if self.queued is None or observed is None:
             return False
         at, turn = self.queued
-        return observed["turn"] == turn and time.monotonic() - at <= SETTLE_WINDOW
+        return observed["turn"] == turn and time.monotonic() - at <= POINTER_WINDOW
 
     def _transcript(self) -> str | None:
         return (session_record(self.session_id) or {}).get("transcript_path")
@@ -280,18 +207,6 @@ class Offers:
         return turn_open(session_record(self.session_id)) and session_turn_running(
             self.session_id
         )
-
-    def _entered(self, delivery_id: str) -> bool:
-        contexts = self.harness.entered_context(
-            {"transcript_path": self._transcript()}, delivery_id
-        )
-        return any(
-            inline is not None and inline[0]["id"] == delivery_id
-            for inline in map(inline_delivery, contexts)
-        )
-
-    def _confirm_entered(self) -> None:
-        confirm_entered(self.harness, {"transcript_path": self._transcript()})
 
 
 @contextmanager

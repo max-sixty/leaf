@@ -3308,8 +3308,8 @@ class CodexRollout:
         )
 
     def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
-        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        """A `leaf_delivery` tool output starting `turn`, in the record Codex
+        wrote (`notes/codex-integration.md`)."""
         self.write(
             "event_msg",
             type="item_completed",

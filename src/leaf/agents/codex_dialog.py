@@ -9,8 +9,8 @@ keeps the answer in the session's runtime record (`sessions.note_dialog`), where
 `CodexHarness.live_turn` reads it.
 
 A chat the desktop app holds runs on a server no other process can reach
-(`codex_desktop.py`), and `codex --no-daemon` runs one of its own. Neither says anything
-here, so their pages show only what the turn's hooks and transcript do.
+(`notes/codex-integration.md`), and `codex --no-daemon` runs one of its own. Neither says
+anything here, so their pages show only what the turn's hooks and transcript do.
 
 Codex's `PermissionRequest` hook can't stand in for this. It runs before Codex settles
 who answers, which may be its own automatic reviewer, and no hook runs as the user

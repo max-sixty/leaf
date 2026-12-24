@@ -7,7 +7,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { openPage, panelTab, select, told } from "../harness/waits.ts";
+import { openPage, panelTab, select, told, wordBox } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -24,41 +24,6 @@ const FORMULAS = leafPage(
     "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K}</code></pre>" +
     `<p id="series">The series runs <code class="language-math">${LONG}</code>.</p>`,
 );
-
-interface WordBox {
-  readonly x: number;
-  readonly right: number;
-  readonly y: number;
-}
-
-function wordAt(
-  page: Parameters<typeof openPage>[0],
-  id: string,
-  word: string,
-): Promise<WordBox> {
-  return page.evaluate(
-    ([holderId, sought]: readonly [string, string]) => {
-      const holder = document.getElementById(holderId);
-      if (!holder) throw new Error(`missing #${holderId}`);
-      const walker = document.createTreeWalker(
-        holder.shadowRoot ?? holder,
-        NodeFilter.SHOW_TEXT,
-      );
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node as Text;
-        const at = text.data.indexOf(sought);
-        if (at < 0 || text.parentElement?.localName === "style") continue;
-        const range = document.createRange();
-        range.setStart(text, at);
-        range.setEnd(text, at + sought.length);
-        const box = range.getBoundingClientRect();
-        return { x: box.x, right: box.right, y: box.y + box.height / 2 };
-      }
-      throw new Error(`no ${sought} in #${holderId}`);
-    },
-    [id, word] as const,
-  );
-}
 
 test(
   "a formula is drawn as MathML and quoted by its LaTeX",
@@ -91,22 +56,24 @@ test(
       }),
     ).toBe(true);
 
-    const start = await wordAt(page, "cost", "costs");
+    const cost = page.locator("#cost");
+    const start = await wordBox(cost, "costs");
+    const startY = start.y + start.height / 2;
     const formula = await page.locator("#cost code").boundingBox();
     if (!formula) throw new Error("missing #cost code bounding box");
-    const end = await wordAt(page, "cost", "cached");
+    const end = await wordBox(cost, "cached");
     for (const [x, quote] of [
       [formula.x + formula.width / 2, "costs c(x) = h x + c_0"],
       [end.right - 1, "costs c(x) = h x + c_0 cached"],
     ] as const) {
       await page.evaluate(() => getSelection()?.removeAllRanges());
-      await select(page, [start.x + 1, start.y], [x, start.y]);
+      await select(page, [start.x + 1, startY], [x, startY]);
       const anchor = await anchors.call("selectedPassage", page);
       expect(anchor?.quote).toBe(quote);
     }
 
     await page.evaluate(() => getSelection()?.removeAllRanges());
-    await page.mouse.click(formula.x + formula.width / 2, start.y);
+    await page.mouse.click(formula.x + formula.width / 2, startY);
     expect(await anchors.call("selectedPassage", page)).toBeNull();
   },
 );

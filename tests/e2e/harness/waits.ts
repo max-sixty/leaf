@@ -346,26 +346,50 @@ export async function select(
   await page.mouse.up();
 }
 
-/** Center coordinates of the first drawn occurrence of `word` inside `locator`. */
-export function wordPoint(
-  locator: Locator,
-  word: string,
-): Promise<{ readonly x: number; readonly y: number }> {
+export interface WordBox {
+  readonly x: number;
+  readonly right: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Bounding box of the first drawn occurrence of `word` inside `locator` (walking its
+ *  open shadow root when present and skipping `<style>` text). */
+export function wordBox(locator: Locator, word: string): Promise<WordBox> {
   return locator.evaluate((node, sought: string) => {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const root = node instanceof Element ? (node.shadowRoot ?? node) : node;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let current = walker.nextNode(); current; current = walker.nextNode()) {
-      const start = (current.textContent ?? "").indexOf(sought);
+      const text = current as Text;
+      if (text.parentElement?.localName === "style") continue;
+      const start = text.data.indexOf(sought);
       if (start < 0) continue;
-      range.setStart(current, start);
-      range.setEnd(current, start + sought.length);
+      range.setStart(text, start);
+      range.setEnd(text, start + sought.length);
       const box = range.getBoundingClientRect();
       if (box.width) {
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        return {
+          x: box.left,
+          right: box.right,
+          y: box.top,
+          width: box.width,
+          height: box.height,
+        };
       }
     }
     throw new Error(`no drawn ${sought}`);
   }, word);
+}
+
+/** Center coordinates of the first drawn occurrence of `word` inside `locator`. */
+export async function wordPoint(
+  locator: Locator,
+  word: string,
+): Promise<{ readonly x: number; readonly y: number }> {
+  const box = await wordBox(locator, word);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 /** Grant clipboard read/write permissions on Chromium; Firefox allows async clipboard via

@@ -75,6 +75,8 @@ export async function writeField(box: Locator, text: string): Promise<void> {
   await box.evaluate((el) => {
     (el as HTMLInputElement & { select(): void }).select();
   });
+  // Firefox's driver inserts words as an IME composition, and the field commits a
+  // replacement in two steps, so clear any standing value before inserting text.
   const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
   const hasValue = await box.evaluate((el) => Boolean((el as HTMLInputElement).value));
   if ((!text || isFirefox) && hasValue) {

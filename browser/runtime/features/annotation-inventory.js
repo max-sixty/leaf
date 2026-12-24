@@ -803,6 +803,7 @@ export function createAnnotationInventory({
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
+        reading.work.byId.get(`widget:${entry.e.widget}`)?.answered &&
         declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,

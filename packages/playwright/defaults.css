@@ -264,6 +264,12 @@ lf-trace-bookmark {
 .lf-trace-label:last-child {
   inline-size: calc(100% - var(--lf-axis-x));
 }
+.lf-trace-lane-input .lf-trace-label {
+  margin-inline-start: -4px;
+  > span {
+    border-radius: var(--lf-r-s);
+  }
+}
 .lf-trace-lane-moments .lf-trace-label::before {
   inline-size: 2px;
 }

@@ -338,7 +338,18 @@ describe("leaf mcp server (Stage 1B)", () => {
       assert.isDefined(tool);
       assert.strictEqual(tool.name, "run");
       assert.include(tool.description, "Codex");
+      assert.strictEqual(tool.inputSchema["type"], "object");
       assert.deepStrictEqual(tool.inputSchema["required"], ["args", "cwd"]);
+      const properties = tool.inputSchema["properties"] as Record<
+        string,
+        Record<string, unknown>
+      >;
+      assert.strictEqual(properties["args"]?.["type"], "array");
+      assert.include(String(properties["args"]?.["description"]), "`leaf`");
+      assert.strictEqual(properties["cwd"]?.["type"], "string");
+      assert.include(String(properties["cwd"]?.["description"]), "absolute");
+      assert.strictEqual(properties["stdin"]?.["type"], "string");
+      assert.include(String(properties["stdin"]?.["description"]), "pipe");
 
       yield* session.closeStdin();
       const status = yield* session.handle.exitStatus;
@@ -498,7 +509,7 @@ describe("leaf mcp server (Stage 1B)", () => {
       assert.strictEqual(noArgs.content.length, 2);
       assert.strictEqual(noArgs.content[0]?.type, "text");
       if (noArgs.content[0]?.type === "text") {
-        assert.include(noArgs.content[0].text, "args must be a list of strings");
+        assert.include(noArgs.content[0].text, '["args"]');
       }
       assert.deepStrictEqual(noArgs.content[1], {
         type: "text",
@@ -510,6 +521,9 @@ describe("leaf mcp server (Stage 1B)", () => {
         arguments: { args: ["page", 42], cwd: dir },
       });
       assert.strictEqual(badArgsElement.isError, true);
+      if (badArgsElement.content[0]?.type === "text") {
+        assert.include(badArgsElement.content[0].text, '["args"][1]');
+      }
       assert.deepStrictEqual(
         badArgsElement.content[badArgsElement.content.length - 1],
         {
@@ -524,7 +538,7 @@ describe("leaf mcp server (Stage 1B)", () => {
       });
       assert.strictEqual(noCwd.isError, true);
       if (noCwd.content[0]?.type === "text") {
-        assert.include(noCwd.content[0].text, "cwd must be an absolute directory");
+        assert.include(noCwd.content[0].text, '["cwd"]');
       }
       assert.deepStrictEqual(noCwd.content[noCwd.content.length - 1], {
         type: "text",
@@ -553,7 +567,7 @@ describe("leaf mcp server (Stage 1B)", () => {
       });
       assert.strictEqual(badStdin.isError, true);
       if (badStdin.content[0]?.type === "text") {
-        assert.include(badStdin.content[0].text, "stdin must be a string");
+        assert.include(badStdin.content[0].text, '["stdin"]');
       }
       assert.deepStrictEqual(badStdin.content[badStdin.content.length - 1], {
         type: "text",

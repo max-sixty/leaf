@@ -3834,8 +3834,12 @@ def playground_instruction(page: Page) -> None:
 
 
 def playground_sent(page: Page) -> None:
-    """A playground's form sent, its button and instruction in the look of a choice."""
-    page.get_by_role("button", name="Build query").click()
+    """A playground's form sent, its button and instruction in the look of a choice.
+
+    The mouse presses the button where it stands: Playwright's own click first scrolls
+    the form, by a distance that differs between two WebKit builds."""
+    box = page.get_by_role("button", name="Build query").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("lf-playground")).to_have_attribute(
         "data-lf-playground-chosen", re.compile(".")
     )

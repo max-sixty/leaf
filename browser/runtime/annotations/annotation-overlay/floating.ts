@@ -61,9 +61,9 @@
    way for a frame, until the placement that follows the resize carried it back. A `hold`
    that carries an inline offset names that axis's edge too (`inline`).
 
-   Floating UI loads with the page, before it presents: a surface takes the user once it
-   is placed, so while a slow connection fetched the bundle, the words they typed after
-   `c` ran as shortcuts. A surface's first placement lands in the frame that asks for it.
+   A surface takes the user's keys once it is placed, so Floating UI loads with the page,
+   before it presents, and a surface's first placement lands in the frame that asks for
+   it.
 
    The root's scroll padding keeps a landing clear of the chrome (base.css). Chromium
    and WebKit apply it to a caret reveal in an editor these surfaces hold too, carrying

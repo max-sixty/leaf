@@ -21,6 +21,9 @@
  * (`leaf-css/kernel-no-coined-class`). An `lf-` name for every mark would
  * add one of Leaf's names per mark for an author to learn. */
 @layer lf-idioms {
+  :where(svg.lf-drawing) {
+    max-width: 100%;
+  }
   svg.lf-drawing {
     display: block;
     height: auto;

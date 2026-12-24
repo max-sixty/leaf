@@ -102,7 +102,7 @@ export const hookCommand = Command.make(
         pages,
         fork,
       });
-    }).pipe(Effect.provide(LiveLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   printsItself,
   usageExitCode(1),
@@ -139,7 +139,7 @@ export const sessionEndCommand = Command.make(
             : undefined,
         })
         .pipe(Effect.ignore);
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   printsItself,
   Command.withDescription(
@@ -184,7 +184,7 @@ const codexRunCommand = Command.make(
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });
       }
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   printsItself,
   Command.withDescription("Run the detached Codex delivery adapter."),

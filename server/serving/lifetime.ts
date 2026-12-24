@@ -2,14 +2,14 @@
  * Server lifetime supervision (`watchServiceLifetime`), page scope keying, and
  * diagnostic fault/exit recording backed by canonical `@1` `PageServices`.
  */
-import { Clock, Duration, Effect, FileSystem, Path } from "effect";
+import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
+import { Claims } from "../agents/claims";
 import { FileLock } from "../platform/file-lock";
 import { SERVING_LOCK } from "../platform/leases";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import { PageServices } from "./service-record";
-import { PresenceProvider } from "./services";
 
 const ORPHAN_GRACE_MS = 1_000;
 
@@ -111,12 +111,13 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
   ): Effect.fn.Return<
     ServiceEndReason,
     never,
-    FileSystem.FileSystem | Path.Path | FileLock | PageServices | PresenceProvider
+    Scope.Scope | FileSystem.FileSystem | Path.Path | FileLock | PageServices | Claims
   > {
+    const scope = yield* Scope.Scope;
     const pathService = yield* Path.Path;
     const fileLock = yield* FileLock;
     const pageServices = yield* PageServices;
-    const presenceProvider = yield* PresenceProvider;
+    const claims = yield* Claims;
     const canonicalDir = yield* canonicalPath(pageDir).pipe(
       Effect.orElseSucceed(() => pageDir),
     );
@@ -141,7 +142,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
           orphanedAtMs = null;
           return null;
         }
-        const held = yield* presenceProvider.isHeldByActiveSession(canonicalDir);
+        const held = (yield* claims.holder(canonicalDir)) !== null;
         if (held) {
           orphanedAtMs = null;
           return null;
@@ -153,17 +154,29 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         }
         if (nowMs - orphanedAtMs >= orphanGraceMs) {
           const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
-          const confirmedOrphan = yield* fileLock
-            .withLock(
-              servingLockPath,
-              () =>
-                presenceProvider
-                  .isHeldByActiveSession(canonicalDir)
-                  .pipe(Effect.map((isHeld) => !isHeld)),
-              { deadline: "0 millis" },
-            )
-            .pipe(Effect.orElseSucceed(() => false));
-          if (confirmedOrphan) return "orphaned" as const;
+          // Keep `serving.lock` held in the server's Scope once orphan status is
+          // confirmed so no concurrent claim can slip in before shutdown finishes.
+          const lockScope = yield* Scope.make();
+          const acquired = yield* fileLock
+            .acquire(servingLockPath, { deadline: "0 millis" })
+            .pipe(
+              Scope.provide(lockScope),
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
+          if (acquired) {
+            const stillUnheld = yield* claims.holder(canonicalDir).pipe(
+              Effect.map((holder) => holder === null),
+              Effect.onError(() => Scope.close(lockScope, Exit.void)),
+            );
+            if (stillUnheld) {
+              yield* Scope.addFinalizer(scope, Scope.close(lockScope, Exit.void));
+              return "orphaned" as const;
+            }
+            yield* Scope.close(lockScope, Exit.void);
+          } else {
+            yield* Scope.close(lockScope, Exit.void);
+          }
         }
         return null;
       }).pipe(Effect.result);

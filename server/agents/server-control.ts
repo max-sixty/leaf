@@ -1,6 +1,6 @@
 /**
- * Minimal live page-server control port for operations that talk to a running
- * `PageServer` (revive, ensure serving, nudge, reload).
+ * Minimal live page-server control port for operations that revive or replace
+ * a running `PageServer`.
  *
  * `ServerControl.noopLayer` is strictly for unit tests; production entrypoints
  * wire the real server-control layer.
@@ -20,15 +20,6 @@ export interface ServerControlService {
     },
   ) => Effect.Effect<string | undefined, RefusedError>;
   readonly moveServer: (pageDir: string, held?: StartLock) => Effect.Effect<void>;
-  readonly ensureServing: (
-    pageDir: string,
-    options?: {
-      readonly harness?: HarnessInstance | null | undefined;
-      readonly deadline?: Duration.Input | undefined;
-    },
-  ) => Effect.Effect<string | undefined, RefusedError>;
-  readonly nudge: (pageDir: string) => Effect.Effect<void>;
-  readonly reload: (pageDir: string) => Effect.Effect<void>;
 }
 
 export class ServerControl extends Context.Service<
@@ -40,9 +31,6 @@ export class ServerControl extends Context.Service<
     ServerControl.of({
       revive: () => Effect.undefined,
       moveServer: () => Effect.void,
-      ensureServing: () => Effect.undefined,
-      nudge: () => Effect.void,
-      reload: () => Effect.void,
     }),
   );
 }

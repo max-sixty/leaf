@@ -1412,7 +1412,7 @@ export const pageStateCommand = resultCommand(
           ),
         ),
       );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withShortDescription("Print where the page, a thread, or a widget stands."),
   Command.withDescription(

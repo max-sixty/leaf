@@ -13,18 +13,12 @@ import { describe, expect, it } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { serverCommand } from "../commands/server";
 import { Leases } from "../platform/leases";
-import type { SourceFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import {
-  HandoverRunner,
-  LlmProvider,
-  PresenceProvider,
-  WakeNotifier,
-} from "../serving/services";
+import { HandoverRunner, WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
 import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
@@ -50,10 +44,8 @@ const makePagesLayer = (browserLayer = StaticExportBrowser.unavailableLayer) => 
   const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   return Layer.mergeAll(
     ServingRuntime.layer,
-    PresenceProvider.liveLayer,
     WakeNotifier.noopLayer,
-    HandoverRunner.noopLayer,
-    LlmProvider.unavailableLayer,
+    HandoverRunner.unreadLayer,
     browserLayer,
   ).pipe(Layer.provideMerge(base));
 };
@@ -450,9 +442,8 @@ describe("server/pages/hosting", () => {
           expect(endReason).toBe("stopped");
           expect(yield* cmdStop(canonDir)).toBe(false);
 
-          // Lifecycle parity #5: withRestartingServer reports server-stays-down / revive-refused via onNote
+          // withRestartingServer runs cleanly over a stopped server via noteFindings
           const leases = yield* Leases;
-          const notes: Array<SourceFinding> = [];
           yield* Effect.scoped(
             Effect.gen(function* () {
               const lock = yield* leases.acquireServing(canonDir);
@@ -463,17 +454,9 @@ describe("server/pages/hosting", () => {
                   const rec = yield* pageServices.readService(canonDir);
                   expect(rec?.enabled).toBe(false);
                 }),
-                {
-                  onNote: (finding) =>
-                    Effect.sync(() => {
-                      notes.push(finding);
-                    }),
-                },
               );
             }),
           );
-          // Server was not running before, so no spurious note
-          expect(notes).toHaveLength(0);
 
           // serverCommand declares start/run/stop subcommands and requires real integrations at type level
           expect(serverCommand.name).toBe("server");

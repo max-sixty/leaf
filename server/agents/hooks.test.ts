@@ -24,22 +24,14 @@ import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
-import {
-  appServerTurnStartParams,
-  deliveryOwedUpdates,
-  needsTurn,
-  prepareCodexDelivery,
-  recordTaken,
-  startAppServerDelivery,
-  waitingDelivery,
-} from "./codex";
+import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
 import { Completions } from "./completions";
 import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { readPageEvents } from "./page-ops";
+import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
@@ -472,7 +464,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           // Reconnect toServe returns [] when no service.json exists (never served).
           assert.deepStrictEqual(yield* reconnect.toServe(ccHarness), []);
 
-          // Codex delivery helpers: waitingDelivery, appServerTurnStartParams, deliveryOwedUpdates, recordTaken, needsTurn.
+          // Codex delivery helpers: waitingDelivery, recordTaken, needsTurn.
           const codexLifecycle = yield* sessions.ensure("codex-thread-1", {
             kind: "pid",
             pid: process.pid,
@@ -490,42 +482,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
 
           const waiting = yield* waitingDelivery("codex-thread-1");
           assert.isNotNull(waiting);
-          assert.isAbove(deliveryOwedUpdates(waiting!).length, 0);
-          const params = appServerTurnStartParams("codex-thread-1", waiting!);
-          assert.strictEqual(params["threadId"], "codex-thread-1");
-          assert.strictEqual(params["clientUserMessageId"], waiting!.id);
-
-          const adopted = yield* startAppServerDelivery(
-            () => Effect.succeed({ turn: { id: "app-turn-99" } }),
-            "codex-thread-1",
-            waiting!,
-          );
-          assert.strictEqual(adopted.turn.kind, "open");
-          if (adopted.turn.kind === "open") {
-            assert.strictEqual(adopted.turn.id, "app-turn-99");
-          }
-
-          const prepared = yield* prepareCodexDelivery(
-            pageDir,
-            {
-              name: "embedded",
-              session: "codex-embed-1",
-              agent: "Codex",
-              appServerPid: process.pid,
-            },
-            dir,
-          );
-          assert.strictEqual(prepared.previousClaim?.id, "codex-thread-1");
-          assert.isAbove(prepared.payload.batches.length, 0);
-
-          // Restore prior codex-thread-1 claim before recordTaken / hook check.
-          yield* claims.publish(pageDir, prepared.previousClaim!);
 
           const takenPages = yield* recordTaken(waiting!, "codex-thread-1", null);
           assert.deepStrictEqual(takenPages, [pageDir]);
 
           // After queued pickup, needsTurn is false for the same events.
-          const eventsNow = yield* readPageEvents(pageDir);
+          const eventsNow = yield* readEvents(pageDir);
           const readingNow = yield* presence.readWork(pageDir, eventsNow);
           const batchNow = yield* withPageTransaction(pageDir, {}, (txn) =>
             delivery.deliverable(txn, { reading: readingNow }),

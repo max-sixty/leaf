@@ -1,24 +1,23 @@
 /**
  * `leaf server {start,run,stop,_serve}` CLI commands.
  *
- * Wires Leaf's ONE live Effect v4 `PageServer` into `server start`, `server run`,
- * `server stop`, and detached child entrypoint `server _serve` over ONE unified
- * `LiveServingLayer` with zero no-op placeholders.
+ * `server start` and `server stop` run on fast `LiveLayer` (no browser asset
+ * hashing), while `server run` and detached `server _serve` run on
+ * `LiveServingLayer` (`ServingRuntime` + live `PageServer`).
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Scope } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
-import { LiveServingLayer } from "../live-layer";
+import { LiveLayer, LiveServingLayer } from "../live-layer";
 import {
+  type ManagedServerHandle,
   type ManagedServerOptions,
   cmdStop,
   handoffPage,
-  resolveServiceLifetime,
   startManagedPageServer,
   startPage,
   startTemporaryPageServer,
-  startedServer,
 } from "../pages/hosting";
 import { printsItself } from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
@@ -26,7 +25,6 @@ import { withAnswering } from "../platform/detached";
 import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
-import { PageServices } from "../serving/service-record";
 import { resolvePageDir } from "../storage/files";
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
@@ -100,22 +98,16 @@ const serverStartCommand = resultCommand(
         claim,
         harness,
       }).pipe(
-        Effect.catchTags({
-          ServerChangingError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.reason })),
-          StillStartingError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
+        Effect.catchTag("StillStartingError", (err) =>
+          Effect.fail(new RefusedError({ reason: err.message })),
+        ),
       );
       if (claim !== null) {
         const handoff = yield* handoffPage(pageDir);
         return { ...started, ...handoff };
       }
       return started;
-    }).pipe(
-      Effect.provide(LiveServingLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(Command.withDescription("Start a page's server and print its URL."));
 
 const serverRunCommand = Command.make(
@@ -147,6 +139,7 @@ const serverRunCommand = Command.make(
   ({ host, lifetime, page, port }) =>
     Effect.scoped(
       Effect.gen(function* () {
+        const outerScope = yield* Scope.Scope;
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
         const pageDir = yield* resolvePageDir(page);
@@ -167,7 +160,6 @@ const serverRunCommand = Command.make(
           return;
         }
 
-        const pageServices = yield* PageServices;
         const harnesses = yield* Harnesses;
         const claims = yield* Claims;
         const harness = yield* harnesses.fromEnv;
@@ -175,34 +167,37 @@ const serverRunCommand = Command.make(
         const claim = taking
           ? yield* claims.prepare(harness, pageDir, process.cwd())
           : null;
-        yield* claims.refuseHeld(pageDir, harness);
 
-        const existing = yield* pageServices.readService(pageDir);
-        const access = yield* pageServices.pageAccess(pageDir, {
+        let here: ManagedServerHandle | undefined;
+        const started = yield* startPage(pageDir, {
           host: hostVal,
           port: portVal,
-        });
-        const effectiveLifetime = resolveServiceLifetime({
           persistent: lifetime === "persistent",
-          hasClaim: claim !== null,
-          recordedLifetime: existing?.lifetime,
-        });
-        const handle = yield* startManagedPageServer(pageDir, {
-          host: access.host,
-          bind: access.bind,
-          ...(access.port !== undefined ? { port: access.port } : {}),
-          lifetime: effectiveLifetime,
-        });
-        if (claim !== null) {
-          yield* claims.publish(pageDir, claim);
-        }
-        const started = yield* startedServer(pageDir, handle.url, harness);
+          alongside: true,
+          claim,
+          harness,
+          serve: (canonicalDir, service) =>
+            startManagedPageServer(canonicalDir, service).pipe(
+              Effect.provideService(Scope.Scope, outerScope),
+              Effect.map((handle) => {
+                here = handle;
+                return handle.url;
+              }),
+            ),
+        }).pipe(
+          Effect.catchTag("StillStartingError", (err) =>
+            Effect.fail(new RefusedError({ reason: err.message })),
+          ),
+        );
+
         yield* writeFdLine(1, jsonlLine(started)).pipe(
           Effect.catchTag("BrokenPipeError", () => Effect.void),
         );
-        yield* handle.waitUntilEnded;
+        if (here !== undefined) {
+          yield* here.waitUntilEnded;
+        }
       }),
-    ).pipe(Effect.provide(LiveServingLayer), Effect.catchTag("PosixError", Effect.die)),
+    ).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   printsItself,
   Command.withDescription("Serve a page in the foreground until stopped."),
@@ -257,7 +252,7 @@ const serverServeCommand = Command.make(
         );
         yield* handle.waitUntilEnded;
       }),
-    ).pipe(Effect.provide(LiveServingLayer), Effect.catchTag("PosixError", Effect.die)),
+    ).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   Command.unlisted,
   printsItself,
@@ -275,16 +270,9 @@ const serverStopCommand = resultCommand(
   ({ page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      const stopped = yield* cmdStop(pageDir).pipe(
-        Effect.catchTag("ServerChangingError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
-      );
+      const stopped = yield* cmdStop(pageDir);
       return { stopped };
-    }).pipe(
-      Effect.provide(LiveServingLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(Command.withDescription("Stop a page's server."));
 
 export const serverCommand = Command.make("server").pipe(

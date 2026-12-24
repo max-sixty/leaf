@@ -30,7 +30,8 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import { jsonlLine, resultHelp, ResultWriter } from "./command-result";
+import { CommandPath, jsonlLine, resultHelp, ResultWriter } from "./command-result";
+import { ServerChangingError } from "./leases";
 import {
   ExitStatusError,
   RefusedError,
@@ -167,6 +168,19 @@ const preprocessCommandArgs = (
   return sub === undefined ? args : [first, ...preprocessCommandArgs(sub, rest)];
 };
 
+/** Walk resolved subcommand names (excluding the root `leaf` name) for `CommandPath`. */
+const resolveCommandPath = (
+  command: Command.Command.Any,
+  args: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const [first, ...rest] = args;
+  if (first === undefined) return [];
+  const sub = command.subcommands
+    .flatMap((group) => group.commands)
+    .find(({ alias, name }) => name === first || alias === first);
+  return sub === undefined ? [] : [sub.name, ...resolveCommandPath(sub, rest)];
+};
+
 const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
   builtIns: [GlobalFlag.Help, GlobalFlag.Version],
 });
@@ -177,7 +191,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
   options: RunLeafCommandOptions,
 ): Effect.Effect<
   CliRunResult,
-  Exclude<E, RefusedError | ExitStatusError>,
+  Exclude<E, RefusedError | ServerChangingError | ExitStatusError>,
   R | Command.Environment
 > =>
   Effect.gen(function* () {
@@ -232,10 +246,13 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       yield* writeStdout(jsonLine);
     });
 
+    const resolvedPath = resolveCommandPath(command, args).join(" ");
+
     const runLayer = Layer.mergeAll(
       LeafCliConfigLayer,
       CliOutput.layer(formatter),
       CliOutput.layerPresenter(presenter),
+      Layer.succeed(CommandPath, resolvedPath),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
       Layer.succeed(ResultWriter, (value) =>
         writeStdout(
@@ -255,7 +272,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           error,
         ): Effect.Effect<
           CliRunResult,
-          Exclude<E, RefusedError | ExitStatusError>,
+          Exclude<E, RefusedError | ServerChangingError | ExitStatusError>,
           FileSystem.FileSystem | Path.Path
         > => {
           if (CliError.isCliError(error) && error._tag === "ShowHelp") {
@@ -288,15 +305,19 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             return Effect.succeed({ exitCode: error.exitCode });
           }
 
-          if (error instanceof RefusedError) {
+          if (error instanceof RefusedError || error instanceof ServerChangingError) {
             return Effect.gen(function* () {
+              const refused =
+                error instanceof RefusedError
+                  ? error
+                  : new RefusedError({ reason: error.reason });
               const toStderr = yield* Ref.get(activePrintsItselfRef);
-              const sandboxed = yield* sandboxRefusal(error);
-              const base = toRefusalJson(error);
+              const sandboxed = yield* sandboxRefusal(refused);
+              const base = toRefusalJson(refused);
               const refusal =
                 sandboxed !== undefined ? { ...base, error: sandboxed } : base;
               yield* emitRefusal(refusal, toStderr);
-              return { exitCode: error.exitCode ?? 1, refusal };
+              return { exitCode: refused.exitCode ?? 1, refusal };
             });
           }
 
@@ -309,7 +330,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
               return { exitCode: 1, refusal };
             }
             return yield* Effect.fail(
-              error as Exclude<E, RefusedError | ExitStatusError>,
+              error as Exclude<E, RefusedError | ServerChangingError | ExitStatusError>,
             );
           });
         },

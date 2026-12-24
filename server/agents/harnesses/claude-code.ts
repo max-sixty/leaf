@@ -7,6 +7,7 @@ import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
+import { readEnv } from "../../platform/util";
 import { canonicalPath } from "../../storage/files";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
@@ -18,7 +19,6 @@ import {
   type HookPayload,
   isRegularFile,
   linesHolding,
-  readEnv,
   readIntEnv,
 } from "./types";
 

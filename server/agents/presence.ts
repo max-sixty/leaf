@@ -37,15 +37,16 @@ import {
   type EventRecord,
   UNNAMED_AGENT,
   acknowledged,
+  readEvents,
   unacknowledged,
 } from "../records/events";
 import type { LoadedRevision, RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-import { StateHome, sha256Hex } from "../storage/state-home";
+import { StateHome, pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
-import { type PageWorkReading, readPageEvents, readPageWork } from "./page-ops";
+import { type PageWorkReading, readPageWork } from "./page-ops";
 import type { LiveTurn, ResolvedClaim, SessionLifecycle } from "./schemas";
 import { Sessions, isSessionLive, unansweredWake } from "./sessions";
 
@@ -104,6 +105,8 @@ export interface LivePageListing {
 export interface PageListingCandidate {
   readonly page: string;
   readonly serverId: string;
+  readonly filePath: string;
+  readonly raw: Readonly<Record<string, unknown>>;
   readonly listing: LivePageListing;
 }
 
@@ -157,10 +160,21 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
       ? (stored["activity"] as Readonly<Record<string, unknown>>)
       : { presence: presenceVal };
 
+  const title = Option.getOrElse(decodeTitle(stored["title"]), () => "Untitled page");
+  const { server_id: _sid, ...publicRaw } = stored;
+  const raw: Readonly<Record<string, unknown>> = {
+    ...publicRaw,
+    page_key: pageKeyOfCanonical(page),
+    title:
+      typeof stored["title"] === "string" && stored["title"].length > 0
+        ? stored["title"]
+        : pathService.basename(page),
+  };
+
   const listing: LivePageListing = {
     page_key: pathService.parse(filePath).name,
     url: stored.url,
-    title: Option.getOrElse(decodeTitle(stored["title"]), () => "Untitled page"),
+    title,
     presence: presenceVal,
     activity: activityObj,
     questions: rawQuestions.length,
@@ -168,7 +182,7 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
     threads: { open: threads.open, unread: threads.unread },
   };
 
-  return { page, serverId: stored.server_id, listing };
+  return { page, serverId: stored.server_id, filePath, raw, listing };
 });
 
 // ============================================================================
@@ -291,10 +305,20 @@ export interface PresenceService {
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError
   >;
+  readonly verifyLiveCandidate: (
+    candidate: PageListingCandidate,
+    pruneStale: boolean,
+  ) => Effect.Effect<PageListingCandidate | undefined>;
   readonly livePages: (
     among?: ReadonlySet<string>,
   ) => Effect.Effect<
     ReadonlyArray<readonly [string, LivePageListing]>,
+    PlatformError.PlatformError
+  >;
+  readonly otherPages: (
+    ownPageDir: string,
+  ) => Effect.Effect<
+    ReadonlyArray<Readonly<Record<string, unknown>>>,
     PlatformError.PlatformError
   >;
 }
@@ -487,7 +511,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         if (held.length === 0) return false;
         const now = yield* DateTime.now;
         for (const resolved of held) {
-          const events = yield* withFsPath(readPageEvents(resolved.claim.page)).pipe(
+          const events = yield* withFsPath(readEvents(resolved.claim.page)).pipe(
             Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
           );
           const present = yield* presence(resolved.claim.page, events);
@@ -556,6 +580,26 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return results;
       });
 
+      const verifyLiveCandidate = Effect.fn("Presence.verifyLiveCandidate")(function* (
+        candidate: PageListingCandidate,
+        pruneStale: boolean,
+      ): Effect.fn.Return<PageListingCandidate | undefined> {
+        return yield* Effect.gen(function* () {
+          const serverLock = pathService.join(candidate.page, SERVER_LOCK);
+          if (yield* fileLock.probeHeld(serverLock)) {
+            const heldId = yield* fs.readFileString(serverLock);
+            return heldId === candidate.serverId ? candidate : undefined;
+          }
+          if (
+            pruneStale &&
+            !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
+          ) {
+            yield* fs.remove(candidate.filePath, { force: true }).pipe(Effect.ignore);
+          }
+          return undefined;
+        }).pipe(Effect.orElseSucceed(() => undefined));
+      });
+
       const livePages = Effect.fn("Presence.livePages")(function* (
         among?: ReadonlySet<string>,
       ): Effect.fn.Return<
@@ -582,6 +626,29 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return live;
       });
 
+      const otherPages = Effect.fn("Presence.otherPages")(function* (
+        ownPageDir: string,
+      ): Effect.fn.Return<
+        ReadonlyArray<Readonly<Record<string, unknown>>>,
+        PlatformError.PlatformError
+      > {
+        const ownCanonical = yield* withFsPath(canonicalPath(ownPageDir));
+        const candidates = yield* neighborCandidates;
+        const results: Array<Readonly<Record<string, unknown>>> = [];
+        for (const candidate of candidates) {
+          const verified = yield* verifyLiveCandidate(candidate, true);
+          if (verified !== undefined && verified.page !== ownCanonical) {
+            results.push(verified.raw);
+          }
+        }
+        results.sort((a, b) => {
+          const ta = String(a["title"] ?? "").toLowerCase();
+          const tb = String(b["title"] ?? "").toLowerCase();
+          return ta < tb ? -1 : ta > tb ? 1 : 0;
+        });
+        return results;
+      });
+
       return Presence.of({
         liveFacts,
         presence,
@@ -590,7 +657,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         sessionTurnRunning,
         presenceReading,
         neighborCandidates,
+        verifyLiveCandidate,
         livePages,
+        otherPages,
       });
     }),
   );

@@ -5,11 +5,13 @@
 import { Deferred, Duration, Effect, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpServerResponse } from "effect/http";
+import { PRESENCE_CACHE_TTL } from "../agents/presence";
 import { concatBytes } from "../platform/util";
 import type { PageRequestContext } from "./context";
 import { pagesReading } from "./listing-publisher";
 import type { PageSourceError } from "./page-source";
-import { PRESENCE_CACHE_MS } from "./services";
+
+const PRESENCE_CACHE_MS = Duration.toMillis(PRESENCE_CACHE_TTL);
 
 const textEncoder = new TextEncoder();
 const KEEPALIVE_FRAME = textEncoder.encode(":\n\n");

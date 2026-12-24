@@ -9,6 +9,7 @@ import { withActivatedPage } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import { readEvents } from "../records/events";
 import { RevisionCache } from "../source/revisions";
 import { KERNEL_PROTOCOL, canonicalPath, EVENTS_FILE } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -18,7 +19,6 @@ import { Delivery } from "./delivery";
 import { lineAsk, lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { lightFork, readAnswer, WORDS_SCHEMA } from "./instructions";
-import { readPageEvents } from "./page-ops";
 import { activatedLine, diffChanges, fixPage, fixedSource } from "./page-repair";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
@@ -249,7 +249,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           assert.strictEqual(declined["outcome"], "declined");
 
           // Turn-end check: build pageFacts + forkPrompt + turnEnded.
-          const events = yield* readPageEvents(pageDir);
+          const events = yield* readEvents(pageDir);
           const reading = yield* presence.readWork(pageDir, events);
           const facts = yield* pageFacts(reading);
           const promptText = yield* forkPrompt([facts]);
@@ -349,7 +349,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
 
           // Verify successfulReplies (applying edits) and registry-driven threadQuestions
           // (both words-only and asking-widget vs exhibit under the real composed registry).
-          const finalEvents = yield* readPageEvents(pageDir);
+          const finalEvents = yield* readEvents(pageDir);
           const finalReading = yield* presence.readWork(pageDir, finalEvents);
           const postedAsk = (
             writtenResult["wrote"] as ReadonlyArray<Record<string, unknown>>
@@ -467,7 +467,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
 
           // Hold N & Emoji UTF-16 offset regression: pageFacts formats multi-block HTML
           // containing astral-plane emoji cleanly one block per line without shifting offsets!
-          const initEvents = yield* readPageEvents(pageDir);
+          const initEvents = yield* readEvents(pageDir);
           const initReading = yield* presence.readWork(pageDir, initEvents);
           const facts = yield* pageFacts(initReading);
           const factLines = facts.text.split("\n").filter((l) => l.trim().length > 0);
@@ -524,7 +524,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
                 return { heldTask, plainTask, startedTask };
               }),
           );
-          const taskEvents = yield* readPageEvents(pageDir);
+          const taskEvents = yield* readEvents(pageDir);
           const taskReading = yield* presence.readWork(pageDir, taskEvents);
           const taskFacts = yield* pageFacts(taskReading);
           assert.deepStrictEqual(taskFacts.owed, [
@@ -626,7 +626,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
             pathService.join(pageDir, "observations.jsonl"),
           );
           assert.include(obsRaw, '"error":');
-          // Rarer #3: `appendObservation` records default `"source":"cli"`.
+          // `noteObservation` records default `"source":"cli"`.
           assert.include(obsRaw, '"source":"cli"');
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

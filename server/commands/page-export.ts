@@ -59,7 +59,7 @@ export const pageExportCommand = resultCommand(
         draft,
         runtime,
       });
-    }).pipe(Effect.provide(ExportDeps), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(ExportDeps)),
 ).pipe(
   Command.withDescription(
     "Export a stamped version or the saved source to one HTML file that opens offline.",
@@ -108,12 +108,8 @@ export const pageInitCommand = resultCommand(
         });
       }
       const selected = noPackages ? [] : packages.length > 0 ? packages : undefined;
-      return yield* cmdInit(dir, { selected, dryRun }).pipe(
-        Effect.catchTag("ServerChangingError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
-      );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+      return yield* cmdInit(dir, { selected, dryRun });
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Create a page directory, or change the packages an existing page selects.",
@@ -146,7 +142,7 @@ export const pageMediaCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       const copied = yield* cmdMedia(pageDir, files);
       return { files: copied };
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(Command.withDescription("Add images, video, or audio to the page."));
 
 const ConnectionBindResultSchema = Schema.Struct({
@@ -203,7 +199,7 @@ const connectionBindCommand = resultCommand(
           Effect.fail(new RefusedError({ reason: err.reason })),
         ),
       );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(Command.withDescription("Grant authenticated GET access to an HTTPS origin."));
 
 const connectionUnbindCommand = resultCommand(
@@ -225,7 +221,7 @@ const connectionUnbindCommand = resultCommand(
           Effect.fail(new RefusedError({ reason: err.reason })),
         ),
       );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(Command.withDescription("Withdraw one page connection."));
 
 export const connectionCommand = Command.make("connection").pipe(

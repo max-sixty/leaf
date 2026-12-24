@@ -5,7 +5,8 @@
  * conversation history (`pageLog`, `pageData`), either as a self-contained
  * gzipped runtime bundle (`--runtime`, `exportDocument`) or as a script-free
  * browser-rendered HTML snapshot (`staticDocument`) through the pluggable
- * `StaticExportBrowser` Effect `Context.Service` (Wave 3 plugs in Stage 3C-1's
+ * `StaticExportBrowser` Effect `Context.Service` (a headless browser layer
+ * plugs in when static snapshot rendering is enabled).
  * Playwright driver).
  */
 import {
@@ -43,7 +44,7 @@ import {
   type ServingResource,
 } from "../serving/runtime";
 import { randomHex } from "../platform/util";
-import { PresenceProvider } from "../serving/services";
+import { Presence } from "../agents/presence";
 import { type StoredData, dataBindings, dataOf, readData } from "../source/data";
 import {
   type HtmlElement,
@@ -94,7 +95,7 @@ const HEADING_TAGS: ReadonlySet<string> = new Set([
 ]);
 
 // ============================================================================
-// Pluggable StaticExportBrowser service (Wave 3 plugs in Playwright)
+// Pluggable StaticExportBrowser service (Playwright browser layer attaches here)
 // ============================================================================
 
 export class StaticExportBrowserError extends Data.TaggedError(
@@ -912,7 +913,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   | FileLock
   | RevisionCache
   | ServingRuntime
-  | PresenceProvider
+  | Presence
   | StaticExportBrowser
 > {
   const fs = yield* FileSystem.FileSystem;

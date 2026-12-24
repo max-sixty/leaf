@@ -26,7 +26,7 @@ export const CTL_KERN = 1;
 export const KERN_ARGMAX = 8;
 export const KERN_PROCARGS2 = 49;
 
-export class PosixError extends Schema.TaggedError<
+class PosixError extends Schema.TaggedError<
   PosixError,
   { readonly brand: unique symbol }
 >()("PosixError", {
@@ -75,7 +75,7 @@ const makeFlock = (
 export class Posix extends Context.Service<Posix, PosixService>()(
   "leaf/server/platform/Posix",
 ) {
-  static readonly layer: Layer.Layer<Posix, PosixError> = Layer.effect(
+  static readonly layer: Layer.Layer<Posix> = Layer.effect(
     Posix,
     Effect.suspend(() => {
       const platform = process.platform;
@@ -163,5 +163,5 @@ export class Posix extends Context.Service<Posix, PosixService>()(
         }),
       );
     }),
-  );
+  ).pipe(Layer.orDie);
 }

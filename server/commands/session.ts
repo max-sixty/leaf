@@ -40,10 +40,7 @@ const sessionSetCommand = resultCommand(
   },
   SessionChangesEntrySchema,
   ({ branches, worktrees }) =>
-    cmdSessionSet(worktrees, branches).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    cmdSessionSet(worktrees, branches).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Name every worktree and branch that holds this session's work, its subagents' included.",
@@ -55,11 +52,7 @@ const sessionListCommand = resultCommand(
   "list",
   {},
   Schema.Struct({ sessions: Schema.Array(SessionChangesEntrySchema) }),
-  () =>
-    cmdSessionList.pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+  () => cmdSessionList.pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Print, in `sessions`, the `worktrees` and `branches` of each session that has run `leaf session set`.",
@@ -88,7 +81,7 @@ const sessionEndCommand = resultCommand(
       }
       yield* sessions.endSession(sessionId);
       return { session: sessionId };
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "State that SESSION, a harness's session id, has ended, where its harness stopped it in a way Leaf can't see.",

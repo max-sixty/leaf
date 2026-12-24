@@ -21,6 +21,7 @@ import {
   Queue,
   Scope,
 } from "effect";
+import { Presence } from "../agents/presence";
 import {
   FileLock,
   type FileLockError,
@@ -33,7 +34,11 @@ import {
   withActivatedPage,
 } from "../records/activation";
 import { sourceHandedOver } from "../records/activity";
-import { readEvents, requiresAgentAttention } from "../records/events";
+import {
+  type EventRecord,
+  readEvents,
+  requiresAgentAttention,
+} from "../records/events";
 import { noteObservation } from "../records/observations";
 import {
   type DrawnVisual,
@@ -44,7 +49,7 @@ import {
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
 import { sourceReadings } from "./page-inputs";
-import { HandoverRunner, PresenceProvider, WakeNotifier } from "./services";
+import { HandoverRunner, WakeNotifier } from "./services";
 
 const HANDOVER_PASS_ENV = "LEAF_RENDER_PASS";
 const QUIET_MS = 10_000;
@@ -157,9 +162,7 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
         };
       }
       const found = untold(before, findings);
-      let wakeEvent: ReturnType<typeof requiresAgentAttention> extends boolean
-        ? import("../records/events").EventRecord | null
-        : never = null;
+      let wakeEvent: EventRecord | null = null;
       if (found.length > 0) {
         const { record } = yield* ctx.tx
           .appendAdmitted({
@@ -198,7 +201,7 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
     }),
   );
   if (wakeEvent !== null) {
-    yield* wake.wakePage(pageDir, wakeEvent).pipe(Effect.ignore);
+    yield* wake.wakePage(pageDir, wakeEvent);
   }
   return newlyFound;
 });
@@ -275,18 +278,18 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     | Path.Path
     | FileLock
     | RevisionCache
-    | PresenceProvider
+    | Presence
     | HandoverRunner
     | WakeNotifier
   > {
     const scope = yield* Scope.Scope;
-    const presenceProvider = yield* PresenceProvider;
+    const presence = yield* Presence;
     const deps = yield* Effect.context<
       | FileSystem.FileSystem
       | Path.Path
       | FileLock
       | RevisionCache
-      | PresenceProvider
+      | Presence
       | HandoverRunner
       | WakeNotifier
     >();
@@ -299,10 +302,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
       const [sourceToken] = yield* sourceReadings(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);
-      const { presence: present, turn } = yield* presenceProvider.claimantReading(
-        options.pageDir,
-        events,
-      );
+      const [present, turn] = yield* presence.claimantReading(options.pageDir, events);
       const savedNs = yield* revisionWritten(options.pageDir);
       if (present.session_alive !== true || !sourceHandedOver(present, turn, savedNs)) {
         return null;

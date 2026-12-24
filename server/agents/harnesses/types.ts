@@ -120,8 +120,6 @@ export interface HarnessRuntime {
   ) => Effect.Effect<string | null>;
 }
 
-export { readEnv };
-
 /**
  * Scan `filePath` via Effect `FileSystem` for complete UTF-8 lines containing
  * literal `marker`, oldest first (`[]` on missing/unreadable files).

@@ -17,6 +17,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
+import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
@@ -25,12 +26,7 @@ import { writeDraft } from "./drafts";
 import { startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import {
-  HandoverRunner,
-  LlmProvider,
-  PresenceProvider,
-  WakeNotifier,
-} from "./services";
+import { HandoverRunner, WakeNotifier } from "./services";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -75,19 +71,31 @@ const makeTestLayer = (overrides?: {
           titleUntitledThreads: () => Effect.succeed(false),
         })
       : WakeNotifier.noopLayer;
-  const llmLayer =
+  const inferenceOverride =
     overrides?.llmResponse !== undefined
-      ? Layer.succeed(LlmProvider, {
-          generate: () => Effect.succeed(overrides.llmResponse),
-        })
-      : LlmProvider.unavailableLayer;
+      ? Layer.succeed(
+          Inference,
+          Inference.of({
+            infer: () =>
+              Effect.fail(new InferenceError({ reason: "stubbed", status: 503 })),
+            inferOnAppServer: () =>
+              Effect.fail(new InferenceError({ reason: "stubbed", status: 503 })),
+            generateForPage: () =>
+              Effect.succeed({
+                value: overrides.llmResponse,
+                model: "stub-model",
+                durationMs: 1,
+                usage: { inputTokens: 1, outputTokens: 1 },
+              }),
+          }),
+        )
+      : Layer.empty;
 
   return Layer.mergeAll(
     ServingRuntime.layer,
-    PresenceProvider.liveLayer,
     wakeLayer,
-    HandoverRunner.noopLayer,
-    llmLayer,
+    HandoverRunner.unreadLayer,
+    inferenceOverride,
   ).pipe(Layer.provideMerge(base));
 };
 
@@ -697,7 +705,10 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(llmRes.status).toBe(200);
-          expect(yield* Effect.promise(() => llmRes.json())).toEqual({
+          const llmJson = (yield* Effect.promise(() => llmRes.json())) as {
+            readonly value: unknown;
+          };
+          expect(llmJson.value).toEqual({
             text: "hello from llm stub",
           });
 

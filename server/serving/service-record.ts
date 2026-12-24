@@ -165,9 +165,6 @@ export interface PageServicesService {
     pageDir: string,
     service: ServiceRecord,
   ) => Effect.Effect<ServiceRecord, RecordCorruptError | PlatformError.PlatformError>;
-  readonly removeService: (
-    pageDir: string,
-  ) => Effect.Effect<void, PlatformError.PlatformError>;
   readonly readHostKey: Effect.Effect<
     string | undefined,
     RecordCorruptError | PlatformError.PlatformError
@@ -263,12 +260,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         return yield* withFsPath(
           SERVICE.write(pathService.join(pageDir, SERVICE_FILE), service),
         );
-      });
-
-      const removeService = Effect.fn("PageServices.removeService")(function* (
-        pageDir: string,
-      ): Effect.fn.Return<void, PlatformError.PlatformError> {
-        yield* withFsPath(SERVICE.remove(pathService.join(pageDir, SERVICE_FILE)));
       });
 
       const readHostKey: Effect.Effect<
@@ -424,7 +415,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         readSettings,
         readService,
         writeService,
-        removeService,
         readHostKey,
         hostKey,
         readPreview,

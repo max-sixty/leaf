@@ -31,7 +31,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { closeFdQuiet, errorCode, fsyncDirectorySync, writeAllSync } from "./fs-ops";
-import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, Posix, type PosixError } from "./posix";
+import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, Posix } from "./posix";
 import { randomHex } from "./util";
 
 export class LockTimeoutError extends Schema.TaggedError<
@@ -548,7 +548,7 @@ export class FileLock extends Context.Service<
     }),
   );
 
-  static readonly layer: Layer.Layer<FileLock, PosixError> = FileLock.layerNoDeps.pipe(
+  static readonly layer: Layer.Layer<FileLock> = FileLock.layerNoDeps.pipe(
     Layer.provide(Posix.layer),
   );
 }

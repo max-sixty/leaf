@@ -1,13 +1,11 @@
 /**
- * End-to-end in-process Effect integration proof of unified Wave 3
- * (Stage 3A live `PageServer` + Stage 3B-2 `@1` `Sessions`, `Claims`,
- * `Harnesses`, `Presence`, `Wake`, `Delivery`, `Thread`, `HandoverRunner`,
- * `LlmProvider`, and `ServerControlLiveLayer`).
+ * End-to-end in-process Effect integration tests for Leaf's unified live
+ * server, agent claim/session/hook/wake/delivery/thread lifecycle, detached
+ * `startPage` hosting, and command note queueing (`tellAgent`).
  *
- * Uses the real production `LiveLayer` with ZERO no-op or stubbed layers,
- * real TCP sockets on `127.0.0.1:0`, a real Unix domain socket for Claude Code
- * peer wake delivery, live SSE streaming, and real detached `server _serve`
- * lifecycle teardown.
+ * Uses the real production `LiveServingLayer` and `LiveLayer` with zero no-op
+ * layers, real TCP sockets on `127.0.0.1:0`, a real Unix domain socket for
+ * Claude Code peer wake delivery, real hook dispatch, and live SSE streaming.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
@@ -24,25 +22,30 @@ import {
   Predicate,
   Scope,
 } from "effect";
+import { Command } from "effect/cli";
+import { queuedAgentLines } from "../agents/agent-queue";
 import { Claims } from "../agents/claims";
-import { Delivery } from "../agents/delivery";
-import { agentFindings } from "../agents/page-ops";
-import { ServerControl } from "../agents/server-control";
+import { Delivery, inlineDelivery } from "../agents/delivery";
+import { Harnesses } from "../agents/harnesses/index";
+import { Hooks } from "../agents/hooks";
 import { Sessions } from "../agents/sessions";
 import { Thread } from "../agents/thread";
-import { LiveLayer } from "../live-layer";
+import { threadCommand } from "../commands/thread";
+import { LiveLayer, LiveServingLayer } from "../live-layer";
 import {
   cmdClaim,
   cmdClose,
   cmdRelease,
   cmdStop,
   startManagedPageServer,
+  startPage,
 } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
+import { runLeafCommand } from "../platform/cli-presenter";
+import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
-import { withPageTransaction } from "../records/transaction";
+import { readObservations } from "../records/observations";
 import { PageServices } from "../serving/service-record";
-import { HandoverRunner } from "../serving/services";
 import { canonicalPath } from "../storage/files";
 
 interface SseFrame {
@@ -89,18 +92,34 @@ const PAGE_HTML = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Wave 3 Integrated Page</title>
+  <title>Live Lifecycle Page</title>
 </head>
 <body>
   <main class="layout-column">
-    <h1 id="title">Wave 3 Integrated Page</h1>
-    <p id="intro">One live Effect v4 server wired directly to unified agent services.</p>
+    <h1 id="title">Live Lifecycle Page</h1>
+    <p id="intro">The deployment checklist is ready for review.</p>
   </main>
 </body>
 </html>
 `;
 
-const makeRealLiveLayer = (env: Readonly<Record<string, string>>) => {
+const makeRealServingLayer = (env: Record<string, string>) => {
+  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
+  const sigLayer = Layer.succeed(
+    SignalExit,
+    SignalExit.of({
+      setExitCode: () => Effect.void,
+      receivedSignal: Effect.succeed("SIGTERM"),
+    }),
+  );
+  return LiveServingLayer.pipe(
+    Layer.provideMerge(envLayer),
+    Layer.provideMerge(sigLayer),
+    Layer.provideMerge(BunServices.layer),
+  );
+};
+
+const makeRealFastLayer = (env: Record<string, string>) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   return LiveLayer.pipe(
     Layer.provideMerge(envLayer),
@@ -108,64 +127,90 @@ const makeRealLiveLayer = (env: Readonly<Record<string, string>>) => {
   );
 };
 
-describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)", () => {
+const rootWithThread = Command.make("leaf").pipe(
+  Command.withSubcommands([threadCommand]),
+);
+
+const runCliLines = (args: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const stdout: Array<string> = [];
+    const stderr: Array<string> = [];
+    const result = yield* runLeafCommand(rootWithThread, args, {
+      version: "0.0.0-test",
+      writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
+      writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
+    });
+    return {
+      exitCode: result.exitCode,
+      stdout: stdout.join("\n"),
+      stderr: stderr.join("\n"),
+    };
+  });
+
+describe("integration/live-lifecycle", () => {
   it.live(
-    "drives start PageServer -> claim -> HTTP /api/event comment -> real WakeNotifier Unix socket wake -> delivery read with handling -> thread reply --done -> live SSE update -> clean server stop",
+    "drives HTTP comment -> real Unix socket wake -> hook delivery -> tellAgent note queueing -> thread reply -> SSE push -> SIGTERM server_exit & claim close",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const tmpRoot = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wave3-live-" }),
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-live-lifecycle-" }),
         );
         const stateHome = pathService.join(tmpRoot, "state");
+        const configHome = pathService.join(tmpRoot, "config");
         const claudeConfig = pathService.join(tmpRoot, "claude");
         const claudeSessions = pathService.join(claudeConfig, "sessions");
         const pageDir = pathService.join(tmpRoot, "page");
-        const socketPath = pathService.join(tmpRoot, "peer.sock");
-        const sessionId = "sess-wave3-live";
-        const peerToken = "tok-wave3-peer";
+        const socketPath = pathService.join(tmpRoot, "cc.sock");
+        const sessionId = "sess-live-lifecycle-1";
+        const peerToken = "tok-live-lifecycle-peer";
 
         yield* fs.makeDirectory(claudeSessions, { recursive: true });
 
-        // Real Unix domain socket simulating a live idle Claude Code peer receiver.
+        // Real Unix domain socket listener simulating a live Claude Code session.
         const wakeReceived = yield* Deferred.make<string>();
-        let sockBuf = "";
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            Bun.listen({
+        const unixServer = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            let received = "";
+            return Bun.listen({
               unix: socketPath,
               socket: {
                 data(_socket, chunk) {
-                  sockBuf += new TextDecoder().decode(chunk);
-                },
-                end() {
-                  Deferred.doneUnsafe(wakeReceived, Exit.succeed(sockBuf));
-                },
-                close() {
-                  if (sockBuf.length > 0) {
-                    Deferred.doneUnsafe(wakeReceived, Exit.succeed(sockBuf));
+                  received += new TextDecoder().decode(chunk);
+                  if (received.split("\n").filter((l) => l.length > 0).length >= 2) {
+                    Deferred.doneUnsafe(wakeReceived, Exit.succeed(received));
                   }
                 },
+                open() {},
+                close() {},
+                error() {},
               },
-            }),
-          ),
-          (listener) => Effect.sync(() => listener.stop(true)),
+            });
+          }),
+          (srv) => Effect.sync(() => srv.stop(true)),
         );
+        assert.isDefined(unixServer);
 
-        const layer = makeRealLiveLayer({
+        const env = {
           XDG_STATE_HOME: stateHome,
-          CLAUDE_CONFIG_DIR: claudeConfig,
+          XDG_CONFIG_HOME: configHome,
           CLAUDE_CODE_SESSION_ID: sessionId,
           CLAUDE_PID: String(process.pid),
+          LEAF_DELIVERS: String(process.pid),
+          CLAUDE_CONFIG_DIR: claudeConfig,
           LEAF_RENDER_PASS: "off",
-        });
+        };
+        const layer = makeRealServingLayer(env);
 
         yield* Effect.gen(function* () {
           // 1. Initialize & activate real page with bundled `default` package.
           yield* cmdInit(pageDir, { selected: ["default"] });
           const canonDir = yield* canonicalPath(pageDir);
-          yield* fs.writeFileString(pathService.join(canonDir, "index.html"), PAGE_HTML);
+          yield* fs.writeFileString(
+            pathService.join(canonDir, "index.html"),
+            PAGE_HTML,
+          );
           yield* activateSource(canonDir);
 
           // Write real Claude Code peer session registry & key file for this process.
@@ -177,7 +222,7 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
               pid: process.pid,
               statusUpdatedAt: nowMs,
               status: "idle",
-              name: "Wave 3 Integration",
+              name: "Live Lifecycle Session",
               cwd: canonDir,
               messagingSocketPath: socketPath,
             }),
@@ -191,23 +236,38 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
           const sessions = yield* Sessions;
           const delivery = yield* Delivery;
           const thread = yield* Thread;
+          const hooks = yield* Hooks;
           const pageServices = yield* PageServices;
-          const handoverRunner = yield* HandoverRunner;
 
-          // Verify HandoverRunner.liveLayer runs real static checks cleanly and
-          // single-quoted finding text matches Python `repr`.
-          const passCheck = yield* handoverRunner.runRenderPass(canonDir, "ignored");
-          assert.strictEqual(passCheck.outcome, "unread");
-          assert.include(
-            agentFindings.unplacedQuote("It is online.", 0, null).text,
-            "finds 'It is online.' nowhere",
-          );
-
-          // 2. Claim the page via `cmdClaim` and close the opening turn so new user input wakes the session.
+          // 2. Claim the page via `cmdClaim` and close the opening turn so new input wakes the session.
           const claimed = yield* cmdClaim(canonDir);
           assert.strictEqual(claimed.session, sessionId);
           assert.strictEqual(claimed.questions, 0);
           assert.strictEqual(claimed.tasks, 0);
+
+          // Before any hook has run (`turnTakesInput` = false), command advice stays in stdout JSON.
+          const unhookedThread = yield* runCliLines([
+            "thread",
+            "create",
+            canonDir,
+            "--title",
+            "Pre-hook note",
+            "--quote",
+            "Nowhere on page",
+            "--text",
+            "Checking fallback output",
+          ]);
+          assert.strictEqual(unhookedThread.exitCode, 0);
+          const unhookedJson = JSON.parse(unhookedThread.stdout) as {
+            readonly findings?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+          };
+          assert.isTrue(
+            Array.isArray(unhookedJson.findings) &&
+              unhookedJson.findings.some((f) => f["code"] === "unplaced-quote"),
+            "advice must stay in command output when no hook has run yet",
+          );
+          assert.deepStrictEqual(yield* queuedAgentLines(sessionId), []);
+
           yield* sessions.promptTurn(sessionId, "turn-open-1");
           yield* sessions.closeTurn(sessionId, { turnId: "turn-open-1" });
 
@@ -225,7 +285,6 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
             ),
           );
 
-          // Confirm live HTTP GET serves the page & service@1.json is live.
           const pageRes = yield* Effect.promise(() => fetch(managed.url));
           assert.strictEqual(pageRes.status, 200);
           assert.isDefined(yield* pageServices.runningServer(canonDir));
@@ -249,7 +308,7 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
               body: JSON.stringify({
                 kind: "comment",
                 revision: 1,
-                text: "Can we ship Wave 3 today?",
+                text: "Can we ship this checklist today?",
                 anchor: { element: "intro" },
               }),
             }),
@@ -276,47 +335,99 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
           const wakeMsg = wakeFrames[1]!["message"] as Readonly<
             Record<string, unknown>
           >;
-          assert.include(String(wakeMsg["content"]), "Can we ship Wave 3 today?");
-
-          const stateAfterWake = yield* sessions.readState(sessionId);
-          assert.isDefined(stateAfterWake?.lastWake);
-          assert.strictEqual(stateAfterWake?.wokenByPage?.[canonDir]?.newest, commentId);
-
-          // 6. Record delivery & verify `delivery read` returns the comment with real registry `handling`.
-          yield* sessions.promptTurn(sessionId, "turn-answer-2");
-          const deliveryId = yield* withPageTransaction(canonDir, {}, (txn) =>
-            Effect.gen(function* () {
-              const batch = yield* delivery.deliverable(txn);
-              assert.isTrue(batch.some((ev) => ev.id === commentId));
-              const payload = yield* delivery.batchData(canonDir, txn, batch);
-              const rec = yield* delivery.recordDelivery([payload]);
-              return rec.id;
-            }),
+          assert.include(
+            String(wakeMsg["content"]),
+            "Can we ship this checklist today?",
           );
 
-          const deliveryRead = yield* delivery.cmdDeliveryRead(deliveryId);
-          assert.strictEqual(deliveryRead.id, deliveryId);
-          assert.strictEqual(deliveryRead.batches.length, 1);
-          const readBatch = deliveryRead.batches[0]!;
+          // 6. Deliver the user comment through the REAL Claude Code `UserPromptSubmit` hook path!
+          const hookOut: Array<string> = [];
+          yield* hooks.cmdHook(
+            "claude-code",
+            {
+              hook_event_name: "UserPromptSubmit",
+              session_id: sessionId,
+              cwd: canonDir,
+              prompt: "Please answer the checklist comment.",
+            },
+            {
+              emit: (line) => Effect.sync(() => void hookOut.push(line)),
+            },
+          );
+          assert.isAbove(hookOut.length, 0);
+          const hookPayload = JSON.parse(hookOut[0]!) as {
+            readonly hookSpecificOutput?: { readonly additionalContext?: string };
+          };
+          const deliveredText = hookPayload.hookSpecificOutput?.additionalContext ?? "";
+          assert.include(deliveredText, "Can we ship this checklist today?");
+
+          // Parse the inline delivery emitted by the real hook and verify it
+          // carries real registry `handling` clauses and `answer.ref`!
+          const parsedInline = inlineDelivery(deliveredText);
+          assert.isDefined(parsedInline, "hook output must carry an inline delivery");
+          const [deliveredPayload] = parsedInline!;
+          const batches = deliveredPayload["batches"] as ReadonlyArray<
+            Readonly<Record<string, unknown>>
+          >;
+          assert.strictEqual(batches.length, 1);
+          const readBatch = batches[0]!;
           const handling = readBatch["handling"];
           assert.isTrue(
             Predicate.isObject(handling) && Object.keys(handling).length > 0,
-            "delivery read batch must carry real registry handling clauses",
+            "hook delivery batch must carry real registry handling clauses",
           );
           const batchEvents = readBatch["events"] as ReadonlyArray<
             Readonly<Record<string, unknown>>
           >;
           const deliveredComment = batchEvents.find((e) => e["id"] === commentId);
           assert.isDefined(deliveredComment);
-          assert.strictEqual(deliveredComment!["text"], "Can we ship Wave 3 today?");
+
+          // Now that the Claude Code hook ran (`turnTakesInput` = true) and the session
+          // holds an active claim, `resultCommand` queues advisory notes via `tellAgent`
+          // instead of appending them to JSON stdout!
+          const hookedThread = yield* runCliLines([
+            "thread",
+            "create",
+            canonDir,
+            "--title",
+            "Hooked note",
+            "--quote",
+            "Still nowhere on page",
+            "--text",
+            "Checking queued advice",
+          ]);
+          assert.strictEqual(hookedThread.exitCode, 0);
+          const hookedJson = JSON.parse(hookedThread.stdout) as {
+            readonly id: string;
+            readonly findings?: ReadonlyArray<unknown>;
+          };
+          assert.isUndefined(
+            hookedJson.findings,
+            "queued command advice must be omitted from JSON output",
+          );
+          const queuedLines = yield* queuedAgentLines(sessionId);
           assert.isTrue(
-            Array.isArray(deliveredComment!["handling"]) &&
-              (deliveredComment!["handling"] as ReadonlyArray<string>).some(
-                (key) => key in (handling as Readonly<Record<string, string>>),
-              ),
+            queuedLines.some(
+              (line) =>
+                line.includes(`\`leaf thread create\` (${hookedJson.id})`) &&
+                line.includes("finds 'Still nowhere on page' nowhere"),
+            ),
+            "tellAgent must queue the command note for the agent's next step",
           );
 
-          // Drain the SSE reading frame produced by comment + ack before posting reply.
+          // Before delivery ack (Claude Code confirms via transcript/ack), `page close` refuses on unacknowledged input.
+          const closeUnacked = yield* cmdClose(canonDir).pipe(Effect.flip);
+          assert.strictEqual(closeUnacked._tag, "RefusedError");
+          assert.include(closeUnacked.message, "not acknowledged");
+
+          // Acknowledge the hook's delivery -> `page close` now refuses because the update still owes an answer.
+          const deliveryId = String(deliveredPayload["id"]);
+          yield* delivery.cmdDeliveryAck(deliveryId);
+          const closeWhileOwed = yield* cmdClose(canonDir).pipe(Effect.flip);
+          assert.strictEqual(closeWhileOwed._tag, "RefusedError");
+          assert.include(closeWhileOwed.message, "with no answer");
+
+          // Drain the SSE frame produced before posting the reply.
           let readingBeforeReply = initialReading;
           const postCommentFrame = yield* sse.nextFrame();
           assert.isNotNull(postCommentFrame);
@@ -326,12 +437,7 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
             ).reading;
           }
 
-          // While the acknowledged comment still owes an answer, `page close` refuses.
-          const closeWhileOwed = yield* cmdClose(canonDir).pipe(Effect.flip);
-          assert.strictEqual(closeWhileOwed._tag, "RefusedError");
-          assert.include(closeWhileOwed.message, "with no answer");
-
-          // 7. Post agent answer (`thread reply --done`) using the exact `answer.ref` from `delivery read`, and observe live SSE push!
+          // 7. Post agent answer (`thread reply --done`) using delivered `answer.ref`, and observe live SSE push!
           const deliveredAnswer = deliveredComment!["answer"] as
             | Readonly<{ readonly ref?: string }>
             | undefined;
@@ -341,12 +447,11 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
           );
           const replyEvent = yield* thread.postAnswer(deliveredAnswer!.ref!, {
             done: true,
-            text: "Yes — Wave 3 is integrated and verified!",
+            text: "Yes — checklist is signed off!",
           });
           assert.strictEqual(replyEvent.kind, "reply");
           assert.strictEqual(replyEvent["responds"], commentId);
 
-          // Wait until SSE emits a news frame whose reading reflects the new reply.
           let sawReplyOnState = false;
           for (let attempt = 0; attempt < 20; attempt++) {
             const frame = yield* sse.nextFrame();
@@ -356,7 +461,9 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
               .reading;
             if (reading === readingBeforeReply) continue;
             const stateRes = yield* Effect.promise(() =>
-              fetch(`${managed.origin}${managed.pageRoot}/api/state?t=${managed.token}`),
+              fetch(
+                `${managed.origin}${managed.pageRoot}/api/state?t=${managed.token}`,
+              ),
             );
             assert.strictEqual(stateRes.status, 200);
             const served = (yield* Effect.promise(() => stateRes.json())) as {
@@ -385,7 +492,7 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
               .find(
                 (msg) =>
                   msg["id"] === replyEvent.id &&
-                  msg["text"] === "Yes — Wave 3 is integrated and verified!",
+                  msg["text"] === "Yes — checklist is signed off!",
               );
             if (foundReply !== undefined) {
               assert.strictEqual(served.activity.answers.length, 0);
@@ -395,15 +502,16 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
           }
           assert.isTrue(sawReplyOnState, "SSE stream should notify after agent reply");
 
-          // 8. `server stop` tears down the live managed server cleanly, then `page close` drops the settled claim and `page claim` + `page release` round-trip.
-          const stopped = yield* cmdStop(canonDir);
-          assert.isTrue(stopped);
-          const endReason = yield* Fiber.join(endFiber);
-          assert.strictEqual(endReason, "stopped");
+          // 8. Interrupting `waitUntilEnded` (SIGTERM path) records a `server_exit` observation with reason `"signal"`.
+          yield* Fiber.interrupt(endFiber);
+          const exitObs = yield* readObservations(canonDir, { types: ["server_exit"] });
+          assert.isTrue(
+            exitObs.some((obs) => obs["reason"] === "signal" && obs["status"] === 143),
+            "SIGTERM interrupt must record server_exit with reason 'signal'",
+          );
           assert.isUndefined(yield* pageServices.runningServer(canonDir));
-          const finalService = yield* pageServices.readService(canonDir);
-          assert.isFalse(finalService?.enabled);
 
+          // 9. Settle claim via `page close` and verify `page claim` + `page release` round-trip.
           const closed = yield* cmdClose(canonDir);
           assert.strictEqual(closed.session, sessionId);
           assert.isNull(yield* claims.read(canonDir));
@@ -418,50 +526,138 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
   );
 
   it.live(
-    "ServerControlLiveLayer starts a real detached `server _serve` child via ensureServing, serves HTTP 200, and stops cleanly",
+    "drives detached `startPage` (isolated XDG_STATE_HOME), multi-page reclaim (#1), inactive-claim cleanup (#1), and `page init` refusal from another live session (#3)",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const tmpRoot = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wave3-ctrl-" }),
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-page-" }),
         );
         const stateHome = pathService.join(tmpRoot, "state");
-        const pageDir = pathService.join(tmpRoot, "page");
+        const configHome = pathService.join(tmpRoot, "config");
+        const claudeConfig = pathService.join(tmpRoot, "claude");
+        const claudeSessions = pathService.join(claudeConfig, "sessions");
+        const pageA = pathService.join(tmpRoot, "page-a");
+        const pageB = pathService.join(tmpRoot, "page-b");
+        const pageC = pathService.join(tmpRoot, "page-c");
+        yield* fs.makeDirectory(claudeSessions, { recursive: true });
 
-        const layer = makeRealLiveLayer({
+        const session1 = "sess-owner-1";
+        const session2 = "sess-other-2";
+
+        const envFor = (sid: string) => ({
           XDG_STATE_HOME: stateHome,
+          XDG_CONFIG_HOME: configHome,
+          CLAUDE_CODE_SESSION_ID: sid,
+          CLAUDE_PID: String(process.pid),
+          CLAUDE_CONFIG_DIR: claudeConfig,
           LEAF_RENDER_PASS: "off",
         });
 
+        // Write live Claude Code registry record for session 1 (bound to this process pid).
+        const nowMs = yield* Clock.currentTimeMillis;
+        yield* fs.writeFileString(
+          pathService.join(claudeSessions, `${process.pid}.json`),
+          JSON.stringify({
+            sessionId: session1,
+            pid: process.pid,
+            statusUpdatedAt: nowMs,
+            status: "idle",
+            name: "Session 1",
+            cwd: tmpRoot,
+          }),
+        );
+
+        let canonA = "";
+        let canonB = "";
+        let canonC = "";
+
+        // Session 1 initializes A, B, C, starts detached server on A, claims B --alongside,
+        // and reclaims A without --alongside (#1).
         yield* Effect.gen(function* () {
-          yield* cmdInit(pageDir, { selected: ["default"] });
-          const canonDir = yield* canonicalPath(pageDir);
-          yield* fs.writeFileString(pathService.join(canonDir, "index.html"), PAGE_HTML);
-          yield* activateSource(canonDir);
-
-          const control = yield* ServerControl;
+          const claims = yield* Claims;
+          const harnesses = yield* Harnesses;
           const pageServices = yield* PageServices;
+          const sessions = yield* Sessions;
 
-          const liveUrl = yield* Effect.acquireRelease(
-            control.ensureServing(canonDir),
-            () => cmdStop(canonDir).pipe(Effect.ignore),
+          for (const dir of [pageA, pageB, pageC]) {
+            yield* cmdInit(dir, { selected: ["default"] });
+            const canon = yield* canonicalPath(dir);
+            yield* fs.writeFileString(pathService.join(canon, "index.html"), PAGE_HTML);
+            yield* activateSource(canon);
+          }
+          canonA = yield* canonicalPath(pageA);
+          canonB = yield* canonicalPath(pageB);
+          canonC = yield* canonicalPath(pageC);
+
+          const harness1 = yield* harnesses.fromEnv;
+          assert.isNotNull(harness1);
+
+          // Start detached `_serve` on A using `startPage` (must inherit isolated `stateHome`!).
+          const claimA = yield* claims.prepare(harness1!, canonA, canonA);
+          const startedA = yield* Effect.acquireRelease(
+            startPage(canonA, { claim: claimA, harness: harness1 }),
+            () => cmdStop(canonA).pipe(Effect.ignore),
           );
-          assert.isTrue(Predicate.isString(liveUrl) && liveUrl.startsWith("http://"));
+          assert.isTrue(startedA.url.startsWith("http://"));
+          assert.strictEqual(startedA.lifetime, "session");
 
-          const res = yield* Effect.promise(() => fetch(liveUrl!));
+          const res = yield* Effect.promise(() => fetch(startedA.url));
           assert.strictEqual(res.status, 200);
-          const html = yield* Effect.promise(() => res.text());
-          assert.include(html, "Wave 3 Integrated Page");
+          assert.include(
+            yield* Effect.promise(() => res.text()),
+            "Live Lifecycle Page",
+          );
+          assert.isDefined(yield* pageServices.runningServer(canonA));
 
-          const running = yield* pageServices.runningServer(canonDir);
-          assert.isDefined(running);
-          assert.strictEqual(running!.enabled, true);
+          // Claim B with --alongside so session 1 now holds both A and B.
+          const claimedB = yield* cmdClaim(canonB, { alongside: true });
+          assert.strictEqual(claimedB.session, session1);
 
-          // Stop cleanly and confirm no server holds `server.lock` anymore.
-          assert.isTrue(yield* cmdStop(canonDir));
-          assert.isUndefined(yield* pageServices.runningServer(canonDir));
-        }).pipe(Effect.scoped, Effect.provide(layer));
+          // #1: Re-running `startPage` and `cmdClaim` on already-held page A without `--alongside` MUST succeed!
+          const reclaimA = yield* claims.prepare(harness1!, canonA, canonA);
+          const restartedA = yield* startPage(canonA, {
+            claim: reclaimA,
+            harness: harness1,
+          });
+          assert.strictEqual(restartedA.url, startedA.url);
+          const reclaimedA = yield* cmdClaim(canonA);
+          assert.strictEqual(reclaimedA.session, session1);
+
+          // Claiming an unheld 3rd page C without `--alongside` MUST still refuse.
+          const refusedC = yield* cmdClaim(canonC).pipe(Effect.flip);
+          assert.strictEqual(refusedC._tag, "RefusedError");
+          assert.include(refusedC.message, "already holds");
+
+          // Stop A cleanly before testing session 2 cross-session refusal (#3).
+          assert.isTrue(yield* cmdStop(canonA));
+          assert.isUndefined(yield* pageServices.runningServer(canonA));
+
+          // Now verify #3: a SECOND live session calling `cmdInit` on page B (held by live session 1) MUST be refused!
+          const initRefused = yield* cmdInit(canonB, { selected: ["default"] }).pipe(
+            Effect.provide(makeRealFastLayer(envFor(session2))),
+            Effect.flip,
+          );
+          assert.strictEqual(initRefused._tag, "RefusedError");
+          assert.include(initRefused.message, `held by session ${session1}`);
+
+          // #1: Stale inactive claims (e.g. from a prior session generation after
+          // release/restart) MUST NOT block claiming a new page without `--alongside`.
+          const claimAStored = (yield* claims.read(canonA))!.claim;
+          yield* claims.publish(canonA, { ...claimAStored, generation: "stale-gen-0" });
+          yield* claims.remove(canonB);
+          const claimedC = yield* cmdClaim(canonC);
+          assert.strictEqual(claimedC.session, session1);
+
+          // #3: Once session 1 ends, its claims are inactive so session 2 can `cmdInit` page C.
+          yield* sessions.endSession(session1);
+          const initAfterEnd = yield* cmdInit(canonC, {
+            selected: ["default"],
+            dryRun: true,
+          }).pipe(Effect.provide(makeRealFastLayer(envFor(session2))));
+          assert.strictEqual(initAfterEnd.page, canonC);
+        }).pipe(Effect.provide(makeRealFastLayer(envFor(session1))));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

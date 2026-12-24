@@ -23,7 +23,6 @@ import {
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
 import { writeLeaseFd } from "./fs-ops";
-import type { PosixError } from "./posix";
 
 export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
@@ -213,9 +212,6 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
     }),
   );
 
-  static readonly layer: Layer.Layer<
-    Leases,
-    PosixError,
-    FileSystem.FileSystem | Path.Path
-  > = Leases.layerNoDeps.pipe(Layer.provide(FileLock.layer));
+  static readonly layer: Layer.Layer<Leases, never, FileSystem.FileSystem | Path.Path> =
+    Leases.layerNoDeps.pipe(Layer.provide(FileLock.layer));
 }

@@ -71,14 +71,14 @@ import {
 import { DRAFTS_FILE, EVENTS_FILE, canonicalPath, fileStamp } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
+import { type LiveFacts, Presence, presenceFingerprint } from "../agents/presence";
+import { threadCounts } from "../records/activity";
 import { DRAFTS_RECORD, type DraftsReading, readDrafts } from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
   compactActivity,
-  otherPages as readOtherPages,
   questionRows,
-  threadCounts,
   unreadThreadHeaders,
 } from "./listing-publisher";
 import { joinReading, unleasedPageReading } from "./page-inputs";
@@ -88,11 +88,6 @@ import {
   ServingRuntime,
 } from "./runtime";
 import { browserDocument, buildServedReading, neededRevisions } from "./served-page";
-import {
-  type LivePresenceFacts,
-  PresenceProvider,
-  presenceFingerprint,
-} from "./services";
 import { makeTailStore } from "./tail";
 
 const HOT_POLL_MS = 20;
@@ -162,7 +157,7 @@ export interface PageSource {
     {
       readonly listing: PageListingPayload;
       readonly reading: string;
-      readonly live: LivePresenceFacts;
+      readonly live: LiveFacts;
     },
     PageSourceError
   >;
@@ -267,7 +262,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   | PageServices
   | ServingRuntime
   | RevisionCache
-  | PresenceProvider
+  | Presence
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -275,7 +270,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageServices = yield* PageServices;
   const runtime = yield* ServingRuntime;
   const revisionCache = yield* RevisionCache;
-  const presenceProvider = yield* PresenceProvider;
+  const presence = yield* Presence;
   const deps = yield* Effect.context<
     | FileSystem.FileSystem
     | Path.Path
@@ -284,7 +279,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     | PageServices
     | ServingRuntime
     | RevisionCache
-    | PresenceProvider
+    | Presence
   >();
   const provideAll = <A, E>(
     eff: Effect.Effect<
@@ -297,7 +292,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       | PageServices
       | ServingRuntime
       | RevisionCache
-      | PresenceProvider
+      | Presence
     >,
   ): Effect.Effect<A, E> => Effect.provideContext(eff, deps);
 
@@ -479,7 +474,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       | PageServices
       | ServingRuntime
       | RevisionCache
-      | PresenceProvider
+      | Presence
     >,
   ): Effect.Effect<A, PageSourceError> =>
     provideAll(
@@ -526,7 +521,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const activeLoaded =
         activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
       const now = yield* localNowIso;
-      const present = yield* presenceProvider.readPresence(canonicalDir, events);
+      const present = yield* presence.presence(canonicalDir, events);
       const work = workState(
         canonicalDir,
         events,
@@ -673,7 +668,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      const live: LivePresenceFacts = {
+      const live: LiveFacts = {
         listening: base.present.listening,
         unanswered_wake: base.present.unanswered_wake,
         session_alive: base.present.session_alive,
@@ -723,11 +718,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     layerFor,
     events: provideAll(readEvents(canonicalDir)),
     drafts: provideAll(readDrafts(canonicalDir)),
-    otherPages: provideAll(readOtherPages(canonicalDir)),
+    otherPages: provideAll(presence.otherPages(canonicalDir)),
     newsToken: provideAll(
       Effect.gen(function* () {
         const files = yield* unleasedPageReading(canonicalDir);
-        const pres = yield* presenceProvider.presenceReading(canonicalDir, files);
+        const pres = yield* presence.presenceReading(canonicalDir, files);
         return joinReading(files, pres);
       }),
     ),

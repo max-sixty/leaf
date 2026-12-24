@@ -27,6 +27,7 @@ import { type ServedAnswer, nudgeDue } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
+import { noteObservation } from "../records/observations";
 import { type OwnTaskRecord, waitsOnStep } from "../records/tasks-workflows";
 import {
   type DuplicateEventIdError,
@@ -43,7 +44,6 @@ import { Harnesses } from "./harnesses/index";
 import { NUDGE_OPENING } from "./harnesses/types";
 import {
   type PageWorkReading,
-  appendObservation,
   formatOwnTaskChoices,
   formatUnanswered,
 } from "./page-ops";
@@ -451,13 +451,16 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       ): Effect.Effect<void> =>
         Effect.gen(function* () {
           yield* withFsPath(
-            appendObservation(pageDir, {
-              source: "server",
-              type: "wake_failed",
-              harness: harnessName,
-              returncode: code,
-              detail,
-            }),
+            noteObservation(
+              pageDir,
+              {
+                type: "wake_failed",
+                harness: harnessName,
+                returncode: code,
+                detail,
+              },
+              { source: "server" },
+            ),
           );
           const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
           yield* sessions

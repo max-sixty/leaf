@@ -12,7 +12,7 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { jsonlLine } from "../platform/command-result";
+import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import {
   RefusedError,
@@ -32,8 +32,8 @@ import {
   type EventRecord,
   type ServedAnchor,
   loggedIds,
-  parseEvents,
 } from "../records/events";
+import { noteObservation } from "../records/observations";
 import { loggedWords, pageReading } from "../records/projection";
 import {
   type SourceCheck,
@@ -69,17 +69,10 @@ import {
   loadRevision,
 } from "../source/revisions";
 import { type JsonSchema, jsonValidator } from "../source/schema";
-import {
-  EVENTS_FILE,
-  OBSERVATIONS_FILE,
-  canonicalPath,
-  isAbsentError,
-} from "../storage/files";
+import { canonicalPath, isAbsentError } from "../storage/files";
 
 export const PAGE_SUBJECT = "page";
 export const ANSWER_REF_RE = /^([^:]+):([0-9a-f]{8}):(.+)$/;
-
-const textEncoder = new TextEncoder();
 
 export interface PageWorkReading {
   readonly pageDir: string;
@@ -420,6 +413,20 @@ export const agentFindings = {
         ` still on it; run \`leaf page claim ${v.page}\` to take it back`,
       v,
     ),
+  reviveRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "revive-refused",
+      "advice",
+      `${page}: server was down and did not start again: ${error}`,
+      { page, error },
+    ),
+  serverStaysDown: (page: string): StructuredFinding =>
+    makeStructuredFinding(
+      "server-stays-down",
+      "advice",
+      `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
+      { page },
+    ),
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "delivery-page-unread",
@@ -488,48 +495,16 @@ export const eventClauses = (
 };
 
 // ============================================================================
-// Log & observation file helpers
+// Observation helpers
 // ============================================================================
-
-/** Read all valid events from `<pageDir>/events.jsonl` (`[]` when absent). */
-export const readPageEvents = Effect.fn("pageOps.readPageEvents")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<EventRecord>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const bytes = yield* fs
-    .readFile(pathService.join(pageDir, EVENTS_FILE))
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (bytes === undefined || bytes.byteLength === 0) return [];
-  return parseEvents(bytes);
-});
-
-/** Append one observation record to `<pageDir>/observations.jsonl` (best-effort). */
-export const appendObservation = Effect.fn("pageOps.appendObservation")(function* (
-  pageDir: string,
-  entry: Readonly<Record<string, unknown>>,
-): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const now = DateTime.formatIso(yield* DateTime.now);
-  const record = { ts: now, source: "cli", ...entry };
-  const target = pathService.join(pageDir, OBSERVATIONS_FILE);
-  yield* fs
-    .writeFile(target, textEncoder.encode(`${jsonlLine(record)}\n`), { flag: "a" })
-    .pipe(Effect.ignore);
-});
 
 /** Append the same observation to every page in `pageDirs`. */
 export const notePages = Effect.fn("pageOps.notePages")(function* (
   pageDirs: ReadonlyArray<string>,
   entry: Readonly<Record<string, unknown>>,
-): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
   for (const dir of pageDirs) {
-    yield* appendObservation(dir, entry);
+    yield* noteObservation(dir, entry);
   }
 });
 
@@ -539,7 +514,7 @@ export const recordWatch = Effect.fn("pageOps.recordWatch")(function* (
   sessionId: string | null,
   beganMs: number,
   ended: string,
-): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
   const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
   yield* notePages(pageDirs, {
     source: "watch",
@@ -555,7 +530,7 @@ export const recordFollower = Effect.fn("pageOps.recordFollower")(function* (
   pageDirs: ReadonlyArray<string>,
   sessionId: string,
   reason: string,
-): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
   yield* notePages(pageDirs, {
     source: "hook",
     type: "follower_started",
@@ -589,8 +564,8 @@ export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(functi
 });
 
 /**
- * Read the full canonical `WorkState` for `pageDir` using Stage 2E-2's real
- * `loadRevision` + `workState` + composed `ComposedRegistry`.
+ * Read the full canonical `WorkState` for `pageDir` using `loadRevision`,
+ * `workState`, and composed `ComposedRegistry`.
  */
 export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
   pageDir: string,
@@ -644,8 +619,8 @@ export const widgetAsks = (
 
 /**
  * Validate agent message markup against the page's composed registry, active
- * revision document, and media references using Stage 2E-2's real
- * `messageMarkupFindings` + `textMediaErrors`.
+ * revision document, and media references via `messageMarkupFindings` and
+ * `textMediaErrors`.
  */
 export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(function* (
   pageDir: string,

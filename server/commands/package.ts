@@ -45,10 +45,7 @@ const packageInitCommand = resultCommand(
   },
   PackageInitResultSchema,
   ({ packagePath, widgets }) =>
-    cmdPackageInit(packagePath, widgets).pipe(
-      Effect.provide(FileLock.layer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    cmdPackageInit(packagePath, widgets).pipe(Effect.provide(FileLock.layer)),
 ).pipe(
   Command.withDescription(
     "Create a package's registry.json and defaults.css, keeping any file that exists. " +
@@ -103,7 +100,6 @@ const packageInstallCommand = resultCommand(
   ({ source }) =>
     cmdPackageInstall(source).pipe(
       Effect.provide(Layer.merge(FileLock.layer, StateHome.layer)),
-      Effect.catchTag("PosixError", Effect.die),
     ),
 ).pipe(
   Command.withDescription(

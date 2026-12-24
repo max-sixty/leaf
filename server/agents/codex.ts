@@ -1,21 +1,13 @@
 /**
- * Handing a Codex task the input its pages hold: waiting delivery construction,
- * pickup evidence, App Server `turn/start` payloads, and embedded deliveries.
+ * Handing a Codex task the input its pages hold: waiting delivery construction
+ * and pickup evidence.
  */
-import {
-  Effect,
-  type FileSystem,
-  type Path,
-  type PlatformError,
-  Predicate,
-} from "effect";
+import { Effect, type FileSystem, type Path, type PlatformError } from "effect";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { Leases, type ServerChangingError } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import {
@@ -29,85 +21,10 @@ import {
   Delivery,
   type DeliveryBatch,
   type DeliveryPayload,
-  inlineContext,
   selectPickups,
   wakeInputs,
 } from "./delivery";
-import type { HarnessInstance } from "./harnesses/index";
 import { Presence } from "./presence";
-import type { PageClaim, SessionLifecycle } from "./schemas";
-import { Sessions } from "./sessions";
-
-/** Build the App Server `turn/start` payload for a Leaf delivery turn. */
-export const appServerTurnStartParams = (
-  threadId: string,
-  payload: DeliveryPayload,
-): Readonly<Record<string, unknown>> => ({
-  threadId,
-  clientUserMessageId: payload.id,
-  input: [],
-  toolOutput: {
-    name: "leaf_delivery",
-    output: inlineContext({
-      id: payload.id,
-      batches: payload.batches.map((b) => ({ ...b })),
-    }),
-  },
-  turnTrigger: "leaf",
-});
-
-/**
- * Start one delivery turn on an idle Codex App Server thread and adopt the
- * provider turn id against the session's lifecycle stamp.
- */
-export const startAppServerDelivery = Effect.fn("codex.startAppServerDelivery")(
-  function* (
-    send: (
-      method: string,
-      params: Readonly<Record<string, unknown>>,
-    ) => Effect.Effect<Readonly<Record<string, unknown>>, RefusedError>,
-    threadId: string,
-    payload: DeliveryPayload,
-  ): Effect.fn.Return<
-    SessionLifecycle,
-    | RefusedError
-    | RecordCorruptError
-    | PlatformError.PlatformError
-    | FileLockError
-    | LockTimeoutError,
-    Sessions
-  > {
-    const sessions = yield* Sessions;
-    const expected = yield* sessions.readLifecycle(threadId);
-    const started = yield* send(
-      "turn/start",
-      appServerTurnStartParams(threadId, payload),
-    ).pipe(
-      Effect.mapError(
-        (error) =>
-          new RefusedError({
-            reason: `the Codex App Server turn was not acknowledged: ${error.reason}`,
-          }),
-      ),
-    );
-    const turnObj = Predicate.isObject(started["turn"])
-      ? (started["turn"] as Readonly<Record<string, unknown>>)
-      : undefined;
-    const turnId = typeof turnObj?.["id"] === "string" ? turnObj["id"] : undefined;
-    if (turnId === undefined || turnId.length === 0) {
-      return yield* new RefusedError({
-        reason: "Codex App Server returned no turn id",
-      });
-    }
-    const admitted = yield* sessions.startTurn(threadId, turnId, expected);
-    if (admitted === null) {
-      return yield* new RefusedError({
-        reason: "a newer session epoch superseded the provider start",
-      });
-    }
-    return admitted;
-  },
-);
 
 /**
  * Whether `batch` holds wakeable input that Codex's queue has not already
@@ -228,79 +145,4 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
     if (ok) taken.push(batch.page);
   }
   return taken;
-});
-
-/** Every update in one delivery that owed an answer when it was built. */
-export const deliveryOwedUpdates = (
-  payload: DeliveryPayload,
-): ReadonlyArray<{ readonly page: string; readonly responds: string }> => {
-  const out: Array<{ readonly page: string; readonly responds: string }> = [];
-  for (const batch of payload.batches) {
-    for (const event of batch.events) {
-      if ("answer" in event && typeof event["id"] === "string") {
-        out.push({ page: batch.page, responds: event["id"] });
-      }
-    }
-  }
-  return out;
-};
-
-interface PreparedDelivery {
-  readonly payload: DeliveryPayload;
-  readonly previousClaim: PageClaim | null;
-}
-
-/**
- * Claim `pageDir` and record deliverable input for an embedded Codex task turn
- * under the page's serving lock, restoring any prior claim on failure.
- */
-export const prepareCodexDelivery = Effect.fn("codex.prepareCodexDelivery")(function* (
-  pageDir: string,
-  harness: HarnessInstance,
-  cwd: string,
-): Effect.fn.Return<
-  PreparedDelivery,
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock | Claims | Leases | Delivery
-> {
-  const claims = yield* Claims;
-  const leases = yield* Leases;
-  const delivery = yield* Delivery;
-
-  const prior = yield* claims.read(pageDir);
-  const previousClaim = prior?.claim ?? null;
-
-  const restore = Effect.gen(function* () {
-    if (previousClaim !== null) {
-      yield* claims.publish(pageDir, previousClaim);
-    } else {
-      yield* claims.remove(pageDir);
-    }
-  }).pipe(Effect.ignore);
-
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      yield* leases.acquireServing(pageDir);
-      const preparedClaim = yield* claims.prepare(harness, pageDir, cwd);
-      yield* claims.publish(pageDir, preparedClaim);
-      return yield* withPageTransaction(pageDir, {}, (txn) =>
-        Effect.gen(function* () {
-          const batch = yield* delivery.deliverable(txn);
-          if (batch.length === 0) {
-            return yield* new RefusedError({
-              reason: "the page has no Leaf input to deliver",
-            });
-          }
-          const data = yield* delivery.batchData(txn.pageDir, txn, batch);
-          const payload = yield* delivery.recordDelivery([data]);
-          return { payload, previousClaim };
-        }),
-      );
-    }),
-  ).pipe(Effect.onError(() => restore));
 });

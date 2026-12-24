@@ -9,6 +9,7 @@ import { randomHex } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
+import { noteObservation } from "../records/observations";
 import type { QuestionRecord } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
 import { collapse, pagePassages } from "../source/passages";
@@ -31,7 +32,6 @@ import {
 } from "./instructions";
 import {
   type PageWorkReading,
-  appendObservation,
   editedTexts,
   pagePassagesText,
   passagesLines,
@@ -593,7 +593,7 @@ const noteCheck = (
   outcome: Readonly<Record<string, unknown>>,
   kind = "turn_end_check",
 ) =>
-  appendObservation(pageDir, {
+  noteObservation(pageDir, {
     type: kind,
     session: sessionId,
     turn: asked?.turn ?? null,

@@ -3,14 +3,15 @@
  * with the line fork.
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
+import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
+import { noteObservation } from "../records/observations";
 import { activeSummaries, spokenMessages } from "../records/threads";
 import type { PageTransactionHandle } from "../records/transaction";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { summaryHint } from "./delivery";
 import { WORDS_SCHEMA, guidance, readAnswer, runFacts } from "./instructions";
-import { appendObservation } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -204,7 +205,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | Sessions | Claims | Presence | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
 > {
   const threadService = yield* Thread;
   const claims = yield* Claims;
@@ -288,7 +289,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
     outcome = { outcome: "summarized", summary: stepResult.value.record.id };
   }
 
-  yield* appendObservation(basis.page, {
+  yield* noteObservation(basis.page, {
     type: "summary_fork",
     session: sessionId,
     thread: basis.thread,

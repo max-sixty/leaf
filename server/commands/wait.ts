@@ -43,7 +43,7 @@ export const waitCommand = Command.make(
         }
         return yield* new ExitStatusError({ exitCode: outcome.exitCode });
       }
-    }).pipe(Effect.provide(LiveLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   printsItself,
   Command.withDescription(

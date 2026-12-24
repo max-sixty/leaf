@@ -4,7 +4,9 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path, Ref } from "effect";
 import { describe, expect, it } from "vitest";
+import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { Presence } from "../agents/presence";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
@@ -18,20 +20,13 @@ import { readDrafts, writeDraft } from "./drafts";
 import { readAndTell, untold } from "./handover";
 import { watchServiceLifetime } from "./lifetime";
 import {
-  otherPages,
   pageListingPath,
   pagesReading,
   startListingPublisher,
 } from "./listing-publisher";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
-import {
-  HandoverRunner,
-  LlmProvider,
-  LlmProviderError,
-  PresenceProvider,
-  WakeNotifier,
-} from "./services";
+import { HandoverRunner, WakeNotifier } from "./services";
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
 
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
@@ -309,10 +304,7 @@ describe("server/serving/handover", () => {
 
 describe("server/serving/listing-publisher & lifetime", () => {
   it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
-    const layer = Layer.mergeAll(
-      PresenceProvider.liveLayer,
-      WakeNotifier.noopLayer,
-    ).pipe(Layer.provideMerge(BaseDeps));
+    const layer = WakeNotifier.noopLayer.pipe(Layer.provideMerge(BaseDeps));
 
     await Effect.runPromise(
       Effect.scoped(
@@ -383,7 +375,8 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(yield* fs.exists(listingFileA)).toBe(true);
 
           // From pageB, pageA appears as a live neighbor!
-          const neighbors = yield* otherPages(canonB);
+          const presence = yield* Presence;
+          const neighbors = yield* presence.otherPages(canonB);
           expect(neighbors.some((n) => n["title"] === "Alpha Page")).toBe(true);
           expect(pagesReading(neighbors)).toMatch(/^[0-9a-f]{16}$/);
 
@@ -405,16 +398,14 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const serviceAfter = yield* pageServices.readService(canonB);
           expect(serviceAfter?.serverId).toBe("srv-B-old");
 
-          // Unavailable LlmProvider layer returns a typed 503 LlmProviderError
-          const llmFail = yield* LlmProvider.pipe(
-            Effect.flatMap((llm) => llm.generate(canonB, { prompt: "hi" })),
-            Effect.provide(LlmProvider.unavailableLayer),
+          // Inference.generateForPage fails cleanly with InferenceError on an unclaimed page
+          const llmFail = yield* Inference.pipe(
+            Effect.flatMap((inf) => inf.generateForPage(canonB, { prompt: "hi" })),
             Effect.result,
           );
           expect(llmFail._tag).toBe("Failure");
           if (llmFail._tag === "Failure") {
-            expect(llmFail.failure).toBeInstanceOf(LlmProviderError);
-            expect(llmFail.failure.status).toBe(503);
+            expect(llmFail.failure).toBeInstanceOf(InferenceError);
           }
 
           // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")

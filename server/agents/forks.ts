@@ -5,6 +5,7 @@
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { type EventRecord } from "../records/events";
+import { noteObservation } from "../records/observations";
 import {
   type FoldedThread,
   exchange,
@@ -27,7 +28,6 @@ import {
   readAnswer,
   runFacts,
 } from "./instructions";
-import { appendObservation } from "./page-ops";
 import { Presence } from "./presence";
 import { summaryDue, summaryPrompt } from "./summary-fork";
 import { Thread } from "./thread";
@@ -268,7 +268,7 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
   }
   if (!snapshot.awaits) return beside;
 
-  yield* appendObservation(basis.page, {
+  yield* noteObservation(basis.page, {
     type: "fork_asked",
     session: sessionId,
     thread: basis.thread,
@@ -293,7 +293,7 @@ const lineRoute = Effect.fn("forks.route")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | Presence | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Presence | Thread
 > {
   const presence = yield* Presence;
   const threadService = yield* Thread;
@@ -352,7 +352,7 @@ const lineRoute = Effect.fn("forks.route")(function* (
       );
   }
 
-  yield* appendObservation(basis.page, {
+  yield* noteObservation(basis.page, {
     type: "fork_outcome",
     session: sessionId,
     thread: basis.thread,

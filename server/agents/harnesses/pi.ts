@@ -3,7 +3,8 @@ import { Effect } from "effect";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import type { SessionOwner } from "../schemas";
-import { type HarnessRuntime, type HarnessSpec, readEnv, readIntEnv } from "./types";
+import { readEnv } from "../../platform/util";
+import { type HarnessRuntime, type HarnessSpec, readIntEnv } from "./types";
 
 export const PI_SPEC: HarnessSpec = {
   name: "pi",

@@ -1,122 +1,25 @@
 /**
- * Service boundaries between `server/serving/` and pluggable agent/render
- * subsystems (`PresenceProvider`, `WakeNotifier`, `HandoverRunner`,
- * `LlmProvider`), with live production layers wired to Stage 3B-2's unified
- * `@1` `Presence`, `Claims`, `Wake`, `ThreadTitles`, `Harnesses`, and
- * `Inference` services.
+ * Service boundaries between `server/serving/` and pluggable wake/render
+ * subsystems (`WakeNotifier`, `HandoverRunner`).
  */
-import {
-  Context,
-  Data,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type PlatformError,
-  Scope,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
-import { Inference } from "../agents/inference/index";
-import {
-  type LiveFacts,
-  PRESENCE_CACHE_TTL,
-  type PagePresence,
-  Presence,
-  presenceFingerprint,
-} from "../agents/presence";
+import type { LiveFacts } from "../agents/presence";
 import { ThreadTitles } from "../agents/thread-titles";
 import { Wake } from "../agents/wake";
 import { FileLock } from "../platform/file-lock";
-import { findingToJson } from "../platform/refusals";
-import type { Turn } from "../records/activity";
-import { type EventRecord, readEvents } from "../records/events";
+import type { EventRecord } from "../records/events";
 import type { DrawnVisual } from "../records/render-reading";
-import { checkSource } from "../records/source-checks";
 import { withPageTransaction } from "../records/transaction";
 import { RevisionCache } from "../source/revisions";
-import type { RecordCorruptError } from "../storage/records";
-
-/** Freshness cache window for live process/harness presence facts (2 s). */
-export const PRESENCE_CACHE_MS: number = Duration.toMillis(PRESENCE_CACHE_TTL);
-
-export type LivePresenceFacts = LiveFacts;
-
-export { presenceFingerprint };
-
-export interface PresenceProviderService {
-  readonly readPresence: (
-    pageDir: string,
-    events: ReadonlyArray<EventRecord>,
-    options?: { readonly process?: boolean },
-  ) => Effect.Effect<PagePresence, RecordCorruptError | PlatformError.PlatformError>;
-  readonly liveFacts: (
-    pageDir: string,
-  ) => Effect.Effect<
-    LivePresenceFacts,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
-  readonly presenceReading: (
-    pageDir: string,
-    filesToken: string,
-  ) => Effect.Effect<string, RecordCorruptError | PlatformError.PlatformError>;
-  readonly claimantReading: (
-    pageDir: string,
-    events: ReadonlyArray<EventRecord>,
-  ) => Effect.Effect<
-    { readonly presence: PagePresence; readonly turn: Turn },
-    RecordCorruptError | PlatformError.PlatformError
-  >;
-  readonly isHeldByActiveSession: (
-    pageDir: string,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
-}
-
-export class PresenceProvider extends Context.Service<
-  PresenceProvider,
-  PresenceProviderService
->()("leaf/server/serving/PresenceProvider") {
-  static readonly liveLayer: Layer.Layer<PresenceProvider, never, Presence | Claims> =
-    Layer.effect(
-      PresenceProvider,
-      Effect.gen(function* () {
-        const presence = yield* Presence;
-        const claims = yield* Claims;
-
-        return PresenceProvider.of({
-          readPresence: (pageDir, events, options) =>
-            presence.presence(pageDir, events, options),
-          liveFacts: (pageDir) =>
-            claims
-              .read(pageDir)
-              .pipe(
-                Effect.flatMap((resolved) => presence.liveFacts(pageDir, resolved)),
-              ),
-          presenceReading: (pageDir, filesToken) =>
-            presence.presenceReading(pageDir, filesToken),
-          claimantReading: (pageDir, events) =>
-            presence
-              .claimantReading(pageDir, events)
-              .pipe(Effect.map(([present, turn]) => ({ presence: present, turn }))),
-          isHeldByActiveSession: (pageDir) =>
-            claims.holder(pageDir).pipe(Effect.map((holder) => holder !== null)),
-        });
-      }),
-    );
-
-  static readonly layer: Layer.Layer<PresenceProvider, never, Presence | Claims> =
-    PresenceProvider.liveLayer;
-}
+import { noteServerFault } from "./lifetime";
 
 export interface WakeNotifierService {
   readonly wakePage: (
     pageDir: string,
     admittedEvent: EventRecord,
   ) => Effect.Effect<void>;
-  readonly wakeInterrupted: (
-    pageDir: string,
-    live: LivePresenceFacts,
-  ) => Effect.Effect<void>;
+  readonly wakeInterrupted: (pageDir: string, live: LiveFacts) => Effect.Effect<void>;
   readonly wakeRetryAt: (pageDir: string) => Effect.Effect<number | null>;
   readonly nameAdmittedThread: (
     pageDir: string,
@@ -149,12 +52,33 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
         FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
       >();
       const provideTxn = Effect.provideContext(txnDeps);
+      const lastWakeErrors = new Map<string, string | null>();
 
       return WakeNotifier.of({
         wakePage: (pageDir, _admittedEvent) =>
           provideTxn(
             withPageTransaction(pageDir, {}, (txn) => wake.wakePage(txn)),
-          ).pipe(Effect.asVoid, Effect.ignore),
+          ).pipe(
+            Effect.tap(() => Effect.sync(() => lastWakeErrors.delete(pageDir))),
+            Effect.asVoid,
+            Effect.catch((err) =>
+              provideTxn(
+                noteServerFault(
+                  pageDir,
+                  "wake_failed",
+                  err,
+                  lastWakeErrors.get(pageDir) ?? null,
+                ),
+              ).pipe(
+                Effect.tap((detail) =>
+                  Effect.sync(() => {
+                    lastWakeErrors.set(pageDir, detail);
+                  }),
+                ),
+                Effect.asVoid,
+              ),
+            ),
+          ),
 
         wakeInterrupted: (pageDir, live) =>
           wake.wakeInterrupted(pageDir, live).pipe(Effect.asVoid, Effect.ignore),
@@ -211,60 +135,10 @@ export class HandoverRunner extends Context.Service<
   HandoverRunnerService
 >()("leaf/server/serving/HandoverRunner") {
   /**
-   * Live handover pass runner: validates the saved revision's static source
-   * checks (`source-refused` when broken) and reports `"unread"` when static
-   * checks pass until the Stage 3C-1 headless render pass is attached.
+   * Unread placeholder until a headless browser render-pass runner is wired
+   * in: reports `"unread"` without duplicating static checks.
    */
-  static readonly liveLayer: Layer.Layer<
-    HandoverRunner,
-    never,
-    FileSystem.FileSystem | Path.Path | RevisionCache
-  > = Layer.effect(
-    HandoverRunner,
-    Effect.gen(function* () {
-      const deps = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | RevisionCache
-      >();
-      const provide = Effect.provideContext(deps);
-
-      return HandoverRunner.of({
-        runRenderPass: (pageDir) =>
-          provide(
-            Effect.gen(function* () {
-              const events = yield* readEvents(pageDir);
-              const checked = yield* checkSource(pageDir, events);
-              if (checked.errors.length > 0) {
-                return {
-                  outcome: "source-refused" as const,
-                  dataVersion: null,
-                  findings: checked.errors.map((f) => findingToJson(f, { text: true })),
-                  visuals: {},
-                  findingCodes: checked.errors.map((f) => f.code),
-                };
-              }
-              return {
-                outcome: "unread" as const,
-                dataVersion: null,
-                findings: [],
-                visuals: {},
-                findingCodes: [],
-              };
-            }),
-          ).pipe(
-            Effect.orElseSucceed((): HandoverRunOutcome => ({
-              outcome: "failed",
-              dataVersion: null,
-              findings: [],
-              visuals: {},
-              findingCodes: [],
-            })),
-          ),
-      });
-    }),
-  );
-
-  /** No-op placeholder strictly for unit tests. */
-  static readonly noopLayer: Layer.Layer<HandoverRunner> = Layer.succeed(
+  static readonly unreadLayer: Layer.Layer<HandoverRunner> = Layer.succeed(
     HandoverRunner,
     {
       runRenderPass: () =>
@@ -275,55 +149,6 @@ export class HandoverRunner extends Context.Service<
           visuals: {},
           findingCodes: [],
         }),
-    },
-  );
-}
-
-export class LlmProviderError extends Data.TaggedError("LlmProviderError")<{
-  readonly reason: string;
-  readonly status: number;
-}> {}
-
-export interface LlmProviderService {
-  readonly generate: (
-    pageDir: string,
-    posted: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<unknown, LlmProviderError>;
-}
-
-export class LlmProvider extends Context.Service<LlmProvider, LlmProviderService>()(
-  "leaf/server/serving/LlmProvider",
-) {
-  static readonly liveLayer: Layer.Layer<LlmProvider, never, Inference> = Layer.effect(
-    LlmProvider,
-    Effect.gen(function* () {
-      const inference = yield* Inference;
-      return LlmProvider.of({
-        generate: (pageDir, posted) =>
-          inference.generateForPage(pageDir, posted).pipe(
-            Effect.mapError(
-              (err) =>
-                new LlmProviderError({
-                  reason: err.reason,
-                  status: err.status ?? 502,
-                }),
-            ),
-          ),
-      });
-    }),
-  );
-
-  /** Unavailable placeholder strictly for unit tests. */
-  static readonly unavailableLayer: Layer.Layer<LlmProvider> = Layer.succeed(
-    LlmProvider,
-    {
-      generate: () =>
-        Effect.fail(
-          new LlmProviderError({
-            reason: "LLM access is not configured on this server.",
-            status: 503,
-          }),
-        ),
     },
   );
 }

@@ -9,6 +9,7 @@ import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { RefusedError, type SourceFinding } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
+import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
@@ -23,7 +24,7 @@ import { Claims, claimantMatches } from "./claims";
 import { preparingAdapter } from "./codex-adapter";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
-import { agentFindings, readPageEvents } from "./page-ops";
+import { agentFindings } from "./page-ops";
 import type { PageClaim, ResolvedClaim } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
@@ -321,7 +322,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const nowMs = yield* Clock.currentTimeMillis;
           const deadline = remainingFrom(startedMs, nowMs);
           yield* Effect.gen(function* () {
-            yield* provide(readPageEvents(pageDir));
+            yield* provide(readEvents(pageDir));
             yield* serverControl.revive(pageDir, harness, { deadline });
           }).pipe(
             Effect.catchTag("RefusedError", (err) => {

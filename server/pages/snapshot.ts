@@ -35,7 +35,7 @@ import {
   buildServedReading,
   neededRevisions,
 } from "../serving/served-page";
-import { PresenceProvider, presenceFingerprint } from "../serving/services";
+import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import {
@@ -137,10 +137,10 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   | FileLock
   | RevisionCache
   | ServingRuntime
-  | PresenceProvider
+  | Presence
 > {
   const runtime = yield* ServingRuntime;
-  const presenceProvider = yield* PresenceProvider;
+  const presence = yield* Presence;
   const canonicalDir = yield* canonicalPath(pageDir);
   const useProcess = options.process ?? true;
 
@@ -170,11 +170,9 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       const frozenEvents =
         options.log !== undefined ? [...options.log] : [...rawEvents];
       const frozenData = options.data ?? (yield* readData(canonicalDir, exec.registry));
-      const frozenPresence = yield* presenceProvider.readPresence(
-        canonicalDir,
-        frozenEvents,
-        { process: useProcess },
-      );
+      const frozenPresence = yield* presence.presence(canonicalDir, frozenEvents, {
+        process: useProcess,
+      });
       const now = yield* localNowIso;
       const nowMs = yield* Clock.currentTimeMillis;
 

@@ -295,7 +295,7 @@ runMain(
   };
 });
 
-describe("leaf mcp server (Stage 1B)", () => {
+describe("leaf mcp server", () => {
   it.live("runs this tree's launcher with Codex's manifest deadline by default", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

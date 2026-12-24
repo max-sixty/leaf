@@ -14,6 +14,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
+import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { Sessions } from "../sessions";
@@ -31,7 +32,6 @@ import {
   type HarnessSpec,
   type HookPayload,
   type NudgeOptions,
-  readEnv,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
 

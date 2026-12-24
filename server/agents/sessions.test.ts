@@ -337,10 +337,6 @@ describe("agents/sessions", () => {
           assert.strictEqual((yield* sessions.readState("s-job"))?.hooksRan, true);
           assert.isUndefined(yield* sessions.hooksBehind("s-job"));
 
-          assert.isTrue(yield* sessions.statusCheckDue("s-job"));
-          assert.isTrue(yield* sessions.takeStatusCheck("s-job"));
-          assert.isFalse(yield* sessions.takeStatusCheck("s-job"));
-
           yield* sessions.queueLines("s-job", ["note 1", "note 2", "note 3"]);
           const takenSubset = yield* sessions.takeQueuedLines("s-job", ["note 2"]);
           assert.deepStrictEqual(takenSubset, ["note 2"]);

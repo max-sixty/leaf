@@ -69,7 +69,8 @@ export const tellAgent = Effect.fn("agentQueue.tell")(function* (
   if (harness === null) return false;
   if (!(yield* harnesses.turnTakesInput(harness))) return false;
   const held = yield* claims.list(harness.session);
-  if (held.length === 0) return false;
+  const active = yield* Effect.filter(held, (item) => claims.isActive(item));
+  if (active.length === 0) return false;
 
   const idSuffix = typeof record["id"] === "string" ? ` (${record["id"]})` : "";
   const what = `\`leaf ${command}\`${idSuffix}`;

@@ -1,21 +1,20 @@
 /**
- * Canonical live Effect `Layer` graph wiring agent services over ambient
- * `Command.Environment` (`FileSystem`, `Path`, `ChildProcessSpawner`).
+ * Live Effect `Layer` graph wiring agent services and `AdviceQueue` over
+ * ambient `Command.Environment` (`FileSystem`, `Path`, `ChildProcessSpawner`).
  *
- * `LiveAgentsLayer` provides all page/session/delivery/thread/hook-transport
- * services; `server/live-layer.ts` builds `LiveServingLayer` and `LiveLayer`
- * (including `Reconnect`, `Hooks`, and live `ServerControlLiveLayer`) on top.
+ * Keeps `ServingRuntime` out of this graph so hooks, `wait`, and page/thread
+ * commands never hash browser assets on startup.
  */
 import { BunHttpClient } from "@effect/platform-bun";
-import { type FileSystem, Layer, type Path, type PlatformError } from "effect";
-import type { ChildProcessSpawner } from "effect/process";
+import { Effect, Layer } from "effect";
+import { AdviceQueue, registerAdviceQueue } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import type { PosixError } from "../platform/posix";
 import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import { StateHome } from "../storage/state-home";
+import { tellAgent } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
@@ -43,47 +42,51 @@ const BaseServicesLayer = Layer.mergeAll(
   PageServices.layer,
 ).pipe(Layer.provideMerge(InfraLayer));
 
-const HarnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
+const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
 
-const ClaimsBridgeCompletionsLayer = Layer.mergeAll(
+const ClaimsAndInfraLayer = Layer.mergeAll(
   Claims.layer,
   SandboxBridge.layer,
   Completions.layer,
-).pipe(Layer.provideMerge(HarnessesLayer));
+).pipe(Layer.provideMerge(HarnessLayer));
 
 const PresenceAndInferenceLayer = Layer.mergeAll(Presence.layer, Inference.layer).pipe(
-  Layer.provideMerge(ClaimsBridgeCompletionsLayer),
+  Layer.provideMerge(ClaimsAndInfraLayer),
 );
 
 const DeliveryLayer = Delivery.layer.pipe(
   Layer.provideMerge(PresenceAndInferenceLayer),
 );
 
-/** Core agent service graph for CLI commands that need no live `ServerControl`. */
-export const LiveAgentsLayer: Layer.Layer<
-  | StateHome
-  | FileLock
-  | Leases
-  | ProcessInfo
-  | RevisionCache
-  | Sessions
-  | PageServices
-  | Harnesses
-  | Claims
-  | SandboxBridge
-  | Completions
-  | Presence
-  | Inference
-  | Delivery
-  | Wake
-  | Thread
-  | ThreadTitles
-  | HookTransport,
-  PosixError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
-> = Layer.mergeAll(
+const AdviceQueueLayer = Layer.effect(
+  AdviceQueue,
+  Effect.gen(function* () {
+    const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
+    const sessions = yield* Sessions;
+    const deliver = (
+      command: string,
+      record: Readonly<Record<string, unknown>>,
+      findings: Parameters<typeof tellAgent>[2],
+    ) =>
+      tellAgent(command, record, findings).pipe(
+        Effect.provideService(Harnesses, harnesses),
+        Effect.provideService(Claims, claims),
+        Effect.provideService(Sessions, sessions),
+        Effect.orElseSucceed(() => false),
+      );
+    yield* registerAdviceQueue(deliver);
+    return deliver;
+  }),
+);
+
+/**
+ * Agent services + `AdviceQueue` (without `ServingRuntime` or `ServerControl`).
+ */
+export const LiveAgentsLayer = Layer.mergeAll(
   Wake.layer,
   Thread.layer,
   ThreadTitles.layer,
   HookTransport.layer,
+  AdviceQueueLayer,
 ).pipe(Layer.provideMerge(DeliveryLayer));

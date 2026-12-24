@@ -7,6 +7,7 @@ import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
+import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
@@ -15,7 +16,6 @@ import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 import type { NudgeBackoff } from "./schemas";
 import { Sessions } from "./sessions";
@@ -99,7 +99,7 @@ describe("agents/wake", () => {
     // A new turn ending resets eligibility immediately.
     assert.strictEqual(wakeDue(state, "turn-2@2026-12-24T12:05:00Z", 2001), true);
 
-    // Retry delay ladder caps at 30 s (matching Python & Stage 3A).
+    // Retry delay ladder caps at 30 s.
     assert.deepStrictEqual(
       [1, 2, 3, 4, 5, 6, 7].map(retryDelaySeconds),
       [1, 2, 4, 8, 16, 30, 30],
@@ -194,7 +194,7 @@ describe("agents/wake", () => {
           assert.strictEqual(left!.ownTasks.length, 1);
           assert.strictEqual(left!.ownTasks[0]!.id, ownTask.id);
 
-          const events = yield* readPageEvents(pageDir);
+          const events = yield* readEvents(pageDir);
           const line = leftLine(pageDir, events, left!);
           assert.include(line, "Did the migration succeed?");
           assert.include(line, "leaf thread reply");

@@ -191,10 +191,10 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   const { record: admitted, appended } = outcome.success;
   if (appended) {
     if (requiresAgentAttention(admitted)) {
-      yield* wake.wakePage(pageDir, admitted).pipe(Effect.ignore);
+      yield* wake.wakePage(pageDir, admitted);
     }
     if (messageKinds.has(kind)) {
-      yield* wake.nameAdmittedThread(pageDir, admitted.id).pipe(Effect.ignore);
+      yield* wake.nameAdmittedThread(pageDir, admitted.id);
     }
   }
   return [200, { ok: true, event: servedEvent(admitted) }] as const;

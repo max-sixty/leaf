@@ -287,9 +287,6 @@ describe("serving/service-record", () => {
               assert.strictEqual(restarting?.port, 51234);
             }),
           );
-
-          yield* svc.removeService(pageDir);
-          assert.isUndefined(yield* svc.readService(pageDir));
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -12,7 +12,7 @@
  * local proxies on Bun 1.4.5 + 1.5.0): plain Bun `fetch` / Effect `HttpClient`
  * streams straight through `HTTP_PROXY` and terminates the bridge child on
  * client kill once `NO_PROXY` and `no_proxy` are unset (`env -u NO_PROXY -u
- * no_proxy` in `bin/leaf`'s bridge dispatch at Wave 3 cutover), so no manual
+ * no_proxy` in `bin/leaf`'s bridge dispatch), so no manual
  * `CONNECT` socket layer is needed here.
  */
 import { BunHttpServer } from "@effect/platform-bun";

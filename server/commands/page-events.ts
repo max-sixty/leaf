@@ -11,7 +11,7 @@
  */
 import { Deferred, Effect, Exit, FileSystem, Path, Schema, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { LiveServingLayer } from "../live-layer";
+import { LiveLayer } from "../live-layer";
 import { cmdClaim, cmdClose, cmdRelease } from "../pages/hosting";
 import { cmdLintPagePackages, PageLintPackagesResultSchema } from "../pages/packages";
 import { printsItself } from "../platform/cli-presenter";
@@ -162,15 +162,8 @@ const pageClaimCommand = resultCommand(
   ({ alongside, page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      return yield* cmdClaim(pageDir, { alongside }).pipe(
-        Effect.catchTag("ServerChangingError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
-      );
-    }).pipe(
-      Effect.provide(LiveServingLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+      return yield* cmdClaim(pageDir, { alongside });
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(Command.withDescription("Hold a page, so its updates come to this session."));
 
 const pageReleaseCommand = resultCommand(
@@ -184,15 +177,8 @@ const pageReleaseCommand = resultCommand(
   ({ page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      return yield* cmdRelease(pageDir).pipe(
-        Effect.catchTag("ServerChangingError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
-      );
-    }).pipe(
-      Effect.provide(LiveServingLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+      return yield* cmdRelease(pageDir);
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(Command.withDescription("Stop holding a page, whatever is left undone."));
 
 const pageCloseCommand = resultCommand(
@@ -206,15 +192,8 @@ const pageCloseCommand = resultCommand(
   ({ page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      return yield* cmdClose(pageDir).pipe(
-        Effect.catchTag("ServerChangingError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
-      );
-    }).pipe(
-      Effect.provide(LiveServingLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+      return yield* cmdClose(pageDir);
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(Command.withDescription("Stop holding a page whose work is done."));
 
 export const pageCommand = Command.make("page").pipe(

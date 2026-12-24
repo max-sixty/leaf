@@ -23,6 +23,7 @@ import { readEnv } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { ExitStatusError, type SourceFinding } from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
+import { readEvents } from "../records/events";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import {
@@ -43,7 +44,7 @@ import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
-import { readPageEvents, recordFollower } from "./page-ops";
+import { recordFollower } from "./page-ops";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
@@ -637,7 +638,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const facts: Array<PageFacts> = [];
             for (const resolved of held) {
               const pageDir = resolved.claim.page;
-              const events = yield* provide(readPageEvents(pageDir)).pipe(
+              const events = yield* provide(readEvents(pageDir)).pipe(
                 Effect.orElseSucceed(() => undefined),
               );
               if (events === undefined) continue;

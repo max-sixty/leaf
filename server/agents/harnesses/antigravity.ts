@@ -24,7 +24,7 @@ import {
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
-import { findOnPath } from "../../platform/util";
+import { findOnPath, readEnv } from "../../platform/util";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
@@ -45,7 +45,6 @@ import {
   type HookPayload,
   isRegularFile,
   type NudgeOptions,
-  readEnv,
 } from "./types";
 
 export const ANTIGRAVITY_SPEC: HarnessSpec = {

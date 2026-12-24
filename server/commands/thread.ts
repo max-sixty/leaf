@@ -181,7 +181,7 @@ const threadCreateCommand = resultCommand(
           parentTask: Option.getOrUndefined(parentTask),
         }),
       );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Open a thread on the words --quote gives or on --element, or on the page as a whole.",
@@ -433,7 +433,7 @@ const threadReplyCommand = resultCommand(
         });
       }
       return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   optionalValueFlags("--question"),
   Command.withDescription(
@@ -476,7 +476,7 @@ const threadEditCommand = resultCommand(
         }),
       );
       return { records };
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Replace the text of MESSAGE, rename its thread with --title, or both.",
@@ -528,7 +528,7 @@ const threadSummarizeCommand = resultCommand(
         return yield* new RefusedError({ reason: "summary was not appended" });
       }
       return record;
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription("Fold a run of messages in one thread under a summary."),
   Command.withShortDescription(
@@ -548,7 +548,7 @@ const threadResolveCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdResolve(pageDir, message));
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription("Resolve the thread MESSAGE is in."),
   Command.withShortDescription("Resolve a thread as the agent."),
@@ -566,7 +566,7 @@ const threadReopenCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdReopen(pageDir, message));
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription("Reopen the resolved thread MESSAGE is in."),
   Command.withShortDescription("Reopen a resolved thread as the agent."),

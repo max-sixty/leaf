@@ -15,9 +15,7 @@ import {
   FileSystem,
   Path,
   type PlatformError,
-  Predicate,
   Queue,
-  Schema,
   Scope,
 } from "effect";
 import type {
@@ -27,28 +25,19 @@ import type {
   ServedView,
 } from "../../browser/types/contract";
 import { Claims } from "../agents/claims";
+import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
-import { threadCounts, unreadOpenThreads } from "../records/activity";
+import { unreadOpenThreads } from "../records/activity";
 import { collapse } from "../source/passages";
-import {
-  atomicReplaceFiles,
-  canonicalPath,
-  isAbsentError,
-  statIfExists,
-} from "../storage/files";
-import { StateHome, pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
+import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
+import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
 import { pageReading } from "./page-inputs";
-import {
-  type LivePresenceFacts,
-  PRESENCE_CACHE_MS,
-  PresenceProvider,
-  WakeNotifier,
-} from "./services";
+import { WakeNotifier } from "./services";
 
 const textEncoder = new TextEncoder();
+const PRESENCE_CACHE_MS = Duration.toMillis(PRESENCE_CACHE_TTL);
 
 export type CompactActivity = ServedCompactActivity;
 
@@ -136,8 +125,6 @@ export const unreadThreadHeaders = (
     };
   });
 
-export { threadCounts };
-
 export const pageListingPath = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -148,95 +135,6 @@ export const pageListingPath = Effect.fnUntraced(function* (
   const home = yield* StateHome;
   const canonicalDir = yield* canonicalPath(pageDir);
   return home.pageListingPath(canonicalDir);
-});
-
-const RawNeighborListingSchema = Schema.fromJsonString(
-  Schema.StructWithRest(
-    Schema.Struct({
-      page: Schema.NonEmptyString,
-      server_id: Schema.String,
-      url: Schema.NonEmptyString,
-      title: Schema.optional(Schema.String),
-    }),
-    [Schema.Record(Schema.String, Schema.Unknown)],
-  ),
-);
-
-/**
- * Scan `<state-home>/page-listings/*.json`, verify each neighbor's `server.lock`
- * matches `server_id`, clean up stale listings whose lock is unheld, and return
- * every other live page sorted by title.
- */
-export const otherPages = Effect.fn("listingPublisher.otherPages")(function* (
-  ownPageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<Readonly<Record<string, unknown>>>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
-  const home = yield* StateHome;
-
-  const ownCanonical = yield* canonicalPath(ownPageDir);
-  const listingsDir = home.pageListingsDir;
-  const entries = yield* fs
-    .readDirectory(listingsDir)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
-
-  const results: Array<Readonly<Record<string, unknown>>> = [];
-  for (const name of entries) {
-    if (!name.endsWith(".json")) continue;
-    const filePath = pathService.join(listingsDir, name);
-    const text = yield* fs
-      .readFileString(filePath)
-      .pipe(Effect.orElseSucceed(() => undefined));
-    if (text === undefined) continue;
-    const parsed = Schema.decodeOption(RawNeighborListingSchema)(text);
-    if (parsed._tag === "None") continue;
-    const stored = parsed.value;
-    const candidateCanonical = yield* canonicalPath(stored.page).pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
-    if (candidateCanonical === undefined) continue;
-
-    const lockPath = pathService.join(candidateCanonical, SERVER_LOCK);
-    const lockHeld = yield* fileLock
-      .probeHeld(lockPath)
-      .pipe(Effect.orElseSucceed(() => false));
-
-    if (lockHeld) {
-      const heldId = yield* fs
-        .readFileString(lockPath)
-        .pipe(Effect.orElseSucceed(() => ""));
-      if (heldId === stored.server_id && candidateCanonical !== ownCanonical) {
-        const { server_id: _sid, ...publicEntry } = stored;
-        results.push({
-          ...publicEntry,
-          page_key: pageKeyOfCanonical(candidateCanonical),
-          title:
-            Predicate.isString(stored.title) && stored.title.length > 0
-              ? stored.title
-              : pathService.basename(candidateCanonical),
-        });
-      }
-    } else {
-      const servingHeld = yield* fileLock
-        .probeHeld(pathService.join(candidateCanonical, SERVING_LOCK))
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!servingHeld) {
-        yield* fs.remove(filePath, { force: true }).pipe(Effect.ignore);
-      }
-    }
-  }
-
-  results.sort((a, b) => {
-    const ta = String(a["title"] ?? "").toLowerCase();
-    const tb = String(b["title"] ?? "").toLowerCase();
-    return ta < tb ? -1 : ta > tb ? 1 : 0;
-  });
-  return results;
 });
 
 /** Content hash of the `otherPages` list. */
@@ -266,7 +164,7 @@ export const startListingPublisher = Effect.fn(
     {
       readonly listing: PageListingPayload;
       readonly reading: string;
-      readonly live: LivePresenceFacts;
+      readonly live: LiveFacts;
     },
     unknown
   >;
@@ -280,7 +178,7 @@ export const startListingPublisher = Effect.fn(
   | FileLock
   | StateHome
   | Claims
-  | PresenceProvider
+  | Presence
   | WakeNotifier
 > {
   const scope = yield* Scope.Scope;
@@ -289,7 +187,7 @@ export const startListingPublisher = Effect.fn(
   const fileLock = yield* FileLock;
   const stateHome = yield* StateHome;
   const claims = yield* Claims;
-  const presenceProvider = yield* PresenceProvider;
+  const presence = yield* Presence;
   const wakeNotifier = yield* WakeNotifier;
 
   const canonicalDir = yield* canonicalPath(options.pageDir);
@@ -299,7 +197,7 @@ export const startListingPublisher = Effect.fn(
   const wakeQueue = yield* Queue.sliding<void>(1);
 
   let lastReading: string | null = null;
-  let lastLive: LivePresenceFacts | null = null;
+  let lastLive: LiveFacts | null = null;
   let liveUntilMs = 0;
   let transitionMs: number | null = null;
   let lastListing: PageListingPayload | null = null;
@@ -320,7 +218,7 @@ export const startListingPublisher = Effect.fn(
     const nowMs = yield* Clock.currentTimeMillis;
     let live = lastLive;
     if (reading !== lastReading || nowMs >= liveUntilMs || live === null) {
-      live = yield* presenceProvider.liveFacts(canonicalDir);
+      live = yield* presence.liveFacts(canonicalDir, claim);
       liveUntilMs = nowMs + PRESENCE_CACHE_MS;
     }
 
@@ -373,7 +271,7 @@ export const startListingPublisher = Effect.fn(
     Effect.provideService(FileLock, fileLock),
     Effect.provideService(StateHome, stateHome),
     Effect.provideService(Claims, claims),
-    Effect.provideService(PresenceProvider, presenceProvider),
+    Effect.provideService(Presence, presence),
     Effect.provideService(WakeNotifier, wakeNotifier),
   );
 

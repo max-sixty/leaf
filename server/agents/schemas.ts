@@ -155,7 +155,6 @@ export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
 const SessionStateSchema = Schema.Struct({
   hooksRan: Schema.optional(Schema.Boolean),
   hookRoot: Schema.optional(Schema.String),
-  statusCheckedAt: Schema.optional(Schema.Finite),
   pointed: Schema.optional(PointedPagesSchema),
   dialogSince: Schema.optional(AwareDateTimeUtc),
   queuedLines: Schema.optional(Schema.Array(Schema.String)),

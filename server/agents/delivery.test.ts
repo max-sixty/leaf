@@ -27,8 +27,8 @@ import {
   readJsonBlock,
   reminded,
 } from "./delivery";
+import { readEvents } from "../records/events";
 import { Harnesses } from "./harnesses/index";
-import { readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 
@@ -277,7 +277,7 @@ describe("agents/delivery", () => {
           yield* delivery.confirmEntered(harness, { transcript_path: transcriptPath });
 
           // Cursor advanced past userComment.seq!
-          const eventsAfter = yield* readPageEvents(pageDir);
+          const eventsAfter = yield* readEvents(pageDir);
           assert.isTrue(
             eventsAfter.some(
               (e) => e.kind === "ack" && e["through"] === userComment.seq,
@@ -305,7 +305,7 @@ describe("agents/delivery", () => {
           const acked = yield* delivery.cmdDeliveryAck(secondPayload.id);
           assert.deepStrictEqual(acked, { id: secondPayload.id, ack: "confirmed" });
 
-          const eventsAfterSecond = yield* readPageEvents(pageDir);
+          const eventsAfterSecond = yield* readEvents(pageDir);
           assert.isTrue(
             eventsAfterSecond.some(
               (e) => e.kind === "ack" && e["through"] === second.seq,
@@ -462,7 +462,7 @@ describe("agents/delivery", () => {
           assert.include(rereadIds, secondPick.id);
 
           // Hold D: quotedInput uses canonical actionSummary ("The user chose “Cookie store”"), never raw JSON!
-          const allEvents = yield* readPageEvents(pageDir);
+          const allEvents = yield* readEvents(pageDir);
           const wakeQuote = quotedInput(allEvents, [secondPick]);
           assert.strictEqual(wakeQuote, "The user chose “Cookie store”");
         }).pipe(Effect.provide(layer));

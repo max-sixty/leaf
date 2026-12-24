@@ -9,7 +9,8 @@
  */
 import { Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { Claims } from "../agents/claims";
+import { Claims, claimantMatches } from "../agents/claims";
+import { Harnesses } from "../agents/harnesses/index";
 import {
   FileLock,
   type FileLockError,
@@ -17,7 +18,7 @@ import {
 } from "../platform/file-lock";
 import { homeDir } from "../platform/fs-ops";
 import { Leases, type ServerChangingError } from "../platform/leases";
-import { RefusedError, type SourceFinding, findingToJson } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
@@ -401,12 +402,15 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   | Leases
   | RevisionCache
   | Claims
+  | Harnesses
   | PageServices
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
   const fileLock = yield* FileLock;
   const leases = yield* Leases;
+  const claims = yield* Claims;
+  const harnesses = yield* Harnesses;
   const instructions = yield* userInstructions();
   const dryRun = options?.dryRun === true;
   const selected = options?.selected;
@@ -458,6 +462,15 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
     };
   }
 
+  const harness = yield* harnesses.fromEnv;
+  yield* claims.refuseHeld(canonicalDir, harness);
+  if (harness !== null) {
+    const existingClaim = yield* claims.read(canonicalDir);
+    if (claimantMatches(existingClaim?.claim, harness)) {
+      yield* claims.refusePastHooks(canonicalDir, harness);
+    }
+  }
+
   if (dryRun) {
     const plan = yield* fileLock.withLock(
       canonicalDir,
@@ -486,7 +499,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
   yield* refuseUnreadable(canonicalDir);
 
-  const restartNotes: Array<SourceFinding> = [];
   const { plan, errors } = yield* Effect.scoped(
     Effect.gen(function* () {
       const lock = yield* leases.acquireServing(canonicalDir);
@@ -498,12 +510,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
           () => initOrReinitUnlocked(canonicalDir, selected),
           { directory: true },
         ),
-        {
-          onNote: (finding) =>
-            Effect.sync(() => {
-              restartNotes.push(finding);
-            }),
-        },
       );
     }),
   );
@@ -515,8 +521,5 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
     packages: plan.packages,
     ...(plan.dropped.length > 0 ? { dropped: plan.dropped } : {}),
     ...(errors.length > 0 ? { errors } : {}),
-    ...(restartNotes.length > 0
-      ? { findings: restartNotes.map((f) => findingToJson(f, { text: true })) }
-      : {}),
   };
 });

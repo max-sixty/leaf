@@ -51,9 +51,6 @@ import {
   type TurnState,
 } from "./schemas";
 
-/** Interval between tool-boundary status-line checks (seconds). */
-const STATUS_RENEWAL_SECONDS = 120;
-
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
 
 /** Pure phase reading for a `SessionLifecycle`. */
@@ -352,16 +349,6 @@ export interface SessionsService {
     string | undefined,
     RecordCorruptError | PlatformError.PlatformError
   >;
-  readonly statusCheckDue: (
-    sessionId: string,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
-  readonly takeStatusCheck: (
-    sessionId: string,
-    options?: { readonly deadline?: Duration.Input | undefined },
-  ) => Effect.Effect<
-    boolean,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError
-  >;
   readonly notePointed: (
     sessionId: string,
     turnId: string,
@@ -414,10 +401,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const withFsPath = Effect.provideContext(
         yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
-      );
-
-      const nowEpochSeconds = DateTime.now.pipe(
-        Effect.map((dt) => DateTime.toEpochMillis(dt) / 1000),
       );
 
       const lifecyclePath = (sessionId: string) =>
@@ -1004,38 +987,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         return proto !== undefined && proto < KERNEL_PROTOCOL ? hookRoot : undefined;
       });
 
-      const isStatusDue = (state: SessionState | null, nowSeconds: number): boolean => {
-        const checked = state?.statusCheckedAt;
-        return checked === undefined || nowSeconds - checked >= STATUS_RENEWAL_SECONDS;
-      };
-
-      const statusCheckDue = Effect.fn("Sessions.statusCheckDue")(function* (
-        sessionId: string,
-      ): Effect.fn.Return<boolean, RecordCorruptError | PlatformError.PlatformError> {
-        const state = yield* readState(sessionId);
-        return isStatusDue(state, yield* nowEpochSeconds);
-      });
-
-      const takeStatusCheck = Effect.fn("Sessions.takeStatusCheck")(function* (
-        sessionId: string,
-        options?: { readonly deadline?: Duration.Input | undefined },
-      ): Effect.fn.Return<
-        boolean,
-        RecordCorruptError | PlatformError.PlatformError | FileLockError
-      > {
-        if (!(yield* statusCheckDue(sessionId))) return false;
-        return yield* updateState(
-          sessionId,
-          (cur) =>
-            Effect.gen(function* () {
-              const now = yield* nowEpochSeconds;
-              if (!isStatusDue(cur, now)) return [undefined, false] as const;
-              return [{ ...cur, statusCheckedAt: now }, true] as const;
-            }),
-          options,
-        ).pipe(Effect.catchTag("LockTimeoutError", () => Effect.succeed(false)));
-      });
-
       const notePointed = Effect.fn("Sessions.notePointed")(function* (
         sessionId: string,
         turnId: string,
@@ -1309,8 +1260,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         actingTurn,
         recordHookSeen,
         hooksBehind,
-        statusCheckDue,
-        takeStatusCheck,
         notePointed,
         noteDialog,
         queueLines,

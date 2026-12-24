@@ -14,12 +14,13 @@ import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
+import { Presence, readPageListing } from "../agents/presence";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import {
   ACCESS,
@@ -28,6 +29,7 @@ import {
   SERVICE,
   SERVICE_FILE,
 } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
 import {
@@ -36,7 +38,6 @@ import {
   pageList,
   pageListCommand,
   type PageListEntry,
-  readPageListing,
 } from "./page-list";
 
 const DeadHttpLayer = Layer.succeed(
@@ -60,15 +61,19 @@ const makeUnitLayer = (env: Record<string, string | undefined>) => {
     stateLayer,
     FileLock.layer,
     ProcessInfo.layer,
+    RevisionCache.layer,
     DeadHttpLayer,
     envLayer,
   );
-  const mid = Layer.mergeAll(Sessions.layer, PageServices.layer).pipe(
-    Layer.provideMerge(infra),
-  );
+  const mid = Layer.mergeAll(
+    Leases.layerNoDeps,
+    Sessions.layer,
+    PageServices.layer,
+  ).pipe(Layer.provideMerge(infra));
   const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  return Claims.layer.pipe(
-    Layer.provideMerge(harnessesLayer),
+  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
+  return Presence.layer.pipe(
+    Layer.provideMerge(claimsLayer),
     Layer.provideMerge(BunServices.layer),
   );
 };

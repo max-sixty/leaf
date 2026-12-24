@@ -62,6 +62,9 @@ import {
   makeLivePageSource,
   makeSnapshotPageSource,
 } from "./page-source";
+import { Inference } from "../agents/inference/index";
+import { Presence } from "../agents/presence";
+import { randomHex } from "../platform/util";
 import { PageRoutesLayer } from "./routes";
 import { ServingRuntime, type ServingRuntimeService } from "./runtime";
 import { type SampleRegistry, makeSampleRegistry } from "./samples";
@@ -75,12 +78,11 @@ import {
   keyCookieName,
   keyCookieSpecs,
   noKeyHtml,
-  randomHex,
   resolveEffectiveOrigin,
   sampleCorsHeaders,
   shouldCarryDeliveryHeaders,
 } from "./security";
-import { LlmProvider, PresenceProvider, WakeNotifier } from "./services";
+import { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
@@ -92,7 +94,7 @@ type RouteServices =
   | FileLock
   | PageServices
   | RevisionCache
-  | LlmProvider
+  | Inference
   | WakeNotifier;
 
 type SourceServices =
@@ -103,7 +105,7 @@ type SourceServices =
   | PageServices
   | ServingRuntime
   | RevisionCache
-  | PresenceProvider;
+  | Presence;
 
 type PageRouterEffect = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
@@ -585,9 +587,9 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   | Scope.Scope
   | ServingRuntime
   | RevisionCache
-  | PresenceProvider
+  | Presence
   | WakeNotifier
-  | LlmProvider
+  | Inference
   | FileSystem.FileSystem
   | Path.Path
   | FileLock

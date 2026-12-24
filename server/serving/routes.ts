@@ -70,8 +70,8 @@ import {
   RENDER_PROBES_DIR,
   escapeRegex,
 } from "./runtime";
+import { Inference } from "../agents/inference/index";
 import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
-import { LlmProvider } from "./services";
 import { buildNewsResponse } from "./sse";
 
 const encodeMediaUpload = schemaJsonResponse(MediaUploadResponseSchema);
@@ -705,10 +705,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
         const bodyRes = yield* readJsonPost(request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const llm = yield* LlmProvider;
-        return jsonOk(yield* llm.generate(ctx.source.pageDir, bodyRes.success));
+        const inference = yield* Inference;
+        return jsonOk(
+          yield* inference.generateForPage(ctx.source.pageDir, bodyRes.success),
+        );
       }).pipe(
-        Effect.catchTag("LlmProviderError", (err) => jsonError(err.reason, err.status)),
+        Effect.catchTag("InferenceError", (err) =>
+          jsonError(err.reason, err.status ?? 502),
+        ),
       ),
       { uninterruptible: true },
     );

@@ -51,7 +51,7 @@ const deliveryReadCommand = resultCommand(
             Effect.fail(new RefusedError({ reason: err.reason })),
           ),
         );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Print DELIVERY_ID as its page now stands, and acknowledge it unless --no-ack is given.",
@@ -78,7 +78,7 @@ const deliveryAckCommand = resultCommand(
             Effect.fail(new RefusedError({ reason: err.reason })),
         }),
       );
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Acknowledge DELIVERY_ID once it has reached you, even where your harness cut it short.",

@@ -17,7 +17,8 @@ import {
 } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, readEvents } from "../records/events";
+import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -34,7 +35,6 @@ import {
   type InferenceError,
   type RateLimitedError,
 } from "./inference/index";
-import { appendObservation, readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 
 const TITLE_INSTRUCTIONS =
@@ -458,13 +458,16 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       ) =>
         runTitleTask(generate, pageDir, messageId, sessionId, (event, fields) =>
           withFsPath(
-            appendObservation(pageDir, {
-              source: "server",
-              type: event,
-              harness: harnessName,
-              session: sessionId,
-              ...fields,
-            }),
+            noteObservation(
+              pageDir,
+              {
+                type: event,
+                harness: harnessName,
+                session: sessionId,
+                ...fields,
+              },
+              { source: "server" },
+            ),
           ),
         ).pipe(Effect.forkScoped, Effect.asVoid);
 
@@ -512,7 +515,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             return false;
           }
 
-          const events = yield* withFsPath(readPageEvents(pageDir)).pipe(
+          const events = yield* withFsPath(readEvents(pageDir)).pipe(
             Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
           );
           const reading = yield* presence

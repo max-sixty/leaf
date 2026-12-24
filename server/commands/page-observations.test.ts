@@ -21,7 +21,13 @@ const jsonl = (rows: ReadonlyArray<Record<string, unknown>>): string =>
 const InProcessCliLayer = Layer.mergeAll(
   BunServices.layer,
   RevisionCache.layer,
-  Layer.succeed(SignalExit, SignalExit.of({ setExitCode: () => Effect.void })),
+  Layer.succeed(
+    SignalExit,
+    SignalExit.of({
+      setExitCode: () => Effect.void,
+      receivedSignal: Effect.undefined,
+    }),
+  ),
 );
 
 const runInProcess = (args: ReadonlyArray<string>) =>

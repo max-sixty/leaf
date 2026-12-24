@@ -208,8 +208,11 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     )
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 @pytest.mark.parametrize("foot", ["above the window", "under the file header"])
-def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foot):
+def test_diff_news_waits_only_where_its_growth_would_be_seen(
+    request, serve, engine, foot
+):
     """A diff thread's new reply waits only where its growth would move what is seen.
 
     A reply grows the thread at its last message's foot. With that foot above the
@@ -219,7 +222,7 @@ def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foo
     the header, so the reply waits behind its notice, and shows once a scroll carries
     the thread above the window. Either way the line the user reads stays put."""
     url, root = long_diff_thread(serve)
-    page = open_page(browser, url)
+    page = open_page(request.getfixturevalue(engine), url)
     resized(page, 1280, 800)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()

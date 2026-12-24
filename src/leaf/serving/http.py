@@ -678,7 +678,7 @@ class PageEndpoint:
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
-        delivery = document_delivery(
+        return document_delivery(
             artifact,
             page_dir=self.page_dir,
             source=self.source,
@@ -689,14 +689,6 @@ class PageEndpoint:
             token=self.token,
             request_url=self.request.url,
         )
-        if held := self.headers.get("Leaf-View-Revision"):
-            # What the tab showing `held` loads again (`features/version.js`).
-            changed = artifact.changed_files(self.source.artifact(int(held)))
-            attributes = {"data-lf-changed": " ".join(map(quote, changed))}
-            delivery = replace(
-                delivery, html_attributes={**delivery.html_attributes, **attributes}
-            )
-        return delivery
 
     def revision_resource(
         self, artifact: RevisionArtifact, logical: str, root: str

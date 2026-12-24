@@ -4,10 +4,6 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from browser.controls import (
-    LIVE_SAMPLES_PAGE,
-    SAMPLE_STARTUP_FAILURE,
-)
 from browser.threads import open_panel_thread
 from in_page import aims, displacement, focus, render_controls, revealing
 from interact_support import (
@@ -62,6 +58,10 @@ from render_harness import (
     write,
 )
 
+from journeys.controls import (
+    LIVE_SAMPLES_PAGE,
+    SAMPLE_STARTUP_FAILURE,
+)
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import (
     PROBE_POLL_MS,

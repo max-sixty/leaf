@@ -1,0 +1,856 @@
+/** Where keyboard focus goes and returns: modal Tab loops, panel row order,
+ *  scroll boxes, hand-back as layers close, retained DOM moves, and live revisions. */
+import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
+import type * as Focus from "../../../in_page/focus.ts";
+import {
+  openDevtools,
+  openPanelThread,
+  openQuestions,
+  panelField,
+  write,
+} from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { PANEL_PAGE } from "../../harness/pages.ts";
+import { currentLocationRing, ringsDrawn } from "../../harness/rings.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import {
+  heldFrames,
+  holdRoutes,
+  openPage,
+  panelSettled,
+  panelView,
+  putPreviewAway,
+  rendered,
+  resized,
+  roundTrip,
+  scrollSettled,
+  tabOnto,
+  told,
+  waitForRevision,
+} from "../../harness/waits.ts";
+
+test.use({ watchShifts: false });
+
+const controlsFocus = inPage<typeof ControlsFocus>("tests/in_page/controls_focus.js");
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+
+const PANEL_DIFF_MARKUP = `<lf-diff id="rp-diff">
+<pre>
+diff --git a/client/offline/merge.ts b/client/offline/merge.ts
+--- a/client/offline/merge.ts
++++ a/client/offline/merge.ts
+@@ -18 +18 @@ export function merge(base: Doc, mine: Edit[], theirs: Edit[]): Doc {
+-  return apply(base, [...theirs, ...mine]);
++  const clash = theirs.find((t) =&gt; t.field === edit.field &amp;&amp; t.at &gt; edit.at);
+</pre></lf-diff>`;
+
+test("the keyboard reference is a modal Tab loop and returns to its door", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const door = page.locator(".lf-fp-leaf");
+  await door.focus();
+  await page.keyboard.press("?");
+  const reference = page.locator(".lf-command-reference");
+  await expect(reference).toBeVisible();
+  expect(await reference.evaluate((el) => el.matches(":modal"))).toBe(true);
+
+  const stops = reference.locator("input, button, [tabindex]:not([tabindex='-1'])");
+  const stopCount = await stops.count();
+  expect(stopCount).toBeGreaterThanOrEqual(2);
+  const close = reference.locator(".lf-command-reference-close");
+
+  let returned = false;
+  for (let i = 0; i < 2 * (stopCount + 2); i += 1) {
+    await page.keyboard.press("Tab");
+    const inside = await reference.evaluate(
+      (el) =>
+        el.contains(document.activeElement) || document.activeElement === document.body,
+    );
+    expect(inside, "Tab escaped the command reference onto the suspended page").toBe(
+      true,
+    );
+    returned = await page.evaluate(() => {
+      const win = window as Window & { lfTabStops?: Set<Element | null> };
+      const seen = (win.lfTabStops ??= new Set());
+      if (document.activeElement === document.body) return false;
+      if (seen.has(document.activeElement)) return true;
+      seen.add(document.activeElement);
+      return false;
+    });
+    if (returned) break;
+  }
+  expect(returned, "Tab never came back round to a stop it had reached").toBe(true);
+
+  for (let i = 0; i < stopCount + 2; i += 1) {
+    await page.keyboard.press("Shift+Tab");
+    if (await close.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(close).toBeFocused();
+  await putPreviewAway(page);
+  await page.keyboard.press("Escape");
+  await expect(reference).toBeHidden();
+  await expect(door).toBeFocused();
+});
+
+test(
+  "Tab from the page's last control walks the panel's row directly",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Tab order", '<p>Words <button id="last">Last</button></p>'),
+    );
+    await openPage(page, served.url);
+    await focusInPage.call("releaseFocus", page);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#last")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(panelField(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".lf-fp-field button:focus")).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  },
+);
+
+test("a Tab before the landing frame goes on from a control under the panel row", async ({
+  page,
+  serve,
+}) => {
+  const calls = Array.from(
+    { length: 3 },
+    (_, i) =>
+      `<p style="margin-block:8rem"><button id="call-${i}" style="width:100%">Call ${i}</button></p>`,
+  ).join("");
+  const spacer = '<div style="height:100vh"></div>';
+  const served = await serve(
+    leafPage("Calls", `<h1 id="t">Calls</h1>${spacer}${calls}${spacer}`),
+  );
+  await openPage(page, served.url);
+
+  const isCovered = (id: string) =>
+    page.evaluate((targetId: string) => {
+      const box = document.getElementById(targetId)!.getBoundingClientRect();
+      const at = document.elementFromPoint(
+        (box.left + box.right) / 2,
+        (box.top + box.bottom) / 2,
+      );
+      return Boolean(at?.closest(".lf-fp-row"));
+    }, id);
+
+  await page.evaluate(() => {
+    const row = document.querySelector(".lf-fp-row")!.getBoundingClientRect();
+    const call = document.getElementById("call-1")!.getBoundingClientRect();
+    scrollBy({
+      top: (call.top + call.bottom - row.top - row.bottom) / 2,
+      behavior: "instant",
+    });
+  });
+  await scrollSettled(page);
+  await focusInPage.call("releaseFocus", page);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#call-0")).toBeFocused();
+  await rendered(page);
+  expect(await isCovered("call-0")).toBe(false);
+  expect(await isCovered("call-1")).toBe(true);
+
+  await heldFrames(page, async () => {
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#call-1")).toBeFocused();
+    expect(await isCovered("call-1")).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#call-2")).toBeFocused();
+  });
+});
+
+test("keys into and out of Threads ring empty stage and row, but not thread view", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await openPage(page, served.url);
+
+  // Empty Threads opened by key stands on the view and wears its ring on the stage.
+  await focusInPage.call("releaseFocus", page);
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+T");
+  await expect(page.locator(panelView("threads"))).toBeFocused();
+  await rendered(page);
+  await panelSettled(page, true, "threads");
+  const emptyDrawn = await ringsDrawn(page);
+  expect(
+    emptyDrawn.filter((seen) => seen.here).map((seen) => seen.who.split(" ")[0]),
+  ).toEqual(["div.lf-fp-stage"]);
+
+  // Close, add a whole-page thread, and verify row ring -> reply -> Escape to unringed view.
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Where should this explanation go?",
+  });
+  await told(page);
+
+  await focusInPage.call("releaseFocus", page);
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+T");
+  const row = page.locator(`${panelView("threads")} .lf-fp-thread`).first();
+  await expect(row).toBeFocused();
+  expect(await currentLocationRing(page)).not.toBeNull();
+
+  await page.keyboard.press("Enter");
+  const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+  await expect(reply).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(panelView("thread"))).toBeFocused();
+  await rendered(page);
+  await panelSettled(page, true, "thread");
+  const threadDrawn = await ringsDrawn(page);
+  expect(threadDrawn.filter((seen) => seen.here)).toEqual([]);
+});
+
+test("Show from Questions lands focus inside the opened margin card", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await runLeaf(
+    [
+      "thread",
+      "create",
+      served.pageDir,
+      "--element",
+      "how-store",
+      "--title",
+      "Blocking on the vendor's fix",
+      "--text",
+      "Should the vendor's fix stay marked blocked?",
+      "--question",
+    ],
+    isolatedSession.env,
+  );
+  await openPage(page, served.url);
+  await openQuestions(page);
+  const card = page
+    .locator(`${panelView("work-list")} .lf-fp-work-item`)
+    .filter({ hasText: "Blocking on the vendor's fix" });
+  await card.locator(".lf-fp-show").click();
+  const preview = page.locator(".lf-margin-preview");
+  await expect(preview).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Boolean(
+          document
+            .querySelector(".lf-margin-preview")
+            ?.contains(document.activeElement),
+        ),
+      ),
+    )
+    .toBe(true);
+});
+
+test("a press on plain page words supersedes a waiting focus hold", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "hold",
+      '<h1 id="t">Hold</h1><details id="d"><summary>More</summary>' +
+        '<p>Inside.</p></details><p id="words">Words to press.</p>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("Tab");
+  await page.locator("#d > summary").focus();
+  await controlsFocus.call("holdIn", page.locator("main"));
+  await page.locator("#words").click();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+  expect(await controlsFocus.call("handHeldBack", page)).toBe(false);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+  expect(await controlsFocus.call("holdsWhenRemoved", page.locator("#d"))).toBe(false);
+});
+
+test("untouched pages scroll by keyboard and Escape from the panel hands scrolling back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 1 });
+  await openPage(page, served.url);
+
+  const onBody = () => page.evaluate(() => document.activeElement === document.body);
+  const bodyOutline = () =>
+    page.evaluate(() => getComputedStyle(document.body).outlineStyle);
+  const leafRinged = () =>
+    page.evaluate(
+      () =>
+        getComputedStyle(document.querySelector(".lf-fp-leaf")!).outlineStyle !==
+        "none",
+    );
+  const scrollTop = () =>
+    page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+
+  expect(await onBody()).toBe(true);
+  expect(await bodyOutline()).toBe("none");
+
+  for (const key of ["Space", "PageDown", "ArrowDown"] as const) {
+    await page.evaluate(() => {
+      document.scrollingElement!.scrollTop = 0;
+    });
+    await page.keyboard.press(key);
+    await expect.poll(scrollTop).toBeGreaterThan(0);
+    await scrollSettled(page);
+  }
+
+  const toggle = page.locator(".lf-fp-leaf");
+  const panel = page.locator(panelView("threads"));
+  const was = await scrollTop();
+
+  // Pointer open -> Escape returns to unringed body so Space scrolls the page.
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await expect(panel).toBeFocused();
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  expect(await onBody()).toBe(true);
+  expect(await leafRinged()).toBe(false);
+  expect(await bodyOutline()).toBe("none");
+
+  await page.keyboard.press("Space");
+  await expect(panel).toBeHidden();
+  await expect.poll(scrollTop).toBeGreaterThan(was);
+  await scrollSettled(page);
+
+  // Keyboard open -> Escape returns to unringed body, and a second Escape leaves it quiet.
+  await tabOnto(toggle);
+  expect(await leafRinged()).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (view) =>
+          Boolean(document.querySelector(view)?.contains(document.activeElement)),
+        panelView("threads"),
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  expect(await onBody()).toBe(true);
+  await page.keyboard.press("Escape");
+  expect(await onBody()).toBe(true);
+  expect(await leafRinged()).toBe(false);
+});
+
+test("overflowing scroll boxes lend and release temporary Tab stops cleanly", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Box",
+      '<h1>Box</h1><div id="box" style="height:6em;overflow:auto">' +
+        '<p id="words">Words to press.</p>' +
+        "<p>More words below.</p>".repeat(30) +
+        '</div><p><button id="after">After</button></p>',
+    ),
+  );
+  await openPage(page, served.url);
+  const box = page.locator("#box");
+
+  // Repeating click -> Tab -> Shift+Tab keeps returning to the scroll box without a stale tabindex.
+  for (let i = 0; i < 2; i += 1) {
+    await page.locator("#words").click();
+    await expect(box).toBeFocused();
+    await page.evaluate(
+      () => new Promise<void>((r) => setTimeout(() => setTimeout(r))),
+    );
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#after")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(box).toBeFocused();
+    await expect(box).not.toHaveAttribute("tabindex", /.*/);
+  }
+
+  // Repeated unfocused pointer presses reuse the lent tabindex without churn until a click outside.
+  await page.locator("h1").click();
+  await page.evaluate(async () => {
+    const words = document.getElementById("words")!;
+    const at = {
+      bubbles: true,
+      composed: true,
+      isPrimary: true,
+      pointerId: 1,
+      button: 0,
+    };
+    for (let i = 0; i < 2; i += 1) {
+      words.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }));
+      words.dispatchEvent(new PointerEvent("pointerup", at));
+      await new Promise<void>((r) => setTimeout(r));
+    }
+  });
+  await expect(box).toHaveAttribute("tabindex", "-1");
+  await page.locator("h1").click();
+  await expect(box).not.toHaveAttribute("tabindex", /.*/);
+});
+
+test("scroll boxes in live panel replies and late DOM additions get reach marks and focus", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Reply and late scrollers",
+      '<h1 id="h">Session store</h1><p id="intro">Redis, with a signed-cookie fallback.</p>' +
+        '<button id="before">Before</button>',
+    ),
+  );
+  const root = await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "What does the change look like?",
+  });
+  await openPage(page, served.url);
+  await openPanelThread(page, root.id);
+
+  await runLeaf(
+    [
+      "thread",
+      "reply",
+      served.pageDir,
+      root.id,
+      "--text",
+      `The one line that decides it:\n\n${PANEL_DIFF_MARKUP}`,
+    ],
+    isolatedSession.env,
+  );
+  await told(page);
+  const viewport = page.locator("#rp-diff code[data-code]");
+  await expect(viewport).toHaveAttribute("data-lf-more-after", "");
+  expect(
+    await viewport.evaluate((vp) => Math.round(vp.scrollWidth - vp.clientWidth)),
+  ).toBeGreaterThan(0);
+  await viewport.focus();
+  await expect(viewport).toBeFocused();
+
+  // Close panel and check dynamically appended scroll containers get marks and native Tab reach.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  await resized(page, 420, 900);
+  await page.evaluate(() => {
+    const authored = document.createElement("div");
+    authored.id = "late-authored";
+    authored.className = "lf-scroll";
+    authored.style.cssText = "width:220px;overflow-x:auto;white-space:nowrap";
+    authored.textContent = "a".repeat(500);
+    const native = document.createElement("pre");
+    native.id = "late-native";
+    native.style.cssText = "width:220px;white-space:pre";
+    native.textContent = "b".repeat(500);
+    document.querySelector("main")!.append(authored, native);
+  });
+  for (const selector of ["#late-authored", "#late-native"]) {
+    const surface = page.locator(selector);
+    await expect(surface).toHaveAttribute("data-lf-more-after", "");
+    expect(await surface.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  }
+  await page.locator("#before").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#late-authored")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#late-native")).toBeFocused();
+});
+
+test("a closing layer hands the user back to the first place that takes them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+
+  const steps = [
+    "first that lands",
+    "shown by the next frame",
+    "user moved on",
+    "user landed and let go",
+    "disabled first",
+  ] as const;
+  const landed: Record<string, string> = {};
+  for (const step of steps) {
+    landed[step] = await controlsFocus.call("handBackAfter", page, step);
+  }
+  expect(landed).toEqual({
+    "first that lands": "open",
+    "shown by the next frame": "shut",
+    "user moved on": "open",
+    "user landed and let go": "body",
+    "disabled first": "open",
+  });
+
+  for (const step of ["nothing to land on", "body"] as const) {
+    expect(await controlsFocus.call("handBackAfter", page, step)).toBe("body");
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(() => !document.activeElement?.matches("#open, #shut")),
+      `${step}: next Tab did not carry on from the block being read`,
+    ).toBe(true);
+  }
+});
+
+test("withdrawing a reaction does not reclaim focus or draft words from a newer place", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A later response",
+      '<h1>Review</h1><section id="first"><h2>First passage</h2>' +
+        '<button id="first-control">First control</button></section>' +
+        '<div style="height:1500px"></div>' +
+        '<section id="later"><h2>Later passage</h2>' +
+        '<button id="later-control">Later control</button></section>' +
+        '<div style="height:1200px"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+
+  for (const openDraft of [false, true]) {
+    const reaction = await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      emoji: "👍",
+      anchor: { element: "first-control" },
+    });
+    await told(page);
+    await page.locator("#first-control").click();
+    await page.keyboard.press("e");
+    let before = 0;
+    let current = page.locator("#later-control");
+    await holdRoutes(page, "**/api/event", async (held) => {
+      await page.keyboard.press("1");
+      await held;
+      await page.locator("#later-control").click();
+      if (openDraft) {
+        await page.keyboard.press("c");
+        current = page.locator(".lf-response-control");
+        await write(current, "Keep this newer draft");
+      }
+      await expect(current).toBeFocused();
+      before = await page.evaluate(() => scrollY);
+    });
+    await roundTrip(page);
+    await expect(current).toBeVisible();
+    await expect(current).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+    if (openDraft) {
+      await expect(current).toHaveJSProperty("value", "Keep this newer draft");
+    }
+    const events = await served.readEvents();
+    const withdrawn = events.at(-1);
+    expect([withdrawn?.kind, withdrawn?.["undoes"]]).toEqual(["undo", reaction.id]);
+  }
+});
+
+test("a command reference pick completes in one gesture and yields to a newer click", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Reference arrival",
+      '<h1>Review</h1><div style="height:1200px"></div>' +
+        '<button id="later">Later control</button>' +
+        '<div style="height:180px"></div>' +
+        '<button id="origin">Original control</button>' +
+        '<div style="height:1000px"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+
+  for (const newerControl of [false, true]) {
+    await page.locator("#origin").click();
+    await page.keyboard.press("?");
+    const search = page.getByRole("combobox", { name: "Search commands" });
+    await search.fill("comment on the control");
+    const command = page.getByRole("option", { name: /^Comment on the control\b/ });
+    await expect(command).toBeVisible();
+
+    let before = 0;
+    await heldFrames(page, async () => {
+      const box = await command.boundingBox();
+      expect(box).not.toBeNull();
+      await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+      await expect(page.locator(".lf-command-reference")).toBeHidden();
+      if (newerControl) {
+        const laterBox = await page.locator("#later").boundingBox();
+        expect(laterBox).not.toBeNull();
+        await page.mouse.click(
+          laterBox!.x + laterBox!.width / 2,
+          laterBox!.y + laterBox!.height / 2,
+        );
+        await expect(page.locator("#later")).toBeFocused();
+      }
+      before = await page.evaluate(() => scrollY);
+    });
+    await rendered(page);
+    if (newerControl) {
+      await expect(page.locator("#later")).toBeFocused();
+    } else {
+      await expect(page.locator(".lf-response-control")).toBeFocused();
+      await expect(page.locator("#origin")).toHaveAttribute(
+        "data-lf-projected-mark",
+        "",
+      );
+      await page.keyboard.press("Escape");
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+  }
+});
+
+test("retained DOM moves keep editor selection and frame state and leave unfocused editors alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Retained rows",
+      '<h1>Retained rows</h1><div id="rows-0"></div><div id="other-0"></div>' +
+        '<div id="rows-1"></div><div id="other-1"></div>' +
+        '<div id="first"></div><div id="second"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+
+  // Unfocused `leaf-text` moved via `moveBefore` must not clobber a later selection.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const field = document.createElement("leaf-text") as HTMLElement & {
+          value: string;
+          setSelectionRange(start: number, end: number): void;
+        };
+        field.value = "Intentional selection";
+        document.querySelector("#first")!.append(field);
+        document.addEventListener("selectionchange", () => queueMicrotask(resolve), {
+          once: true,
+        });
+        field.focus();
+        field.setSelectionRange(4, 4);
+      }),
+  );
+  const held = await page.evaluate(() => {
+    const field = document.querySelector("#first leaf-text") as HTMLElement & {
+      selectionStart: number;
+    };
+    field.blur();
+    const unfocused = !field.matches(":focus");
+    const second = document.querySelector("#second") as Element & {
+      moveBefore(node: Node, child: Node | null): void;
+    };
+    second.moveBefore(field, null);
+    return [field.selectionStart, unfocused] as const;
+  });
+  expect(held).toEqual([4, true]);
+  const movedEditor = page.locator("#second leaf-text");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        document.addEventListener("selectionchange", () => queueMicrotask(resolve), {
+          once: true,
+        });
+        const field = document.querySelector("#second leaf-text") as HTMLElement & {
+          setSelectionRange(start: number, end: number): void;
+        };
+        field.focus();
+        field.setSelectionRange(9, 9);
+      }),
+  );
+  await expect(movedEditor).toBeFocused();
+  expect(
+    await movedEditor.evaluate(
+      (node: HTMLElement & { selectionStart: number; selectionEnd: number }) => [
+        node.selectionStart,
+        node.selectionEnd,
+      ],
+    ),
+  ).toEqual([9, 9]);
+
+  // Reordering and reparenting with and without native `moveBefore` (fallback last, as it deletes moveBefore).
+  for (const [index, nativeMove] of [
+    [0, true],
+    [1, false],
+  ] as const) {
+    await controlsFocus.call("paintRetainedRows", page, index, nativeMove);
+    const editor = page.getByRole("textbox", { name: `c-${index}`, exact: true });
+    await editor.fill("unfinished words");
+    await editor.evaluate((node: HTMLInputElement) =>
+      node.setSelectionRange(3, 9, "backward"),
+    );
+    const frame = page.locator(`iframe[title="c-${index}"]`);
+    await expect(
+      page.frameLocator(`iframe[title="c-${index}"]`).locator("p"),
+    ).toHaveText("Retained frame");
+    await controlsFocus.call("countFrom", frame);
+
+    for (const [key, parent] of [
+      ["Alt+ArrowUp", `#rows-${index}`],
+      ["Alt+ArrowDown", `#other-${index}`],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(page.locator(`${parent} > [data-row=c]`)).toHaveCount(1);
+      if (key === "Alt+ArrowUp") {
+        await expect(
+          page.locator(`#rows-${index} > [data-row]`).first(),
+        ).toHaveAttribute("data-row", "c");
+      }
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveValue("unfinished words");
+      expect(
+        await editor.evaluate((node: HTMLInputElement) => [
+          node.selectionStart,
+          node.selectionEnd,
+          node.selectionDirection,
+        ]),
+      ).toEqual([3, 9, "backward"]);
+      const kept = await controlsFocus.call("retained", frame);
+      if (nativeMove) {
+        expect(kept).toEqual({ blurs: 0, sameDocument: true });
+      } else {
+        expect(kept.sameDocument).toBe(false);
+      }
+    }
+  }
+});
+
+test("an empty lazy field keeps the same accessibility tree before and after Tab upgrades it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Empty field",
+      "<h1>Empty field</h1><p id='hint'>Markdown works</p>" +
+        "<button id='before'>Before</button><div id='holder'></div>",
+    ),
+  );
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    const field = document.createElement("leaf-text");
+    field.setAttribute("aria-label", "Reply");
+    field.setAttribute("placeholder", "Write a reply");
+    field.setAttribute("aria-describedby", "hint");
+    document.querySelector("#holder")!.append(field);
+  });
+
+  const cdp = await openDevtools(page);
+  try {
+    type AxNode = {
+      ignored: boolean;
+      name?: { value?: unknown };
+      role?: { value?: unknown };
+      description?: { value?: unknown };
+      value?: { value?: unknown };
+      properties?: readonly { name: string; value?: { value?: unknown } }[];
+    };
+    const fieldNodes = async () => {
+      const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as {
+        nodes: readonly AxNode[];
+      };
+      const matched = nodes.filter(
+        (node) => !node.ignored && node.name?.value === "Reply",
+      );
+      const values = matched
+        .filter((node) => node.properties?.some((p) => p.name === "editable"))
+        .map((node) => node.value?.value ?? null);
+      const shape = matched
+        .map((node) => ({
+          role: node.role?.value,
+          description: node.description?.value || "",
+          properties: (node.properties ?? [])
+            .filter(
+              (p) =>
+                p.name !== "focused" &&
+                !(p.name === "invalid" && p.value?.value === "false"),
+            )
+            .map((p) => [p.name, p.value?.value] as const)
+            .sort((a, b) => a[0].localeCompare(b[0])),
+        }))
+        .sort((a, b) => String(a.role).localeCompare(String(b.role)));
+      return { values, shape };
+    };
+
+    const before = await fieldNodes();
+    expect(before.values).toEqual([null]);
+
+    const field = page.locator("#holder leaf-text");
+    await page.locator("#before").focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("x");
+    await expect(field).toBeFocused();
+    await field.evaluate(
+      (node: HTMLElement & { value: string }) =>
+        new Promise<void>((resolve) =>
+          node.value
+            ? resolve()
+            : node.addEventListener("input", () => resolve(), { once: true }),
+        ),
+    );
+    expect(
+      await field.evaluate((node: HTMLElement & { value: string }) => node.value),
+    ).toBe("x");
+    await page.keyboard.press("Backspace");
+    await focusInPage.call("releaseFocus", page);
+
+    const after = await fieldNodes();
+    expect(after.values).toEqual(["\n"]);
+    expect(after.shape).toEqual(before.shape);
+  } finally {
+    await cdp.detach();
+  }
+});
+
+test("a text field replaced by a live revision under a click keeps visible focus", async ({
+  page,
+  serve,
+}) => {
+  const source = (box: string) =>
+    leafPage(
+      "Field across a revision",
+      `<p id="intro">Name the release.</p><${box}><input id="release-name" type="text"></${box}>`,
+    );
+  const served = await serve(source("p"));
+  await openPage(page, served.baseUrl);
+  const field = page.locator("#release-name");
+  await field.click();
+  await expect(field).toBeFocused();
+
+  const revision = Number(
+    await page
+      .locator('meta[name="lf-revision"][data-lf-runtime]')
+      .getAttribute("content"),
+  );
+  await page.evaluate(() => {
+    document.getElementById("release-name")!.dataset["was"] = "1";
+  });
+  await served.publish(2, source("div"), "Hold the field in a box");
+  await waitForRevision(page, revision + 1);
+
+  expect(
+    await field.evaluate((el: HTMLElement) => el.dataset["was"] === undefined),
+  ).toBe(true);
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+});

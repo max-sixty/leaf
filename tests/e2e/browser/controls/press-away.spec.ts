@@ -3,27 +3,22 @@
  *  that goes on a press elsewhere is held to that one press, so a drag between it and the
  *  page leaves it standing, a finger's tap away and a mouse's click away both put it away,
  *  a finger scrolling the page does not, and Escape, its keyboard route, puts it away too. */
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
   centre,
   dispatchTouch,
   openDevtools,
+  openQuestions,
   postUserEvent,
+  write,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
-import {
-  openPage,
-  panelSettled,
-  panelTab,
-  panelView,
-  select,
-  told,
-} from "../../harness/waits.ts";
+import { openPage, panelSettled, select, told } from "../../harness/waits.ts";
 
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
@@ -76,34 +71,6 @@ async function swipe(
     await dispatchTouch(cdp, "touchEnd", [], began + 1.2);
   } finally {
     await cdp.detach();
-  }
-}
-
-async function openQuestions(page: Page): Promise<void> {
-  const tab = await panelTab(page, "Questions");
-  const host = page.locator(".lf-floating-panel");
-  if (
-    (await host.getAttribute("data-lf-open")) !== "work-list" ||
-    (await tab.getAttribute("aria-pressed")) !== "true"
-  ) {
-    await tab.click();
-  }
-  await page.locator(panelView("work-list")).waitFor();
-}
-
-async function write(box: Locator, text: string): Promise<void> {
-  await expect(box).toBeVisible();
-  await box.focus();
-  await box.evaluate((el: HTMLElement & { select(): void }) => el.select());
-  const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
-  if (
-    (!text || isFirefox) &&
-    (await box.evaluate((el: HTMLElement & { value?: string }) => Boolean(el.value)))
-  ) {
-    await box.page().keyboard.press("Delete");
-  }
-  if (text) {
-    await box.page().keyboard.insertText(text);
   }
 }
 

@@ -60,7 +60,7 @@ export function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
 }
 
-async function openThreads(page: Page): Promise<void> {
+export async function openThreads(page: Page): Promise<void> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) === "threads") return;
   const back = page.getByRole("button", { name: "Back to Threads" });
@@ -74,6 +74,36 @@ async function openThreads(page: Page): Promise<void> {
   }
   await page.locator(panelView("threads")).waitFor();
   await panelSettled(page, true, "threads");
+}
+
+export async function openQuestions(page: Page): Promise<void> {
+  const tab = await panelTab(page, "Questions");
+  const host = page.locator(PANEL);
+  if (
+    (await host.getAttribute("data-lf-open")) !== "work-list" ||
+    (await tab.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await tab.click();
+  }
+  await page.locator(panelView("work-list")).waitFor();
+  await panelSettled(page, true, "work-list");
+}
+
+/** Replace the contents of a `leaf-text` or input field as a user types. */
+export async function write(box: Locator, text: string): Promise<void> {
+  await expect(box).toBeVisible();
+  await box.focus();
+  await box.evaluate((el: HTMLElement & { select(): void }) => el.select());
+  const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
+  if (
+    (!text || isFirefox) &&
+    (await box.evaluate((el: HTMLElement & { value?: string }) => Boolean(el.value)))
+  ) {
+    await box.page().keyboard.press("Delete");
+  }
+  if (text) {
+    await box.page().keyboard.insertText(text);
+  }
 }
 
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and

@@ -1,0 +1,445 @@
+/* `<lf-inbox>`: cross-page Decision Inbox (Queue → Focus and Split).
+ * Adapts to its own inline width via `@container lf-inbox` and fills a definite-height
+ * container when `--lf-full-height: 1` is set. */
+:root.inbox-page {
+  overscroll-behavior: none;
+}
+
+lf-inbox {
+  display: flex;
+  flex-direction: column;
+  container-name: lf-inbox;
+  container-type: inline-size;
+  --lf-full-height: inherit;
+  min-inline-size: 0;
+  min-block-size: 0;
+  font: var(--lf-font-ui);
+  color: var(--lf-ink);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
+}
+
+@container style(--lf-full-height: 1) {
+  lf-inbox {
+    --lf-holds-height: 1;
+    flex: 1 1 0;
+    min-block-size: 0;
+    block-size: 100%;
+    overflow: hidden;
+  }
+}
+
+@media screen {
+  lf-inbox[inert][aria-busy] {
+    box-sizing: border-box;
+    min-block-size: 18rem;
+  }
+}
+
+@scope (lf-inbox) {
+  .lf-inbox-shell,
+  .lf-inbox-shell *,
+  .lf-inbox-shell *::before,
+  .lf-inbox-shell *::after {
+    box-sizing: border-box;
+  }
+
+  .lf-inbox-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 20rem;
+    overflow: hidden;
+    background: var(--lf-ground);
+  }
+
+  .lf-inbox-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    block-size: 2.75rem;
+    padding: 0 var(--lf-sp-3);
+    border-block-end: 1px solid var(--lf-rule);
+    background: var(--lf-field);
+  }
+
+  .lf-inbox-seat {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: calc(-1 * var(--lf-sp-2));
+  }
+
+  .lf-inbox-brand {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    min-inline-size: 0;
+  }
+
+  .lf-inbox-title {
+    font: var(--lf-font-title);
+    color: var(--lf-ink);
+    white-space: nowrap;
+  }
+
+  .lf-inbox-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.25rem;
+    padding: 2px var(--lf-sp-1);
+    border-radius: 999px;
+    font: var(--lf-font-fine);
+    font-variant-numeric: tabular-nums;
+    background: var(--lf-ok-ink);
+    color: var(--lf-ground);
+  }
+
+  .lf-inbox-badge[data-lf-zero="1"] {
+    background: var(--lf-chip);
+    color: var(--lf-muted);
+  }
+
+  .lf-inbox-controls {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    margin-inline-start: auto;
+    min-inline-size: 0;
+  }
+
+  .lf-inbox-search-wrap {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .lf-inbox-search {
+    inline-size: 100%;
+  }
+
+  .lf-inbox-body {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .lf-inbox-queue-pane {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-3);
+    background: var(--lf-ground);
+  }
+
+  .lf-inbox-queue-inner {
+    max-inline-size: var(--lf-measure);
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-3);
+  }
+
+  .lf-inbox-shell[data-lf-layout="queue"][data-lf-view="queue"] .lf-inbox-focus-pane {
+    display: none;
+  }
+
+  .lf-inbox-shell[data-lf-layout="queue"][data-lf-view="focus"] .lf-inbox-queue-pane {
+    display: none;
+  }
+
+  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-queue-pane {
+    flex: 0 0 clamp(17rem, 27%, 23rem);
+    border-inline-end: 1px solid var(--lf-rule);
+    padding: var(--lf-sp-2);
+    background: var(--lf-field);
+  }
+
+  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-queue-inner {
+    max-inline-size: none;
+    gap: var(--lf-sp-2);
+  }
+
+  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-back-btn {
+    display: none;
+  }
+
+  .lf-inbox-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-inbox-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+    font: var(--lf-font-fine);
+    inline-size: 100%;
+    text-align: start;
+  }
+
+  .lf-inbox-group-caret,
+  .lf-inbox-group-label {
+    color: var(--lf-muted);
+  }
+
+  .lf-inbox-group-count {
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-quiet);
+  }
+
+  .lf-inbox-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+  }
+
+  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-rows {
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-inbox-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--lf-sp-1);
+    inline-size: 100%;
+    padding: var(--lf-sp-2) var(--lf-sp-3);
+    text-align: start;
+  }
+
+  .lf-inbox-row[data-lf-muted="1"] {
+    opacity: 0.72;
+  }
+
+  .lf-inbox-row-top {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    min-inline-size: 0;
+  }
+
+  .lf-inbox-dot {
+    flex: none;
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--lf-ok-ink);
+    background: transparent;
+  }
+
+  .lf-inbox-dot[data-lf-state="snoozed"] {
+    border-color: var(--lf-muted);
+  }
+
+  .lf-inbox-row-title {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    font: var(--lf-font-heading);
+    color: var(--lf-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lf-inbox-row-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--lf-sp-1);
+    font: var(--lf-font-fine);
+    color: var(--lf-muted);
+  }
+
+  .lf-inbox-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px var(--lf-sp-1);
+    border-radius: var(--lf-r-s);
+    background: var(--lf-chip);
+    color: var(--lf-muted);
+    font: var(--lf-font-fine);
+    white-space: nowrap;
+  }
+
+  .lf-inbox-chip[data-lf-tone="ok"] {
+    background: var(--lf-ok-tint);
+    color: var(--lf-ok-ink);
+  }
+
+  /* Focus pane: provenance bar + full-height live ?focus= iframe. */
+  .lf-inbox-focus-pane {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--lf-ground);
+  }
+
+  .lf-inbox-provenance {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--lf-sp-2);
+    min-block-size: 2.75rem;
+    padding: var(--lf-sp-1) var(--lf-sp-3);
+    border-block-end: 1px solid var(--lf-rule);
+    background: var(--lf-field);
+    min-inline-size: 0;
+  }
+
+  .lf-inbox-prov-meta {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+  }
+
+  .lf-inbox-prov-title {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lf-inbox-prov-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--lf-sp-1);
+    margin-inline-start: auto;
+  }
+
+  .lf-inbox-open-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--lf-sp-2);
+    min-block-size: var(--lf-line);
+    border: 1px solid transparent;
+    border-radius: var(--lf-r);
+    font: var(--lf-font-ui);
+    color: var(--lf-muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    .lf-inbox-open-link:hover {
+      color: var(--lf-ink);
+      background: var(--lf-ground);
+    }
+  }
+
+  .lf-inbox-stage-wrap {
+    position: relative;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 12rem;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .lf-inbox-stage {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Keep inactive pooled frames off-screen via visibility rather than display: none:
+   * Chromium pauses requestAnimationFrame in display: none iframes, which stalls
+   * prefetched boot and settled POST adoption after leaving a page. */
+  .lf-inbox-frame {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    border: 0;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: 0;
+    background: var(--lf-ground);
+  }
+
+  .lf-inbox-frame[data-lf-active="1"] {
+    visibility: visible;
+    pointer-events: auto;
+    z-index: 1;
+  }
+
+  .lf-inbox-empty {
+    margin: auto;
+    padding: var(--lf-sp-5) var(--lf-sp-4);
+    text-align: center;
+    max-inline-size: 28rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--lf-sp-2);
+  }
+
+  .lf-inbox-empty-title {
+    margin: 0;
+    font: var(--lf-font-title);
+    color: var(--lf-ink);
+  }
+
+  .lf-inbox-empty-sub {
+    margin: 0;
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+
+  /* Narrow viewports (< 56rem, sidecar and phone): collapse Split into Queue → Focus,
+   * hide the layout toggle, and drop the top header bar while focused so phone chrome
+   * stays one compact bar. */
+  @container lf-inbox (width < 56rem) {
+    .lf-inbox-layout-toggle {
+      display: none;
+    }
+
+    .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-back-btn {
+      display: inline-flex;
+    }
+
+    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-queue-pane {
+      flex: 1 1 0;
+      border-inline-end: 0;
+    }
+
+    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-focus-pane {
+      display: none;
+    }
+
+    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="focus"] .lf-inbox-queue-pane {
+      display: none;
+    }
+
+    .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-bar {
+      display: none;
+    }
+
+    .lf-inbox-provenance {
+      padding: var(--lf-sp-1) var(--lf-sp-2);
+      gap: var(--lf-sp-1);
+    }
+
+    .lf-inbox-prov-meta {
+      flex-basis: 6rem;
+    }
+  }
+}

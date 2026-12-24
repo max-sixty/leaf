@@ -60,8 +60,8 @@
    box scrolling as the answer arrives stands wherever that scroll takes them, though the
    browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
    before the page heard the input, as it does for macOS's precise wheels. While an
-   answer waits, the box's end is this thread's to place (`answering`), and a box that follows its end,
-   as a card's transcript does (margin-card.js), leaves it be. An answer the end
+   answer waits, the box's end is this thread's to place (`answering`), and a box that
+   follows its end, as a card's transcript does (margin-card.js), leaves it be. An answer the end
    followed into sight that grows afterwards, as a picture in it loads, keeps the turn in
    sight too (`placesEnd`). The user chose New reply for the panel, and the rest
    of the floating panel's growth with it (panel/panel.js, which records it); the

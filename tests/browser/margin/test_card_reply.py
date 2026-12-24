@@ -3215,12 +3215,15 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
         with sending(page, "the turn"):
             page.keyboard.press("ControlOrMeta+Enter")
         rendered(page)
-        answer = says(f"Shown by {shows.__name__}. " * 60)
+        answer = says(f"Shown by {shows.__name__}. " * 200)
         expect(press).to_have_text("New reply")
         expect(answer).not_to_be_in_viewport()
         shows()
         expect(press).to_have_count(0)
         expect(answer).to_be_in_viewport()
+    # The taller window keeps the turn in sight too, rather than going on to the end.
+    rendered(page)
+    expect(preview.get_by_text("And by the window?")).to_be_in_viewport(ratio=1)
 
 
 def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(

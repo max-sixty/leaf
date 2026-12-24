@@ -694,13 +694,15 @@ export function replaceEntry(url?: string | URL | null | undefined, state?: unkn
  *  address with no fragment would load the document again. A document the browser
  *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
  *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
- *  no target. */
+ *  no target. The navigation also focuses a target that takes focus, which is the
+ *  browser's doing and not the user's, so focus is let go. */
 export function retarget() {
   if (!window.navigation?.currentEntry) return;
   const state = history.state;
   writing = true;
   try {
     location.replace(location.href);
+    (deepFocus() as HTMLElement | null)?.blur();
   } finally {
     writing = false;
   }

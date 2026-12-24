@@ -56,6 +56,7 @@ test("thread URL arrival obeys record precedence and fragment coexistence", () =
     id: "m1",
     besideFragment: false,
   });
+  assert.equal(freshAlone.aimsFragment, false);
 
   const freshBeside = resolveDocumentArrival(
     baseInput({ threadId: "m1", hasFragmentTarget: true }),
@@ -65,6 +66,7 @@ test("thread URL arrival obeys record precedence and fragment coexistence", () =
     id: "m1",
     besideFragment: true,
   });
+  assert.equal(freshBeside.aimsFragment, true);
 
   // Entry records only apply to online restored navigations, not fresh navigations.
   const freshIgnoresStaleRecord = resolveDocumentArrival(

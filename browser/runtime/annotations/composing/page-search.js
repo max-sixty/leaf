@@ -687,7 +687,7 @@ export class PageFinder extends Context.Service                               ()
         const segments = now.found[index];
         if (now.query !== query || now.reading !== wholePage()) return;
         if (!segments || !matchIsRangeable(segments)) return;
-        if (accepted) accepted = { ...accepted, index };
+        if (accepted?.query === query) accepted = { query, index };
         goTo(index, true);
       };
 

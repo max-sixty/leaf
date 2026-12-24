@@ -8,15 +8,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { holdRoutes, waitUntilReady } from "../../harness/waits.ts";
-
-async function displayed(page: Page): Promise<void> {
-  const handle = await page.waitForFunction(() =>
-    performance
-      .getEntriesByType("paint")
-      .some((entry) => entry.name === "first-contentful-paint"),
-  );
-  await handle.dispose();
-}
+import { displayed } from "./helpers.ts";
 
 async function opening(
   page: Page,

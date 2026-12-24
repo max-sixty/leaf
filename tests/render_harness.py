@@ -862,16 +862,15 @@ def sending(page, what, *, until=round_trip):
 
 
 def back_gesture(page):
-    """Make the close request Android's back gesture makes. An Escape keydown nothing
-    cancels is the same request, so the page's listeners are kept from hearing it. The
-    page makes its watcher in the repaint frame after what it closes opens, which a
-    finger can't beat but a driver can, so the gesture waits out two frames first."""
+    """Make the close request Android's back gesture makes, on a page opened with
+    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
+    that script keeps the page's listeners from hearing it. The page makes its watcher in
+    the repaint frame after what it closes opens, which a finger can't beat but a driver
+    can, so the gesture waits out two frames first."""
     page.evaluate(
         """() => new Promise((resolve) => requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            addEventListener('keydown', (event) => {
-              if (event.key === 'Escape') event.stopImmediatePropagation();
-            }, {capture: true, once: true});
+            window.lfBrowserBack.gesture = true;
             resolve();
           })))"""
     )

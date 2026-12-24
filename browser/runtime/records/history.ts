@@ -175,7 +175,7 @@ import {
 } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
-import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
@@ -695,13 +695,15 @@ export function replaceEntry(url?: string | URL | null | undefined, state?: unkn
  *  address with no fragment would load the document again. A document the browser
  *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
  *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
- *  no target. */
+ *  no target. The navigation also focuses a target that takes focus, which is the
+ *  browser's doing and not the user's, so focus is let go. */
 export function retarget() {
   if (!window.navigation?.currentEntry) return;
   const state = history.state;
   writing = true;
   try {
     location.replace(location.href);
+    (deepFocus() as HTMLElement | null)?.blur();
   } finally {
     writing = false;
   }
@@ -1176,8 +1178,11 @@ export function mountHistory({
         }
         if (!mayReturn()) return;
         holdPlace();
-        // WebKit scrolls to an element it focused again before the next frame paints.
-        await new Promise<void>((resolve) => nextFrame(() => resolve()));
+        // WebKit scrolls to the element once more, in a task the placement above queued
+        // (WebKit 27.2), so the frame that undoes it comes after a later task.
+        await new Promise<void>((resolve) =>
+          setTimeout(() => nextFrame(() => resolve())),
+        );
         if (mayReturn()) holdPlace();
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
@@ -1220,6 +1225,8 @@ function traversalApplied(signal: AbortSignal): Promise<Element | null | void> {
       "popstate",
       () => {
         const given = deepFocus();
+        // The browser's move, not the user's, so a return still under way goes on.
+        if (given) passOn(document.body, given);
         nextRender(() => resolve(given));
       },
       { capture: true, once: true, signal },

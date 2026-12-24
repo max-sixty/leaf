@@ -23,6 +23,11 @@ Each kind of run has instructions that its agent reads itself, after
   what it covers: deliveries and widget verbs, how a page is served and styled, or
   drafts, answers and versions.
 
+An agent that builds something with Leaf, such as an example page, finds what authors trip
+over. Ask it to keep a list as it works: what it tried, what Leaf said, how to repeat it
+and how it got round it. A gap that several builders meet has its cause in Leaf or its
+guide.
+
 ## Choose the people
 
 A round is worth as much as its people differ from those already played, since a second

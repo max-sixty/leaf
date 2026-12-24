@@ -115,7 +115,8 @@ export async function openThreads(page: Page): Promise<void> {
   await panelSettled(page, true, "threads");
 }
 
-export async function openQuestions(page: Page): Promise<void> {
+/** Open the floating panel's Questions view by pointer and return its settled view. */
+export async function openQuestions(page: Page): Promise<Locator> {
   const tab = await panelTab(page, "Questions");
   const host = page.locator(PANEL);
   if (
@@ -124,8 +125,10 @@ export async function openQuestions(page: Page): Promise<void> {
   ) {
     await tab.click();
   }
-  await page.locator(panelView("work-list")).waitFor();
+  const view = page.locator(panelView("work-list"));
+  await view.waitFor();
   await panelSettled(page, true, "work-list");
+  return view;
 }
 
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and
@@ -151,10 +154,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await openThreads(page);
   const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
   if (resolved && (await row.count()) === 0) {
-    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-    if ((await heading.getAttribute("aria-expanded")) !== "true") {
-      await heading.click();
-    }
+    await expandResolvedThreads(page);
     await panelSettled(page, true, "threads");
   }
   await row.click();
@@ -162,6 +162,43 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await panelSettled(page, true, "thread");
   await scrollSettled(page);
   return view;
+}
+
+/** Focus the floating panel's page-comment box after closing any open panel view and
+ *  unfolding from the Leaf icon mark. */
+export async function pageComment(page: Page): Promise<Locator> {
+  const host = page.locator(PANEL);
+  if ((await host.getAttribute("data-lf-open")) !== null) {
+    await page.locator(".lf-fp-close").click();
+    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+  }
+  if ((await host.getAttribute("data-lf-rest")) === "mark") {
+    await page.locator("body").press(".");
+    await expect(host).toHaveAttribute("data-lf-rest", "row");
+  }
+  await panelSettled(page, false);
+  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await box.click();
+  await expect(box).toBeFocused();
+  return box;
+}
+
+/** Triple-click the start of the first rendered text line inside `selector`. */
+export async function selectWords(page: Page, selector: string): Promise<void> {
+  const locator = page.locator(selector);
+  await locator.scrollIntoViewIfNeeded();
+  const [x, y] = await locator.evaluate((element): [number, number] => {
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    const [line] = range.getClientRects();
+    const box = element.getBoundingClientRect();
+    if (!line) return [box.width / 2, box.height / 2];
+    return [
+      line.left + Math.min(24, line.width / 2) - box.left,
+      line.top + line.height / 2 - box.top,
+    ];
+  });
+  await locator.click({ clickCount: 3, position: { x, y } });
 }
 
 /** Center coordinates of `locator`'s current bounding box. */
@@ -258,4 +295,38 @@ export async function dispatchTouch(
     touchPoints: points.map(([x, y]) => ({ x, y })),
     ...(timestamp !== undefined ? { timestamp } : {}),
   });
+}
+
+/** Expand the Resolved section inside the open Threads panel view if collapsed. */
+export async function expandResolvedThreads(page: Page): Promise<void> {
+  const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
+  if ((await heading.getAttribute("aria-expanded")) !== "true") {
+    await heading.click();
+  }
+}
+
+/** Poll until `holder` (and its descendants) carry `count` distinct `.lf-mark-note`
+ *  aria-details entries. */
+export async function expectCommentNotes(
+  page: Page,
+  holder: string,
+  count: number,
+): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((sel) => {
+        const root = document.querySelector(sel);
+        const named = root ? [root, ...root.querySelectorAll("*")] : [];
+        return [
+          ...new Set(
+            named.flatMap(
+              (el) =>
+                (el as Element & { ariaDetailsElements?: Element[] | null })
+                  .ariaDetailsElements ?? [],
+            ),
+          ),
+        ].filter((note) => note.matches(".lf-mark-note")).length;
+      }, holder),
+    )
+    .toBe(count);
 }

@@ -662,12 +662,24 @@ export async function closePanelMenu(page: Page): Promise<void> {
   await panelSettled(page, false);
 }
 
-/** Mark what changed since the previous version through Versions (`g V`). */
-export async function compareWith(page: Page): Promise<void> {
+/** Open Versions through `g V` and return its settled view. */
+export async function goToVersions(page: Page): Promise<Locator> {
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await panelSettled(page, true, "versions");
-  await page.locator(panelView("versions")).locator(".lf-fp-compare").first().click();
+  return page.locator(panelView("versions"));
+}
+
+/** Mark what changed since `version`, or since the previous version, through Versions. */
+export async function compareWith(page: Page, version?: number): Promise<void> {
+  const versions = await goToVersions(page);
+  const press =
+    version === undefined
+      ? versions.locator(".lf-fp-compare").first()
+      : versions.getByRole("button", {
+          name: new RegExp(`\\b(?:Compare with|Hide changes since) v${version}( |,|$)`),
+        });
+  await press.click();
 }
 
 /** Open the anchored comment box on a passage as a user does (triple-click + `c`). */

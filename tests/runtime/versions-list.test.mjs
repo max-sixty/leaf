@@ -3,7 +3,7 @@
    shows, which one Versions opens at, Compare or Hide where the picker offers it, what
    a failed save's check found, and the version shown where there is none to list. What
    a press runs, and the panel's walk and keys over the rows, are the panel's
-   (tests/browser/startup/test_versions.py). */
+   (tests/e2e/browser/startup/versions.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";

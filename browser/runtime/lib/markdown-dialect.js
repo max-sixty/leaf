@@ -264,9 +264,15 @@ export function createMarkdownDialect                                     ({
   // in draws a row (rendered.css and draft.css, `data-lf-gap`): a blank line, a line
   // holding only a quote's `>`, a link's definition, and an item's marker line where the
   // item's words start below it. A leaf block draws its lines, and an item holding
-  // nothing its marker's. The last block outside every other says how many lines stand
-  // after it (`data-lf-trail`). A fence's counts stand on its `pre`, the box that stands
-  // the block, where markdown-it writes a fence's attributes on its `code`.
+  // nothing its marker's. The blocks come in source order, so one pass keeps the line
+  // after the last one drawn; the outermost block opening on a line takes the lines
+  // since, and the blocks it opens with take none, so the space stands once without
+  // collapsing margins. The last block outside every other says how many lines stand
+  // after it (`data-lf-trail`), but for a bare last line the field reads into the
+  // paragraph before it (annotations/composing/field-editor-reading.js, `read`). A
+  // fence's counts stand on its `pre`, the box that stands the block, where markdown-it
+  // writes a fence's attributes on its `code`. It runs once the parser has dropped the
+  // definitions it reads as blocks.
   const countBlankLines = (state           ) => {
     const { tokens } = state;
     const lines = state.src.split("\n");

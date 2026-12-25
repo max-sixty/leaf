@@ -782,12 +782,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 ours: new Set([...copy.ours, sent.attempt]),
               });
               const over = copy.pending.attempt;
-              const answer = yield* postDraft(
-                ctx,
-                [over, ...notSending(copy.ours)],
-                sent,
-                false,
-              ).pipe(Effect.orElseSucceed(() => null));
+              const late = notSending(copy.ours).filter((own) => own !== sent.attempt);
+              const answer = yield* postDraft(ctx, [over, ...late], sent, false).pipe(
+                Effect.orElseSucceed(() => null),
+              );
               if (!answer) return yield* keepUnsent(ctx);
               // Words written over are done with, whichever tab kept them.
               if (answer.written && over && over !== sent.attempt && !sending.has(over))

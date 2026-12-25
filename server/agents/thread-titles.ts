@@ -58,8 +58,6 @@ export const TITLE_OUTPUT_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-const namingKey = (pageDir: string, threadId: string) => `${pageDir}:${threadId}`;
-
 const TITLE_RETRY_INTERVAL: Duration.Duration = Duration.seconds(5);
 const TITLE_RETRY_FOR: Duration.Duration = Duration.seconds(120);
 const TITLE_EXCERPT_LIMIT = 2000;
@@ -355,7 +353,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               threadId = foundThread;
 
               if (key === undefined) {
-                const candidate = namingKey(canonical, threadId);
+                const candidate = `${canonical}:${threadId}`;
                 const claimed = yield* Ref.modify(inFlight, (set) => {
                   if (set.has(candidate)) return [false, set] as const;
                   const next = new Set(set);
@@ -521,12 +519,10 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           if (reading === undefined) return true;
 
           const generate = generatorForHarness(harness);
-          const naming = yield* Ref.get(inFlight);
           for (const [tid, thread] of reading.work.durable.threads) {
             if (
               thread.resolved === null &&
               thread.title === null &&
-              !naming.has(namingKey(reading.pageDir, tid)) &&
               fallbackTitle(thread) !== null
             ) {
               yield* nameAdmittedThread(

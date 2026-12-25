@@ -1458,7 +1458,7 @@ test("a finger held on a page's button takes its words, and a tap or a drag stil
       button.dataset["presses"] = String(Number(button.dataset["presses"] ?? 0) + 1);
     });
     button.addEventListener("pointermove", (event) => {
-      button.dataset["draggedTo"] = String(Math.round(event.clientX));
+      button.dataset["draggedTo"] = String(Math.round((event as PointerEvent).clientX));
     });
   });
 

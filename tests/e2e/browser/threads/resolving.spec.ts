@@ -24,6 +24,7 @@ import {
 import {
   appendAgentReply,
   appendComment,
+  cardAtRest,
   PANEL_NEWS,
   PANEL_REPLY,
   panelThread,
@@ -879,4 +880,47 @@ test("r leaves a thread the user scrolled away from", async ({ page, serve }) =>
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expectOpenThreads(page, 0);
   await expect(card).toBeHidden();
+});
+
+// The agent asks on a passage, the user answers in the card, and the agent's last word
+// and its resolve reach the page in one reading.
+test("an answer the agent resolves with stays readable in the open card", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ATTACHED_THREAD_PAGE);
+  const root = appendComment(served, "Shall I build this?", {
+    author: "agent",
+    anchor: { element: "passage", quote: "latency budgets" },
+  });
+  await openPage(page, served.url);
+  await commentMarker(page).click();
+  const card = page.locator(".lf-margin-preview");
+  const reply = card.locator(".lf-thread-reply leaf-text");
+  await expect(card).toContainText("Shall I build this?");
+  await reply.click();
+  await page.keyboard.type("Yes, build it.");
+  await sending(page, "the go-ahead", () => page.keyboard.press("ControlOrMeta+Enter"));
+  await expect(card).toContainText("Yes, build it.");
+
+  const answer = "Built. One thing the plan missed is fixed too.";
+  appendAgentReply(served, root, answer);
+  served.appendEvent({
+    kind: "resolve",
+    author: "agent",
+    agent: "Codex",
+    session: "playwright-summary",
+    thread: root,
+  });
+  await told(page);
+  await rendered(page);
+  // A closing card still shows its words as it fades.
+  await cardAtRest(page);
+  expect(
+    await page
+      .locator(".lf-msg-text")
+      .filter({ hasText: answer, visible: true })
+      .count(),
+    "the answer is on screen, in the card or the panel",
+  ).toBe(1);
 });

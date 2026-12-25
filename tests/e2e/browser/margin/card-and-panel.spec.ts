@@ -253,3 +253,91 @@ test("a version without the passage leaves the user on the edit's control", asyn
     });
   }
 });
+
+const REWRITTEN_WORDS = "I start building when you say the plan is good.";
+// The section's lists are wider than its prose, so a card has room beside the prose and
+// none beside the whole section.
+const REWRITTEN_PAGE = leafPage(
+  "a passage rewritten under its card",
+  `<h1 id="plan">The plan</h1>
+  <section id="typing"><h2>What typing should do</h2>
+    <div class="lists"><ul><li>Every file, matches marked</li></ul>
+    <ul><li>Only the files that match</li></ul></div>
+    <p>Hiding is what makes the box useful in a folder with hundreds of files.
+    ${REWRITTEN_WORDS}</p>
+  </section>
+  <section id="reach"><h2>How far search reaches</h2>
+    <p>Search covers the folder that is open, since the page only knows what it shows.</p>
+    <p>Reaching further needs a request of its own on the server.</p>
+  </section>`,
+).replace(
+  "</head>",
+  `<style>main { max-width: 860px; margin: 0 auto; } p { max-width: 34rem; }
+  .lists { display: grid; grid-template-columns: 1fr 1fr; }</style></head>`,
+);
+
+/** The starts of the paragraphs and headings that `box` lies over. */
+const wordsUnder = (
+  page: Page,
+  box: { x: number; y: number; width: number; height: number },
+) =>
+  page.evaluate(({ x, y, width, height }) => {
+    const drawn = (node: Element) => {
+      const words = document.createRange();
+      words.selectNodeContents(node);
+      return [...words.getClientRects()];
+    };
+    return [...document.querySelectorAll("main :is(h2, p, li)")]
+      .filter((node) =>
+        drawn(node).some(
+          (r) =>
+            r.left < x + width && r.right > x && r.top < y + height && r.bottom > y,
+        ),
+      )
+      .map((node) => node.textContent!.trim().replace(/\s+/g, " ").slice(0, 40));
+  }, box);
+
+// The user reads a thread in its card, with no words typed, as a version rewrites the
+// passage it is about.
+test("a card being read stays put, clear of the words that replace its passage", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(REWRITTEN_PAGE, {
+    events: [commentOn("typing", "Is the plan good?", REWRITTEN_WORDS)],
+  });
+  const page = await openNewPage(browser, served.baseUrl, {
+    viewport: { width: 1280, height: 800 },
+  });
+  await page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click();
+  const card = page.locator(CARD);
+  await expect(card).toContainText("Is the plan good?");
+  await card.locator(".lf-msg-text").click();
+  await marginsLaidOut(page);
+  await rendered(page);
+  const before = (await card.boundingBox())!;
+  expect(await wordsUnder(page, before)).toEqual([]);
+
+  const replacement = "Built as you picked, and typing now hides the rest.";
+  await served.publish(
+    2,
+    REWRITTEN_PAGE.replace(REWRITTEN_WORDS, replacement),
+    "Say it is built",
+  );
+  await told(page);
+  await expect(page.locator("#typing")).toContainText(replacement);
+  await marginsLaidOut(page);
+  await rendered(page);
+  const shown = page.locator(`${CARD}:visible, ${PANEL_THREAD}:visible`);
+  await expect(shown).toContainText("Is the plan good?");
+  const after = (await shown.boundingBox())!;
+  expect
+    .soft(
+      { x: Math.round(after.x), y: Math.round(after.y) },
+      "the card stands where the user was reading it",
+    )
+    .toEqual({ x: Math.round(before.x), y: Math.round(before.y) });
+  expect
+    .soft(await wordsUnder(page, after), "the card covers none of the page's words")
+    .toEqual([]);
+});

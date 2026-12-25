@@ -2,7 +2,7 @@
  *  which URL follows which version. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
   openPanelThread,
@@ -10,6 +10,7 @@ import {
   panelField,
   openThreads,
   pageComment,
+  reviseSource,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -914,4 +915,61 @@ test("Open latest press whose revision failed to load stays spent and waits for 
     await page.unroute("**/revisions/*", loadRoute);
   }
   await consumeBrowserErrors(page, "failed to load");
+});
+
+const setVisibility = (page: Page, state: DocumentVisibilityState) =>
+  page.evaluate((visibility) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+
+// The page has no stamped version, as while an agent works on it, and the user reads it
+// throughout: Leaf, not the user, loads the document again to take in new code.
+test("Leaf's own reload onto a revision is no return from a visit", async ({
+  page,
+  serve,
+}) => {
+  const said: string[] = [];
+  await page.exposeFunction("leafSaid", (words: string) => said.push(words));
+  await page.addInitScript(() => {
+    const say = (window as Window & { leafSaid?: (words: string) => void }).leafSaid!;
+    new MutationObserver(() => {
+      const words = document.querySelector(".lf-live")?.textContent;
+      if (words) say(words);
+    }).observe(document, { childList: true, characterData: true, subtree: true });
+  });
+  const counts = () => [
+    ...new Set(said.filter((words) => /changes? since/.test(words))),
+  ];
+
+  const served = await serve(LIVE_V1);
+  fs.writeFileSync(path.join(served.pageDir, "events.jsonl"), "", "utf8");
+  await reviseSource(served, executableRevision(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  await page.locator("#live-reading").click();
+  const first = await page.evaluate(() => performance.timeOrigin);
+
+  await saveSource(served, page, executableRevision(LIVE_V2, "two"));
+  await expect(page).toHaveTitle("Live second");
+  expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(first);
+
+  // A real return, which does count, comes after anything the reload had to say.
+  await setVisibility(page, "hidden");
+  await expect
+    .poll(async () =>
+      (await served.readEvents()).filter(({ kind }) => kind === "seen").at(-1),
+    )
+    .toMatchObject({ revision: 2 });
+  const reloaded = counts();
+  said.length = 0;
+  await reviseSource(
+    served,
+    executableRevision(LIVE_V2.replace("halfway", "nearly"), "two"),
+  );
+  await setVisibility(page, "visible");
+  await expect.poll(counts).toContainEqual(expect.stringContaining("your last visit"));
+  expect(reloaded, "nothing counted while the user was on the page").toEqual([]);
 });

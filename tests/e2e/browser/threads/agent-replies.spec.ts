@@ -155,6 +155,7 @@ type ReplyOpts = Readonly<{
   ephemeral?: boolean;
   question?: boolean;
   task?: Readonly<Record<string, unknown>>;
+  running?: string;
   identity?: Readonly<{ agent: string; session: string }>;
 }>;
 
@@ -1221,5 +1222,54 @@ test.describe("agent replies", () => {
       0,
     );
     await expect(thread.getByText("New task", { exact: true })).toBeVisible();
+  });
+
+  // The user asks for work, has the thread open in the panel, and waits. The agent first
+  // promises the work as a task it is on, then does it and answers.
+  test("the finished answer to a promise shows in the open thread without a press", async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = appendComment(served, "Build it, and tell me here when it's done.", {
+      anchor: { element: "h-how" },
+    });
+    await withCodexClaim(served.pageDir, isolatedSession.env, async (codexSay) => {
+      await openPage(page, served.url);
+      const thread = await openPanelThread(page, root);
+      const promise = await codexSay(
+        { responds: root },
+        "I'll build it and post the result here.",
+        { task: { title: "Build it" }, running: "Editing the template" },
+      );
+      await told(page);
+      await expect(byEvent(thread, promise.id)).toBeInViewport();
+      const working = thread.locator(".lf-thread-working");
+      await expect(working).toContainText("Editing the template");
+
+      const answer = await codexSay(
+        { parent: root },
+        "It's built, and the tests pass.",
+      );
+      served.appendEvent({
+        kind: "task_status",
+        author: "agent",
+        ...CODEX,
+        item: promise.id,
+        state: "done",
+      });
+      await told(page);
+      await rendered(page);
+      expect
+        .soft(
+          await byEvent(thread, answer.id).isVisible(),
+          "the finished answer shows without a press",
+        )
+        .toBe(true);
+      expect
+        .soft(await working.isVisible(), "the thread still says the work is under way")
+        .toBe(false);
+    });
   });
 });

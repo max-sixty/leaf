@@ -332,6 +332,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
 test("ThreadsList shows empty, no-match, and offline states", () => {
   const empty = {
     drafts: [],
+    held: false,
     open: [],
     resolved: [],
     hasResolved: false,
@@ -343,6 +344,10 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
   };
   scene(ThreadsList, empty, (s) => {
     s.expect(Locator.text("No open threads.")).toExist();
+  });
+  // The notice over the list says "1 new".
+  scene(ThreadsList, { ...empty, held: true }, (s) => {
+    s.expect(Locator.text("No open threads.")).toHaveCount(0);
   });
   scene(ThreadsList, { ...empty, searched: true }, (s) => {
     s.expect(Locator.text("Nothing matches.")).toExist();

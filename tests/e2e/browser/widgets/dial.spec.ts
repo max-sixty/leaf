@@ -20,6 +20,7 @@ import {
   scrollSettled,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { KEPT_IN_VIEW } from "../navigation/helpers.ts";
 import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -39,14 +40,6 @@ const INCIDENT_REPORT = fs.readFileSync(
   path.join(REPO_ROOT, "examples", "incident-report.html"),
   "utf8",
 );
-const KEPT_IN_VIEW = `<style>
-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
-main > header { grid-column: 1 / -1; }
-@media screen and (width >= 50rem) {
-  main { grid-template-columns: minmax(0, 1fr) 18rem; }
-  main > aside { position: sticky; top: 1rem; max-block-size: calc(100dvh - 2rem); overflow: auto; }
-}
-</style>`;
 const SQUARE =
   '<svg viewBox="0 0 10 10" width="40" height="40"><rect width="10" height="10"/></svg>';
 const SECTIONS = [

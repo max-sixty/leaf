@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before, describe } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -195,10 +195,12 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
     serverVendorOutputs(),
   ]);
   assert.deepEqual([...first.keys()].sort(), [...second.keys()].sort());
+  const hostNeedles = ["/Users/", root, root.replace(/\/$/, ""), homedir()];
   for (const [file, bytes] of first) {
     assert.ok(bytes.equals(second.get(file)), `${file} should be deterministic`);
     if (file.endsWith(".js")) {
-      const parsed = parseSync(file, bytes.toString());
+      const text = bytes.toString();
+      const parsed = parseSync(file, text);
       assert.deepEqual(parsed.errors, []);
       for (const imp of parsed.module.staticImports)
         assert.match(
@@ -206,6 +208,24 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
           /^(?:bun|(?:node|bun):)/,
           `unexpected non-builtin import ${imp.moduleRequest.value} in ${file}`,
         );
+      for (const needle of hostNeedles) {
+        if (needle.length > 0)
+          assert.ok(
+            !text.includes(needle),
+            `host path leak ${JSON.stringify(needle)} in ${file}`,
+          );
+      }
+      if (file === "server/vendor/playwright-core.js") {
+        // Playwright's prebuilt utilsBundle uses `"node_modules/..."` CJS keys and
+        // stack-trace filters, never runtime imports/requires of node_modules.
+        assert.doesNotMatch(
+          text,
+          /\b(?:import|require)\s*\(\s*["'`][^"'`]*node_modules/,
+          `runtime node_modules load in ${file}`,
+        );
+      } else {
+        assert.ok(!text.includes("node_modules"), `node_modules leak in ${file}`);
+      }
     }
   }
   const effectNotices = first.get("server/vendor/effect.LICENSES.txt").toString();
@@ -213,6 +233,83 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
   assert.ok(effectNotices.includes("===== @effect/platform-bun "));
   const parse5Notices = first.get("server/vendor/parse5.LICENSES.txt").toString();
   assert.ok(parse5Notices.includes("===== parse5 "));
+  const pwNotices = first.get("server/vendor/playwright-core.LICENSES.txt").toString();
+  assert.ok(pwNotices.includes("===== playwright-core "));
+  assert.ok(pwNotices.includes("===== playwright-core: ThirdPartyNotices.txt ====="));
+  assert.ok(
+    pwNotices.includes("===== playwright-core: lib/utilsBundle.js.LICENSE ====="),
+  );
+  assert.ok(pwNotices.includes("===== playwright-core: lib/webp_codec.LICENSE ====="));
+  const tsconfig = JSON.parse(first.get("server/vendor/tsconfig.json").toString());
+  assert.deepEqual(tsconfig.compilerOptions.paths["playwright-core"], [
+    "./playwright-core.js",
+  ]);
+});
+
+test('server vendor gate allows only literal import("playwright-core")', async (context) => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-server-vendor-gate-"));
+  context.after(() => rm(scratch, { recursive: true, force: true }));
+  await mkdir(path.join(scratch, "server"), { recursive: true });
+
+  // Missing production entry fails loudly instead of silently disappearing.
+  await assert.rejects(serverVendorOutputs(scratch), /server\/main\.ts/);
+
+  await writeFile(path.join(scratch, "server/helper.ts"), "export const x = 1;\n");
+  for (const [label, source] of [
+    ["other package", 'export const load = () => import("other-pkg");\n'],
+    ["computed variable", "export const load = (spec: string) => import(spec);\n"],
+    ["local TS module", 'export const load = () => import("./helper.ts");\n'],
+    [
+      "constant-folded string",
+      'export const load = () => import("playwright-" + "core");\n',
+    ],
+  ]) {
+    await writeFile(path.join(scratch, "server/main.ts"), source);
+    await assert.rejects(
+      serverVendorOutputs(scratch, ["server/main.ts"]),
+      /only literal import\("playwright-core"\) is allowed/,
+      `expected dynamic-import gate to refuse ${label}`,
+    );
+  }
+});
+
+test("server/main.ts --root does not load server/vendor/playwright-core.js", async (context) => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-lazy-playwright-"));
+  context.after(() => rm(scratch, { recursive: true, force: true }));
+  const sentinel = path.join(scratch, "playwright-sentinel.js");
+  await writeFile(
+    sentinel,
+    'throw new Error("playwright-core must not be loaded by --root");\n',
+  );
+  const vendorConfig = JSON.parse(
+    await readFile(path.join(root, "server/vendor/tsconfig.json"), "utf8"),
+  );
+  const paths = Object.fromEntries(
+    Object.entries(vendorConfig.compilerOptions.paths).map(([spec, targets]) => [
+      spec,
+      spec === "playwright-core"
+        ? [sentinel]
+        : targets.map((target) => path.resolve(root, "server/vendor", target)),
+    ]),
+  );
+  const overridePath = path.join(scratch, "tsconfig.json");
+  await writeFile(overridePath, JSON.stringify({ compilerOptions: { paths } }));
+
+  const run = spawnSync(
+    "bun",
+    [
+      "--no-install",
+      "--no-env-file",
+      "--config=/dev/null",
+      `--tsconfig-override=${overridePath}`,
+      path.join(root, "server/main.ts"),
+      "--root",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.equal(run.stderr, "");
+  assert.equal(run.stdout.trim(), realpathSync(root));
 });
 
 test("checking stale output refuses it without changing any bytes", async (context) => {

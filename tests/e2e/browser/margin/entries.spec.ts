@@ -1053,3 +1053,85 @@ test("a margin row leaves with its target before the next paint", async ({
     });
   }
 });
+
+test("a comment on a header leaves the Leaf icon the page seats in it in sight", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 402, height: 714 });
+  const served = await serve(
+    leafPage(
+      "The depot",
+      '<header id="bar" style="display:flex;justify-content:space-between;padding:8px"><span>The depot</span>' +
+        "<lf-leaf-icon></lf-leaf-icon></header><main><h1>Lines out</h1><p>Six leave here.</p></main>",
+    ),
+    {
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Name the town.",
+          anchor: { element: "bar" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const mark = page.locator('[data-lf-margin-for="bar"] .lf-margin-marker');
+  await expect(mark).toBeVisible();
+  await rendered(page);
+  const stands = (part: Locator) =>
+    part.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect);
+  const over = await stands(mark);
+  const icon = await stands(page.locator("lf-leaf-icon"));
+  const clear =
+    over.right <= icon.left ||
+    over.left >= icon.right ||
+    over.bottom <= icon.top ||
+    over.top >= icon.bottom;
+  expect(clear, JSON.stringify({ over, icon })).toBe(true);
+});
+
+test("a comment on a chart's label leaves the labels in sight on a phone", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 402, height: 714 });
+  const days = "[[1, 120, 14], [2, 210, 17], [3, 60, 13], [4, 780, 19], [5, 340, 16]]";
+  const served = await serve(
+    leafPage(
+      "The walk",
+      `<h1>The walk</h1><lf-chart id="climb" data-height="260"><pre>{ ariaLabel: "Climb by day", x: { label: null }, y: { label: "metres" }, marks: [Plot.barY(${days}, { x: "0", y: "1" }), Plot.text(${days}, { x: "0", y: "1", text: (d) => d[2] + " km", dy: -8 })] }</pre></lf-chart><p>Then home.</p>`,
+    ),
+    {
+      events: ["14", "17", "13", "19", "16"].map((quote) => ({
+        kind: "comment",
+        id: `c-${quote}`,
+        author: "user" as const,
+        revision: 1,
+        text: "Put the climb here.",
+        anchor: { element: "climb", quote, suffix: " km" },
+      })),
+    },
+  );
+  await openPage(page, served.url);
+  const marks = page.locator('[data-lf-margin-for="climb"] .lf-margin-marker');
+  await expect(marks).toHaveCount(5);
+  await rendered(page);
+  const boxes = (parts: Locator) =>
+    parts.evaluateAll((all) =>
+      all.map((part) => part.getBoundingClientRect().toJSON()),
+    );
+  const over = await boxes(marks);
+  const covered = (await boxes(page.locator("#climb svg text"))).filter((label) =>
+    over.some(
+      (mark) =>
+        mark.left < label.right &&
+        mark.right > label.left &&
+        mark.top < label.bottom &&
+        mark.bottom > label.top,
+    ),
+  );
+  expect(covered).toEqual([]);
+});

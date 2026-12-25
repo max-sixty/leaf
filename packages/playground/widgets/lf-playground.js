@@ -238,6 +238,11 @@ function holdsInstead({ options, input }       , value      ) {
 }
 
 const enabled = (control         ) => !control.matches(":disabled");
+/** Whether an option holds its value when selected: one that can be picked in its own
+ *  right, or an empty one, as a disabled “Choose…” is. Chromium matches `:disabled` on
+ *  every option of a disabled select, whose value stands all the same. */
+const offered = (option                   ) =>
+  !option.value || (!option.disabled && !option.closest("optgroup")?.disabled);
 
 /** What a field's controls hold, typed, as the browser would send them: a disabled one
  *  holds nothing unless all are. */
@@ -245,7 +250,7 @@ function read(kind               , all                         )       {
   const controls = all.some(enabled) ? all.filter(enabled) : all;
   const picked = () =>
     optionsOf(controls)
-      .filter((option) => option.selected && enabled(option))
+      .filter((option) => option.selected && offered(option))
       .map((option) => option.value);
   switch (kind) {
     case "radios":
@@ -265,7 +270,7 @@ function read(kind               , all                         )       {
     case "multiple":
       return Object.freeze(picked());
     case "select":
-      return picked()[0] ?? "";
+      return picked()[0] ?? null;
     case "texts":
       return Object.freeze(controls.map((control) => control.value));
     default:
@@ -331,6 +336,7 @@ function holds(field       , value         ) {
   const listed = () => field.options.some((option) => option === value);
   switch (field.kind) {
     case "radios":
+    case "select":
       return value === null || listed();
     case "checkbox":
       return typeof value === "boolean";
@@ -349,8 +355,6 @@ function holds(field       , value         ) {
         Array.isArray(value) &&
         value.every((item) => typeof item === "string" && field.options.includes(item))
       );
-    case "select":
-      return typeof value === "string" && listed();
     case "texts":
       return Array.isArray(value) && value.every((item) => typeof item === "string");
     default:
@@ -362,7 +366,8 @@ function holds(field       , value         ) {
 }
 
 /** What a field holds of a value: all it can, the picks a list still has, or else what it
- *  starts on. */
+ *  starts on. Every value `read` gives must hold here: a field put back on a start it
+ *  can't read as would have the form and the model go round without end. */
 function fitted(field       , value         )       {
   if (holds(field, value)) return value        ;
   const { kind, options, initial } = field;
@@ -391,6 +396,14 @@ function write(field       , controls                         , value      ) {
         const selected = picked.includes(option.value);
         if (option.selected !== selected) option.selected = selected;
       }
+      return;
+    }
+    case "select": {
+      const [select] = controls;
+      if (select instanceof HTMLSelectElement)
+        select.selectedIndex = optionsOf(controls).findIndex(
+          (option) => option.value === value,
+        );
       return;
     }
     case "texts":
@@ -1024,7 +1037,7 @@ function commit(props       , model       ) {
       RecordAction.make({
         verb: "tune",
         detail: { values },
-        says: "Changed the playground's settings",
+        says: `Changed ${named(props)}`,
       }).pipe(
         Command.map((delivery) =>
           delivery === "admitted"
@@ -1337,7 +1350,9 @@ const hearing = (
         if (set) typed(target);
         // A press on a field sends its `input` once the browser has kept the change.
         if (type !== "click" || !isControl(target)) look(set ? target.name : undefined);
-        if (type !== "input" && target !== host) send(Message.Ended());
+        // A page's own button may set field after field, which is one act of the user's.
+        if (type !== "input" && target !== host && event.isTrusted)
+          send(Message.Ended());
       },
       { signal },
     );
@@ -1488,12 +1503,32 @@ const hearing = (
     },
     { signal },
   );
-  return onPress((start) =>
-    holdRangePreview(start, signal, host, focusedSample, () =>
-      send(Message.RestoreSampleFocus()),
+  const stops = [
+    onPress((start) =>
+      holdRangePreview(start, signal, host, focusedSample, () =>
+        send(Message.RestoreSampleFocus()),
+      ),
     ),
-  );
+    onPress((start) => (ours(start) ? unmovedByScroll(start) : null)),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
 };
+
+/** Chrome on Android moves a slider as a finger lands on it, and leaves it there when the
+ *  finger goes on to scroll the page, which cancels the press. So it goes back to where it
+ *  stood, and says so as a field the user moves does. */
+function unmovedByScroll(start              ) {
+  const range = start.composedPath()[0];
+  if (!(range instanceof HTMLInputElement) || range.type !== "range") return null;
+  const { value } = range;
+  return (end       ) => {
+    if (end.type !== "pointercancel" || range.value === value) return;
+    range.value = value;
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+}
 
 function holdRangePreview(
   start              ,
@@ -2196,7 +2231,7 @@ export const Playground = Html.component({
             ...(name && { says: Object.fromEntries([[name, says]]) }),
             ...(instruction && { instruction }),
           },
-          says: name ? `Chose “${says}”` : `Sent ${named(props)}`,
+          says: `${name ? "Chose" : "Pressed"} “${says}”`,
         }).pipe(Command.asNoop),
       );
     },
@@ -2345,15 +2380,25 @@ export const Playground = Html.component({
       const inRow = (index        ) =>
         [...submits, ...resets.keys()].some((node) => node === nodes[index]);
       const at = nodes.findIndex((_, index) => inRow(index));
+      const end = nodes.findLastIndex((_, index) => inRow(index));
+      // What the page shows after its buttons, such as what came of a press.
+      const after = (index        ) => {
+        const node = nodes[index] ;
+        if (at < 0 || index <= end) return false;
+        return typeof node === "string"
+          ? node.trim() !== ""
+          : node.tag !== "lf-playground-output" && !Object.hasOwn(node.attrs, "hidden");
+      };
+      const kept = drawn.filter((_, index) => after(index));
       return [
         box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-        box(
-          "lf-playground-sends",
-          drawn.filter((_, index) => inRow(index)),
-        ),
+        box("lf-playground-sends", [
+          ...drawn.filter((_, index) => inRow(index)),
+          ...(kept.length ? [box("lf-playground-after", kept)] : []),
+        ]),
         box(
           "lf-playground-part",
-          drawn.filter((_, index) => index > at && !inRow(index)),
+          drawn.filter((_, index) => index > at && !inRow(index) && !after(index)),
         ),
       ];
     };

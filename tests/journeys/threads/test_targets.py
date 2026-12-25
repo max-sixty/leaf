@@ -2,10 +2,20 @@
 
 import pytest
 from browser.threads import CHANGE_PAGE, REPLY_CHANGE, open_panel_thread, seed_reply
-from browser.threads.test_targets import REPLY_TRAVEL_PAGE
-from render_harness import any_owner_entry, open_page, resized
+from render_harness import any_owner_entry, leaf_page, open_page, resized
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+REPLY_TRAVEL_PAGE = leaf_page(
+    "travel",
+    "<h1 id='tv-h'>Session store</h1>"
+    + "".join(
+        f"<p id='tv-p{n}'>Paragraph {n}. "
+        + "Words enough to wrap the column. " * 8
+        + "</p>"
+        for n in range(40)
+    ),
+)
 
 
 def test_a_control_in_a_reply_holds_the_page_s_control_shape(browser, serve):

@@ -51,13 +51,13 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
-import { focusPlace } from "../readings/user-place.js";
+import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
 import { offlineInteractive } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 
 
-
+import { questionsList } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
@@ -75,7 +75,6 @@ const announce = (words        ) => getService(Notifications).announce(words);
 export function createPanelKeys(
   leaf                               ,
   workLists                                    ,
-  questions                                                    ,
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel
@@ -277,7 +276,7 @@ export function createPanelKeys(
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
   // Forward, to the entry naming none, puts it away again. Questions stays where it lists
-  // the item travel lands on (`questions.lists`), since its card shows that item, ringed
+  // the item travel lands on (`questionsList`), since its card shows that item, ringed
   // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
   // reaches, has no card there, and a text field in the item shows its words only on the
   // page. A Tab onto a page stop the view would stand over clears it the same way, since
@@ -309,7 +308,7 @@ export function createPanelKeys(
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
   const questionsHold = (node                ) =>
-    !typesText(node) && doorShows("user") && questions.lists(node);
+    !typesText(node) && doorShows("user") && questionsList(node);
   function clearFor(
     { where: target, focus }                                  ,
     landed                ,
@@ -345,7 +344,7 @@ export function createPanelKeys(
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
   function giveWay(node         ) {
-    if (questionsHold(node) || focusPlace()) return;
+    if (questionsHold(node) || focusInSight()) return;
     if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
     if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;

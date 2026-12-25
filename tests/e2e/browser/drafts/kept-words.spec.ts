@@ -1,8 +1,6 @@
 /** Words and acts the page's server never took, kept by the browser past the tab they
  *  were written in: back in their box as unsent words (or named as unsent acts) when
  *  the page next opens, and gone from the browser once the server answers for them. */
-import fs from "node:fs";
-import path from "node:path";
 import type {
   APIResponse,
   Browser,
@@ -15,6 +13,7 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import { postUserEvent, storedDrafts, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
   type ServedPage,
@@ -36,16 +35,17 @@ import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
   BOX,
   composeWith,
+  draftTexts,
   expectErrorWaitsInMenu,
   expectPanelSays,
   heardDraft,
   heardDraftSettled,
-  NOTED_PAGE,
   pageComment,
   press,
   restarting,
   storedDraftText,
   tabDrafts,
+  unlinkDrafts,
   withContext,
 } from "./helpers.ts";
 
@@ -82,6 +82,13 @@ const choice = (name: string, ...opts: string[]) =>
 const TRIP_PAGE = leafPage(
   "Trip",
   `<h1>Trip</h1>${choice("when", "June", "July")}${choice("where", "North", "South")}${choice("how", "Train", "Car")}`,
+);
+
+const BADGES_PAGE = leafPage(
+  "Badges",
+  `<h1>Badges</h1><lf-group id="badges-q" label="Which badges?"><lf-playground id="badges"><form>
+<label><input type="checkbox" name="tests"> Tests</label>
+<button>Send my picks</button></form><p>Preview</p></lf-playground></lf-group>`,
 );
 
 async function withOutage(
@@ -157,12 +164,6 @@ const unanswered = (page: Page, count = 1) =>
   );
 const nothingKept = (page: Page) => unanswered(page, 0);
 
-function unlinkDrafts(pageDir: string) {
-  for (const name of fs.readdirSync(pageDir)) {
-    if (/^drafts(?:@\d+)?\.json$/.test(name)) fs.unlinkSync(path.join(pageDir, name));
-  }
-}
-
 async function pick(page: Page, option: string) {
   await page.locator(`#${option}`).click();
   await expect(page.locator(`#${option}`)).toHaveAttribute("selected", "");
@@ -197,8 +198,6 @@ const actsOf = async (served: ServedPage) =>
     .map((e) => e.kind);
 const commentsOf = async (served: ServedPage) =>
   (await served.readEvents()).filter((e) => e.kind === "comment").map((e) => e["text"]);
-const draftTexts = async (page: Page) =>
-  Object.values(await storedDrafts(page)).map((d) => d?.text ?? "");
 const unsentKeys = (page: Page) =>
   page.evaluate(() =>
     Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")),
@@ -733,6 +732,31 @@ test.describe(
           await restarting(reopened, () => reopened.reload());
           await roundTrip(reopened);
           await expect(reopened.locator(".lf-live")).not.toContainText("Not sent");
+        },
+      ));
+
+    test("playground sent while server gone is named by its button", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        BADGES_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.url);
+          await outage([page], () =>
+            page.getByRole("button", { name: "Send my picks" }).click(),
+          );
+          await leftBehind(user, port, "Send my picks");
+          const reopened = await reopen();
+          await expectPanelSays(
+            reopened,
+            "Not sent: Pressed “Send my picks” in “Which badges?”",
+          );
+          expect(await actsOf(served)).toEqual([]);
         },
       ));
 

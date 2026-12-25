@@ -2,7 +2,7 @@
  *
  * The driver is an init script rather than page-authored code. It starts the probe
  * module without awaiting it, exposes bounded polling facts to Playwright, and keeps
- * every probe invocation synchronous so a stopped page cannot strand Python inside
+ * every probe invocation synchronous so a stopped page cannot strand the check inside
  * `evaluate`. Rendering waits hold on every document the driver runs in and
  * require no probe module load. */
 (() => {

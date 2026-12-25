@@ -49,6 +49,9 @@ jobs:
         run: |
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
+          # Any command starts the driver's daemon, which gives up where it can't come up
+          # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
+          agent-device devices
           xcrun simctl bootstatus "$phone" -b
           agent-device prepare ios-runner --udid "$phone" --timeout 900000
           xcrun simctl openurl "$phone" https://leaf.page/

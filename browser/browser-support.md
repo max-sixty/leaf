@@ -32,7 +32,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   or shown, the page can jump by its height; before Safari 27, so can anything above that
   grows or shrinks.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
+  Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
+  keyboard opens.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
   page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -410,11 +411,16 @@ Firefox has neither `calc-size()` ([bug
 animate `display` ([bug 1834877](https://bugzilla.mozilla.org/show_bug.cgi?id=1834877)).
 `foldBlock` and `unfoldBlock` (`browser/runtime/dom/motion.ts`) animate to or from a
 height measured in pixels there, and `foldBlock` sets `display` in the `style` of a
-block that is going away, to keep it drawn until its fold ends. The folds of a diff's
+block that is going away, to keep it drawn until its fold ends. `lf-deck`
+(`packages/deck/widgets/lf-deck.ts`, `animatesDisplay`) likewise holds a leaving card's
+or recap's computed `display` inline there so outgoing slides and the answer beat run as
+they do under CSS `display ... allow-discrete`. The folds of a diff's
 files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
 lacks too, so they close at once in both. When Firefox has `calc-size()`,
-`interpolate-size` and `display` animation, delete the pixel branches and the `display`
-that `foldBlock` sets. `test_a_decided_change_folds_away_rather_than_vanishing` runs in
+`interpolate-size` and `display` animation, delete the pixel branches, the `display`
+that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
+`test_a_decided_change_folds_away_rather_than_vanishing` and
+`test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order` run in
 Chromium and Firefox.
 
 ### A stuck sticky box bounces with the page
@@ -608,8 +614,8 @@ an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
 2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
 measures the keyboard from the visible viewport (`windowHeight` in
-`browser/runtime/lib/scroll-range.ts`, `browser/runtime/dom/on-screen-keyboard.ts`), which
-can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
+`browser/runtime/lib/scroll-range.ts`, `watchOnScreenKeyboard` in
+`browser/runtime/dom/on-screen-keyboard.ts`), which can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
 as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 

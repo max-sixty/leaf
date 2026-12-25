@@ -1,4 +1,4 @@
-/* What tests/browser/startup/test_changes_in_place.py reads inside the page. */
+/* What tests/e2e/browser/startup/changes-in-place.spec.ts reads inside the page. */
 import { servedState } from "./served_state.js";
 
 /** How many workflows the page's server reads as work gone quiet. */

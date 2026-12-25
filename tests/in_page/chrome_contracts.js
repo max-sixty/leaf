@@ -1,4 +1,4 @@
-/* Compiled from chrome_contracts.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_chrome_contracts.py does inside the page. */
+/* Compiled from chrome_contracts.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/chrome-contracts.spec.ts does inside the page. */
 import {               stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {

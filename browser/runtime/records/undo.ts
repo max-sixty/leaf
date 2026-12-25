@@ -594,26 +594,18 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-const LOOKUP_ACTION = Symbol();
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (
-  get: AtomRead,
-  event: UndoEvent | Discard,
-  knownAction: ServedActionWords | undefined | typeof LOOKUP_ACTION = LOOKUP_ACTION,
-): Inline => {
+const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const action =
-    knownAction !== LOOKUP_ACTION
-      ? knownAction
-      : get(runtimeAtoms.undo).find(
-          (entry) =>
-            entry.event.id === event.id ||
-            (event.attempt !== undefined && entry.event.attempt === event.attempt),
-        )?.action;
+  const action = get(runtimeAtoms.undo).find(
+    (entry) =>
+      entry.event.id === event.id ||
+      (event.attempt !== undefined && entry.event.attempt === event.attempt),
+  )?.action;
   return (
     (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
     gestureWords(get, event, action)
@@ -756,7 +748,13 @@ const undoScopes = Atom.make((get): readonly KeyScope[] => {
       ? inlineText(undoSays(get, "Undo", event))
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    does: available(get) ? "runs" : "unavailable",
+    // While there is something for it to take, or a gesture on its way, the browser's own
+    // undo would take back typing instead.
+    does: available(get)
+      ? "runs"
+      : event || unaccountedGesture(get)
+        ? "pending"
+        : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },

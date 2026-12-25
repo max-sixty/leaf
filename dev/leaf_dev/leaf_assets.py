@@ -42,8 +42,8 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from leaf.base.state import flocked
 from leaf_dev import ROOT
+from leaf_dev.page_io import flocked
 
 LOCK = ".config/leaf-assets.json"
 CACHE = (

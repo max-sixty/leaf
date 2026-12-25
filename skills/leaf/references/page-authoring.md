@@ -18,8 +18,8 @@ tell you exactly what the page must hold while leaving its whole design open.
 Give people the thing they came to judge. Let them try a proposed interaction,
 see a change on a real example, or read the exact words in question. A draft of
 a screen that exists holds everything that screen holds, at its real size. A
-drawing can make a relationship apparent that would take paragraphs to explain. A
-few well-chosen words can make a drawing unnecessary.
+plan shows what it changes before it asks anything. Where that is the path a request, a
+record or a person takes, draw today's, with what the plan adds or removes marked on it.
 
 Explain through one case, from the first sentence under the title. Start with what a
 person does and what they see today, then the same case after any change, and only then
@@ -61,11 +61,6 @@ lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link t
 widget's addressed part when its instructions define a key.
 
 ## Read the page reference
-
-Use the strengths of the web and of Leaf together. A widget can give the
-reader a place to comment on a single data point or a way to send you
-a decision. Use your own HTML and CSS where they suit the work better.
-For interactive behaviour see `page-behavior.md`.
 
 Look through the selected packages before building a part. Read their
 instructions, scan the available elements and classes, and read the
@@ -118,10 +113,12 @@ controls a class and name it (`.card .action`), or name a widget’s id to resty
 widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,
 leaves Leaf’s icons in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
-through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
-single-scheme palette so controls, status text and syntax colours match. The font tokens
-are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
-available tokens under `$public-styling`.
+through to Leaf’s controls. A page with light colours only opens white for someone who
+keeps their browser dark. To follow the browser, set `color-scheme: light dark` on
+`:root` and write each colour as `light-dark(<light>, <dark>)`. For a palette in one
+scheme, set `color-scheme` to that scheme, so controls, status text and syntax colours
+match. The font tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference
+lists the available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
 On `main`, `layout-column` suits prose-led documents with a reading measure and

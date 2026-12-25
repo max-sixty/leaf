@@ -10,9 +10,11 @@ import {
   type Frame,
   type Locator,
   type Page,
+  type Request,
   type Route,
 } from "playwright/test";
 import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as PanelSeat from "../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -58,6 +60,7 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
+const panelSeatInPage = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 
 export const PREVIEW = ".lf-preview";
 const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
@@ -350,6 +353,95 @@ export async function holdRoutes(
       await disposable.dispose().catch(() => {});
     }
   }
+}
+
+interface HeldFetchWindow extends Window {
+  lfHeldFetch?: {
+    readonly seen: PromiseWithResolvers<void>;
+    readonly release: PromiseWithResolvers<void>;
+    readonly fetch: typeof fetch;
+  };
+}
+
+/** Hold the page's `fetch` calls whose URL ends with `suffix` while `body` runs, the
+ *  way `holdRoutes` holds routes, but inside the page. A page route turns on the
+ *  browser's request interception, under which Chromium 161 refetches an image it has
+ *  already decoded rather than drawing it at once, so a test of what a picture draws
+ *  when its upload ends holds the upload here. Removing a route doesn't turn it off,
+ *  since adding any route also routes `/__lf_in_page/` for the page's life (watches.ts). */
+export async function holdFetches(
+  page: Page,
+  suffix: string,
+  body: (held: Promise<void>) => Promise<void>,
+): Promise<void> {
+  await page.evaluate((suffix) => {
+    const win = window as HeldFetchWindow;
+    const hold = {
+      seen: Promise.withResolvers<void>(),
+      release: Promise.withResolvers<void>(),
+      fetch: window.fetch,
+    };
+    win.lfHeldFetch = hold;
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith(suffix)) return hold.fetch.call(window, input, init);
+      hold.seen.resolve();
+      return hold.release.promise.then(() => hold.fetch.call(window, input, init));
+    };
+  }, suffix);
+  const held = page.evaluate(
+    () => (window as HeldFetchWindow).lfHeldFetch?.seen.promise,
+  );
+  try {
+    await body(held);
+  } finally {
+    if (!page.isClosed()) {
+      await page.evaluate(() => {
+        const win = window as HeldFetchWindow;
+        const hold = win.lfHeldFetch;
+        if (!hold) return;
+        window.fetch = hold.fetch;
+        delete win.lfHeldFetch;
+        hold.release.resolve();
+      });
+    }
+  }
+}
+
+/** Intercept matching requests on `page` in arrival order so the caller can inspect,
+ *  fulfill, or release each route individually. */
+export async function holdMatching(
+  page: Page,
+  match: (request: Request) => boolean,
+  pattern: string = "**/api/event",
+) {
+  const queued: Route[] = [];
+  const waiters: Array<(route: Route) => void> = [];
+  const disposable = await page.route(pattern, (route) => {
+    if (!match(route.request())) return route.continue();
+    const wake = waiters.shift();
+    if (wake) wake(route);
+    else queued.push(route);
+  });
+  return {
+    get pending(): number {
+      return queued.length;
+    },
+    next(): Promise<Route> {
+      const ready = queued.shift();
+      return ready
+        ? Promise.resolve(ready)
+        : new Promise<Route>((resolve) => {
+            waiters.push(resolve);
+          });
+    },
+    async release(): Promise<void> {
+      if (!page.isClosed()) await disposable.dispose().catch(() => {});
+      for (const route of queued.splice(0)) {
+        await route.continue().catch(() => {});
+      }
+    },
+  };
 }
 
 /** Drag and release a real pointer selection from `start` to `end`. The start point is
@@ -661,17 +753,81 @@ export async function panelMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** Open the Leaf menu and return its visible control row `key`. */
-export async function panelControl(page: Page, key: string): Promise<Locator> {
-  const control = (await panelMenu(page)).locator(`.lf-fp-item[data-lf-row="${key}"]`);
+/** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
+export async function panelControl(
+  page: Page,
+  key: string,
+  at?: "annotate" | "navigate",
+): Promise<Locator> {
+  const menu = await panelMenu(page);
+  let scope = menu;
+  if (at !== undefined) {
+    await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
+    await panelSettled(page, true, "group");
+    scope = page.locator(panelView("group"));
+  }
+  const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
+}
+
+/** Wait until `pane`'s body overflows as `"bounded"` or `"flow"`. */
+export async function paneScrollBehavior(
+  pane: Locator,
+  behavior: "bounded" | "flow",
+): Promise<void> {
+  await expect
+    .poll(() =>
+      pane.evaluate((node) => {
+        const body = [...node.children].find((c) => !c.matches("header, footer"));
+        if (!body) return null;
+        return /auto|scroll/.test(getComputedStyle(body).overflowY)
+          ? "bounded"
+          : "flow";
+      }),
+    )
+    .toBe(behavior);
+}
+
+/** Return the go-to hint code drawn for `(kind, target, marginEntry?)`. */
+export async function addressCode(
+  page: Page,
+  kind: string,
+  target: string,
+  marginEntry?: string,
+): Promise<string> {
+  const selector = await page.evaluate(
+    (pairs) =>
+      ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]" +
+      pairs.map(([k, v]) => `[${k}="${CSS.escape(v)}"]`).join(""),
+    [
+      ["data-lf-go-to-kind", kind],
+      ["data-lf-go-to-target", target],
+      ...(marginEntry ? [["data-lf-go-to-margin-entry", marginEntry]] : []),
+    ] as [string, string][],
+  );
+  const chip = page.locator(selector);
+  await expect(chip).toHaveCount(1);
+  const code = await chip.getAttribute("data-lf-hint-code");
+  if (!code) throw new Error(`missing data-lf-hint-code on ${selector}`);
+  return code;
 }
 
 /** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */
 export async function closePanelMenu(page: Page): Promise<void> {
   await pressVisible(page, page.locator(LEAF_ICON));
   await panelSettled(page, false);
+}
+
+/** Wait until the floating panel's passing-words seat includes (or excludes) `words`. */
+export async function expectPanelSays(
+  page: Page,
+  words: string,
+  says = true,
+): Promise<void> {
+  await panelSeatInPage.waitFor("says", page, [words, says], {
+    polling: PROBE_POLL_MS,
+  });
 }
 
 /** Open Versions through `g V` and return its settled view. */
@@ -922,4 +1078,24 @@ export async function contentFrameOf(iframe: Locator): Promise<Frame> {
   } finally {
     await handle.dispose();
   }
+}
+
+interface LiveRegionWindow extends Window {
+  __lfLiveRegionChanges?: string[];
+}
+
+/** Record every mutation of `.lf-live` from now on and return a reader for the
+ *  collected announcements. */
+export async function observeLiveRegion(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const live = document.querySelector(".lf-live");
+    if (!live) throw new Error("missing .lf-live");
+    const changes: string[] = [];
+    (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
+    new MutationObserver(() => {
+      changes.push(live.textContent ?? "");
+    }).observe(live, { childList: true, characterData: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as LiveRegionWindow).__lfLiveRegionChanges ?? []);
 }

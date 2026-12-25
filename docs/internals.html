@@ -908,10 +908,11 @@ flowchart TD
                       or a developer's preview needs no watcher.
                     </li>
                     <li id="turn-end-renewal">
-                      <strong>A new version of Leaf can hold a turn open.</strong> When
-                      Leaf can't renew a page for that version, or the page's source
-                      fails its checks, the Stop hook names the fault and the turn
-                      continues.
+                      <strong>A new version of Leaf can break a page.</strong> When Leaf
+                      can't renew the page for that version, or the page's source fails
+                      its checks, Leaf names the fault to the agent: in Claude Code at
+                      the next prompt, and elsewhere from the Stop hook, which keeps the
+                      turn going.
                     </li>
                   </ul>
                 </details>
@@ -1197,6 +1198,17 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
+                        <strong>Say where a session works</strong><br />Name or list the
+                        Git worktrees and branches that hold a session’s work, or end a
+                        session its harness has stopped.
+                      </td>
+                      <td>
+                        <code>leaf session set</code><br /><code>leaf session list</code
+                        ><br /><code>leaf session end</code>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
                         <strong>Extend the vocabulary</strong><br />Create, validate,
                         install or list packages, or run one of a package’s scripts
                         through stdin and stdout.
@@ -1281,10 +1293,7 @@ flowchart TD
                   <tr>
                     <th scope="row">Codex</th>
                     <td>Hooks + adapter queue</td>
-                    <td>
-                      Hook injects inline and transcript shows it, or a queued turn
-                      reads it
-                    </td>
+                    <td>Hook injects inline, or a queued turn reads it</td>
                   </tr>
                   <tr>
                     <th scope="row">Antigravity</th>
@@ -3334,13 +3343,14 @@ flowchart TD
               Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) withdraws
               the user's latest action at once, and the page goes to it if it was out of
               view. For about a second a tint marks what changed. A notice names the
-              action and its age, and stands until the user's next key, press or scroll.
-              Undoing a resolve reopens the thread and, in the tab that resolved it,
-              shows it again. Undoing a message or a rewrite puts its words back in the
-              box they were written in, as a draft to edit or send again. If the user's
-              newest gesture in the tab discarded a draft, <kbd>⌘Z</kbd> brings the
-              draft back. Each undo appends an event naming its target, so the
-              recomputed result survives reloads.
+              action and its age, and stands until the user's next key, press or scroll,
+              or for four seconds while Leaf is folded to its icon. Undoing a resolve
+              reopens the thread and, in the tab that resolved it, shows it again.
+              Undoing a message or a rewrite puts its words back in the box they were
+              written in, as a draft to edit or send again. If the user's newest gesture
+              in the tab discarded a draft, <kbd>⌘Z</kbd> brings the draft back. Each
+              undo appends an event naming its target, so the recomputed result survives
+              reloads.
             </p>
           </section></lf-tab
         ><lf-tab id="progress" label="Progress"
@@ -3524,8 +3534,8 @@ flowchart TD
                       turn went quiet
                       <lf-gloss class="note-cue"
                         >Details<span popover
-                          >Also applies once no status or start arrives for 15 minutes,
-                          or once the agent moves to a later turn.</span
+                          >Also applies once no status or start arrives for 15
+                          minutes.</span
                         ></lf-gloss
                       >
                     </td>
@@ -3746,19 +3756,18 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself. The agent’s own read <em>Still to do</em>,
-                      <em>On it</em>, <em>Later</em>, or <em>Waiting on</em> what the
-                      agent named.
+                      opened itself. The agent’s own stand under <em>Running</em>,
+                      <em>Up next</em>, <em>Later</em> or <em>On hold</em>.
                     </td>
                   </tr>
                   <tr>
                     <td>Done</td>
                     <td>
-                      Each list’s finished records: answered or withdrawn questions and
-                      ended tasks. User decisions appear under Questions; answered
-                      conversations under the agent’s list. An answer on a page widget
-                      is listed once, under its question; the task it opened leaves no
-                      record.
+                      Each list’s finished records: answered questions, a widget’s
+                      withdrawn ones and ended tasks. User decisions appear under
+                      Questions; answered conversations under the agent’s list. An
+                      answer on a page widget is listed once, under its question; the
+                      task it opened leaves no record.
                     </td>
                   </tr>
                 </tbody>
@@ -3774,8 +3783,8 @@ flowchart TD
                 user’s answer on a page widget with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
-                resolving its thread. Done history records the outcome, including
-                withdrawn questions and failed or dropped tasks.
+                resolving its thread, which leaves no record of the question in Done.
+                Done also records failed and dropped tasks.
               </p>
 
               <p id="progress-lists-thread">
@@ -6115,9 +6124,9 @@ sequenceDiagram
                     <td>Threads has a text search</td>
                     <td>
                       The search matches thread names, quoted passages and messages,
-                      including resolved threads. Tab leaves the query box; arrow keys
-                      walk result rows and Enter opens one. The page’s t walk still
-                      visits open threads and unsent comments.
+                      including resolved threads. From the query box, arrow keys walk
+                      result rows and Enter opens one. The page’s t walk still visits
+                      open threads and unsent comments.
                     </td>
                   </tr>
                   <tr>
@@ -6200,9 +6209,9 @@ sequenceDiagram
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
-                      The search can show both open and resolved threads. Resolving a
-                      thread opened from that list still moves on to the open thread
-                      <kbd>t</kbd> would come to.
+                      The search can show both open and resolved threads. Resolving one
+                      read in the panel moves on to the open thread <kbd>t</kbd> would
+                      come to; a margin card moves on only at its passage.
                     </td>
                   </tr>
                   <tr>
@@ -6267,7 +6276,7 @@ sequenceDiagram
             <p id="navigation-history-rule">
               A navigation step that moves the page, or lands the user on an item they
               weren’t on, adds a return stop where they stood, even if the item was
-              already in view. So Back returns to the item they were on: after t then m,
+              already in view. So Back returns to the item they were on: after t then q,
               Back returns to the thread, and Back again to where they were reading
               before t. An open thread is named in the page’s address
               (<code>?thread=</code>), so Back, a reload or a copied link opens it
@@ -6284,7 +6293,7 @@ sequenceDiagram
                 </thead>
                 <tbody>
                   <tr>
-                    <td>t, m, or Page Map reaches a destination</td>
+                    <td>t, q, or Page Map reaches a destination</td>
                     <td>
                       A step that succeeds pushes an entry. One that lands where the
                       user already is, with the page still, adds none, and neither does
@@ -7318,8 +7327,7 @@ export default defineWidget("lf-verdict", Verdict);
                     ><code>defineWidget</code>, <code>drawRoot</code> and
                     <code>widgetProps</code> are Leaf’s, and so is
                     <code>RecordAction</code>, one of the Commands Leaf’s services carry
-                    out. The header of <code>effect-widget.js</code> lists them
-                    all.</lf-note
+                    out. <code>effect-widget.js</code> exports them all.</lf-note
                   >
                   <lf-note at="8"
                     ><code>pressAttributes</code> comes from Leaf’s library of shared

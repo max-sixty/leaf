@@ -46,7 +46,7 @@ import {
   renderingState,
 } from "../base/rendering.js";
 
-import { watchScrollEnds } from "../dom/arrivals.js";
+import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
@@ -57,6 +57,8 @@ import {
   pageScroller,
   placeKept,
   scrollChoices,
+  scrollLimit,
+  scrollsFor,
 } from "../dom/scrolling.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 
@@ -72,6 +74,7 @@ import {
   anchoringIsReady,
   fragmentAddress,
   fragmentTarget,
+  elementOf,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
@@ -129,6 +132,7 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 
 import {                readAtom, stateOf } from "../base/state-atom.js";
@@ -1080,6 +1084,10 @@ export function createVersionContinuity({
       : ((savedViews.peek() ?? null)
 
                 );
+    const fragment = fragmentTarget(url.hash);
+    const passage = elementOf(
+      threadNamed(threadId ?? "", get(threadStateAtom))?.anchor,
+    );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
@@ -1088,7 +1096,7 @@ export function createVersionContinuity({
       savedViewRevision: savedView?.revision,
       newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragmentTarget(url.hash)),
+      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser
@@ -1177,10 +1185,44 @@ export function createVersionContinuity({
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
-      arrival.landsAutofocus(Boolean(fragmentTarget(url.hash)), currentRevision) &&
+      arrival.landsAutofocus(Boolean(fragment), currentRevision) &&
       Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
+    const currentIntent = restoration.intent;
+    // Until its place lands by its words (`landArrival`), the page stands at the offset
+    // the reader left, so a scroll meanwhile goes on from there rather than from the top.
+    // Nothing done while the page was still blank ends the arrival, and nor does a scroll
+    // that moved nothing, on a page too short to reach that offset until its scripts draw.
+    const { record: left } = restoration;
+    let standing                                        = left ? [] : null;
+    let onlyScrolls = true;
+    const standWhereLeft = () => {
+      if (!left || !standing) return;
+      if (onlyScrolls && standing.every(([box, top]) => box.scrollTop === top))
+        restoration.countFromNow();
+      standing = null;
+      if (!currentIntent()) return;
+      let short = false;
+      const stood = [
+        [pageScroller, left.page]         ,
+        ...readingRegions()
+          .filter((region) => regionScrollBehavior(region) === "bounded")
+          .map(
+            (region) => [effectiveScroller(region), left.regions?.[region.id]]         ,
+          ),
+      ].flatMap(([box, reading]) => {
+        if (!reading) return [];
+        setScroll(box, { top: reading.y });
+        short ||= scrollLimit(box) + SCROLL_SLACK < reading.y;
+        return [[box, box.scrollTop]         ];
+      });
+      if (short) standing = stood;
+    };
+    standWhereLeft();
+    const stopHearing = onUserInput((event) => {
+      onlyScrolls &&= scrollsFor(event);
+    });
     installReadingContinuity();
     addEventListener(
       "pagehide",
@@ -1204,7 +1246,6 @@ export function createVersionContinuity({
     // and is owed nothing of where they were in it either, since their input ended the
     // arrival's claim on the place (dom/user-inputs.js, `UserInputs`); so its record
     // goes unrestored.
-    const currentIntent = restoration.intent;
     const initialCarry = arrivedControls(navigation);
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
@@ -1264,6 +1305,8 @@ export function createVersionContinuity({
         );
         owesWords = false;
         delivered();
+        standWhereLeft();
+        stopHearing();
         if (!currentIntent()) return;
         await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
@@ -1282,6 +1325,7 @@ export function createVersionContinuity({
         restoreArrived(true);
         owesValues = false;
         delivered();
+        standWhereLeft();
       },
     };
   }

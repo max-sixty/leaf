@@ -107,7 +107,6 @@
   .lf-diff-head .lf-diff-dir {
     color: var(--lf-code-muted);
     flex: 0 1 auto;
-    direction: rtl;
     min-width: 0;
     max-width: max-content;
     overflow: hidden;
@@ -119,14 +118,10 @@
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
     font-weight: 600;
-    direction: rtl;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .lf-diff-head .lf-diff-base[dir="ltr"] {
-    direction: ltr;
   }
   .lf-diff-path:has(> .lf-diff-source-path > .lf-diff-dir:last-child) .lf-diff-dir {
     flex: 1 0 6ch;
@@ -245,11 +240,14 @@
   .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment) {
     --lf-diff-head-h: var(--lf-diff-head-pressed);
   }
-  /* On screen the file's head rises beside its bar of presses; paper drops the bar. */
+  /* On screen the file and its bar of presses share one grid area. Paper drops the bar. */
   @media screen {
-    .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
-      > :is(.lf-diff-fold, .lf-diff-metadata) {
-      margin-top: calc(-1 * (var(--lf-diff-action-h) + var(--lf-diff-action-top)));
+    .lf-diff-file {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lf-diff-file > :not(.lf-diff-file-thread-outlet) {
+      grid-area: 1 / 1;
     }
   }
   .lf-diff-file-actions {
@@ -258,11 +256,9 @@
     z-index: 4;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    width: fit-content;
+    place-self: start end;
     height: var(--lf-diff-action-h);
-    margin: var(--lf-diff-action-top) 11px 0 auto;
+    margin: var(--lf-diff-action-top) 11px 0 0;
     font: var(--lf-font-ui);
   }
   /* An inline patch without comment controls has no action row to pull over. */
@@ -371,17 +367,18 @@
   :scope > .lf-diff-body .lf-diff-file > details > summary {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  /* A row a hunk step lands on (lf-diff.ts, `land`), inset for three reasons at once. The
-     code box clips what it holds (Pierre's overflow and containment), and a row runs the
-     box's whole width, so the outset band the layer draws for any other stop lost both its
-     sides there; each row is positioned, so the row after painted over its lower run; and
-     a landing puts the row flush under the pinned header, which covered its upper run.
-     Outset, a landed row showed no ring at all. */
+  /* A row a hunk step (lf-diff.ts, `land`) or a press puts focus on, inset for three
+     reasons at once. The code box clips what it holds (Pierre's overflow and
+     containment), and a row runs the box's whole width, so the outset band the layer
+     draws for any other stop lost both its sides there; each row is positioned, so the
+     row after painted over its lower run; and a landing puts the row flush under the
+     pinned header, which covered its upper run. Outset, a landed row showed no ring at
+     all. */
   :scope > .lf-diff-body .lf-diff-line > [data-line] {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :scope > .lf-diff-body .lf-diff-line > [data-line]:focus:not(:focus-visible) {
-    background: var(--lf-hi-tint);
+    background: var(--lf-code-at-fill);
   }
   /* The file header pins at the top of what scrolls it while its own rows go past: the name
      of the part you are reading has to be on screen for the whole of it, not only at its
@@ -630,13 +627,20 @@
       )
       var(--lf-sp-2);
   }
+  /* The file's bar of presses stays pinned past the file's last line (4, above), and the
+     conversation passes over it. */
   .lf-diff-file-thread-outlet {
     margin-top: var(--lf-diff-gap);
+    position: relative;
+    z-index: 5;
   }
   @media screen {
     :scope > .lf-diff-body[data-lf-pinned] .lf-diff-answering:focus-within {
+      grid-area: 1 / 1;
       position: sticky;
-      bottom: var(--lf-foot-room);
+      top: calc(var(--lf-top, 0px) + var(--lf-diff-head-h));
+      block-size: 0;
+      margin-top: var(--lf-diff-head-h);
       z-index: 2;
       > [data-lf-thread-surface] > .lf-ui:not(:focus-within) {
         display: none;

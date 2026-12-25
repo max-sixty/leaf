@@ -205,6 +205,26 @@ const pageWatchRoots = Effect.fnUntraced(function* (
 });
 
 /**
+ * What the file system says is at `dir`. The time it was made is part of it because a
+ * folder made after another is removed is often given the same inode.
+ */
+const folderIdentity = (
+  dir: string,
+): Effect.Effect<string | null, never, FileSystem.FileSystem> =>
+  statIfExists(dir).pipe(
+    Effect.map((info) =>
+      info === undefined
+        ? null
+        : [
+            info.dev,
+            Option.getOrUndefined(info.ino),
+            Option.getOrUndefined(info.birthtime)?.getTime(),
+          ].join(":"),
+    ),
+    Effect.orElseSucceed(() => null),
+  );
+
+/**
  * Whether this process has heard any event since one of its feeds last added a
  * directory. Bun reports no failure when macOS refuses it a watch, as macOS does
  * once the user's programs hold 1,024 between them, and it registers every directory
@@ -219,6 +239,10 @@ let heard = false;
  * Every initial directory (and every directory added later via `sync`) awaits
  * `FileSystem.watch`'s `onReady` registration before returning, so callers that
  * open or sync before reading never miss writes landing during the read pass.
+ * A watch stays on the folder it was set on when another takes its path, so an event
+ * naming a folder, or the page folder in its parent, sets the watches again wherever
+ * the folder has changed. So does one naming a path that is gone, since a folder made
+ * there at once can go untold (`WATCH_BURST_SETTLE`).
  * When native watching fails (missing directory, `EMFILE`, or unsupported FS),
  * that entry falls back to `WATCH_FALLBACK_INTERVAL` (1s) and retries native
  * watching rather than spinning or polling unconditionally.
@@ -236,7 +260,11 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
-  const entries = new Map<string, Scope.Closeable>();
+  const folders = yield* Queue.sliding<void>(1);
+  const entries = new Map<
+    string,
+    { readonly scope: Scope.Closeable; readonly folder: string | null }
+  >();
   const reconcileLock = yield* Semaphore.make(1);
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
@@ -260,7 +288,13 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           ? changedPath
           : pathService.join(watchDir, changedPath);
       const accepts = (changedPath: string): boolean => {
-        if (filesOnly) return trackedSpec.files.includes(resolveChanged(changedPath));
+        if (filesOnly) {
+          const changed = resolveChanged(changedPath);
+          return (
+            trackedSpec.files.includes(changed) ||
+            trackedSpec.pageDirs.includes(changed)
+          );
+        }
         if (pageDir === null) {
           return !STAGED_NAME_RE.test(pathService.basename(changedPath));
         }
@@ -278,7 +312,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
             wasPresent = true;
             if (wasAbsent) {
               wasAbsent = false;
-              Queue.offerUnsafe(queue, undefined);
+              Queue.offerUnsafe(folders, undefined);
             }
           };
 
@@ -294,16 +328,14 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
                   }
                 }
                 if (!accepts(ev.path)) return;
-                if (pageDir !== null && ev._tag !== "Remove") {
-                  const changed = resolveChanged(ev.path);
-                  if (!entries.has(`page:${pageDir}\0${changed}`)) {
-                    const info = yield* statIfExists(changed).pipe(
-                      Effect.provideService(FileSystem.FileSystem, fs),
-                      Effect.orElseSucceed(() => undefined),
-                    );
-                    if (info?.type === "Directory") {
-                      yield* reconcile(trackedSpec).pipe(Effect.ignore);
-                    }
+                if (pageDir !== null || filesOnly) {
+                  const info = yield* statIfExists(resolveChanged(ev.path)).pipe(
+                    Effect.provideService(FileSystem.FileSystem, fs),
+                    Effect.orElseSucceed(() => undefined),
+                  );
+                  if (info === undefined || info.type === "Directory") {
+                    yield* Queue.offer(folders, undefined);
+                    return;
                   }
                 }
                 yield* Queue.offer(queue, undefined).pipe(
@@ -341,57 +373,56 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       return entryScope;
     });
 
-  const reconcile = (spec: typeof trackedSpec): Effect.Effect<void> =>
-    reconcileLock.withPermits(1)(
-      Effect.gen(function* () {
-        const desired = new Map<string, readonly [string | null, string]>();
-        for (const pageDir of spec.pageDirs) {
-          if (pageDir.length === 0) continue;
-          const roots = yield* pageWatchRoots(pageDir).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-          );
-          for (const root of roots) {
-            desired.set(`page:${pageDir}\0${root}`, [pageDir, root]);
-          }
-        }
-        for (const dir of spec.extraDirs) {
-          if (dir.length > 0) desired.set(`extra:${dir}`, [null, dir]);
-        }
-        for (const file of spec.files) {
-          const dir = pathService.dirname(file);
-          desired.set(`files:${dir}`, [null, dir]);
-        }
+  const reconcileOnce = Effect.gen(function* () {
+    const desired = new Map<string, readonly [string | null, string]>();
+    for (const pageDir of trackedSpec.pageDirs) {
+      if (pageDir.length === 0) continue;
+      const parent = pathService.dirname(pageDir);
+      desired.set(`files:${parent}`, [null, parent]);
+      for (const root of yield* pageWatchRoots(pageDir)) {
+        desired.set(`page:${pageDir}\0${root}`, [pageDir, root]);
+      }
+    }
+    for (const dir of trackedSpec.extraDirs) {
+      if (dir.length > 0) desired.set(`extra:${dir}`, [null, dir]);
+    }
+    for (const file of trackedSpec.files) {
+      const dir = pathService.dirname(file);
+      desired.set(`files:${dir}`, [null, dir]);
+    }
 
-        for (const [key, entryScope] of [...entries.entries()]) {
-          if (!desired.has(key)) {
-            entries.delete(key);
-            yield* Scope.close(entryScope, Exit.void);
-          }
-        }
+    for (const [key, entry] of [...entries]) {
+      const wanted = desired.get(key);
+      if (wanted === undefined || (yield* folderIdentity(wanted[1])) !== entry.folder) {
+        entries.delete(key);
+        yield* Scope.close(entry.scope, Exit.void);
+      }
+    }
 
-        const toAdd: Array<readonly [string, string | null, string]> = [];
-        for (const [key, [pageDir, watchDir]] of desired) {
-          if (!entries.has(key)) toAdd.push([key, pageDir, watchDir]);
-        }
-
-        if (toAdd.length > 0) {
-          const started = yield* Effect.forEach(
-            toAdd,
-            ([key, pageDir, watchDir]) =>
-              startEntry(pageDir, watchDir, key.startsWith("files:")).pipe(
-                Effect.map((entryScope) => [key, entryScope] as const),
-              ),
-            { concurrency: "unbounded" },
-          );
-          for (const [key, entryScope] of started) {
-            entries.set(key, entryScope);
-          }
-          heard = false;
-          yield* Effect.sleep(WATCH_ARM_SETTLE);
-        }
-      }),
+    const toAdd = [...desired].filter(([key]) => !entries.has(key));
+    if (toAdd.length === 0) return false;
+    yield* Effect.forEach(
+      toAdd,
+      ([key, [pageDir, watchDir]]) =>
+        Effect.gen(function* () {
+          const folder = yield* folderIdentity(watchDir);
+          const scope = yield* startEntry(pageDir, watchDir, key.startsWith("files:"));
+          entries.set(key, { scope, folder });
+        }),
+      { concurrency: "unbounded", discard: true },
     );
+    heard = false;
+    yield* Effect.sleep(WATCH_ARM_SETTLE);
+    return true;
+  }).pipe(
+    Effect.provideService(FileSystem.FileSystem, fs),
+    Effect.provideService(Path.Path, pathService),
+  );
+
+  /** Look again after setting any watch, since a folder can change until it is set. */
+  const reconcile = reconcileLock.withPermits(1)(
+    Effect.repeat(reconcileOnce, { while: (added) => added }).pipe(Effect.asVoid),
+  );
 
   const sync: WatchFeed["sync"] = (spec) => {
     trackedSpec = {
@@ -399,10 +430,18 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       extraDirs: [...(spec.extraDirs ?? [])],
       files: [...(spec.files ?? [])],
     };
-    return reconcile(trackedSpec);
+    return reconcile;
   };
 
   yield* sync(options);
+
+  yield* Queue.take(folders).pipe(
+    Effect.andThen(Effect.sleep(WATCH_BURST_SETTLE)),
+    Effect.andThen(reconcile),
+    Effect.andThen(Queue.offer(queue, undefined)),
+    Effect.forever,
+    Effect.forkIn(parentScope),
+  );
 
   const lookUnlessHeard = Effect.gen(function* () {
     const watched = trackedSpec.pageDirs[0] ?? trackedSpec.extraDirs[0];

@@ -6,7 +6,7 @@
  *   fallback without hanging.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Path, Stream } from "effect";
+import { Duration, Effect, FileSystem, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "vitest";
 import { pluginRoot } from "../storage/files";
@@ -153,6 +153,87 @@ describe("server/serving/page-inputs", () => {
               yield* feed.awaitChange();
               read = Number((yield* fs.stat(log)).size);
             }
+          }
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("hears a folder that is replaced just before its watch is set", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-gap-" });
+          const pageDir = pathService.join(dir, "trip");
+          const files = pathService.join(pageDir, "page");
+          const parts = pathService.join(files, "parts");
+          const style = pathService.join(parts, "style.css");
+          yield* fs.makeDirectory(files, { recursive: true });
+
+          let replaced = false;
+          const replacingFs = FileSystem.FileSystem.of({
+            ...fs,
+            watch: (watched, options) =>
+              Stream.unwrap(
+                Effect.gen(function* () {
+                  if (watched === files && !replaced) {
+                    replaced = true;
+                    yield* fs.rename(files, pathService.join(dir, "aside"));
+                    yield* fs.makeDirectory(parts, { recursive: true });
+                    yield* fs.writeFileString(style, "");
+                  }
+                  return fs.watch(watched, options);
+                }),
+              ),
+          });
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Effect.provideService(FileSystem.FileSystem, replacingFs),
+          );
+          expect(replaced).toBe(true);
+          for (let save = 1; save <= 10; save++) {
+            yield* fs.writeFileString(style, "+".repeat(save));
+            yield* feed.awaitChange();
+          }
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("hears a folder that is replaced when only its removal is told", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-told-" });
+          const pageDir = pathService.join(dir, "trip");
+          const files = pathService.join(pageDir, "page");
+          const style = pathService.join(files, "style.css");
+          yield* fs.makeDirectory(files, { recursive: true });
+
+          const told = yield* Queue.unbounded<FileSystem.WatchEvent>();
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Effect.provideService(
+              FileSystem.FileSystem,
+              FileSystem.FileSystem.of({
+                ...fs,
+                watch: (watched, options) =>
+                  watched === pageDir
+                    ? Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
+                        Stream.flatMap(() => Stream.fromQueue(told)),
+                      )
+                    : fs.watch(watched, options),
+              }),
+            ),
+          );
+          yield* fs.rename(files, pathService.join(dir, "aside"));
+          yield* fs.makeDirectory(files);
+          yield* Queue.offer(told, { _tag: "Remove", path: "page" });
+          for (let save = 1; save <= 10; save++) {
+            yield* fs.writeFileString(style, "+".repeat(save));
+            yield* feed.awaitChange();
           }
         }),
       ).pipe(Effect.provide(BunServices.layer)),

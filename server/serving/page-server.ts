@@ -449,7 +449,11 @@ const pageMiddleware =
         }
 
         const namedScope = request.headers["leaf-page"];
-        if (requiresKey && namedScope !== undefined && namedScope !== options.pageScope) {
+        if (
+          requiresKey &&
+          namedScope !== undefined &&
+          namedScope !== options.pageScope
+        ) {
           return yield* jsonError(ANOTHER_PAGE_MESSAGE, 409, method === "POST");
         }
 

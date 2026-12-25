@@ -43,7 +43,7 @@ import {
 import type { LoadedRevision, RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-import { StateHome, pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
+import { StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";

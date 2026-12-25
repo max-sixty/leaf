@@ -304,6 +304,29 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.strictEqual(foreign!.listing.questions, 0);
         assert.strictEqual(foreign!.listing.presence, "away");
 
+        // Older-Leaf minimal listing missing optional/newer fields fills all defaults.
+        const minimalFile = pathService.join(dir, "older-key.json");
+        yield* fs.writeFileString(
+          minimalFile,
+          JSON.stringify({
+            page: pageDir,
+            server_id: "srv-old",
+            url: "http://127.0.0.1:8125/p/old/?t=tok",
+          }),
+        );
+        const minimal = yield* readPageListing(minimalFile);
+        assert.isDefined(minimal);
+        assert.strictEqual(minimal!.raw["page_key"], "older-key");
+        assert.strictEqual(minimal!.raw["title"], "Untitled page");
+        assert.strictEqual(minimal!.raw["claim_session"], null);
+        assert.strictEqual(minimal!.raw["session_name"], null);
+        assert.strictEqual(minimal!.raw["session_cwd"], null);
+        assert.strictEqual(minimal!.raw["agent"], "Agent");
+        assert.deepStrictEqual(minimal!.raw["questions"], []);
+        assert.deepStrictEqual(minimal!.raw["unread_threads"], []);
+        assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });
+        assert.strictEqual(minimal!.listing.presence, "away");
+
         const env = {
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "sess-queue",

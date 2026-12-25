@@ -998,7 +998,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.scoped(
+  it.live(
     "leaf page export requires -o/--out flag (both short and long forms) and refuses positional out path",
     () =>
       Effect.gen(function* () {
@@ -1046,7 +1046,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           { env },
         );
         assert.strictEqual(positionalRes.exitCode, 2);
-      }).pipe(Effect.provide(BunServices.layer)),
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,
   );
 });

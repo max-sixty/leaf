@@ -844,11 +844,18 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     pageListing,
     sampleInputs,
     // Until another tab hears that a draft was sent, typing there goes into it, so
-    // that news doesn't wait on the page's reading.
+    // that news doesn't wait on the page's reading. Only push early when the drafts
+    // summary itself moved so unchanged sends never broadcast a stale `lastReading`.
     notifyChanged: Effect.suspend(() =>
       newsSubs > 0
         ? provideAll(readDrafts(canonicalDir)).pipe(
-            Effect.flatMap(notifyDrafts),
+            Effect.flatMap((drafts) =>
+              lastDrafts !== null &&
+              drafts.store === lastDrafts.store &&
+              drafts.version === lastDrafts.version
+                ? Effect.void
+                : notifyDrafts(drafts),
+            ),
             Effect.catch(broadcastNewsError),
           )
         : Effect.void,

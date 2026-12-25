@@ -10,7 +10,7 @@ import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { parsePostedJson, readBoundedBody } from "./security";
 
-export type PageServerMode = "live" | "preview" | "publication";
+type PageServerMode = "live" | "preview" | "publication";
 
 export interface PageRequestContext {
   readonly source: PageSource;

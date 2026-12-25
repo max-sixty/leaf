@@ -48,8 +48,8 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
-import { onCurrentLocation } from "../dom/focus.js";
-import { onPress, pressing } from "../dom/press.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { afterPress, pressing } from "../dom/press.js";
 import {
   announceRoom,
   declareCover,
@@ -210,10 +210,6 @@ export function standBox({ host, card, restBox, field }            , read       
       easing: "linear",
     });
 
-  // The open thread's view's height as last drawn, which the caret entering a rewrite
-  // holds, and the view it is read from.
-  let stood                = null;
-  let observed                 = null;
   // What the box stood at as the last draw left it (`shapeOf`), and the motion a later
   // draw owes from there: its kind and the opening the box stood for, whose replacement
   // the motion waits on to stand (`playPending`), with the box as it stood.
@@ -234,7 +230,6 @@ export function standBox({ host, card, restBox, field }            , read       
       if (h === null) endExpandMotion();
       announceReach();
       if (h === null) {
-        stood = heightOf(threadView());
         holdWriting();
         if (waitRoom) {
           waitRoom = false;
@@ -491,22 +486,6 @@ export function standBox({ host, card, restBox, field }            , read       
     getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);
 
-  // Leaf's reader draws into the open thread's view on its own schedule; keep the
-  // resting height and cover reach current without resizing an ancestor inside the
-  // ResizeObserver delivery. The view read is the one a draw left open (`followView`).
-  const fit = sizeObserver(() => {
-    if (!heightMotion.active()) stood = heightOf(threadView());
-    announceReach();
-  });
-  const followView = () => {
-    const view = threadView();
-    if (view === observed) return;
-    fit.disconnect();
-    observed = view;
-    const outlet = view?.querySelector(".lf-fp-messages");
-    if (view) fit.observe(view);
-    if (outlet) fit.observe(outlet);
-  };
   const follow = sizeObserver(() => {
     readPointer();
     announceReach();
@@ -574,9 +553,9 @@ export function standBox({ host, card, restBox, field }            , read       
     });
   }
 
-  // The hold a reply the user is in takes (`onCurrentLocation` below), at the height the
-  // view stands at once no container motion is moving it: the caret can land in the
-  // reply as the view opens.
+  // The hold that words the user is typing take (`followCaret`), at the height the view
+  // stands at once no container motion is moving it: the caret can land in them as the
+  // view opens.
   const holdWriting = () => {
     if (heldNow(read)?.writing && !pending && !heightMotion.active())
       holdThread(heightOf(threadView()), true);
@@ -667,16 +646,8 @@ export function standBox({ host, card, restBox, field }            , read       
   // rewrite behind the modal and on the way back.
   const overPanel = (node                )          =>
     Boolean(node && nativeModalAdmits(node) && !nativeModalAdmits(host));
-  // A press takes the caret from the words before its click, which has to find its
-  // control, such as the rewrite's Save, where it was. So the view lets go once the press
-  // is over.
-  let owedLetGo = false;
-  const unpress = onPress(() => () => () => {
-    if (owedLetGo) held.set(null);
-    owedLetGo = false;
-  });
-  const unhear = onCurrentLocation((node, cause) => {
-    if (!panelTop()?.thread || cause === "drop" || overPanel(node)) return;
+  const followCaret = (node                ) => {
+    if (!panelTop()?.thread || overPanel(node)) return;
     const view = threadView();
     const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
     // A panel opening down from its seat has its top edge fixed, so the view's growth
@@ -687,18 +658,15 @@ export function standBox({ host, card, restBox, field }            , read       
     const replying =
       flipped.peek() &&
       Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
-    owedLetGo = false;
     if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
-    if (rewriting) {
-      holdThread(stood, true);
-    } else if (replying) {
+    if (rewriting || replying) {
       if (heldHeight() === null) hold(null, true);
       holdWriting();
-    } else if (pressing()) {
-      owedLetGo = true;
-    } else {
-      held.set(null);
-    }
+    } else if (pressing()) afterPress(() => followCaret(focused(read)));
+    else held.set(null);
+  };
+  const unhear = onCurrentLocation((node, cause) => {
+    if (cause !== "drop") followCaret(node);
   });
 
   // A list takes its room as soon as it stands at what it fits: in the paint that
@@ -764,13 +732,11 @@ export function standBox({ host, card, restBox, field }            , read       
   function release() {
     listening.abort();
     unhear();
-    unpress();
     uncover();
     unclip();
     unflip();
     length.disconnect();
     follow.disconnect();
-    fit.disconnect();
     cancelMotion();
     if (roomFrame) cancelRender(roomFrame);
     roomFrame = 0;
@@ -810,7 +776,6 @@ export function standBox({ host, card, restBox, field }            , read       
       holdRoom();
       if (fresh) flipped.set(flips());
       playPending();
-      followView();
       judgePress();
     },
     release,

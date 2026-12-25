@@ -20,7 +20,7 @@ from interact_support import (
     stamp_version,
     yaml_document,
 )
-from leaf_support import lock_is_held, read_json, run_leaf, stop_page, write_json
+from leaf_support import lock_is_held, read_json, stop_page, write_json
 
 from leaf.base import leases as leases_model
 from leaf.base import sessions as sessions_model
@@ -190,6 +190,7 @@ import threading
 import urllib.parse
 import urllib.request
 
+from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     Prose,
@@ -210,6 +211,7 @@ from interact_support import (
 
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
@@ -234,7 +236,10 @@ def test_wait_restarts_a_server_that_died_under_it(
     )
     comment_once_served(page_dir)
     claim_page(page_dir)
-    waited = run_leaf("wait", page_dir)
+    # Switches to `leaf_support.run_leaf` once `server/agents/watch.ts` routes
+    # `server-restarted` through `tellAgent`.
+    waited = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
+    assert waited.exit_code == 0, waited.output
     info = server_model.running_server(page_dir)
     # The revived server has to answer on the URL it published, key included:
     # the user's browser has been polling that address since it died.
@@ -245,7 +250,7 @@ def test_wait_restarts_a_server_that_died_under_it(
     )
     # The wait prints its delivery, and the agent hears the recovery it notes
     # beside it at its next step.
-    delivered = json.loads(waited.stdout)
+    delivered = json.loads(waited.output)
     assert "findings" not in delivered
     notes = [
         line.replace(f"({delivered['id']})", "(delivery-id)").replace(

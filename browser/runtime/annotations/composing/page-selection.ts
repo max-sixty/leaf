@@ -39,6 +39,7 @@ import {
   selectEnds,
   selectionAtom,
   selectionBackward,
+  userCaret,
 } from "../../dom/native-selection.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
@@ -47,7 +48,7 @@ import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { plainPress } from "../../lib/keys.js";
-import { closestAcross, isElement, renderedParent } from "../../lib/shadow-tree.js";
+import { closestAcross, isElement, renderedParent, under } from "../../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   type CapturedAnchor,
@@ -148,10 +149,14 @@ const offerWords = () => {
   offered.set(words && !sameAnchor(words, boxAnchor(readAtom)) ? words : null);
 };
 // Other words selected, or none, end a bare passage. A box that takes the selection, as
-// page search's does, ends it too, however soon focus leaves the box again.
+// page search's does, ends it too, however soon focus leaves the box again. The passage's
+// own field took them if the caret is in it, though the browser can say so only once the
+// user has left it.
 const retireBarePassage = () => {
   const passage = barePassage(readAtom);
   if (!passage || (pageSelection() && !anchoringIsReady())) return;
+  const box = stood.peek()?.element;
+  if (box && under(userCaret()?.element ?? null, box)) return;
   if (!sameAnchor(selectedWords(), passage)) putAwayBox();
 };
 /** The box, or the offer, for the words selected now, as a completed gesture leaves them.

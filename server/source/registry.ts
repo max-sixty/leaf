@@ -1133,7 +1133,6 @@ export const stateDefinition = (
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    creates: null,
     decides: spec.decides === true,
     detail: semanticSchema(detailSchema(entry, spec)),
   });

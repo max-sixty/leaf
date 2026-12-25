@@ -21,7 +21,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });

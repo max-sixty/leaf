@@ -14,6 +14,7 @@ the saved source alone."""
 
 import json
 from collections.abc import Callable, Sequence
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import NamedTuple
@@ -577,16 +578,21 @@ def _place(
         raise Rejected([Finding("held-anchor", values={"thread": thread})])
     if moving:
         assert checked.artifact is not None
-        event["anchor"], found = _capture(
+        capture = partial(
+            _capture,
             page_dir,
             events,
             checked.reading,
             checked.revision.candidate,
             checked.artifact.digest,
             quote,
-            element,
-            part,
         )
+        event["anchor"], found = capture(element, part)
+        # Words the files don't hold once, as a patch's lines, are looked for where the
+        # thread stood.
+        stood = (before["anchor"] or {}).get("element")
+        if event["anchor"]["element"] is None and stood in checked.document.by_id:
+            event["anchor"], found = capture(stood, part)
         return True, found
     if detach:
         # A thread a revision detached already keeps the anchor it left.

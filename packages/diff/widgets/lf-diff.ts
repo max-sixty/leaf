@@ -3839,10 +3839,15 @@ const DiffThreads = UiAtom.family(
       const unresolvedSet = new Set<string>();
       for (const thread of scoped.threads) {
         const anchor = thread.anchor;
-        if (anchor?.element !== regionId || !anchor.datum || outdated.has(thread.id))
-          continue;
-        seatSet.add(anchor.datum);
-        if (!thread.resolved) unresolvedSet.add(anchor.datum);
+        const datum =
+          anchor?.datum ??
+          scoped.places
+            .get(thread.id)
+            ?.closest("[data-lf-datum]")
+            ?.getAttribute("data-lf-datum");
+        if (anchor?.element !== regionId || !datum || outdated.has(thread.id)) continue;
+        seatSet.add(datum);
+        if (!thread.resolved) unresolvedSet.add(datum);
       }
       if (
         composing &&

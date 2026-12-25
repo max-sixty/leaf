@@ -35,6 +35,7 @@ import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { tellAgent } from "./agent-queue";
 import { Claims, claimantMatches } from "./claims";
 import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -421,9 +422,16 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
               yield* say(agentFindings.watchTakenOver());
               return { exitCode: 2, findings };
             }
+            const queued = yield* tellAgent(
+              "wait",
+              { id: readStep.presented.id },
+              findings,
+            ).pipe(
+              Effect.orElseSucceed(() => false),
+            );
             const out: Readonly<Record<string, unknown>> = {
               ...readStep.presented,
-              ...(findings.length > 0
+              ...(findings.length > 0 && !queued
                 ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
                 : {}),
             };

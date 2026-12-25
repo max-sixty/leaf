@@ -1054,6 +1054,27 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live(
+    "where hooks run, the agent hears of the restart at its next step, not in the delivery",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-noted-" });
+        const env = sessionEnv(`${dir}/state`, "noted");
+        const { page, url } = yield* servedPage(env, `${dir}/page`);
+        yield* promptHook(env, "noted");
+        yield* comment(page, "Please look at this");
+        yield* killServer(page, url);
+
+        const delivered = yield* leafJson(env, "wait");
+        assert.notProperty(delivered, "findings");
+        assert.include(
+          yield* promptHook(env, "noted"),
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a wait says at once that it started a page's server again", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

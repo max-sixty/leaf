@@ -112,11 +112,10 @@ import {
 } from "./panel-routes.js";
 import {
   PageSearch,
-  PageSearchAsks,
   PressPicker,
   SearchPage,
   SearchSteps,
-} from "../annotations/composing/select-mode.js";
+} from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
 import { standView } from "./panel-nodes.js";
@@ -301,9 +300,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Missed: {},
   // Something outside the view happened that lands the user in it (`HearOutside`).
   Acted: { act: PanelAct },
-  // The page's search asked for, standing already or not (select-mode.js,
-  // `PageSearchAsks`), which takes the field afresh.
-  SearchAsked: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -1317,8 +1313,8 @@ const modeContent = (h   , mode                            ) => {
   return [mode.text];
 };
 
-// Each search slice publishes its matches once. Only the status needs to draw when
-// another slice arrives, even when the panel holds a long list above the field.
+// Only the status draws when the search moves, even when the panel holds a long list above
+// the field.
 export const PageMatchCount = Html.component({
   name: "PageMatchCount",
   props: Schema.Struct({}),
@@ -1329,26 +1325,20 @@ export const PageMatchCount = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const { query, matches, active, finding } = h.reads.search;
-    const landing = finding && active < 0;
+    const { query, matches, active } = h.reads.search;
     const position = `${matches.length ? active + 1 : 0} of ${matches.length}`;
-    const label = landing
-      ? "Searching"
-      : matches.length
-        ? `Match ${position}${finding ? " so far" : ""}`
-        : "No matches";
+    const label = matches.length ? `Match ${position}` : "No matches";
     return h.span
       .class("lf-page-search-status")
       .attr("role", "status")
       .attr("aria-label", query ? label : undefined)
-      .attr("aria-busy", query && finding ? "true" : undefined)
-      .children(query ? (landing ? "…" : position) : "");
+      .children(query ? position : "");
   },
 });
 
 // The page search's steps back and ahead, each the press of the picker's row for it
-// (annotations/composing/select-mode.js, `PressPicker`), as `Shift+Tab` and `Tab` step
-// in the search's field. They stand disabled while no search answers a step
+// (annotations/composing/page-search.js, `PressPicker`), as `Shift+Tab` and `Tab` step
+// in the search's field. They stand disabled while the search has no match
 // (`SearchSteps`).
 const STEPS = [
   { action: "previous-match", command: "page.search.match.previous" },
@@ -1426,7 +1416,7 @@ const threadStop = (stage                 , key        )                => {
   return null;
 };
 
-// The page search's field emptied as the search is asked for again.
+// The page search's field emptied as the search opens.
 const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -1439,13 +1429,8 @@ const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
 const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
   Stream.unwrap(
     Effect.gen(function* () {
-      const acts = yield* PanelActs;
-      const asks = yield* PageSearchAsks;
-      return Stream.merge(
-        Stream.map(Stream.fromPubSub(acts), (act) =>
-          FloatingPanelMessage.Acted({ act }),
-        ),
-        Stream.map(Stream.fromPubSub(asks), () => FloatingPanelMessage.SearchAsked()),
+      return Stream.map(Stream.fromPubSub(yield* PanelActs), (act) =>
+        FloatingPanelMessage.Acted({ act }),
       );
     }),
   ),
@@ -1748,10 +1733,11 @@ export function panelLeafView     (
 }
 
 // What a draw shows the user anew, which lands them as it commits: a list they entered
-// (`entered`), Threads' search opening where Threads stood (`Found`), or the tabbed view
-// turned to another tab, whose name comes into sight where the strip overflows
-// (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last read to
-// tell what is new.
+// (`entered`), the page's search, or Threads' where Threads stood, opening (`Found`), or
+// the tabbed view turned to another tab, whose name comes into sight where the strip
+// overflows (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last
+// read to tell what is new.
+
 
 
 
@@ -1764,10 +1750,12 @@ export const shownAnew = (panel                               ) =>
       const props = get(panel);
       const entry = props.stage?.entry ?? null;
       const searching = threadsSearching(props);
+      const searchesPage = props.searchMode === "page";
       const tab = currentTab(props);
       const last = Option.getOrNull(get.self           ());
       if (
         last?.searching === searching &&
+        last.searchesPage === searchesPage &&
         last.tab === tab &&
         Equal.equals(last.entry, entry)
       )
@@ -1775,12 +1763,13 @@ export const shownAnew = (panel                               ) =>
       const lands =
         entry && !Equal.equals(entry, last?.entry)
           ? FloatingPanelMessage.Entered()
-          : searching && last?.searching === false
+          : (searchesPage && last?.searchesPage === false) ||
+              (searching && last?.searching === false)
             ? FloatingPanelMessage.Found()
             : tab !== null && tab !== last?.tab
               ? FloatingPanelMessage.ShownTab({ tab })
               : undefined;
-      return { entry, searching, tab, lands };
+      return { entry, searching, searchesPage, tab, lands };
     }),
     { name: "FloatingPanel.shown" },
   );
@@ -1842,16 +1831,22 @@ export const FloatingPanelView = (
               : $.model;
         }
       },
-      // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
-      // search, `/` or its press opens, stands once the panel's answer to the press draws
-      // it, and the view lands in its field as that draw commits (`shownAnew`);
-      // closing it hands the user to the list (panel-nav.js, `closeThreadSearch`).
-      Found: ($) =>
-        $.run(
-          $.reads.panel.searchMode
-            ? HtmlCommand.focus(SearchRef, noop)
-            : FindThreads.make(),
-        ),
+      // `/` lands in the search field that stands: the page's, Menu's or Threads' open
+      // one. Threads' search, `/` or its press opens, stands once the panel's answer to the
+      // press draws it, and the view lands in its field as that draw commits
+      // (`shownAnew`); closing it hands the user to the list (panel-nav.js,
+      // `closeThreadSearch`).
+      Found: ($) => {
+        const land = HtmlCommand.focus(SearchRef, noop);
+        switch ($.reads.panel.searchMode) {
+          case "":
+            return $.run(FindThreads.make());
+          case "page":
+            return $.run(ClearSearch.make({})).run(land);
+          default:
+            return $.run(land);
+        }
+      },
       ShownTab: ($, { tab }) => $.run(revealTab(tab)),
       Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
       // A press of Threads' notice settles the list, which then draws the rows it held
@@ -1937,16 +1932,12 @@ export const FloatingPanelView = (
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
       // writes no Model: a render here would write the props' earlier words over the
       // letter just typed before the props that carry it arrive.
-      // Words typed while the page's search stands are select mode's to find
+      // Words typed while the page's search stands are page search's to find
       // (`SearchPage`); any other search's are the panel's query.
       UpdatedQuery: ($, { value }) =>
         $.reads.panel.searchMode === "page"
           ? $.run(SearchPage.make({ value }))
           : $.run(SetQuery.make({ value })),
-      // The page's search takes the field afresh, its words cleared, and lands the user
-      // in it once the draw naming the search has committed.
-      SearchAsked: ($) =>
-        $.run(ClearSearch.make({})).run(HtmlCommand.focus(SearchRef, noop)),
       Walked: ($, { binding, from }) => {
         const { stops, versionFor } = panelWalkModel(
           $.reads.panel.stage,

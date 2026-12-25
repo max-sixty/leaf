@@ -564,7 +564,18 @@ function scrollIntoReadingBand(
           : null;
       glideTo(box, box.scrollTop + local, aim);
       startScroll(box, { glides });
-    } else land(box, { top: local }, { kept, held });
+    } else {
+      const top = box.scrollTop + local;
+      land(box, { top: local }, { kept, held });
+      // Past the page's end, what an on-screen keyboard covers comes into sight only as the
+      // browser pans the visible window. Safari does that for any scroll and Chrome only
+      // for a reveal of its own.
+      if (box.scrollTop < Math.floor(top))
+        holderOf(landingNode(target))?.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+        });
+    }
   }
 }
 

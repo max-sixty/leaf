@@ -420,8 +420,8 @@ lacks too, so they close at once in both. When Firefox has `calc-size()`,
 `interpolate-size` and `display` animation, delete the pixel branches, the `display`
 that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
 `test_a_decided_change_folds_away_rather_than_vanishing` and
-`test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order` run in
-Chromium and Firefox.
+`tests/e2e/browser/widgets/deck-motion-and-touch.spec.ts` ("deck steps mirror Back and
+leave the outgoing card out of tab order") run in Chromium and Firefox.
 
 ### A stuck sticky box bounces with the page
 

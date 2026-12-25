@@ -1,11 +1,24 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_deck import card, open_card
 from playwright.sync_api import expect
 from render_harness import expect_key_faces, leaf_page, open_page
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def card(name, question):
+    return f"""<lf-group id="{name}-ask" label="{question}"><h3 id="{name}-ask-h">{question}</h3>
+      <lf-options id="{name}-choice">
+        <lf-option id="{name}-yes" label="Yes"><strong>Yes</strong></lf-option>
+        <lf-option id="{name}-no" label="No"><strong>No</strong></lf-option>
+      </lf-options></lf-group>"""
+
+
+def open_card(page, name):
+    page.wait_for_function(
+        f"() => (document.querySelector('lf-deck > [data-lf-view]:not([hidden])')?.id ?? null) === {name!r}"
+    )
 
 
 def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(

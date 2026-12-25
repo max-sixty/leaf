@@ -1,0 +1,826 @@
+/** A deck of cards: pass progression, recap and review, URL/reload/revision continuity,
+ *  cross-window updates, draft saving, keyboard navigation, progress pips, height and
+ *  workspace layout, and screen-reader activation under the sticky bar. */
+import { textField, undo, writeField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { leafPage } from "../../harness/serve.ts";
+import {
+  openPage,
+  rendered,
+  roundTrip,
+  scrollSettled,
+  sending,
+  waitForRevision,
+  waitUntilReady,
+} from "../../harness/waits.ts";
+import {
+  again,
+  answer,
+  card,
+  DECK_PAGE,
+  type DeckWindow,
+  forward,
+  openCard,
+  pip,
+  SHOWN,
+  TALL_CARD,
+  waitForLanded,
+} from "./deck-helpers.ts";
+import { boxOf, rep } from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+// A deck at the page's top with more page below it than the window shows, so a landing
+// that put a card's options at the window's top would scroll the page.
+const DECK_ABOVE_MORE_PAGE = leafPage(
+  "Deck above more",
+  '<h1>Before the release</h1><lf-deck id="deck">' +
+    card("store", "Keep Redis?") +
+    card("beta", "Ship the beta?") +
+    "</lf-deck>" +
+    rep(30, (i) => `<p>Paragraph ${i}. ${"Words to read. ".repeat(30)}</p>`),
+);
+
+const PLAIN_CARD_PAGE = leafPage(
+  "Deck with a card of no id",
+  '<h1>Before the release</h1><lf-deck id="deck">' +
+    card("store", "Keep Redis?") +
+    "<section>" +
+    card("docs", "Ship the docs?") +
+    "</section></lf-deck>",
+);
+
+const SUGGESTION_DECK_PAGE = leafPage(
+  "Deck with a suggestion",
+  '<h1>Before the release</h1><lf-deck id="deck">' +
+    '<section id="note-card"><h3>Tighten the upgrade note?</h3>' +
+    '<lf-suggestion id="note-suggestion">' +
+    "<lf-old><p>Users may need to clear their cache in some cases.</p></lf-old>" +
+    "<lf-new><p>Clear the cache once after installing.</p></lf-new>" +
+    "</lf-suggestion></section>" +
+    card("store", "Keep Redis?") +
+    "</lf-deck>",
+);
+
+const DRAFT_DECK_PAGE = leafPage(
+  "Deck with a draft",
+  '<h1>Before the release</h1><lf-deck id="deck">' +
+    '<lf-group id="reply-ask" label="Send this reply?"><h3 id="reply-ask-h">Send this reply?</h3>' +
+    '<lf-draft id="reply-draft"><pre>\nThanks for the report.</pre></lf-draft>' +
+    '<lf-options id="reply-choice">' +
+    '<lf-option id="reply-send" label="Send it"><strong>Send it</strong></lf-option>' +
+    '<lf-option id="reply-hold" label="Hold it"><strong>Hold it</strong></lf-option>' +
+    "</lf-options></lf-group>" +
+    card("notes", "Post the notes?") +
+    "</lf-deck>",
+);
+
+function deckOf(...names: readonly string[]): string {
+  return leafPage(
+    "Deck",
+    '<h1>Before the release</h1><lf-deck id="deck">' +
+      names.map((name) => card(name, `Decide ${name}?`)).join("") +
+      "</lf-deck><p>After the deck.</p>",
+  );
+}
+
+test("a pass moves on by answers, keeps Later, and reviews every card", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "store-ask");
+
+  await answer(page, "store-yes");
+  await openCard(page, "beta-ask");
+  await forward(page, "Next");
+  await openCard(page, "notes-ask");
+  await answer(page, "notes-no");
+  await expect(page.locator(SHOWN)).toHaveCount(0);
+
+  await again(page, "Review 1 remaining card");
+  await openCard(page, "beta-ask");
+  await page.locator("lf-deck .lf-deck-back").click();
+  await openCard(page, "store-ask");
+  await forward(page, "Next");
+  await openCard(page, "beta-ask");
+  // Stepping forward from card 2 visits answered card 3 in authored order before Summary.
+  await forward(page, "Next");
+  await openCard(page, "notes-ask");
+  await page.locator("lf-deck .lf-deck-back").click();
+  await openCard(page, "beta-ask");
+  await answer(page, "beta-yes");
+  await expect(page.locator(SHOWN)).toHaveCount(0);
+
+  await again(page, "Review from the start");
+  await openCard(page, "store-ask");
+  await forward(page, "Next");
+  await openCard(page, "beta-ask");
+  await forward(page, "Next");
+  await openCard(page, "notes-ask");
+  await forward(page, "Summary");
+  await expect(page.locator(SHOWN)).toHaveCount(0);
+});
+
+test("undo brings back the card an answer moved on from where it stood", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_ABOVE_MORE_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "store-ask");
+
+  const readPlace = (id: string) =>
+    page.evaluate((name): readonly [number, number] => {
+      const node = document.getElementById(name);
+      if (!node) throw new Error(`missing #${name}`);
+      return [Math.round(scrollY), Math.round(node.getBoundingClientRect().top)];
+    }, id);
+
+  const before = await readPlace("store-choice");
+  await answer(page, "store-yes");
+  await openCard(page, "beta-ask");
+  await waitForLanded(page);
+  await undo(page);
+  await openCard(page, "store-ask");
+  await expect(page.locator("#store-choice")).toBeFocused();
+  expect(await readPlace("store-choice")).toEqual(before);
+});
+
+test("the end of the pass lists each answer, focuses review by keyboard, and a row opens its card", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+
+  await page.keyboard.press("q");
+  await expect(page.locator("#store-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await roundTrip(page);
+  await openCard(page, "beta-ask");
+  await expect(page.locator("#beta-ask")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await openCard(page, "notes-ask");
+  await page.keyboard.press("2");
+  await roundTrip(page);
+
+  const end = page.locator("lf-deck .lf-deck-end");
+  await expect(end).toContainText("1 card waiting on me.");
+  const reviewButton = end.getByRole("button", { name: "Review 1 remaining card" });
+  await expect(reviewButton).toBeFocused();
+
+  const recap = end.locator(".lf-deck-recap > li");
+  await expect(recap.locator("a")).toHaveText([
+    "Keep Redis?",
+    "Ship the beta?",
+    "Post the notes?",
+  ]);
+  await expect(recap.locator("span")).toHaveText(["Yes", "Waiting on me", "No"]);
+
+  // Enter on the focused end-frame button steps back into the remaining card.
+  await page.keyboard.press("Enter");
+  await openCard(page, "beta-ask");
+
+  // Stepping back to the end frame leaves Tab order on the review button, then recap rows.
+  await page.keyboard.press("ArrowRight");
+  await openCard(page, "notes-ask");
+  await page.keyboard.press("ArrowRight");
+  await expect(reviewButton).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(recap.getByRole("link", { name: "Ship the beta?" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await openCard(page, "beta-ask");
+
+  await page.locator("lf-deck .lf-deck-summary").click();
+  await expect(page.locator(SHOWN)).toHaveCount(0);
+  await recap.getByRole("link", { name: "Keep Redis?" }).click();
+  await openCard(page, "store-ask");
+});
+
+test("a recap row opens a card with no id of its own", async ({ page, serve }) => {
+  const served = await serve(PLAIN_CARD_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "store-ask");
+  await answer(page, "store-yes");
+  await expect(page.locator("#docs-ask")).toBeVisible();
+  await answer(page, "docs-no");
+  await expect(page.locator(SHOWN)).toHaveCount(0);
+
+  await page
+    .locator("lf-deck .lf-deck-recap")
+    .getByRole("link", { name: "Ship the docs?" })
+    .click();
+  await expect(page.locator("#docs-ask")).toBeVisible();
+});
+
+test("a recap row names a question with no words as Questions does", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(SUGGESTION_DECK_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "note-card");
+  await page
+    .getByRole("button", { name: /^Accept the suggested change/ })
+    .first()
+    .click();
+  await roundTrip(page);
+  await openCard(page, "store-ask");
+  await answer(page, "store-yes");
+  await expect(page.locator(SHOWN)).toHaveCount(0);
+  await expect(page.locator("lf-deck .lf-deck-recap > li > a")).toHaveText([
+    "Users may need to clear their cache in some cases. → Clear…",
+    "Keep Redis?",
+  ]);
+});
+
+test("a new tab opens on the first card that waits", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.baseUrl);
+  await answer(page, "store-no");
+  await openCard(page, "beta-ask");
+
+  // An address naming the deck itself names none of its cards.
+  const second = await openPage(await browser.newPage(), `${served.baseUrl}#deck`);
+  await openCard(second, "beta-ask");
+});
+
+test("an address naming a place in a card opens the deck on that card", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, `${served.baseUrl}#notes-choice`);
+  await openCard(page, "notes-ask");
+});
+
+test("a reload reopens the card the user moved to", async ({ page, serve }) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, `${served.baseUrl}#store-ask`);
+  await openCard(page, "store-ask");
+  await pip(page, 2);
+  await openCard(page, "notes-ask");
+
+  await page.reload({ waitUntil: "load" });
+  await waitUntilReady(page);
+  await openCard(page, "notes-ask");
+});
+
+test("a revision that draws the deck anew keeps the card the user moved to", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, `${served.baseUrl}#store-ask`);
+  await openCard(page, "store-ask");
+  await page.locator("lf-deck").evaluate((deck) => {
+    (window as DeckWindow).firstDeck = deck;
+  });
+  await pip(page, 2);
+  await openCard(page, "notes-ask");
+
+  await served.publish(
+    2,
+    DECK_PAGE.replace('<lf-deck id="deck">', '<section><lf-deck id="deck">')
+      .replace("</lf-deck>", "</lf-deck></section>")
+      .replaceAll("Post the notes?", "Post the release notes?"),
+    "move the deck into a section",
+  );
+  await waitForRevision(page, 2);
+  await expect(page.locator("#notes-ask-h")).toHaveText("Post the release notes?");
+  expect(
+    await page.evaluate(() => Boolean((window as DeckWindow).firstDeck?.isConnected)),
+  ).toBe(false);
+  await openCard(page, "notes-ask");
+});
+
+for (const { label, on, revised, lands } of [
+  { label: "reordered", on: "notes", revised: ["store", "notes", "beta"], lands: "notes" },
+  { label: "removed", on: "beta", revised: ["store", "docs", "notes"], lands: "notes" },
+  {
+    label: "removed-in-its-place",
+    on: "beta",
+    revised: ["store", "notes", "docs"],
+    lands: "notes",
+  },
+  { label: "removed-last", on: "docs", revised: ["store", "beta", "notes"], lands: "notes" },
+] as const) {
+  test(`a revision that keeps the deck drawn keeps the reader on their card (${label})`, async ({
+    page,
+    serve,
+  }) => {
+    const names = ["store", "beta", "notes", "docs"] as const;
+    const served = await serve(deckOf(...names));
+    await openPage(page, served.baseUrl);
+    await openCard(page, "store-ask");
+    await page.locator("lf-deck").evaluate((deck) => {
+      (window as DeckWindow).firstDeck = deck;
+    });
+    await pip(page, names.indexOf(on));
+    await openCard(page, `${on}-ask`);
+
+    await served.publish(2, deckOf(...revised), "reorder the deck");
+    await waitForRevision(page, 2);
+    expect(
+      await page.evaluate(() => Boolean((window as DeckWindow).firstDeck?.isConnected)),
+    ).toBe(true);
+    await openCard(page, `${lands}-ask`);
+    await expect(page.locator(SHOWN)).toHaveCount(1);
+    // The tab keeps the card the deck moved the reader to, so a reload opens it too.
+    await page.reload({ waitUntil: "load" });
+    await waitUntilReady(page);
+    await openCard(page, `${lands}-ask`);
+  });
+}
+
+test("a revision that reorders cards with no id keeps the reader on their card", async ({
+  page,
+  serve,
+}) => {
+  const plain = (...names: readonly string[]) =>
+    leafPage(
+      "Deck",
+      '<h1>Notes</h1><lf-deck id="deck">' +
+        names.map((name) => `<section><p>Card ${name}</p></section>`).join("") +
+        "</lf-deck>",
+    );
+
+  const served = await serve(plain("A", "B", "C"));
+  await openPage(page, served.baseUrl);
+  const shown = page.locator(SHOWN);
+  await expect(shown).toHaveText("Card A");
+  await pip(page, 1);
+  await expect(shown).toHaveText("Card B");
+
+  await served.publish(2, plain("A", "C", "B"), "reorder the cards");
+  await waitForRevision(page, 2);
+  await expect(shown).toHaveText("Card B");
+});
+
+test("a revision that swaps cards keeps focus on the pip of the card it was on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(deckOf("store", "beta", "notes"));
+  await openPage(page, served.baseUrl);
+  await openCard(page, "store-ask");
+  await page.locator("lf-deck .lf-deck-pip").nth(1).focus();
+
+  await served.publish(2, deckOf("store", "notes", "beta"), "swap two cards");
+  await waitForRevision(page, 2);
+  await expect(page.locator(":focus")).toHaveAttribute("aria-label", /Decide beta/);
+  await page.keyboard.press("Enter");
+  await openCard(page, "beta-ask");
+});
+
+test("an answer from another window moves the card on here too", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.baseUrl);
+  await openCard(page, "store-ask");
+
+  const answering = await openPage(await browser.newPage(), served.baseUrl);
+  await answer(answering, "store-no");
+  await openCard(page, "beta-ask");
+});
+
+test("an answer in words from another window reads in the recap", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck of one",
+      '<h1>Before the release</h1><lf-deck id="deck">' +
+        card("store", "Keep Redis?") +
+        "</lf-deck>",
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  await openCard(page, "store-ask");
+  await forward(page, "Summary");
+  const said = page.locator("lf-deck .lf-deck-recap > li > span");
+  await expect(said).toHaveText("Waiting on me");
+
+  const answering = await openPage(await browser.newPage(), served.baseUrl);
+  const field = textField(answering.locator("#store-choice .lf-options-write"), {
+    name: "Something else",
+    exact: true,
+  });
+  await writeField(field, "Keep it a month");
+  await sending(answering, "the answer", () => field.press("Enter"));
+  await expect(said).toHaveText("Keep it a month");
+});
+
+test("an answer saves the open draft before the card moves on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DRAFT_DECK_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "reply-ask");
+  await page.locator('#reply-draft [data-lf-draft-action="edit"]').click();
+  const editor = page.locator("#reply-draft leaf-text");
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Sorry for the wait.");
+  await answer(page, "reply-send");
+  await openCard(page, "notes-ask");
+
+  const edits = (await served.readEvents())
+    .filter((event) => event["verb"] === "edit")
+    .map((event) => (event["detail"] as { value?: unknown } | undefined)?.value);
+  expect(edits).toEqual(["Thanks for the report. Sorry for the wait."]);
+});
+
+test("arrows follow a click into the deck until the user leaves", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await page.locator("#store-ask-h").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#beta-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await openCard(page, "notes-ask");
+
+  await page.locator("#notes-yes").getByRole("checkbox").click();
+  await expect(page.locator(".lf-deck-again")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "notes-ask");
+  await forward(page, "Summary");
+  await expect(page.locator(".lf-deck-again")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "notes-ask");
+  await page.getByText("After the deck.", { exact: true }).click();
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "notes-ask");
+});
+
+test("by keyboard, Back from the end of the pass keeps stepping back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  for (const name of ["store", "beta", "notes"] as const) {
+    await expect(page.locator(`#${name}-ask`)).toBeFocused();
+    await page.keyboard.press("1");
+    await roundTrip(page);
+  }
+  const end = page.locator("lf-deck .lf-deck-end");
+  await expect(
+    end.getByRole("button", { name: "Review from the start" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "notes-ask");
+  await expect(page.locator("#notes-ask")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "beta-ask");
+});
+
+test("by keyboard, Back to an answered card lands on its question", async ({
+  page,
+  serve,
+}) => {
+  const wrapped = (name: string, question: string) =>
+    `<section id="${name}-card"><p>About ${name}.</p>${card(name, question)}</section>`;
+  const served = await serve(
+    leafPage(
+      "Deck",
+      '<lf-deck id="deck">' +
+        wrapped("store", "Keep Redis?") +
+        wrapped("beta", "Ship the beta?") +
+        "</lf-deck>",
+    ),
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expect(page.locator("#store-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await roundTrip(page);
+  await openCard(page, "beta-card");
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "store-card");
+  await expect(page.locator("#store-ask")).toBeFocused();
+  await page.keyboard.press("2");
+  await roundTrip(page);
+
+  const choices = (await served.readEvents())
+    .filter((event) => event["widget"] === "store-choice")
+    .map((event) => (event["detail"] as { value?: unknown } | undefined)?.value);
+  expect(choices).toEqual([["store-yes"], ["store-no"]]);
+  await page.keyboard.press("ArrowRight");
+  await openCard(page, "beta-card");
+});
+
+test("by keyboard, the Forward control hands over to the step back in", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  for (const name of ["store", "beta"] as const) {
+    await expect(page.locator(`#${name}-ask`)).toBeFocused();
+    await page.keyboard.press("1");
+    await roundTrip(page);
+  }
+  await expect(page.locator("#notes-ask")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("lf-deck .lf-deck-forward")).toBeFocused();
+  await page.keyboard.press("Enter");
+  const end = page.locator("lf-deck .lf-deck-end");
+  await expect(
+    end.getByRole("button", { name: "Review 1 remaining card" }),
+  ).toBeFocused();
+});
+
+test("answering never flickers focus onto the outer deck", async ({ page, serve }) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    const win = window as DeckWindow;
+    win.__deckFocused = [];
+    const deck = document.querySelector("lf-deck");
+    document.addEventListener(
+      "focusin",
+      () => {
+        if (document.activeElement === deck) {
+          win.__deckFocused?.push(performance.now());
+        }
+      },
+      true,
+    );
+  });
+
+  // Clicking an option from a fresh page (focus on body) hands focus to the next card.
+  await page.locator("#store-yes").click();
+  await openCard(page, "beta-ask");
+  await expect(page.locator("#beta-ask")).toBeFocused();
+  // Clicking card text focuses the card (not lf-deck), so rapid consecutive digits
+  // without waiting out the visual confirmation hold advance cleanly to the recap.
+  await page.locator("#beta-ask-h").click();
+  await expect(page.locator("#beta-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await page.keyboard.press("2");
+  await expect(page.locator(".lf-deck-again")).toBeFocused();
+  await waitForLanded(page);
+  expect(await page.evaluate(() => (window as DeckWindow).__deckFocused)).toEqual([]);
+  expect(await page.locator("lf-deck").getAttribute("tabindex")).toBeNull();
+});
+
+test("pips jump between cards, count shows position, and completed recap is solid", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await openCard(page, "store-ask");
+  const count = page.locator("lf-deck .lf-deck-count");
+  const pips = page.locator("lf-deck .lf-deck-pip");
+  const summaryBtn = page.locator("lf-deck .lf-deck-summary");
+  await expect(count).toHaveText("1 of 3 · 3 left to answer");
+  await expect(pips).toHaveCount(3);
+  await expect(pips.nth(0)).toHaveAttribute("aria-current", "step");
+  await expect(pips.nth(0)).toHaveAttribute("data-lf-state", "waiting");
+  expect(Math.round((await boxOf(pips.nth(0))).height)).toBeGreaterThanOrEqual(24);
+
+  // Focus and activate pip 3 by keyboard to jump straight to the third card, then click pip 1.
+  await pips.nth(2).focus();
+  await page.keyboard.press("Enter");
+  await openCard(page, "notes-ask");
+  await expect(count).toHaveText("3 of 3 · 3 left to answer");
+  await expect(pips.nth(2)).toHaveAttribute("aria-current", "step");
+
+  await pips.nth(0).click();
+  await openCard(page, "store-ask");
+
+  // Answering every card lands on the completed recap and clears the current pip.
+  for (const option of ["store-yes", "beta-no", "notes-yes"] as const) {
+    await answer(page, option);
+  }
+  const end = page.locator("lf-deck .lf-deck-end");
+  await expect(end).toBeVisible();
+  await expect(end).toHaveAttribute("data-lf-complete", "");
+  await expect(count).toHaveText("Summary · All 3 answered");
+  await expect(summaryBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('lf-deck .lf-deck-pip[aria-current="step"]')).toHaveCount(
+    0,
+  );
+  await expect(page.locator("lf-deck .lf-deck-forward")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(await end.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("solid");
+  const grounds = await page.evaluate(() => {
+    const endEl = document.querySelector("lf-deck .lf-deck-end");
+    const barEl = document.querySelector("lf-deck .lf-deck-bar");
+    if (!endEl || !barEl) throw new Error("missing deck bar or end frame");
+    const root = getComputedStyle(document.documentElement);
+    return {
+      cardToken: root.getPropertyValue("--lf-card").trim(),
+      paperToken: root.getPropertyValue("--lf-paper").trim(),
+      endGround: getComputedStyle(endEl).getPropertyValue("--lf-ground").trim(),
+      barGround: getComputedStyle(barEl).getPropertyValue("--lf-ground").trim(),
+    };
+  });
+  expect(grounds.endGround).toBe(grounds.cardToken);
+  expect(grounds.barGround).toBe(grounds.paperToken);
+
+  // Clicking a pip from the recap opens that answered card with done status; Summary jumps back.
+  await pips.nth(1).click();
+  await openCard(page, "beta-ask");
+  expect(
+    await page
+      .locator("#beta-ask")
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--lf-ground").trim()),
+  ).toBe(grounds.cardToken);
+  await expect(pips.nth(1)).toHaveAttribute("data-lf-state", "done");
+  await expect(pips.nth(1)).toHaveAttribute("aria-current", "step");
+  await summaryBtn.focus();
+  await page.keyboard.press("Enter");
+  await expect(end).toBeVisible();
+});
+
+test("the deck grows to the end frame it lands on", async ({ page, serve }) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const [name, option] of [
+    ["store", "store-yes"],
+    ["beta", "beta-no"],
+    ["notes", "notes-no"],
+  ] as const) {
+    await openCard(page, `${name}-ask`);
+    await waitForLanded(page);
+    await answer(page, option);
+  }
+  await expect(page.locator("lf-deck .lf-deck-recap > li")).toHaveCount(3);
+  await waitForLanded(page);
+  const { landed, floor } = await page.evaluate(() => {
+    const deckEl = document.querySelector("lf-deck");
+    if (!deckEl) throw new Error("missing lf-deck");
+    const style = getComputedStyle(deckEl);
+    return {
+      landed: Number.parseFloat(style.height),
+      floor: Number.parseFloat(style.minBlockSize),
+    };
+  });
+  expect(Math.abs(floor - landed)).toBeLessThanOrEqual(1);
+  const frameBox = await boxOf(page.locator("lf-deck .lf-deck-end"));
+  const deckBox = await boxOf(page.locator("lf-deck"));
+  expect(frameBox.y + frameBox.height).toBeLessThanOrEqual(
+    deckBox.y + deckBox.height + 1,
+  );
+});
+
+test("Questions keeps the height of a tall revealed card", async ({ page, serve }) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.url);
+  const deck = page.locator("#deck");
+  const shortCard = page.locator("#store-ask");
+  await page.locator("#beta-ask").evaluate((el) => {
+    (el as HTMLElement).style.minBlockSize = "950px";
+  });
+  await page.keyboard.press("q");
+  await expect(shortCard).toBeFocused();
+  const short = await boxOf(shortCard);
+  await page.keyboard.press("q");
+  await openCard(page, "beta-ask");
+  await page.waitForFunction(() => {
+    const deckEl = document.querySelector("lf-deck");
+    return Boolean(
+      deckEl && Number.parseFloat(getComputedStyle(deckEl).minBlockSize) >= 950,
+    );
+  });
+  const tall = await boxOf(deck);
+  await page.keyboard.press("Shift+q");
+  await openCard(page, "store-ask");
+  // Within less than either engine's layout unit (1/64 or 1/60 px), since Firefox
+  // hands Playwright a box's edges in float32.
+  expect(Math.abs((await boxOf(deck)).height - tall.height)).toBeLessThanOrEqual(0.01);
+  expect(Math.abs((await boxOf(shortCard)).height - short.height)).toBeLessThanOrEqual(
+    0.01,
+  );
+});
+
+test("as a workspace body, a tall card scrolls under the bar", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck as a workspace",
+      '<header><h1>Before the release</h1></header><lf-deck id="deck">' +
+        TALL_CARD +
+        card("store", "Keep Redis?") +
+        "</lf-deck>",
+      { layout: "workspace" },
+    ),
+  );
+  const page = await openPage(
+    await browser.newPage({ viewport: { width: 1100, height: 560 } }),
+    served.url,
+  );
+  await openCard(page, "tall-ask");
+  await waitForLanded(page);
+  const bar = page.locator("lf-deck .lf-deck-bar");
+  const before = (await boxOf(bar)).y;
+  const box = await boxOf(page.locator("#tall-ask"));
+  await page.mouse.move(box.x + 40, box.y + 80);
+  await page.mouse.wheel(0, 2000);
+  await page.waitForFunction(() => {
+    const d = document.querySelector("lf-deck");
+    return Boolean(
+      d && d.scrollTop > 0 && d.scrollTop >= d.scrollHeight - d.clientHeight - 1,
+    );
+  });
+  await expect(page.locator("#tall-no")).toBeInViewport();
+  expect((await boxOf(bar)).y).toBe(before);
+  await answer(page, "tall-no");
+  await openCard(page, "store-ask");
+  await waitForLanded(page);
+  const deckBox = await boxOf(page.locator("#deck"));
+  const storeBox = await boxOf(page.locator("#store-ask"));
+  expect(storeBox.y + storeBox.height).toBeLessThan(
+    deckBox.y + deckBox.height - 100,
+  );
+});
+
+test("below workspace breakpoint, stepping keeps the deck bar below sticky header", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck below workspace breakpoint",
+      '<header><h1>Before the release</h1></header><lf-deck id="deck">' +
+        card("store", "Keep Redis?") +
+        TALL_CARD +
+        "</lf-deck>",
+      { layout: "workspace" },
+    ),
+  );
+  const page = await openPage(
+    await browser.newPage({ viewport: { width: 640, height: 800 } }),
+    served.url,
+  );
+  await openCard(page, "store-ask");
+  await waitForLanded(page);
+  await page.locator(".lf-deck-forward").click();
+  await openCard(page, "tall-ask");
+  await waitForLanded(page);
+  const headerBox = await boxOf(page.locator("header"));
+  const barBox = await boxOf(page.locator("lf-deck .lf-deck-bar"));
+  expect(barBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
+});
+
+test(
+  "a pick is taken under the bar a screen reader scrolled it to",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Deck",
+        '<lf-deck id="deck">' +
+          card("store", "Keep Redis?") +
+          card("beta", "Ship the beta?") +
+          '</lf-deck><div style="height:2000px"></div>',
+      ),
+    );
+    await openPage(page, served.url);
+    await openCard(page, "store-ask");
+    const option = page.locator("#store-no [role=checkbox]");
+    await option.focus();
+    await rendered(page);
+    await option.evaluate((node) => {
+      scrollBy({ top: node.getBoundingClientRect().top, behavior: "instant" });
+    });
+    await scrollSettled(page);
+    const covered = await option.evaluate((node) => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      return !node.contains(
+        document.elementFromPoint(left + width / 2, top + height / 2),
+      );
+    });
+    expect(covered, "nothing covers the option").toBe(true);
+    await page.keyboard.press("Space");
+    await expect(page.locator("#store-no")).toHaveAttribute("selected", "");
+    await roundTrip(page);
+  },
+);

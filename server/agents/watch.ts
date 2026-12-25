@@ -541,6 +541,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   const leasePaths = leasePathsFor(harness, [], home, pathService);
   const servers = new Map<string, ServerStatus>();
   let watchedPages: ReadonlyArray<string> = [];
+  let startedOn: ReadonlyArray<string> | undefined;
   let ended = "stopped";
   let passes = 0;
 
@@ -563,6 +564,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           .held(harness.session)
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
+        startedOn ??= watchedPages;
         yield* feed.sync({
           pageDirs: watchedPages,
           extraDirs: [home.claimsHome, home.sessionsDir],
@@ -710,7 +712,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
     }),
   ).pipe(
     Effect.ensuring(
-      recordWatch(watchedPages, harness.session, beganEpochSeconds, ended),
+      Effect.suspend(() => recordWatch(startedOn ?? [], harness.session, nowMs, ended)),
     ),
   );
 

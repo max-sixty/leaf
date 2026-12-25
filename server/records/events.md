@@ -260,10 +260,10 @@ An event is checked against the vocabulary of the revision it was made on, which
 widgets and verbs that revision's layer declares (`../source/layer-registry.md`). So
 changing the page's layer can't reinterpret a document the user already acted on. An
 action is refused if another browser's, whose id starts its `attempt`, set the same
-`unit`, or any part of what this one sets whole, after the last `seq` its tab says it had
-read (`through_seq`). Unsent work on a whole widget, as a form's settings, is exempt.
-What a later reader couldn't recover without that vocabulary, admission records in the
-`meaning` of each `action` and `report`:
+`unit`, or any part of what this one sets whole, after the last `seq` its tab says it
+had read (`through_seq`). Unsent work on a whole widget, as a form's settings, is
+exempt. What a later reader couldn't recover without that vocabulary, admission records
+in the `meaning` of each `action` and `report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is

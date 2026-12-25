@@ -23,12 +23,12 @@ comes from the Leaf serving it and may change with that Leaf.
 settled before anything is written, so a refused change, like one that changes nothing,
 leaves the page and its server as they were. A change that goes through restarts the
 server. If the page's own declarations or source fail the checks under the new layer,
-the command says so, and the page makes no new revision until they pass. Running
-`page init` again keeps the selection unless `--package` or `--no-packages` replaces it.
-What the user decided and the agent reported never blocks a change. Each records the operation it was
-admitted under ([events.md](../records/events.md), "Admission", `meaning.state`), so one
-the new layer still accepts goes on applying, and any other stays in the log and sets
-nothing.
+the command says so, and the page makes no new revision until they pass. Running `page
+init` again keeps the selection unless `--package` or `--no-packages` replaces it. What
+the user decided and the agent reported never blocks a change. Each records the
+operation it was admitted under ([events.md](../records/events.md), "Admission",
+`meaning.state`), so one the new layer still accepts goes on applying, and any other
+stays in the log and sets nothing.
 
 Leaf validates a page's merged vocabulary whenever it reads one, so a package whose
 registry breaks stops every command that reads the page's state or documents. It checks
@@ -96,13 +96,14 @@ checks it before reading anything else in the record (`readLayerRecord`).
   refuses the page and names `page init` as the repair.
 
 Renewal keeps the log and the selection. It refuses a log with an event kind it doesn't
-know, since every reading would otherwise skip that event, and a page that lacks the files of a revision its log names. It decides both with the page
-still served, so the user's tab keeps the server it has, and what they send there lands
-in the log. The session's hooks and watch then skip the page, and the prompt hook names
-it to the agent, which moves the directory aside and makes the page again in its place,
-on its port, so the user's tab, unsent words and links carry over. Besides `format`,
-`packages` is the only field a Leaf reads from a layer record at another protocol, so
-both keep their names and meanings through any change to that record.
+know, since every reading would otherwise skip that event, and a page that lacks the
+files of a revision its log names. It decides both with the page still served, so the
+user's tab keeps the server it has, and what they send there lands in the log. The
+session's hooks and watch then skip the page, and the prompt hook names it to the agent,
+which moves the directory aside and makes the page again in its place, on its port, so
+the user's tab, unsent words and links carry over. Besides `format`, `packages` is the
+only field a Leaf reads from a layer record at another protocol, so both keep their
+names and meanings through any change to that record.
 
 [session-lifetime.md](../agents/session-lifetime.md), "Which Leaf runs a session", says
 what a Leaf may do to a page held by a session that runs a different one.
@@ -131,10 +132,11 @@ run side by side. What a file of another shape means depends on the record:
 
 An open tab has to notice when the layer it runs under has been replaced. The layer's
 identity digests the names of the composed packages, in order, with the files a browser
-receives of each package that Leaf doesn't ship, which is all but its `instructions/`. A package Leaf ships adds only its name, because its
-files change only with Leaf, which the runtime identity covers. The identity is stored
-nowhere, so installing a package again, or replacing a page's copy of one, changes it
-under a server that is already running.
+receives of each package that Leaf doesn't ship, which is all but its `instructions/`. A
+package Leaf ships adds only its name, because its files change only with Leaf, which
+the runtime identity covers. The identity is stored nowhere, so installing a package
+again, or replacing a page's copy of one, changes it under a server that is already
+running.
 
 A document carries the identity it was served with (`data-lf-layer`). The server
 resolves the layer of the tab's revision afresh for each request and names its identity

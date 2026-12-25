@@ -38,8 +38,9 @@ that receive its input. `leaf server start` from an agent harness, `leaf page cl
 the prompt hook and the start hook of a session that a conversation was moved to publish
 one. It stops counting when the page is closed or released, another session claims the
 page, or its generation or owner ends. Ending a generation is one write to the session's
-record, so it ends every claim the session holds without touching a page. A page with a persistent server is often held by nobody, and its input then waits
-until a session claims it.
+record, so it ends every claim the session holds without touching a page. A page with a
+persistent server is often held by nobody, and its input then waits until a session
+claims it.
 
 `isActive` says whether a claim may take new input. Recording that the session took or
 answered some input needs less: the claim must name the session, and the session must
@@ -60,13 +61,13 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard), which adds what no hook sees: an interrupt on
-  Claude Code, a dialog open in the agent's terminal, and a session still busy after its turn closed.
-  No harness says which input a step was for, so its word that the session is busy
-  counts for the page and never for a message. An interrupt or a dialog does reach
-  messages: an unanswered update that the interrupted turn took in and hadn't started
-  reads `stopped`, and work the turn has in hand reads as waiting on the dialog, as does
-  each update the agent hasn't started, since nothing reaches the agent before the user
-  answers.
+  Claude Code, a dialog open in the agent's terminal, and a session still busy after its
+  turn closed. No harness says which input a step was for, so its word that the session
+  is busy counts for the page and never for a message. An interrupt or a dialog does
+  reach messages: an unanswered update that the interrupted turn took in and hadn't
+  started reads `stopped`, and work the turn has in hand reads as waiting on the dialog,
+  as does each update the agent hasn't started, since nothing reaches the agent before
+  the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
   running it speaks this page protocol or a later one, since an older one can't read the
@@ -141,8 +142,8 @@ updates that the session holding the page before took and left unanswered.
   prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch wakes the session for the input the turn left. It is a hook because Claude Code
-  stops a background command after two hours and a hook only at its own `timeout`. A plain `claude --print` run has
-  no watch.
+  stops a background command after two hours and a hook only at its own `timeout`. A
+  plain `claude --print` run has no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
   starts and, in place of the last, as each run settles.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle

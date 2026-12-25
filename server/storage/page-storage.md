@@ -13,9 +13,9 @@ resolved path.
 In the page directory:
 
 - `index.html` — the saved source, which the author edits. Leaf validates a save before
-  activating it and never serves this file. A save that doesn't validate makes no revision
-  and leaves the last good one live, and page state and the browser show what is wrong
-  with it.
+  activating it and never serves this file. A save that doesn't validate makes no
+  revision and leaves the last good one live, and page state and the browser show what
+  is wrong with it.
 
 - `page/` — the page's own modules, styles, assets, `page/registry.json` and
   `page/widgets/`. Each revision captures every file here but hidden ones, and delivery
@@ -147,15 +147,16 @@ The page listings, render readings and drawn visuals are disposable: no question
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files
 ([session-lifetime.md](../agents/session-lifetime.md), "A session's files").
 
-`page init` on a new page removes any claim, connection grant, file grant, render reading
-and drawn visual that an earlier page at the same path left behind. A claim or delivery whose pages are all gone
-is removed by the next Leaf of its shape that lists it.
+`page init` on a new page removes any claim, connection grant, file grant, render
+reading and drawn visual that an earlier page at the same path left behind. A claim or
+delivery whose pages are all gone is removed by the next Leaf of its shape that lists
+it.
 
-Each JSON record but the page listing and `layer.json` is declared with `defineRecord` in the module that
-owns it, and only that module's functions write it. The names above leave out the number
-of the record's shape. Every such record but `layer.json` has it before the suffix, as
-in `drafts@<since>.json` or `data/<source>@<since>.json`, so two versions of Leaf with
-different shapes never read or overwrite each other's files
+Each JSON record but the page listing and `layer.json` is declared with `defineRecord`
+in the module that owns it, and only that module's functions write it. The names above
+leave out the number of the record's shape. Every such record but `layer.json` has it
+before the suffix, as in `drafts@<since>.json` or `data/<source>@<since>.json`, so two
+versions of Leaf with different shapes never read or overwrite each other's files
 ([layer-registry.md](../source/layer-registry.md), "Page protocol").
 
 ## Revision delivery
@@ -171,11 +172,11 @@ patch keeps.
 
 `leaf page state` folds the log with the functions that `/api/state` uses (`workState`)
 and arranges the result for an agent in `commands/page-state.ts`, so a change to
-`serving/served-page.ts` doesn't reach it. It doesn't repeat the document, which an agent reads at `active.file`.
-`event_seq` is the last event the reading took in, which is what
-`leaf page events --after` takes, and it isn't the acknowledgement cursor. Element ids
-and event ids share one space of names, so `page check` refuses an authored id that an
-event already has.
+`serving/served-page.ts` doesn't reach it. It doesn't repeat the document, which an
+agent reads at `active.file`. `event_seq` is the last event the reading took in, which
+is what `leaf page events --after` takes, and it isn't the acknowledgement cursor.
+Element ids and event ids share one space of names, so `page check` refuses an authored
+id that an event already has.
 
 ## Recording outcomes
 

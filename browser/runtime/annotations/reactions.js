@@ -28,7 +28,7 @@
    focused choice, digits are reaction accelerators in declaration order, and Escape
    or a printed key no row binds puts them away and keeps no other meaning. Focus
    entering a box that takes letters puts them away, as Go-to's does
-   (go-to-sequence.ts, `layer`). A control with an Escape step of its own
+   (go-to-sequence.ts). A control with an Escape step of its own
    leaves them standing: they stand over it, so Escape cancels them first and takes the
    control's step next (dom/keyboard/key-reading.ts, `PLACES`).
 

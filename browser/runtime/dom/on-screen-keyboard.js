@@ -14,12 +14,15 @@
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
  * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
+import { Atom } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { deepFocus, typesText } from "./focus-targets.js";
+import { typesText } from "./focus-targets.js";
+import { focused } from "./focus.js";
 import {
   layoutWindow,
   setAboveKeyboard,
@@ -27,8 +30,12 @@ import {
   visualViewport,
 } from "./geometry.js";
 
+const typingAtom = Atom.make((get) => typesText(focused(get)));
+
 export function watchOnScreenKeyboard() {
+  const { registry } = documentRuntime;
   let frame = 0;
+  let up = false;
   const stated = new Map                       ();
   // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
   // window `dvh` gives, while `clientHeight` stays the shorter one.
@@ -48,17 +55,16 @@ export function watchOnScreenKeyboard() {
   const follow = () => {
     const { right, bottom } = layoutWindow();
     const height = windowHeight();
-    const up = height < bottom;
+    up = height < bottom;
+    const stands = up && registry.get(typingAtom);
     cancelAnimation(frame);
-    if (up) frame = nextAnimation(follow);
+    if (stands) frame = nextAnimation(follow);
     // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
     // if the bar Safari draws over the page there covered nothing. So the least height
     // since the keyboard came up holds until it goes or the window turns.
     least = up && right === across ? Math.min(least, height) : height;
     across = right;
-    const going = up && !typesText(deepFocus());
-    const stands = up && !going;
-    setAboveKeyboard(up ? least : Infinity, going);
+    setAboveKeyboard(stands ? least : Infinity, up && !stands);
     state(
       "--lf-keyboard",
       stands ? Math.round(least + visualViewport.offsetTop) : null,
@@ -66,8 +72,7 @@ export function watchOnScreenKeyboard() {
     state("--lf-keyboard-height", stands ? Math.round(least) : null);
   };
   visualViewport.addEventListener("resize", follow);
-  document.addEventListener("focusin", follow);
-  document.addEventListener("focusout", (event) => event.relatedTarget || follow());
+  registry.subscribe(typingAtom, () => up && follow());
   follow();
 }
 

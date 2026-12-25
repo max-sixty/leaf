@@ -152,7 +152,7 @@ const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
-    offsetTop: Math.round(pageTop - scrollY),
+    offsetTop: keyboard.going ? 0 : Math.round(pageTop - scrollY),
     width,
     height: aboveKeyboard(height),
   };

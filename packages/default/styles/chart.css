@@ -65,11 +65,12 @@ lf-chart .lf-chart-drawing [data-lf-plot$="-axis label"] {
 }
 /* The point the reader is on (lf-chart.js): a ring in the page's ink over the paper,
  * and a dotted rule from it to the axis it stands at. A finger slides along the drawing
- * to read it and scrolls the page up and down it. Under a finger only its words can be
- * selected: Safari answers a finger held on a bar with the words nearest in the drawing's
- * order, which may be another bar's. A mouse keeps the browser's own selection, since
- * Chromium leaves the words already selected standing when a click lands where nothing
- * can be, and a comment on the bar would go to them. */
+ * to read it and scrolls the page up and down it; zoomed in, it moves the view across it
+ * instead. Under a finger only its words can be selected: Safari answers a finger held on
+ * a bar with the words nearest in the drawing's order, which may be another bar's. A
+ * mouse keeps the browser's own selection, since Chromium leaves the words already
+ * selected standing when a click lands where nothing can be, and a comment on the bar
+ * would go to them. */
 lf-chart .lf-chart-drawing svg[role="img"] {
   touch-action: pan-y pinch-zoom;
   @media (pointer: coarse) {
@@ -80,6 +81,9 @@ lf-chart .lf-chart-drawing svg[role="img"] {
       user-select: text;
     }
   }
+}
+lf-chart .lf-chart-drawing[data-lf-zoomed] svg[role="img"] {
+  touch-action: manipulation;
 }
 lf-chart .lf-chart-at {
   pointer-events: none;

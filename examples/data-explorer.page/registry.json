@@ -7,11 +7,11 @@
           "type": "string"
         },
         "x": {
-          "description": "What the chart draws the planets by from left to right: `light`, the sunlight each gets, which is the default, or `size`, `distance`, `orbit` or `found`, the year it was found. The axis takes that range’s name, unit and scale.",
+          "description": "What the chart draws the planets by from left to right: `light`, the sunlight each gets, which is the default, or `size`, `distance`, `orbit` or `found`, the year it was found. The axis takes that range’s name, unit and scale. Setting this to `size` and leaving `y` out swaps the two axes.",
           "enum": ["light", "size", "distance", "orbit", "found"]
         },
         "y": {
-          "description": "What the chart draws the planets by from bottom to top: `size`, which is the default, or any other value of `x`.",
+          "description": "What the chart draws the planets by from bottom to top: `size`, which is the default, or any other value of `x`. Setting this to `light` and leaving `x` out swaps the two axes. Both axes set to the same value draw one straight line.",
           "enum": ["light", "size", "distance", "orbit", "found"]
         },
         "color": {

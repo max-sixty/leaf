@@ -500,6 +500,81 @@ test("a pointer decision announces without needing button focus", async ({
   await expectNoNotice(page, "Accepted");
 });
 
+test("a change after one that wraps keeps its controls beside its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "wrapped",
+      `<h1 id="h">Email</h1>
+<p id="p">We lost bookings, and some people <lf-suggestion id="sug-wraps"><lf-old>won't be</lf-old><lf-new>may not have been<br>on your list</lf-new></lf-suggestion>.<lf-suggestion id="sug-end"><lf-new> Nearly all are back.</lf-new></lf-suggestion></p>
+<p id="after">Here is what we know.</p>`,
+      { head: "<style>main { max-width: 62rem } p { max-width: 38rem }</style>" },
+    ).replace("<body", '<body data-rail="none"'),
+  );
+  await openPage(page, served.url);
+  await marginsLaidOut(page);
+  const lines = (id: string) =>
+    page
+      .locator(`#${id} lf-new`)
+      .evaluate((el) =>
+        [...el.getClientRects()]
+          .filter((line) => line.width > 1)
+          .map((line) => line.toJSON() as DOMRect),
+      );
+  expect((await lines("sug-wraps")).length).toBeGreaterThan(1);
+  const words = (await lines("sug-end")).at(-1)!;
+  for (const key of ["accept", "reject"]) {
+    const control = (await marginBtn(page, "sug-end", key).boundingBox())!;
+    expect(control.x).toBeGreaterThanOrEqual(words.right);
+    expect(control.y).toBeLessThan(words.bottom);
+    expect(control.y + control.height).toBeGreaterThan(words.top);
+  }
+});
+
+// The usual course: the user comments on their words and the agent answers with a change
+// to them, so the comment's mark already has the seat the change's controls prefer.
+test("a press on a change that answered a comment lands", async ({ page, serve }) => {
+  const words =
+    "Obviously if nothing happens I will have to take it further, which I would rather not do as I am sure you would also rather I did not.";
+  const letter = (passage: string) =>
+    leafPage(
+      "letter",
+      `<h1 id="h">Letter</h1>
+<p id="ask">What I want is for a proper surveyor to come and look at that wall. ${passage}</p>
+<p id="close">I look forward to hearing from you.</p>`,
+      { head: "<style>main { max-width: 62rem } p { max-width: 38rem }</style>" },
+    ).replace("<body", '<body data-rail="none"');
+  const served = await serve(letter(words));
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    anchor: { element: "ask", quote: words },
+    text: "Too meek.",
+  });
+  await openPage(page, served.baseUrl);
+  await marginsLaidOut(page);
+  await served.publish(
+    2,
+    letter(
+      `<lf-suggestion id="sug-firm"><lf-old>${words}</lf-old><lf-new>If I have not heard by then I will take it further.</lf-new></lf-suggestion>`,
+    ),
+    "Firmer ending",
+  );
+  const accept = marginBtn(page, "sug-firm", "accept");
+  await expect(accept).toBeVisible();
+  await marginsLaidOut(page);
+  const stood = (await accept.boundingBox())!;
+  await page.mouse.move(stood.x + stood.width / 2, stood.y + stood.height / 2);
+  await page.mouse.down();
+  await expect(accept).toBeFocused();
+  await marginsLaidOut(page);
+  expect(await accept.boundingBox()).toEqual(stood);
+  await page.mouse.up();
+  await expect.poll(() => readDecisions(served)).toEqual([["sug-firm", "accept"]]);
+});
+
 test("a settled deletion keeps Undo on the containing passage", async ({
   page,
   serve,

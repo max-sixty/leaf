@@ -98,12 +98,14 @@ write the outcomes still needed and the open work into the new page's markup, si
 recorded widget state and threads don't carry over. Link the old page for its history,
 serve the new one with the same lifetime, and close and stop the old one.
 
-## Resuming a persistent or foreign page
+## Taking up a page from another session
 
-Resume a page from one session only:
+Hold a page in one session only:
 
-1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
-   before claiming it.
-2. Read `leaf page state <page>` and the file `active.file` names
+1. Run `leaf page list` to find the page and check `session_name` and `session_alive`.
+2. Run `leaf server start <page>`, which serves the page and claims it, with `--alongside`
+   if this session already holds another. A persistent page needs `leaf page claim <page>`
+   as well. One that another live session holds needs only the claim, once the user asks
+   for it here.
+3. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").
-3. Run `leaf page claim <page>`, with `--alongside` if this session already holds another.

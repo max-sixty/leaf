@@ -48,7 +48,7 @@ import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
 import { readObservations } from "../records/observations";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
 
 interface SseFrame {
   readonly event: string;
@@ -543,6 +543,30 @@ describe("integration/live-lifecycle", () => {
             assert.isTrue(
               sawReplyOnState,
               "SSE stream should notify after agent reply",
+            );
+
+            // Each event the session wrote, by a command, a hook or an answer, is stored
+            // with what the harness says of the session, and the user's comment isn't.
+            const stored = (yield* fs.readFileString(
+              pathService.join(canonDir, EVENTS_FILE),
+            ))
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>);
+            const bySession = stored.filter((event) => event["session"] === sessionId);
+            assert.includeMembers(
+              bySession.map((event) => event["kind"]),
+              ["comment", "pickup", "reply"],
+            );
+            for (const { context, kind } of bySession) {
+              assert.isTrue(Predicate.isObject(context), String(kind));
+              assert.include(context, { harness: "claude-code", cwd: process.cwd() });
+            }
+            assert.isString(
+              (bySession.at(-1)!["context"] as { readonly turn?: unknown }).turn,
+            );
+            assert.isUndefined(
+              stored.find((event) => event["id"] === commentId)!["context"],
             );
 
             // 8. Interrupting `waitUntilEnded` (SIGTERM path) records a `server_exit` observation with reason `"signal"`.

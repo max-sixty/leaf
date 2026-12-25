@@ -15,9 +15,8 @@ generations it may replace (`expect`), and the store takes it only over one of t
 over none: a tab whose words another tab or device has since replaced hears the current
 record back rather than overwriting it, and writes over it a generation holding its
 words and the tab's (`browser/runtime/records/drafts.js`, `adopt`). A write names more than one
-where it can't know which the store holds, as a page going away does after leaving
-cancelled an earlier write of its own that the store may already have taken. A send or
-a Cancel settles a generation, which removes it (`{attempt, settled}` names the one to
+where it can't know which the store holds, as after a write of its own whose answer was
+lost. A send or a Cancel settles a generation, which removes it (`{attempt, settled}` names the one to
 remove), so the store holds only what the user is writing; words a tab types over a
 generation settled elsewhere start the draft again, since they are the user's newer
 words.

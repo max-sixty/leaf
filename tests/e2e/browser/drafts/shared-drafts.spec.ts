@@ -967,6 +967,48 @@ test("a lost save answer cannot bring cancelled words back", async ({
   await expect(field).toHaveJSProperty("value", latest);
 });
 
+for (const end of ["sent", "discarded"] as const) {
+  test(`${end} words stay out of their box after a save lost its answer`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    await openPage(page, served.url);
+    const draft = end === "sent" ? "general" : "widget:edit:draft-ops";
+    if (end === "sent") await pageComment(page);
+    else {
+      await pressDraftControl(page, "edit", "draft-ops");
+      await page.locator("#draft-ops leaf-text").focus();
+    }
+    const hearAgain = await deafen(page);
+    const saved = Promise.withResolvers<void>();
+    let saves = 0;
+    const cut = await page.route("**/api/draft", async (route) => {
+      saves += 1;
+      if (saves === 1) await route.fetch();
+      await refuse(route);
+      saved.resolve();
+    });
+
+    await page.keyboard.insertText("Fit the");
+    await saved.promise;
+    expect((await draftsOnServer(page))[draft]?.text).toContain("Fit the");
+    await page.keyboard.insertText(" bracket.");
+    if (end === "sent") {
+      await page.keyboard.press("Enter");
+      await roundTrip(page);
+    } else await cancelDraft(page);
+
+    await cut.dispose();
+    await hearAgain();
+    await hideAndShow(page);
+    expect(await storedDraft(page, draft)).toBeNull();
+    if (end === "sent")
+      await expect(await pageComment(page)).toHaveJSProperty("value", "");
+    else await expect(page.locator("#draft-ops leaf-text")).toHaveCount(0);
+  });
+}
+
 test("the log taking an older attempt leaves a newer generation standing", async ({
   context,
   serve,

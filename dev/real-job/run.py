@@ -20,7 +20,15 @@ from pathlib import Path
 import yaml
 
 from leaf_dev import ROOT
-from leaf_dev.arms import JUDGE_MODELS, arm_commit, build_arm, environment
+from leaf_dev.arms import (
+    JUDGE_MODELS,
+    PAYLOAD,
+    arm_commit,
+    build_arm,
+    environment,
+    extract_payload,
+    run_leaf,
+)
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_user import CLIPBOARD_PERMISSIONS, cli
 from leaf_dev.sandbox import child_home, stop_left_running
@@ -29,6 +37,9 @@ from leaf_dev.sessions import run_agent
 from leaf_dev.traces import trace_result, trace_summary
 
 HERE = Path(__file__).resolve().parent
+# What a Leaf whose server is on Bun adds to the plugin this checkout's `PAYLOAD` names.
+# `copy_committed` passes over a path the commit lacks.
+SERVER = ("server", "worker/server", "worker/hosted-agent", "worker/hosted-agent.md")
 SCRATCH = ROOT / ".tmp/real-job"
 REQUESTS = "origin/hc/form-first"
 # How each side's request ends, the only words that differ.
@@ -104,7 +115,20 @@ def leaf_payload(ref: str) -> Path:
     """The Leaf under test: `ref`'s, built once for each commit."""
     built = SCRATCH / "payloads" / arm_commit(ref)
     if not (built / "built").exists():
-        build_arm(ref, built)
+        paths = (*PAYLOAD, *SERVER)
+        commit = arm_commit(ref)
+        launcher = subprocess.run(
+            ["git", "-C", str(ROOT), "show", f"{commit}:bin/leaf"],
+            capture_output=True, text=True, check=True,
+        ).stdout  # fmt: skip
+        if ".venv/" in launcher:
+            build_arm(ref, built, paths=paths)
+        else:
+            # Leaf on Bun alone has no Python environment to build or compile, and an
+            # install of it leaves none.
+            extract_payload(built, commit, paths=paths)
+            with tempfile.TemporaryDirectory() as state:
+                run_leaf(built, Path(state), "--root", check=True)
         (built / "built").touch()
     return built
 

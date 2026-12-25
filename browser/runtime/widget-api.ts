@@ -117,17 +117,22 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // `afterPresentation`'s callback may return work the widget has already started, which
 // it counts from its call.
 export { afterPresentation, whenNear } from "./readings/presentation.js";
-// Attach clipboard feedback to the button a widget drew for its current value.
+// Attach clipboard feedback to the button a widget drew for its current value. A function
+// reads the value from the pressed button, for words a page's script writes.
 export function PresentCopy({
   value,
   success,
   error,
 }: {
-  value: string;
+  value: string | ((button: HTMLButtonElement) => string);
   success: string;
   error: string;
 }) {
-  return presentCopy({ value, success, error });
+  return presentCopy({
+    ...(typeof value === "string" ? { value } : { beforeCopy: value }),
+    success,
+    error,
+  });
 }
 export { dressCode } from "./readings/code-dressing.js";
 export { readHistory } from "./state/semantic-state.js";

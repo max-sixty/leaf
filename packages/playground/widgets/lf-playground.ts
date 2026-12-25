@@ -66,7 +66,7 @@ import {
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress, type PressButton } from "/runtime/lib/controls.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
+import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 import { drawInline } from "/runtime/lib/inline.js";
@@ -99,13 +99,7 @@ const STANDING = "data-lf-playground-submit";
 const isRecord = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const sorted = (value: unknown) =>
-  JSON.stringify(value, (_key, item: unknown) =>
-    isRecord(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : item,
-  );
-export const same = (left: unknown, right: unknown) => sorted(left) === sorted(right);
+const same = Schema.toEquivalence(Schema.UndefinedOr(Schema.Json));
 
 const words = (value: Json | undefined, between = " ") =>
   value === null || value === undefined
@@ -278,7 +272,8 @@ const settingsOf = (
       // Any other word stays one, which the check refuses.
       if (kind === "box" && /^(true|false)$/.test(given[0]!))
         return [[name, given[0] === "true"]];
-      return [[name, kind === "number" ? Number(given[0]) : given[0]!]];
+      if (kind === "number") return [[name, given[0] ? Number(given[0]) : null]];
+      return [[name, given[0]!]];
     }),
   );
 };
@@ -505,11 +500,7 @@ const reading = (
       fill();
       report("page");
       if (args.interactive) {
-        const listening = yield* Effect.acquireRelease(
-          Effect.sync(() => new AbortController()),
-          (controller) => Effect.sync(() => controller.abort()),
-        );
-        const { signal } = listening;
+        const signal = yield* Effect.abortSignal;
         const ours = ({ target }: Event) =>
           target instanceof Element &&
           (host.contains(target) || forms().includes((target as Control).form!));
@@ -532,22 +523,18 @@ const reading = (
           );
         // Chrome on Android moves a slider as a finger lands on it, and leaves it there when
         // the finger goes on to scroll the page, which cancels the press.
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            onPress((start) => {
-              const range = start.composedPath()[0];
-              if (!(range instanceof HTMLInputElement) || range.type !== "range")
-                return;
-              if (!ours(start)) return;
-              const { value } = range;
-              return ({ type }) => {
-                if (type !== "pointercancel" || range.value === value) return;
-                range.value = value;
-                range.dispatchEvent(new Event("input", { bubbles: true }));
-              };
-            }),
-          ),
-          (stop) => Effect.sync(stop),
+        yield* registered(() =>
+          onPress((start) => {
+            const range = start.composedPath()[0];
+            if (!(range instanceof HTMLInputElement) || range.type !== "range") return;
+            if (!ours(start)) return;
+            const { value } = range;
+            return ({ type }) => {
+              if (type !== "pointercancel" || range.value === value) return;
+              range.value = value;
+              range.dispatchEvent(new Event("input", { bubbles: true }));
+            };
+          }),
         );
         // A press on a setting leaves the user where they are in the preview, so they can
         // tune the look of what has focus there.
@@ -864,28 +851,22 @@ function check(host: HTMLElement) {
  * own sticky headers and keyboard landings clear it, and of the buttons at its foot, so
  * that on a phone a setting shows over them. No CSS reads another box's height. */
 const sticking = (host: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const deck = host.querySelector(":scope > form")!;
-        const foot = deck.querySelector(":scope > footer");
-        const observer = sizeObserver(() => {
-          const sticks = getComputedStyle(deck).position === "sticky";
-          Queue.offerUnsafe(
-            queue,
-            Message.MeasuredDeck({
-              height: sticks ? Math.round(deck.getBoundingClientRect().height) : 0,
-              foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
-            }),
-          );
-        });
-        observer.observe(deck);
-        if (foot) observer.observe(foot);
-        return observer;
-      }),
-      (observer) => Effect.sync(() => observer.disconnect()),
-    ),
-  );
+  listenEvents<Msg>((send) => {
+    const deck = host.querySelector(":scope > form")!;
+    const foot = deck.querySelector(":scope > footer");
+    const observer = sizeObserver(() => {
+      const sticks = getComputedStyle(deck).position === "sticky";
+      send(
+        Message.MeasuredDeck({
+          height: sticks ? Math.round(deck.getBoundingClientRect().height) : 0,
+          foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
+        }),
+      );
+    });
+    observer.observe(deck);
+    if (foot) observer.observe(foot);
+    return () => observer.disconnect();
+  });
 
 // In Leaf's layout, aiming at an option shows a picture of what each option of its setting
 // would give, with the words of their `<small>`s, which stand out of an option's face
@@ -1174,14 +1155,14 @@ const Model = Schema.Struct({
 });
 type Model = typeof Model.Type;
 
-export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
+const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
 );
 
 const Root = Renderer.ref<HTMLElement>("Playground.root");
 
 /** Press a button that sends the form, as the user would, or with none reset the form. */
-export const PressForm = Command.make(
+const PressForm = Command.make(
   "PlaygroundPress",
   { args: { button: Schema.NullOr(Schema.Number) } },
   ({ button }) =>
@@ -1209,6 +1190,23 @@ const set = (props: Props, model: Model, mine: Values) =>
     { ...model, mine, unsent: true, acted: true },
     [Pause.make(), ...hold(props, mine)],
   ] as const;
+
+/** Whether a field's value is the user's: one the page doesn't start it on, or one they
+ *  changed after sending another. */
+const theirs = ({ state }: Props, { name, start }: Field, value: Json) => {
+  const sent = sentIn(state);
+  return (
+    !same(value, start) || Boolean(sent && name in sent && !same(sent[name], value))
+  );
+};
+
+/** `mine` once a press has put `settings` in the form. */
+const over = (props: Props, { mine, fields }: Model, settings: Values): Values => ({
+  ...only(mine, (name) => !(name in settings)),
+  ...only(settings, (name, value) =>
+    fields.some((field) => field.name === name && theirs(props, field, value)),
+  ),
+});
 
 /** What an undo calls the playground. */
 const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
@@ -1292,20 +1290,25 @@ function wayBack(props: Props, model: Model, form: number): Values | null {
       !same(sent[field.name], field.value),
   );
   return moved.length
-    ? {
-        ...mine,
-        ...Object.fromEntries(moved.map(({ name }) => [name, sent[name]!])),
-      }
+    ? over(
+        props,
+        model,
+        Object.fromEntries(moved.map(({ name }) => [name, sent[name]!])),
+      )
     : null;
 }
 
 // ---------- Playground component ----------
 
+// The words the agent gets, as the page's script last wrote them.
+const saidBeside = (button: HTMLButtonElement) =>
+  button.closest("[popover]")!.querySelector("output")!.innerText;
+
 /** An author's button as drawn, which may still take events. */
 const asButton = (drawn: ReturnType<typeof drawSource<Msg>>) =>
   drawn as PressButton<Msg>;
 
-export const AgentName = UiAtom.share(Atom.make(agentName), {
+const AgentName = UiAtom.share(Atom.make(agentName), {
   name: "Playground.agent",
 });
 
@@ -1384,17 +1387,14 @@ export const Playground = Html.component({
     Read: ($, { fields, seen, by, only: one, needs, buttons }) => {
       const model = { ...$.model, fields, seen, needs, buttons };
       if (by === "page") return model;
-      const sent = sentIn($.props.state);
       const before = valuesOf($.model.fields);
-      // Theirs is a value the page doesn't hold, one they changed after sending another, or
-      // one that was theirs already and this gesture leaves alone.
-      const theirs = ({ name, value, start }: Field) =>
-        same(before[name], value) && name in $.model.mine
-          ? true
-          : !same(value, start) || (sent && name in sent && !same(sent[name], value));
+      // One that was theirs already and that this gesture leaves alone is theirs still.
+      const own = (field: Field) =>
+        (field.name in $.model.mine && same(before[field.name], field.value)) ||
+        theirs($.props, field, field.value);
       const mine =
         by === "user" && one === null
-          ? valuesOf(fields.filter(theirs))
+          ? valuesOf(fields.filter(own))
           : {
               ...model.mine,
               ...valuesOf(
@@ -1444,13 +1444,7 @@ export const Playground = Html.component({
     PressedPreset: ($, { query, time }) => {
       const { props, model } = $;
       const settings = settingsOf(query, model.fields);
-      const mine = {
-        ...only(model.mine, (name) => !(name in settings)),
-        ...only(settings, (name, value) => {
-          const field = model.fields.find((each) => each.name === name);
-          return !same(field?.start, value);
-        }),
-      };
+      const mine = over(props, model, settings);
       const form = model.fields.find(({ name }) => name in settings)?.form ?? 0;
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
@@ -1485,16 +1479,19 @@ export const Playground = Html.component({
     Pictured: ($, { shows }) => $.evolve({ pictured: shows }),
     // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
-      const { mine, fields } = $.model;
-      const names = fields.flatMap((each) => (each.form === form ? [each.name] : []));
-      const [next, commands] = press(
-        $.props,
-        $.model,
-        only(mine, (name) => !names.includes(name)),
+      const { props, model } = $;
+      const starts = Object.fromEntries(
+        model.fields.flatMap((each) =>
+          each.form === form ? [[each.name, each.start]] : [],
+        ),
       );
+      const names = Object.keys(starts);
+      const mine = over(props, model, starts);
+      const [next, commands] = press(props, model, mine);
+      const [had, left] = [pick(model.mine, names), pick(mine, names)];
       return $.set({
         ...next,
-        replaced: { form, names, had: pick(mine, names), left: {}, preset: null },
+        replaced: { form, names, had, left, preset: null },
       }).run(...commands);
     },
     WentBack: ($, { form }) => {
@@ -1555,7 +1552,7 @@ export const Playground = Html.component({
   subscriptions: ({ props, model }) => [
     Subscription.make(
       "PlaygroundLog",
-      [sorted(tunedIn(props.state)), Boolean(props.state?.tune?.available)],
+      [JSON.stringify(tunedIn(props.state)), Boolean(props.state?.tune?.available)],
       () => Stream.make(Message.ReadLog()),
     ),
     !props.exhibit && model.unsent && leaving,
@@ -1685,9 +1682,7 @@ export const Playground = Html.component({
                   (press) =>
                     press.onMount(
                       PresentCopy({
-                        beforeCopy: (button) =>
-                          button.closest("[popover]")!.querySelector("output")!
-                            .innerText,
+                        value: saidBeside,
                         success: "Copied",
                         error: "Unable to copy",
                       }),
@@ -1715,7 +1710,7 @@ export const Playground = Html.component({
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
-            class: actionClass("word", node.attrs.class),
+            ...(laidOut && { class: actionClass("word", node.attrs.class) }),
             "aria-pressed": String(
               settings.length > 0 &&
                 settings.every(([name, value]) => same(values[name], value)),

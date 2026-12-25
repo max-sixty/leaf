@@ -176,8 +176,8 @@ function changesIn(
     );
     let last = boxes;
     if (differ(said)) {
-      const drawn = room();
-      if (drawn.length) words.push(union(drawn));
+      const drawn = union(room());
+      if (drawn) words.push(drawn);
     } else if (!other)
       for (const at of kids[0]!.keys())
         last = visit(
@@ -200,8 +200,8 @@ function changesIn(
         words.length === word &&
         (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))))
     ) {
-      const drawn = room();
-      if (drawn.length) looks.splice(look, Infinity, union(drawn));
+      const drawn = union(room());
+      if (drawn) looks.splice(look, Infinity, drawn);
     }
     return boxes;
   };
@@ -226,7 +226,6 @@ export function hang(
   const corners = copies.map((copy) => copy.getBoundingClientRect());
   let changes = changesIn(copies, corners, false);
   if (!changes.length) changes = changesIn(copies, corners, true);
-  if (!changes.length) return false;
 
   // The preview, and the room that keeps what stands at its edge clear of the frame.
   const all = union(
@@ -237,6 +236,7 @@ export function hang(
       ).filter(hasArea),
     ),
   );
+  if (!changes.length || !all) return false;
   const whole = {
     left: all.left - ROOM,
     top: all.top - ROOM,

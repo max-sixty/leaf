@@ -29,6 +29,8 @@ import {
 } from "../../harness/serve.ts";
 import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
 import {
+  allowClipboard,
+  copiedText,
   dwelt,
   holdRoutes,
   marginsLaidOut,
@@ -4534,6 +4536,10 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await expect(words).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   expect([await bar.boundingBox(), await more.boundingBox()]).toEqual([bounds, button]);
+  await allowClipboard(page.context());
+  expect(await copiedText(bar.getByRole("button", { name: "Copy" }))).toBe(
+    "Round it by 9 px.",
+  );
   await page.keyboard.press("Escape");
   await expect(words).toBeHidden();
   await expect(more).toBeFocused();
@@ -4548,6 +4554,53 @@ test("the words the agent gets open from the buttons, and move nothing", async (
       (await served.readEvents()).findLast(({ verb }) => verb === "choose"),
     )
     .toMatchObject({ detail: { says: { summary: "Round it by 9 px." } } });
+});
+
+const GAP = `<label>Gap <input type="range" name="gap" value="4" max="9"></label>`;
+const TONE = `<fieldset><legend>Tone</legend><label><input type="radio" name="tone" value="loud"> Loud</label></fieldset>`;
+for (const [settings, markup] of [
+  ["a section of sliders", `<fieldset>${GAP}</fieldset>`],
+  ["a section of questions", `<fieldset>${TONE}</fieldset>`],
+  ["one question", TONE],
+])
+  test(`a bar's buttons stand at the end of its settings, in no row of their own (${settings})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Bar",
+        `<h1>Bar</h1><lf-playground id="bar" label="Which?" controls="top"><form>${markup}
+<footer><button>Use it</button></footer></form><p>The preview.</p></lf-playground>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const field = (await page.locator("#bar form > fieldset").boundingBox())!;
+    const send = (await page.getByRole("button", { name: "Use it" }).boundingBox())!;
+    expect(send.x).toBeGreaterThan(field.x + 100);
+    expect(send.y).toBeLessThan(field.y + field.height);
+  });
+
+test("a narrow pane of a workspace keeps the preview over its choices", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Bench",
+      `<header><h1>Bench</h1></header><div style="--lf-full-height: 1; container-type: size; inline-size: 30rem; flex: 1">
+<lf-playground id="pane" label="Which?" controls="top"><form><fieldset>${GAP}</fieldset><footer><button>Use it</button></footer></form>
+<div id="seen">${"<p>The preview.</p>".repeat(60)}</div></lf-playground></div>`,
+      { layout: "workspace" },
+    ),
+  );
+  await openPage(page, served.url);
+  const [seen, form] = [
+    (await page.locator("#seen").boundingBox())!,
+    (await page.locator("#pane > form").boundingBox())!,
+  ];
+  expect(seen.height).toBeGreaterThan(300);
+  expect(form.y).toBeGreaterThanOrEqual(seen.y + seen.height);
 });
 
 // With no reset button, a second press is a touch screen's only way back.

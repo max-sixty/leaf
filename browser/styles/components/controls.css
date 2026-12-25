@@ -199,7 +199,7 @@
    otherwise run under, a notice of news (surfaces.css), and under a finger, where the
    controls always show. */
 .lf-msg-head:has(> .lf-primary-news) > .lf-msg-control-room,
-.lf-thread-content:has(> .lf-thread-controls)
+.lf-thread-content:has(> .lf-thread-news)
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-msg-head

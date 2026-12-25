@@ -398,6 +398,10 @@ test("a playground its author got wrong says what to change", async () => {
       "preset Strict sets gap to 7, which it can't hold",
     ],
     [
+      `<input type="number" name="wait">${preset("wait", "soon")}${output}`,
+      "preset Strict sets wait to soon, which it can't hold",
+    ],
+    [
       `<select name="size"><option>S</option><option>L</option></select>${preset("size", "M")}${output}`,
       "preset Strict sets size to M, which it can't hold",
     ],

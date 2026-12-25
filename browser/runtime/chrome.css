@@ -331,6 +331,20 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Previous, the thread's place (`1/2`) and Next when two or more threads share a place
+     (records/thread/thread-head.js, `threadNavView`), drawn on a margin card's and the
+     floating panel's head lines alike. */
+  .lf-margin-preview-nav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-fine);
+  }
+  .lf-margin-preview-position {
+    white-space: nowrap;
+  }
   /* A comment box is the frame of the card it becomes, cut to a reply box around its
      words (response.css): it runs to the card's sides, and over the card's padding past
      the field the words stand in, which stands where the card's first message will. So
@@ -532,8 +546,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-items: center;
     gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
   }
-  /* Previous, the place and Next, as a thread card's head steps through its threads
-     (annotation-chrome.css), in the type of the head's other controls. The place's
+  /* Previous, the place and Next, as a thread's head steps through its threads
+     (`.lf-margin-preview-nav`, above), in the type of the head's other controls. The place's
      figures take one width each, so the room its widest count holds (`data-lf-room`,
      records/media.js) fits every count. */
   .lf-media-viewer-steps {

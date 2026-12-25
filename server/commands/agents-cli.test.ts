@@ -1487,6 +1487,22 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("names the package to add for a widget the page lacks in a message", () =>
+    Effect.gen(function* () {
+      const { comment, env, page } = yield* heldPage("cli-unknown-widget");
+      const refused = yield* runMainCliWithStdin(
+        ["thread", "reply", page, comment],
+        'Here:\n\n<lf-diagram id="w1"></lf-diagram>\n',
+        { env },
+      );
+      assert.notStrictEqual(refused.exitCode, 0, refused.stdout);
+      assert.include(
+        refused.stdout + refused.stderr,
+        "add `--package diagram` to `leaf page init`",
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   /** The report of a repair fork that began at `page`'s first revision. */
   const repairReport = (page: string) => ({
     done: "repair:1",

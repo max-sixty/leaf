@@ -83,7 +83,7 @@ import { backgroundFlash } from "../dom/motion.js";
 import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
-import { stepping } from "../records/current-target.js";
+import { stepping } from "../records/walks.js";
 import { prepareNavigationStep } from "../records/history.js";
 import {
   alreadyShown,

@@ -1549,7 +1549,7 @@ def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
     """Each page walk's letter is live on every page: on a page with no open thread,
     nothing on the user and no search, a press says so in the panel rather than doing
     nothing (dom/keyboard/AGENTS.md, "Page grammar"), and Shift's reverse says the same.
-    `h` is scoped to Changes mode (`change-walk.js`)."""
+    `h` is scoped to Changes mode (panel/page-walk-keys.js)."""
     page = open_page(
         browser, serve(leaf_page("Quiet", "<h1>Quiet</h1><p>Nothing to answer.</p>"))
     )

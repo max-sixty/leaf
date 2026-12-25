@@ -768,6 +768,151 @@ test("a tally counts its region's questions and walks them", async ({
   await expect(button).toHaveCount(0);
 });
 
+/** A mouse press leaves no question focused, so each press goes on from the last
+ *  question the walk reached. */
+test("repeated presses of a tally's Next question move on one each", async ({
+  page,
+  serve,
+}) => {
+  const keys = ["first", "second", "third"];
+  const groups = keys.map(
+    (key) =>
+      `<lf-group id="${key}-decision" label="Pick the ${key}">` +
+      `<h2 id="${key}-decision-h">Pick the ${key}</h2>` +
+      `<lf-options id="${key}"><lf-option id="${key}-a">Alpha</lf-option></lf-options></lf-group>`,
+  );
+  const served = await serve(
+    leafPage(
+      "A tallied queue",
+      '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next></lf-tally></p></header>' +
+        `<section id="queue">${groups.join("")}</section>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const button = page.locator("#left").getByRole("button", { name: "Next question" });
+  const box = (await button.boundingBox())!;
+  const middle = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  for (let turn = 0; turn < 5; turn += 1) {
+    await page.mouse.click(...middle);
+    await expect(page.locator(`#${keys[turn % 3]}-decision`)).toBeFocused();
+    await expectWalkPosition(page, `Question ${(turn % 3) + 1} of 3`);
+  }
+  // Two presses with nothing between them are two questions.
+  await page.mouse.click(...middle, { clickCount: 2 });
+  await expect(page.locator("#first-decision")).toBeFocused();
+});
+
+/** Five questions under a tally that stays in view, `apart` in height each. */
+const talliedPage = (apart: string) => {
+  const groups = [1, 2, 3, 4, 5].map(
+    (n) =>
+      `<lf-group id="q${n}" label="Pick ${n}"><h2 id="q${n}-h">Pick ${n}</h2>` +
+      `<lf-options id="o${n}"><lf-option id="a${n}">Alpha</lf-option></lf-options></lf-group>`,
+  );
+  return leafPage(
+    "A tallied queue",
+    `<style>#queue lf-group { min-height: ${apart} }</style>` +
+      '<header style="position: sticky; top: 0; z-index: 1"><lf-tally id="left" for="queue" next></lf-tally></header>' +
+      `<h1>Queue</h1><section id="queue">${groups.join("")}</section>`,
+  );
+};
+const nextButton = (page: Page) =>
+  page.locator("#left").getByRole("button", { name: "Next question" });
+
+// By the pointer alone, since a locator's click can scroll the page to its target.
+const clickMiddle = async (page: Page, at: Locator) => {
+  const box = (await at.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+};
+/** Shift+Tab over whatever stands between the user and the tally. */
+const tabToNext = async (page: Page) => {
+  const next = nextButton(page);
+  for (let i = 0; i < 40; i++) {
+    if (await next.evaluate((at) => at === document.activeElement)) break;
+    await page.keyboard.press("Shift+Tab");
+  }
+  await expect(next).toBeFocused();
+};
+
+for (const way of ["an answer", "an answer by key", "Escape"])
+  for (const press of ["mouse", "keyboard"])
+    test(`a tally goes on from the question last stood on (${way}, ${press})`, async ({
+      page,
+      serve,
+    }) => {
+      const served = await serve(talliedPage("90vh"));
+      await openPage(page, served.url);
+      await page.keyboard.press("q");
+      await expect(page.locator("#q1")).toBeFocused();
+      await page.locator("#q4").scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      if (way === "an answer") await page.locator("#a4").click();
+      else {
+        await page.locator("#a4 .lf-pick").focus();
+        await page.keyboard.press(way === "Escape" ? "Escape" : "Space");
+      }
+      if (way.startsWith("an answer"))
+        await expect(page.locator("#a4")).toHaveAttribute("selected", "");
+      if (press === "mouse") await clickMiddle(page, nextButton(page));
+      else {
+        await tabToNext(page);
+        await page.keyboard.press("Enter");
+      }
+      await expect(page.locator("#q5")).toBeFocused();
+    });
+
+test("a tally forgets the question walked to once the user goes to a thread", async ({
+  page,
+  serve,
+}) => {
+  // Its thread shows neither the question before it nor the one walked to.
+  const aside = '<div style="height: 150vh"></div><p id="aside">We ship on Friday.</p>';
+  const served = await serve(
+    talliedPage("90vh").replace('<lf-group id="q4"', `${aside}$&`),
+    { events: [userComment("Is that firm?", { element: "aside" })] },
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expect(page.locator("#q1")).toBeFocused();
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  // By the letter `g` draws on it, which takes the user nowhere on the way.
+  await page.keyboard.press("g");
+  const hints = page.locator(".lf-go-to-hint");
+  await expect(hints.first()).toBeVisible();
+  const next = (await nextButton(page).boundingBox())!;
+  const codes = await hints.evaluateAll(
+    (drawn, { x, y, height }) =>
+      drawn
+        .map((hint) => {
+          const box = hint.getBoundingClientRect();
+          const off = Math.hypot(
+            box.x + box.width / 2 - x,
+            box.y + box.height / 2 - y - height / 2,
+          );
+          return { off, code: hint.getAttribute("data-lf-hint-code")! };
+        })
+        .sort((a, b) => a.off - b.off)
+        .map(({ code }) => code),
+    next,
+  );
+  await page.keyboard.type(codes[0]!);
+  await expect(page.locator("#q4")).toBeFocused();
+});
+
+test("a tally pressed from the keyboard moves on one question a press", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(talliedPage("90vh"));
+  await openPage(page, served.url);
+  for (const n of [1, 2, 3, 4, 5, 1]) {
+    await tabToNext(page);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(`#q${n}`)).toBeFocused();
+  }
+});
+
 test("a tally's widening count leaves Next question in place", async ({
   page,
   serve,

@@ -1,41 +1,6 @@
 /* The fields of a form in Leaf's layout, which a page without a theme would show in the
- * browser's own black, square outline. A theme's fields and the page's own come over
- * these, which take a theme's own layer and weigh nothing in it. */
-@layer lf-reading-face {
-  @scope (lf-playground[controls] > form) to (lf-playground) {
-    :where(
-      input:not(
-        [type="button"],
-        [type="checkbox"],
-        [type="file"],
-        [type="image"],
-        [type="radio"],
-        [type="range"],
-        [type="reset"],
-        [type="submit"]
-      )
-    ),
-    :where(select),
-    :where(textarea) {
-      border: 1px solid var(--lf-border);
-      border-radius: var(--lf-r);
-      background-color: var(--lf-card);
-    }
-    :where(
-      input:not(
-          [type="button"],
-          [type="checkbox"],
-          [type="file"],
-          [type="image"],
-          [type="radio"],
-          [type="range"],
-          [type="reset"],
-          [type="submit"]
-        ):disabled
-    ),
-    :where(select:disabled),
-    :where(textarea:disabled) {
-      opacity: 0.5;
-    }
-  }
-}
+ * browser's own black, square outline: Leaf's field face (controls.css, "Face: Field"),
+ * drawn by `build/styles.mjs`. A theme's fields and the page's own come over these, which
+ * take a theme's own layer and weigh nothing in it. */
+
+@import "./vendor/field-face.css";

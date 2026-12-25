@@ -20,8 +20,8 @@ const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
 
 /** Leaf's control faces, as a page's own controls wear them: a word is a button, the
  * commit a submit button, HTML's word for the action that commits a form, a choice a
- * label holding a radio or checkbox, and a field a text field or select. A symbol has
- * no page twin. */
+ * label holding a radio or checkbox, and a field a text field, text box or select. A
+ * symbol has no page twin. */
 const LEAF_ONTO_PAGE = {
   ".lf-btn": `button${PAGE_CONTROL}`,
   ".lf-icon-action": null,
@@ -30,6 +30,7 @@ const LEAF_ONTO_PAGE = {
   ".lf-ui": PAGE_CONTROL,
   input: "input",
   select: "select",
+  textarea: "textarea",
   option: "option",
 };
 
@@ -132,6 +133,8 @@ function partitionRegions(text, name, from) {
 const PAGE_SCOPE = ":root, [data-lf-authored]:not(.lf-markdown-body)";
 const PROSE_SCOPE =
   ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";
+/** A playground's form, whose fields wear the face on a page with no theme too. */
+const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
 const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 
 export async function styleOutputs() {
@@ -184,6 +187,13 @@ export async function styleOutputs() {
     "packages/reading/vendor/reading-faces.css",
     Buffer.from(
       `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${inlineFace}\n${codeFace}\n${proseFace}\n}\n}\n`,
+    ),
+  );
+  const [[controls]] = styleEntries;
+  outputs.set(
+    "packages/playground/vendor/field-face.css",
+    Buffer.from(
+      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(controls, ["Face: Field"])}\n}\n}\n`,
     ),
   );
   return outputs;

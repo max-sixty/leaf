@@ -1977,7 +1977,8 @@ input[data-lf-voice="leaf"]::placeholder {
       [type="submit"]
     )
 ),
-:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])) {
+:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])),
+:where(textarea.lf-ui) {
   height: var(--lf-line);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
@@ -2000,7 +2001,8 @@ input[data-lf-voice="leaf"]::placeholder {
       [type="submit"]
     ):disabled
 ),
-:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"]):disabled) {
+:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"]):disabled),
+:where(textarea.lf-ui:disabled) {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -2015,8 +2017,14 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(select.lf-ui[multiple]) {
   height: auto;
 }
+/* A page's own text box: a frame of lines, as many as its `rows`. */
+:where(textarea.lf-ui) {
+  height: auto;
+  padding-block: var(--lf-sp-2);
+}
 :where(
   select,
+  textarea,
   input:not(
     [type="checkbox"],
     [type="radio"],

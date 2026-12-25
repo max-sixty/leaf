@@ -237,20 +237,24 @@ def playwright(
         ).returncode  # fmt: skip
     data = json.loads(report_file.read_text()) if report_file.exists() else {}
     runs: dict[str, list[Outcome]] = defaultdict(list)
+    # Each spec and the `path:LINE` of every declaration that encloses a test, since
+    # Playwright's `:LINE` filter matches a describe as well as a test.
+    named: set[str] = set()
 
-    def walk(suite: dict, titles: tuple[str, ...]) -> None:
+    def walk(suite: dict, titles: tuple[str, ...], lines: tuple[str, ...]) -> None:
         for spec in suite.get("specs", []):
             path = relative(Path(data["config"]["rootDir"], spec["file"]))
             where = f"{path}:{spec['line']}"
+            named.update((str(path), where, *(f"{path}:{n}" for n in lines)))
             name = " › ".join((*titles, spec["title"]))
             for test in spec["tests"]:
                 key = f"{where} › {name} [{test['projectName']}]"
-                runs[key].append(playwright_outcome(test["results"]))
+                runs[key].append(playwright_outcome(test))
         for child in suite.get("suites", []):
-            walk(child, (*titles, child["title"]))
+            walk(child, (*titles, child["title"]), (*lines, str(child.get("line", 0))))
 
     for suite in data.get("suites", []):
-        walk(suite, ())
+        walk(suite, (), ())
     # Errors outside any test, such as a worker that crashed between tests.
     errors = "\n".join(
         ANSI.sub("", e.get("message", "")) for e in data.get("errors", [])
@@ -263,13 +267,10 @@ def playwright(
             f"{errors or log.read_text()[-2000:]}"
         )
     for name in selection:
-        line = m.group(1) if (m := SPEC.search(name)) else None
-        path = name.removesuffix(line or "")
-        if not any(
-            item.partition(" › ")[0].rpartition(":")[0].endswith(path)
-            and (not line or item.partition(" › ")[0].endswith(line))
-            for item in runs
-        ):
+        line = m.group(1) if (m := SPEC.search(name)) else ""
+        path = Path(name.removesuffix(line))
+        target = f"{relative(path) if path.is_absolute() else path}{line}"
+        if not any(n.endswith(target) for n in named):
             raise click.ClickException(f"Playwright ran no test {name} names.")
     items = sorted(runs)
     missing = Outcome("not run", f"not in the report (Playwright exited {status})")
@@ -279,17 +280,20 @@ def playwright(
     ]
 
 
-def playwright_outcome(results: list[dict]) -> Outcome:
-    """One repeat's outcome from its results (one, with no retries)."""
-    if not results:
+def playwright_outcome(test: dict) -> Outcome:
+    """One repeat's outcome, read from Playwright's verdict on it, so a `test.fail()`
+    test that fails passes; with no retries, it has one result."""
+    if not test["results"]:
         return Outcome("not run", "Playwright did not run it")
-    result = results[-1]
-    if result["status"] == "passed":
-        return Outcome("passed")
-    if result["status"] == "skipped":
+    if test["status"] == "skipped":
         return Outcome("skipped")
+    if test["status"] == "expected":
+        return Outcome("passed")
+    result = test["results"][-1]
     error = result.get("error") or {}
     text = ANSI.sub("", error.get("message", "") or result["status"])
+    if result["status"] == "passed":
+        text = f"passed, but expected to be {test['expectedStatus']}"
     if place := error.get("location"):
         text = f"{relative(Path(place['file']))}:{place['line']}: {text}"
     return Outcome("failed", text)

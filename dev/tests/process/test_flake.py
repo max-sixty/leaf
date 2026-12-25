@@ -120,6 +120,8 @@ def test_flake_counts_each_repeat_of_a_playwright_spec(tmp_path, monkeypatch):
         "    expect(info.repeatEachIndex % 2).toBe(0);\n"
         "  });\n"
         '  test("skips", async () => test.skip());\n'
+        '  test("fails as expected", async () => { test.fail(); expect(0).toBe(1); });\n'
+        '  test("passes when expected to fail", async () => { test.fail(); });\n'
         "});\n"
     )
     monkeypatch.setattr(flake, "ROOT", tmp_path)
@@ -137,5 +139,15 @@ def test_flake_counts_each_repeat_of_a_playwright_spec(tmp_path, monkeypatch):
     # A selection that names no test is refused rather than read as a green run.
     result = run(flake.flake, ["e2e/probe.spec.ts:3", "e2e/probe.spec.ts:5"])
     assert "Playwright ran no test e2e/probe.spec.ts:5 names." in result.output
+    # A describe's line runs its tests, and Playwright's verdict decides each: a
+    # `test.fail()` test passes when it fails.
+    result = run(
+        flake.flake, ["--copies", "1", "--project", "a", "e2e/probe.spec.ts:2"]
+    )
+    assert "| `e2e/probe.spec.ts:7 › probe › fails as expected [a]` | 1 | 0 |" in (
+        result.output
+    )
+    assert "probe › passes when expected to fail [a]` | 0 | 1 |" in result.output
+    assert "passed, but expected to be failed" in result.output
     result = run(flake.flake, ["--project", "a", "test_x.py"])
     assert result.exit_code == 2, result.output

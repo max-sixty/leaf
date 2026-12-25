@@ -265,6 +265,20 @@ test("a click with no press before it opens no Design box over Capture area", as
   await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
 });
 
+test("a triple click chooses its target once", async ({ page, serve }) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint").first()).toBeVisible();
+  const { x, y } = await wordPoint(page.locator("#one"), "needle");
+  await page.mouse.click(x, y, { clickCount: 3 });
+  const box = page.locator(".lf-anchored-comment-box");
+  await expect(box).toBeVisible();
+  await rendered(page);
+  await expect(box).toBeVisible();
+  expect(await draftMarkId(page)).toBe("one");
+  expect(await page.evaluate(() => String(getSelection()))).toBe("");
+});
+
 test("a double click on the marked match selects it once", async ({ page, serve }) => {
   await openPage(page, (await serve(WORDS)).url);
   await page.keyboard.press("/");

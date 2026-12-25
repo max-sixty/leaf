@@ -216,13 +216,13 @@ const write = (controls                    , value      ) =>
     const on = (option        ) =>
       Array.isArray(value) ? value.includes(option) : value === option;
     if (isSelect(control)) {
-      const each = [...control.options];
+      const options = [...control.options];
       if (!control.multiple) {
         if ((chosenIn([control])[0] ?? null) === own) return false;
-        control.selectedIndex = each.findIndex(({ value }) => value === own);
+        control.selectedIndex = options.findIndex((option) => option.value === own);
         return true;
       }
-      const moved = each.filter((option) => option.selected !== on(option.value));
+      const moved = options.filter((option) => option.selected !== on(option.value));
       for (const option of moved) option.selected = on(option.value);
       return moved.length > 0;
     }

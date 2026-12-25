@@ -273,6 +273,44 @@ test(
 );
 
 test(
+  "a drawing on an Arabic page looks as it does elsewhere",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const drawings = (dir: string) => `<section dir="${dir}" id="${dir}">
+<lf-chart id="${dir}-chart"><pre>{ariaLabel: "Errors", marginLeft: 100, color: {legend: true},
+  marks: [Plot.barX([{team: "الفواتير", n: 12}, {team: "الحسابات", n: 42}], {x: "n", y: "team", fill: "team"})]}</pre></lf-chart>
+<lf-diagram id="${dir}-diagram"><pre>
+xychart-beta horizontal
+  x-axis ["الفواتير", "الحسابات"]
+  bar [12, 42]
+</pre></lf-diagram>
+<svg class="lf-drawing" viewBox="0 0 300 40"><text x="20" y="25">نسخ كامل.</text></svg></section>`;
+    const served = await serve(
+      leafPage("Drawings", `${drawings("ltr")}${drawings("rtl")}`),
+      { packages: ["diagram"] },
+    );
+    await openPage(page, served.url);
+
+    /** Where each word of a section's drawings stands across its drawing. */
+    const places = (dir: string) =>
+      page.locator(`#${dir} :is(svg text, [class$="-swatch"])`).evaluateAll((words) =>
+        words.map((word) => {
+          const drawing = word.closest("lf-chart, svg")!.getBoundingClientRect();
+          const across = word.getBoundingClientRect().left - drawing.left;
+          return [word.textContent, Math.round(across)] as const;
+        }),
+      );
+    const elsewhere = await places("ltr");
+    const words = elsewhere.map(([said]) => said);
+    expect(words.filter((said) => said === "الفواتير")).toHaveLength(3);
+    expect(words).toContain("نسخ كامل.");
+    expect(await places("rtl")).toEqual(elsewhere);
+    const sketched = page.locator("#rtl svg.lf-drawing text");
+    expect(await sketched.evaluate(readsDirection, "نسخ كامل.")).toBe("rtl");
+  },
+);
+
+test(
   "a widget's line starts where its words do, and a boxed label keeps its direction",
   ALL_ENGINES,
   async ({ browser, serve }) => {
@@ -320,41 +358,5 @@ test(
         await page.locator(".lf-filter-trigger").evaluate(readsDirection, label),
       ).toBe("rtl");
     });
-  },
-);
-
-test(
-  "a drawing on an Arabic page looks as it does elsewhere",
-  ALL_ENGINES,
-  async ({ page, serve }) => {
-    const drawings = (dir: string) => `<section dir="${dir}" id="${dir}">
-<lf-chart id="${dir}-chart"><pre>{ariaLabel: "Errors", marginLeft: 100, color: {legend: true},
-  marks: [Plot.barX([{team: "الفواتير", n: 12}, {team: "الحسابات", n: 42}], {x: "n", y: "team", fill: "team"})]}</pre></lf-chart>
-<lf-diagram id="${dir}-diagram"><pre>
-xychart-beta horizontal
-  x-axis ["الفواتير", "الحسابات"]
-  bar [12, 42]
-</pre></lf-diagram>
-<svg class="lf-drawing" viewBox="0 0 300 40"><text x="20" y="25">نسخ كامل</text></svg></section>`;
-    const served = await serve(
-      leafPage("Drawings", `${drawings("ltr")}${drawings("rtl")}`),
-      { packages: ["diagram"] },
-    );
-    await openPage(page, served.url);
-
-    /** Where each word of a section's drawings stands across its drawing. */
-    const places = (dir: string) =>
-      page.locator(`#${dir} :is(svg text, [class$="-swatch"])`).evaluateAll((words) =>
-        words.map((word) => {
-          const drawing = word.closest("lf-chart, svg")!.getBoundingClientRect();
-          const across = word.getBoundingClientRect().left - drawing.left;
-          return [word.textContent, Math.round(across)] as const;
-        }),
-      );
-    const elsewhere = await places("ltr");
-    const words = elsewhere.map(([said]) => said);
-    expect(words.filter((said) => said === "الفواتير")).toHaveLength(3);
-    expect(words).toContain("نسخ كامل");
-    expect(await places("rtl")).toEqual(elsewhere);
   },
 );

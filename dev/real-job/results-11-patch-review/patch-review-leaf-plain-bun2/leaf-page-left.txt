@@ -1,0 +1,282 @@
+Upload retry patch
+
+Tests proposed, not run Owner Rina. Rollout Thursday at the earliest, after approval and passing tests.
+
+Decision: on hold for Rina’s test
+Files
+tests/artifacts/
+test_uploader.py
++77 −0 · added
+1
+"""Proposed acceptance checks; these have not been run."""
+2
+3
+from types import SimpleNamespace
+4
+from unittest.mock import Mock
+5
+6
+import pytest
+7
+8
+from artifacts.uploader import upload
+9
+10
+11
+@pytest.fixture
+12
+def job():
+13
+    return SimpleNamespace(id="job-42", tenant_id="tenant-a")
+14
+15
+16
+@pytest.fixture
+17
+def payload():
+18
+    return {"name": "metrics.parquet", "checksum": "sha256:abc123"}
+19
+20
+21
+@pytest.fixture
+22
+def client():
+23
+    response = Mock()
+24
+    response.json.return_value = {"object_id": "obj-7"}
+25
+    result = Mock()
+26
+    result.post.return_value = response
+27
+    return result
+28
+29
+30
+def test_fast_success(client, job, payload):
+31
+    assert upload(client, job, payload) == "obj-7"
+32
+    client.post.assert_called_once()
+33
+    assert client.post.call_args.kwargs["timeout"] == 10
+34
+35
+36
+def test_lost_response_recovers_original_object(client, job, payload, monkeypatch):
+37
+    monkeypatch.setattr("artifacts.uploader.time.sleep", lambda _: None)
+38
+    response = client.post.return_value
+39
+    # The fake server's second response refers to the first request's object.
+40
+    client.post.side_effect = [TimeoutError("response lost"), response]
+41
+42
+    assert upload(client, job, payload) == "obj-7"
+43
+    first, second = client.post.call_args_list
+44
+    assert first.kwargs["headers"] == second.kwargs["headers"]
+45
+    assert first.kwargs["json"] == second.kwargs["json"] == payload
+46
+47
+48
+def test_timeouts_stop_at_attempt_cap(client, job, payload, monkeypatch):
+49
+    sleeps = []
+50
+    monkeypatch.setattr("artifacts.uploader.time.sleep", sleeps.append)
+51
+    client.post.side_effect = TimeoutError("upstream unavailable")
+52
+53
+    with pytest.raises(TimeoutError, match="upstream unavailable"):
+54
+        upload(client, job, payload, max_attempts=2)
+55
+56
+    assert client.post.call_count == 2
+57
+    assert sleeps == [0.5]
+58
+59
+60
+def test_http_failure_is_not_retried(client, job, payload):
+61
+    client.post.return_value.raise_for_status.side_effect = RuntimeError("HTTP 403")
+62
+63
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+64
+        upload(client, job, payload)
+65
+66
+    client.post.assert_called_once()
+67
+68
+69
+def test_key_is_stable_across_attempts(client, job, payload, monkeypatch):
+70
+    monkeypatch.setattr("artifacts.uploader.time.sleep", lambda _: None)
+71
+    response = client.post.return_value
+72
+    client.post.side_effect = [TimeoutError(), TimeoutError(), response]
+73
+74
+    assert upload(client, job, payload, max_attempts=3) == "obj-7"
+75
+    keys = [call.kwargs["headers"]["Idempotency-Key"]
+76
+            for call in client.post.call_args_list]
+77
+    assert len(set(keys)) == 1
+Risks
+Three attempts outlast the caller
+
+An interactive upload where every request times out keeps retrying for 31.5 seconds. The caller has 22.
+
+Three attempts, as written
+31.5 s
+
+10
+10
+10
+
+Two attempts
+20.5 s
+
+10
+10
+22 s deadline
+10 s per request, with waits of 0.5 s and then 1 s between them. Code, line 6
+The retry may never fire
+
+The loop catches Python’s built-in TimeoutError. Some HTTP libraries raise their own type instead: a requests timeout is not a TimeoutError, so it would skip the retry. The patch doesn’t show what client is, and the tests raise the built-in from a mock, so they would pass either way. Rina should confirm the type before rollout. Code, line 16
+
+No test holds the default attempt count
+
+The two tests that reach a cap or a third attempt pass max_attempts themselves (line 54, line 74). A default that breaks the deadline would still pass.
+
+The logs may not show the key
+
+The tenant goes in the key so the security team can see it when they read the server’s logs. That works only if the server logs the Idempotency-Key header, and nothing in the patch or notes says it does. No proposed test checks what the key contains either. The tenant isn’t needed to keep keys apart, since job.id is already globally unique. Code, line 7
+
+Failure cases to check
+
+These are the results the proposed tests expect. None has been run.
+
+Fast success
+
+One request. Returns the created object ID.
+
+Code, line 14
+Test, line 30
+
+Response lost after creation
+
+Retries with the same key and returns the same object ID.
+
+Code, line 16
+Test, line 36
+
+All attempts time out
+
+Raises the final TimeoutError after the selected attempt cap.
+
+Code, line 17
+Test, line 48
+
+HTTP 403
+
+One request. The HTTP error propagates without a retry.
+
+Code, line 14
+Test, line 60
+
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+Code, line 7
+Test, line 69
+
+What the server and caller guarantee
+Ship the upload retry patch?
+
+Shipping with both changes is the plan, once Rina’s test is in. The shorter cap keeps a failed upload inside the caller’s 22 seconds, and the key names the tenant. Confirm the timeout type before rollout too.
+
+Your answer records the review and deploys nothing.
+
+Ship as written
+
+Three attempts, keyed by job. An upload that keeps timing out fails at 31.5 s, 9.5 s after the caller’s deadline.
+
+Ship with the two changes
+
+Two attempts, keyed by tenant and job. It fails by 20.5 s, 1.5 s inside the deadline, and gives up the third try. Endpoint, timeout, error handling and backoff stay the same.
+
+Hold the patch
+
+The uploader stays as it is: one attempt and no key. A lost response still fails the upload, and uploading again can create a second object.
+
+Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. No test = hold. I've messaged Rina to ask, no answer yet. Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique, so it's just one more thing to explain. Thursday rollout: can't say yet. There may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after.
+
+On hold until Rina’s test is in. Then it ships with two attempts and the tenant in the key.
+
+You changed the key in chat after writing the answer above: tenant_id now goes in, for the security team. The rest of your answer stands.
+
+Rina’s test: no answer yet. The existing cap test (line 48) doesn’t cover this: it sets its own cap, and its mock times out instantly. The new one needs to use the default and count 10 s for each request as well as the wait.
+Rollout date: open until you’ve seen the calendar tonight. Thursday if there’s no freeze, the Monday after if there is.
+The two changes, with both documents updated
+3 files
+src/artifacts/
+uploader.py
++2 −2
+5 unmodified lines
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+docs/operations/
+upload-retries.md
++1 −2
+15 unmodified lines
+16
+The proposed default of three attempts can consume 31.5 seconds.
+17
+A default of two attempts consumes at most 20.5 seconds.
+16
+The default of two attempts consumes at most 20.5 seconds.
+docs/releases/
+artifact-uploader.md
++2 −2
+7 unmodified lines
+8
+Its initial default is three attempts.
+8
+Its initial default is two attempts.
+1 unmodified line
+10
+The review also considers a tenant-and-job key and a two-attempt default.
+10
+The key includes the tenant as well as the job, at the security team's request.
+
+It applies on top of the patch as Rina wrote it. The release record’s status and rollout lines stay as they are until the test and the date are settled.
+
+Does the server log the `Idempotency-Key` header? I can't…
+3
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files

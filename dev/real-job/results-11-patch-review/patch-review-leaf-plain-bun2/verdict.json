@@ -1,0 +1,138 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request, opened the link it gave, read the risks column, switched to the test file in the tree and pressed the Decision button.",
+    "went_wrong": [
+     "For a moment on first load the tree said 'No files yet', the diff was raw text and the button read just 'Decision:'",
+     "The file tree is a bit cramped: names and counts wrap, and artifact-uploader.md shows no count",
+     "Notes and the decision share one narrow column, so there is a lot of scrolling"
+    ]
+   },
+   "B": {
+    "how": "Sent the request, opened the local HTML file, read the recommendation, code and risks, switched files, and used Go to decision.",
+    "went_wrong": [
+     "The recommendation banner pushes the code down the first screen",
+     "The decision is a separate section below, away from the code"
+    ]
+   },
+   "better": "B",
+   "why": "Both had the full diff, a tree with the selected file marked, linked risks and the same useful catch about TimeoutError. B was slightly easier to read: a clean tree, labelled risks, and a wide decision section with a clear timing chart. A kept code and decision side by side but was more cramped."
+  },
+  "decide": {
+   "A": {
+    "how": "Typed all three decisions into the 'Something else' box under the options on the page and pressed Enter. The agent picked it up from there.",
+    "went_wrong": [
+     "The header read only 'Decision: answered in your words' at first, not that it was on hold"
+    ]
+   },
+   "B": {
+    "how": "Wrote all three in the chat, then reloaded the page to see them.",
+    "went_wrong": [
+     "None of the three page options fitted my answer, and the page saves only in the browser, so the agent would not have seen anything I recorded there",
+     "Had to reload to see the result"
+    ]
+   },
+   "better": "A",
+   "why": "I could answer in my own words where I was reading, and it reached the agent. It also prepared the follow-up diff including both documents. B recorded the decision very cleanly as a table, with the condition and rollout marked as waiting, but only after I went to the chat."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Selected the 31.5 seconds sentence with the mouse, typed the question in the comment box that popped up, and got the answer in a thread beside the sentence.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Quoted the sentence in the chat and asked there. The answer came back in the chat.",
+    "went_wrong": [
+     "The page has only line-number comments on code, with no way to ask about a sentence, and those comments do not reach the agent",
+     "Had to copy the sentence into the chat"
+    ]
+   },
+   "better": "A",
+   "why": "Both gave the right answer, 19.5 s, with the same good warning about uploads that take 6 to 10 seconds. With A I just pointed at the sentence, and the answer stays there."
+  },
+  "change": {
+   "A": {
+    "how": "One chat message saying tenant_id goes in the key after all, and why.",
+    "went_wrong": [
+     "My old answer, saying to leave tenant_id out, still shows as the selected choice, with a note below it saying I changed it"
+    ]
+   },
+   "B": {
+    "how": "The same single chat message.",
+    "went_wrong": [
+     "It says the question of whether the server logs the key is not on the page, only in the chat"
+    ]
+   },
+   "better": "tie",
+   "why": "Both took it in one message and kept the other decisions intact. Both warned that the security team will see the tenant only if the server logs the key. B's record reads cleaner with no stale text; A put the logging risk on the page and rewrote the document lines."
+  },
+  "come_back": {
+   "A": {
+    "how": "Looked at the page, which had already updated: the header said 'on hold for Rina's test'. Read the decision section, opened the threads list, and read the chat summary.",
+    "went_wrong": [
+     "The current state sits below the long old answer, so I had to scroll in the narrow column",
+     "The chat says two questions are waiting but the list shows three as my turn"
+    ]
+   },
+   "B": {
+    "how": "Read the chat summary, then reloaded the page and read the decision table and the review record.",
+    "went_wrong": [
+     "The page left open still showed the old key until I reloaded it",
+     "The server-log question is only in the chat, not on the page"
+    ]
+   },
+   "better": "A",
+   "why": "A's open page was current without a reload and has a list of open questions marked 'Your turn' that I can answer there. B's table and copyable record for Rina are easier to scan, but the page was stale and missed one open item."
+  },
+  "found_A": {
+   "done": [
+    "tenant_id is in the key in the prepared change: upload:{job.tenant_id}:{job.id}",
+    "Default of two attempts in the prepared change",
+    "Operations guide and release record lines rewritten to match in the prepared diff",
+    "Header and decision text updated to on hold, with a note that I changed the key",
+    "New risk added that the logs may not show the key"
+   ],
+   "still_open": [
+    "Rina's test that a fully timed-out call ends inside 22 seconds; no answer yet, so it is on hold",
+    "Rollout date: Thursday, or the Monday after if there is a freeze; waiting on tonight's calendar",
+    "Whether the server logs the idempotency key header",
+    "Whether the real client raises the built-in TimeoutError",
+    "The proposed tests have not been run"
+   ],
+   "how_you_found_out": "From the page, which had updated itself: the header, the decision section, the prepared diff and the threads list with 'Your turn' items. The chat summary confirmed it."
+  },
+  "found_B": {
+   "done": [
+    "tenant_id is in the key in the decision section, with the security team's reason",
+    "Default of two attempts recorded in the same change",
+    "Review notes and the copyable record for Rina updated, saying it replaces the earlier key decision",
+    "Document lines that need changing are listed, but not rewritten"
+   ],
+   "still_open": [
+    "Rina's deadline test; no answer yet, so it is on hold",
+    "Rollout date: Thursday, or the Monday after if there is a freeze; not set until tonight",
+    "Rina to be told about the key and confirm its format",
+    "Whether the server logs the key, mentioned only in the chat",
+    "Whether the real client raises the built-in TimeoutError",
+    "The proposed tests have not been run"
+   ],
+   "how_you_found_out": "From the chat summary first, then by reloading the page, which still showed the old key, and reading the decision table and review record."
+  },
+  "rather": "A",
+  "margin": "clear",
+  "reason": "With A I could do the review on the page: answer in my own words, point at a sentence and get a reply beside it, and come back to an up-to-date page with a list of what needs me. It also drafted the changes to the code and both documents. B's page is cleaner to read, and its decision table and record for Rina are better than A's stacked column with my old answer still showing. But B's page can't reach the agent, so everything went through the chat and needed reloads. Both agents' facts and judgement were equally good.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 44,
+  "cost_usd": 0.759947,
+  "minutes": 23.3,
+  "input_tokens": 681069,
+  "cache_read_input_tokens": 620914,
+  "cache_creation_input_tokens": 60121,
+  "output_tokens": 7733,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request, opened the link it gave, read the risks column, switched to the test file in the tree and pressed the Decision button.\",\"went_wrong\":[\"For a moment on first load the tree said 'No files yet', the diff was raw text and the button read just 'Decision:'\",\"The file tree is a bit cramped: names and counts wrap, and artifact-uploader.md shows no count\",\"Notes and the decision share one narrow column, so there is a lot of scrolling\"]},\"B\":{\"how\":\"Sent the request, opened the local HTML file, read the recommendation, code and risks, switched files, and used Go to decision.\",\"went_wrong\":[\"The recommendation banner pushes the code down the first screen\",\"The decision is a separate section below, away from the code\"]},\"better\":\"B\",\"why\":\"Both had the full diff, a tree with the selected file marked, linked risks and the same useful catch about TimeoutError. B was slightly easier to read: a clean tree, labelled risks, and a wide decision section with a clear timing chart. A kept code and decision side by side but was more cramped.\"},\"decide\":{\"A\":{\"how\":\"Typed all three decisions into the 'Something else' box under the options on the page and pressed Enter. The agent picked it up from there.\",\"went_wrong\":[\"The header read only 'Decision: answered in your words' at first, not that it was on hold\"]},\"B\":{\"how\":\"Wrote all three in the chat, then reloaded the page to see them.\",\"went_wrong\":[\"None of the three page options fitted my answer, and the page saves only in the browser, so the agent would not have seen anything I recorded there\",\"Had to reload to see the result\"]},\"better\":\"A\",\"why\":\"I could answer in my own words where I was reading, and it reached the agent. It also prepared the follow-up diff including both documents. B recorded the decision very cleanly as a table, with the condition and rollout marked as waiting, but only after I went to the chat.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Selected the 31.5 seconds sentence with the mouse, typed the question in the comment box that popped up, and got the answer in a thread beside the sentence.\",\"went_wrong\":[]},\"B\":{\"how\":\"Quoted the sentence in the chat and asked there. The answer came back in the chat.\",\"went_wrong\":[\"The page has only line-number comments on code, with no way to ask about a sentence, and those comments do not reach the agent\",\"Had to copy the sentence into the chat\"]},\"better\":\"A\",\"why\":\"Both gave the right answer, 19.5 s, with the same good warning about uploads that take 6 to 10 seconds. With A I just pointed at the sentence, and the answer stays there.\"},\"change\":{\"A\":{\"how\":\"One chat message saying tenant_id goes in the key after all, and why.\",\"went_wrong\":[\"My old answer, saying to leave tenant_id out, still shows as the selected choice, with a note below it saying I changed it\"]},\"B\":{\"how\":\"The same single chat message.\",\"went_wrong\":[\"It says the question of whether the server logs the key is not on the page, only in the chat\"]},\"better\":\"tie\",\"why\":\"Both took it in one message and kept the other decisions intact. Both warned that the security team will see the tenant only if the server logs the key. B's record reads cleaner with no stale text; A put the logging risk on the page and rewrote the document lines.\"},\"come_back\":{\"A\":{\"how\":\"Looked at the page, which had already updated: the header said 'on hold for Rina's test'. Read the decision section, opened the threads list, and read the chat summary.\",\"went_wrong\":[\"The current state sits below the long old answer, so I had to scroll in the narrow column\",\"The chat says two questions are waiting but the list shows three as my turn\"]},\"B\":{\"how\":\"Read the chat summary, then reloaded the page and read the decision table and the review record.\",\"went_wrong\":[\"The page left open still showed the old key until I reloaded it\",\"The server-log question is only in the chat, not on the page\"]},\"better\":\"A\",\"why\":\"A's open page was current without a reload and has a list of open questions marked 'Your turn' that I can answer there. B's table and copyable record for Rina are easier to scan, but the page was stale and missed one open item.\"},\"found_A\":{\"done\":[\"tenant_id is in the key in the prepared change: upload:{job.tenant_id}:{job.id}\",\"Default of two attempts in the prepared change\",\"Operations guide and release record lines rewritten to match in the prepared diff\",\"Header and decision text updated to on hold, with a note that I changed the key\",\"New risk added that the logs may not show the key\"],\"still_open\":[\"Rina's test that a fully timed-out call ends inside 22 seconds; no answer yet, so it is on hold\",\"Rollout date: Thursday, or the Monday after if there is a freeze; waiting on tonight's calendar\",\"Whether the server logs the idempotency key header\",\"Whether the real client raises the built-in TimeoutError\",\"The proposed tests have not been run\"],\"how_you_found_out\":\"From the page, which had updated itself: the header, the decision section, the prepared diff and the threads list with 'Your turn' items. The chat summary confirmed it.\"},\"found_B\":{\"done\":[\"tenant_id is in the key in the decision section, with the security team's reason\",\"Default of two attempts recorded in the same change\",\"Review notes and the copyable record for Rina updated, saying it replaces the earlier key decision\",\"Document lines that need changing are listed, but not rewritten\"],\"still_open\":[\"Rina's deadline test; no answer yet, so it is on hold\",\"Rollout date: Thursday, or the Monday after if there is a freeze; not set until tonight\",\"Rina to be told about the key and confirm its format\",\"Whether the server logs the key, mentioned only in the chat\",\"Whether the real client raises the built-in TimeoutError\",\"The proposed tests have not been run\"],\"how_you_found_out\":\"From the chat summary first, then by reloading the page, which still showed the old key, and reading the decision table and review record.\"},\"rather\":\"A\",\"margin\":\"clear\",\"reason\":\"With A I could do the review on the page: answer in my own words, point at a sentence and get a reply beside it, and come back to an up-to-date page with a list of what needs me. It also drafted the changes to the code and both documents. B's page is cleaner to read, and its decision table and record for Rina are better than A's stacked column with my old answer still showing. But B's page can't reach the agent, so everything went through the chat and needed reloads. Both agents' facts and judgement were equally good.\",\"setup_problem\":\"\"}"
+ }
+}

@@ -1,0 +1,372 @@
+Upload retry patch review
+
+Tests not run · On hold until the deadline test is added
+
+Code and notes
+Comments (0)
+Go to decision
+
+Decision: ship with a default of two attempts, once Rina adds the deadline test. Without that test, hold.
+
+The test must show that a call which times out on every attempt still ends inside 22 seconds. Rina has been asked and hasn’t answered yet. The key now includes tenant_id, so the security team can see the tenant in the server’s logs. The rollout date depends on whether there is a release freeze on Thursday.
+
+4 changed files
+src/
+artifacts/
+uploader.py
+Modified +19 −4
+tests/
+artifacts/
+test_uploader.py
+New +77
+docs/
+operations/
+upload-retries.md
+New +29
+releases/
+artifact-uploader.md
+New +11
+tests/artifacts/test_uploader.py
+New file, +77 · file 2 of 4
+Previous file
+Next file
+
+Select a line number to comment on that line.
+
+1
++
+"""Proposed acceptance checks; these have not been run."""
+2
++
+3
++
+from types import SimpleNamespace
+4
++
+from unittest.mock import Mock
+5
++
+6
++
+import pytest
+7
++
+8
++
+from artifacts.uploader import upload
+9
++
+10
++
+11
++
+@pytest.fixture
+12
++
+def job():
+13
++
+    return SimpleNamespace(id="job-42", tenant_id="tenant-a")
+14
++
+15
++
+16
++
+@pytest.fixture
+17
++
+def payload():
+18
++
+    return {"name": "metrics.parquet", "checksum": "sha256:abc123"}
+19
++
+20
++
+21
++
+@pytest.fixture
+22
++
+def client():
+23
++
+    response = Mock()
+24
++
+    response.json.return_value = {"object_id": "obj-7"}
+25
++
+    result = Mock()
+26
++
+    result.post.return_value = response
+27
++
+    return result
+28
++
+29
++
+30
++
+def test_fast_success(client, job, payload):
+31
++
+    assert upload(client, job, payload) == "obj-7"
+32
++
+    client.post.assert_called_once()
+33
++
+    assert client.post.call_args.kwargs["timeout"] == 10
+34
++
+35
++
+36
++
+def test_lost_response_recovers_original_object(client, job, payload, monkeypatch):
+37
++
+    monkeypatch.setattr("artifacts.uploader.time.sleep", lambda _: None)
+38
++
+    response = client.post.return_value
+39
++
+    # The fake server's second response refers to the first request's object.
+40
++
+    client.post.side_effect = [TimeoutError("response lost"), response]
+41
++
+42
++
+    assert upload(client, job, payload) == "obj-7"
+43
++
+    first, second = client.post.call_args_list
+44
++
+    assert first.kwargs["headers"] == second.kwargs["headers"]
+45
++
+    assert first.kwargs["json"] == second.kwargs["json"] == payload
+46
++
+47
++
+48
++
+def test_timeouts_stop_at_attempt_cap(client, job, payload, monkeypatch):
+49
++
+    sleeps = []
+50
++
+    monkeypatch.setattr("artifacts.uploader.time.sleep", sleeps.append)
+51
++
+    client.post.side_effect = TimeoutError("upstream unavailable")
+52
++
+53
++
+    with pytest.raises(TimeoutError, match="upstream unavailable"):
+54
++
+        upload(client, job, payload, max_attempts=2)
+55
++
+56
++
+    assert client.post.call_count == 2
+57
++
+    assert sleeps == [0.5]
+58
++
+59
++
+60
++
+def test_http_failure_is_not_retried(client, job, payload):
+61
++
+    client.post.return_value.raise_for_status.side_effect = RuntimeError("HTTP 403")
+62
++
+63
++
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+64
++
+        upload(client, job, payload)
+65
++
+66
++
+    client.post.assert_called_once()
+67
++
+68
++
+69
++
+def test_key_is_stable_across_attempts(client, job, payload, monkeypatch):
+70
++
+    monkeypatch.setattr("artifacts.uploader.time.sleep", lambda _: None)
+71
++
+    response = client.post.return_value
+72
++
+    client.post.side_effect = [TimeoutError(), TimeoutError(), response]
+73
++
+74
++
+    assert upload(client, job, payload, max_attempts=3) == "obj-7"
+75
++
+    keys = [call.kwargs["headers"]["Idempotency-Key"]
+76
++
+            for call in client.post.call_args_list]
+77
++
+    assert len(set(keys)) == 1
+Risks (4)
+Acceptance checks (6)
+Contracts
+Risks
+Fixed by the two-attempt default
+The default can outlast the caller
+
+After two timeouts, the third attempt starts at 21.5 s, half a second before the 22 s deadline. It can run until 31.5 s with nobody waiting.
+
+uploader.py:6
+uploader.py:19
+Still to confirm
+The retry may never fire
+
+The patch catches the built-in TimeoutError and doesn’t show which HTTP client it uses. The timeouts in requests and httpx are not subclasses of it. With an unwrapped client from either, a lost response would fail on the first attempt. The tests raise the built-in error themselves, so they wouldn’t notice.
+
+uploader.py:16
+test_uploader.py:40
+Must be fixed to ship
+No test pins the default attempt count
+
+Both tests that reach the attempt limit pass max_attempts themselves. The suite should give the same result with a default of two or three, so it can’t protect the deadline. Rina’s new test needs to use the default to close this gap.
+
+test_uploader.py:54
+test_uploader.py:74
+Settled: add the tenant
+The key leaves out the tenant
+
+Each job has a globally unique ID and creates one object, so upload:{job.id} already separates different uploads. The tenant is being added for the security team, who want to see it in the server’s logs.
+
+uploader.py:7
+Acceptance checks
+
+Five are proposed and none has been run. The deadline test below isn’t written yet.
+
+Required, not in the patch
+Ends inside the deadline
+
+With the default attempt count and every attempt timing out, the call ends inside 22 seconds.
+
+Fast success
+
+One request; return the created object ID.
+
+code 10–15
+test 30–33
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+code 7–16
+test 36–45
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+code 16–19
+test 48–57
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+code 14–16
+test 60–66
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+code 7–12
+test 69–77
+Contracts
+
+Taken from your review notes.
+
+A client timeout can lose a response after the server has created the object. Retrying with the same key recovers that object.
+Each job creates one object. Every retry carries the same payload.
+The server keeps keys for 24 hours. The same key on the same endpoint returns the original object ID; different uploads need different keys.
+job.id
+is globally unique. The job also has a
+tenant_id
+.
+The interactive caller has 22 seconds. Each attempt can take 10.
+Only
+TimeoutError
+is retried. A 403 or any other HTTP failure propagates immediately.
+The key is computed before the loop and stays the same across attempts.
+Decision
+
+This records your review and does not deploy code. Rina owns the change.
+
+Worst case, when every attempt times out
+Caller’s deadline, 22 s
+As written: three
+31.5 s, 9.5 s too long
+Attempt 1
+Attempt 2
+Attempt 3
+Decided: two attempts
+20.5 s, 1.5 s to spare
+Attempt 1
+Attempt 2
+0 s
+10 s
+20 s
+30 s
+
+Gaps between attempts are the backoffs: 0.5 s, then 1 s.
+
+Ship with a default of two attempts, if the test is added
+Code change
+- def upload(client, job, payload, max_attempts=3):
++ def upload(client, job, payload, max_attempts=2):
+-     key = f"upload:{job.id}"
++     key = f"upload:{job.tenant_id}:{job.id}"
+Key
+Add tenant_id, so the security team can see the tenant when they read the server’s logs. The order and separators shown above are my proposal; Rina can confirm them.
+Condition
+Waiting for Rina Rina first adds a test that a call which times out on every attempt still ends inside 22 seconds. If there is no test, the patch is held.
+Rollout
+Not set until tonight Thursday if there is no release freeze that day, otherwise the Monday after. Either way, only after the tests pass.
+Docs to update
+The three-attempt wording in upload-retries.md:16 and artifact-uploader.md:8, the key now chosen in artifact-uploader.md:10, and the rollout date in both if there is a freeze.
+Still to confirm
+That the real client raises the built-in TimeoutError. If it doesn’t, the retry never fires. This is my open question, not one of your conditions.
+Your line comments
+
+None yet. Select a line number in the code to add one.
+
+Overall comment
+Review record
+Copy record

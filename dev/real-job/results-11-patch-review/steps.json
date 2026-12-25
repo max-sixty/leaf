@@ -1,0 +1,4090 @@
+{
+ "patch-review-leaf-plain-bun1": {
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 297.6,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 18,
+       "seconds": 2.69599986076355,
+       "before_shown": 2.69599986076355,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 3,
+       "seconds": 7.362000226974487,
+       "before_shown": 7.362000226974487,
+       "dollars": 0.265476
+      },
+      "reading instructions": {
+       "times": 8,
+       "seconds": 7.02299952507019,
+       "before_shown": 7.02299952507019,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 4,
+       "seconds": 0.694000244140625,
+       "before_shown": 0.694000244140625,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 7,
+       "seconds": 139.27499985694885,
+       "before_shown": 139.27499985694885,
+       "dollars": 0.9514360000000001
+      },
+      "`leaf page check`": {
+       "times": 3,
+       "seconds": 81.37500023841858,
+       "before_shown": 81.37500023841858,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 10,
+       "seconds": 0.4270000457763672,
+       "before_shown": 0.4270000457763672,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 4,
+       "seconds": 12.72599983215332,
+       "before_shown": 12.72599983215332,
+       "dollars": 0.152945
+      },
+      "browser scripts it wrote": {
+       "times": 4,
+       "seconds": 40.382000207901,
+       "before_shown": 40.382000207901,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.1599998474121094,
+       "before_shown": 2.1599998474121094,
+       "dollars": 0.035073
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.4580278396606445,
+       "before_shown": 3.4580278396606445,
+       "dollars": 0.045192
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.041029
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 112.6,
+     "shown": 96.7,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.44899988174438477,
+       "before_shown": 0.32200002670288086,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 3.99399995803833,
+       "before_shown": 3.99399995803833,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 3.7880001068115234,
+       "before_shown": 3.7880001068115234,
+       "dollars": 0.055529
+      },
+      "reading instructions": {
+       "times": 3,
+       "seconds": 9.82200002670288,
+       "before_shown": 9.82200002670288,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 2,
+       "seconds": 1.874000072479248,
+       "before_shown": 1.874000072479248,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 47.66499996185303,
+       "before_shown": 47.66499996185303,
+       "dollars": 0.31037
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 38.473999977111816,
+       "before_shown": 26.976248025894165,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.184000253677368,
+       "before_shown": 2.184000253677368,
+       "dollars": 0.086355
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.0989997386932373,
+       "before_shown": 0.0989997386932373,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.204999923706055,
+       "before_shown": 0.0,
+       "dollars": 0.044415
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.046000003814697266,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 5.7e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.028767
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.047275
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 11.5,
+     "shown": 8.1,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.6080000400543213,
+       "before_shown": 0.15199995040893555,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 1.9559998512268066,
+       "before_shown": 1.9559998512268066,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf thread reply`": {
+       "times": 1,
+       "seconds": 4.307000160217285,
+       "before_shown": 4.307000160217285,
+       "dollars": 0.060076
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 1.812000036239624,
+       "before_shown": 1.684999942779541,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.7749998569488525,
+       "before_shown": 0.0,
+       "dollars": 0.041248
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.04200005531311035,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 4.2e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.032933
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.047255
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 35.1,
+     "shown": 18.9,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4070000648498535,
+       "before_shown": 0.2690000534057617,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 1.7949998378753662,
+       "before_shown": 1.7949998378753662,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 13.86300015449524,
+       "before_shown": 13.86300015449524,
+       "dollars": 0.094087
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 10.574999809265137,
+       "before_shown": 2.9282515048980713,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf task status`": {
+       "times": 1,
+       "seconds": 2.759999990463257,
+       "before_shown": 0.0,
+       "dollars": 0.056969
+      },
+      "`leaf task status`": {
+       "times": 1,
+       "seconds": 2.2210001945495605,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.6579999923706055,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.7749998569488525,
+       "before_shown": 0.0,
+       "dollars": 0.04992
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.046000003814697266,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.037777
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.09939200000000001
+      }
+     }
+    }
+   ]
+  },
+  "plain": {
+   "first page": [
+    {
+     "seconds": 202.8,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.4759681224822998,
+       "before_shown": 0.4759681224822998,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 11,
+       "seconds": 0.026999950408935547,
+       "before_shown": 0.026999950408935547,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 2.7300000190734863,
+       "before_shown": 2.7300000190734863,
+       "dollars": 0.050394
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.026000022888183594,
+       "before_shown": 0.026000022888183594,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 4.084000110626221,
+       "before_shown": 4.084000110626221,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 192.0829997062683,
+       "before_shown": 192.0829997062683,
+       "dollars": 0.975577
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 3.1680002212524414,
+       "before_shown": 3.1680002212524414,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 6,
+       "seconds": 0.1640000343322754,
+       "before_shown": 0.1640000343322754,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.017999887466430664,
+       "before_shown": 0.017999887466430664,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 54.4,
+     "shown": 42.8,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3600001335144043,
+       "before_shown": 0.0086669921875,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 48.22199988365173,
+       "before_shown": 42.72099995613098,
+       "dollars": 0.20993699999999998
+      },
+      "browser scripts it wrote": {
+       "times": 1,
+       "seconds": 3.0910000801086426,
+       "before_shown": 0.08987116813659668,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.619999885559082,
+       "before_shown": 0.0,
+       "dollars": 0.073975
+      },
+      "looking at a picture": {
+       "times": 3,
+       "seconds": 0.08800005912780762,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.01900005340576172,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 3.6,
+     "shown": 3.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3640000820159912,
+       "before_shown": 0.3640000820159912,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.2229998111724854,
+       "before_shown": 3.2229998111724854,
+       "dollars": 0.028262
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.013000011444091797,
+       "before_shown": 0.013000011444091797,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 17.6,
+     "shown": 10.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.08799982070922852,
+       "before_shown": 0.00931406021118164,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 10.759000062942505,
+       "before_shown": 10.217640161514282,
+       "dollars": 0.046719
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 1.8589999675750732,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.023999929428100586,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.855000019073486,
+       "before_shown": 0.0,
+       "dollars": 0.059806
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.015000104904174805,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-leaf-plain-bun2": {
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 335.4,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.6227142810821533,
+       "before_shown": 0.6227142810821533,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 16,
+       "seconds": 4.321000099182129,
+       "before_shown": 4.321000099182129,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 3,
+       "seconds": 6.7059996128082275,
+       "before_shown": 6.7059996128082275,
+       "dollars": 0.262682
+      },
+      "reading instructions": {
+       "times": 6,
+       "seconds": 2.0310003757476807,
+       "before_shown": 2.0310003757476807,
+       "dollars": 0.0
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 3.4100000858306885,
+       "before_shown": 3.4100000858306885,
+       "dollars": 0.075723
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 0.1510000228881836,
+       "before_shown": 0.1510000228881836,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 8,
+       "seconds": 141.48599934577942,
+       "before_shown": 141.48599934577942,
+       "dollars": 0.9328129999999999
+      },
+      "`leaf --root`": {
+       "times": 1,
+       "seconds": 0.6349999904632568,
+       "before_shown": 0.6349999904632568,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 3,
+       "seconds": 45.8289999961853,
+       "before_shown": 45.8289999961853,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 4,
+       "seconds": 122.0160002708435,
+       "before_shown": 122.0160002708435,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.694999933242798,
+       "before_shown": 2.694999933242798,
+       "dollars": 0.034518
+      },
+      "looking at a picture": {
+       "times": 8,
+       "seconds": 0.21400022506713867,
+       "before_shown": 0.21400022506713867,
+       "dollars": 0.0
+      },
+      "ToolSearch tool": {
+       "times": 1,
+       "seconds": 0.015000104904174805,
+       "before_shown": 0.015000104904174805,
+       "dollars": 0.0
+      },
+      "TaskStop tool": {
+       "times": 1,
+       "seconds": 0.021000146865844727,
+       "before_shown": 0.021000146865844727,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.871999979019165,
+       "before_shown": 1.871999979019165,
+       "dollars": 0.040178
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.3289999961853027,
+       "before_shown": 3.3289999961853027,
+       "dollars": 0.039561
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.028999805450439453,
+       "before_shown": 0.028999805450439453,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.040024
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 55.7,
+     "shown": 32.0,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.46200013160705566,
+       "before_shown": 0.13000011444091797,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.7230000495910645,
+       "before_shown": 0.7230000495910645,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 33.3439998626709,
+       "before_shown": 28.650999784469604,
+       "dollars": 0.253385
+      },
+      "reading instructions": {
+       "times": 2,
+       "seconds": 1.0409998893737793,
+       "before_shown": 1.0409998893737793,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 2,
+       "seconds": 0.38499999046325684,
+       "before_shown": 0.005000114440917969,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 9.757000207901001,
+       "before_shown": 1.4452974796295166,
+       "dollars": 0.0
+      },
+      "`leaf server start`": {
+       "times": 1,
+       "seconds": 5.460000038146973,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.873999834060669,
+       "before_shown": 0.0,
+       "dollars": 0.035141
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.0280001163482666,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.6059999465942383,
+       "before_shown": 0.0,
+       "dollars": 0.044904
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.019999980926513672,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.065102
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 11.2,
+     "shown": 8.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3380000591278076,
+       "before_shown": 0.2239999771118164,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 1.2730000019073486,
+       "before_shown": 1.2730000019073486,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 5.843000173568726,
+       "before_shown": 5.843000173568726,
+       "dollars": 0.060753
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 1.2769999504089355,
+       "before_shown": 1.2599997520446777,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.441999912261963,
+       "before_shown": 0.0,
+       "dollars": 0.037029
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.026999950408935547,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.033658
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.044668
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 43.7,
+     "shown": 25.4,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.30699992179870605,
+       "before_shown": 0.005174875259399414,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 24.0,
+       "before_shown": 24.0,
+       "dollars": 0.085563
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 14.745000123977661,
+       "before_shown": 1.4143006801605225,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.050999879837036,
+       "before_shown": 0.0,
+       "dollars": 0.054545
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.03400015830993652,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.5230000019073486,
+       "before_shown": 0.0,
+       "dollars": 0.046459
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.039999961853027344,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.069218
+      }
+     }
+    }
+   ]
+  },
+  "plain": {
+   "first page": [
+    {
+     "seconds": 277.8,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.2749810218811035,
+       "before_shown": 0.2749810218811035,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 14,
+       "seconds": 0.16099977493286133,
+       "before_shown": 0.16099977493286133,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 2.25,
+       "before_shown": 2.25,
+       "dollars": 0.048986
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.019999980926513672,
+       "before_shown": 0.019999980926513672,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 14.628999948501587,
+       "before_shown": 14.628999948501587,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 220.12799978256226,
+       "before_shown": 220.12799978256226,
+       "dollars": 1.1235039999999998
+      },
+      "Write or Edit": {
+       "times": 1,
+       "seconds": 0.043000221252441406,
+       "before_shown": 0.043000221252441406,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 9,
+       "seconds": 0.18600010871887207,
+       "before_shown": 0.18600010871887207,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 37.64300012588501,
+       "before_shown": 37.64300012588501,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.428999900817871,
+       "before_shown": 2.428999900817871,
+       "dollars": 0.034924
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.01900005340576172,
+       "before_shown": 0.01900005340576172,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 49.8,
+     "shown": 44.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4570000171661377,
+       "before_shown": 0.00521087646484375,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 38.83199977874756,
+       "before_shown": 34.043999910354614,
+       "dollars": 0.146953
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 5.170000314712524,
+       "before_shown": 5.157712936401367,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.4040000438690186,
+       "before_shown": 2.4040000438690186,
+       "dollars": 0.063101
+      },
+      "looking at a picture": {
+       "times": 3,
+       "seconds": 0.04799985885620117,
+       "before_shown": 0.04799985885620117,
+       "dollars": 0.0
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 2.875,
+       "before_shown": 2.875,
+       "dollars": 0.057546
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.01399993896484375,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 2.8,
+     "shown": 3.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.1530001163482666,
+       "before_shown": 0.1530001163482666,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.628000020980835,
+       "before_shown": 2.628000020980835,
+       "dollars": 0.028961
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.018999814987182617,
+       "before_shown": 0.018999814987182617,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 21.4,
+     "shown": 10.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.07800006866455078,
+       "before_shown": 0.016016006469726562,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 10.063999891281128,
+       "before_shown": 10.063999891281128,
+       "dollars": 0.04918
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 5.3460001945495605,
+       "before_shown": 0.09638833999633789,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.3229999542236328,
+       "before_shown": 0.0,
+       "dollars": 0.041502
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.023000001907348633,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.553999900817871,
+       "before_shown": 0.0,
+       "dollars": 0.043109
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.012000083923339844,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-leaf-plain-main1": {
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 220.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 17,
+       "seconds": 0.9560000896453857,
+       "before_shown": 0.9560000896453857,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 2,
+       "seconds": 4.2149999141693115,
+       "before_shown": 4.2149999141693115,
+       "dollars": 0.133987
+      },
+      "reading instructions": {
+       "times": 8,
+       "seconds": 2.1469995975494385,
+       "before_shown": 2.1469995975494385,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 3,
+       "seconds": 0.25,
+       "before_shown": 0.25,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 9,
+       "seconds": 144.05700063705444,
+       "before_shown": 144.05700063705444,
+       "dollars": 1.104989
+      },
+      "`leaf page check`": {
+       "times": 3,
+       "seconds": 33.89299988746643,
+       "before_shown": 33.89299988746643,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 9,
+       "seconds": 0.39799976348876953,
+       "before_shown": 0.39799976348876953,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 1,
+       "seconds": 29.638000011444092,
+       "before_shown": 29.638000011444092,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.616757154464722,
+       "before_shown": 4.616757154464722,
+       "dollars": 0.038232
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.061915
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 58.2,
+     "shown": 48.9,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.31600022315979004,
+       "before_shown": 0.14500021934509277,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.5690000057220459,
+       "before_shown": 0.5690000057220459,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 4,
+       "seconds": 39.283000230789185,
+       "before_shown": 39.039642333984375,
+       "dollars": 0.32661700000000005
+      },
+      "reading instructions": {
+       "times": 2,
+       "seconds": 1.25,
+       "before_shown": 1.25,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 1,
+       "seconds": 0.3969998359680176,
+       "before_shown": 0.3969998359680176,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 10.258999586105347,
+       "before_shown": 5.979999780654907,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.2350001335144043,
+       "before_shown": 0.03299999237060547,
+       "dollars": 0.0
+      },
+      "`leaf thread create`": {
+       "times": 1,
+       "seconds": 1.511000156402588,
+       "before_shown": 1.511000156402588,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.330999851226807,
+       "before_shown": 0.0,
+       "dollars": 0.053616
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.04900002479553223,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.044569
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 32.6,
+     "shown": 9.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.6019999980926514,
+       "before_shown": 0.1490001678466797,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.6619999408721924,
+       "before_shown": 0.6619999408721924,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 7.519000053405762,
+       "before_shown": 7.519000053405762,
+       "dollars": 0.065646
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 21.3989999294281,
+       "before_shown": 0.869999885559082,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 1,
+       "seconds": 0.24000000953674316,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.138000011444092,
+       "before_shown": 0.0,
+       "dollars": 0.04339
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.039999961853027344,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 4.2e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.029489
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.044481
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 25.7,
+     "shown": 13.4,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.42799997329711914,
+       "before_shown": 0.010090827941894531,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 13.508000135421753,
+       "before_shown": 13.353208541870117,
+       "dollars": 0.059681
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 7.768999814987183,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.32700014114379883,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.61899995803833,
+       "before_shown": 0.0,
+       "dollars": 0.061954
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.04900002479553223,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.073381
+      }
+     }
+    }
+   ]
+  },
+  "plain": {
+   "first page": [
+    {
+     "seconds": 246.0,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.5345871448516846,
+       "before_shown": 0.5345871448516846,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 12,
+       "seconds": 0.02499985694885254,
+       "before_shown": 0.02499985694885254,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.4179999828338623,
+       "before_shown": 2.4179999828338623,
+       "dollars": 0.049714
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 4.859999895095825,
+       "before_shown": 4.859999895095825,
+       "dollars": 0.0
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.029999971389770508,
+       "before_shown": 0.029999971389770508,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 222.03300046920776,
+       "before_shown": 222.03300046920776,
+       "dollars": 1.0600040000000002
+      },
+      "other shell command": {
+       "times": 3,
+       "seconds": 10.442999839782715,
+       "before_shown": 10.442999839782715,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 7,
+       "seconds": 0.21399974822998047,
+       "before_shown": 0.21399974822998047,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.6060001850128174,
+       "before_shown": 1.6060001850128174,
+       "dollars": 0.033626
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 3.7880001068115234,
+       "before_shown": 3.7880001068115234,
+       "dollars": 0.038539
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.0279998779296875,
+       "before_shown": 0.0279998779296875,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 62.2,
+     "shown": 49.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.39499998092651367,
+       "before_shown": 0.005708932876586914,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 49.46000027656555,
+       "before_shown": 42.420042276382446,
+       "dollars": 0.25427
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 12.27999997138977,
+       "before_shown": 7.0929999351501465,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.04699993133544922,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.017999887466430664,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 3.6,
+     "shown": 3.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.34200000762939453,
+       "before_shown": 0.34200000762939453,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.2259998321533203,
+       "before_shown": 3.2259998321533203,
+       "dollars": 0.029152
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.032000064849853516,
+       "before_shown": 0.032000064849853516,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 20.0,
+     "shown": 8.7,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4049999713897705,
+       "before_shown": 0.002946138381958008,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 9.25,
+       "before_shown": 8.719971418380737,
+       "dollars": 0.046738
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 5.885999917984009,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.03099989891052246,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.406000137329102,
+       "before_shown": 0.0,
+       "dollars": 0.052248
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.02200007438659668,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-leaf-plain-main2": {
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 235.8,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 14,
+       "seconds": 0.48200011253356934,
+       "before_shown": 0.48200011253356934,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 3,
+       "seconds": 5.648000478744507,
+       "before_shown": 5.648000478744507,
+       "dollars": 0.251282
+      },
+      "reading instructions": {
+       "times": 6,
+       "seconds": 1.5389995574951172,
+       "before_shown": 1.5389995574951172,
+       "dollars": 0.0
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 3.571000099182129,
+       "before_shown": 3.571000099182129,
+       "dollars": 0.061727
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 0.17599987983703613,
+       "before_shown": 0.17599987983703613,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 126.0479998588562,
+       "before_shown": 126.0479998588562,
+       "dollars": 0.680883
+      },
+      "`leaf page check`": {
+       "times": 3,
+       "seconds": 67.93300008773804,
+       "before_shown": 67.93300008773804,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 3.559999942779541,
+       "before_shown": 3.559999942779541,
+       "dollars": 0.073445
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 2,
+       "seconds": 7.4679999351501465,
+       "before_shown": 7.4679999351501465,
+       "dollars": 0.076942
+      },
+      "looking at a picture": {
+       "times": 8,
+       "seconds": 0.21200013160705566,
+       "before_shown": 0.21200013160705566,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 1,
+       "seconds": 11.277999877929688,
+       "before_shown": 11.277999877929688,
+       "dollars": 0.0
+      },
+      "`leaf server stop`": {
+       "times": 1,
+       "seconds": 3.4200000762939453,
+       "before_shown": 3.4200000762939453,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.447966814041138,
+       "before_shown": 4.447966814041138,
+       "dollars": 0.038532
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.065145
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 67.0,
+     "shown": 53.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.11700010299682617,
+       "before_shown": 0.09200000762939453,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.41299986839294434,
+       "before_shown": 0.41299986839294434,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 4,
+       "seconds": 38.21900010108948,
+       "before_shown": 38.21900010108948,
+       "dollars": 0.286343
+      },
+      "reading instructions": {
+       "times": 3,
+       "seconds": 1.6640000343322754,
+       "before_shown": 1.6640000343322754,
+       "dollars": 0.0
+      },
+      "`leaf task create`": {
+       "times": 1,
+       "seconds": 2.509999990463257,
+       "before_shown": 2.509999990463257,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 4.480000019073486,
+       "before_shown": 4.480000019073486,
+       "dollars": 0.049124
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 11.85699987411499,
+       "before_shown": 4.516791820526123,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 2,
+       "seconds": 3.693000078201294,
+       "before_shown": 1.6050000190734863,
+       "dollars": 0.068888
+      },
+      "looking at a picture": {
+       "times": 3,
+       "seconds": 0.0840001106262207,
+       "before_shown": 0.03299999237060547,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.941999912261963,
+       "before_shown": 0.0,
+       "dollars": 0.05528
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.020999908447265625,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.044001
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 7.6,
+     "shown": 5.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.2329998016357422,
+       "before_shown": 0.08099985122680664,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.48799991607666016,
+       "before_shown": 0.48799991607666016,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf thread reply`": {
+       "times": 1,
+       "seconds": 4.184000015258789,
+       "before_shown": 4.184000015258789,
+       "dollars": 0.055635
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 0.7990000247955322,
+       "before_shown": 0.7470002174377441,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 1.874000072479248,
+       "before_shown": 0.0,
+       "dollars": 0.035362
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.02200007438659668,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.029428000000000003
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.043486
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 51.6,
+     "shown": 44.3,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.17499971389770508,
+       "before_shown": 0.08699989318847656,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 0.9250001907348633,
+       "before_shown": 0.9250001907348633,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 37.641000270843506,
+       "before_shown": 37.641000270843506,
+       "dollars": 0.247276
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 8.674999952316284,
+       "before_shown": 5.006778240203857,
+       "dollars": 0.0
+      },
+      "`leaf task status`": {
+       "times": 1,
+       "seconds": 0.6519999504089355,
+       "before_shown": 0.6519999504089355,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.02499985694885254,
+       "before_shown": 0.02499985694885254,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.484999895095825,
+       "before_shown": 0.0,
+       "dollars": 0.043774
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.02200007438659668,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 4.3e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.028511
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.08229
+      }
+     }
+    }
+   ]
+  },
+  "plain": {
+   "first page": [
+    {
+     "seconds": 222.6,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 11,
+       "seconds": 0.018000125885009766,
+       "before_shown": 0.018000125885009766,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.240999937057495,
+       "before_shown": 2.240999937057495,
+       "dollars": 0.049198
+      },
+      "browser scripts it wrote": {
+       "times": 3,
+       "seconds": 5.598999738693237,
+       "before_shown": 5.598999738693237,
+       "dollars": 0.0
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.026000022888183594,
+       "before_shown": 0.026000022888183594,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 208.24803066253662,
+       "before_shown": 208.24803066253662,
+       "dollars": 1.067708
+      },
+      "looking at a picture": {
+       "times": 9,
+       "seconds": 0.1920003890991211,
+       "before_shown": 0.1920003890991211,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 4.308000087738037,
+       "before_shown": 4.308000087738037,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.9609999656677246,
+       "before_shown": 1.9609999656677246,
+       "dollars": 0.028336
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 64.7,
+     "shown": 45.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.43199992179870605,
+       "before_shown": 0.006414890289306641,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 49.88000011444092,
+       "before_shown": 44.10976219177246,
+       "dollars": 0.284157
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 2.816999912261963,
+       "before_shown": 1.438999891281128,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 6.769000053405762,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.1700000762939453,
+       "before_shown": 0.0,
+       "dollars": 0.033275
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.5309998989105225,
+       "before_shown": 0.0,
+       "dollars": 0.027511
+      },
+      "looking at a picture": {
+       "times": 3,
+       "seconds": 0.08299994468688965,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.018000125885009766,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 3.6,
+     "shown": 3.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.40000009536743164,
+       "before_shown": 0.40000009536743164,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.184999942779541,
+       "before_shown": 3.184999942779541,
+       "dollars": 0.028866
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.014999866485595703,
+       "before_shown": 0.014999866485595703,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 50.6,
+     "shown": 12.9,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.18499994277954102,
+       "before_shown": 0.0063130855560302734,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 12.745000123977661,
+       "before_shown": 12.745000123977661,
+       "dollars": 0.056631
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 31.561999797821045,
+       "before_shown": 0.12122416496276855,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 1,
+       "seconds": 0.006000041961669922,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.257999897003174,
+       "before_shown": 0.0,
+       "dollars": 0.045499
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.03600025177001953,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.7889997959136963,
+       "before_shown": 0.0,
+       "dollars": 0.060244
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.01900005340576172,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-plain-leaf-bun1": {
+  "plain": {
+   "first page": [
+    {
+     "seconds": 202.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 4,
+       "seconds": 0.356403112411499,
+       "before_shown": 0.356403112411499,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 11,
+       "seconds": 0.019999980926513672,
+       "before_shown": 0.019999980926513672,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 2.243999719619751,
+       "before_shown": 2.243999719619751,
+       "dollars": 0.049274
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.02500009536743164,
+       "before_shown": 0.02500009536743164,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 3,
+       "seconds": 5.481000185012817,
+       "before_shown": 5.481000185012817,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 190.81399989128113,
+       "before_shown": 190.81399989128113,
+       "dollars": 0.7253090000000001
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 3.0879998207092285,
+       "before_shown": 3.0879998207092285,
+       "dollars": 0.2107
+      },
+      "looking at a picture": {
+       "times": 4,
+       "seconds": 0.13500022888183594,
+       "before_shown": 0.13500022888183594,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.026999950408935547,
+       "before_shown": 0.026999950408935547,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 11.0,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3509998321533203,
+       "before_shown": 0.3509998321533203,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 10.620000123977661,
+       "before_shown": 10.620000123977661,
+       "dollars": 0.042561
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.029000043869018555,
+       "before_shown": 0.029000043869018555,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 2.3,
+     "shown": 2.3,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.25999999046325684,
+       "before_shown": 0.25999999046325684,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 1.995999813079834,
+       "before_shown": 1.995999813079834,
+       "dollars": 0.026688
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.04400014877319336,
+       "before_shown": 0.04400014877319336,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 95.5,
+     "shown": 84.4,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4049999713897705,
+       "before_shown": 0.010092973709106445,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 88.05299973487854,
+       "before_shown": 80.29943418502808,
+       "dollars": 0.406003
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 6.937000036239624,
+       "before_shown": 4.0929999351501465,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.05800008773803711,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.04700016975402832,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  },
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 283.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.5657551288604736,
+       "before_shown": 0.5657551288604736,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 18,
+       "seconds": 1.508000135421753,
+       "before_shown": 1.508000135421753,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 2,
+       "seconds": 4.110000133514404,
+       "before_shown": 4.110000133514404,
+       "dollars": 0.10650699999999999
+      },
+      "reading instructions": {
+       "times": 6,
+       "seconds": 3.5920000076293945,
+       "before_shown": 3.5920000076293945,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 6,
+       "seconds": 5.241000175476074,
+       "before_shown": 5.241000175476074,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 7,
+       "seconds": 124.6509997844696,
+       "before_shown": 124.6509997844696,
+       "dollars": 0.8401880000000002
+      },
+      "`leaf page check`": {
+       "times": 4,
+       "seconds": 51.210999965667725,
+       "before_shown": 51.210999965667725,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 4.125,
+       "before_shown": 4.125,
+       "dollars": 0.071988
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 4,
+       "seconds": 12.94700026512146,
+       "before_shown": 12.94700026512146,
+       "dollars": 0.138735
+      },
+      "looking at a picture": {
+       "times": 12,
+       "seconds": 0.3299999237060547,
+       "before_shown": 0.3299999237060547,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 5,
+       "seconds": 51.63499975204468,
+       "before_shown": 51.63499975204468,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 4,
+       "seconds": 11.791999816894531,
+       "before_shown": 11.791999816894531,
+       "dollars": 0.13017299999999998
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 4.003000020980835,
+       "before_shown": 4.003000020980835,
+       "dollars": 0.064509
+      },
+      "`leaf page stamp`": {
+       "times": 1,
+       "seconds": 2.300999879837036,
+       "before_shown": 2.300999879837036,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 5.111999988555908,
+       "before_shown": 5.111999988555908,
+       "dollars": 0.047585
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.03900003433227539,
+       "before_shown": 0.03900003433227539,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.039209
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 12.2,
+     "shown": 6.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4530000686645508,
+       "before_shown": 0.3230001926422119,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.7619998455047607,
+       "before_shown": 0.7619998455047607,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf task status`": {
+       "times": 1,
+       "seconds": 4.406000137329102,
+       "before_shown": 4.406000137329102,
+       "dollars": 0.045793
+      },
+      "`leaf task status`": {
+       "times": 1,
+       "seconds": 3.2170000076293945,
+       "before_shown": 1.0322623252868652,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.3299999237060547,
+       "before_shown": 0.0,
+       "dollars": 0.032496
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.032000064849853516,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.051539
+      }
+     }
+    },
+    {
+     "seconds": 87.8,
+     "shown": 69.0,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.5559999942779541,
+       "before_shown": 0.252000093460083,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 3.3419997692108154,
+       "before_shown": 3.3419997692108154,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 51.652000188827515,
+       "before_shown": 46.55400013923645,
+       "dollars": 0.336858
+      },
+      "reading instructions": {
+       "times": 3,
+       "seconds": 0.5350000858306885,
+       "before_shown": 0.5350000858306885,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 2,
+       "seconds": 0.5379998683929443,
+       "before_shown": 0.5379998683929443,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 24.009000062942505,
+       "before_shown": 15.11300015449524,
+       "dollars": 0.0
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 3.5219998359680176,
+       "before_shown": 2.5862653255462646,
+       "dollars": 0.074863
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 0.04999995231628418,
+       "before_shown": 0.04999995231628418,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.08100008964538574,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.4860000610351562,
+       "before_shown": 0.0,
+       "dollars": 0.044957
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.029000043869018555,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 5.9e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.054871
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.06984
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 13.5,
+     "shown": 9.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.5150001049041748,
+       "before_shown": 0.1640000343322754,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 1.8380000591278076,
+       "before_shown": 1.8380000591278076,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 5.9079999923706055,
+       "before_shown": 5.9079999923706055,
+       "dollars": 0.067146
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 2.498999834060669,
+       "before_shown": 1.6899998188018799,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.701000213623047,
+       "before_shown": 0.0,
+       "dollars": 0.044415
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.03899979591369629,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 9.7e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.030398
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.045044
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 83.4,
+     "shown": 48.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.09800004959106445,
+       "before_shown": 0.006901979446411133,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 54.4229998588562,
+       "before_shown": 45.39400005340576,
+       "dollars": 0.30816
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 2.181999921798706,
+       "before_shown": 2.181999921798706,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 0.1419999599456787,
+       "before_shown": 0.1419999599456787,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 15.772000074386597,
+       "before_shown": 0.7492694854736328,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 1,
+       "seconds": 0.4830000400543213,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.046000003814697266,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 5.04200005531311,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.5099999904632568,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.674999952316284,
+       "before_shown": 0.0,
+       "dollars": 0.084677
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.02700018882751465,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.050466
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-plain-leaf-bun2": {
+  "plain": {
+   "first page": [
+    {
+     "seconds": 218.4,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.15355825424194336,
+       "before_shown": 0.15355825424194336,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 11,
+       "seconds": 0.021999835968017578,
+       "before_shown": 0.021999835968017578,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 2.5879998207092285,
+       "before_shown": 2.5879998207092285,
+       "dollars": 0.050078
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.029000043869018555,
+       "before_shown": 0.029000043869018555,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 4.249000072479248,
+       "before_shown": 4.249000072479248,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 4,
+       "seconds": 202.63300013542175,
+       "before_shown": 202.63300013542175,
+       "dollars": 0.985694
+      },
+      "looking at a picture": {
+       "times": 7,
+       "seconds": 0.17400002479553223,
+       "before_shown": 0.17400002479553223,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 2.865999937057495,
+       "before_shown": 2.865999937057495,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.9620001316070557,
+       "before_shown": 1.9620001316070557,
+       "dollars": 0.025245
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 3.690000057220459,
+       "before_shown": 3.690000057220459,
+       "dollars": 0.037957
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.015999794006347656,
+       "before_shown": 0.015999794006347656,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 65.4,
+     "shown": 55.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.12000012397766113,
+       "before_shown": 0.003548145294189453,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 60.556999921798706,
+       "before_shown": 51.50561165809631,
+       "dollars": 0.317668
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 4.6600000858306885,
+       "before_shown": 3.6610000133514404,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 4,
+       "seconds": 0.04399991035461426,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.01900005340576172,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 3.2,
+     "shown": 3.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3860001564025879,
+       "before_shown": 0.3860001564025879,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.794999837875366,
+       "before_shown": 2.794999837875366,
+       "dollars": 0.028605
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.01900005340576172,
+       "before_shown": 0.01900005340576172,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 23.7,
+     "shown": 11.8,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.15200018882751465,
+       "before_shown": 0.003818035125732422,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 17.79099988937378,
+       "before_shown": 11.733999967575073,
+       "dollars": 0.112137
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 3.681999921798706,
+       "before_shown": 0.04461193084716797,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.0230000019073486,
+       "before_shown": 0.0,
+       "dollars": 0.036774
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.0410001277923584,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.010999917984008789,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  },
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 211.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.07849407196044922,
+       "before_shown": 0.07849407196044922,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 14,
+       "seconds": 1.7250001430511475,
+       "before_shown": 1.7250001430511475,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 2,
+       "seconds": 4.038000106811523,
+       "before_shown": 4.038000106811523,
+       "dollars": 0.106483
+      },
+      "reading instructions": {
+       "times": 5,
+       "seconds": 2.061999797821045,
+       "before_shown": 2.061999797821045,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 4,
+       "seconds": 0.5200002193450928,
+       "before_shown": 0.5200002193450928,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 7,
+       "seconds": 139.93899941444397,
+       "before_shown": 139.93899941444397,
+       "dollars": 0.9125849999999999
+      },
+      "`leaf --root`": {
+       "times": 1,
+       "seconds": 0.7439999580383301,
+       "before_shown": 0.7439999580383301,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 24.835000038146973,
+       "before_shown": 24.835000038146973,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 3.4240000247955322,
+       "before_shown": 3.4240000247955322,
+       "dollars": 0.076466
+      },
+      "looking at a picture": {
+       "times": 10,
+       "seconds": 0.5910003185272217,
+       "before_shown": 0.5910003185272217,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 22.64800000190735,
+       "before_shown": 22.64800000190735,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf server start`": {
+       "times": 1,
+       "seconds": 3.742000102996826,
+       "before_shown": 3.742000102996826,
+       "dollars": 0.07592
+      },
+      "`leaf server start`": {
+       "times": 1,
+       "seconds": 2.625,
+       "before_shown": 2.625,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 4.171000003814697,
+       "before_shown": 4.171000003814697,
+       "dollars": 0.033361
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.0279998779296875,
+       "before_shown": 0.0279998779296875,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.03701
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 50.8,
+     "shown": 41.8,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.6070001125335693,
+       "before_shown": 0.24600005149841309,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.5979998111724854,
+       "before_shown": 0.5979998111724854,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 27.850000143051147,
+       "before_shown": 27.828311681747437,
+       "dollars": 0.223137
+      },
+      "`leaf page state`": {
+       "times": 1,
+       "seconds": 1.5249998569488525,
+       "before_shown": 1.5249998569488525,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 10.07800006866455,
+       "before_shown": 4.914000034332275,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 3.61899995803833,
+       "before_shown": 3.61899995803833,
+       "dollars": 0.043924
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.4460000991821289,
+       "before_shown": 0.026999950408935547,
+       "dollars": 0.0
+      },
+      "`leaf thread create`": {
+       "times": 1,
+       "seconds": 3.0850000381469727,
+       "before_shown": 3.0850000381469727,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.9749999046325684,
+       "before_shown": 0.0,
+       "dollars": 0.049451
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.01699995994567871,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.040966
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 10.5,
+     "shown": 7.6,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.5559999942779541,
+       "before_shown": 0.1790001392364502,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.9399998188018799,
+       "before_shown": 0.9399998188018799,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 1,
+       "seconds": 4.820000171661377,
+       "before_shown": 4.820000171661377,
+       "dollars": 0.056681
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 1.7919998168945312,
+       "before_shown": 1.6609997749328613,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.372000217437744,
+       "before_shown": 0.0,
+       "dollars": 0.035535
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.019999980926513672,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 4.5e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.027564
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.041012
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 89.1,
+     "shown": 54.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3020000457763672,
+       "before_shown": 0.1400001049041748,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 2.177999973297119,
+       "before_shown": 1.61899995803833,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 56.61500000953674,
+       "before_shown": 50.10599994659424,
+       "dollars": 0.288153
+      },
+      "reading instructions": {
+       "times": 2,
+       "seconds": 2.312000036239624,
+       "before_shown": 1.6410000324249268,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 16.872999906539917,
+       "before_shown": 0.6603150367736816,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 1,
+       "seconds": 0.3920001983642578,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 3.2109997272491455,
+       "before_shown": 0.0,
+       "dollars": 0.084239
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.029000043869018555,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 3.630000114440918,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.5349998474121094,
+       "before_shown": 0.0,
+       "dollars": 0.046924
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.023000001907348633,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 4.7e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.028728
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.070173
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-plain-leaf-main1": {
+  "plain": {
+   "first page": [
+    {
+     "seconds": 202.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.6501040458679199,
+       "before_shown": 0.6501040458679199,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 11,
+       "seconds": 0.0410001277923584,
+       "before_shown": 0.0410001277923584,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.697999954223633,
+       "before_shown": 2.697999954223633,
+       "dollars": 0.075213
+      },
+      "browser scripts it wrote": {
+       "times": 2,
+       "seconds": 6.684999704360962,
+       "before_shown": 6.684999704360962,
+       "dollars": 0.0
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.032000064849853516,
+       "before_shown": 0.032000064849853516,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 188.26399970054626,
+       "before_shown": 188.26399970054626,
+       "dollars": 0.9493470000000002
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 3.5490000247955322,
+       "before_shown": 3.5490000247955322,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 7,
+       "seconds": 0.19500041007995605,
+       "before_shown": 0.19500041007995605,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.026000022888183594,
+       "before_shown": 0.026000022888183594,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 65.4,
+     "shown": 56.9,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.2930002212524414,
+       "before_shown": 0.007483005523681641,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 54.55200004577637,
+       "before_shown": 49.223999977111816,
+       "dollars": 0.182714
+      },
+      "browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.3369998931884766,
+       "before_shown": 2.3369998931884766,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 2.263000011444092,
+       "before_shown": 2.263000011444092,
+       "dollars": 0.076899
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.07700014114379883,
+       "before_shown": 0.07700014114379883,
+       "dollars": 0.0
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 2.9099998474121094,
+       "before_shown": 2.9099998474121094,
+       "dollars": 0.041658
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 2.946000099182129,
+       "before_shown": 0.0889580249786377,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.021999835968017578,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 3.2,
+     "shown": 3.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4519999027252197,
+       "before_shown": 0.4519999027252197,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.7360000610351562,
+       "before_shown": 2.7360000610351562,
+       "dollars": 0.027766
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.012000083923339844,
+       "before_shown": 0.012000083923339844,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 32.1,
+     "shown": 21.3,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4249999523162842,
+       "before_shown": 0.006531953811645508,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 26.3510000705719,
+       "before_shown": 20.9760000705719,
+       "dollars": 0.119829
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 3.7699999809265137,
+       "before_shown": 0.34088897705078125,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 1.4719998836517334,
+       "before_shown": 0.0,
+       "dollars": 0.04794
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.0559999942779541,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.026000022888183594,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  },
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 252.6,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.6338419914245605,
+       "before_shown": 0.6338419914245605,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 17,
+       "seconds": 0.5739998817443848,
+       "before_shown": 0.5739998817443848,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 2,
+       "seconds": 3.2220001220703125,
+       "before_shown": 3.2220001220703125,
+       "dollars": 0.096278
+      },
+      "reading instructions": {
+       "times": 6,
+       "seconds": 1.32200026512146,
+       "before_shown": 1.32200026512146,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 8,
+       "seconds": 149.1619997024536,
+       "before_shown": 149.1619997024536,
+       "dollars": 1.0776059999999998
+      },
+      "other shell command": {
+       "times": 3,
+       "seconds": 0.30300021171569824,
+       "before_shown": 0.30300021171569824,
+       "dollars": 0.0
+      },
+      "`leaf page check`": {
+       "times": 5,
+       "seconds": 77.31200003623962,
+       "before_shown": 77.31200003623962,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 14,
+       "seconds": 0.5299999713897705,
+       "before_shown": 0.5299999713897705,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 3,
+       "seconds": 7.611999750137329,
+       "before_shown": 7.611999750137329,
+       "dollars": 0.121504
+      },
+      "`leaf server stop`": {
+       "times": 1,
+       "seconds": 2.1619999408721924,
+       "before_shown": 2.1619999408721924,
+       "dollars": 0.0
+      },
+      "`leaf server start`": {
+       "times": 1,
+       "seconds": 0.28100013732910156,
+       "before_shown": 0.28100013732910156,
+       "dollars": 0.0
+      },
+      "`leaf page stamp`": {
+       "times": 2,
+       "seconds": 1.7100002765655518,
+       "before_shown": 1.7100002765655518,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 2.9119999408721924,
+       "before_shown": 2.9119999408721924,
+       "dollars": 0.035864
+      },
+      "model turn: asks for `leaf page stamp`": {
+       "times": 1,
+       "seconds": 1.366999864578247,
+       "before_shown": 1.366999864578247,
+       "dollars": 0.041417
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.441999912261963,
+       "before_shown": 3.441999912261963,
+       "dollars": 0.031917
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.026000022888183594,
+       "before_shown": 0.026000022888183594,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.075964
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 130.9,
+     "shown": 120.7,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3600001335144043,
+       "before_shown": 0.11299991607666016,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 0.7980000972747803,
+       "before_shown": 0.5510001182556152,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 2.8929998874664307,
+       "before_shown": 2.8929998874664307,
+       "dollars": 0.06367
+      },
+      "reading instructions": {
+       "times": 3,
+       "seconds": 1.2000000476837158,
+       "before_shown": 1.2000000476837158,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 3,
+       "seconds": 0.44099998474121094,
+       "before_shown": 0.44099998474121094,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 4,
+       "seconds": 67.3989999294281,
+       "before_shown": 62.9760000705719,
+       "dollars": 0.44772599999999996
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 34.57499980926514,
+       "before_shown": 34.57499980926514,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 4.0329999923706055,
+       "before_shown": 4.0329999923706055,
+       "dollars": 0.088208
+      },
+      "looking at a picture": {
+       "times": 4,
+       "seconds": 0.12599992752075195,
+       "before_shown": 0.12599992752075195,
+       "dollars": 0.0
+      },
+      "browser scripts it wrote": {
+       "times": 1,
+       "seconds": 9.163999795913696,
+       "before_shown": 9.163999795913696,
+       "dollars": 0.0
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 1,
+       "seconds": 3.614000082015991,
+       "before_shown": 3.614000082015991,
+       "dollars": 0.074618
+      },
+      "`leaf page state`": {
+       "times": 1,
+       "seconds": 0.4680001735687256,
+       "before_shown": 0.4680001735687256,
+       "dollars": 0.0
+      },
+      "`leaf page stamp`": {
+       "times": 1,
+       "seconds": 1.9940001964569092,
+       "before_shown": 0.5373702049255371,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 0.07200002670288086,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.736999988555908,
+       "before_shown": 0.0,
+       "dollars": 0.042842
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.026000022888183594,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.030062
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.049336
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 7.4,
+     "shown": 5.3,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.2590000629425049,
+       "before_shown": 0.09800004959106445,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.6979999542236328,
+       "before_shown": 0.6979999542236328,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf thread reply`": {
+       "times": 1,
+       "seconds": 3.8389999866485596,
+       "before_shown": 3.8389999866485596,
+       "dollars": 0.060707
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 0.7430000305175781,
+       "before_shown": 0.6649999618530273,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 1.8239998817443848,
+       "before_shown": 0.0,
+       "dollars": 0.040822
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.037000179290771484,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-haiku-5-5 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 4.2e-05
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.033435
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.048766
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 58.8,
+     "shown": 50.7,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.3430001735687256,
+       "before_shown": 0.10300016403198242,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 0.9609999656677246,
+       "before_shown": 0.9609999656677246,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 29.490000247955322,
+       "before_shown": 29.490000247955322,
+       "dollars": 0.194155
+      },
+      "`leaf page check`": {
+       "times": 2,
+       "seconds": 18.478999853134155,
+       "before_shown": 14.55922794342041,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.029999971389770508,
+       "before_shown": 0.029999971389770508,
+       "dollars": 0.0
+      },
+      "`leaf page stamp`": {
+       "times": 1,
+       "seconds": 1.8469998836517334,
+       "before_shown": 1.8469998836517334,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 3.671999931335449,
+       "before_shown": 3.671999931335449,
+       "dollars": 0.065117
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.9549999237060547,
+       "before_shown": 0.0,
+       "dollars": 0.045959
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.023000001907348633,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.038875
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.078637
+      }
+     }
+    }
+   ]
+  }
+ },
+ "patch-review-plain-leaf-main2": {
+  "plain": {
+   "first page": [
+    {
+     "seconds": 214.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 12,
+       "seconds": 0.026999950408935547,
+       "before_shown": 0.026999950408935547,
+       "dollars": 0.0
+      },
+      "model turn: asks for browser scripts it wrote": {
+       "times": 1,
+       "seconds": 2.6480000019073486,
+       "before_shown": 2.6480000019073486,
+       "dollars": 0.049798
+      },
+      "browser scripts it wrote": {
+       "times": 3,
+       "seconds": 3.393000364303589,
+       "before_shown": 3.393000364303589,
+       "dollars": 0.0
+      },
+      "reading instructions": {
+       "times": 1,
+       "seconds": 0.021999835968017578,
+       "before_shown": 0.021999835968017578,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 5,
+       "seconds": 206.43668913841248,
+       "before_shown": 206.43668913841248,
+       "dollars": 1.046993
+      },
+      "looking at a picture": {
+       "times": 8,
+       "seconds": 0.1419997215270996,
+       "before_shown": 0.1419997215270996,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 1.5139999389648438,
+       "before_shown": 1.5139999389648438,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 60.4,
+     "shown": 53.7,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.08999991416931152,
+       "before_shown": 0.004936933517456055,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 58.242000102996826,
+       "before_shown": 52.05188798904419,
+       "dollars": 0.295049
+      },
+      "browser scripts it wrote": {
+       "times": 1,
+       "seconds": 1.6319999694824219,
+       "before_shown": 1.6319999694824219,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 0.3960001468658447,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.025999784469604492,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.014000177383422852,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 3.2,
+     "shown": 3.2,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.24699997901916504,
+       "before_shown": 0.24699997901916504,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.937999963760376,
+       "before_shown": 2.937999963760376,
+       "dollars": 0.028122
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.015000104904174805,
+       "before_shown": 0.015000104904174805,
+       "dollars": 0.0
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 18.8,
+     "shown": 11.8,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.21799993515014648,
+       "before_shown": 0.004891157150268555,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 16.82599973678589,
+       "before_shown": 11.758999824523926,
+       "dollars": 0.108293
+      },
+      "other shell command": {
+       "times": 1,
+       "seconds": 1.7410001754760742,
+       "before_shown": 0.07849335670471191,
+       "dollars": 0.0
+      },
+      "stop hook": {
+       "times": 1,
+       "seconds": 0.015000104904174805,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      }
+     }
+    }
+   ]
+  },
+  "leaf": {
+   "first page": [
+    {
+     "seconds": 238.2,
+     "shown": null,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 3,
+       "seconds": 0.14860010147094727,
+       "before_shown": 0.14860010147094727,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 18,
+       "seconds": 0.6990001201629639,
+       "before_shown": 0.6990001201629639,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 2,
+       "seconds": 3.680999994277954,
+       "before_shown": 3.680999994277954,
+       "dollars": 0.106689
+      },
+      "reading instructions": {
+       "times": 6,
+       "seconds": 1.6929998397827148,
+       "before_shown": 1.6929998397827148,
+       "dollars": 0.0
+      },
+      "other shell command": {
+       "times": 4,
+       "seconds": 2.628000020980835,
+       "before_shown": 2.628000020980835,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 7,
+       "seconds": 133.30199933052063,
+       "before_shown": 133.30199933052063,
+       "dollars": 1.014633
+      },
+      "`leaf page check`": {
+       "times": 5,
+       "seconds": 77.18400001525879,
+       "before_shown": 77.18400001525879,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf page check`": {
+       "times": 1,
+       "seconds": 3.88100004196167,
+       "before_shown": 3.88100004196167,
+       "dollars": 0.07793
+      },
+      "model turn: asks for looking at a picture": {
+       "times": 2,
+       "seconds": 6.679000377655029,
+       "before_shown": 6.679000377655029,
+       "dollars": 0.075167
+      },
+      "looking at a picture": {
+       "times": 14,
+       "seconds": 0.3250002861022949,
+       "before_shown": 0.3250002861022949,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf server start`": {
+       "times": 1,
+       "seconds": 2.072000026702881,
+       "before_shown": 2.072000026702881,
+       "dollars": 0.056006
+      },
+      "`leaf server start`": {
+       "times": 1,
+       "seconds": 1.9469997882843018,
+       "before_shown": 1.9469997882843018,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.9180002212524414,
+       "before_shown": 3.9180002212524414,
+       "dollars": 0.035416
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.025999784469604492,
+       "before_shown": 0.025999784469604492,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.066083
+      }
+     }
+    }
+   ],
+   "decisions": [
+    {
+     "seconds": 87.7,
+     "shown": 52.8,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.4049999713897705,
+       "before_shown": 0.12299990653991699,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 0.996999979019165,
+       "before_shown": 0.6180000305175781,
+       "dollars": 0.0
+      },
+      "model turn: asks for reading instructions": {
+       "times": 1,
+       "seconds": 3.7820000648498535,
+       "before_shown": 3.7820000648498535,
+       "dollars": 0.062018
+      },
+      "reading instructions": {
+       "times": 2,
+       "seconds": 0.684999942779541,
+       "before_shown": 0.684999942779541,
+       "dollars": 0.0
+      },
+      "harness notes between steps": {
+       "times": 4,
+       "seconds": 0.3149998188018799,
+       "before_shown": 0.14800000190734863,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 3,
+       "seconds": 57.13000011444092,
+       "before_shown": 46.74600005149841,
+       "dollars": 0.364255
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 15.523000001907349,
+       "before_shown": 0.6689090728759766,
+       "dollars": 0.0
+      },
+      "model turn: asks for other shell command": {
+       "times": 1,
+       "seconds": 2.63700008392334,
+       "before_shown": 0.0,
+       "dollars": 0.084882
+      },
+      "other shell command": {
+       "times": 2,
+       "seconds": 0.18700003623962402,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 2,
+       "seconds": 0.09399986267089844,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 1.9760000705718994,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.944999933242798,
+       "before_shown": 0.0,
+       "dollars": 0.043595
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.024000167846679688,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.030799
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.04743
+      }
+     }
+    }
+   ],
+   "question": [
+    {
+     "seconds": 7.0,
+     "shown": 4.5,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.192000150680542,
+       "before_shown": 0.06800007820129395,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 1,
+       "seconds": 0.4099998474121094,
+       "before_shown": 0.4099998474121094,
+       "dollars": 0.0
+      },
+      "model turn: asks for `leaf thread reply`": {
+       "times": 1,
+       "seconds": 3.374000072479248,
+       "before_shown": 3.374000072479248,
+       "dollars": 0.056692
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 0.6889998912811279,
+       "before_shown": 0.6480000019073486,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 2.312000036239624,
+       "before_shown": 0.0,
+       "dollars": 0.039151
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.023000001907348633,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 2,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.034249
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.046987
+      }
+     }
+    }
+   ],
+   "change": [
+    {
+     "seconds": 32.2,
+     "shown": 16.9,
+     "steps": {
+      "waiting for the turn to start": {
+       "times": 2,
+       "seconds": 0.1380000114440918,
+       "before_shown": 0.08699989318847656,
+       "dollars": 0.0
+      },
+      "prompt hook hands over the message": {
+       "times": 2,
+       "seconds": 0.818000078201294,
+       "before_shown": 0.4550001621246338,
+       "dollars": 0.0
+      },
+      "model turn: writes or thinks at length": {
+       "times": 2,
+       "seconds": 22.503999948501587,
+       "before_shown": 15.205999851226807,
+       "dollars": 0.165941
+      },
+      "`leaf page check`": {
+       "times": 1,
+       "seconds": 4.7190001010894775,
+       "before_shown": 1.1376683712005615,
+       "dollars": 0.0
+      },
+      "`leaf thread reply`": {
+       "times": 1,
+       "seconds": 0.6389999389648438,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "looking at a picture": {
+       "times": 1,
+       "seconds": 0.03299999237060547,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "model turn: closing message": {
+       "times": 1,
+       "seconds": 3.319000005722046,
+       "before_shown": 0.0,
+       "dollars": 0.066159
+      },
+      "stop hook": {
+       "times": 2,
+       "seconds": 0.029999971389770508,
+       "before_shown": 0.0,
+       "dollars": 0.0
+      },
+      "Leaf's own claude-opus-5-6 call, during the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.038207
+      },
+      "Leaf's own claude-opus-5-6 call, after the turn": {
+       "times": 1,
+       "seconds": 0.0,
+       "before_shown": 0.0,
+       "dollars": 0.050621
+      }
+     }
+    }
+   ]
+  }
+ }
+}

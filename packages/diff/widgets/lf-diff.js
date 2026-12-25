@@ -2050,8 +2050,10 @@ const answering = ({ type, target }       ) => {
   if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
     stuck?.classList.remove("lf-diff-answering");
   const writing = target.closest("[data-lf-anchored-comment-box-row]");
+  // A finger's keyboard covers the window's lower half.
+  const foot = matchMedia("(pointer: coarse)").matches ? innerHeight / 2 : innerHeight;
   if (type === "focusin" && outlet && writing)
-    if (outlet.getBoundingClientRect().top > innerHeight)
+    if (outlet.getBoundingClientRect().top > foot)
       outlet.classList.add("lf-diff-answering");
 };
 

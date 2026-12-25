@@ -23,12 +23,12 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14607
+  delivery_clauses_distinct_total_chars: 14699
   typical_event_clause_chars:
     comment_untitled: 3262
     reply_titled: 3370
     reaction_on_reply: 3973
-    action_page_question: 1850
+    action_page_question: 1902
     action_in_thread: 3421
     resolve: 476
     edit_rewrite: 3667
@@ -213,11 +213,11 @@ delivery_clauses_index:
       - {"not": {"anyOf": [{"required": ["answer"]}, {"required": ["command"]}]}}
     opening: This action owes no answer of its own.
   c24:
-    chars: 328
+    chars: 368
     applies_to: [handling.action]
     when:
       - {"required": ["command"], "not": {"anyOf": [{"required": ["answer"]}, {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}]}}
-    opening: The user pressed a button, such as Done with rows left,
+    opening: The user pressed a button and looks there for what comes
   c25:
     chars: 366
     applies_to: [handling.action]
@@ -273,7 +273,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c35:
-    chars: 1577
+    chars: 1629
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The

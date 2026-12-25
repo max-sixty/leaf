@@ -306,3 +306,25 @@ test("an unchanged rewrite survives surface release while focused and closes whe
     editing.closeRewrite(id, { discard: true });
   }
 });
+
+test("a rewrite edited back to its message's words gives way when another rewrite opens", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const said = "Fit the north bracket.";
+  const ownerOf = (id) => readAtom(editing.RewriteOwner.family(id));
+  try {
+    editing.openRewrite("first", "surface", "thread-1");
+    editing.saveRewrite("first", `${said}!`, said, "rev-1");
+    editing.openRewrite("second", "surface", "thread-1");
+    assert.equal(ownerOf("first")?.owner, "surface", "changed rewrite stays open");
+    editing.closeRewrite("second", { discard: true });
+
+    editing.saveRewrite("first", said, said, "rev-1");
+    assert.equal(loadDraft(rewriteContext("first")), null);
+    editing.openRewrite("second", "surface", "thread-1");
+    assert.equal(ownerOf("first"), null, "reverted rewrite gives way");
+    assert.equal(ownerOf("second")?.owner, "surface");
+  } finally {
+    editing.closeRewrite("first", { discard: true });
+    editing.closeRewrite("second", { discard: true });
+  }
+});

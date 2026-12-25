@@ -168,7 +168,9 @@ const offered = (option                   ) =>
 const chosenIn = (controls                    ) =>
   controls.flatMap((control) =>
     isSelect(control)
-      ? [...control.selectedOptions].filter(offered).map((option) => option.value)
+      ? [...control.options]
+          .filter((option) => option.selected && offered(option))
+          .map((option) => option.value)
       : "checked" in control && control.checked
         ? [control.value]
         : [],
@@ -1831,10 +1833,7 @@ export const Playground = Html.component({
       return box.children(
         withKeys(h, { title: "In a playground", rows, at: "host" }, () =>
           SampleHost(h, {
-            props: {
-              appearance: { attributes, properties },
-              restoreSampleFocus: 0,
-            },
+            props: { appearance: { attributes, properties } },
             onEmit: (message) => message,
             view: () =>
               contents(h, [

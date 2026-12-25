@@ -124,7 +124,7 @@ test("clicking a playground control drops the sample frame ring and a key restor
   await childButton.focus();
   await page.keyboard.press("Shift");
   await expect(frame).toHaveCSS("outline-style", "solid");
-  await page.getByRole("radio", { name: "Thick", exact: true }).click();
+  await page.getByText("Thick", { exact: true }).click();
   await expect(childButton).toBeFocused();
   await expect(frame).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Shift");

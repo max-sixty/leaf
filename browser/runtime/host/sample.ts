@@ -997,7 +997,6 @@ export class SampleRuntime extends Context.Service<
               callbacks.delete(callback);
             };
           },
-          restoreCurrentLocation: () => call("restore-current-location", {}),
           showThread(id, { signal, ...options }) {
             if (signal.aborted) return Promise.resolve(false);
             const cancel = () => activePort()?.postMessage({ type: "cancel-view" });

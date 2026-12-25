@@ -1492,6 +1492,27 @@ describe("questions a thread holds", () => {
     ...on("user"),
   };
 
+  // Each row of a table has an answer of its own, and the options of a choice share one.
+  const registry = {
+    "lf-options": { verbs: { choose: { unit: "widget" } } },
+    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+  } as unknown as Parameters<typeof heldBy>[2];
+
+  test.each([
+    { tag: "lf-options", element: "option", holds: true },
+    { tag: "lf-table", element: "option", holds: false },
+    { tag: "lf-table", element: "choice", holds: true },
+    { tag: "lf-table", element: "case", holds: true },
+  ])(
+    "a thread on $element of $tag holds the question: $holds",
+    ({ tag, element, holds }) => {
+      const asked = { ...choice, source: { ...choice.source, tag } } as WorkRecord;
+      expect(heldBy([asked], within, registry)({ element })).toEqual(
+        holds ? [asked] : [],
+      );
+    },
+  );
+
   test.each([
     {
       at: "a row the asking widget draws",
@@ -1514,7 +1535,7 @@ describe("questions a thread holds", () => {
       holds: true,
     },
   ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
-    expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
+    expect(heldBy([choice], within, registry)(anchor)).toEqual(holds ? [choice] : []);
     expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
   });
 });

@@ -195,11 +195,8 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
   const edited = editedTexts(reading.events);
 
   const questionWords = (q: QuestionRecord): string => {
-    const msgText = q.message !== null ? edited.get(q.message) : undefined;
-    const promptText = q.prompt.text;
-    const raw =
-      q.source.kind === "message" ? msgText || promptText : promptText || msgText;
-    return collapse(raw ?? "").slice(0, 300);
+    const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
+    return collapse(said || (q.prompt.text ?? "")).slice(0, 300);
   };
 
   const describeQuestion = (q: QuestionRecord): string => {

@@ -232,10 +232,11 @@ changed through a widget, such as a saved draft or a moved card. The delivery ca
 each change as it then stands, so it leaves out one the user replaced or took back
 before the agent heard of it. It also leaves out what they haven't sent: an act whose
 verb declares `unsent`, or one at the verb `awaits.value` names while that question is
-open (`page-ops.actionsInForce`). Its pickup names them with the input they go with,
-so the page marks an edit it carried as delivered. A `resolve` or `reopen` without
-`attention` goes in no delivery, since it changes nothing the agent has to do, and the
-next delivery from its thread says whether the thread is closed.
+open, unless that verb declares `attention` (`page-ops.actionsInForce`). Its pickup
+names them with the input they go with, so the page marks an edit it carried as
+delivered. A `resolve` or `reopen` without `attention` goes in no delivery, since it
+changes nothing the agent has to do, and the next delivery from its thread says whether
+the thread is closed.
 
 ## Admission
 
@@ -405,9 +406,10 @@ While the agent owes an answer in a thread, the widget questions that thread is 
 are the agent's to move, so they leave Questions: the question of a page widget the
 thread is anchored on, and those of widgets in its earlier messages. They return once
 the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate. A thread on one `datum` or `part`
-that the asking widget draws takes no question off the list, since the widget's other
-items still wait on the user (`questions.heldBy`).
+`discussed`, so the agent can choose which to gate. A thread on one item of the
+asking widget takes no question off the list, since the widget's other items still wait
+on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
+where one of its verbs declares a `unit`, as a table's rows each have an answer.
 
 A `resolve` by either side ends every question asked in the thread before it, and a
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the

@@ -62,6 +62,7 @@ import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
+  asksAgent,
   elementDeclaration,
 } from "../source/registry";
 
@@ -1172,7 +1173,8 @@ export const threadMessage = (
 /**
  * The action in force at each coordinate key, plus the ids of those the user hasn't
  * sent: at the verb whose value a widget's question takes (`awaits.value`), while the
- * widget last said its question was open.
+ * widget last said its question was open. A verb that declares `attention` is sent as
+ * input of its own, so its acts aren't among them.
  */
 export const actionsInForce = (
   events: ReadonlyArray<EventRecord>,
@@ -1203,7 +1205,11 @@ export const actionsInForce = (
     const origin = event.meaning.state?.origin;
     const asks =
       origin !== undefined ? elementDeclaration(registry, origin)?.awaits : undefined;
-    if (answered.get(event.widget) === false && asks?.value === event.verb) {
+    if (
+      !asksAgent(registry, event) &&
+      answered.get(event.widget) === false &&
+      asks?.value === event.verb
+    ) {
       unsent.add(event.id);
     }
   }
@@ -1214,8 +1220,7 @@ export const actionsInForce = (
  * What the user changed through widgets on the page or in threads since `toldSeq`
  * (`delivery.changes_since`): each standing non-unsent non-exhibit action that
  * differs from `toldSeq`, plus the `undo` of each action standing at `toldSeq`
- * that was undone. An action marked for the agent's attention is none once `toldSeq`
- * passes it, since it went as input of its own.
+ * that was undone.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1260,13 +1265,7 @@ export const changesSince = (
   const now = standingThrough(events[events.length - 1]!.seq);
   const out: Array<EventRecord> = [];
   for (const [coord, action] of now) {
-    if (
-      action.id !== then.get(coord)?.id &&
-      tells.has(action.id) &&
-      (action.seq > toldSeq || !action.attention)
-    ) {
-      out.push(action);
-    }
+    if (action.id !== then.get(coord)?.id && tells.has(action.id)) out.push(action);
   }
   for (const action of then.values()) {
     const undo = undos.get(action.id);

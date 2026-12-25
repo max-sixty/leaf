@@ -743,14 +743,18 @@ const pageActionClocks = (
   const coordSeq = new Map<string, number>();
   const reopenedSeq = new Map<string, number>();
   const settledWidgetSeq = new Map<string, number>();
-  const known = new Set<string>();
+  // A delivery queued before an undo may be read after it, so the whole log says which.
+  const known = new Set(
+    events.flatMap((event) =>
+      event.kind === "pickup" && event.phase === "opened"
+        ? event.events
+        : event.kind === "start" || event.kind === "task_status"
+          ? [event.item]
+          : [],
+    ),
+  );
 
   for (const event of events) {
-    if (event.kind === "pickup" && event.phase !== "failed") {
-      for (const id of event.events) known.add(id);
-    } else if (event.kind === "start" || event.kind === "task_status") {
-      known.add(event.item);
-    }
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {

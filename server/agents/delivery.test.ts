@@ -901,11 +901,51 @@ describe("what the user changed beside an open question", () => {
     ),
   );
 
+  it.live("brings a late reading the pick that replaced the one it names", () =>
+    onLedger(
+      (p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          yield* p.ledger("pick", "a", false);
+          const { id } = yield* p.frozen;
+          const second = yield* p.ledger("pick", "b", false);
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
+          assert.deepStrictEqual(yield* p.deliverable, []);
+        }),
+      "pick",
+    ),
+  );
+
+  // Leaf marks the tick for the agent because it reopens the question.
+  it.live("hands a tick that reopened its question over once", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        yield* p.done;
+        yield* p.heard;
+        const reopened = yield* p.tick;
+        assert.deepStrictEqual(yield* p.heard, [reopened]);
+        const next = yield* p.tick;
+        let asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+        yield* p.undo(next, false);
+        asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+      }),
+    ),
+  );
+
   // An agent never told of the later pick has nothing left to do; one that was may have
   // acted on it.
-  for (const handed of [false, true])
+  for (const [told, before, after] of [
+    ["never heard of", [], []],
+    ["heard of", ["opened"], []],
+    ["heard of late", ["queued"], ["opened"]],
+    ["was to hear of and couldn't", ["queued", "failed"], []],
+  ] as const) {
+    const owed = [...before, ...after].includes("opened" as never);
     it.live(
-      `${handed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${handed ? "had" : "never had"} is taken back`,
+      `${owed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${told} is taken back`,
       () =>
         onLedger((p) =>
           Effect.gen(function* () {
@@ -919,17 +959,29 @@ describe("what the user changed beside an open question", () => {
               state: "done",
             });
             const second = yield* p.ledger("pick", "b", true);
-            if (handed) yield* p.heard;
+            const pickup = (phase: string) =>
+              p.post({
+                kind: "pickup",
+                author: "page",
+                events: [second],
+                phase,
+                session: "sess-ledger",
+                turn: null,
+                ...(phase === "failed" && { failure: "the harness gave up" }),
+              });
+            yield* Effect.forEach(before, pickup);
             yield* p.undo(second, true);
+            yield* Effect.forEach(after, pickup);
             const { work } = yield* presence.readWork(
               p.pageDir,
               yield* readEvents(p.pageDir),
             );
             assert.deepStrictEqual(
               work.answers.map(({ input }) => input),
-              handed ? [first] : [],
+              owed ? [first] : [],
             );
           }),
         ),
     );
+  }
 });

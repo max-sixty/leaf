@@ -724,15 +724,7 @@ const waitingInThread = (
     const message = msgs.get(record.message);
     if (message === undefined) continue;
     const list = asked.get(record.thread) ?? [];
-    list.push([
-      message.seq,
-      {
-        id: record.id,
-        text:
-          record.prompt.text ||
-          (typeof message.text === "string" ? message.text : null),
-      },
-    ]);
+    list.push([message.seq, { id: record.id, text: record.prompt.text }]);
     asked.set(record.thread, list);
   }
   return (thread, beforeSeq) =>
@@ -1191,7 +1183,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const pageQuestions = questions.filter((q) => q.thread === null);
           const topics = threadTopics(
             speakingThreads,
-            heldBy(pageQuestions, durable.within),
+            heldBy(pageQuestions, durable.within, durable.registry),
           );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];

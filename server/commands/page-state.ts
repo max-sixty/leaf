@@ -869,22 +869,10 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
         Order.String(a.verb, b.verb),
     );
 
-    const said = new Map<string, string | undefined>();
-    for (const { msgs } of durable.threads.values()) {
-      for (const message of msgs) said.set(message.id, message.text);
-    }
-    allQuestions = durable.questions.all.map((record) => {
-      // Options with no name of their own are asked in the words of their message.
-      const words = record.message !== null ? said.get(record.message) : undefined;
-      return {
-        ...record,
-        prompt: {
-          ...record.prompt,
-          text: record.prompt.text || (words ?? record.prompt.text),
-        },
-        answered: answered(record),
-      };
-    });
+    allQuestions = durable.questions.all.map((record) => ({
+      ...record,
+      answered: answered(record),
+    }));
     const allRecords: ReadonlyArray<WorkRecord> = [...allQuestions, ...allTasks];
     lists = workLists(work.workflows, allRecords, durable.threads, docReading.within);
 

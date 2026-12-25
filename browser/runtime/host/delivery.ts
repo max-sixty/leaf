@@ -166,7 +166,7 @@ function createDelivery({
         return {
           accepted: null,
           state: answered.state,
-          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
         };
       retrying(waits);
       return yield* new DeliveryRetry({});

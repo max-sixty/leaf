@@ -3,7 +3,7 @@ import { Effect, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { ANSWER_REF_RE, taskFields } from "../agents/page-ops";
+import { ANSWER_REF_RE, parseAnswerRef, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
@@ -11,7 +11,7 @@ import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
-import { collapse } from "../source/passages";
+import { collapse, drawnMarkup } from "../source/passages";
 import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
@@ -45,6 +45,16 @@ const mapThreadErrors = <A, R>(
       OwedAnswerError: (err) => Effect.fail(new RefusedError({ reason: err.reason })),
     }),
   );
+
+const checkDraws = Effect.fnUntraced(function* (
+  pageDir: string,
+  kind: string,
+  body: string | undefined,
+) {
+  if (body === undefined || drawnMarkup(body) === "") return;
+  const { checkMessageDraws } = yield* Effect.promise(() => import("../pages/drawing"));
+  yield* checkMessageDraws(pageDir, kind, body);
+});
 
 const threadCreateCommand = resultCommand(
   "create",
@@ -111,6 +121,7 @@ const threadCreateCommand = resultCommand(
           exitCode: 2,
         });
       }
+      yield* checkDraws(pageDir, "comment", body);
       const thread = yield* Thread;
       return yield* mapThreadErrors(
         thread.cmdComment(pageDir, body, {
@@ -355,6 +366,7 @@ const threadReplyCommand = resultCommand(
           });
         }
         const pageDir = yield* resolvePageDir(args.destination);
+        yield* checkDraws(pageDir, "reply", said);
         return yield* mapThreadErrors(
           thread.postReply(pageDir, { parent: args.message.value }, replyOpts),
         );
@@ -373,6 +385,8 @@ const threadReplyCommand = resultCommand(
           exitCode: 2,
         });
       }
+      const answered = parseAnswerRef(args.destination);
+      if (answered !== undefined) yield* checkDraws(answered.pageDir, "reply", said);
       return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
@@ -409,6 +423,7 @@ const threadEditCommand = resultCommand(
       const renamesOnly =
         Option.isSome(title) && Option.isNone(text) && Option.isNone(file);
       const body = renamesOnly ? undefined : yield* readBodyInput(text, file);
+      yield* checkDraws(pageDir, "edit", body);
       const thread = yield* Thread;
       const records = yield* mapThreadErrors(
         thread.cmdEdit(pageDir, message, body, {

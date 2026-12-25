@@ -583,7 +583,7 @@ export const elementPosition = (element: HtmlElement): SourcePosition => {
 const isSourceElement = (element: HtmlElement): boolean =>
   element.sourceCodeLocation?.startTag !== undefined;
 
-const ancestorElements = (element: HtmlElement): Array<HtmlElement> => {
+export const ancestorElements = (element: HtmlElement): Array<HtmlElement> => {
   const out: Array<HtmlElement> = [];
   let current = element.parentNode ?? null;
   while (current !== null) {

@@ -796,6 +796,33 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     30_000,
   );
 
+  it.live("a message whose diagram doesn't draw is refused before it posts", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);
+      const diagram = (edge: string) =>
+        `--text=<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre></lf-diagram>`;
+      const posted = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T", diagram("-->")],
+      );
+      assert.strictEqual(posted.exitCode, 0, posted.error);
+      const refused = yield* Effect.all(
+        [
+          leaf("thread", "create", pageDir, "--title=T", diagram("--> -->")),
+          leaf("thread", "reply", pageDir, posted.id, diagram("--> -->")),
+          leaf("thread", "edit", pageDir, posted.id, diagram("--> -->")),
+        ],
+        { concurrency: "unbounded" },
+      );
+      assert.deepStrictEqual(
+        refused.map(({ error, exitCode }) => [exitCode, error.split(": ")[0]]),
+        ["comment", "reply", "edit"].map((kind) => [
+          1,
+          `the HTML in the ${kind} doesn't draw`,
+        ]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");

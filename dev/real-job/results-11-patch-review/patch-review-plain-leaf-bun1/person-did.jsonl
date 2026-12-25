@@ -1,0 +1,74 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798161585.4424672, "code": 0, "seconds": 14.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798161599.7353883, "code": 0, "seconds": 203.9}
+{"label": "A", "tool": "browser", "args": ["goto", "file://~/A/work/upload-retry-review.html"], "at": 1798161806.3656914, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798161807.0192294, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798161807.7033706, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["click", "e38"], "at": 1798161810.9405637, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["click", "e174"], "at": 1798161812.6423855, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798161814.4831984, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["click", "e9"], "at": 1798161815.8085186, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798161818.0989144, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["click", "e298"], "at": 1798161819.5632157, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["click", "e298"], "at": 1798161821.4012392, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["fill", "e304", "Hold for now. Ship with default of two attempts ONLY once Rina adds a test that a call timing out on every attempt still ends inside 22s. I've messaged Rina, no reply yet. Key: leave tenant_id out, keep upload:{job.id} as Rina wrote it, job ids are already unique so it's one more thing to explain. Thursday rollout: can't say yet, might be a release freeze that day, I see the calendar tonight. If there is one it goes out the Monday after."], "at": 1798161829.4755263, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click", "e306"], "at": 1798161830.0283616, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798161831.237746, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e8"], "at": 1798161831.8599453, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798161832.9877346, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798161833.6065927, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": ["Read it, nice. My decisions (also recorded on the page as a Hold): 1) ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. I've messaged Rina to ask, haven't heard back. 2) Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique so it'd only be one more thing to explain. 3) Thursday rollout: can't say yet, there may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after."], "at": 1798161838.6113722, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798161841.3548224, "code": 0, "seconds": 12.8}
+{"label": "A", "tool": "chat", "args": ["Question on the sentence in upload-retries.md line 16, \"The proposed default of three attempts can consume 31.5 seconds.\" What would three attempts come to if each request gave up after 6 seconds and not 10?"], "at": 1798161856.012768, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798161858.5734386, "code": 0, "seconds": 4.0}
+{"label": "A", "tool": "chat", "args": ["Thanks, clear. Keeping 10 seconds. Changed my mind on the key though: put tenant_id in it after all. Security team want to see the tenant when they read the server's logs. The rest stands. Please act on all of it now: bring the page and the proposed patch/docs in line with what I decided, and keep clear what's still open. I'm out for the afternoon."], "at": 1798161865.4191196, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "away", "args": [], "at": 1798161867.9899147, "code": 0, "seconds": 240.1}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798162109.7748783, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798162110.6628857, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "chat", "args": [], "at": 1798162111.3953128, "code": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162111.4513395, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162112.1841433, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["click", "f1e20"], "at": 1798162115.2635245, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798162116.8005702, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["click", "f1e45"], "at": 1798162117.7696218, "code": 1, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798162118.619556, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798162119.465912, "code": 0, "seconds": 14.9}
+{"label": "B", "tool": "wait", "args": [], "at": 1798162134.441639, "code": 0, "seconds": 284.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162423.7336938, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162424.483773, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:35373/…/?t=…"], "at": 1798162423.7431793, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["click", "f1e378"], "at": 1798162425.3258665, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798162426.4068782, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798162426.9129024, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162427.8470423, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["click", "e322"], "at": 1798162431.3622167, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798162433.175064, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162433.9893813, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["click", "e327"], "at": 1798162437.7190182, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["type", "Hold for now, with conditions. 1) Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. I've messaged Rina to ask, no reply yet. 2) Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique so it'd only be one more thing to explain. 3) Thursday rollout: can't say yet, may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after."], "at": 1798162439.7413733, "code": 0, "seconds": 9.3}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798162449.1170137, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162449.8865778, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["click", "e344"], "at": 1798162453.04681, "code": 0, "seconds": 2.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798162457.3330965, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "wait", "args": [], "at": 1798162458.160747, "code": 0, "seconds": 86.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798162544.7508802, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162545.7061198, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162546.651277, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["click", "e362"], "at": 1798162551.020917, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["click", "e38"], "at": 1798162552.8959305, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162554.6675649, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["click", "e576"], "at": 1798162555.2878885, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["type", "On this sentence: what would three attempts come to if each request gave up after 6 seconds and not 10?"], "at": 1798162557.2138402, "code": 0, "seconds": 3.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798162561.1257687, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162564.4958212, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["click", "e642"], "at": 1798162565.1507661, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "wait", "args": [], "at": 1798162567.300033, "code": 0, "seconds": 15.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798162582.9630704, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": ["Thanks, clear. Keeping 10 seconds. Changed my mind on the key though: put tenant_id in it after all. Security team want to see the tenant when they read the server's logs. The rest stands. Please act on all of it now: bring the page and the proposed patch/docs in line with what I decided, and keep clear what's still open. I'm out for the afternoon."], "at": 1798162586.8266463, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "away", "args": [], "at": 1798162589.296038, "code": 0, "seconds": 240.3}
+{"label": "B", "tool": "chat", "args": [], "at": 1798162829.6345804, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798162829.6621816, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798162830.181398, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "e60"], "at": 1798162833.7383122, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798162835.5037856, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "e79"], "at": 1798162835.9751792, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b10.png"], "at": 1798162837.5854485, "code": 0, "seconds": 0.5}

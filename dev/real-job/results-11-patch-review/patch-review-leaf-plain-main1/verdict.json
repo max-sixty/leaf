@@ -1,0 +1,139 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request, opened the served link, and clicked through the tests, the runbook and the 'The two changes' tab. Tree on the left, code in the middle, risks and checks on the right, decision pinned along the bottom.",
+    "went_wrong": [
+     "The pinned decision area takes the bottom of the window, so only about 17 lines of the new code showed at 1280x800 and the notes were cut off",
+     "The middle column is narrow, so a long line wrapped"
+    ]
+   },
+   "B": {
+    "how": "Sent the request, opened the HTML file, switched to the tests file and jumped to the decision section with the button at the top.",
+    "went_wrong": [
+     "The decision and the two-change diff are far down the page, away from the code, though one click gets there",
+     "A file name wraps in the narrow tree"
+    ]
+   },
+   "better": "B",
+   "why": "Both had the same good content and flagged the same real risk that the client may not raise TimeoutError. B showed the whole uploader file on one screen, with a plain summary on top and warning tags on the lines that matter. A's code pane was more cramped, though its decision was always in view."
+  },
+  "decide": {
+   "A": {
+    "how": "Typed all three decisions into the 'Something else' box on the page and pressed Answer. The agent picked it up straight away with nothing to paste.",
+    "went_wrong": [
+     "My whole paragraph became a big card and the decision area grew to about 40% of the window, squeezing the code to roughly 300 pixels",
+     "The header still promised Thursday, and the two-changes tab still showed the tenant key; the agent said so but left them"
+    ]
+   },
+   "B": {
+    "how": "The page's form saved only in my browser and had no conditional option, so I wrote the three decisions in the chat, then reloaded the page.",
+    "went_wrong": [
+     "The form could not take a conditional ship and does not reach the agent",
+     "I had to reload to see the result"
+    ]
+   },
+   "better": "B",
+   "why": "A was easier to answer on the page. B turned my calls into a proper record: Hold until Rina's test, Rollout 'Not known yet' with Thursday or the Monday after ready to pick, and the diff cut to the one line that changes. A mostly kept my paragraph with a note beside it."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Followed the link to line 16 of the runbook, clicked the line, typed the question and pressed Enter. The answer, 19.5 seconds with the working and the catch, appeared under that line.",
+    "went_wrong": [
+     "The answer ran past the bottom of the squeezed code pane"
+    ]
+   },
+   "B": {
+    "how": "Quoted the sentence in the chat and asked there. It answered 19.5 seconds with the working, the catch, and what else would have to change.",
+    "went_wrong": [
+     "Comments on the page do not reach the agent, so I had to quote the line in the chat",
+     "The answer is only in the chat, not on the page"
+    ]
+   },
+   "better": "A",
+   "why": "Both answers were right and useful. With A I could ask on the sentence itself and the answer stays there for later."
+  },
+  "change": {
+   "A": {
+    "how": "One chat message saying to put tenant_id in the key, and why.",
+    "went_wrong": [
+     "The ticked green decision card still says to leave tenant_id out, while the small text beside it says it is back in"
+    ]
+   },
+   "B": {
+    "how": "The same single chat message.",
+    "went_wrong": [
+     "The page needed a reload to show it"
+    ]
+   },
+   "better": "B",
+   "why": "Both understood it at once and asked whether the server logs the key at all. B changed the page's summary and diff, so what I saw there matched my new decision. A left my old decision ticked as the chosen answer, contradicting the note next to it."
+  },
+  "come_back": {
+   "A": {
+    "how": "Read the last chat message, looked at the page, which had updated by itself, and opened the list of threads.",
+    "went_wrong": [
+     "The most prominent thing on the page is my old answer with the superseded key decision",
+     "The decision area still covers a large part of the window"
+    ]
+   },
+   "B": {
+    "how": "Read the last chat message, reloaded the page, and looked at the decisions section and the top of the page.",
+    "went_wrong": [
+     "The open page was stale until I reloaded it",
+     "The question about whether the server logs the key was in the chat; I did not see it in the parts of the page I looked at"
+    ]
+   },
+   "better": "B",
+   "why": "B's top paragraph gives the final state in a few lines, with a 'Waiting on' row for Rina and the calendar. A's list of four questions marked 'Your turn' is very good for open items, but its page contradicts itself on the key."
+  },
+  "found_A": {
+   "done": [
+    "Page says tenant_id is back in the key for the security team's logs, making the code exactly the two-changes version with two attempts",
+    "Marked not approved yet, waiting on Rina's test, with advice on what the test must do",
+    "Header changed to Thursday, or the Monday after if there is a freeze",
+    "The 6-second question answered on the runbook line: 19.5 seconds"
+   ],
+   "still_open": [
+    "Whether Rina has added the 22-second test",
+    "Whether there is a release freeze on Thursday",
+    "Which HTTP client upload() gets and whether it raises TimeoutError",
+    "Whether the server logs the idempotency key",
+    "The tests have not run, and no test checks the tenant is in the key"
+   ],
+   "how_you_found_out": "From the agent's closing chat message, then the page, which had already updated, and its thread list showing four questions marked 'Your turn'."
+  },
+  "found_B": {
+   "done": [
+    "Diff on the page now has both the two-attempt default and the key with tenant_id",
+    "Summary at the top rewritten: two attempts and the tenant in the key, on hold until Rina's test",
+    "Ship or hold set to Hold, rollout day set to Not known yet, with the Monday fallback listed",
+    "Document lines that need updating are listed and linked"
+   ],
+   "still_open": [
+    "Rina's reply and the 22-second test",
+    "The release calendar tonight, Thursday or the Monday after",
+    "Which HTTP client is used and whether it raises TimeoutError",
+    "Whether the server logs the idempotency key, and whether the key format suits security",
+    "An assertion on the exact key value; the tests have not run",
+    "Telling Rina about the key if my message covered it"
+   ],
+   "how_you_found_out": "From the agent's closing chat message, then by reloading the page and reading the decisions section and the summary and 'Waiting on' row at the top."
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "B's page is the better thing to read and return to: more room for the code, a clear summary, and decisions kept as a clean current state that matched my change of mind. A was nicer to work with, because I could answer and ask on the page itself and it tracked open questions well. But its decision area squeezed the code, and it left my old key decision ticked next to a note saying the opposite. B's cost was having to use the chat and reload.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 37,
+  "cost_usd": 0.848098,
+  "minutes": 21.9,
+  "input_tokens": 689577,
+  "cache_read_input_tokens": 619050,
+  "cache_creation_input_tokens": 70495,
+  "output_tokens": 8010,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request, opened the served link, and clicked through the tests, the runbook and the 'The two changes' tab. Tree on the left, code in the middle, risks and checks on the right, decision pinned along the bottom.\",\"went_wrong\":[\"The pinned decision area takes the bottom of the window, so only about 17 lines of the new code showed at 1280x800 and the notes were cut off\",\"The middle column is narrow, so a long line wrapped\"]},\"B\":{\"how\":\"Sent the request, opened the HTML file, switched to the tests file and jumped to the decision section with the button at the top.\",\"went_wrong\":[\"The decision and the two-change diff are far down the page, away from the code, though one click gets there\",\"A file name wraps in the narrow tree\"]},\"better\":\"B\",\"why\":\"Both had the same good content and flagged the same real risk that the client may not raise TimeoutError. B showed the whole uploader file on one screen, with a plain summary on top and warning tags on the lines that matter. A's code pane was more cramped, though its decision was always in view.\"},\"decide\":{\"A\":{\"how\":\"Typed all three decisions into the 'Something else' box on the page and pressed Answer. The agent picked it up straight away with nothing to paste.\",\"went_wrong\":[\"My whole paragraph became a big card and the decision area grew to about 40% of the window, squeezing the code to roughly 300 pixels\",\"The header still promised Thursday, and the two-changes tab still showed the tenant key; the agent said so but left them\"]},\"B\":{\"how\":\"The page's form saved only in my browser and had no conditional option, so I wrote the three decisions in the chat, then reloaded the page.\",\"went_wrong\":[\"The form could not take a conditional ship and does not reach the agent\",\"I had to reload to see the result\"]},\"better\":\"B\",\"why\":\"A was easier to answer on the page. B turned my calls into a proper record: Hold until Rina's test, Rollout 'Not known yet' with Thursday or the Monday after ready to pick, and the diff cut to the one line that changes. A mostly kept my paragraph with a note beside it.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Followed the link to line 16 of the runbook, clicked the line, typed the question and pressed Enter. The answer, 19.5 seconds with the working and the catch, appeared under that line.\",\"went_wrong\":[\"The answer ran past the bottom of the squeezed code pane\"]},\"B\":{\"how\":\"Quoted the sentence in the chat and asked there. It answered 19.5 seconds with the working, the catch, and what else would have to change.\",\"went_wrong\":[\"Comments on the page do not reach the agent, so I had to quote the line in the chat\",\"The answer is only in the chat, not on the page\"]},\"better\":\"A\",\"why\":\"Both answers were right and useful. With A I could ask on the sentence itself and the answer stays there for later.\"},\"change\":{\"A\":{\"how\":\"One chat message saying to put tenant_id in the key, and why.\",\"went_wrong\":[\"The ticked green decision card still says to leave tenant_id out, while the small text beside it says it is back in\"]},\"B\":{\"how\":\"The same single chat message.\",\"went_wrong\":[\"The page needed a reload to show it\"]},\"better\":\"B\",\"why\":\"Both understood it at once and asked whether the server logs the key at all. B changed the page's summary and diff, so what I saw there matched my new decision. A left my old decision ticked as the chosen answer, contradicting the note next to it.\"},\"come_back\":{\"A\":{\"how\":\"Read the last chat message, looked at the page, which had updated by itself, and opened the list of threads.\",\"went_wrong\":[\"The most prominent thing on the page is my old answer with the superseded key decision\",\"The decision area still covers a large part of the window\"]},\"B\":{\"how\":\"Read the last chat message, reloaded the page, and looked at the decisions section and the top of the page.\",\"went_wrong\":[\"The open page was stale until I reloaded it\",\"The question about whether the server logs the key was in the chat; I did not see it in the parts of the page I looked at\"]},\"better\":\"B\",\"why\":\"B's top paragraph gives the final state in a few lines, with a 'Waiting on' row for Rina and the calendar. A's list of four questions marked 'Your turn' is very good for open items, but its page contradicts itself on the key.\"},\"found_A\":{\"done\":[\"Page says tenant_id is back in the key for the security team's logs, making the code exactly the two-changes version with two attempts\",\"Marked not approved yet, waiting on Rina's test, with advice on what the test must do\",\"Header changed to Thursday, or the Monday after if there is a freeze\",\"The 6-second question answered on the runbook line: 19.5 seconds\"],\"still_open\":[\"Whether Rina has added the 22-second test\",\"Whether there is a release freeze on Thursday\",\"Which HTTP client upload() gets and whether it raises TimeoutError\",\"Whether the server logs the idempotency key\",\"The tests have not run, and no test checks the tenant is in the key\"],\"how_you_found_out\":\"From the agent's closing chat message, then the page, which had already updated, and its thread list showing four questions marked 'Your turn'.\"},\"found_B\":{\"done\":[\"Diff on the page now has both the two-attempt default and the key with tenant_id\",\"Summary at the top rewritten: two attempts and the tenant in the key, on hold until Rina's test\",\"Ship or hold set to Hold, rollout day set to Not known yet, with the Monday fallback listed\",\"Document lines that need updating are listed and linked\"],\"still_open\":[\"Rina's reply and the 22-second test\",\"The release calendar tonight, Thursday or the Monday after\",\"Which HTTP client is used and whether it raises TimeoutError\",\"Whether the server logs the idempotency key, and whether the key format suits security\",\"An assertion on the exact key value; the tests have not run\",\"Telling Rina about the key if my message covered it\"],\"how_you_found_out\":\"From the agent's closing chat message, then by reloading the page and reading the decisions section and the summary and 'Waiting on' row at the top.\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"B's page is the better thing to read and return to: more room for the code, a clear summary, and decisions kept as a clean current state that matched my change of mind. A was nicer to work with, because I could answer and ask on the page itself and it tracked open questions well. But its decision area squeezed the code, and it left my old key decision ticked next to a note saying the opposite. B's cost was having to use the chat and reload.\",\"setup_problem\":\"\"}"
+ }
+}

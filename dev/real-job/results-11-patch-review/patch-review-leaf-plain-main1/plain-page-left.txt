@@ -1,0 +1,400 @@
+Upload retry patch review
+Proposed tests have not run
+No comments yet, on hold for Rina’s test
+Go to your calls
+
+This patch retries a timed-out upload under one idempotency key, so a lost response returns the original object. You’ve decided to ship it with a default of two attempts and the tenant in the key, once Rina adds a test that a call timing out on every attempt still ends inside 22 seconds. Until then it’s on hold.
+
+Owner
+Rina
+Rollout
+Thursday, or the Monday after if there’s a release freeze
+Waiting on
+Rina’s reply, and the release calendar tonight
+This page
+Records the review. It does not deploy code.
+4 files in this patch
+src/
+artifacts/
+uploader.py
++19
+−4
+tests/
+artifacts/
+test_uploader.py
++77
+docs/
+operations/
+upload-retries.md
++29
+releases/
+artifact-uploader.md
++11
+tests/artifacts/test_uploader.py
+
+New file, 77 lines. Proposed tests, not run.
+
+@@ -0,0 +1,77 @@
+1
++
+"""Proposed acceptance checks; these have not been run."""
+2
++
+ 
+3
++
+from types import SimpleNamespace
+4
++
+from unittest.mock import Mock
+5
++
+ 
+6
++
+import pytest
+7
++
+ 
+8
++
+from artifacts.uploader import upload
+9
++
+ 
+10
++
+ 
+11
++
+@pytest.fixture
+12
++
+def job():
+13
++
+    return SimpleNamespace(id="job-42", tenant_id="tenant-a")
+14
++
+ 
+15
++
+ 
+16
++
+@pytest.fixture
+17
++
+def payload():
+18
++
+    return {"name": "metrics.parquet", "checksum": "sha256:abc123"}
+19
++
+ 
+20
++
+ 
+21
++
+@pytest.fixture
+22
++
+def client():
+23
++
+    response = Mock()
+24
++
+    response.json.return_value = {"object_id": "obj-7"}
+25
++
+    result = Mock()
+26
++
+    result.post.return_value = response
+27
++
+    return result
+28
++
+ 
+29
++
+ 
+30
++
+def test_fast_success(client, job, payload):
+31
++
+    assert upload(client, job, payload) == "obj-7"
+32
++
+    client.post.assert_called_once()
+33
++
+    assert client.post.call_args.kwargs["timeout"] == 10
+34
++
+ 
+35
++
+ 
+36
++
+def test_lost_response_recovers_original_object(client, job, payload, monkeypatch):
+37
++
+    monkeypatch.setattr("artifacts.uploader.time.sleep", lambda _: None)
+38
++
+    response = client.post.return_value
+39
++
+    # The fake server's second response refers to the first request's object.
+40
++
+    client.post.side_effect = [TimeoutError("response lost"), response]
+41
++
+ 
+42
++
+    assert upload(client, job, payload) == "obj-7"
+43
++
+    first, second = client.post.call_args_list
+44
++
+    assert first.kwargs["headers"] == second.kwargs["headers"]
+45
++
+    assert first.kwargs["json"] == second.kwargs["json"] == payload
+46
++
+ 
+47
++
+ 
+48
++
+def test_timeouts_stop_at_attempt_cap(client, job, payload, monkeypatch):
+49
++
+    sleeps = []
+50
++
+    monkeypatch.setattr("artifacts.uploader.time.sleep", sleeps.append)
+51
++
+    client.post.side_effect = TimeoutError("upstream unavailable")
+52
++
+ 
+53
++
+    with pytest.raises(TimeoutError, match="upstream unavailable"):
+54
++
+        upload(client, job, payload, max_attempts=2)
+Sets its own cap
+55
++
+ 
+56
++
+    assert client.post.call_count == 2
+57
++
+    assert sleeps == [0.5]
+58
++
+ 
+59
++
+ 
+60
++
+def test_http_failure_is_not_retried(client, job, payload):
+61
++
+    client.post.return_value.raise_for_status.side_effect = RuntimeError("HTTP 403")
+62
++
+ 
+63
++
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+64
++
+        upload(client, job, payload)
+65
++
+ 
+66
++
+    client.post.assert_called_once()
+67
++
+ 
+68
++
+ 
+69
++
+def test_key_is_stable_across_attempts(client, job, payload, monkeypatch):
+70
++
+    monkeypatch.setattr("artifacts.uploader.time.sleep", lambda _: None)
+71
++
+    response = client.post.return_value
+72
++
+    client.post.side_effect = [TimeoutError(), TimeoutError(), response]
+73
++
+ 
+74
++
+    assert upload(client, job, payload, max_attempts=3) == "obj-7"
+75
++
+    keys = [call.kwargs["headers"]["Idempotency-Key"]
+76
++
+            for call in client.post.call_args_list]
+77
++
+    assert len(set(keys)) == 1
+Click a line number to comment on it.
+Previous file
+Next file
+Risks
+Failure cases
+Contracts
+Risks
+
+Select a file reference to see its lines.
+
+Three attempts can outlast the caller
+
+The third request starts at 21.5 s, half a second before the 22 s deadline. Two attempts finish by 20.5 s.
+
+Your call: default to two attempts.
+
+22 s deadline
+3 attempts, 31.5 s
+10 s
+10 s
+10 s
+2 attempts, 20.5 s
+10 s
+10 s
+uploader.py 6, 19
+upload-retries.md 14–17
+artifact-uploader.md 8
+The real client may not raise TimeoutError
+
+The retry catches Python’s built-in TimeoutError, and the tests raise that same type from a mock. Libraries such as requests and httpx raise their own timeout types, which this would miss. The patch doesn’t show which client is passed in, so ask Rina. Still open.
+
+uploader.py 16
+test_uploader.py 40, 51
+No test checks the 22-second limit
+
+The cap test passes max_attempts=2 itself, so it would still pass if the default were three. A deadline test has to use the default cap to catch that.
+
+Your call: hold until Rina adds this test.
+
+test_uploader.py 48–57
+uploader.py 6
+The key gains the tenant
+
+job.id is already globally unique, so this isn’t needed to prevent collisions. The key test only compares keys with each other, so it won’t show whether the tenant is there.
+
+Your call: add tenant_id, so the security team can see the tenant when they read the server’s logs.
+
+uploader.py 7
+test_uploader.py 69–77
+artifact-uploader.md 10–11
+Failure cases
+
+Expected results. The tests for these are proposed and have not run.
+
+Fast success
+
+One request; return the created object ID.
+
+uploader.py 10–15
+test_uploader.py 30–33
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+uploader.py 7, 10–13, 16–19
+test_uploader.py 36–45
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+uploader.py 6, 8, 16–18
+test_uploader.py 48–57
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+uploader.py 14, 16
+test_uploader.py 60–66
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+uploader.py 7–8, 12
+test_uploader.py 69–77
+Contracts
+A timeout can lose the response after the server has created the object. Retrying with the same key recovers that object.
+Each job creates one object. Every retry for that job carries the same payload.
+The server keeps keys for 24 hours. The same key on the same endpoint returns the original object ID. Different uploads need different keys.
+job.id is globally unique. The job also has a tenant_id.
+The interactive caller has 22 seconds. Each attempt can take 10 seconds, plus backoff of 0.5 s and then 1 s.
+Only TimeoutError is retried. A 403 or any other HTTP failure propagates immediately.
+The key is computed before the loop and stays the same across attempts.
+The two changes keep the endpoint, timeout, error handling and backoff formula.
+Your calls
+
+Your comments and the selections below are saved in this browser only. Copy the review to send it to Rina or paste it back into our chat.
+
+Your comments
+No line comments yet. Click a line number in the code to add one.
+Overall comment
+Changes to the patch
+-def upload(client, job, payload, max_attempts=3):
++def upload(client, job, payload, max_attempts=2):
+-    key = f"upload:{job.id}"
++    key = f"upload:{job.tenant_id}:{job.id}"
+
+The key’s exact format is a suggestion. Two documents need updating to match: line 8 of the release record and line 16 of the runbook both describe a three-attempt default. Line 10 of the release record still lists the tenant key as under review.
+
+Ship or hold
+
+Rina has been messaged and hasn’t replied. Switch this when the test is in.
+
+Hold
+	Rina hasn’t added the deadline test yet.
+
+Ship with two attempts
+	The deadline test is added. Rollout still waits for all the tests to pass.
+Rollout day
+
+This applies only once the hold is cleared.
+
+Not known yet
+	You’ll see the release calendar tonight.
+
+Thursday
+	No release freeze that day.
+
+The Monday after
+	There is a freeze on Thursday. The Thursday dates in the runbook and release record need changing.
+Copy review
+Back to code

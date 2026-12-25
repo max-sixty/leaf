@@ -76,13 +76,12 @@ def versions(run: Path, label: str, log: list[dict], pages: Path | None):
             events = lines(page / "events.jsonl")
             if not ids & {e["id"] for e in events}:
                 continue
-            # The log leaves out the first version, so its file says when it was saved.
-            went_live = {
-                e["revision"]: at(e["ts"]) for e in events if e["kind"] == "activation"
-            }
-            for kept in page.glob("revisions/r*.html"):
-                number = int(kept.name[1:].split("-")[0])
-                found.append((went_live.get(number, kept.stat().st_mtime), kept))
+            # A manifest under `revisions/`, written as its version goes live, names the
+            # version's HTML by digest.
+            for manifest in page.glob("revisions/*.json"):
+                digest = json.loads(manifest.read_text())["html"].split(":")[1]
+                kept = page / f"revisions/{digest}.html"
+                found.append((manifest.stat().st_mtime, kept))
         return [(t, kept.read_text()) for t, kept in sorted(found)]
     if pages is None:
         raise SystemExit("--pages is needed for the HTML side's versions")

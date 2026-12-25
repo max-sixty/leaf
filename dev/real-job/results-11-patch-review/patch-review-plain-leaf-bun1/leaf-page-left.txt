@@ -1,0 +1,149 @@
+Upload retry patch review
+
+On hold until Rina adds a deadline test. Rollout date not confirmed: Thursday, or the Monday after if there’s a release freeze. No tests have been run.
+
+3
+CHANGED FILES
+src/artifacts/
+uploader.py
++19 −4
+1
+def upload(client, job, payload):
+2
+    response = client.post("/objects", json=payload, timeout=10)
+3
+    response.raise_for_status()
+4
+    return response.json()["object_id"]
+1
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
+3
+import time
+4
+5
+6
+def upload(client, job, payload, max_attempts=2):
+Two timed-out attempts take 20.5 s. The caller gives up at 22 s.
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+8
+    for attempt in range(max_attempts):
+9
+        try:
+10
+            response = client.post(
+11
+                "/objects", json=payload,
+12
+                headers={"Idempotency-Key": key}, timeout=10,
+13
+            )
+14
+            response.raise_for_status()
+15
+            return response.json()["object_id"]
+16
+        except TimeoutError:
+Catches Python’s built-in TimeoutError only. Confirm that this client raises it.
+17
+            if attempt + 1 == max_attempts:
+18
+                raise
+19
+            time.sleep(0.5 * 2**attempt)
+Still open
+A deadline test from Rina asked, no reply yet
+
+It must show that a call which times out on every attempt still ends inside 22 seconds. Without it, the patch stays on hold.
+
+The existing cap test can’t do this: its timeouts are instant and its sleeps are faked. The new one has to count 10 s for each request plus the backoff, and call upload without max_attempts so that it covers the default. See the cap test
+
+Which timeout the client raises ask Rina
+
+The retry may never fire. The loop catches Python’s built-in TimeoutError. Some HTTP clients raise their own type: requests.Timeout, for one, is not a TimeoutError. With such a client, a lost response fails on the first attempt, as it does today.
+
+The patch doesn’t show which client is used, and a deadline test with a mocked TimeoutError would pass anyway. This isn’t one of your conditions, but only Rina can answer it. See the except line
+
+Whether the server logs the key to confirm
+
+The tenant is in the key so that the security team can read it in the server’s logs. Nothing in the patch or its contracts says the server logs the Idempotency-Key header. If it doesn’t, the key won’t show them the tenant.
+
+The rollout date calendar tonight
+
+Thursday, or the Monday after if there’s a freeze. Answer when you know.
+
+Decided, and now in the patch new
+-def upload(client, job, payload, max_attempts=3):
+-    key = f"upload:{job.id}"
++def upload(client, job, payload, max_attempts=2):
++    key = f"upload:{job.tenant_id}:{job.id}"
+
+The minus lines are Rina’s original. The tests are unchanged. This is the patch on this page only; Rina’s own copy still needs these edits.
+
+The key includes the tenant
+
+The security team want to see it in the server’s logs. I put the tenant first. See the key
+
+Two attempts by default, 10 s each
+3 attempts, as first proposed
+31.5 s
+2 attempts, in the patch now
+20.5 s
+22 s
+
+Light blocks are 10 s requests; dark slivers are the backoffs. Two attempts leave 1.5 s to spare.
+
+Both docs match
+
+The operations guide and release record now give the key, the default, the hold and the unconfirmed date.
+
+Acceptance checks proposed, not run
+Fast success
+One request; return the created object ID.
+Code, line 15
+Test, line 30
+Response lost after creation
+Retry with the same key; return the same object ID.
+Code, line 12
+Test, line 36
+All attempts time out
+Raise the final TimeoutError after the selected attempt cap.
+Code, line 17
+Test, line 48
+HTTP 403
+One request; propagate the HTTP error without retrying.
+Code, line 14
+Test, line 60
+Stable key
+Every attempt for the same upload sends the same key.
+Code, line 7
+Test, line 69
+All attempts time out, inside the deadline not written
+With the default cap, the call ends within 22 seconds.
+What it needs
+Contracts the patch relies on
+On hold until the deadline test exists
+
+Once Rina adds it and the tests pass, it ships with two attempts and the tenant in the key.
+
+my change
+Settled: Hold the patch
+Is there a release freeze on Thursday?
+
+For when you’ve seen the calendar tonight. I’ll put the date on this page; the hold still applies.
+
+No freeze
+
+Thursday
+
+Freeze
+
+The Monday after
+
+Opened src/artifacts/uploader.py.
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files

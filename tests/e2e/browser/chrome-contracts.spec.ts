@@ -11,6 +11,7 @@ import {
   openPanelThread,
   openQuestions,
   openThreads,
+  OVERLAID_KEYBOARD,
   pageComment,
   saveSource,
   selectionField,
@@ -113,18 +114,6 @@ const KEEP_ROOTS = `(() => {
     const root = attach.call(this, init);
     roots.set(this, root);
     return root;
-  };
-})()`;
-
-const OVERLAID_KEYBOARD = `(() => {
-  const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
-  let covered = 0;
-  Object.defineProperty(VisualViewport.prototype, "height", {
-    get() { return get.call(this) - covered; },
-  });
-  window.__cover = (height) => {
-    covered = height;
-    visualViewport.dispatchEvent(new Event("resize"));
   };
 })()`;
 

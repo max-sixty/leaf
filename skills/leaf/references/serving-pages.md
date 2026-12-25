@@ -15,9 +15,8 @@ sample cannot be exported.
 The default export has no script, so its controls don't respond, and it shows every tab,
 under its name, and every deck card one after another. Add `--runtime` (~5 MB) when the
 reader should operate the controls, such as a playground, and will open the file in a
-browser. An iPhone opens a file in a preview that runs no script, and there a
-`--runtime` file lacks its images and whatever a script draws, which can be the part the
-reader needs. Neither file records a new choice; that needs a served page.
+browser; `handoff.md`, "Hand over the page", says what an iPhone's preview leaves out.
+Neither file records a new choice; that needs a served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into

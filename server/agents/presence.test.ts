@@ -327,6 +327,29 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });
         assert.strictEqual(minimal!.listing.presence, "away");
 
+        // Partial older-Leaf listing with minimal activity/question rows preserves
+        // readable fields while filling row/activity defaults.
+        const partialFile = pathService.join(dir, "partial-key.json");
+        yield* fs.writeFileString(
+          partialFile,
+          JSON.stringify({
+            page: pageDir,
+            server_id: "srv-partial",
+            url: "http://127.0.0.1:8126/p/partial/?t=tok",
+            title: "Partial Other Leaf",
+            activity: { presence: "gone" },
+            questions: [{ id: "q1" }],
+            threads: { open: 2, unread: 1 },
+          }),
+        );
+        const partial = yield* readPageListing(partialFile);
+        assert.isDefined(partial);
+        assert.strictEqual(partial!.listing.presence, "gone");
+        assert.strictEqual(partial!.listing.questions, 1);
+        assert.deepStrictEqual(partial!.raw["questions"], [
+          { id: "q1", kind: "widget", title: null, target: null, thread: null },
+        ]);
+
         const env = {
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "sess-queue",

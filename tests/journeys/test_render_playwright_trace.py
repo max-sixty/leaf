@@ -26,6 +26,7 @@ from render_harness import (
     wait_until_ready,
 )
 
+from leaf.records import page_data as page_data_model
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
@@ -420,7 +421,9 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(picture).to_have_attribute("data-lf-datum", frame)
 
     unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
-    set_data(directory, "recording", record | {"streams": unknown})
+    # Switches to `leaf_support.set_data` once `lf-trace` stops shifting axis ticks on
+    # live `data set` news after `press("t")`'s 2-frame gesture window closes.
+    page_data_model.cmd_data_set(directory, "recording", record | {"streams": unknown})
     told(user)
     expect(
         widget.get_by_text("Times start at the first captured event")

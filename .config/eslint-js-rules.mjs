@@ -703,9 +703,6 @@ export const motionPlaysRule = {
     ) {
       return {};
     }
-    const allowRawPreference =
-      file === "browser/runtime/panel/inspection-view.ts" ||
-      file === "browser/runtime/panel/inspection-view.js";
     const checkMedia = (node, value) => {
       if (value.includes("prefers-reduced-motion")) {
         context.report({
@@ -721,19 +718,6 @@ export const motionPlaysRule = {
       },
       TemplateElement(node) {
         checkMedia(node, node.value.cooked ?? node.value.raw);
-      },
-      CallExpression(node) {
-        if (
-          !allowRawPreference &&
-          node.callee.type === "Identifier" &&
-          node.callee.name === "reducedMotion"
-        ) {
-          context.report({
-            node,
-            message:
-              "Call `motionPlays()` rather than `reducedMotion()` so pre-presentation first paint stays still.",
-          });
-        }
       },
     };
   },

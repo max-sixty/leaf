@@ -129,15 +129,9 @@ type Listen = (
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
 // its address beside the page's runtime entry, which the page's import map answers with
-// its own instance. A served page's entry shares the page's origin; an export's is
-// `leaf:/leaf.js`, which its import map answers under `leaf:/`.
-const checkApi = (): Promise<typeof Checks> =>
-  import(
-    new URL(
-      "/runtime/check-api.js",
-      new URL(entry()?.dataset.lfEntry ?? "", location.href),
-    ).href
-  );
+// its own instance. A served page's entry shares the page's origin.
+const checkApi = (base: URL): Promise<typeof Checks> =>
+  import(new URL("/runtime/check-api.js", base).href);
 
 // Each name this spells is held to the runtime's own, whose owners it would carry into
 // the page by importing them.
@@ -218,13 +212,16 @@ const readings = {
   /** Once the page presents its runtime, follow whether the reader has seen its
    *  layout throughout: `update(false)` now if not, and `update` at each change
    *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
-   *  takes typed text, or to null where a navigation cut the import off, which the
-   *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
-   *  anything else that fails rejects. */
+   *  takes typed text, or to null in an export or where a navigation cut the import
+   *  off, which the harness reports from the failed load (render_harness.py,
+   *  `_MODULE_LOAD_FAILED`); anything else that fails rejects. */
   async followReading(
     update: Parameters<typeof Checks.watchReadingContinuity>[0],
   ): Promise<typeof Checks.typesText | null> {
-    checks = await checkApi().catch(() => null);
+    const runtime = new URL(entry()?.dataset.lfEntry ?? "", location.href);
+    // An export's import map holds only what the page itself loads.
+    if (runtime.protocol === "leaf:") return null;
+    checks = await checkApi(runtime).catch(() => null);
     if (!checks) return null;
     if (!checks.readingIsContinuous()) update(false);
     checks.watchReadingContinuity(update);

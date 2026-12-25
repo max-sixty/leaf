@@ -3,7 +3,7 @@
 
    A document speaks the identity of the layer it was served under, and runs
    the runtime of the Leaf that served it (server/serving/runtime.ts), both of which its
-   server names in the document (`DELIVERY`). `admitResponse` observes the session
+   server names in the document (`DocumentConfig`). `admitResponse` observes the session
    metadata of every answer from the page's server and checks every successful payload
    against the document's layer, runtime and website release, including a freshness
    token whose body has not changed: a server restarted under another runtime serves

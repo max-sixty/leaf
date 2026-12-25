@@ -93,15 +93,15 @@ answer again only if one is wrong.
 
 An event whose `answer.kind` is `status` is something they saved or picked with a control
 instead of writing. There is no project here to change, and a reply is refused, so show
-them on the page what would come of it, where they pressed. With `apply_patch`, put a
-paragraph like this in `index.html`, as the last thing inside the `lf-option` they picked.
-For anything else, such as a playground, put it right before the opening tag of the element
-the event names. Inside a playground or after it, it is often off their screen:
+them on the page what would come of it, where they pressed. A form keeps an empty
+paragraph for that beside its button, `<p id="demo-choice" hidden></p>`. With
+`apply_patch`, put one like this in its place in `index.html`, or, where they picked an
+`lf-option`, as the last thing inside that option:
 
 ```html
 <p id="demo-choice">
-  You chose …. In your own project, the agent would now …. This page has no project
-  behind it, so nothing else changes here. This is a demo.
+  You chose …. In your own project, the agent would now …. This is a demo, so nothing
+  else changes here.
   <a href="https://leaf.page/#install">Get Leaf for your own agent</a>.
 </p>
 ```
@@ -113,7 +113,7 @@ take the old paragraph out as you put the new one in. The visitor sees these wor
 the page, never in `final`, so end each event's task only once the paragraph is there:
 
 ```sh
-grep -q 'id="demo-choice"' index.html && leaf task status . <the event's id> done
+grep -q 'You chose' index.html && leaf task status . <the event's id> done
 ```
 
 A suggested rewording that they accepted or rejected gets no paragraph: write it into the

@@ -2341,17 +2341,11 @@ export const Playground = Html.component({
       if (!first || !boxed || nodes !== forms.finish?.children) return drawn;
       const inRow = (index        ) =>
         [...submits, ...resets.keys()].some((node) => node === nodes[index]);
-      const at = nodes.findIndex((_, index) => inRow(index));
+      const row = nodes.findIndex((_, index) => inRow(index));
+      const at = row < 0 ? nodes.length : row;
       return [
-        box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-        box(
-          "lf-playground-sends",
-          drawn.filter((_, index) => inRow(index)),
-        ),
-        box(
-          "lf-playground-part",
-          drawn.filter((_, index) => index > at && !inRow(index)),
-        ),
+        box("lf-playground-part", drawn.slice(0, at)),
+        box("lf-playground-sends", drawn.slice(at)),
       ];
     };
     return drawRoot(h, (root) =>

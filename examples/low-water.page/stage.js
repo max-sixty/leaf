@@ -113,7 +113,11 @@ export const makeStage = (Msg) =>
           moonY: box.narrow ? 74 : 78,
           known: scene.known,
           place: scene.settled.place,
-          ledges: scene.settled.ledges,
+          ledges: scene.settled.ledges.map((l) =>
+            l.id === "path" && scene.chosen?.path !== undefined
+              ? { ...l, ft: scene.chosen.path }
+              : l,
+          ),
           height0: scene.settled.height,
           views: scene.views,
           plans: scene.plans,

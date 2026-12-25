@@ -22,10 +22,36 @@
           "what": "Weigh Leon",
           "detail": "Same scales, and write it down. The ward note asks for it",
           "sheet": "Weight",
-          "how": "Every morning, same scales"
+          "how": "Every morning, same scales",
+          "assigned": {
+            "weigh-visit": "daniel"
+          }
         }
       ],
-      "admitted": "2026-12-06"
+      "admitted": "2026-12-06",
+      "weights": [
+        {
+          "day": "2026-12-15",
+          "kg": 58.4,
+          "note": "Discharge sheet"
+        },
+        {
+          "day": "2026-12-17",
+          "kg": 58.6
+        },
+        {
+          "day": "2026-12-18",
+          "kg": 59.1
+        },
+        {
+          "day": "2026-12-19",
+          "kg": 59.8
+        },
+        {
+          "day": "2026-12-20",
+          "kg": 60.4
+        }
+      ]
     },
     "family": [
       {
@@ -40,8 +66,9 @@
         "name": "Daniel",
         "full": "Daniel Kessler",
         "phone": "(303) 555-0164",
-        "note": "son, in Denver",
-        "away": "Denver"
+        "note": "son, visiting Dec 23–27 (otherwise in Denver)",
+        "away": "Denver",
+        "here": ["2026-12-24", "2026-12-27"]
       }
     ],
     "contacts": [
@@ -81,7 +108,10 @@
         "person": "the counter",
         "phone": "(413) 555-0189",
         "opens": "9 am",
-        "days": [1, 2, 3, 4, 5]
+        "days": [1, 2, 3, 4, 5],
+        "hours": {
+          "2026-12-24": "closes 1 pm"
+        }
       }
     ],
     "closed": {
@@ -277,7 +307,7 @@
         "how": "One drop in each eye at bedtime",
         "beside": true,
         "at": ["bedtime"],
-        "dose": "1 drop in each eye"
+        "dose": "1 drop each eye"
       },
       {
         "id": "acetaminophen",
@@ -718,6 +748,50 @@
     ],
     "questions": [
       {
+        "id": "evening-sick",
+        "subject": "Evening pills",
+        "title": "Sick Thu & Sat, no pill moved",
+        "brief": "Sick Thu & Sat",
+        "time": "evening",
+        "ask": "penrose",
+        "also": ["doctor"],
+        "opens": [],
+        "fridgeNote": "Threw up Thu Dec 17, queasy Sat Dec 19 ~1 hr after evening pills. No pill moved. Ask Tom Oyelaran or Dr. Lindqvist.",
+        "papers": [
+          {
+            "paper": "slot",
+            "time": "evening",
+            "title": "Evening pills & what changed",
+            "head": "Evening pills",
+            "sub": "Home Tue Dec 15",
+            "events": [
+              ["Thu Dec 17", "Threw up ~1 hr after supper and evening pills"],
+              ["Sat Dec 19", "Queasy after evening pills; had to lie down"]
+            ],
+            "status": "No pill moved. Ask before changing anything."
+          }
+        ],
+        "script": "Leon was sick about an hour after his evening pills twice this week: Thursday night (Dec 17) he threw up, and Saturday night (Dec 19) he felt really queasy and had to lie down. His evening pills are apixaban 2.5 mg (new Tuesday), calcium + D 600 mg with food, and tamsulosin 0.4 mg after supper. We haven’t moved or skipped any of them. Could one be causing it, or should the timing change?",
+        "differ": "Threw up Thu Dec 17 and felt queasy Sat Dec 19 ~1 hr after evening pills (apixaban 2.5 mg started Tue Dec 15).",
+        "says": [],
+        "hears": [
+          {
+            "id": "keep",
+            "button": "Keep evening pills as they are; ring back if it happens again",
+            "effect": {
+              "settles": true
+            }
+          },
+          {
+            "id": "space",
+            "button": "Change evening timing as advised",
+            "effect": {
+              "settles": true
+            }
+          }
+        ]
+      },
+      {
         "id": "gabapentin",
         "medicine": "gabapentin",
         "title": "100 mg or 300 mg?",
@@ -842,8 +916,8 @@
       {
         "id": "furosemide",
         "medicine": "furosemide",
-        "title": "Stopped, or carry on?",
-        "brief": "Stopped?",
+        "title": "Stopped? Weight {weightDelta}",
+        "brief": "Stopped? {weightDelta}",
         "ask": "doctor",
         "opens": [
           {
@@ -862,6 +936,9 @@
             "mark": "stop"
           },
           {
+            "paper": "weights"
+          },
+          {
             "paper": "doctor",
             "line": "furosemide",
             "mark": "T/Th/Sat"
@@ -872,7 +949,7 @@
             "mark": "TUE, THU AND SAT"
           }
         ],
-        "script": "He came home with two instructions about furosemide, his water tablet. The discharge sheet says continue 40 mg Tuesday, Thursday and Saturday. A handwritten note from the ward says “{note}”. Is it stopped, and until when? The same note asks us to weigh him every morning. How big a change should we ring you about?",
+        "script": "He came home with two instructions about furosemide, his water tablet. The discharge sheet says continue 40 mg Tuesday, Thursday and Saturday. A handwritten note from the ward says “{note}”. {weights} Is furosemide stopped, and how big a weight change should we ring you about?",
         "says": [],
         "hears": [
           {
@@ -896,7 +973,24 @@
             }
           }
         ],
-        "differ": "The discharge sheet says continue, 40 mg Tuesday, Thursday and Saturday. The ward’s note says stop."
+        "differ": "The discharge sheet says continue, 40 mg Tuesday, Thursday and Saturday. The ward’s note says stop.",
+        "tonight": {
+          "always": true,
+          "sign": "Wt",
+          "label": "Weight {weightDelta}",
+          "brief": "{weightLatest}, off Fu",
+          "script": "Your ward note says “{note}” and asks us to weigh him every morning. {weights} He hasn’t had his water tablet since coming home. Should he be seen or change anything tonight, or wait for Dr. Lindqvist’s office in the morning?",
+          "hears": [
+            {
+              "id": "wait",
+              "button": "Wait for Dr. Lindqvist in the morning; watch for breathlessness"
+            },
+            {
+              "id": "come-in",
+              "button": "Have him checked tonight"
+            }
+          ]
+        }
       },
       {
         "id": "alendronate",

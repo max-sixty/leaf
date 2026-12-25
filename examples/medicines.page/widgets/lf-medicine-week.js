@@ -10,6 +10,7 @@
  * question or compartment is showing (`kept`), a drag under way, and words being typed,
  * which are drafts, one for each question. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -17,6 +18,7 @@ import {
   HtmlCommand,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -30,18 +32,22 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { OpenThread, readThreads } from "/runtime/threads.js";
 import { draft, focusDestination, scrollIntoView } from "/runtime/widget-api.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
+  homePart,
   label,
   leafletPart,
   recordPart,
   recordWhole,
   sheetPart,
   sheetWhole,
+  slotPart,
   wardNote,
+  weightsPart,
 } from "../documents.js";
 import {
   addDays,
@@ -51,6 +57,7 @@ import {
   DAYS,
   daysBetween,
   fullDate,
+  isAway,
   jobDay,
   kindAt,
   lateWords,
@@ -68,6 +75,61 @@ import {
   spelled,
   whenWords,
 } from "../meds.js";
+
+const plainWords = (text = "") =>
+  text
+    .replace(/<lf-[\s\S]*$/i, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const clip = (text, max) => {
+  if (text.length <= max) return text;
+  return `${text
+    .slice(0, max)
+    .replace(/\s+\S*$/, "")
+    .replace(/[.,;:]+$/, "")}…`;
+};
+
+const shortWhen = (ts) => {
+  if (!ts) return "";
+  const iso = ts.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  return dayDate(iso);
+};
+
+/** Live Leaf threads on this page, projected for quiet inline previews and one-press open. */
+const Threads = UiAtom.share(
+  Atom.make((get) =>
+    readThreads(get).threads.map((thread) => {
+      const msgs = (thread.msgs ?? []).filter((m) => !m.ephemeral && !m.emoji);
+      const userMsg = msgs.find((m) => m.author === "user") ?? msgs[0];
+      const agentMsg = msgs.findLast((m) => m.author === "agent") ?? null;
+      return {
+        id: thread.id,
+        title: thread.title ?? "",
+        datum: thread.anchor?.datum ?? "",
+        element: thread.anchor?.element ?? "",
+        quote: thread.anchor?.quote ?? "",
+        resolved: Boolean(thread.resolved),
+        count: msgs.length,
+        asking: thread.leading?.next_actor === "user",
+        userText: plainWords(userMsg?.plainText ?? userMsg?.text ?? ""),
+        userWhen: shortWhen(userMsg?.ts ?? ""),
+        agentText: plainWords(agentMsg?.plainText ?? agentMsg?.text ?? ""),
+        agentName: agentMsg?.agent ?? "Claude",
+      };
+    }),
+  ),
+  { name: "lf-medicine-week/Threads" },
+);
+
+const threadFor = (threads, { id, datums = [] }) =>
+  (id && threads.find((t) => t.id === id)) ||
+  threads.find((t) => t.datum && datums.includes(t.datum)) ||
+  null;
 
 const Drag = { visit: Schema.String, day: Schema.String };
 const Msg = UiSchema.TaggedEnum({
@@ -91,6 +153,9 @@ const Msg = UiSchema.TaggedEnum({
   Dropped: {},
   Stepped: { visit: Schema.String, step: Schema.Number },
   Opened: { paper: Schema.String },
+  OpenedThread: { thread: Schema.String },
+  Weighing: { day: Schema.String, value: Schema.String },
+  Weighed: { day: Schema.String, value: Schema.String },
   Printed: {},
   Travelled: { id: Schema.Number, key: Schema.String },
 });
@@ -104,6 +169,7 @@ const Model = Schema.Struct({
   drag: Schema.NullOr(Schema.Struct(Drag)),
   words: Schema.Record(Schema.String, Schema.String),
   counting: Schema.Record(Schema.String, Schema.String),
+  weighing: Schema.Record(Schema.String, Schema.String),
   // What is filled in of each answer before it is written down: who, when and what.
   forms: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
   paper: Schema.NullOr(Schema.String),
@@ -350,6 +416,7 @@ const Week = Html.component({
   model: Model,
   message: Msg,
   reads: {
+    threads: Threads,
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -365,6 +432,7 @@ const Week = Html.component({
     drag: null,
     words: typedIn(props),
     counting: props.kept?.counting ?? {},
+    weighing: {},
     forms: props.kept?.forms ?? {},
     paper: null,
     shown: null,
@@ -486,6 +554,23 @@ const Week = Html.component({
       return !trip || day === trip.day ? $ : chosen($, trip, day);
     },
     Opened: ($, { paper }) => $.evolve({ paper: () => paper }),
+    OpenedThread: ($, { thread }) =>
+      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    Weighing: ($, { day, value }) =>
+      $.evolve({ weighing: { ...$.model.weighing, [day]: value } }),
+    Weighed: ($, { day, value }) => {
+      const kg = Number.parseFloat(value);
+      const { [day]: _drop, ...rest } = $.model.weighing;
+      if (!(kg >= 20 && kg <= 250)) return $.evolve({ weighing: rest });
+      const rounded = Math.round(kg * 10) / 10;
+      return $.evolve({ weighing: rest }).run(
+        act("weigh", {
+          day,
+          kg: rounded,
+          words: `Morning weight on ${fullDate(day)}: ${rounded.toFixed(1)} kg.`,
+        }),
+      );
+    },
     Printed: ($) => $.run(Print.make()),
     // A comment's place: a question or compartment is shown under the box.
     Travelled: ($, { id, key }) => {
@@ -497,7 +582,7 @@ const Week = Html.component({
           ? page.questions.some((q) => q.id === what)
           : kind === "well"
             ? page.data.times.some((t) => t.id === what) && Number(day) < DAYS
-            : ["medicine", "box", "paper", "letter"].includes(kind));
+            : ["medicine", "box", "job", "paper", "letter"].includes(kind));
       const next = known && kind === "question" ? show($, key) : $;
       return next.evolve({ shown: () => ({ id, at: known ? key : null }) });
     },
@@ -506,7 +591,8 @@ const Week = Html.component({
     const page = pageOf(h.props, model);
     if (!page) return drawRoot(h, (root) => root);
     const live = !h.props.exhibit;
-    const ui = { h, model, page, live, id: h.props.id ?? "pillbox" };
+    const threads = h.reads.threads ?? [];
+    const ui = { h, model, page, live, threads, id: h.props.id ?? "pillbox" };
     return drawRoot(h, (root) =>
       root
         .onMount(PressFocus())
@@ -592,21 +678,23 @@ function top({ h, page }) {
 }
 
 /** What is due before the box starts, and whom to ring now about what isn't settled. */
-function tonight({ h, page, id }) {
-  const { due, contact: call } = page.tonight;
+function tonight(ui) {
+  const { h, page, id } = ui;
+  const { due, extra = [], contact: call } = page.tonight;
   const taken = due;
   // What stands beside the box, such as eye drops, is due tonight like the rest.
   const beside = page.medicines.filter((m) =>
     m.at?.some((time) => page.data.tonight.times.includes(time)),
   );
-  if (!taken.length && !beside.length) return null;
+  if (!taken.length && !beside.length && !extra.length) return null;
+  const stripCount = beside.length + taken.length + extra.length;
   return h.section
     .key("tonight")
     .class("strip")
     .attr("aria-label", "Tonight")
     .children(
       h.h2.children(`${longDay(page.data.today)} night`),
-      h.ul.children(
+      h.ul.attr("data-n", String(stripCount)).children(
         beside.map((m) => {
           const lost = page.data.boxes.some(
             (b) => b.medicine === m.id && page.state.found?.[b.id]?.where === "none",
@@ -638,8 +726,29 @@ function tonight({ h, page, id }) {
                     : settled
                       ? `${m.strength}, 1 ${m.unit}`
                       : m.status === "fetch"
-                        ? `none of the ${m.strength} here`
+                        ? m.available
+                          ? `collect ${shortDay(m.available.day)}${m.available.note === "afternoon" ? " pm" : m.available.note ? ` ${m.available.note}` : ""}`
+                          : `none of the ${m.strength} here`
                         : m.own.brief,
+              ),
+            ),
+        ),
+        extra.map(({ week, medicine: m, told, settled, question }) =>
+          h.li
+            .key(`extra-${week.id}`)
+            .class(settled ? "" : "ask")
+            .children(
+              sign(
+                h,
+                week.tonight.sign ? { sign: week.tonight.sign } : m,
+                settled ? "ready" : "ask",
+              ),
+              h.span.children(
+                h.b.children(question?.label ?? week.tonight.label ?? m.name),
+                " ",
+                told
+                  ? told.button.replace(/ tonight$/, "")
+                  : (question?.brief ?? week.tonight.brief ?? week.brief),
               ),
             ),
         ),
@@ -662,8 +771,13 @@ const homes = (m) => (m.spots.length ? m.spots : (m.places ?? []));
 const slotsOf = (page, time) =>
   page.data.medicines
     .map(({ id }) => page.medicines.find((m) => m.id === id))
-    // One not taken after all keeps its place, so nothing beside it moves.
-    .filter((m) => !m.apart && homes(m).some((s) => s.time === time.id));
+    // Keep one not taken (or moved out of this slot while tablets are still inside) so
+    // nothing beside it moves and the user sees to take tablets back out.
+    .filter(
+      (m) =>
+        (!m.apart && !m.beside && homes(m).some((s) => s.time === time.id)) ||
+        m.inside?.(time.id),
+    );
 
 // Two letters, drawn by the styles, that stand for a name the page says beside them or in a
 // control's label.
@@ -673,8 +787,11 @@ const drawnAt = (m, well) => {
   const kind = kindAt(m, well.time.id, well.day);
   return kind === "ready" && m.putIn(well.time.id) ? "in" : kind;
 };
-const kindOf = (m, time) =>
-  m.status === "ready" && m.putIn(time.id) ? "in" : m.status;
+const kindOf = (m, time) => {
+  const scheduled = m.spots.some((s) => s.time === time.id);
+  if (!scheduled && m.inside?.(time.id)) return "out";
+  return m.status === "ready" && m.putIn(time.id) ? "in" : m.status;
+};
 
 function tray(ui) {
   const { h, model, page } = ui;
@@ -714,13 +831,23 @@ function tray(ui) {
               h.span.children(String(Number(date.slice(8)))),
             );
         }),
-        data.times.map((time, t) =>
-          h.p
+        data.times.map((time, t) => {
+          const noteQ = page.questions.find((q) => q.time === time.id && !q.settled);
+          return h.div
             .key(`time-${time.id}`)
             .class("time")
             .style({ "--t": String(t) })
-            .children(time.name),
-        ),
+            .children(
+              h.span.children(time.name),
+              noteQ
+                ? press(
+                    ui,
+                    Msg.Showed({ what: `question/${noteQ.id}` }),
+                    "time-note",
+                  ).children(noteQ.brief)
+                : null,
+            );
+        }),
         data.times.map((time, t) => drawer(ui, time, t)),
         keys
           .scope(h.div)
@@ -737,6 +864,7 @@ function tray(ui) {
 function drawer(ui, time, t) {
   const { h, page } = ui;
   const all = slotsOf(page, time);
+  const noteQ = page.questions.find((q) => q.time === time.id && !q.settled);
   return h.ul
     .key(`names-${time.id}`)
     .class("names")
@@ -746,8 +874,16 @@ function drawer(ui, time, t) {
       h.li
         .key("time")
         .class("names-time")
-        .attr("aria-hidden", "true")
-        .children(time.name),
+        .children(
+          h.span.attr("aria-hidden", "true").children(time.name),
+          noteQ
+            ? press(
+                ui,
+                Msg.Showed({ what: `question/${noteQ.id}` }),
+                "time-note-inline",
+              ).children(noteQ.brief)
+            : null,
+        ),
       all.map((m) => {
         const kind = kindOf(m, time);
         const at = m.spots.filter((s) => s.time === time.id);
@@ -762,7 +898,7 @@ function drawer(ui, time, t) {
                 detail: {
                   medicine: part,
                   in: true,
-                  plan: m.plan,
+                  plan: m.planFor(time.id),
                   words: `${m.name} ${m.strength}: ${counted(n, m.unit)} put in the box, ${when}.`,
                 },
               })
@@ -858,9 +994,15 @@ function apart(ui) {
     .children(
       cups.map((m) => {
         const kind = m.status;
-        const what = `question/${(m.paused ?? m.question)?.id}`;
-        return press(ui, Msg.Showed({ what }), `cup-row ${kind}`)
+        const targetQ = m.fromQuestion ?? (m.paused ?? m.question)?.id;
+        const what = targetQ ? `question/${targetQ}` : null;
+        const firstCup = m.spots.length ? Math.min(...m.spots.map((s) => s.day)) : 7;
+        const rowEl = what
+          ? press(ui, Msg.Showed({ what }), `cup-row ${kind}`)
+          : h.div.class(`cup-row ${kind}`);
+        return rowEl
           .key(m.id)
+          .style({ "--first-cup": String(firstCup) })
           .attrs(datum(`medicine/${m.id}`, `${m.name} ${m.strength}`))
           .children(
             h.span.class("cup-time").children("Not in the box"),
@@ -868,7 +1010,7 @@ function apart(ui) {
               .class("cup-name")
               .children(
                 h.b.children(`${m.name} ${m.strength}`),
-                ` ${m.often}. `,
+                m.often ? ` ${m.often}. ` : ". ",
                 h.span
                   .class("cup-ask")
                   .children(
@@ -966,14 +1108,17 @@ function choices(ui) {
     .children(
       page.questions.map((q) => {
         const what = `question/${q.id}`;
-        return press(ui, Msg.Showed({ what }), q.settled ? "choice settled" : "choice")
+        const held =
+          Boolean(q.pausedBy) ||
+          (page.medicines.some((m) => m.id === q.medicine.id && m.paused) && q.settled);
+        const quiet = q.settled || Boolean(q.pausedBy);
+        return press(ui, Msg.Showed({ what }), quiet ? "choice settled" : "choice")
           .key(q.id)
           .attr("aria-current", now === what ? "true" : undefined)
           .children(
             h.b.children(q.medicine.name),
             h.span.children(
-              page.medicines.some((m) => m.id === q.medicine.id && m.paused) &&
-                q.settled
+              held
                 ? "On hold until the blood test"
                 : q.settled
                   ? q.settledBy === "told" && q.heard.when
@@ -1098,7 +1243,12 @@ const PAPERS = {
 const paperId = (ui, paper) => `${ui.id}-${PAPERS[paper]}`;
 
 function oneQuestion(ui, q) {
-  const { h, page } = ui;
+  const { h, page, threads } = ui;
+  const thread = threadFor(threads, {
+    id: q.thread,
+    datums: [`question/${q.id}`],
+  });
+  const count = q.papers.length + (thread ? 1 : 0);
   return h.div
     .key(q.id)
     .class("one-question")
@@ -1115,9 +1265,58 @@ function oneQuestion(ui, q) {
       ),
       h.div
         .class("sources")
-        .attr("data-n", String(q.papers.length))
-        .children(q.papers.map((at, i) => source(ui, q, at, i))),
+        .attr("data-n", String(count))
+        .children(
+          thread ? exchangeSource(ui, thread, q) : null,
+          q.papers.map((at, i) => source(ui, q, at, i)),
+        ),
       answer(ui, q, page),
+    );
+}
+
+/** A live Leaf exchange anchored to this question, with one press to open the full thread. */
+function exchangeSource(ui, thread, q) {
+  const { h, page } = ui;
+  const writer = page.data.family[0]?.name ?? "You";
+  const who = thread.userWhen ? `${writer}, ${thread.userWhen}` : writer;
+  const links = [
+    ...((q.contacts ?? []).some((c) => c.id === "penrose")
+      ? [["Tom’s call", `#${ui.id}-calls`]]
+      : []),
+    ...((q.contacts ?? []).some((c) => c.id === "doctor")
+      ? [["Dr. Lindqvist’s letter", `#${ui.id}-letter-doctor`]]
+      : []),
+  ];
+  return h.figure
+    .key(`exchange-${thread.id}`)
+    .class("source of-exchange")
+    .children(
+      h.figcaption.children(
+        h.span.children(who),
+        press(ui, Msg.OpenedThread({ thread: thread.id }), "whole").children(
+          thread.count > 1 ? `Read thread (${thread.count})` : "Open note",
+        ),
+      ),
+      h.div.class("paper exchange").children(
+        h.p.class("exchange-user").children(`“${clip(thread.userText, 190)}”`),
+        thread.agentText
+          ? h.p
+              .class("exchange-agent")
+              .children(
+                h.b.children(`${thread.agentName}: `),
+                clip(thread.agentText, 230),
+              )
+          : null,
+        links.length
+          ? h.p.class("exchange-links").children(
+              "Also in: ",
+              links.flatMap(([text, href], i) => [
+                i ? " · " : "",
+                h.a.key(text).attr("href", href).children(text),
+              ]),
+            )
+          : null,
+      ),
     );
 }
 
@@ -1137,7 +1336,27 @@ function source(ui, q, at, i) {
           ? wardNote(h, note, null, at.mark)
           : at.paper === "leaflet"
             ? leafletPart(h, leaflet)
-            : label(h, box, data, at.mark);
+            : at.paper === "home"
+              ? homePart(h, at)
+              : at.paper === "slot"
+                ? slotPart(
+                    h,
+                    data,
+                    page.medicines,
+                    at.takeOut
+                      ? {
+                          ...at,
+                          status: page.medicines
+                            .find((m) => m.id === at.takeOut.medicine)
+                            ?.inside?.(at.takeOut.time)
+                            ? at.status
+                            : at.takeOut.done,
+                        }
+                      : at,
+                  )
+                : at.paper === "weights"
+                  ? weightsPart(h, page.weights)
+                  : label(h, box, data, at.mark);
   const title =
     at.paper === "leaflet"
       ? `${data.medicines.find((m) => m.id === leaflet.medicine).name} leaflet`
@@ -1145,7 +1364,13 @@ function source(ui, q, at, i) {
         ? box.left === undefined
           ? "Label"
           : `Label, ${counted(box.left, q.medicine.unit)} left`
-        : papers[at.paper].title;
+        : at.paper === "home"
+          ? (at.title ?? "At home")
+          : at.paper === "slot"
+            ? (at.title ?? "What he takes then")
+            : at.paper === "weights"
+              ? "Morning weights"
+              : papers[at.paper].title;
   const looked = state.read?.[note.read.id]?.value;
   return h.figure
     .key(`${at.paper}-${i}`)
@@ -1154,7 +1379,7 @@ function source(ui, q, at, i) {
       h.figcaption.children(
         h.span.children(title),
         at.absent ? h.b.children("Not on it") : null,
-        at.paper === "note"
+        ["note", "home", "slot", "weights"].includes(at.paper)
           ? null
           : at.paper === "leaflet"
             ? h.a
@@ -1762,7 +1987,9 @@ function pharmacy(ui, { contact, rows, visits }) {
                   .key(trip.id)
                   .class("trip")
                   .children(
-                    h.b.children(`Collect ${fullDate(trip.day)}`),
+                    h.b.children(
+                      `Collect ${fullDate(trip.day)}${trip.hours ? ` (${trip.hours})` : ""}`,
+                    ),
                     `: ${listed(tripItems(trip).map(lowered))}.`,
                     h.span.class("late").children(` ${lateWords(trip)}`),
                   ),
@@ -1791,6 +2018,18 @@ function pharmacy(ui, { contact, rows, visits }) {
                     .class("shut")
                     .style({ left: pct(n), width: pct(1) })
                     .children(h.b.children(h.span.children("Closed "), monthDay(date))),
+                ),
+              Object.entries(contact.hours ?? {})
+                .map(([date, note]) => [daysBetween(data.week, date), note, date])
+                .filter(([n]) => n >= 0 && n < SPAN)
+                .map(([n, note, date]) =>
+                  h.span
+                    .key(`hours-${date}`)
+                    .class("early-close")
+                    .style({ left: pct(n), width: pct(1), "--day": String(n / SPAN) })
+                    .children(
+                      h.b.children(h.span.children(`${monthDay(date)} `), note),
+                    ),
                 ),
               visits.map((trip, lane) => visitLine(ui, trip, lane)),
             ),
@@ -1957,13 +2196,15 @@ function missingRow(ui, box) {
 // ---- Who does what, and the letters ------------------------------------------------------
 
 function jobs(ui) {
-  const { h, page } = ui;
+  const { h, page, threads } = ui;
   const { data } = page;
-  const warnings = ({ here, late, who }) => {
-    const { name, away } = data.family.find((p) => p.id === who);
+  const warnings = ({ here, late, who, day, span }) => {
+    const person = data.family.find((p) => p.id === who);
     return [
       late,
-      here && away ? `${name} is in ${away}, and this has to be done here.` : "",
+      here && isAway(person, day, span)
+        ? `${person.name} is in ${person.away}, and this has to be done here.`
+        : "",
     ].filter(Boolean);
   };
   return h.section
@@ -1972,17 +2213,35 @@ function jobs(ui) {
     .class("jobs")
     .children(
       h.h2.children("Who does what"),
+      page.weights.entries.length ? weightBar(ui) : null,
       h.ul.children(
-        page.jobs.map((job) =>
-          h.li.key(job.id).children(
+        page.jobs.map((job) => {
+          const thread = threadFor(threads, {
+            id: job.thread,
+            datums: [`job/${job.id}`],
+          });
+          return h.li.key(job.id).children(
             h.span.class("job-day").children(jobDay(job)),
-            h.span.class("job-what").children(
-              h.b.children(job.what),
-              h.span.children(job.detail),
-              warnings(job).map((words) =>
-                h.span.key(words).class("late").children(words),
+            h.span
+              .class("job-what")
+              .attrs(datum(`job/${job.id}`, job.what))
+              .children(
+                h.b.children(job.what),
+                h.span.children(job.detail),
+                warnings(job).map((words) =>
+                  h.span.key(words).class("late").children(words),
+                ),
+                thread
+                  ? press(
+                      ui,
+                      Msg.OpenedThread({ thread: thread.id }),
+                      "job-thread",
+                    ).children(
+                      `“${clip(thread.userText, 92)}” `,
+                      h.span.class("link").children("Read thread"),
+                    )
+                  : null,
               ),
-            ),
             h.span
               .class("whose")
               .attr("role", "group")
@@ -1996,7 +2255,7 @@ function jobs(ui) {
                       detail: {
                         job: job.id,
                         who: person.id,
-                        words: `${person.name} will do this: ${job.what}, ${job.daily ? "every morning" : jobDay(job)}.`,
+                        words: `${person.name} will do this: ${job.what}, ${jobDay(job)}.`,
                       },
                     }),
                   )
@@ -2005,9 +2264,69 @@ function jobs(ui) {
                     .children(person.name),
                 ),
               ),
-          ),
-        ),
+          );
+        }),
       ),
+    );
+}
+
+/** Morning weights logged so far, with an input for the next morning's reading. */
+function weightBar(ui) {
+  const { h, model, page } = ui;
+  const { entries, baseline, delta } = page.weights;
+  const rule = page.data.patient.weightRule;
+  const nextDay = addDays(entries.at(-1)?.day ?? page.data.today, 1);
+  const typed = model.weighing[nextDay] ?? "";
+  return h.div
+    .key("weights")
+    .class("weight-log")
+    .attrs(datum("weights", "Morning weights"))
+    .children(
+      h.div.class("weight-info").children(
+        h.p.class("weight-summary").children(
+          h.b.children("Morning weights "),
+          entries.map((e, i) =>
+            h.span
+              .key(e.day)
+              .class(i === entries.length - 1 && i > 0 ? "weight-latest" : "")
+              .children(
+                i ? " · " : "",
+                `${i === 0 ? "Discharge " : ""}${shortDay(e.day)} ${e.kg.toFixed(1)}`,
+              ),
+          ),
+          delta !== null && baseline
+            ? h.span
+                .class("weight-delta")
+                .children(` kg (${delta >= 0 ? "+" : ""}${delta.toFixed(1)} kg)`)
+            : " kg",
+        ),
+        rule ? h.p.class("weight-rule").children(rule.text) : null,
+      ),
+      h.form
+        .class("weight-add")
+        .on("submit", Msg.Weighed({ day: nextDay, value: typed }), {
+          preventDefault: true,
+        })
+        .children(
+          h.label.children(
+            h.span.children(`${dayDate(nextDay)}`),
+            h.input
+              .attr("type", "number")
+              .attr("inputmode", "decimal")
+              .attr("step", "0.1")
+              .attr("min", "20")
+              .attr("max", "250")
+              .attr("placeholder", "kg")
+              .attr("aria-label", `Weight on ${dayDate(nextDay)} in kg`)
+              .value(typed)
+              .on("input", ({ value }) => Msg.Weighing({ day: nextDay, value })),
+          ),
+          h.button
+            .class("answer-press slim")
+            .attr("type", "submit")
+            .attr("disabled", typed && ui.live ? undefined : "")
+            .children("Log"),
+        ),
     );
 }
 
@@ -2040,6 +2359,7 @@ function letter(ui, paper) {
   const { id, to, verb, empty, lines, items, day, text, sent, stale } = paper;
   return h.article
     .key(id)
+    .attr("id", `${ui.id}-letter-${id.replaceAll("/", "-")}`)
     .class("letter")
     .attrs(datum(`letter/${id}`, `To ${to}`))
     .children(
@@ -2088,7 +2408,13 @@ function fridge(ui) {
   const rows = data.times
     .map((time) => ({
       time,
-      here: slotsOf(page, time).filter((m) => m.spots.length && m.status !== "out"),
+      here: page.medicines.filter(
+        (m) =>
+          !m.apart &&
+          !m.beside &&
+          m.status !== "out" &&
+          m.spots.some((s) => s.time === time.id),
+      ),
     }))
     .filter(({ here }) => here.length);
   const line = (m, time) => {
@@ -2163,6 +2489,18 @@ function fridge(ui) {
                   ? `Allergic to ${patient.allergies.join(", ")}`
                   : "No allergy on any of the papers",
               ),
+            medicines
+              .filter(
+                (m) => m.avoid && m.status === "out" && m.own?.settledBy === "told",
+              )
+              .map((m) =>
+                h.p
+                  .key(`avoid-${m.id}`)
+                  .class("allergy")
+                  .children(
+                    `AVOID ${m.name}: ${m.own.told.button} (${m.own.heard.who}, ${dayDate(m.own.heard.when)})`,
+                  ),
+              ),
           ),
           h.p
             .class("conditions")
@@ -2222,6 +2560,7 @@ function fridge(ui) {
                 .map((m) =>
                   h.tr
                     .key(m.id)
+                    .class(m.status === "ask" ? "ask-first" : "")
                     .children(
                       h.td.children(h.b.children(m.name)),
                       h.td.children(
@@ -2232,9 +2571,9 @@ function fridge(ui) {
                       h.td.children(m.for),
                       h.td.children(
                         m.status === "ask"
-                          ? askFirst(m)
+                          ? [m.how, askFirst(m)].filter(Boolean).join(". ")
                           : [
-                              m.apart ? apartWords(data, m) : null,
+                              m.apart && m.spots.length ? apartWords(data, m) : null,
                               m.how,
                               m.note ? said(m) : null,
                             ]
@@ -2244,17 +2583,64 @@ function fridge(ui) {
                     ),
                 ),
             ),
+            page.questions.some((q) => q.time && q.fridgeNote)
+              ? h.tbody.key("notes").children(
+                  h.tr
+                    .key("time")
+                    .children(
+                      h.th
+                        .attr("colspan", "4")
+                        .attr("scope", "colgroup")
+                        .children("Notes"),
+                    ),
+                  page.questions
+                    .filter((q) => q.time && q.fridgeNote)
+                    .map((q) =>
+                      h.tr
+                        .key(`note-${q.id}`)
+                        .children(
+                          h.td.children(h.b.children(q.medicine.name)),
+                          h.td.children(
+                            q.settled
+                              ? "Updated"
+                              : h.b.class("ask-words").children("ASK FIRST"),
+                          ),
+                          h.td.children(q.title),
+                          h.td.children(q.fridgeNote),
+                        ),
+                    ),
+                )
+              : null,
           ),
           patient.daily.map((job) =>
             h.div
               .key(job.id)
               .class("daily")
               .children(
-                h.p.children(h.b.children(job.sheet), ` ${job.how}`),
+                h.p.children(
+                  h.b.children(job.sheet),
+                  ` ${job.how}`,
+                  job.id === "weigh" && page.weights.latest
+                    ? ` (${page.weights.baseline.kg.toFixed(1)} kg at discharge; ${dayDate(page.weights.latest.day)}: ${page.weights.latest.kg.toFixed(1)} kg, ${page.weights.delta >= 0 ? "+" : ""}${page.weights.delta.toFixed(1)} kg)`
+                    : "",
+                  job.id === "weigh" && patient.weightRule
+                    ? `. ${patient.weightRule.text}.`
+                    : "",
+                ),
                 h.ul.children(
-                  Array.from({ length: DAYS }, (_, d) =>
-                    h.li.key(d).children(shortDay(addDays(data.week, d))),
-                  ),
+                  Array.from({ length: DAYS }, (_, d) => {
+                    const iso = addDays(data.week, d);
+                    const reading =
+                      job.id === "weigh" ? page.weights.byDay.get(iso) : null;
+                    return h.li
+                      .key(d)
+                      .children(
+                        shortDay(iso),
+                        reading
+                          ? h.b.class("daily-val").children(`${reading.kg.toFixed(1)}`)
+                          : null,
+                      );
+                  }),
                 ),
               ),
           ),

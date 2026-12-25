@@ -242,10 +242,17 @@ function arrow(from, to, inWay, both, foot) {
       `${n(tip.x - ux * 8 - side * uy * 5)} ${n(tip.y - uy * 8 + side * ux * 5)}`;
     return `M${barb(1)}L${n(tip.x)} ${n(tip.y)}L${barb(-1)}`;
   };
-  return `M${n(a.x)} ${n(a.y)}C${n(c.x)} ${n(c.y)} ${n(d.x)} ${n(d.y)} ${n(b.x)} ${n(b.y)}${head(b, d)}${both ? head(a, c) : ""}`;
+  return {
+    d: `M${n(a.x)} ${n(a.y)}C${n(c.x)} ${n(c.y)} ${n(d.x)} ${n(d.y)} ${n(b.x)} ${n(b.y)}${head(b, d)}${both ? head(a, c) : ""}`,
+    mid: {
+      x: 0.125 * a.x + 0.375 * c.x + 0.375 * d.x + 0.125 * b.x,
+      y: 0.125 * a.y + 0.375 * c.y + 0.375 * d.y + 0.125 * b.y,
+    },
+  };
 }
 
 let drawnWays = { out: null, mark: "", ways: [] };
+let drawnMoved = { out: null, mark: "", ways: [] };
 
 /** `mode` is `full`, `map` or `near`; `scene` is what stands where just now:
  *  `{ out, where, issues, tones, words, carry, picked, trades, waiting }`. */
@@ -259,6 +266,8 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
     carry,
     picked,
     trades,
+    moved,
+    eyedMove,
     cursor,
     people,
     open,
@@ -342,11 +351,17 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
   const loose = drawn.filter(({ id }) => !where.get(id)).length;
   const boxes = map ? [] : nameBoxes(drawn, where, out);
   const nudged = shifts(boxes);
-  const moving = new Set(
-    clear(map ? [] : (trades ?? [])).flatMap(({ who, moves }) =>
+  const moving = new Set([
+    ...clear(map ? [] : (trades ?? [])).flatMap(({ who, moves }) =>
       [...(who ?? []), ...moves.map(([from]) => sat.get(from.id))].filter(Boolean),
     ),
-  );
+    ...(eyedMove
+      ? (moved ?? [])
+          .filter((item) => item.id === eyedMove || item.datum === eyedMove)
+          .flatMap(({ who }) => who)
+      : []),
+    ...(eyedMove?.startsWith("guest:") ? [eyedMove.slice(6)] : []),
+  ]);
   const figures = drawn.map((guest) => {
     const chair = out.chairs.get(where.get(guest.id));
     const spot = chair ?? {
@@ -424,8 +439,8 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
                   : spot.dy < -30
                     ? "M-6 -27h12v8h-7l-3 3v-3h-2z"
                     : spot.dx >= 0
-                      ? "M-16 -15h11v8h-6l-3 3v-3h-2z"
-                      : "M5 -15h11v8h-2v3l-3 -3h-6z",
+                      ? "M8 -18h11v8h-6l-3 3v-3h-2z"
+                      : "M-19 -18h11v8h-2v3l-3 -3h-6z",
               )
           : null,
         name(
@@ -490,6 +505,17 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
               .class("number")
               .attrs({ y: map ? "14" : "7", "text-anchor": "middle" })
               .children(String(table.number)),
+        !map && talked?.has(`table:${table.id}`)
+          ? h.path
+              .key("talked")
+              .class("talked")
+              .attr(
+                "d",
+                table.long
+                  ? "M-6 -12h12v8h-7l-3 3v-3h-2z"
+                  : "M11 -26h12v8h-7l-3 3v-3h-2z",
+              )
+          : null,
       );
   });
 
@@ -638,7 +664,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
             inWay,
             both,
             foot,
-          );
+          ).d;
         }),
       ),
     };
@@ -649,6 +675,51 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
       .class(`trade${on ? " on" : ""}`)
       .children(drawnWays.ways[at].map((d, k) => h.path.key(String(k)).attr("d", d))),
   );
+  // Subtle dashed traces for people the agent moved, shown at rest until trades or a drag take the floor.
+  const shownMoves = map || close || carry || lines.length ? [] : (moved ?? []);
+  const movedMark = shownMoves.length
+    ? `${mode}|${captions.map(({ l, b }) => l + b).join()}|${shownMoves.map(({ from, to }) => `${from}>${to}`).join()}`
+    : "";
+  if (shownMoves.length && (drawnMoved.out !== out || drawnMoved.mark !== movedMark)) {
+    const inWay = obstacles();
+    const foot = new Map(captions.map(({ table, b }) => [table, b]));
+    drawnMoved = {
+      out,
+      mark: movedMark,
+      ways: shownMoves.map(({ from, to }) =>
+        arrow(out.tables.get(from), out.tables.get(to), inWay, false, foot),
+      ),
+    };
+  }
+  const movedArcs = shownMoves.map((item, at) => {
+    const active =
+      eyedMove === item.id ||
+      eyedMove === item.datum ||
+      (picked?.guest && item.who.includes(picked.guest)) ||
+      (picked?.table && (picked.table === item.from || picked.table === item.to));
+    const way = drawnMoved.ways[at];
+    const who = item.who
+      .map((id) => out.guests.get(id)?.call)
+      .filter(Boolean)
+      .join(" & ");
+    return h.g
+      .key(`moved-${item.id}`)
+      .class(`moved-arc${active ? " on" : ""}`)
+      .children(
+        h.path.key("p").attr("d", way.d),
+        who
+          ? h.svgText
+              .key("label")
+              .class("moved-label")
+              .attrs({
+                x: n(way.mid.x),
+                y: n(way.mid.y - 7),
+                "text-anchor": "middle",
+              })
+              .children(who)
+          : null,
+      );
+  });
 
   const svg = (keys ? keys.scope(h.svg) : h.svg)
     .key(mode)
@@ -707,7 +778,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
             .style(at(table.x, table.y)),
         ),
       ),
-    h.g.key("arcs").attr("aria-hidden", "true").children(arcs),
+    h.g.key("arcs").attr("aria-hidden", "true").children(arcs, movedArcs),
     h.g.key("tables").children(discs),
     h.g.key("seats").children(seats),
     h.g.key("threads").attr("aria-hidden", "true").children(threads),

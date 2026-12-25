@@ -10,7 +10,7 @@ export const ROOM = { w: 1080, h: 860 };
 /** What a rule can be near to or far from. `x`, `y` is the spot a distance runs from. */
 export const PLACES = {
   door: { name: "the door", x: 22, y: 745, near: 8.1, far: 9.5 },
-  band: { name: "the band", x: 985, y: 421, near: 8, far: 7.4 },
+  band: { name: "the band", x: 985, y: 421, near: 8, far: 8.2 },
   floor: { name: "the dance floor", x: 805, y: 421, near: 7.4, far: 6 },
   kitchen: { name: "the kitchen", x: 985, y: 8, near: 5, far: 6 },
   stove: { name: "the stove", x: 440, y: 852, near: 5.6, far: 6 },
@@ -392,18 +392,29 @@ function weigh(out, where, add, tables = null) {
           );
     } else if (rule.kind === "near" || rule.kind === "far") {
       const place = PLACES[rule.place];
-      const lead = here(rule.who)[0];
-      if (!lead) continue;
-      const away = distance(at(lead), place);
-      if (rule.kind === "near" ? away > place.near : away < place.far)
+      const seated = here(rule.who);
+      if (!seated.length) continue;
+      const bad = seated
+        .map((id) => ({ id, away: distance(at(id), place) }))
+        .filter(({ away }) =>
+          rule.kind === "near" ? away > place.near : away < place.far,
+        )
+        .sort((a, b) => (rule.kind === "near" ? b.away - a.away : a.away - b.away));
+      if (bad.length) {
+        const [{ id: lead, away }] = bad;
+        const who = bad.map(({ id }) => id);
         add(
           "rule",
-          [lead],
+          who,
           at(lead).table,
           weight,
-          () => `${name(lead)} is ${metres(away)} from ${place.name}`,
+          () =>
+            who.length > 1 && rule.called
+              ? `${list(who.map(name))} are ${metres(away)} from ${place.name}`
+              : `${name(lead)} is ${metres(away)} from ${place.name}`,
           rule,
         );
+      }
     } else if (rule.kind === "speaks") {
       for (const id of here(rule.who)) {
         const chair = at(id);

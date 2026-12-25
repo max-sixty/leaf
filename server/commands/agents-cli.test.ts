@@ -1038,4 +1038,24 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.include(JSON.parse(hooked.stderr).error, deliveries);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("a wait that can't record a delivery fails, saying why", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unwritten-" });
+      const stateHome = pathService.join(dir, "state");
+      const env = sessionEnv(stateHome, "unwritten");
+      const page = yield* stampedPage(env, pathService.join(dir, "page"));
+      yield* leafJson(env, "page", "claim", page);
+      yield* comment(page, "Please look at this");
+      const deliveries = pathService.join(stateHome, "leaf", "deliveries");
+      yield* fs.writeFileString(deliveries, "");
+      for (const args of [["wait"], ["wait", page]]) {
+        const ended = yield* runMainCli(args, { env });
+        assert.strictEqual(ended.exitCode, 1, ended.stdout);
+        assert.include(ended.stderr, deliveries);
+      }
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

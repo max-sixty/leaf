@@ -303,6 +303,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const livePages: Array<string> = [];
         const lostPages: Array<string> = [];
         const unownedPages: Array<string> = [];
+        let unreadable: RefusedError | undefined;
 
         for (const candidate of pages) {
           const readPage = withPageTransaction(
@@ -351,7 +352,9 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             Effect.catchIf(isAbsentError, () =>
               Effect.succeed({ kind: "missing" as const }),
             ),
-            Effect.orElseSucceed(() => ({ kind: "missing" as const })),
+            Effect.catch((err) =>
+              Effect.succeed({ kind: "unreadable" as const, refusal: asRefusal(err) }),
+            ),
           );
           let readStep = yield* readPage;
           if (readStep.kind === "revive") {
@@ -376,6 +379,11 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           }
 
           if (readStep.kind === "missing" || readStep.kind === "revive") continue;
+          if (readStep.kind === "unreadable") {
+            if (explicit.includes(candidate)) return yield* readStep.refusal;
+            unreadable ??= readStep.refusal;
+            continue;
+          }
           if (readStep.kind === "unowned") {
             unownedPages.push(candidate);
             if (explicit.includes(candidate)) {
@@ -432,6 +440,8 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             for (const p of lostPages) {
               findings.push(agentFindings.serverDown(p));
             }
+          } else if (unreadable !== undefined) {
+            return yield* unreadable;
           } else if (unownedPages.length > 0) {
             findings.push(agentFindings.notOwned(unownedPages));
           } else {

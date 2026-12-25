@@ -76,16 +76,13 @@ import {
   runtimeResource,
 } from "../state/context.js";
 import { inBaseLayer } from "../lib/base-layer.js";
-import {
-  PAGE_PAINT_ATTRIBUTE,
-  RUNTIME_PAINT_ATTRIBUTE,
-  RUNTIME_PROJECTED_ATTRIBUTE,
-} from "../base/page-paint.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focused } from "../dom/focus.js";
+import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -1407,20 +1404,6 @@ export const MediaKeys = Html.component({
         : null,
     ]),
 });
-
-// The `0` stop a zoomable image takes, marked as Leaf's so that an author's own stands.
-const { lentReachStop: LENT_STOP } = PAGE_PAINT_ATTRIBUTE;
-const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
-function claimReachStop(node         ) {
-  if (node.hasAttribute(TAB_INDEX)) return;
-  node.setAttribute(LENT_STOP, "");
-  node.setAttribute(TAB_INDEX, "0");
-}
-export function releaseReachStop(node         ) {
-  if (!node.hasAttribute(LENT_STOP)) return;
-  node.removeAttribute(LENT_STOP);
-  if (node.getAttribute(TAB_INDEX) === "0") node.removeAttribute(TAB_INDEX);
-}
 
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */

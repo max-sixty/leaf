@@ -231,6 +231,25 @@ describe("server/serving/drafts", () => {
           });
           expect(late).toMatchObject({ written: false, settled: true, record: null });
 
+          // So is one that carried the reply a refusal gave back with its comment
+          const withReply = (attempt: string, unanswered: string[] = []) =>
+            writeDraft(pageDir, {
+              context: "comment:p1",
+              expect: [],
+              unanswered,
+              record: { attempt, text: attempt, held: "A reply", heldAttempt: "reply" },
+            });
+          yield* withReply("replacement", ["given_up_with_reply"]);
+          yield* writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: ["replacement"],
+            record: { attempt: "replacement", settled: true, heldAttempt: "reply" },
+          });
+          expect(yield* withReply("given_up_with_reply")).toMatchObject({
+            written: false,
+            record: null,
+          });
+
           // Words sent and still unanswered, which later saves only replace, can come back
           const save = (
             attempt: string,

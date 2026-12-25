@@ -161,17 +161,6 @@ def record_taken(payload: dict, session_id: str, turn: str | None) -> list[Path]
     return taken
 
 
-def delivery_owed_updates(payload: dict) -> list[dict]:
-    """Every update in one delivery that owed an answer when it was made, whatever answer
-    it takes."""
-    return [
-        {"page": batch["page"], "responds": event["id"]}
-        for batch in payload["batches"]
-        for event in batch["events"]
-        if "answer" in event
-    ]
-
-
 def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery:
     """Claim PAGE and record the input an embedded task's turn starts with, in log order,
     under the page's serving lock, as every claim is

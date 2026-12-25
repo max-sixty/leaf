@@ -52,7 +52,7 @@ import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
-const POINTER_WINDOW_MS = 60_000;
+export const POINTER_WINDOW_MS = 60_000;
 const TURN_CHECK_INTERVAL: Duration.Duration = Duration.seconds(1);
 
 /** Say on stderr, which is the task's `codex.log`, what went wrong. */
@@ -113,6 +113,7 @@ const queueDelivery = (codexPath: string, threadId: string, prompt: string) =>
 /** Best-effort macOS Codex Desktop wake via `open -g codex://threads/wake/<id>`. */
 const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
   threadId: string,
+  onNote: (line: string) => Effect.Effect<void> = note,
 ): Effect.fn.Return<void, never, ChildProcessSpawner.ChildProcessSpawner> {
   if (!isDarwin) return;
   const originator = yield* readEnv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE");
@@ -127,12 +128,17 @@ const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
           stderr: "ignore",
         }),
       );
-      yield* handle.exitCode;
+      const code = Number(yield* handle.exitCode);
+      if (code !== 0) {
+        yield* onNote(
+          `Codex queue wake failed; input remains queued: open exited with status ${code}`,
+        );
+      }
     }),
   ).pipe(
     Effect.timeout(QUEUE_TIMEOUT),
     Effect.catch((error) =>
-      note(`Codex queue wake failed; input remains queued: ${error.message}`),
+      onNote(`Codex queue wake failed; input remains queued: ${error.message}`),
     ),
   );
 });
@@ -170,7 +176,11 @@ export interface OffersHandle {
  * Offers at most one delivery pointer per idle turn, retrying unwritten queue
  * pickup records before queueing anything new.
  */
-const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle => {
+export const makeOffers = (
+  codexPath: string,
+  harness: HarnessInstance,
+  options?: { readonly onNote?: ((line: string) => Effect.Effect<void>) | undefined },
+): OffersHandle => {
   const sessionId = harness.session;
   let handed: DeliveryPayload | null = null;
   let queued: { readonly atMs: number; readonly turn: string | null } | null = null;
@@ -228,7 +238,7 @@ const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle =
     handed = payload;
     queued = { atMs: nowMs, turn: turnIdOf(observed) };
     yield* settle;
-    yield* wakeDesktopQueue(sessionId);
+    yield* wakeDesktopQueue(sessionId, options?.onNote);
     return true;
   });
 

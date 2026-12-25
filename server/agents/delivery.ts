@@ -1361,7 +1361,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const record = yield* withFsPath(DELIVERY.read(file)).pipe(
               Effect.orElseSucceed(() => undefined),
             );
-            if (record === undefined) continue;
+            if (record === undefined || record.batches.length === 0) continue;
             let anyStands = false;
             for (const batch of record.batches) {
               if (

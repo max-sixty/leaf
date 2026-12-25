@@ -9,7 +9,7 @@
 import {
   Context,
   DateTime,
-  type Duration,
+  Duration,
   Effect,
   Equal,
   FileSystem,
@@ -612,6 +612,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         );
       });
 
+      const nextOpenedAt = (now: DateTime.Utc, previous: DateTime.Utc): DateTime.Utc =>
+        DateTime.isGreaterThan(now, previous)
+          ? now
+          : DateTime.addDuration(previous, Duration.millis(1));
+
       const promptTurn = Effect.fn("Sessions.promptTurn")(function* (
         sessionId: string,
         turnId?: string,
@@ -635,7 +640,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turn: {
                   kind: "open",
                   id: record.turn.id,
-                  openedAt: yield* DateTime.now,
+                  openedAt: nextOpenedAt(yield* DateTime.now, record.turn.openedAt),
                 },
               });
             }
@@ -656,7 +661,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               return null;
             }
             const prevTurn = record.turn;
-            const renewedAt = yield* DateTime.now;
+            const renewedAt = nextOpenedAt(yield* DateTime.now, prevTurn.openedAt);
             const renewed = yield* writeLifecycleLocked({
               ...record,
               turn: { kind: "open", id: prevTurn.id, openedAt: renewedAt },

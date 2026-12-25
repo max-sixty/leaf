@@ -3,6 +3,7 @@ its turns then read and answer, and the adapter's own lifetime."""
 
 import json
 import os
+import select
 import shlex
 import shutil
 import subprocess
@@ -28,6 +29,7 @@ from interact_support import (
     fixture_service,
     owed_answers,
     page_state,
+    playing_starter,
     read_record,
     record_claim,
     release_codex_command,
@@ -48,20 +50,13 @@ from leaf_support import (
     state_home,
     stop_page,
 )
-from model.test_codex_adapter import (
-    CODEX_TASK,
-    adapter_log,
-    claim_command,
-    codex_start_announcement,
-    fake_codex_cli,
-    spawn_codex_adapter,
-)
 
 from leaf.agents import codex as codex_model
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
+from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
@@ -72,6 +67,97 @@ from leaf.commands import codex_run as codex_run_model
 from leaf.commands import hooks as hooks_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
+
+CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
+
+
+def codex_start_announcement(process) -> str:
+    """Wait for committed CLI output before transferring the fake harness lifetime."""
+    assert select.select([process.stdout], [], [], 30)[0], (
+        "Codex start did not report completion"
+    )
+    line = process.stdout.readline()
+    assert json.loads(line)["session"] == "codex-thread"
+    return line
+
+
+def fake_codex_cli(tmp_path: Path) -> tuple[Path, Path]:
+    """A process-boundary `codex queue` implementation for adapter tests."""
+    program = tmp_path / "codex"
+    log = tmp_path / "fake-codex.jsonl"
+    program.write_text(
+        f"""#!{sys.executable}
+import json
+import os
+import sys
+
+log = os.environ["FAKE_CODEX_LOG"]
+arguments = sys.argv[1:]
+with open(log, "a", encoding="utf-8") as stream:
+    stream.write(json.dumps(arguments, separators=(",", ":")) + "\\n")
+if arguments == ["queue", "--help"]:
+    if os.environ.get("FAKE_CODEX_REJECT_QUEUE"):
+        print("queue unsupported", file=sys.stderr)
+        sys.exit(1)
+    print("Queue a message for an existing session")
+    sys.exit(0)
+if arguments[:1] != ["queue"]:
+    print("unsupported command", file=sys.stderr)
+    sys.exit(2)
+expected_cwd = os.environ.get("FAKE_CODEX_EXPECT_CWD")
+if expected_cwd and os.getcwd() != expected_cwd:
+    print(f"unexpected cwd: {{os.getcwd()}}", file=sys.stderr)
+    sys.exit(1)
+failure = os.environ.get("FAKE_CODEX_QUEUE_FAILURE_ONCE")
+if failure and not os.path.exists(failure):
+    with open(failure, "w", encoding="utf-8") as failed:
+        failed.write("accepted, response lost")
+    print("queue response lost", file=sys.stderr)
+    sys.exit(1)
+print("queued")
+"""
+    )
+    program.chmod(0o755)
+    return program, log
+
+
+def claim_command(page, program):
+    """Select the external Codex executable as a real shell does."""
+    return [
+        "env",
+        f"PATH={program.parent}{os.pathsep}{os.environ['PATH']}",
+        *LEAF_COMMAND,
+        "page",
+        "claim",
+        str(page),
+    ]
+
+
+def adapter_log(session_id: str) -> str:
+    return codex_adapter_model.adapter_log_path(session_id).read_text(encoding="utf-8")
+
+
+def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
+    """Run `leaf codex run` as `leaf page claim` does, and return the adapter once it
+    holds its leases."""
+    with playing_starter() as (answer, starter):
+        adapter = spawn(
+            [
+                *LEAF_COMMAND,
+                "codex",
+                "run",
+                "--codex-path",
+                str(program),
+                "--harness",
+                harness_model.harness_argument(CODEX_TASK),
+                "--starter",
+                *map(str, starter),
+            ],
+            pass_fds=starter,
+            **options,
+        )
+        assert json.loads(answer.readline()) == {}
+    return adapter
 
 
 def queued_inputs(page: Path) -> set[str]:

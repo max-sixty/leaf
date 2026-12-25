@@ -181,6 +181,18 @@ export const registerAdviceQueue = (deliver: AdviceDeliverer): Effect.Effect<voi
     }
   });
 
+/** Run `effect` capturing advisory findings recorded via `noteFindings`. */
+export const withCollectedFindings = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<readonly [A, ReadonlyArray<StructuredFinding>], E, R> =>
+  Effect.gen(function* () {
+    const adviceRef = yield* Ref.make<AdviceCollectorState>({ notes: [] });
+    const value = yield* effect.pipe(
+      Effect.provideService(AdviceCollector, Option.some(adviceRef)),
+    );
+    return [value, (yield* Ref.get(adviceRef)).notes] as const;
+  });
+
 /**
  * Record advisory findings beside a `resultCommand`'s printed JSON object (in
  * its `findings` array), or emit each as a JSON line on stderr when outside a

@@ -8,7 +8,6 @@ Run from the repo root:
 import difflib
 import fcntl
 import functools
-import html
 import http.cookiejar
 import json
 import os
@@ -30,7 +29,6 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
@@ -3348,68 +3346,6 @@ def app_server_fixture():
     assert not found, "App Server messages outside Codex's schema:\n" + "\n".join(
         dict.fromkeys(found)
     )
-
-
-class CodexRollout:
-    """A Codex task's transcript at `path`, in the records Codex writes. Each method
-    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
-
-    def __init__(self, path: Path, session: str = "codex-thread"):
-        self.path = path
-        self.session = session
-        self.write("session_meta", id=session)
-
-    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
-        written = (at or datetime.now(UTC)).astimezone(UTC)
-        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        with self.path.open("a") as stream:
-            stream.write(
-                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
-                + "\n"
-            )
-
-    def started(self, turn: str, at: datetime | None = None) -> None:
-        self.write("event_msg", at=at, type="task_started", turn_id=turn)
-
-    def completed(self, turn: str) -> None:
-        self.write("event_msg", type="task_complete", turn_id=turn)
-
-    def aborted(self, turn: str) -> None:
-        self.write("event_msg", type="turn_aborted", turn_id=turn)
-
-    def hooked(self, output: str) -> None:
-        """What a hook printed, `output`, entering the model's context, in the records
-        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
-        Stop hook's reason as a user message holding a `hook_prompt` element."""
-        answer = json.loads(output)
-        stopped = "decision" in answer
-        text = (
-            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
-            if stopped
-            else answer["hookSpecificOutput"]["additionalContext"]
-        )
-        self.write(
-            "response_item",
-            type="message",
-            role="user" if stopped else "developer",
-            content=[{"type": "input_text", "text": text}],
-        )
-
-    def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record Codex
-        wrote (`notes/codex-integration.md`)."""
-        self.write(
-            "event_msg",
-            type="item_completed",
-            thread_id=self.session,
-            turn_id=turn,
-            item={
-                "type": "FunctionCallOutput",
-                "id": f"fco_{turn}",
-                "name": "leaf_delivery",
-                "output": output,
-            },
-        )
 
 
 # A page whose suggestion answers c1, which is the one shipped shape where the

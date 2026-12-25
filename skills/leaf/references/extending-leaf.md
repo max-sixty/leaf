@@ -137,16 +137,16 @@ there that would stand above the thread's own reply box.
 Record what Undo should reverse, or what the agent or another tab should see. Keep the
 rest in the tab.
 
-| State                                    | Keep it in                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
-| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
-| Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
-| An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
-| Which of the author's views is showing   | `views`, with `viewsOf`, so that the address, Back and links into a hidden view work |
-| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
-| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
+| State                             | Keep it in                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| An answer, a move, an edit        | a verb: `RecordAction` writes, `TakeBack` undoes and `h.props.state` holds it   |
+| A question that waits on the user | `awaits`, without which the widget is never on their Questions list             |
+| Words being typed                 | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                     |
+| Fields the author writes in it    | a map by `name` in `detail` (`propertyNames`), so Leaf knows what was sent      |
+| An open row, a filter             | `Kept`, for as long as the browser tab is open                                  |
+| Which of the author's views shows | `views`, with `viewsOf`, so the address, Back and links into a hidden view work |
+| Data that changes on an open page | an `inputs` entry, bound to a `data/` source                                    |
+| How long ago something happened   | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`    |
 
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
 finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
@@ -166,11 +166,8 @@ a member's place have kinds of their own (`$verbs`). A `detail` schema holds any
 else.
 
 **What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
-options, or the lists say only "Answered".
-
-**That the agent has the answer.** Declare `awaits.receipt`, and Leaf draws two ticks on
-the pressed `answer` or `commit` button once the agent has it. `$awaits` says how a
-widget with no such button draws them.
+options, or the lists say only "Answered". Declare `awaits.receipt`, and two ticks on its
+pressed button say that the agent has the answer (`$awaits`).
 
 **What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
 Friday"`, and Undo names the press by it in the tab that made it. After a reload, and in

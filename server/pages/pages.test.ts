@@ -20,10 +20,11 @@ import {
   type Scope,
 } from "effect";
 import { Base64 } from "effect/encoding";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { serverCommand } from "../commands/server";
+import * as fsOps from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { type EventRecord } from "../records/events";
@@ -581,6 +582,9 @@ describe("server/pages/hosting", () => {
   it("clears old traces from every page the state home knows as a server starts", () =>
     inOwnHome((temp) =>
       Effect.gen(function* () {
+        // The settings in the account's own home, whoever runs the test, say too.
+        const account = vi.spyOn(fsOps, "accountHomeDir").mockReturnValue(temp);
+        yield* Effect.addFinalizer(() => Effect.sync(() => account.mockRestore()));
         const fs = yield* FileSystem.FileSystem;
         const claims = yield* Claims;
         const home = yield* StateHome;

@@ -45,10 +45,15 @@ jobs:
           mkdir -p ~/door/public
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz | tar xz -C ~/door
 
+      # The runner has the newest Xcode without the iOS that goes with it.
+      - name: Download the newest iOS
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.3.app
+          xcodebuild -downloadPlatform iOS
+
       - name: Start the iPhone
         run: |
-          phone=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
+          phone=$(xcrun simctl create "iPhone 17" "iPhone 17" iOS27.3)
           # Any command starts the driver's daemon, which gives up where it can't come up
           # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
           agent-device devices

@@ -14,6 +14,7 @@ import {
   Result,
 } from "effect";
 import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
+import { NO_BODY } from "../platform/util";
 import {
   type AnchorCaptureError,
   captureAnchor,
@@ -27,6 +28,7 @@ import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
+  type RegistryObject,
   EMPTY_COMPOSED_REGISTRY,
   kernelEventKinds,
   kindsDeclaring,
@@ -80,6 +82,7 @@ import {
 import {
   authoredAllocationErrors,
   fragmentStyleErrors,
+  inertAllocationAdvice,
   invokerErrors,
   loadSelectableWidgetPackages,
   markupFindings,
@@ -115,6 +118,10 @@ export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
   readonly errors: ReadonlyArray<CheckFinding>;
+  /** What the check advises without refusing the source. */
+  readonly notes: ReadonlyArray<CheckFinding>;
+  /** The page's own registry declarations, which `registry` composes. */
+  readonly declarations: RegistryObject;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
 }
@@ -151,6 +158,7 @@ const pageErrors = (
   );
   errors.push(...invokerErrors(document, document.ids));
   errors.push(...suggestionErrors(document.lfElements, registry));
+  errors.push(...inertAllocationAdvice(document, registry));
 
   const holders = threadStructure(events).holders;
   const taken = [...document.ids].filter((id) => holders.has(id)).sort();
@@ -198,6 +206,31 @@ export const textMediaErrors = Effect.fn("sourceChecks.textMediaErrors")(functio
   }
   if (refs.size === 0) return [];
   return yield* unansweredMedia(refs, pageDir);
+});
+
+/** The text an agent wrote, refused where it is empty or names media the page lacks. */
+export const checkedText = Effect.fn("sourceChecks.checkedText")(function* (
+  pageDir: string,
+  text: string | undefined,
+  options: { readonly allowEmpty?: boolean; readonly html?: boolean } = {},
+): Effect.fn.Return<
+  string,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const allowEmpty = options.allowEmpty === true;
+  if (text === undefined || (!allowEmpty && text.trim() === "")) {
+    const hint = allowEmpty ? "; pass --text '' to fold without summary prose" : "";
+    return yield* new RefusedError({ reason: `empty text (${NO_BODY}${hint})` });
+  }
+  const findings = yield* textMediaErrors(text, pageDir, options.html);
+  if (findings.length > 0) {
+    return yield* new RefusedError({
+      reason: `text names media the page won't show:\n${findings.map((f) => `  - ${f.text}`).join("\n")}`,
+      findings: [...findings],
+    });
+  }
+  return text;
 });
 
 const uncapturedSampleErrors = Effect.fn("sourceChecks.uncapturedSampleErrors")(
@@ -920,6 +953,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       reading: EMPTY_READING,
       registry: null,
       errors: [sourceError!],
+      notes: [],
+      declarations: {},
       artifact: null,
       revision: FIRST_REVISION,
     };
@@ -951,6 +986,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         ),
         registry: null,
         errors: typed,
+        notes: [],
+        declarations: {},
         artifact: null,
         revision: FIRST_REVISION,
       };
@@ -1005,6 +1042,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     reading,
     registry,
     errors,
+    notes: allFindings.filter((f) => !f.refuses),
+    declarations: pageCandidate?.declarations ?? {},
     artifact,
     revision: rev,
   };

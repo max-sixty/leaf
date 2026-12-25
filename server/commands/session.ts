@@ -34,7 +34,7 @@ const sessionSetCommand = resultCommand(
       Flag.withMetavar("NAME"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "a branch on `origin` of the repository this runs in, without `origin/`; repeat for more",
+        "a branch on `origin` of the repository this runs in, without `origin/`, for work with no worktree here; it shows once fetched here; repeat for more",
       ),
     ),
   },
@@ -43,7 +43,8 @@ const sessionSetCommand = resultCommand(
     cmdSessionSet(worktrees, branches).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Name every worktree and branch that holds this session's work, its subagents' included.",
+    "Name every worktree and branch that holds this session's work, its subagents' included.\n\n" +
+      "The list replaces the one before, so name them all each time; with no option it is emptied. What the user is shown of the session, as in Fleet, is then exactly this list, where before the first `set` it is the worktree the session works in.",
   ),
   Command.withShortDescription("Replace this session's worktrees and branches."),
 );
@@ -84,7 +85,8 @@ const sessionEndCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "State that SESSION, a harness's session id, has ended, where its harness stopped it in a way Leaf can't see.",
+    "State that SESSION, a harness's session id, has ended, where its harness stopped it in a way Leaf can't see. Stop it there first: this stops nothing itself.\n\n" +
+      "Leaf then counts none of its pages as held, and their session servers stop. Resuming the session brings them back.",
   ),
   Command.withShortDescription("End a session its harness has stopped."),
 );

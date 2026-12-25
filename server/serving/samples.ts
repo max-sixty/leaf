@@ -20,6 +20,7 @@ import {
 import { RefusedError } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import { activateSource } from "../records/activation";
+import { refusingWrites } from "../records/transaction";
 import type { EventRecord } from "../records/events";
 import { initialSampleEvents } from "../records/source-checks";
 import { threadStructure } from "../records/threads";
@@ -270,14 +271,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
         );
         yield* startLog(canonicalChild, seeded);
 
-        const activated = yield* activateSource(canonicalChild).pipe(
-          Effect.catchTags({
-            EventRefusedError: (err) =>
-              Effect.fail(new RefusedError({ reason: err.message })),
-            DuplicateEventIdError: (err) =>
-              Effect.fail(new RefusedError({ reason: err.message })),
-          }),
-        );
+        const activated = yield* activateSource(canonicalChild).pipe(refusingWrites);
         if (activated.error !== null) {
           return yield* new RefusedError({
             reason: `invalid sample: ${activated.error}`,

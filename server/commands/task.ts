@@ -9,6 +9,7 @@ import {
   newEventId,
   pageSubject,
   refusedFromFindings,
+  startEvent,
   taskFields,
 } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
@@ -24,7 +25,7 @@ import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import type { DuplicateEventIdError } from "../records/transaction";
+import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
@@ -88,20 +89,6 @@ type TaskCmdError =
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
-
-const buildStartEvent = (
-  item: string,
-  text: string,
-  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
-  turn: string | null,
-): Readonly<Record<string, unknown>> => ({
-  kind: "start",
-  author: "agent",
-  ...(identity ?? {}),
-  ...(turn !== null ? { turn } : {}),
-  item,
-  text: collapse(text),
-});
 
 /** Create an own task on `pageDir`. */
 const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
@@ -173,7 +160,7 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         taskEvent["id"] = taskId;
         const [record] = yield* tx.appendAllAdmitted([
           taskEvent,
-          buildStartEvent(taskId, options!.text!, identity, turn),
+          startEvent(taskId, options!.text!, identity, turn),
         ]);
         return record!;
       }
@@ -220,7 +207,7 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
         ]);
       }
       if (status === "running") {
-        const startEv = buildStartEvent(item, options!.text!, identity, turn);
+        const startEv = startEvent(item, options!.text!, identity, turn);
         if (options?.gates && options.gates.length > 0) {
           const [, startRecord] = yield* tx.appendAllAdmitted([
             {
@@ -253,14 +240,20 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 const taskCreateCommand = resultCommand(
   "create",
   {
-    page: Argument.String("page"),
-    subject: Argument.String("subject"),
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    subject: Argument.String("subject").pipe(
+      Argument.withDescription("The id of a thread or an element, or `page`."),
+    ),
     title: Flag.String("title").pipe(
-      Flag.withDescription("what you will do, in a few words"),
+      Flag.withDescription("what you will do, in a few words (required)"),
     ),
     status: Flag.Literals("status", CREATE_STATUSES).pipe(
       Flag.withDefault("waiting"),
-      Flag.withDescription("where it starts, as `leaf task status` has it"),
+      Flag.withDescription(
+        "where it starts, as `leaf task status` has it (default: waiting)",
+      ),
     ),
     text: Flag.optional(
       Flag.String("text").pipe(
@@ -273,7 +266,7 @@ const taskCreateCommand = resultCommand(
       Flag.withMetavar("widget:ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "keep widget ID's question out of Questions until this task ends",
+        "keep widget ID's question out of Questions until this task ends; repeat for more",
       ),
     ),
     parent: Flag.optional(
@@ -292,18 +285,12 @@ const taskCreateCommand = resultCommand(
         text: Option.getOrUndefined(text),
         gates,
         parent: Option.getOrUndefined(parent),
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
-      );
+      }).pipe(refusingWrites);
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Open a task of yours about SUBJECT: a thread, element id, or `page`.",
+    "Open a task of yours about SUBJECT: the id of a thread or an element, or `page` for the whole page. The printed `id` names it from then on.\n\n" +
+      "A reply in its thread doesn't end it; `leaf task status` does. For work in several steps, open a task for the whole of it, then each step with its id as --parent, and the questions it asks with --parent on `leaf thread`. The user sees them together under its title, with how many are done. Ending it ends none of them.",
   ),
   Command.withShortDescription("Create a task of yours."),
 );
@@ -311,8 +298,12 @@ const taskCreateCommand = resultCommand(
 const taskStatusCommand = resultCommand(
   "status",
   {
-    page: Argument.String("page"),
-    item: Argument.String("id"),
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    item: Argument.String("id").pipe(
+      Argument.withDescription("The id of a task you opened, or of an update."),
+    ),
     status: Argument.Literals("status", TASK_STATUSES).pipe(
       Argument.withDescription(
         "running, waiting, later, on_hold, done, failed, or dropped",
@@ -329,7 +320,7 @@ const taskStatusCommand = resultCommand(
       Flag.withMetavar("widget:ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "keep widget ID's question out of Questions until the task ends",
+        "with running, waiting, later, or on_hold: keep widget ID's question out of Questions until the task ends, in place of any named before; repeat for more",
       ),
     ),
   },
@@ -340,24 +331,26 @@ const taskStatusCommand = resultCommand(
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
-      );
+      }).pipe(refusingWrites);
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Update task ID's status (running, waiting, later, on_hold, done, failed, dropped). done is refused while index.html is invalid.",
+    "Say where task ID stands.\n\n" +
+      "running                  you are on it\n" +
+      "waiting                  to do, not started\n" +
+      "later                    put off, with no reminders\n" +
+      "on_hold                  waits on something you don't control, with no reminders\n" +
+      "done, failed, dropped    ended for good; done is refused while index.html is invalid\n\n" +
+      "ID is a task you opened, or the id of an update from the user. A message of theirs you owe an answer takes only running, since `leaf thread reply` ends it; a press on a page widget takes running and done. A status replaces the one before, its --text included.",
   ),
   Command.withShortDescription("Update a task's status."),
 );
 
 export const taskCommand = Command.make("task").pipe(
-  Command.withDescription("Create tasks and update the status of tasks on your list."),
+  Command.withDescription(
+    "Create tasks and update the status of tasks on your list.\n\n" +
+      'Your list, Tasks, holds each update you owe an answer and each task you opened. What waits on the user is a question, never a task: ask it with `leaf thread create --question` or a widget. The Leaf skill\'s references/conversation-loop.md, "Long-running work" and "Questions and Tasks", says when to use each.',
+  ),
   Command.withShortDescription("Create tasks and update work status."),
   Command.withSubcommands([taskCreateCommand, taskStatusCommand]),
 );

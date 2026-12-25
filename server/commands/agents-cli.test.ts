@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { Clock, Duration, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
@@ -99,7 +99,125 @@ const deliveryOverTwo = Effect.fnUntraced(function* (dir: string) {
   return { env, stateHome, moved: first.page, kept: second.page, delivery: second.id };
 });
 
+const madePage = Effect.fn("test.madePage")(function* (
+  body: string,
+  packages: ReadonlyArray<string> = ["default"],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-page-" });
+  const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+  yield* fs.makeDirectory(pageDir);
+  yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+  yield* fs.writeFileString(
+    pathService.join(pageDir, "layer.json"),
+    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }) + "\n",
+  );
+  const write = (markup: string) =>
+    fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      `<!doctype html><html lang="en"><head><title>Plan</title></head><body><main>${markup}</main></body></html>`,
+    );
+  yield* write(body);
+  const env = sessionEnv(pathService.join(dir, "state"), "cli-page");
+  const leaf = (...args: ReadonlyArray<string>) =>
+    runMainCli(args, { env }).pipe(
+      Effect.map(({ exitCode, stderr, stdout }) => {
+        assert.notStrictEqual(stdout, "", stderr);
+        return {
+          exitCode,
+          ...(JSON.parse(stdout) as {
+            readonly id: string;
+            readonly error: string;
+            readonly turn?: string;
+            readonly records?: ReadonlyArray<{ readonly revision?: number }>;
+            readonly widget?: {
+              readonly parts?: ReadonlyArray<{ readonly id: string }>;
+            };
+            readonly findings?: ReadonlyArray<{
+              readonly code: string;
+              readonly text: string;
+              readonly values: Readonly<Record<string, unknown>>;
+            }>;
+          }),
+        };
+      }),
+    );
+  return { env, pageDir, write, leaf };
+});
+
+const codes = (result: {
+  readonly findings?: ReadonlyArray<{ readonly code: string }>;
+}) => (result.findings ?? []).map((finding) => finding.code);
+
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
+  it.live("work a reply starts waits on a dialog open in the terminal", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-cli-dialog-",
+      });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      const configDir = pathService.join(dir, "claude");
+      const env = {
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        CLAUDE_CONFIG_DIR: configDir,
+        CLAUDE_CODE_SESSION_ID: "s1",
+        CLAUDE_PID: String(process.pid),
+      };
+      const run = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+        const ran = yield* runMainCli(args, { env });
+        assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
+        return JSON.parse(ran.stdout);
+      });
+      yield* run(["page", "init", pageDir]);
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        "<!doctype html><html><head><title>Seeds</title></head><body><p>Thistle</p></body></html>",
+      );
+      yield* run(["page", "claim", pageDir]);
+      const prompted = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "s1",
+          hook_event_name: "UserPromptSubmit",
+          prompt_id: "p1",
+        }),
+        { env },
+      );
+      assert.strictEqual(prompted.exitCode, 0, prompted.stderr);
+      const thread = yield* run([
+        ...["thread", "create", pageDir],
+        ...["--title", "Seeds", "--text", "Which first?"],
+      ]);
+      const reply = yield* run([
+        ...["thread", "reply", pageDir, thread.id, "--text", "Looking."],
+        ...["--task", "Look", "--running", "Reading"],
+      ]);
+
+      yield* fs.makeDirectory(pathService.join(configDir, "sessions"), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(
+        pathService.join(configDir, "sessions", "s1.json"),
+        JSON.stringify({
+          sessionId: "s1",
+          pid: process.pid,
+          status: "waiting",
+          statusUpdatedAt: (yield* Clock.currentTimeMillis) + 1000,
+        }),
+      );
+      const state = yield* run(["page", "state", pageDir]);
+      assert.strictEqual(state.activity.intervention, "terminal");
+      const [task] = state.tasks;
+      assert.deepStrictEqual(
+        [task.id, task.state, task.reason],
+        [reply.id, "running", "terminal"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "executes thread, task, delivery, session, wait, and hook commands end-to-end via server/main.ts",
     () =>
@@ -832,6 +950,234 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     30_000,
   );
 
+  it.live(
+    "a wait that blocks hands the page over, so its running task reads as waiting",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-handover-",
+        });
+        const env = sessionEnv(pathService.join(dir, "state"), "handing");
+        const { page } = yield* servedPage(env, pathService.join(dir, "page"));
+        const asked = yield* comment(page, "Please look at this");
+        const delivered = yield* leafJson(env, "wait");
+        yield* leafJson(env, "delivery", "read", delivered.id);
+        const running = [
+          "task",
+          "status",
+          page,
+          asked.id,
+          "running",
+          "--text",
+          "On it",
+        ];
+        yield* leafJson(env, ...running);
+        const before = yield* leafJson(env, "page", "state", page);
+        assert.strictEqual(before.tasks[0].state, "running");
+
+        const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
+          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handover");
+          yield* Effect.sleep(Duration.millis(50));
+        }
+        const after = yield* leafJson(env, "page", "state", page);
+        assert.strictEqual(after.tasks[0].state, "waiting");
+        assert.isString(after.handover.ts);
+
+        yield* comment(page, "And at this");
+        assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a wait that finds input starts the page's dead server before it hands the input over",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-revive-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "reviving");
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        const answers = Effect.tryPromise(() => fetch(url)).pipe(
+          Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }),
+        );
+        assert.isTrue(yield* answers);
+        const asked = yield* comment(page, "Please look at this");
+        assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", page]).success);
+        while (yield* answers) yield* Effect.sleep(Duration.millis(20));
+
+        const delivered = yield* leafJson(env, "wait");
+        assert.strictEqual(delivered.batches[0].events[0].id, asked.id);
+        assert.deepStrictEqual(
+          delivered.findings.map((finding: { code: string }) => finding.code),
+          ["server-restarted"],
+        );
+        assert.isTrue(yield* answers, "the page answers at the address it had");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-nothing-" });
+      const ended = yield* runMainCli(["wait"], { env: sessionEnv(dir, undefined) });
+      assert.strictEqual(ended.exitCode, 2, ended.stderr);
+      assert.strictEqual(JSON.parse(ended.stdout).findings[0].code, "nothing-to-watch");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a delivery over two pages, one of which has gone, still reads the other",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-gone-" });
+        const { env, moved, kept, delivery } = yield* deliveryOverTwo(dir);
+        yield* fs.rename(moved, pathService.join(dir, "elsewhere"));
+
+        const unacknowledged = yield* leafJson(
+          env,
+          "delivery",
+          "read",
+          delivery,
+          "--no-ack",
+        );
+        assert.deepStrictEqual(
+          unacknowledged.batches.map((batch: { page: string }) => batch.page),
+          [kept],
+        );
+        assert.strictEqual(unacknowledged.findings[0].code, "delivery-page-unread");
+        assert.strictEqual(unacknowledged.findings[0].values.page, moved);
+
+        const read = yield* leafJson(env, "delivery", "read", delivery);
+        assert.deepStrictEqual(
+          read.batches.map((batch: { page: string }) => batch.page),
+          [kept],
+        );
+
+        yield* fs.rename(kept, pathService.join(dir, "elsewhere-too"));
+        for (const args of [
+          ["read", delivery],
+          ["read", delivery, "--no-ack"],
+          ["ack", delivery],
+        ]) {
+          const refused = yield* runMainCli(["delivery", ...args], { env });
+          assert.strictEqual(refused.exitCode, 1, refused.stderr);
+          assert.include(refused.stdout, moved);
+          if (args.includes("--no-ack")) assert.include(refused.stdout, kept);
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "reading a delivery names the page that another session has since claimed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lost-" });
+        const { env, stateHome, moved, kept, delivery } = yield* deliveryOverTwo(dir);
+        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", moved);
+
+        const read = yield* leafJson(env, "delivery", "read", delivery);
+        assert.deepStrictEqual(
+          read.batches.map((batch: { page: string }) => batch.page),
+          [kept],
+        );
+        assert.strictEqual(read.findings[0].code, "delivery-partly-acknowledged");
+        assert.include(read.findings[0].text, `leaf page claim ${moved}`);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a session that lost the page is told to claim it before it answers late",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-late-" });
+        const stateHome = pathService.join(dir, "state");
+        const late = sessionEnv(stateHome, "late");
+        const page = yield* stampedPage(late, pathService.join(dir, "page"));
+        const asked = yield* comment(page, "Please look at this");
+        const claim = `(\`leaf page claim ${page}\` first, since this session does not hold the page)`;
+        const answerFrom = (env: typeof late, text: string) =>
+          leafJson(env, "thread", "reply", page, asked.id, "--text", text).pipe(
+            Effect.map((posted) => String(posted.findings[0].values.answer)),
+          );
+        yield* leafJson(late, "page", "claim", page);
+        assert.notInclude(yield* answerFrom(late, "In time"), claim);
+
+        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", page);
+        assert.include(yield* answerFrom(late, "Too late"), claim);
+        const named = yield* runMainCli(
+          [
+            "thread",
+            "create",
+            page,
+            "--element",
+            asked.id,
+            "--title",
+            "T",
+            "--text",
+            "Hi",
+          ],
+          { env: late },
+        );
+        assert.include(JSON.parse(named.stdout).error, claim);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a prompt hook that can't record its delivery fails, saying why", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unrecorded-" });
+      const stateHome = pathService.join(dir, "state");
+      const env = sessionEnv(stateHome, "unrecorded");
+      const page = yield* stampedPage(env, pathService.join(dir, "page"));
+      yield* leafJson(env, "page", "claim", page);
+      yield* comment(page, "Please look at this");
+      const deliveries = pathService.join(stateHome, "leaf", "deliveries");
+      yield* fs.writeFileString(deliveries, "");
+      const hooked = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "unrecorded",
+          hook_event_name: "UserPromptSubmit",
+          prompt_id: "p1",
+          prompt: "go",
+          cwd: dir,
+        }),
+        { env },
+      );
+      assert.strictEqual(hooked.exitCode, 1, hooked.stdout);
+      assert.include(JSON.parse(hooked.stderr).error, deliveries);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait that can't record a delivery fails, saying why", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unwritten-" });
+      const stateHome = pathService.join(dir, "state");
+      const env = sessionEnv(stateHome, "unwritten");
+      const page = yield* stampedPage(env, pathService.join(dir, "page"));
+      yield* leafJson(env, "page", "claim", page);
+      yield* comment(page, "Please look at this");
+      const deliveries = pathService.join(stateHome, "leaf", "deliveries");
+      yield* fs.writeFileString(deliveries, "");
+      for (const args of [["wait"], ["wait", page]]) {
+        const ended = yield* runMainCli(args, { env });
+        assert.strictEqual(ended.exitCode, 1, ended.stdout);
+        assert.include(JSON.parse(ended.stdout).error, deliveries);
+      }
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("refuses a claim for a session whose process has gone", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -979,230 +1325,240 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
-  it.live(
-    "a wait that blocks hands the page over, so its running task reads as waiting",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-handover-",
-        });
-        const env = sessionEnv(pathService.join(dir, "state"), "handing");
-        const { page } = yield* servedPage(env, pathService.join(dir, "page"));
-        const asked = yield* comment(page, "Please look at this");
-        const delivered = yield* leafJson(env, "wait");
-        yield* leafJson(env, "delivery", "read", delivered.id);
-        const running = [
-          "task",
-          "status",
-          page,
-          asked.id,
-          "running",
-          "--text",
-          "On it",
-        ];
-        yield* leafJson(env, ...running);
-        const before = yield* leafJson(env, "page", "state", page);
-        assert.strictEqual(before.tasks[0].state, "running");
-
-        const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handover");
-          yield* Effect.sleep(Duration.millis(50));
-        }
-        const after = yield* leafJson(env, "page", "state", page);
-        assert.strictEqual(after.tasks[0].state, "waiting");
-        assert.isString(after.handover.ts);
-
-        yield* comment(page, "And at this");
-        assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "a wait that finds input starts the page's dead server before it hands the input over",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-revive-" });
-        const env = sessionEnv(pathService.join(dir, "state"), "reviving");
-        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
-        const answers = Effect.tryPromise(() => fetch(url)).pipe(
-          Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }),
-        );
-        assert.isTrue(yield* answers);
-        const asked = yield* comment(page, "Please look at this");
-        assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", page]).success);
-        while (yield* answers) yield* Effect.sleep(Duration.millis(20));
-
-        const delivered = yield* leafJson(env, "wait");
-        assert.strictEqual(delivered.batches[0].events[0].id, asked.id);
-        assert.deepStrictEqual(
-          delivered.findings.map((finding: { code: string }) => finding.code),
-          ["server-restarted"],
-        );
-        assert.isTrue(yield* answers, "the page answers at the address it had");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>
+  it.live("a message whose diagram doesn't draw is refused before it posts", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-nothing-" });
-      const ended = yield* runMainCli(["wait"], { env: sessionEnv(dir, undefined) });
-      assert.strictEqual(ended.exitCode, 2, ended.stderr);
-      assert.strictEqual(JSON.parse(ended.stdout).findings[0].code, "nothing-to-watch");
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);
+      const diagram = (edge: string) =>
+        `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
+      const posted = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T", diagram("-->")],
+      );
+      assert.strictEqual(posted.exitCode, 0, posted.error);
+      const refused = yield* Effect.all(
+        [
+          leaf("thread", "create", pageDir, "--title=T", diagram("--> -->")),
+          leaf("thread", "reply", pageDir, posted.id, diagram("--> -->")),
+          leaf("thread", "edit", pageDir, posted.id, diagram("--> -->")),
+        ],
+        { concurrency: "unbounded" },
+      );
+      assert.deepStrictEqual(
+        refused.map(({ error, exitCode }) => [exitCode, error.split(":\n")[0]]),
+        ["comment", "reply", "edit"].map((kind) => [
+          1,
+          `the HTML in the ${kind} doesn't draw`,
+        ]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a thread goes on a part only where its picture drew it", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage(
+        '<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  Seed([Seed]) --> Hopper{Full?}\n</pre></lf-diagram>',
+        ["default", "diagram"],
+      );
+      const on = (part: string) =>
+        leaf(
+          ...["thread", "create", pageDir, "--element=flow", `--part=${part}`],
+          ...["--title=T", "--text=x"],
+        );
+      const unchecked = yield* on("node:Seed");
+      assert.deepStrictEqual(
+        [unchecked.exitCode, codes(unchecked)],
+        [0, ["unchecked-part"]],
+      );
+
+      const { widget } = yield* leaf("page", "state", pageDir, "flow");
+      assert.includeMembers(
+        (widget?.parts ?? []).map(({ id }) => id),
+        ["node:Seed", "node:Hopper"],
+      );
+
+      const drawn = yield* on("node:Seed");
+      assert.deepStrictEqual([drawn.exitCode, codes(drawn)], [0, []]);
+      const wrong = yield* on("node:Nope");
+      assert.deepStrictEqual([wrong.exitCode, codes(wrong)], [1, ["unanchorable"]]);
+      assert.include(wrong.error, "it drew node:Seed, node:Hopper");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a comment on a chart's point doesn't fail the page's render check", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage(
+        '<h1 id="top">Plan</h1><lf-chart id="ch"><pre>\n{ariaLabel: "Bar", marks: [Plot.barY([{x: "a", y: 1}], {x: "x", y: "y"})]}\n</pre></lf-chart>',
+      );
+      const { exitCode } = yield* leaf(
+        ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
+        ...["--title=T", "--text=x"],
+      );
+      assert.strictEqual(exitCode, 0);
+      const report = yield* leaf("page", "check", "--render", pageDir);
+      assert.notInclude(codes(report), "undrawn-part");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "a delivery over two pages, one of which has gone, still reads the other",
+    "a message whose HTML doesn't validate shows the HTML its Markdown drew",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-gone-" });
-        const { env, moved, kept, delivery } = yield* deliveryOverTwo(dir);
-        yield* fs.rename(moved, pathService.join(dir, "elsewhere"));
-
-        const unacknowledged = yield* leafJson(
-          env,
-          "delivery",
-          "read",
-          delivery,
-          "--no-ack",
+        const { leaf, pageDir } = yield* madePage("<p>Hello</p>", [
+          "default",
+          "diagram",
+        ]);
+        const refused = yield* leaf(
+          ...["thread", "create", pageDir, "--title=T"],
+          '--text=Here:\n\n<lf-diagram id="d"><pre>\nflowchart TD\n  A --> B\n</pre></lf-diagram>',
         );
-        assert.deepStrictEqual(
-          unacknowledged.batches.map((batch: { page: string }) => batch.page),
-          [kept],
+        assert.strictEqual(refused.exitCode, 1);
+        assert.include(
+          refused.error,
+          "the HTML in the comment doesn't validate. Its Markdown draws this HTML, where the findings count lines:",
         );
-        assert.strictEqual(unacknowledged.findings[0].code, "delivery-page-unread");
-        assert.strictEqual(unacknowledged.findings[0].values.page, moved);
-
-        const read = yield* leafJson(env, "delivery", "read", delivery);
-        assert.deepStrictEqual(
-          read.batches.map((batch: { page: string }) => batch.page),
-          [kept],
-        );
-
-        yield* fs.rename(kept, pathService.join(dir, "elsewhere-too"));
-        for (const args of [
-          ["read", delivery],
-          ["read", delivery, "--no-ack"],
-          ["ack", delivery],
-        ]) {
-          const refused = yield* runMainCli(["delivery", ...args], { env });
-          assert.strictEqual(refused.exitCode, 1, refused.stderr);
-          assert.isString(JSON.parse(refused.stdout).error);
-        }
+        assert.include(refused.error, '   2  <p><lf-diagram id="d"><pre>');
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "reading a delivery names the page that another session has since claimed",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lost-" });
-        const { env, stateHome, moved, kept, delivery } = yield* deliveryOverTwo(dir);
-        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", moved);
-
-        const read = yield* leafJson(env, "delivery", "read", delivery);
-        assert.deepStrictEqual(
-          read.batches.map((batch: { page: string }) => batch.page),
-          [kept],
-        );
-        assert.strictEqual(read.findings[0].code, "delivery-partly-acknowledged");
-        assert.include(read.findings[0].text, `leaf page claim ${moved}`);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.live("a refused message or summary says how to give its text", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const run = ["--from", id, "--through", id];
+      const answers = yield* Effect.all(
+        [
+          leaf("thread", "create", pageDir, "--title=T"),
+          leaf("thread", "reply", pageDir, id),
+          leaf("thread", "edit", pageDir, id),
+          leaf("thread", "summarize", pageDir, ...run),
+          leaf(
+            ...["thread", "summarize", pageDir, ...run],
+            "--text=![x](/media/0000000000000000.png)",
+          ),
+          leaf("thread", "reply", pageDir, id, "--done", "--task=x", "--text=y"),
+          leaf("thread", "reply", pageDir, `${id}:00000000:%2Fp`, "--text=y"),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const says = [
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "pass --text '' to fold without summary prose",
+        "text names media the page won't show",
+        "Give the one that says who acts next",
+        `is the whole address of an answer, so leave out "${pageDir}"`,
+      ];
+      for (const [index, said] of says.entries()) {
+        assert.notStrictEqual(answers[index]!.exitCode, 0);
+        assert.include(answers[index]!.error, said);
+      }
+      const folded = yield* leaf("thread", "summarize", pageDir, ...run, "--text=");
+      assert.strictEqual(folded.exitCode, 0, folded.error);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "a session that lost the page is told to claim it before it answers late",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-late-" });
-        const stateHome = pathService.join(dir, "state");
-        const late = sessionEnv(stateHome, "late");
-        const page = yield* stampedPage(late, pathService.join(dir, "page"));
-        const asked = yield* comment(page, "Please look at this");
-        const claim = `(\`leaf page claim ${page}\` first, since this session does not hold the page)`;
-        const answerFrom = (env: typeof late, text: string) =>
-          leafJson(env, "thread", "reply", page, asked.id, "--text", text).pipe(
-            Effect.map((posted) => String(posted.findings[0].values.answer)),
-          );
-        yield* leafJson(late, "page", "claim", page);
-        assert.notInclude(yield* answerFrom(late, "In time"), claim);
-
-        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", page);
-        assert.include(yield* answerFrom(late, "Too late"), claim);
-        const named = yield* runMainCli(
-          [
-            "thread",
-            "create",
-            page,
-            "--element",
-            asked.id,
-            "--title",
-            "T",
-            "--text",
-            "Hi",
-          ],
-          { env: late },
-        );
-        assert.include(JSON.parse(named.stdout).error, claim);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.live("a message can't take an id that an earlier version of the page held", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir, write } = yield* madePage('<p id="gone">Hello</p>');
+      yield* leaf("page", "stamp", pageDir, "--text=First");
+      yield* write('<p id="kept">Hello</p>');
+      yield* leaf("page", "stamp", pageDir, "--text=Second");
+      const refused = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        '--text=<b id="gone">x</b>',
+      );
+      assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("a prompt hook that can't record its delivery fails, saying why", () =>
+  it.live("a quote of a file the page shows is found in the file", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unrecorded-" });
-      const stateHome = pathService.join(dir, "state");
-      const env = sessionEnv(stateHome, "unrecorded");
-      const page = yield* stampedPage(env, pathService.join(dir, "page"));
-      yield* leafJson(env, "page", "claim", page);
-      yield* comment(page, "Please look at this");
-      const deliveries = pathService.join(stateHome, "leaf", "deliveries");
-      yield* fs.writeFileString(deliveries, "");
-      const hooked = yield* runMainCliWithStdin(
+      const { leaf, pageDir } = yield* madePage(
+        '<section id="shown"><lf-text-document id="notes" label="notes.md" source="notes"></lf-text-document></section>',
+      );
+      const file = `${pageDir}-notes.md`;
+      yield* fs.writeFileString(file, "Alpha *line* here.\n\nBeta twice, Beta.\n");
+      const bound = yield* leaf("file", "bind", pageDir, "notes", file);
+      assert.strictEqual(bound.exitCode, 0, bound.error);
+      const quoted = (element: string, words: string) =>
+        leaf(
+          ...["thread", "create", pageDir, `--element=${element}`, `--quote=${words}`],
+          ...["--title=T", "--text=x"],
+        );
+      for (const element of ["notes", "shown"]) {
+        assert.deepStrictEqual(codes(yield* quoted(element, "Alpha line")), []);
+      }
+      const twice = yield* quoted("notes", "Beta");
+      assert.deepStrictEqual(
+        twice.findings?.map(({ code, values }) => [code, values["found"]]),
+        [["unplaced-quote", 2]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a reply that starts a task names its turn, and an edit its revision", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      yield* runMainCliWithStdin(
         ["hook", "--harness", "claude-code"],
         JSON.stringify({
-          session_id: "unrecorded",
+          session_id: "cli-page",
           hook_event_name: "UserPromptSubmit",
-          prompt_id: "p1",
           prompt: "go",
-          cwd: dir,
+          prompt_id: "turn-1",
         }),
         { env },
       );
-      assert.strictEqual(hooked.exitCode, 1, hooked.stdout);
-      assert.include(JSON.parse(hooked.stderr).error, deliveries);
+      const reply = yield* leaf(
+        ...["thread", "reply", pageDir, id, "--text=On it."],
+        ...["--task=Do it", "--running=Doing it"],
+      );
+      assert.isString(reply.turn, reply.error);
+      const started = yield* withPageTransaction(pageDir, {}, ({ events }) =>
+        Effect.succeed(events.find((event) => event.kind === "start")),
+      ).pipe(Effect.provide(FileLock.layer));
+      assert.strictEqual(started?.turn, reply.turn);
+
+      const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
+      assert.strictEqual(edit.records?.[0]?.revision, 1);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("a wait that can't record a delivery fails, saying why", () =>
+  it.live("a message may hold a table inside another element on one line", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unwritten-" });
-      const stateHome = pathService.join(dir, "state");
-      const env = sessionEnv(stateHome, "unwritten");
-      const page = yield* stampedPage(env, pathService.join(dir, "page"));
-      yield* leafJson(env, "page", "claim", page);
-      yield* comment(page, "Please look at this");
-      const deliveries = pathService.join(stateHome, "leaf", "deliveries");
-      yield* fs.writeFileString(deliveries, "");
-      for (const args of [["wait"], ["wait", page]]) {
-        const ended = yield* runMainCli(args, { env });
-        assert.strictEqual(ended.exitCode, 1, ended.stdout);
-        assert.include(JSON.parse(ended.stdout).error, deliveries);
-      }
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const posted = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        "--text=Results: <span><table><tr><td>1</td></tr></table></span>",
+      );
+      assert.strictEqual(posted.exitCode, 0, posted.error);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a thread on a page with no revision yet is told to write one", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");
+      const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      assert.deepStrictEqual(
+        [refused.exitCode, refused.error],
+        [1, `no active revision; write ${pageDir}/index.html first`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a write that admission refuses answers with its finding", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const edited = yield* leaf("thread", "edit", pageDir, id, "--text=x");
+      assert.deepStrictEqual([edited.exitCode, codes(edited)], [1, ["unchanged-edit"]]);
+
+      const task = yield* leaf("task", "create", pageDir, "page", "--title=Do it");
+      yield* leaf("task", "status", pageDir, task.id, "done");
+      const reopened = yield* leaf("task", "status", pageDir, task.id, "later");
+      assert.deepStrictEqual([reopened.exitCode, codes(reopened)], [1, ["ended-task"]]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

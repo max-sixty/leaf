@@ -4,7 +4,7 @@
  * - Trailing-newline repair (valid JSON repaired on open vs torn fragment left untouched until append)
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
  * - `DuplicateEventIdError` rejection
- * - Explicit `sessionContext` persistence (stripped by `parseEvents`)
+ * - `SessionContext` persistence (stripped by `parseEvents`)
  * - Hold A: `appendAdmitted` refuses protocol-90 (`foreign-layer`) and protocol-92 (`newer-layer`) pages
  * - Hold B: commenting on r2 succeeds when r1's manifest is deleted; attempt retry returns without loading revisions
  * - `appendAdmitted` attempt idempotency & `attempt-conflict`, `appendAllAdmitted` all-or-nothing atomicity
@@ -31,7 +31,11 @@ import {
   unacknowledged,
 } from "./events";
 import { EventRefusedError } from "./findings";
-import { DuplicateEventIdError, withPageTransaction } from "./transaction";
+import {
+  DuplicateEventIdError,
+  SessionContext,
+  withPageTransaction,
+} from "./transaction";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const TEST_LAYER = Layer.mergeAll(
@@ -377,30 +381,26 @@ describe("withPageTransaction", () => {
     );
   });
 
-  test("persists explicit sessionContext in JSONL while parseEvents strips it", async () => {
+  test("stores the SessionContext of the writing session in JSONL while parseEvents strips it", async () => {
     await withTempPage("", (pageDir) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
 
-        const appended = yield* withPageTransaction(
-          pageDir,
-          {
-            sessionContext: (record) =>
-              record.session === "sess-1"
-                ? { harness: "claude", turn: "t-1", provider: true }
-                : null,
-          },
-          (tx) =>
-            tx.appendRecords([
-              ev({
-                kind: "handover",
-                id: "h1",
-                author: "agent",
-                session: "sess-1",
-                seq: 0,
-              }),
-            ]),
+        const appended = yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendRecords([
+            ev({
+              kind: "handover",
+              id: "h1",
+              author: "agent",
+              session: "sess-1",
+              seq: 0,
+            }),
+          ]),
+        ).pipe(
+          Effect.provideService(SessionContext, (_pageDir, session) =>
+            Effect.succeed({ harness: "claude", turn: `turn of ${session}` }),
+          ),
         );
         expect(appended[0]!.seq).toBe(1);
         expect("context" in appended[0]!).toBe(false);
@@ -410,8 +410,7 @@ describe("withPageTransaction", () => {
         expect(stored["seq"]).toBeUndefined();
         expect(stored["context"]).toEqual({
           harness: "claude",
-          turn: "t-1",
-          provider: true,
+          turn: "turn of sess-1",
         });
 
         const readBack = parseEvents(utf8Encoder.encode(rawText));

@@ -665,7 +665,9 @@ const slotsOf = (page, time) =>
     // One not taken after all keeps its place, so nothing beside it moves.
     .filter((m) => !m.apart && homes(m).some((s) => s.time === time.id));
 
-const sign = (h, m, kind) => h.i.class(`sign ${kind}`).children(m.sign);
+// Two letters that stand for a name the page says beside them, or in a control's label.
+const sign = (h, m, kind) =>
+  h.i.class(`sign ${kind}`).attr("aria-hidden", "true").children(m.sign);
 /** How `m` is drawn in one compartment. */
 const drawnAt = (m, well) => {
   const kind = kindAt(m, well.time.id, well.day);
@@ -784,6 +786,12 @@ function drawer(ui, time, t) {
                   })
                 : Msg.Showed({ what: `question/${m.question.id}` });
         const none = kind === "ready" && here === 0;
+        const said =
+          {
+            ask: m.touch ? touchWords(m) : m.question?.brief,
+            fetch: `${m.strength}, to collect`,
+            out: m.inside(time.id) ? "take it out" : "not taken",
+          }[kind] ?? m.strength;
         const button = press(
           ui,
           doing,
@@ -801,7 +809,7 @@ function drawer(ui, time, t) {
               "aria-label",
               kind === "ready" || kind === "in"
                 ? `${m.name} ${m.strength}, ${counted(n, m.unit)}, ${time.name.toLowerCase()}, in the box`
-                : `${m.name}: ${{ fetch: "none in the cupboard", out: "not taken" }[kind] ?? m.question.title}`,
+                : `${m.name} ${said}${{ fetch: ", none in the cupboard", out: "" }[kind] ?? `, ${m.question.title}`}`,
             )
             .children(
               sign(h, m, kind),
@@ -816,17 +824,10 @@ function drawer(ui, time, t) {
                     `${m.name} ${m.strength}`,
                   ),
                 )
-                .children(
-                  h.b.children(lettered(h, m)),
-                  " ",
-                  {
-                    ask: m.touch ? touchWords(m) : m.question?.brief,
-                    fetch: `${m.strength}, to collect`,
-                    out: m.inside(time.id) ? "take it out" : "not taken",
-                  }[kind] ?? m.strength,
-                ),
+                .children(h.b.children(lettered(h, m)), " ", said),
               h.span
                 .class("n")
+                .attr("aria-hidden", "true")
                 .children(
                   m.changed(time.id) && kind === "ready"
                     ? "changed"

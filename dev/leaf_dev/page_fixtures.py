@@ -62,7 +62,6 @@ PAGE_FILES_DIR = "files"
 @dataclass(frozen=True, slots=True)
 class PageFixture:
     source: Path
-    page_files: tuple[Path, ...]
     # The `.files/` companion and the binding naming each file in it.
     bound_files: Path | None
     bindings: dict[str, str]
@@ -252,7 +251,6 @@ def read_fixture(
     bound = bound_files(source)
     return PageFixture(
         source=source,
-        page_files=tuple(page_file_trees(source)),
         bound_files=bound if bound.is_dir() else None,
         bindings=file_bindings(source),
         packages=tuple(source_packages(source, base)),
@@ -536,7 +534,7 @@ def prepare_page(
     selection = package_selection_args(fixture.packages)
     if initialize:
         run_leaf("page", "init", *selection, str(page))
-    for tree in fixture.page_files:
+    for tree in page_file_trees(fixture.source, assets):
         shutil.copytree(tree, page / "page", dirs_exist_ok=True)
     if fixture.bound_files is not None:
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)

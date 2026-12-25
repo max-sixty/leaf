@@ -977,7 +977,7 @@ function chart(h, reading, plan, face, open) {
               .attr("data-first", id === shown ? "2" : fresh ? "1" : "0")
               .attr(
                 "aria-label",
-                `${place.street}, ${place.hood}, ${money(cost.total)} a month`,
+                `${place.street}, ${place.hood}, ${says || money(cost.total)} a month`,
               )
               .style({
                 "--x": String(Math.round(home.x)),

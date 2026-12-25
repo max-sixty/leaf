@@ -464,6 +464,11 @@ lf-rehearsal .singer.talked {
 .voice {
   margin-block-end: 1rem;
 
+  &:last-child {
+    margin-block-end: 0;
+    padding-block-end: 1rem;
+  }
+
   & h3 {
     display: flex;
     align-items: baseline;
@@ -1109,12 +1114,13 @@ lf-rehearsal .post {
 #rehearsal-about {
   max-width: 104.5rem;
   margin: 0 auto;
-  padding: 1rem 1.75rem 2rem;
+  padding: calc(1rem + 6px) 1.75rem calc(2rem + 6px);
   font-size: 0.8125rem;
   color: var(--lead);
 
   & p {
     max-inline-size: 60rem;
+    margin-block: 0;
   }
 }
 

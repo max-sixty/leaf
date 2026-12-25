@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from in_page import aims, render_check, thread_reading, widget_preparation
+from in_page import aims, keyboard, render_check, thread_reading, widget_preparation
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -2150,15 +2150,22 @@ def has_open_thread(page):
     return bool(thread_reading.open_thread_count(page))
 
 
-def leaves_s_to_leaf(page):
-    """Whether S is Leaf's on the page: Fleet takes the focus whenever nothing else has
-    it, and there S is its Sweep."""
-    return not page.locator("lf-fleet").count()
+def left_to_leaf(key, command):
+    """Whether the page leaves `key` to Leaf's `command`. A widget that takes the focus
+    whenever nothing else has it may bind the key itself: S is Fleet's Sweep, and L puts
+    off a paper in the screening example."""
+    return lambda page: (
+        not any(
+            key in keys
+            for offered, keys in keyboard.available_commands(page).items()
+            if offered != command
+        )
+    )
 
 
 SURFACES = {
     "anchored comment box": (["c"], None),
-    "select mode": (["s"], leaves_s_to_leaf),
+    "select mode": (["s"], left_to_leaf("s", "select.mode.open")),
     "page search": (["/"], None),
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),
@@ -2166,8 +2173,8 @@ SURFACES = {
     "questions view": (["g", "Shift+q"], None),
     "page map": (["g", "Shift+p"], None),
     "versions menu": (["g", "Shift+v"], None),
-    "draw mode": (["w"], None),
-    "design mode": (["l"], None),
+    "draw mode": (["w"], left_to_leaf("w", "draw.mode.enter")),
+    "design mode": (["l"], left_to_leaf("l", "design.mode.enter")),
     "command reference": (["?"], None),
 }
 # A surface whose keys change the page even where it fails to open, as `t` announces
@@ -2245,9 +2252,13 @@ def surface_findings(page, *, leaks=False):
             findings.append(f"{'+'.join(keys)} opened no {surface}")
             continue
         trips = [live_counts(page)] if leaks else []
+        # `t` opens the next thread at each press, and a page may show each in a view of
+        # its own, so a later trip takes the walk round to the thread the first opened.
+        walk = thread_reading.open_thread_count(page) if surface == "thread card" else 1
         for _ in range(LEAK_TRIPS if leaks else 1):
-            press(keys)
-            left = unwind()
+            for _ in range(walk):
+                press(keys)
+                left = unwind()
             if leaks:
                 trips.append(live_counts(page))
             if changes := state_changes(first, settled_state(left)):

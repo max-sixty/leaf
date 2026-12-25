@@ -657,10 +657,7 @@ function row(h, model, r, g, open) {
         .attr("data-lf-said", "")
         .attrs(marks(g.id, g.name))
         .attr("aria-expanded", String(open?.id === g.id))
-        .attr(
-          "aria-label",
-          `${g.name}, ${from} to ${to}, ${g.says ?? ""} ${WHERE_WORDS[g.where]}`,
-        )
+        .attr("aria-description", `from ${from} to ${to}, ${WHERE_WORDS[g.where]}`)
         .attr("tabindex", stop === g.id ? "0" : "-1")
         .on("click", Msg.Opened({ id: g.id }))
         .on("focus", Msg.Reached({ id: g.id }))

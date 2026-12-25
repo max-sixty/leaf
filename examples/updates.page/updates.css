@@ -930,12 +930,13 @@ body {
 }
 #updates-about {
   margin: 0 0 64px;
-  padding-top: 18px;
+  padding-top: 24px;
   color: var(--soft);
   font-size: 11.5px;
 }
 #updates-about p {
   max-width: 96ch;
+  margin-top: 0;
 }
 
 /* ---- Narrow ---- */

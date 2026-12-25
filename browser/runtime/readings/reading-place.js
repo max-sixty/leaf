@@ -623,11 +623,11 @@ function drawnAt(column        , box         , x        , edge        ) {
     : { box: found, through: cut / rect.height, below: 0 };
 }
 // The first pane `box` carries across `x` that ends between `edge` and `foot`, where the
-// first line below the edge starts.
+// first line below the edge starts, but not one that is navigation, which names no place.
 function paneAbove(box         , x        , edge        , foot        ) {
   let first                                  = null;
   for (const { body } of unconcealedReadingRegions()) {
-    if (body === box) continue;
+    if (body === box || closestAcross(body, NAVIGATION)) continue;
     const rect = shownBox(body);
     if (rect.bottom <= edge || rect.bottom > foot || rect.left > x || rect.right < x)
       continue;

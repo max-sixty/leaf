@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.leaf_assets import pinned_copy
+from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
 
 # Captures are live authored inputs: an intermediate JSON save must fail through
 # the preview's refusal path, rather than a missing key stopping its watcher.
@@ -146,16 +146,16 @@ def page_files(source: Path) -> Path:
     return source.with_suffix(".page")
 
 
-def page_file_trees(source: Path) -> list[Path]:
+def page_file_trees(source: Path, assets: Path | None = None) -> list[Path]:
     """The directories a source's page-owned files come from, in the order a builder
-    copies them: the pinned assets' copy of its `.page/`, which holds what the tree
-    can't, such as a typeface, then the one beside it."""
+    copies them: its `.page/` in the pinned assets, or in a build's draft `assets`,
+    which holds what the tree can't, such as a typeface, then the one beside it."""
     companion = page_files(source)
-    return [
-        tree
-        for tree in (pinned_copy(companion), companion)
-        if tree is not None and tree.is_dir()
-    ]
+    checkout = assets_checkout(companion)
+    stored = checkout and (
+        (assets or pinned_assets(checkout)) / companion.relative_to(checkout)
+    )
+    return [tree for tree in (stored, companion) if tree is not None and tree.is_dir()]
 
 
 def bound_files(source: Path) -> Path:

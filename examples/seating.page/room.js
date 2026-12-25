@@ -400,7 +400,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
         "data-lf-focus-face": "control",
         tabindex: cursor === guest.id ? "0" : "-1",
         "aria-pressed": String(picked?.guest === guest.id),
-        "aria-label": `${guest.name}, ${chair ? tableName(out.tables.get(chair.table)) : "no chair yet"}`,
+        "aria-label": `${guest.name.startsWith(guest.call) ? "" : `${guest.call}, `}${guest.name}, ${chair ? tableName(out.tables.get(chair.table)) : "no chair yet"}`,
       })
       .ref(refs.at(`${mode}:${guest.id}`))
       .children(

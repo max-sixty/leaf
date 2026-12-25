@@ -30,6 +30,7 @@
 
 :root {
   --lf-paper: light-dark(#f1eee4, #0d151c);
+  --lf-muted: color-mix(in oklab, var(--lf-paper), var(--lf-ink) 72%);
   --lf-ink: light-dark(#1b2a36, #dfe5e4);
   --lf-accent: light-dark(#1f4f7b, #8fbbd9);
   --lf-ok: light-dark(#b23a22, #ee7a5e);
@@ -318,7 +319,7 @@ lf-low-water .to-note {
   grid-column: 2;
   align-self: start;
   justify-self: end;
-  padding-top: 78px;
+  margin-top: 78px;
   font-size: 15px;
   white-space: nowrap;
   color: var(--lf-accent);
@@ -944,7 +945,11 @@ lf-low-water summary {
   color: var(--lf-accent);
   padding: 6px 0;
 }
+lf-low-water details[open]:has(> table) {
+  padding-bottom: 10px;
+}
 lf-low-water table {
+  margin-bottom: 0;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -1024,13 +1029,15 @@ lf-low-water .sum {
 }
 
 #sources {
-  padding: 24px var(--gutter) 0;
+  padding: 24px var(--gutter) 8px;
   color: var(--quiet);
   font-size: 15px;
 }
 #sources p {
   max-width: 96ch;
-  margin-bottom: 8px;
+}
+#sources p + p {
+  margin-top: 8px;
 }
 #sources a {
   color: inherit;
@@ -1064,7 +1071,7 @@ lf-low-water .flag.talked.on {
    and the year runs down the page. */
 @media (width < 73.75rem) {
   lf-low-water .to-note {
-    padding-top: 40px;
+    margin-top: 40px;
   }
   lf-low-water .papers {
     grid-template-columns: minmax(0, 1fr);

@@ -23,6 +23,7 @@
 :root {
   color-scheme: light dark;
   --lf-paper: light-dark(#f8efe3, #1c1310);
+  --lf-muted: color-mix(in oklab, var(--lf-paper), var(--lf-ink) 72%);
   --lf-ink: light-dark(#3a241c, #f4e6d0);
   --lf-accent: light-dark(#7d2f55, #e59dbf);
   --lf-sans:
@@ -65,7 +66,8 @@ body {
   font-size: 13px;
 }
 #seating-about p {
-  margin: 6px 0;
+  margin: 0;
+  padding: 6px 0;
 }
 
 lf-seating {
@@ -880,6 +882,10 @@ lf-seating .which q {
 lf-seating .rule {
   border-top: 1px solid var(--faint);
   padding: 0 0 2px;
+}
+lf-seating .rule > p:last-child {
+  margin-bottom: 0;
+  padding-bottom: 8px;
 }
 lf-seating .rule .head {
   display: flex;

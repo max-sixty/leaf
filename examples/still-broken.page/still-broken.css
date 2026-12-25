@@ -83,7 +83,7 @@ lf-still-broken .row:focus-visible {
   outline-offset: -2px;
 }
 /* Where a neighbour or a clipped line would cut the ring, it stands inside. */
-lf-still-broken :is(.tab, .facts a, .part summary):focus-visible {
+lf-still-broken :is(.tab, .facts a, summary):focus-visible {
   outline-offset: -3px;
 }
 lf-still-broken .sr {

@@ -499,7 +499,7 @@ lf-screening button.pile.on {
 }
 .reading label:focus-within {
   outline: 2px solid var(--lf-ok);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 .why-ask {
   display: block;

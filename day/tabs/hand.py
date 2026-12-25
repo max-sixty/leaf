@@ -94,3 +94,9 @@ def land(name,fn,wait=1.6):
     p=HOME+'/.local/state/leaf/pages/'+name+'/index.html'; s=open(p).read(); t=fn(s); assert t!=s,'no change'; open(p,'w').write(t); sleep(wait)
 def topof(q): 
     r=f.js(RNG,q); return r and round(r[1])
+def _follow():
+    with f.m.using_context('chrome'):
+        h=f.m.execute_script("""let g;try{g=ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs').NavigableManager;return g.getIdForBrowser(gBrowser.selectedBrowser)}catch(e){g=ChromeUtils.importESModule('chrome://remote/content/shared/TabManager.sys.mjs').TabManager;return g.getIdForBrowser(gBrowser.selectedBrowser)}""")
+    f.m.switch_to_window(h,focus=False)
+def _nth(n): f.key(f'alt+{n}'); sleep(.12); _follow()
+f.follow=_follow; f.nth=_nth

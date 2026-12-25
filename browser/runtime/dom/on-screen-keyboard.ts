@@ -22,6 +22,7 @@ import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
+import { isHTML } from "../lib/shadow-tree.js";
 import { typesText } from "./focus-targets.js";
 import { focused } from "./focus.js";
 import { clickOwed } from "./press.js";
@@ -39,6 +40,12 @@ export const typingAtom = Atom.make((get) => {
   return typesText(at) || at instanceof HTMLIFrameElement;
 });
 const clickOwedAtom = Atom.make(clickOwed);
+/** The text field the user is in. A comment box's stands in a closed root, so that box
+ *  holds the page for it (text-field.ts). */
+const fieldAtom = Atom.make((get) => {
+  const at = focused(get);
+  return isHTML(at) && typesText(at) ? at : null;
+});
 
 export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -89,6 +96,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       const stops = [
         registry.subscribe(typingAtom, () => up && follow()),
         registry.subscribe(clickOwedAtom, () => stands && follow()),
+        registry.subscribe(fieldAtom, (field) => field && holdPage(field)),
       ];
       follow();
       return () => {
@@ -105,13 +113,15 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
  *
  * An iPhone's or iPad's browser scrolls the page until the focused element stands midway
  * down the window the keyboard leaves, even in a box fixed to the window, which that
- * scroll can't move, and leaves the page there once the keyboard goes. It reads where the
- * element stands as the tap ends, before the next frame. So until that frame, which draws
- * the field in its place, the element stands midway down, pressed flat enough to fit
- * there. Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over
- * it, leaves about 44% of the screen's height, which Page Zoom makes fewer of the page's
+ * scroll can't move, and leaves the page there once the keyboard goes. As that scroll ends
+ * it can also undo one made meanwhile to a box around the field, such as a playground's
+ * settings, which then hides the field (seen on iOS 27.2). It reads where the element
+ * stands as the tap ends, before the next frame. So until that frame, which draws the
+ * field in its place, the element stands midway down, pressed flat enough to fit there.
+ * Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over it,
+ * leaves about 44% of the screen's height, which Page Zoom makes fewer of the page's
  * pixels. Where that is wrong, the page moves by half the error. */
-export function holdPage(field: HTMLElement, editable: HTMLElement) {
+export function holdPage(field: HTMLElement, editable = field) {
   // Focus can leave a field and come back before the frame, and then it is held already.
   if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field))
     return;

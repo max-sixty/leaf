@@ -41,8 +41,8 @@
 
    Every way out closes the dialog by its draw. Escape, Close, a press outside the image
    and the platform's close request, such as Android's back, then return the user to the
-   image on screen (`DismissViewer`). `c` closes it the same way, brings that image into
-   view and runs the page's own `c` there. The viewer belongs to the place it opened
+   image on screen (`DismissViewer`). `c`, or Comment, closes it the same way, brings that
+   image into view and runs the page's own `c` there. The viewer belongs to the place it opened
    on, so a navigation that moves the user elsewhere, as the browser's Back, ends the
    opening as it commits and leaves the user to the navigation (records/dialog-opening.js).
    The dialog's `close` event, whether the viewer closed it or the browser did, ends the
@@ -362,7 +362,8 @@ const imageOf = (from: Element) => {
     from,
     ...opening,
     ...caption,
-    commentable: !offlineInteractive && !closestAcross(from, "dialog:modal"),
+    commentable:
+      !offlineInteractive && !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
   };
 };
 
@@ -767,8 +768,17 @@ const Inspect = Mount.makeStream(
                   ? 0
                   : motionTime("--lf-motion-fold"),
                 clickToCloseNonZoomable: false,
-                bgClickAction: "close",
-                tapAction: "zoom",
+                // A finger's tap does what a mouse's click does there.
+                tapAction: (point, event) =>
+                  pswp.gestures.tapHandler.click(point, event),
+                // The second tap's click is still to come, and would land on the page
+                // under a viewer that had closed.
+                doubleTapAction: (point, event) =>
+                  event.target instanceof HTMLImageElement
+                    ? pswp.gestures.tapHandler.click(point, event)
+                    : node.addEventListener("click", () => pswp.close(), {
+                        once: true,
+                      }),
               }),
           ),
           // A close PhotoSwipe began itself is its own to finish.
@@ -1151,6 +1161,20 @@ const viewerView = (
                 "image.zoom",
               ),
           ),
+          shown.image.commentable
+            ? actionPress(
+                h,
+                "symbol",
+                "",
+                "Comment on the image",
+                { key: "comment", action: "comment" },
+                (press) =>
+                  keys.control(
+                    press.on("click", MediaViewerMessage.Dismissed({ comments: true })),
+                    "image.comment",
+                  ),
+              )
+            : null,
           actionPress(
             h,
             "symbol",

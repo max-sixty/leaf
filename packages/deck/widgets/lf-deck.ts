@@ -85,6 +85,7 @@ import { under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
+import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -565,6 +566,16 @@ const WatchDeck = Mount.makeStream(
                     if (cardIndex < 0 || cardIndex !== current.open) return;
                     const card = views.members[cardIndex];
                     if (!(card instanceof HTMLElement)) return;
+                    // A box holding more than it shows sideways scrolls under the finger.
+                    const path = event.composedPath();
+                    if (
+                      path
+                        .slice(0, path.indexOf(card))
+                        .some(
+                          (node) => node instanceof Element && userScrollsAcross(node),
+                        )
+                    )
+                      return;
                     drag = {
                       card,
                       id: event.pointerId,
@@ -610,6 +621,15 @@ const WatchDeck = Mount.makeStream(
                     drag.card.style.rotate = `${shown / 30}deg`;
                   },
                   { signal },
+                );
+                // The browser takes a sideways drag for any box that may scroll that way,
+                // as a table or a code block may, though it has nowhere to scroll.
+                host.addEventListener(
+                  "touchmove",
+                  (event) => {
+                    if (drag?.moving) event.preventDefault();
+                  },
+                  { signal, passive: false },
                 );
                 host.addEventListener(
                   "pointerup",

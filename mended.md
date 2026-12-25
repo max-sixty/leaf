@@ -3,7 +3,7 @@
 - hold 1: mended in 4d599f4d2f
 - hold 2: mended in fdf79f36b3
 - hold 3: mended in 388b4ca7eb
-- hold 4: taken
+- hold 4: mended in 7a553f757a
 - hold 8: taken
 - hold 9 (exit code only): mended in 29a83bd671
 - hold 11: taken

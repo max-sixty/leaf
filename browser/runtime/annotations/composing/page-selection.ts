@@ -130,8 +130,9 @@ const passedOver = Atom.make(
 
 /** The words selected on the page that a press on the floating panel's field comments on
  *  (panel/field.js), or null: those with no box of their own that no box has
- *  opened beside, while the user isn't writing elsewhere. They stay one object while the same words stay selected, and stand
- *  through a press on Leaf's own controls, whose focus can drop the page's selection. */
+ *  opened beside, while the user isn't writing elsewhere. They stay one object while the
+ *  same words stay selected, and stand through a press on Leaf's own controls, whose focus
+ *  can drop the page's selection. */
 export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
   (get): Quoted | null => {
     // Followed whatever else holds, since it reads what stood as a box opened.

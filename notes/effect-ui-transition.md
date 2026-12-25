@@ -35,10 +35,9 @@ In order.
    it lands.
 2. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
    listeners start at import rather than with the root.
-3. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
-   state (including the comment box's deferred gesture and resource variables, `unfollow`
-   and `waiting`), unscoped registrations, `getService()` lookups, and imperative
-   `atom-read` sites. A read that something drawn or kept depends on becomes a derived
+3. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
+   `let` state left (the comment box's is `unfollow` and `waiting`), unscoped
+   registrations, `getService()` lookups, and imperative `atom-read` sites. A read that something drawn or kept depends on becomes a derived
    Atom, a view's read or a Subscription, and the copy it kept in step goes. A read taken
    once, as the user acts, becomes `registry.get` in the service that does the act.
    Renaming a read without taking out what it kept in step doesn't count. The census

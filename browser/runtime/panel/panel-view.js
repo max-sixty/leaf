@@ -1705,10 +1705,10 @@ export function panelLeafView     (
 }
 
 // What a draw shows the user anew, which lands them as it commits: a list they entered
-// (`entered`), the page's search, or Threads' where Threads stood, opening (`Found`), or the tabbed view
-// turned to another tab, whose name comes into sight where the strip overflows
-// (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last read to
-// tell what is new.
+// (`entered`), the page's search, or Threads' where Threads stood, opening (`Found`), or
+// the tabbed view turned to another tab, whose name comes into sight where the strip
+// overflows (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last
+// read to tell what is new.
 
 
 
@@ -1803,10 +1803,11 @@ export const FloatingPanelView = (
               : $.model;
         }
       },
-      // `/` lands in the search field that stands: the page's, Menu's or Threads' open one. Threads'
-      // search, `/` or its press opens, stands once the panel's answer to the press draws
-      // it, and the view lands in its field as that draw commits (`shownAnew`);
-      // closing it hands the user to the list (panel-nav.js, `closeThreadSearch`).
+      // `/` lands in the search field that stands: the page's, Menu's or Threads' open
+      // one. Threads' search, `/` or its press opens, stands once the panel's answer to the
+      // press draws it, and the view lands in its field as that draw commits
+      // (`shownAnew`); closing it hands the user to the list (panel-nav.js,
+      // `closeThreadSearch`).
       Found: ($) => {
         const land = HtmlCommand.focus(SearchRef, noop);
         switch ($.reads.panel.searchMode) {

@@ -2252,6 +2252,7 @@ test(
     const field = page.locator(".lf-anchored-comment-box leaf-text");
     await expect(field).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await rendered(page);
     await writeField(field, "Is this one right?");
     await rendered(page);
     const stood = await page.evaluate(() => scrollY);

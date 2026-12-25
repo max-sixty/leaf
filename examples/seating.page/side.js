@@ -26,7 +26,7 @@ const VIEWS = [
   ["kitchen", "Kitchen"],
   ["cards", "Place cards", "Cards"],
   ["door", "At the door", "Door"],
-  ["letters", "No answer yet", "No answer"],
+  ["letters", "Letters"],
 ];
 
 /** Where things stand, in one line that is always so. */
@@ -254,6 +254,7 @@ const where = (reading, who) => who.some((id) => reading.where.get(id));
 export function side(h, Msg, context) {
   const { scene } = context;
   const { picked } = scene;
+  const direct = directDatumsOf(scene);
   return h.aside
     .key("side")
     .class("side")
@@ -265,49 +266,59 @@ export function side(h, Msg, context) {
           ? guestCard(h, Msg, context)
           : picked?.table
             ? tableCard(h, Msg, context)
-            : notes(h, Msg, context),
-      talk(h, scene),
+            : notes(h, Msg, { ...context, direct }),
+      talk(h, scene, direct),
     );
 }
 
-/** The threads on anything in the room: those about what is looked at stand open, and the
- *  rest wait folded, since Leaf puts a marker on the room for any that isn't drawn. */
-function talk(h, { picked, talked }) {
+function directDatumsOf({ picked, threads }) {
+  if (picked?.guest) return new Set([`guest:${picked.guest}`]);
+  if (picked?.table) return new Set([`table:${picked.table}`]);
+  // At rest, any thread waiting on the couple's answer stands open in the column.
+  return new Set(
+    (threads ?? [])
+      .filter((t) => !t.resolved && t.waiting && t.datum)
+      .map((t) => t.datum),
+  );
+}
+
+/** Threads not already drawn open above wait folded here, so Leaf puts no floating pin
+ *  over the names on the room. */
+function talk(h, { picked, talked }, direct) {
   const about = picked?.guest
     ? `guest:${picked.guest}`
     : picked?.table
       ? `table:${picked.table}`
       : null;
-  const others = [...talked].filter((datum) => datum !== about);
+  const others = [...talked].filter((datum) => !direct.has(datum));
   const cards = (datum) =>
     h.div
       .key(datum)
       .class("thread-cards")
       .children(ThreadCards(h, { key: `cards:${datum}`, props: { datum } }));
+  if (!others.length) return null;
   return h.section
     .key("talk")
     .class("talk")
     .children(
-      about && talked.has(about) ? cards(about) : null,
-      others.length
-        ? h.details
-            .key("others")
-            .attr("data-lf-open-key", "talk")
-            .children(
-              h.summary.children(
-                capital(count(others.length, about ? "other comment" : "comment")),
-              ),
-              others.map(cards),
-            )
-        : null,
+      h.details
+        .key("others")
+        .attr("data-lf-open-key", "talk")
+        .children(
+          h.summary.children(
+            capital(count(others.length, about ? "other comment" : "comment")),
+          ),
+          others.map(cards),
+        ),
     );
 }
 
 /** Somebody who isn't coming after all, who may yet. */
-function goneCard(h, Msg, { scene }) {
+function goneCard(h, Msg, { scene, top }) {
   const guest = scene.reading.byId.get(scene.picked.gone);
   return h.div
     .key(`gone-${guest.id}`)
+    .onMount(top())
     .class("card")
     .children(
       h.div.class("card-head").children(h.h2.children(guest.name), back(h, Msg)),
@@ -330,15 +341,143 @@ function goneCard(h, Msg, { scene }) {
 // ---- Everything at once ------------------------------------------------------------------
 
 function notes(h, Msg, context) {
-  const { scene } = context;
+  const { scene, direct, top } = context;
   return h.div
     .key("notes")
+    .onMount(top())
     .class("notes")
     .children(
       troubles(h, Msg, scene),
+      exchanges(h, Msg, scene, direct),
       changes(h, Msg, scene),
       news(h, Msg, scene),
       asked(h, Msg, context),
+    );
+}
+
+function datumSubject(reading, datum) {
+  if (!datum) return null;
+  const [kind, id] = datum.split(":");
+  if (kind === "guest") {
+    const guest = reading.byId.get(id);
+    if (!guest) return null;
+    return {
+      name: guest.name,
+      where: placeOf(reading, id) ?? "no chair yet",
+      pick: { guest: id },
+    };
+  }
+  if (kind === "table") {
+    const table = reading.out.tables.get(id);
+    if (!table) return null;
+    return {
+      name: capital(tableName(table)),
+      where: "",
+      pick: { table: id },
+    };
+  }
+  return null;
+}
+
+/** Open exchanges on the room: questions waiting on the couple stand live here, and
+ *  recent answered ones show what was asked and what changed, one press from the thread. */
+function exchanges(h, Msg, { reading, threads, moved }, direct) {
+  const open = (threads ?? []).filter((t) => !t.resolved && t.datum);
+  if (!open.length) return null;
+  const byDatum = new Map();
+  for (const t of open) {
+    const group = byDatum.get(t.datum) ?? [];
+    group.push(t);
+    byDatum.set(t.datum, group);
+  }
+  const moveFor = (datum) =>
+    (moved ?? []).find(
+      (m) =>
+        m.datum === datum ||
+        (datum?.startsWith("guest:") && m.who.includes(datum.slice(6))),
+    );
+  const items = [...byDatum.entries()]
+    .filter(([datum]) => datumSubject(reading, datum))
+    .sort(([ad, a], [bd, b]) => {
+      const aw = a.some((t) => t.waiting) ? 0 : moveFor(ad) ? 1 : 2;
+      const bw = b.some((t) => t.waiting) ? 0 : moveFor(bd) ? 1 : 2;
+      return aw - bw;
+    });
+  // Keep every waiting question plus up to 3 recent answered exchanges above the fold.
+  const shown = items.filter(([datum], k) => direct.has(datum) || k < 4);
+  if (!shown.length) return null;
+  return h.section
+    .key("exchanges")
+    .class("exchanges")
+    .children(
+      h.h2.children("Notes on the plan"),
+      h.ul.children(
+        shown.map(([datum, group]) => {
+          const subject = datumSubject(reading, datum);
+          const move = moveFor(datum);
+          const route = move
+            ? `${capital(tableName(reading.out.tables.get(move.from)))} → ${tableName(reading.out.tables.get(move.to))}`
+            : subject.where
+              ? capital(subject.where)
+              : "";
+          const latest = group.at(-1);
+          const isOpenCard = direct.has(datum);
+          return h.li
+            .key(datum)
+            .class(isOpenCard ? "exchange open-card" : "exchange")
+            .on("pointerenter", Msg.EyedMove({ id: datum }))
+            .on("pointerleave", Msg.EyedMove({ id: null }))
+            .children(
+              isOpenCard
+                ? [
+                    press(h, "exchange-head")
+                      .key("head")
+                      .on("click", Msg.Picked(subject.pick))
+                      .on("focus", Msg.EyedMove({ id: datum }))
+                      .on("blur", Msg.EyedMove({ id: null }))
+                      .children(
+                        h.b.children(subject.name),
+                        route ? h.span.class("route").children(route) : null,
+                      ),
+                    h.div
+                      .key("cards")
+                      .class("thread-cards")
+                      .children(
+                        ThreadCards(h, { key: `cards:${datum}`, props: { datum } }),
+                      ),
+                  ]
+                : press(h, "exchange-row")
+                    .key("row")
+                    .on("click", Msg.Picked(subject.pick))
+                    .on("focus", Msg.EyedMove({ id: datum }))
+                    .on("blur", Msg.EyedMove({ id: null }))
+                    .children(
+                      h.span
+                        .class("exchange-top")
+                        .children(
+                          h.b.children(subject.name),
+                          route ? h.span.class("route").children(route) : null,
+                        ),
+                      latest.userText
+                        ? h.q.class("asked").children(latest.userText)
+                        : null,
+                      latest.agentText
+                        ? h.span
+                            .class("answered")
+                            .children(
+                              latest.agent
+                                ? [
+                                    h.b.class("who-agent").children(latest.agent),
+                                    " ",
+                                    latest.agentText,
+                                  ]
+                                : latest.agentText,
+                            )
+                        : null,
+                    ),
+            );
+        }),
+      ),
     );
 }
 
@@ -533,12 +672,45 @@ export function changeLines(reading, aloud = false) {
         `${list(who)} ${route.replace("\u0000", who.length > 1 ? "" : "s")}`,
     ),
     ...(reading.arranged?.tables ? [tableChanges(reading)].flat() : []),
-    ...Object.values(reading.facts).map(({ did }) => did),
-    ...Object.entries(reading.said).map(([id, { did }]) =>
-      aloud && reading.rules.find((rule) => rule.id === id)?.private
-        ? "A private rule changed"
-        : did,
-    ),
+    ...Object.entries(reading.facts)
+      .map(([id, fact]) => {
+        const was = value.guests.find((guest) => guest.id === id);
+        const parts = [];
+        if (fact.name && (!was || fact.name !== was.name))
+          parts.push(`${was?.name ?? id} is ${fact.name}`);
+        const who = fact.name ?? was?.name ?? id;
+        if (fact.plate && (!was || fact.plate !== was.plate || was.guess))
+          parts.push(`${who} eats ${PLATES[fact.plate] ?? fact.plate}`);
+        if (fact.note !== undefined && (!was || fact.note !== (was.note ?? "")))
+          parts.push(fact.note ? `${who}: ${fact.note}` : `Nothing to mind for ${who}`);
+        if (fact.coming !== undefined) {
+          const alreadySame =
+            was && Boolean(was.silent) === false && Boolean(was.gone) === !fact.coming;
+          if (!alreadySame)
+            parts.push(fact.coming ? `${who} is coming` : `${who} isn’t coming`);
+        }
+        return parts.length ? parts.join("; ") : null;
+      })
+      .filter(Boolean),
+    ...Object.entries(reading.said)
+      .map(([id, change]) => {
+        const was = value.rules.find((rule) => rule.id === id);
+        if (!was) {
+          if (!change.kind && !change.text) return null;
+          return change.did;
+        }
+        const samePick = change.pick === undefined || change.pick === was.pick;
+        const sameStruck =
+          change.struck === undefined || Boolean(change.struck) === Boolean(was.struck);
+        const samePrivate =
+          change.private === undefined ||
+          Boolean(change.private) === Boolean(was.private);
+        if (samePick && sameStruck && samePrivate) return null;
+        return aloud && reading.rules.find((rule) => rule.id === id)?.private
+          ? "A private rule changed"
+          : change.did;
+      })
+      .filter(Boolean),
   ];
 }
 function tableChanges({ value, tables }) {
@@ -950,7 +1122,7 @@ const back = (h, Msg) =>
     .on("click", Msg.Closed())
     .children(iconSvg(h, "cross", "icon"));
 
-function guestCard(h, Msg, { scene, model, whys, understood, enter, leave }) {
+function guestCard(h, Msg, { scene, model, whys, understood, enter, leave, top }) {
   const { reading, out, best, picked } = scene;
   const guest = reading.byId.get(picked.guest);
   // While somebody is in hand the card keeps to where they sat, so that nothing in it
@@ -1015,13 +1187,19 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave }) {
       );
   return h.div
     .key(`guest-${guest.id}`)
+    .onMount(top())
     .class("card")
     .children(
       h.div
         .key("head")
         .class("card-head")
         .children(
-          guest.late && (guest.added || guest.name.includes("’s guest"))
+          guest.late &&
+            (guest.added ||
+              guest.name.includes("’s guest") ||
+              reading.value.guests
+                .find((one) => one.id === guest.id)
+                ?.name.includes("’s guest"))
             ? h.input
                 .key("name")
                 .onMount(leave())
@@ -1094,7 +1272,20 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave }) {
                 .children(
                   party.length > 1 ? `Only ${guest.call}` : `Pick up ${guest.call}`,
                 ),
+              press(h, "link")
+                .key("comment")
+                .on("click", Msg.Commented({ datum: `guest:${guest.id}` }))
+                .children("Comment"),
             ),
+      h.div
+        .key(`cards:guest:${guest.id}`)
+        .class("thread-cards")
+        .children(
+          ThreadCards(h, {
+            key: `cards:guest:${guest.id}`,
+            props: { datum: `guest:${guest.id}` },
+          }),
+        ),
       best
         ? h.div
             .key("best")
@@ -1340,7 +1531,7 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave }) {
 
 // ---- One table ----------------------------------------------------------------------------
 
-function tableCard(h, Msg, { scene, model }) {
+function tableCard(h, Msg, { scene, model, top }) {
   const { reading, out, where, picked, trades } = scene;
   const table = out.tables.get(picked.table);
   const seats = sitting(out, where, table.id);
@@ -1354,6 +1545,7 @@ function tableCard(h, Msg, { scene, model }) {
       .children(iconSvg(h, icon, "icon"));
   return h.div
     .key(`table-${table.id}`)
+    .onMount(top())
     .class("card")
     .children(
       h.div
@@ -1369,6 +1561,15 @@ function tableCard(h, Msg, { scene, model }) {
             : own.length
               ? `${own.length} at ${seats.length} chairs`
               : `${capital(count(seats.length, "free chair"))}`,
+        ),
+      h.div
+        .key(`cards:table:${table.id}`)
+        .class("thread-cards")
+        .children(
+          ThreadCards(h, {
+            key: `cards:table:${table.id}`,
+            props: { datum: `table:${table.id}` },
+          }),
         ),
       wrong.length
         ? h.ul
@@ -1453,6 +1654,10 @@ function tableCard(h, Msg, { scene, model }) {
                 .key("gone")
                 .on("click", Msg.RemovedTable({ table: table.id }))
                 .children("Take away"),
+          press(h, "link")
+            .key("comment")
+            .on("click", Msg.Commented({ datum: `table:${table.id}` }))
+            .children("Comment"),
         ),
     );
 }

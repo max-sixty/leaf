@@ -10,19 +10,20 @@ keeps a turn going.
 ### Hooks
 
 - **A prompt** (`UserPromptSubmit`, `PreInvocation`, `message_end`, `turn_end`): the
-  user's new input, whole or as a pointer to read (`delivery.ts`), with the clauses of `$events.handling` and `$events.answering` in
-  the kernel registry that fit each event. Also what the agent owes or has running, and
-  what is wrong with a page (`remedies` in `hook-transport.ts`).
+  user's new input, whole or as a pointer to read (`delivery.ts`), with the clauses of
+  `$events.handling` and `$events.answering` in the kernel registry that fit each event.
+  Also what the agent owes or has running, and what is wrong with a page (`remedies` in
+  `hook-transport.ts`).
 - **A tool boundary** (`PostToolBatch`, `PostToolUse`, `PreInvocation`): new input the
   same way.
 - **Either of those**: the lines queued since the last one. A command queues what it
-  noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or
-  found (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues
-  a line where the session has moved to a worktree its own list leaves out
+  noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
+  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
+  line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
-  the turn: why the turn goes on (`remedies` again), with new input
-  where no watch follows the turn.
+  the turn: why the turn goes on (`remedies` again), with new input where no watch
+  follows the turn.
 - **A session's start** (`SessionStart`): after a compaction, what to read again and the
   user's `instructions` from `~/.config/leaf/config.toml`, if the session holds a page
   (`reloadSkill` in `hooks.ts`). In a session that a conversation was moved to, the

@@ -19,9 +19,9 @@ In the page directory:
 - `page/` — the page's own modules, styles, assets, `page/registry.json` and
   `page/widgets/`. Each revision captures every file here but hidden ones, and delivery
   reads the captured copies. A script's request for `/page/…` answers from the revision
-  its document's address names, or from the active one for the document at the page root.
-  A request for any other address that isn't one of Leaf's own (`PAGE_RESOURCE_RE`)
-  finds the file of that path here.
+  its document's address names, or from the active one for the document at the page
+  root. A request for any other address that isn't one of Leaf's own
+  (`PAGE_RESOURCE_RE`) finds the file of that path here.
 
 - `revisions/` — what the author of each revision wrote (`source/revisions.ts`): one
   file per distinct content, named by the SHA-256 of its bytes, and one manifest per
@@ -95,9 +95,9 @@ In the page directory:
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.
 
-- `preview.json` — marks a developer preview (`isPreview`). Hooks neither serve it
-  again nor renew it to a newer page protocol. What waits on the user there is left
-  out of the band above Claude Code's prompt and of the counts other pages show.
+- `preview.json` — marks a developer preview (`isPreview`). Hooks neither serve it again
+  nor renew it to a newer page protocol. What waits on the user there is left out of the
+  band above Claude Code's prompt and of the counts other pages show.
 
 The page lock writes nothing: it is a lock on the directory itself.
 
@@ -136,8 +136,8 @@ In the state home:
 
 - `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
   (`agents/delivery.ts`). It is outside pages because one can carry input from several.
-  It never changes. `leaf delivery read` gives the events as the page's log now has them,
-  and any update since that owes the answer in their place.
+  It never changes. `leaf delivery read` gives the events as the page's log now has
+  them, and any update since that owes the answer in their place.
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files
@@ -157,19 +157,18 @@ different shapes never read or overwrite each other's files
 ## Revision delivery
 
 The page's root serves the active revision. Revision and version addresses are delivered
-the same way, and all name the root as canonical. When a new revision goes live, an
-open tab patches its document if the revision's `executable` digest is unchanged. It
-reloads if the digest differs, as it does after a change to a script or to the layer
-selection. `browser/runtime/features/version.ts` decides which widgets a patch keeps.
+the same way, and all name the root as canonical. When a new revision goes live, an open
+tab patches its document if the revision's `executable` digest is unchanged. It reloads
+if the digest differs, as it does after a change to a script or to the layer selection.
+`browser/runtime/features/version.ts` decides which widgets a patch keeps.
 
 ## Page state
 
 `leaf page state` takes the reading that `/api/state` serves and prints it arranged for
 an agent. It doesn't repeat the document, which an agent reads at `active.file`.
-`event_seq` is the last event the reading took in, which is what
-`leaf page events --after` takes, and it isn't the acknowledgement cursor. Element ids
-and event ids share one space of names, so `page check` refuses an authored id that an
-event already has.
+`event_seq` is the last event the reading took in, which is what `leaf page events
+--after` takes, and it isn't the acknowledgement cursor. Element ids and event ids share
+one space of names, so `page check` refuses an authored id that an event already has.
 
 ## Recording outcomes
 
@@ -190,6 +189,6 @@ A query must allow for this:
 - What entered the agent's conversation is in the harness's transcript. The trace says
   only what Leaf offered.
 
-`records/observations.ts` writes and reads the trace, `leaf page observations` prints one
-page's, and `leaf-dev logs` answers questions of timing and usage. What leaf.page
+`records/observations.ts` writes and reads the trace, `leaf page observations` prints
+one page's, and `leaf-dev logs` answers questions of timing and usage. What leaf.page
 records is separate ([Worker diagnostics](../../worker/README.md#diagnostics)).

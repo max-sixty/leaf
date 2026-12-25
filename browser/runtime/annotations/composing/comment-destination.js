@@ -153,7 +153,7 @@ function commentDestination(get          , threads      , now = false)          
         if (pressSelecting(get)) return null;
         const words = selectedWords(get);
         // A note kept in the panel's field covers the words the field would quote.
-        if (sameAnchor(words, get(offeredWords.atom)))
+        if (sameAnchor(words, get(offeredWords)))
           return holdsDraft(get, PAGE_DRAFT) ? null : pageField();
         return sameAnchor(words, anchor) ? field : null;
       },

@@ -115,16 +115,16 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
-import { drawingLayer } from "./annotations/composing/drawing.js";
+import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
-import { aimLayer } from "./annotations/composing/aim.js";
+import { Aim } from "./annotations/composing/aim.js";
 import {
-  matchPressLayer,
-  PageSearchAsks,
+  PageFinder,
   pickerLayer,
-  searchLayer,
-} from "./annotations/composing/select-mode.js";
+  searchMarksLayer,
+} from "./annotations/composing/page-search.js";
+import { SelectMode } from "./annotations/composing/select-mode.js";
 import {
   marginReactionsLayer,
   putAwayReactions,
@@ -159,7 +159,8 @@ import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { declareReading } from "./dom/focus-layers.js";
 import { landingPlace } from "./readings/reading-place.js";
-import { PageModeSurfaces } from "./dom/page-modes.js";
+import { PageModes } from "./dom/page-modes.js";
+import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
@@ -402,6 +403,7 @@ export function applicationLayer({
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
       const serverClient = yield* ServerClient;
+      const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
       // Where a landing in the document goes, which is version continuity's reading of
@@ -418,7 +420,10 @@ export function applicationLayer({
           window.addEventListener(aim, shutUnanswered);
       }
 
-      const writingResume = createWritingResume({ arriveEditor: travel.arriveEditor });
+      const writingResume = createWritingResume({
+        modes,
+        arriveEditor: travel.arriveEditor,
+      });
       const threadWalk = createThreadWalk({
         openPageThread,
         threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
@@ -442,6 +447,7 @@ export function applicationLayer({
       // A press on an item of the inventory, in the margin or the Page Map, runs the act
       // it carries through the owners that do it.
       const actOn = createItemActs({
+        modes,
         openThread: openPageThread,
         goToQuestion: questionWalk.goToQuestion,
         resumeDraft: writingResume.resumeDraft,
@@ -503,6 +509,7 @@ export function applicationLayer({
       });
 
       const read = createReadTracking({
+        modes,
         // The one bookkeeping door (delivery.js): the page draws the versions read as it
         // sends them, and they stand read or unread again by whatever the answer says.
         markRead: async (messages: ContentVersion[]) => {
@@ -532,6 +539,7 @@ export function applicationLayer({
       };
       const threadPresenter = createThreadPresentation({ composition, attachPrimary });
       const floatingPanel = createPanel({
+        modes,
         read,
         threadActions,
         registerChromeThreadPresentation:
@@ -613,6 +621,11 @@ export function applicationLayer({
           },
         }),
         Layer.succeed(CommandDispatch, commandDispatch),
+        Draw.layer,
+        Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
+          Layer.provideMerge(SelectMode.layer),
+          Layer.provide(Layer.succeed(Margin, margin)),
+        ),
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page, the keys they offer among it, in the order
@@ -628,7 +641,6 @@ export function applicationLayer({
         threadKeysLayer,
         boxActsLayer,
         reactionsLayer,
-        drawingLayer,
         writingResume.layer,
         trafficWatchLayer,
         revealOnShrink,
@@ -670,20 +682,21 @@ export function applicationLayer({
         visualActionsLayer(commentOnTarget),
         walkKeysLayer(threadWalk, questionWalk.walk),
         pickerLayer,
-        searchLayer,
-        // The surfaces that give way to page modes, each by its own close
-        // (dom/page-modes.js).
-        Layer.succeed(PageModeSurfaces, {
-          putViewsAway: () => {
-            floatingPanel.yieldToMode();
-            margin.closeCard();
-          },
-          standDownCommentBoxes: () => {
-            standDownBox();
-            putAwayReactions(true);
-          },
-        }),
-        // The page's pointer while Draw mode or Capture area stands.
+        searchMarksLayer,
+        // The surfaces that give way to page modes, each by its own close.
+        Layer.effectDiscard(
+          registered(() =>
+            modes.onYield(({ views }) => {
+              if (views) {
+                floatingPanel.yieldToMode();
+                margin.closeCard();
+              }
+              standDownBox();
+              putAwayReactions(true);
+            }),
+          ),
+        ),
+        // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,
         // The reactions standing in the margin.
@@ -695,8 +708,6 @@ export function applicationLayer({
           : [
               holdFailedSave,
               selectionLayer,
-              matchPressLayer,
-              aimLayer,
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
               read.watching,
@@ -751,8 +762,7 @@ export function applicationLayer({
         // What reaches the floating panel's view from outside it, which its tellers and
         // the view share (panel/panel-events.js, `viewChannel`).
         viewChannel(PanelActs),
-        viewChannel(PageSearchAsks),
-      ),
+      ).pipe(Layer.provideMerge(PageModes.layer)),
     ),
   );
 }

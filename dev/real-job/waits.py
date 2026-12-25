@@ -80,6 +80,16 @@ def versions(run: Path, label: str, log: list[dict], pages: Path | None):
             went_live = {
                 e["revision"]: at(e["ts"]) for e in events if e["kind"] == "activation"
             }
+            # Later Leafs name a revision's words by their digest, in the record its
+            # activation names, and log the first version too.
+            for event in events:
+                if event["kind"] == "activation":
+                    name = event["activation"].partition("-")[2]
+                    record = page / "revisions" / f"{name}.json"
+                    if record.exists():
+                        digest = json.loads(record.read_text())["html"].split(":")[1]
+                        kept = page / "revisions" / f"{digest}.html"
+                        found.append((at(event["ts"]), kept))
             for kept in page.glob("revisions/r*.html"):
                 number = int(kept.name[1:].split("-")[0])
                 found.append((went_live.get(number, kept.stat().st_mtime), kept))

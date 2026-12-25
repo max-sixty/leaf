@@ -21,6 +21,7 @@ def clean(text: str) -> str:
     text = re.sub(r"/(root|home/[\w.-]+)\b", "~", text)
     text = re.sub(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "…", text)
     text = re.sub(r"([?&#/](?:key|k|token|t)[=/])[\w-]{8,}", r"\1…", text)
+    text = re.sub(r"(127\.0\.0\.1:\d+/)[0-9a-f]{16}\b", r"\1…", text)
     return re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "…@…", text)
 
 

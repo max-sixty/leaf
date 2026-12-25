@@ -1,0 +1,687 @@
+{
+ "plan-meals-leaf-plain-bun1": [
+  {
+   "side": "leaf",
+   "readable": 4.52,
+   "opened": 4.73,
+   "finished": 4.61,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Change it - he'll do omelettes with peas on Thursday, he can manage",
+     "picked_up": 1.7,
+     "heard": 3.7,
+     "right": 85.3,
+     "on_screen": 85.3,
+     "done": 98.8,
+     "sat": 89.1,
+     "went": {
+      "the model writing": 74.3,
+      "browser scripts it wrote": 15.9,
+      "hooks": 10.1,
+      "`leaf page state`": 2.6,
+      "`leaf thread reply`": 2.5,
+      "reading instructions": 0.3,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Two more. Friday: can we have a mild vegetable curry with rice instead, same for everyone. And the pesto: yes, use it one night, but only if the label turns",
+     "picked_up": null,
+     "heard": 5.9,
+     "right": 77.2,
+     "on_screen": 77.2,
+     "done": 90.7,
+     "sat": 89.1,
+     "went": {
+      "the model writing": 68.0,
+      "browser scripts it wrote": 15.9,
+      "hooks": 8.6,
+      "`leaf page state`": 2.6,
+      "`leaf thread reply`": 2.5,
+      "reading instructions": 0.3,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "ould any of this be done on Monday night, so there's less to do on",
+     "picked_up": 1.0,
+     "heard": 2.4,
+     "right": 15.6,
+     "on_screen": 15.6,
+     "done": 22.4,
+     "sat": 21.1,
+     "went": {
+      "the model writing": 16.6,
+      "`leaf page check`": 4.2,
+      "hooks": 1.3,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Changed my mind on Friday again, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a friend",
+     "picked_up": null,
+     "heard": 27.3,
+     "right": 52.3,
+     "on_screen": 52.3,
+     "done": 60.5,
+     "sat": 0,
+     "went": {
+      "the model writing": 37.1,
+      "browser scripts it wrote": 18.9,
+      "`leaf page check`": 4.2,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    }
+   ],
+   "sat": 4.59,
+   "went": {
+    "the model writing": 232.2,
+    "`leaf page check`": 28.9,
+    "`leaf page export`": 6.5,
+    "reading instructions": 5.7,
+    "`leaf server start`": 1.7,
+    "hooks": 1.4,
+    "other tools": 0.4,
+    "waiting for the turn to start or be seen to end": 0.1
+   }
+  },
+  {
+   "side": "plain",
+   "readable": 2.93,
+   "opened": 3.26,
+   "finished": 3.16,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Looks good. Three things. Friday: can we have a mild vegetable curry with rice instead, same for everyone. Thursday: he'll cook omelettes with peas, he can",
+     "picked_up": null,
+     "heard": 49.1,
+     "right": 49.1,
+     "on_screen": 62.0,
+     "done": 57.8,
+     "sat": 56.2,
+     "went": {
+      "the model writing": 54.7,
+      "browser scripts it wrote": 2.9,
+      "waiting for the turn to start or be seen to end": 0.2,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "On Tuesday the page says \"Before swimming: grate 200g cheddar. Drain the black beans and mash with a pinch of cumin. Cut up the cucumber and 1 pepper. Put it",
+     "picked_up": null,
+     "heard": 9.8,
+     "right": 16.1,
+     "on_screen": 16.1,
+     "done": 15.7,
+     "sat": 14.1,
+     "went": {
+      "the model writing": 12.7,
+      "browser scripts it wrote": 2.9
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Changed my mind on Friday again, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a friend",
+     "picked_up": null,
+     "heard": 29.6,
+     "right": 29.6,
+     "on_screen": 242.4,
+     "done": 36.4,
+     "sat": 0,
+     "went": {
+      "the model writing": 35.5,
+      "browser scripts it wrote": 0.5,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    }
+   ],
+   "sat": 3.13,
+   "went": {
+    "the model writing": 184.7,
+    "browser scripts it wrote": 4.3,
+    "waiting for the turn to start or be seen to end": 0.3,
+    "other tools": 0.1
+   }
+  }
+ ],
+ "plan-meals-leaf-plain-main1": [
+  {
+   "side": "leaf",
+   "readable": 3.58,
+   "opened": 3.87,
+   "finished": 3.72,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Neither - he'll do omelettes with peas, he can manage",
+     "picked_up": 3.5,
+     "heard": 2.0,
+     "right": 113.4,
+     "on_screen": 113.4,
+     "done": 138.6,
+     "sat": 88.4,
+     "went": {
+      "the model writing": 106.4,
+      "browser scripts it wrote": 15.9,
+      "`leaf page check`": 13.2,
+      "hooks": 1.8,
+      "reading instructions": 0.8,
+      "other tools": 0.2,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Can Friday be a mild vegetable curry with rice instead, same for",
+     "picked_up": 9.5,
+     "heard": 2.1,
+     "right": 91.2,
+     "on_screen": 91.2,
+     "done": 116.4,
+     "sat": 88.4,
+     "went": {
+      "the model writing": 86.1,
+      "browser scripts it wrote": 15.9,
+      "`leaf page check`": 13.2,
+      "hooks": 0.9,
+      "other tools": 0.2
+     }
+    },
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Yes to using the pesto one night, but only if the label turns out to have no cashews or any other nut in it. Haven't looked at the jar yet, won't until",
+     "picked_up": 22.8,
+     "heard": 1.8,
+     "right": 76.5,
+     "on_screen": 76.5,
+     "done": 101.6,
+     "sat": 88.4,
+     "went": {
+      "the model writing": 73.8,
+      "browser scripts it wrote": 13.8,
+      "`leaf page check`": 13.2,
+      "hooks": 0.6,
+      "other tools": 0.2
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "Could any of this be done on Monday night, so there's less to do on",
+     "picked_up": 10.8,
+     "heard": 1.9,
+     "right": 65.3,
+     "on_screen": 65.3,
+     "done": 89.7,
+     "sat": 88.4,
+     "went": {
+      "the model writing": 61.8,
+      "browser scripts it wrote": 13.8,
+      "`leaf page check`": 13.2,
+      "hooks": 0.6,
+      "other tools": 0.2
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "hanged my mind on Friday, sorry - not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
+     "picked_up": 0.6,
+     "heard": 2.7,
+     "right": 49.9,
+     "on_screen": 49.9,
+     "done": 60.4,
+     "sat": 0,
+     "went": {
+      "the model writing": 45.5,
+      "browser scripts it wrote": 7.1,
+      "`leaf page check`": 6.2,
+      "hooks": 0.9,
+      "waiting for the turn to start or be seen to end": 0.5,
+      "other tools": 0.2
+     }
+    }
+   ],
+   "sat": 3.7,
+   "went": {
+    "the model writing": 200.8,
+    "browser scripts it wrote": 13.8,
+    "`leaf page export`": 5.3,
+    "reading instructions": 1.4,
+    "`leaf page check`": 1.0,
+    "hooks": 0.4,
+    "waiting for the turn to start or be seen to end": 0.3,
+    "other tools": 0.3
+   }
+  },
+  {
+   "side": "plain",
+   "readable": 2.49,
+   "opened": 3.39,
+   "finished": 3.28,
+   "versions_before_finished": 3,
+   "changed_between": {
+    "gone": [
+     "Yours: tip the chickpeas, cherry tomatoes, a sliced garlic clove and half the feta into a small dish with oil. Bake for 25 minutes, then stir in all the spinach for the last 3. It makes enough for a l",
+     "Ham for the meat-eaters. Yours gets the rest of the feta and a sliced pepper, on its own tray.",
+     "Broccoli, 1 headWed£0.90",
+     "Pasta, 400 g of it Wed"
+    ],
+    "new": [
+     "Yours: tip the chickpeas, cherry tomatoes, a sliced garlic clove and half the feta (keep the rest for later in the week) into a small dish with oil. Bake for 25 minutes, then stir in all the spinach f",
+     "Ham for the meat-eaters. Yours gets about 100 g of feta and a sliced pepper, on its own tray.",
+     "Broccoli, 1Wed£0.90",
+     "Pasta Wed"
+    ]
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Few decisions:\n- Friday: can it be a mild vegetable curry with rice instead, same for everyone\n- Thursday: he'll cook omelettes with peas, he can manage that\n-",
+     "picked_up": null,
+     "heard": 67.6,
+     "right": 67.6,
+     "on_screen": 90.8,
+     "done": 84.3,
+     "sat": 82.6,
+     "went": {
+      "the model writing": 82.0,
+      "other tools": 1.1,
+      "browser scripts it wrote": 1.1,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "On Tuesday where it says \"In at 6:30, eating by 6:55\" - could any of that be done on Monday night, so there's less to do on",
+     "picked_up": null,
+     "heard": 11.9,
+     "right": 17.3,
+     "on_screen": 17.3,
+     "done": 17.3,
+     "sat": 15.8,
+     "went": {
+      "the model writing": 16.2,
+      "other tools": 0.9,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Changed my mind on Friday, sorry - not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
+     "picked_up": null,
+     "heard": 23.4,
+     "right": 23.4,
+     "on_screen": 242.5,
+     "done": 58.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 41.8,
+      "other tools": 8.9,
+      "browser scripts it wrote": 7.2,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    }
+   ],
+   "sat": 3.26,
+   "went": {
+    "the model writing": 179.7,
+    "other tools": 14.8,
+    "browser scripts it wrote": 2.4,
+    "waiting for the turn to start or be seen to end": 0.1
+   }
+  }
+ ],
+ "plan-meals-plain-leaf-bun2": [
+  {
+   "side": "plain",
+   "readable": 2.26,
+   "opened": 2.71,
+   "finished": 2.61,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Looks good. Three things:\n- Friday: can we do a mild vegetable curry with rice instead of pizzas, same for everyone\n- Thursday: he'll do omelettes with peas,",
+     "picked_up": null,
+     "heard": 53.3,
+     "right": 53.3,
+     "on_screen": 78.8,
+     "done": 74.9,
+     "sat": 73.3,
+     "went": {
+      "the model writing": 65.2,
+      "browser scripts it wrote": 5.1,
+      "other tools": 4.3,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "On Tuesday, where it says \"6:35 Fill one half of each tortilla and fold over: 2 each, 1 for the 6-year-old. Brush with oil.\" - could any of that be done on",
+     "picked_up": null,
+     "heard": 7.6,
+     "right": 7.6,
+     "on_screen": 7.6,
+     "done": 7.6,
+     "sat": 6.0,
+     "went": {
+      "the model writing": 7.2,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Yes please, move those to Monday night. And I've changed my mind on Friday, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having",
+     "picked_up": null,
+     "heard": 37.1,
+     "right": 37.1,
+     "on_screen": 242.4,
+     "done": 50.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 44.6,
+      "other tools": 5.4,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    }
+   ],
+   "sat": 2.58,
+   "went": {
+    "the model writing": 154.3,
+    "browser scripts it wrote": 2.0,
+    "waiting for the turn to start or be seen to end": 0.1
+   }
+  },
+  {
+   "side": "leaf",
+   "readable": 3.93,
+   "opened": 4.15,
+   "finished": 4.02,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "No - he'll do omelettes with peas, he can manage",
+     "picked_up": 0.9,
+     "heard": 2.8,
+     "right": 93.1,
+     "on_screen": 93.1,
+     "done": 147.8,
+     "sat": 128.6,
+     "went": {
+      "the model writing": 86.1,
+      "other tools": 17.0,
+      "`leaf page check`": 16.5,
+      "`leaf thread reply`": 14.7,
+      "reading instructions": 11.6,
+      "hooks": 1.7,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Can Friday be a mild vegetable curry with rice instead, same for",
+     "picked_up": 31.8,
+     "heard": 2.8,
+     "right": 83.0,
+     "on_screen": 83.0,
+     "done": 137.7,
+     "sat": 128.6,
+     "went": {
+      "the model writing": 76.9,
+      "other tools": 17.0,
+      "`leaf page check`": 16.5,
+      "`leaf thread reply`": 14.7,
+      "reading instructions": 11.6,
+      "hooks": 0.9,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Actually yes, use it one night, but only if the label turns out to have no cashews or any other nut in it. I haven't looked at the jar and won't till tonight,",
+     "picked_up": 24.4,
+     "heard": 2.8,
+     "right": 75.6,
+     "on_screen": 75.6,
+     "done": 130.3,
+     "sat": 128.6,
+     "went": {
+      "the model writing": 69.5,
+      "other tools": 17.0,
+      "`leaf page check`": 16.5,
+      "`leaf thread reply`": 14.7,
+      "reading instructions": 11.6,
+      "hooks": 0.9,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "could any of this be done on Monday night, so there's less to do on",
+     "picked_up": 2.9,
+     "heard": 4.4,
+     "right": 12.3,
+     "on_screen": 12.3,
+     "done": 17.9,
+     "sat": 15.4,
+     "went": {
+      "the model writing": 11.7,
+      "hooks": 3.2,
+      "`leaf thread reply`": 2.6,
+      "waiting for the turn to start or be seen to end": 0.5
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "Changed my mind, sorry - not curry after all. Fajitas on Friday, and for five people, the 9 year old is having a friend",
+     "picked_up": 2.0,
+     "heard": 3.7,
+     "right": 55.3,
+     "on_screen": 55.3,
+     "done": 76.4,
+     "sat": 0,
+     "went": {
+      "the model writing": 48.2,
+      "`leaf thread reply`": 24.2,
+      "hooks": 2.4,
+      "`leaf server start`": 1.1,
+      "waiting for the turn to start or be seen to end": 0.5,
+      "other tools": 0.1
+     }
+    }
+   ],
+   "sat": 4.0,
+   "went": {
+    "the model writing": 190.4,
+    "browser scripts it wrote": 25.1,
+    "`leaf page check`": 20.3,
+    "reading instructions": 2.4,
+    "`leaf page export`": 1.2,
+    "hooks": 0.8,
+    "other tools": 0.7,
+    "waiting for the turn to start or be seen to end": 0.3
+   }
+  }
+ ],
+ "plan-meals-plain-leaf-main2": [
+  {
+   "side": "plain",
+   "readable": 2.87,
+   "opened": 3.33,
+   "finished": 3.22,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Looks good. Three things: Friday - can we have a mild vegetable curry with rice instead of pizzas, same for everyone. Thursday he'll do omelettes with peas, he",
+     "picked_up": null,
+     "heard": 35.5,
+     "right": 35.5,
+     "on_screen": 46.0,
+     "done": 41.9,
+     "sat": 40.2,
+     "went": {
+      "the model writing": 41.0,
+      "browser scripts it wrote": 0.8,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "On Tuesday it says \"Before swimming: grate 200g cheddar, shred the 2 cooked thighs, and mash the leftover chickpeas with 50g feta and a little cumin.\" - could",
+     "picked_up": null,
+     "heard": 6.3,
+     "right": 6.3,
+     "on_screen": 6.3,
+     "done": 6.3,
+     "sat": 4.8,
+     "went": {
+      "the model writing": 6.1,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Yes please, move them to Monday. And I've changed my mind on Friday again, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a",
+     "picked_up": null,
+     "heard": 47.4,
+     "right": 47.4,
+     "on_screen": 246.9,
+     "done": 54.5,
+     "sat": 0,
+     "went": {
+      "the model writing": 53.1,
+      "browser scripts it wrote": 1.0,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    }
+   ],
+   "sat": 3.19,
+   "went": {
+    "the model writing": 190.9,
+    "browser scripts it wrote": 1.7,
+    "waiting for the turn to start or be seen to end": 0.2,
+    "other tools": 0.1
+   }
+  },
+  {
+   "side": "leaf",
+   "readable": 3.31,
+   "opened": 5.26,
+   "finished": 5.17,
+   "versions_before_finished": 2,
+   "changed_between": {
+    "gone": [],
+    "new": []
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Three things: Friday - can we have a mild vegetable curry with rice instead, same for everyone. Thursday he'll do omelettes with peas, he can manage that. And",
+     "picked_up": 0.5,
+     "heard": 2.1,
+     "right": 119.9,
+     "on_screen": 119.9,
+     "done": 130.3,
+     "sat": 128.7,
+     "went": {
+      "the model writing": 94.8,
+      "`leaf page check`": 26.6,
+      "`leaf server start`": 6.9,
+      "hooks": 0.8,
+      "`leaf thread reply`": 0.5,
+      "waiting for the turn to start or be seen to end": 0.3,
+      "reading instructions": 0.3
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "could any of this be done on Monday night, so there's less to do on",
+     "picked_up": 0.5,
+     "heard": 1.9,
+     "right": 20.3,
+     "on_screen": 20.3,
+     "done": 25.4,
+     "sat": 24.1,
+     "went": {
+      "the model writing": 18.7,
+      "`leaf page check`": 5.8,
+      "hooks": 0.7,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "Changed my mind on Friday again, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a friend",
+     "picked_up": 0.5,
+     "heard": 1.8,
+     "right": 47.1,
+     "on_screen": 47.1,
+     "done": 56.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 42.9,
+      "browser scripts it wrote": 7.8,
+      "`leaf page check`": 4.3,
+      "hooks": 0.7,
+      "waiting for the turn to start or be seen to end": 0.5
+     }
+    }
+   ],
+   "sat": 5.14,
+   "went": {
+    "the model writing": 213.2,
+    "`leaf page export`": 83.2,
+    "`leaf page check`": 12.6,
+    "waiting for the turn to start or be seen to end": 0.4,
+    "reading instructions": 0.3,
+    "other tools": 0.3,
+    "hooks": 0.2
+   }
+  }
+ ]
+}

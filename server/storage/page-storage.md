@@ -166,9 +166,10 @@ if the digest differs, as it does after a change to a script or to the layer sel
 
 `leaf page state` takes the reading that `/api/state` serves and prints it arranged for
 an agent. It doesn't repeat the document, which an agent reads at `active.file`.
-`event_seq` is the last event the reading took in, which is what `leaf page events
---after` takes, and it isn't the acknowledgement cursor. Element ids and event ids share
-one space of names, so `page check` refuses an authored id that an event already has.
+`event_seq` is the last event the reading took in, which is what
+`leaf page events --after` takes, and it isn't the acknowledgement cursor. Element ids
+and event ids share one space of names, so `page check` refuses an authored id that an
+event already has.
 
 ## Recording outcomes
 

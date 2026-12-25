@@ -5,8 +5,8 @@ directly:
 
 - **An event**, from a browser or a command, as admission appends it ([events.md,
   "Admission"](../records/events.md#admission)).
-- **A page's source**, by `checkSource` (`records/source-checks.ts`), which `page
-  check`, activation, `page stamp` and `page init` all run ("Static validation").
+- **A page's source**, by `checkSource` (`records/source-checks.ts`), which
+  `page check`, activation, `page stamp` and `page init` all run ("Static validation").
 - **The HTML in an agent's message**, by `messageMarkupFindings`, which holds it to the
   same vocabulary as the page. The user's words never draw HTML.
 - **A layer**, by `page init` and by each Leaf process that serves, checks or exports

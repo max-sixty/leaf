@@ -20,6 +20,8 @@ see a change on a real example, or read the exact words in question. A draft of
 a screen that exists holds everything that screen holds, at its real size. A
 plan shows what it changes before it asks anything. Where that is the path a request, a
 record or a person takes, draw today's, with what the plan adds or removes marked on it.
+Then it says the worst it could do, such as what someone would lose or be locked out of,
+whether that can be undone, and what you will do to prevent it.
 
 Explain through one case, from the first sentence under the title. Start with what a
 person does and what they see today, then the same case after any change, and only then

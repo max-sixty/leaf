@@ -7,6 +7,9 @@
    translate their controls through placeOf. A focused thread belongs to its own reply
    route, and chrome with no page target leaves only a general page comment.
 
+   A selected tab targets the panel it shows, since the tab's own nearest addressable
+   element is the whole set, and a comment on that is a comment on every question in it.
+
    A question's controls target the question they work. Other focus keeps the
    exact datum or visual part, or the addressable element it is on, before falling back
    to the innermost addressable element, which in a question's answer widget is the
@@ -38,6 +41,7 @@ import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { followFiling, followLayout } from "../../readings/passages.js";
+import { selectedPanel } from "../../lib/controls.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { questionPlace, readWork } from "../../records/work/place.js";
 import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
@@ -79,6 +83,8 @@ function heldTarget(get: AtomRead) {
   const place = placeOf(get, held);
   if (!place || inChrome(place)) return null;
   if (place !== held) return aimTargetAt(place);
+  const panel = selectedPanel(held);
+  if (panel) return aimTargetAt(panel);
   const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
   if (working) return aimTargetAt(working);
   const aim = focusTargetAt(held);

@@ -227,17 +227,27 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
     { mark: "user", unread: true, working: false },
     { mark: "thread", unread: false, working: false },
   ];
-  assert.deepEqual(walkStops({ marks, position: 2, total: 2, text: "Thread 2 of 2" }), {
-    stops: marks,
-    at: 1,
-    label: "Thread 2 of 2",
-  });
+  assert.deepEqual(
+    walkStops({ kind: "thread", marks, position: 2, total: 2, text: "Thread 2 of 2" }),
+    {
+      walk: "thread",
+      stops: marks,
+      at: 1,
+      label: "Thread 2 of 2",
+    },
+  );
   // A walk whose stops have no standing, as a comparison's changes, draws a plain pip
   // per stop, named by its words.
   const plain = { mark: "plain", unread: false, working: false };
   assert.deepEqual(
-    walkStops({ marks: null, position: 2, total: 3, text: "Change 2 of 3" }),
-    { stops: [plain, plain, plain], at: 1, label: "Change 2 of 3" },
+    walkStops({
+      kind: "change",
+      marks: null,
+      position: 2,
+      total: 3,
+      text: "Change 2 of 3",
+    }),
+    { walk: "change", stops: [plain, plain, plain], at: 1, label: "Change 2 of 3" },
   );
 });
 

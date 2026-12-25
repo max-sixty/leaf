@@ -237,7 +237,7 @@ const OWN_CODE_RULES =
   "<style>details { margin: 40px 0; padding: 12px; border: 3px solid }" +
   " pre { margin: 20px 0; padding: 16px; background: #112; color: #eee }" +
   " code { padding: 2px 5px; background: #ddd; font-size: 9px }</style>";
-const notedDiffPage = (rules: string) =>
+const notedDiffPage = (rules = "") =>
   leafPage(
     "noted",
     `${rules}<h1>Review</h1><details id="mine"><summary>More</summary></details>` +
@@ -419,6 +419,13 @@ test("the page's rules for its own details and code stop at a patch", async ({
   const plain = await faces("");
   expect(await faces(OWN_CODE_RULES)).toEqual(plain);
   await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
+});
+
+test("a closed file says how many notes it holds", async ({ page, serve }) => {
+  await openPage(page, (await serve(notedDiffPage())).url);
+  const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });
+  await expect(row("app.py").getByText("2 notes", { exact: true })).toBeVisible();
+  await expect(row("util.py").getByText(/notes?$/u)).toHaveCount(0);
 });
 
 test("a rewrite reads its deletions above its additions", async ({ page, serve }) => {

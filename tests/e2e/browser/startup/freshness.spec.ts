@@ -18,7 +18,11 @@ import {
   REPO_ROOT,
 } from "../../harness/session.ts";
 import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  drainBrowserErrors,
+  httpErrorConsole,
+} from "../../harness/watches.ts";
 import {
   expectPreviewWords,
   pagePath,
@@ -561,13 +565,18 @@ test("a page asks its source before reloading, and retries a failed startup modu
     await page.unroute("**/registry.json", source);
   }
 
-  // 2. A failed startup module or stylesheet asks its server once more, then shows recovery copy if still broken.
+  // 2. A failed startup module or stylesheet asks its server once more, then stops asking if still broken.
   for (const { lost, fails } of [
     { lost: "runtime/base/rendering.js", fails: "once" as const },
     { lost: "runtime/base/rendering.js", fails: "every time" as const },
     { lost: "theme.css", fails: "once" as const },
   ]) {
-    const retryPage = await browser.newPage();
+    const retryPage = await browser.newPage(
+      fails === "every time"
+        ? { viewport: { width: 390, height: 844 }, hasTouch: true }
+        : undefined,
+    );
+    if (fails === "every time") await retryPage.clock.install();
     await retryPage.addInitScript(MARK_PROBES);
     const documents: string[] = [];
     const failed: string[] = [];
@@ -603,9 +612,10 @@ test("a page asks its source before reloading, and retries a failed startup modu
       expect(failed).toHaveLength(1);
     } else {
       await expect(
-        retryPage.getByText("Leaf couldn't start. This page reloads when it can."),
+        retryPage.getByText("Leaf couldn't start. Reload to try again."),
       ).toBeVisible();
-      await expect.poll(() => rounds.length).toBeGreaterThanOrEqual(3);
+      for (let i = 0; i < 3; i += 1) await retryPage.clock.runFor(1_000);
+      expect(rounds).toEqual([]);
     }
     expect(documents).toHaveLength(2);
     expect(documents[1]).toContain("_leaf-recovered");
@@ -613,9 +623,23 @@ test("a page asks its source before reloading, and retries a failed startup modu
       "_leaf-recovered",
     );
     await retryPage.unroute(`**/${lost}`, lose);
+    if (fails === "every time") {
+      await Promise.all([
+        retryPage.waitForNavigation({ waitUntil: "commit" }),
+        retryPage.getByRole("button", { name: "Reload" }).tap(),
+      ]);
+      await expect(retryPage.locator("body")).toHaveAttribute("data-lf-upgraded", "1");
+      await expect(retryPage.locator("html")).toHaveAttribute(
+        "data-lf-interactive",
+        "",
+      );
+      await expect(retryPage.getByRole("status")).toHaveCount(0);
+      expect(documents).toHaveLength(3);
+      expect(documents[2]).not.toContain("_leaf-recovered");
+    }
     await retryPage.unroute("**/registry.json", probe);
     await retryPage.close();
-    await consumeBrowserErrors(
+    drainBrowserErrors(
       retryPage,
       { chromiumOnly: true, text: "net::ERR_INTERNET_DISCONNECTED" },
       ...(lost.endsWith(".js") ? [lost] : []),

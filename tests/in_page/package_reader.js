@@ -1,7 +1,7 @@
 /* Compiled from package_reader.ts by build/typescript.mjs; edit that file. */ /* The shipped package reader's registration, held where a test's calls reach it
-   (`package_workspace` with `control_reader`, tests/render_cases_interaction.py), and
-   what Leaf tells a reader each thread holds. The reader's module and a test's calls
-   import this module from one URL, so they share it within a document. */
+   (tests/e2e/browser/application-boundary/thread-readers.spec.ts), and what Leaf tells a
+   reader each thread holds. The reader's module and a test's calls import this module
+   from one URL, so they share it within a document. */
 import {
   getService,
   heldThreadsAtom,

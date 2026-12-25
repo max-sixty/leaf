@@ -2,10 +2,10 @@
  *  multi-tab live SSE sync across independent watched browser contexts. */
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
+import { hintCodeAt } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { PANEL_PAGE } from "../harness/pages.ts";
-import { leafPage } from "../harness/serve.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../harness/pages.ts";
 import { openPage, select, sending, told } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -14,38 +14,10 @@ const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 
 const THREAD_MARKER = '.lf-margin-cluster .lf-margin-marker[data-lf-kinds~="comment"]';
 
-const TARGETS_PAGE = leafPage(
-  "targets",
-  `
-<h1 id="t">Targets</h1>
-<p id="prose">A paragraph with enough words in it to select by dragging across, which
-is what raises the button the key then presses.</p>
-<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img"
-aria-label="sample"><rect x="2" y="2" width="236" height="56" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>
-`,
-);
-
 async function hintCode(page: Page, selector: string, hints: number): Promise<string> {
   await page.keyboard.press("s");
   await expect(page.locator(".lf-select-mode-hint")).toHaveCount(hints);
-  return page.evaluate((sel: string) => {
-    const target = document.querySelector(sel)?.getBoundingClientRect();
-    if (!target) throw new Error(`missing target ${sel}`);
-    const nearest = [
-      ...document.querySelectorAll<HTMLElement>(".lf-select-mode-hint"),
-    ].sort((a, b) => {
-      const ar = a.getBoundingClientRect();
-      const br = b.getBoundingClientRect();
-      return (
-        Math.hypot(ar.left - target.left, ar.top - target.top) -
-        Math.hypot(br.left - target.left, br.top - target.top)
-      );
-    })[0];
-    const code = nearest?.dataset["lfHintCode"];
-    if (!code) throw new Error("missing nearest hint code");
-    return code;
-  }, selector);
+  return hintCodeAt(page, selector);
 }
 
 function readPainted(page: Page) {

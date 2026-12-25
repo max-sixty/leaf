@@ -14,6 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { interactionLogged } from "../../harness/interaction-log.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
@@ -645,16 +646,8 @@ test.describe("agent replies", () => {
       await page.locator(".lf-fp-close").click();
       await panelSettled(page, false);
 
-      const waitInteraction = (pred: (e: Record<string, unknown>) => boolean) =>
-        page.waitForResponse((res) => {
-          if (!res.url().endsWith("/api/interaction") || !res.ok()) return false;
-          const body = res.request().postDataJSON() as {
-            entries?: Record<string, unknown>[];
-          } | null;
-          return Boolean(body?.entries?.some(pred));
-        });
-
-      const workingSeen = waitInteraction(
+      const workingSeen = interactionLogged(
+        page,
         (e) =>
           e["type"] === "reply_visible" &&
           e["input_id"] === root &&
@@ -673,7 +666,7 @@ test.describe("agent replies", () => {
         "Trying a lighter weight",
       );
 
-      const clickFlushed = waitInteraction((e) => e["type"] === "click");
+      const clickFlushed = interactionLogged(page, "click");
       await thread.locator(".lf-msg").first().click();
       await clickFlushed;
 

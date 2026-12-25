@@ -1,9 +1,6 @@
 /** An entry's record across reloads, live version reloads, and cross-document returns:
  *  panel views, card transcript scroll, carets, selections, drafts, margin controls,
  *  tab panels, panes, and focus-visible rings when the window is away. */
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
@@ -19,9 +16,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { HELD_WIDGET, HELD_WIDGET_MODULE, QUESTION_PAGE } from "../../harness/pages.ts";
+import {
+  HELD_WIDGET,
+  HELD_WIDGET_MODULE,
+  QUESTION_PAGE,
+  RELEASE_NOTES_FILES,
+  RELEASE_NOTES_HTML,
+} from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -94,21 +96,6 @@ const MARGIN_PAGE = leafPage(
   "Margin controls",
   `<h1 id="h">Feeder notes</h1><button id="top-stop">Top</button>${Array.from({ length: 30 }, (_, n) => `<p>Earlier note ${n}.</p>`).join("")}<p id="lead">The camera survey found two dead zones. ${SUGGESTED}</p><p id="fence">The north fence holds the feeders, and the south fence the baths.</p><button id="next-stop">Next</button>${FILLER}`,
 );
-
-const BEFORE_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#d2dceb"/></svg>';
-const AFTER_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#ebd7cd"/></svg>';
-const svgPath = (svg: string) =>
-  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
-const [RELEASE_BEFORE_PATH, RELEASE_AFTER_PATH] = [
-  svgPath(BEFORE_SVG),
-  svgPath(AFTER_SVG),
-];
-const RELEASE_NOTES_HTML = fs
-  .readFileSync(path.join(REPO_ROOT, "examples", "release-notes.html"), "utf8")
-  .replace("/media/051bee487bfb5d13.png", RELEASE_BEFORE_PATH)
-  .replace("/media/a99a1b63048502d0.png", RELEASE_AFTER_PATH);
 
 const heldBack = (source: string) => source.replace("</main>", `${HELD_WIDGET}</main>`);
 
@@ -611,7 +598,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(RELEASE_NOTES_HTML, {
-      files: { [RELEASE_BEFORE_PATH]: BEFORE_SVG, [RELEASE_AFTER_PATH]: AFTER_SVG },
+      files: RELEASE_NOTES_FILES,
     });
     await openPage(page, served.url);
     await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));

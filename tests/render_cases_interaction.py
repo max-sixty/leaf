@@ -3,7 +3,6 @@
 import json
 from typing import Any
 
-from in_page import package_reader
 from interact_support import (
     WIDGET_FIXTURES,
     add_test_widget,
@@ -1089,28 +1088,38 @@ WORKSHOP_THREAD_EVENTS = tuple(
 )
 
 
-def package_workspace(
-    serve, *, before_reader="", primary=True, control_reader=False, failing=False
-):
-    """Run the shipped package reader. With `control_reader`, its module hands its
-    registration to the test's scripts first (`package_reader.expose_reader`), which
-    needs the page to answer in-page imports before it navigates
-    (`primed(browser, route_modules)`). With `failing`, the widget's view throws as it
-    draws while `window.failReader` is set."""
+def long_thread(page_dir, thread_id, text):
+    """A thread whose turns already fill the panel's thread view to its cap, ending on
+    the user's, so the answer the user waits for is drawn below the fold rather than
+    growing the view."""
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "id": thread_id,
+            "author": "user",
+            "revision": 1,
+            "text": text,
+        },
+    )
+    for turn in range(6):
+        for author in ("agent", "user"):
+            append_carried_log_record(
+                page_dir,
+                {
+                    "kind": "reply",
+                    "author": author,
+                    "revision": 1,
+                    "parent": thread_id,
+                    "text": f"Turn {turn} from the {author}. " * 6,
+                },
+            )
+
+
+def package_workspace(serve, *, before_reader="", primary=True):
+    """Run the shipped package reader."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
-    if control_reader:
-        module = f"await {package_reader.expose_reader.on_load()};\n" + module
-    if failing:
-        view = "  view: (h) =>\n    ConversationWorkspace("
-        assert view in module, "the workspace no longer draws its widget here"
-        module = module.replace(
-            view,
-            "  view: (h) =>\n"
-            "    globalThis.failReader\n"
-            '      ? (() => { throw new Error("Deliberate primary failure"); })()\n'
-            "      : ConversationWorkspace(",
-        )
     url = serve(
         leaf_page(
             "Package reader",

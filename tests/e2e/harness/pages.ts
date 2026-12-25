@@ -1,7 +1,10 @@
 /** Shared authored HTML fixtures reused across Playwright browser and journey specs. */
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { leafPage, type ServeFixture } from "./serve.ts";
 import { postUserEvent } from "./actions.ts";
+import { REPO_ROOT } from "./session.ts";
 
 export const solidSvg = (width: number, height: number, fill: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
@@ -42,6 +45,19 @@ diff --git a/gateway/limits.py b/gateway/limits.py
     (_, i) => `<p id='m${i}'>Filler ${i}. ${"Words. ".repeat(24)}</p>`,
   ).join("\n")}
 </section>
+`,
+);
+
+/** A heading, a paragraph and a figure: the three targets Select and Draw mode take. */
+export const TARGETS_PAGE = leafPage(
+  "targets",
+  `
+<h1 id="t">Targets</h1>
+<p id="prose">A paragraph with enough words in it to select by dragging across, which
+is what raises the button the key then presses.</p>
+<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img"
+aria-label="sample"><rect x="2" y="2" width="236" height="56" fill="none"
+stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>
 `,
 );
 
@@ -250,3 +266,18 @@ export async function serveQuestions(
   });
   return served;
 }
+
+const RELEASE_SHOTS = {
+  before: solidSvg(900, 500, "#d2dceb"),
+  after: solidSvg(900, 500, "#ebd7cd"),
+} as const;
+
+/** `examples/release-notes.html`, served with `RELEASE_NOTES_FILES` as its captures. */
+export const RELEASE_NOTES_HTML = fs
+  .readFileSync(path.join(REPO_ROOT, "examples", "release-notes.html"), "utf8")
+  .replace("/media/051bee487bfb5d13.png", mediaPath(RELEASE_SHOTS.before))
+  .replace("/media/a99a1b63048502d0.png", mediaPath(RELEASE_SHOTS.after));
+export const RELEASE_NOTES_FILES: Readonly<Record<string, string>> = {
+  [mediaPath(RELEASE_SHOTS.before)]: RELEASE_SHOTS.before,
+  [mediaPath(RELEASE_SHOTS.after)]: RELEASE_SHOTS.after,
+};

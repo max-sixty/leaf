@@ -19,6 +19,7 @@ from render_cases_interaction import (
     HOLD_MOTION,
     SUGGESTION_PAGE,
     live_url,
+    long_thread,
     panel_comment,
 )
 from render_cases_navigation import (
@@ -82,7 +83,6 @@ from render_harness import (
 )
 
 from browser.margin import _comment_on
-from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.log import event_log as events_model

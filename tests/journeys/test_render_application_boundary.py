@@ -4,15 +4,8 @@ import json
 import re
 
 import pytest
-from browser.test_render_application_boundary import (
-    PAGE_MODULE,
-    THREAD_READER_DECLARATION,
-    activation_page,
-    arrived,
-    long_thread,
-)
 from browser.threads import open_panel_thread
-from in_page import render_application_boundary, widget_preparation
+from in_page import render_application_boundary, thread_reading, widget_preparation
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
@@ -20,9 +13,11 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    LIVE_READING,
     LIVE_V1,
     LIVE_V2,
     live_url,
+    long_thread,
     package_workspace,
 )
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
@@ -53,6 +48,49 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, slow_cpu, text_field
+
+PAGE_MODULE = """\
+import { label } from "./helper.js";
+const state = globalThis.__pageModuleState ?? { loads: 0 };
+state.loads += 1;
+state.label = label;
+globalThis.__pageModuleState = state;
+document.documentElement.dataset.pageModule = `${label}:${state.loads}`;
+"""
+
+ACTIVATION_READING = f"""\
+<p id="live-reading">{LIVE_READING}</p>
+<button id="focused-control" type="button">Inspect continuity</button>
+<lf-group id="activation-decision" label="Activate the revision?"><h2 id="activation-decision-h">Activate the revision?</h2>
+<lf-options id="activation-choice">
+  <lf-option id="activation-go">Continue</lf-option>
+  <lf-option id="activation-wait">Wait</lf-option>
+</lf-options></lf-group>
+"""
+
+
+def activation_page(source):
+    return source.replace(
+        "</head>", '<script type="module" src="/page/app.js"></script>\n</head>'
+    ).replace(f'<p id="live-reading">{LIVE_READING}</p>', ACTIVATION_READING)
+
+
+THREAD_READER_DECLARATION = {
+    "description": "A read-only package thread view.",
+    "attributes": {
+        "properties": {},
+        "required": ["id"],
+    },
+    "content": "empty",
+    "example": '<lf-thread-reader id="reader-example"></lf-thread-reader>',
+}
+
+
+def arrived(page, thread_id):
+    """Wait until the page's thread reading holds `thread_id`, and return it. A page
+    whose presentation is held can't be `told`, which waits for it."""
+    thread_reading.thread_row.wait(page, thread_id)
+    return thread_id
 
 
 def test_a_settled_delivery_activates_one_fresh_document_with_continuity(

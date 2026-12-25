@@ -4,6 +4,7 @@ import type { Browser, Locator, Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   centre,
+  modeExit,
   openDevtools,
   openPanelThread,
   openThreads,
@@ -14,6 +15,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import { TARGETS_PAGE } from "../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
@@ -73,12 +75,6 @@ const STROKE: readonly [Point, Point, Point] = [
   [0.5, 0.25],
   [0.78, 0.62],
 ];
-const TARGETS_PAGE = leafPage(
-  "targets",
-  `<h1 id="t">Targets</h1><p id="prose">A paragraph with enough words in it to select by dragging across, which is what raises the button the key then presses.</p>` +
-    `<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img" aria-label="sample">` +
-    `<rect x="2" y="2" width="236" height="56" fill="none" stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>`,
-);
 const NATIVE_FRAME_PAGE = leafPage(
   "anonymous visual frames",
   '<h1 id="title">Sketches</h1><figure id="visuals">' +
@@ -160,7 +156,6 @@ const expectDrawMode = (page: Page, on = true) =>
     ? expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "")
     : expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
 
-const modeExit = (page: Page) => page.locator(".lf-fp-row > .lf-fp-exit");
 const sendDrawing = (page: Page, what: string) =>
   sending(page, what, () => page.keyboard.press("ControlOrMeta+Enter"));
 // Firefox delivers a pointer at whole CSS pixels, dropping any fraction.

@@ -13,7 +13,13 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { NOTED_PAGE } from "../../harness/pages.ts";
-import { readMark, type Rgb, samplePng, tokenColour } from "../../harness/rings.ts";
+import {
+  cielabApart,
+  drawnPassage,
+  readMark,
+  SEEN_APART,
+  tokenColour,
+} from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -35,8 +41,6 @@ interface MarksWindow extends Window {
   __lfNote?: Element | null;
   __churn?: number;
 }
-
-const SEEN_APART = 2.3;
 
 const COLOR_CUE_PAGE = leafPage(
   "Color cue surfaces",
@@ -110,73 +114,6 @@ const currentLocationMark = async (page: Page) => ({
 
 const waitCurrentLocation = (page: Page, text: string, ids: readonly string[] = []) =>
   expect.poll(() => currentLocationMark(page)).toEqual({ text, elements: [...ids] });
-
-function cielabApart(one: Rgb, other: Rgb): number {
-  const toLab = (rgb: Rgb) => {
-    const [r, g, b] = rgb.map((v) => {
-      const c = v / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    }) as [number, number, number];
-    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-    const x = f((r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047);
-    const y = f(r * 0.2126729 + g * 0.7151522 + b * 0.072175);
-    const z = f((r * 0.0193339 + g * 0.119192 + b * 0.9503041) / 1.08883);
-    return [116 * y - 16, 500 * (x - y), 200 * (y - z)] as const;
-  };
-  const [a, b] = [toLab(one), toLab(other)];
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
-
-// Read from screenshots, since Chromium has painted a highlight in another scheme
-// than its computed style says (browser/browser-support.md).
-async function drawnPassage(page: Page, passage: readonly [string, string]) {
-  const box = await page.evaluate(([id, text]: readonly [string, string]) => {
-    const walker = document.createTreeWalker(
-      document.getElementById(id)!,
-      NodeFilter.SHOW_TEXT,
-    );
-    let node = walker.nextNode() as Text | null;
-    while (node && !node.data.includes(text)) node = walker.nextNode() as Text | null;
-    node!.parentElement!.scrollIntoView({ block: "center", behavior: "instant" });
-    const r = new Range();
-    const start = node!.data.indexOf(text);
-    r.setStart(node!, start);
-    r.setEnd(node!, start + text.length);
-    const b = r.getBoundingClientRect();
-    return {
-      x: Math.round(b.x),
-      y: Math.round(b.y),
-      width: Math.round(b.width),
-      height: Math.round(b.height),
-    };
-  }, passage);
-  const points: [number, number][] = [];
-  for (let y = 0; y < box.height; y += 1) {
-    for (let x = 0; x < box.width; x += 1) points.push([x, y]);
-  }
-  const { pixels } = await samplePng(
-    page,
-    await page.screenshot({ clip: box }),
-    points,
-    box.width,
-  );
-  const counts = new Map<number, number>();
-  for (const [r, g, b] of pixels) {
-    const k = (r << 16) | (g << 8) | b;
-    counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  const unpack = (k: number): Rgb => [(k >> 16) & 255, (k >> 8) & 255, k & 255];
-  const groundKey = [...counts.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-  const ground = unpack(groundKey);
-  const dists = [...counts.keys()].map(
-    (k) => [k, Math.hypot(...unpack(k).map((v, i) => v - ground[i]!))] as const,
-  );
-  const top = Math.max(...dists.map(([, d]) => d));
-  const inkKey = dists
-    .filter(([, d]) => d >= 0.85 * top)
-    .reduce((a, b) => (counts.get(b[0])! > counts.get(a[0])! ? b : a))[0];
-  return { ground, ink: unpack(inkKey) };
-}
 
 async function accessibleDetails(page: Page, selector: string): Promise<string[]> {
   type AxNode = {

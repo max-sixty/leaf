@@ -101,9 +101,8 @@ export class PanelActs extends Context.Service                                  
   "leaf/FloatingPanel.acts",
 ) {}
 /** The panel's view's channel for `service`, open for as long as the document's Layer
- *  stands: the panel's acts (`PanelActs`) and the page search's asks
- *  (select-mode.js, `PageSearchAsks`). The application provides each once, to the
- *  view that hears it and the owners that tell it alike (application.js). */
+ *  stands. The application provides it once, to the view that hears it and the owners
+ *  that tell it alike (application.js). */
 export const viewChannel =       (service                                  ) =>
   Layer.effect(
     service,

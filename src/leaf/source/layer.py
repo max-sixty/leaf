@@ -665,6 +665,8 @@ def payload_python_inputs(root: Path) -> list[Path]:
     return [
         *sorted(path for path in (root / "src").rglob("*.py") if path.is_file()),
         *sorted(path for path in (root / "src").rglob("*.json") if path.is_file()),
+        root / "server/serving/state.schema.json",
+        root / "server/records/interaction-batch.schema.json",
         root / "browser/registry.json",
         root / "browser/runtime/kernel-registry.json",
         root / "pyproject.toml",

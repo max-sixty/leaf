@@ -2311,6 +2311,42 @@ test(
 );
 
 test(
+  "Save takes a tap at a thread's end while the keyboard is up",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const root = appendComment(served, "Which run was that?");
+    for (let turn = 1; turn < 8; turn += 1)
+      served.appendEvent({
+        kind: "reply",
+        author: turn % 2 ? "agent" : "user",
+        parent: root,
+        text: `Turn ${turn} is here.`,
+      });
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const thread = await openPanelThread(page, root);
+    const message = thread.locator(".lf-msg").nth(6);
+    await message.locator(".lf-msg-edit").tap();
+    const rewrite = message.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await rewrite.tap();
+    await writeField(rewrite, "Another run.");
+    await rendered(page);
+    await thread.evaluate((node) => {
+      const view = node.closest(".lf-fp-view")!;
+      view.scrollTop = view.scrollHeight;
+    });
+    await rendered(page);
+    // Focus leaves the words before the click, for no part of the panel, whose thread
+    // stands where it did all the same.
+    await message.locator(".lf-msg-edit-save").tap();
+    await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+    await expect(message).toContainText("Another run.");
+  },
+);
+
+test(
   "a box stays above the keyboard at any Page Zoom",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

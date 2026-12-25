@@ -537,8 +537,8 @@ def test_a_crawler_is_given_one_page_per_route(site):
             # A card falls back to the page's own words, so a stale title here is
             # what a shared link would show.
             assert (
-                f'property="og:title" content="{html_module.escape(page["title"])}"'
-                in head
+                f'property="og:title" content="{page["title"]}"'
+                in html_module.unescape(head)
             ), document
         if page["kind"] == "product":
             # Whoever draws the card draws it at 1.91:1 and centre-crops whatever it

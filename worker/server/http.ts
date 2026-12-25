@@ -297,7 +297,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
     inside: string,
     method: string,
   ) {
-    if (method !== "GET" && method !== "HEAD") return null;
+    if (method === "POST") return null;
     const match = RELEASED_RESOURCE_RE.exec(inside);
     if (match === null) return null;
     const [, name, revText, resourceRel] = match;

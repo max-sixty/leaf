@@ -401,6 +401,14 @@ describe("worker/server/routes + live-shell + manifest", () => {
               expect(body).toEqual(new Uint8Array(runtime.source.get(logical)!.data));
             }
 
+            // A sample's page may read them from its opaque origin.
+            const preflight = yield* Effect.promise(() =>
+              fetch(`${server.origin}${releasePrefix}/leaf.js`, { method: "OPTIONS" }),
+            );
+            expect(preflight.ok).toBe(true);
+            expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("*");
+            expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("*");
+
             // Unpublished release-addressed paths return 404.
             for (const badPath of [
               `${releasePrefix}/api/state`,

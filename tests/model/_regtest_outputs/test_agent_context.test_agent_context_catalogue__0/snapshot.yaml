@@ -23,12 +23,12 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14860
+  delivery_clauses_distinct_total_chars: 14727
   typical_event_clause_chars:
     comment_untitled: 3262
     reply_titled: 3370
     reaction_on_reply: 3973
-    action_page_question: 1902
+    action_page_question: 1769
     action_in_thread: 3421
     resolve: 476
     edit_rewrite: 3667
@@ -273,7 +273,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c35:
-    chars: 1629
+    chars: 1496
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The

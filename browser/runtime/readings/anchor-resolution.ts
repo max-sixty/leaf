@@ -254,6 +254,12 @@ export const addressedElement = (source: Element, key: string): Element | null =
   ) ??
   projectedDatum(source, key);
 
+// The element a widget draws for the member an action names (`unit`): what the member's
+// key addresses, or the member's own element by its id, else the whole widget.
+export const memberElement = (source: Element, unit: string | undefined): Element =>
+  (unit ? (addressedElement(source, unit) ?? elementById(unit, source)) : null) ??
+  source;
+
 // Where focus goes for what a key addresses under a widget: a visual part's destination
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.

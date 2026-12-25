@@ -65,12 +65,6 @@ Host iphone
 """
 
 
-def api(path: str, *fields: str) -> dict:
-    return json.loads(
-        subprocess.check_output(["gh", "api", f"repos/{REPO}/actions/{path}", *fields])
-    )
-
-
 @click.command(help=__doc__)
 @click.argument("ios", type=click.Choice(["27.2", "27.3"]), default="27.3")
 def phone(ios: str):
@@ -83,22 +77,28 @@ def phone(ios: str):
         check=True,
     )
     key = (DOOR / "key.pub").read_text().strip()
-    run = api(
-        "workflows/phone.yaml/dispatches",
+    dispatch = [
+        "gh",
+        "api",
+        f"repos/{REPO}/actions/workflows/phone.yaml/dispatches",
         "--raw-field=ref=main",
         f"--raw-field=inputs[key]={key}",
         f"--raw-field=inputs[ios]={ios}",
         "--field=return_run_details=true",
-    )
+    ]
+    run = json.loads(subprocess.check_output(dispatch))
     number = str(run["workflow_run_id"])
     click.echo(
         f"starting: {run['html_url']}\nto end it: gh run cancel {number} -R {REPO}"
     )
     ssh = ["ssh", "-F", DOOR / "ssh", "iphone"]
     download = ["gh", "run", "download", number, "-R", REPO, "-n", "door", "-D", DOOR]
+    watch = ["gh", "run", "view", number, "-R", REPO, "--json=status", "--jq=.status"]
+    # A Mac can be an hour coming, and every session here shares one hourly allowance of
+    # GitHub requests. So ask once a minute, and go on waiting where GitHub gives no answer.
     while subprocess.run([*ssh, "true"], stderr=subprocess.DEVNULL).returncode:
-        time.sleep(15)
-        if api(f"runs/{number}")["status"] == "completed":
+        time.sleep(60)
+        if subprocess.run(watch, capture_output=True).stdout.strip() == b"completed":
             raise click.ClickException(f"the run ended first: {run['html_url']}")
         if not subprocess.run(download, stderr=subprocess.DEVNULL).returncode:
             host = (DOOR / "known_hosts").read_text().split()[0]

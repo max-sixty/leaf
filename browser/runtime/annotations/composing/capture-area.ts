@@ -219,6 +219,7 @@ const Elsewhere = UiAtom.share(
     const node = focused(get);
     return Boolean(
       node &&
+      node !== document.body &&
       !closestAcross(
         node,
         ".lf-floating-panel, .lf-command-reference, .lf-capture-area",

@@ -1,6 +1,7 @@
 /* The page's modes are one service. Entering a mode ends the ones it doesn't nest in,
  * innermost first, then stands the new one, then has the surfaces give way, all in the
  * caller's task; and a mode clears what it leaves behind, whoever ends it. */
+import "./page-inputs.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";

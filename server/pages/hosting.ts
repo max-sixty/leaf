@@ -59,6 +59,7 @@ import { writeRefusal } from "../records/admission";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
+import { requireLayerRecord } from "../records/source-checks";
 import { refusingWrites, withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
@@ -78,12 +79,7 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { HandoverRunner, WakeNotifier } from "../serving/services";
-import {
-  isRunningLeaf,
-  payloadProvenance,
-  readLayerRecord,
-  userInstructions,
-} from "../source/layer";
+import { isRunningLeaf, payloadProvenance, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -957,14 +953,10 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         (access.port === undefined || running.port === access.port) &&
         (!options?.persistent || running.lifetime === "persistent");
 
+      // A server started for the page would refuse it too, but could pass back only words.
+      yield* requireLayerRecord(canonicalDir);
       let servedUrl: string;
       if (matches && running !== undefined) {
-        const layer = yield* readLayerRecord(canonicalDir);
-        if (layer === null) {
-          return yield* new RefusedError({
-            reason: `no layer.json in ${canonicalDir}; run \`leaf page init\` first`,
-          });
-        }
         servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
       } else {
         if (claim === null) {

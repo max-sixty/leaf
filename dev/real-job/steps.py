@@ -8,9 +8,9 @@ each record of the session, so its steps add up to its seconds. Stretches:
 - `first page`: from the request to the end of the turn that made it, when the closing
   message gives the person the address.
 - `decisions`, `question`, `change`: from the person's Send to the end of the turn that
-  took it. `shown` is the seconds of it until the answer was on the page (a reply, or a
-  version that holds what was asked, as `waits.py` has them), and each step carries how
-  many of its seconds came before that.
+  took it. `shown` is the seconds of it until the answer was on the page: the reply to a
+  question, as `waits.py` has it, and for the others the last version the turn saved. Each
+  step carries how many of its seconds came before that.
 
 A model turn is named by what it did: `writes` when it wrote 500 tokens or more, thinking
 included, or else the first command it asked for. Its dollars are its whole call. A
@@ -24,11 +24,12 @@ from collections import defaultdict
 from pathlib import Path
 
 from score import at, lines, page_log
-from waits import kind_of
+from waits import kind_of, versions
 
 from leaf_dev.arms import price_usage
 
 LONG = 500
+SAVED = Path(__file__).resolve().parents[2] / ".tmp/real-job/saved"
 
 
 def content_of(record: dict) -> list[dict]:
@@ -74,7 +75,7 @@ def spells(side: Path) -> list[dict]:
                 continue
             now = max(at(r["timestamp"]), last or 0)
             since, last = last or now, now
-            dollars = 0
+            dollars, begins = 0, True
             if kind == "assistant":
                 key = r["message"]["id"]
                 one = model[key]
@@ -84,7 +85,8 @@ def spells(side: Path) -> list[dict]:
                     name = f"model turn: asks for {one['does']}"
                 else:
                     name = "model turn: closing message"
-                if key not in paid:
+                begins = key not in paid
+                if begins:
                     paid.add(key)
                     dollars = price_usage(one["usage"], one["model"]) or 0
             elif stop:
@@ -102,7 +104,8 @@ def spells(side: Path) -> list[dict]:
                     )
                 else:
                     name = "turn starts"
-            out.append({"name": name, "since": since, "now": now, "dollars": dollars})
+            out.append({"name": name, "since": since, "now": now,
+                        "dollars": dollars, "begins": begins})  # fmt: skip
     return out
 
 
@@ -129,11 +132,11 @@ def stretch(side: Path, start: float, end: float, shown: float | None, paid_to: 
     calls count up to `paid_to`, when the person's next message came."""
     steps: dict[str, dict] = {}
 
-    def add(name, seconds, before, dollars):
+    def add(name, seconds, before, dollars, begins=True):
         one = steps.setdefault(
             name, {"times": 0, "seconds": 0.0, "before_shown": 0.0, "dollars": 0.0}
         )
-        one["times"] += 1
+        one["times"] += begins
         one["seconds"] += seconds
         one["before_shown"] += before
         one["dollars"] += dollars
@@ -148,7 +151,7 @@ def stretch(side: Path, start: float, end: float, shown: float | None, paid_to: 
             # Nothing of the session ran between the turn before and this one.
             name = "waiting for the turn to start"
         seen = max(0, min(now, shown or end) - since)
-        add(name, now - since, seen, spell["dollars"])
+        add(name, now - since, seen, spell["dollars"], spell["begins"])
         reached = now
     if end > reached:
         add("turn's end is seen", end - reached,
@@ -161,7 +164,7 @@ def stretch(side: Path, start: float, end: float, shown: float | None, paid_to: 
     return steps
 
 
-def one_side(run: Path, label: str, timed: dict) -> dict:
+def one_side(run: Path, label: str, timed: dict, pages: Path) -> dict:
     side = run / label
     until = float((side / "quiz-at.txt").read_text())
     chat = [(at(c["at"]), c) for c in lines(side / "desk/chat.jsonl")]
@@ -179,6 +182,7 @@ def one_side(run: Path, label: str, timed: dict) -> dict:
     )  # fmt: skip
     if len(sent) != len(timed["messages"]):
         raise SystemExit(f"{run} {label}: waits.py counts other messages")
+    saved = [t for t, _ in versions(run, label, page_log(run, label), pages)]
     end = first + timed["finished"] * 60
     got = {
         "first page": [{
@@ -188,10 +192,14 @@ def one_side(run: Path, label: str, timed: dict) -> dict:
     }  # fmt: skip
     for number, (start, m) in enumerate(zip(sent, timed["messages"], strict=True)):
         following = sent[number + 1] if number + 1 < len(sent) else until
-        shown = start + m["right"] if m["right"] is not None else None
+        done = start + m["done"]
+        if m["step"] == "question" and m["right"] is not None:
+            shown = start + m["right"]
+        else:
+            shown = max((t for t in saved if start < t <= done), default=None)
         got.setdefault(m["step"], []).append({
-            "seconds": m["done"], "shown": m["right"],
-            "steps": stretch(side, start, start + m["done"], shown, following),
+            "seconds": m["done"], "shown": shown and round(shown - start, 1),
+            "steps": stretch(side, start, done, shown, following),
         })  # fmt: skip
     return got
 
@@ -202,7 +210,9 @@ if __name__ == "__main__":
         run = Path(argument)
         timed = json.loads((run / "waits.json").read_text())
         for label, one in zip("AB", timed, strict=True):
-            everything[run.name][one["side"]] = one_side(run, label, one)
+            everything[run.name][one["side"]] = one_side(
+                run, label, one, SAVED / run.name
+            )
     print(
         json.dumps(
             everything, indent=1, default=str,

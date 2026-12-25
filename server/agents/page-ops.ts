@@ -512,6 +512,13 @@ export const agentFindings = {
       `${page}: could not read delivery page (${error})`,
       { page, error },
     ),
+  layerImportRemote: (file: string, specifier: string): StructuredFinding =>
+    makeStructuredFinding(
+      "layer-import-remote",
+      "advice",
+      `${file}: ${JSON.stringify(specifier)}: a layer module imports from another server, which the export leaves to load from there, so the file needs the network to draw`,
+      { file, specifier },
+    ),
   newWords: (lines: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "new-words",

@@ -21,8 +21,9 @@ import {
 import { Base64 } from "effect/encoding";
 import type { ServedState } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
+import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { refusingWrites, withPageTransaction } from "../records/transaction";
@@ -49,6 +50,7 @@ import {
   type ServingResource,
 } from "../serving/runtime";
 import { randomHex } from "../platform/util";
+import { agentFindings } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { type StoredData, dataBindings, dataOf, readData } from "../source/data";
 import {
@@ -65,6 +67,7 @@ import { RevisionCache, loadRevision, versionRevisions } from "../source/revisio
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
+  dependencyReference,
   posixNormPath,
   quotePath,
   safeUnquote,
@@ -451,30 +454,41 @@ const bindModuleImports = (
 ): {
   readonly data: Uint8Array;
   readonly targets: ReadonlyArray<string>;
+  readonly remote: ReadonlyArray<string>;
 } => {
   const decoded = decodeUtf8Strict(data);
-  if (Result.isFailure(decoded)) return { data, targets: [] };
+  if (Result.isFailure(decoded)) return { data, targets: [], remote: [] };
   const source = decoded.success;
   const spans = extractJsImportSpans(source);
   const targets: Array<string> = [];
+  const remote: Array<string> = [];
   const edits: Array<readonly [number, number, string]> = [];
   for (const [start, end] of spans) {
     const rawSpec = source.slice(start + 1, end - 1);
     const resolved = resolveModuleSpecifier(rawSpec, base);
-    if (resolved === null) continue;
+    if (resolved === null) {
+      const reference = dependencyReference(rawSpec, base, { module: true });
+      if (Result.isSuccess(reference) && reference.success === null) {
+        remote.push(rawSpec);
+      }
+      continue;
+    }
     targets.push(resolved);
     const nextSpec = rewrite(resolved);
     edits.push([start, end, JSON.stringify(nextSpec)]);
   }
-  if (edits.length === 0) return { data, targets };
-  return { data: textEncoder.encode(spliceText(source, edits)), targets };
+  if (edits.length === 0) return { data, targets, remote };
+  return { data: textEncoder.encode(spliceText(source, edits)), targets, remote };
 };
 
 const moduleUrls = (
   executing: ExecutingArtifact,
   document: SourceDocument,
   inliner: AssetInliner,
-): Record<string, string> => {
+): {
+  readonly urls: Record<string, string>;
+  readonly remote: ReadonlyArray<StructuredFinding>;
+} => {
   const required = new Set<string>(
     document.lfElements.map((rec) => `/widgets/${rec.tag}.js`),
   );
@@ -521,6 +535,7 @@ const moduleUrls = (
   }
 
   const urls: Record<string, string> = {};
+  const remote: Array<StructuredFinding> = [];
   while (pending.length > 0) {
     const logical = pending.pop()!;
     if (logical in urls) continue;
@@ -532,12 +547,17 @@ const moduleUrls = (
       (target) => `leaf:${target}`,
     );
     for (const target of bound.targets) enqueue(target);
+    if (!logical.startsWith("/page/")) {
+      for (const specifier of bound.remote) {
+        remote.push(agentFindings.layerImportRemote(logical, specifier));
+      }
+    }
     urls[logical] = inliner.embed({ data: bound.data, mime: resource.mime }, logical);
   }
   for (const [alias, target] of Object.entries(aliases)) {
     if (target in urls) urls[alias] = urls[target]!;
   }
-  return urls;
+  return { urls, remote };
 };
 
 /**
@@ -703,14 +723,14 @@ const composeOffline = (options: {
  * Bundle one captured revision as a standalone interactive offline HTML file
  * (`--runtime`, `exporting.export_document`).
  */
-const exportDocument = (options: {
+const exportDocument = Effect.fn("exporting.exportDocument")(function* (options: {
   readonly executing: ExecutingArtifact;
   readonly document: SourceDocument;
   readonly state: ServedState;
   readonly revision: number;
   readonly version: number | null;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
-}): string => {
+}) {
   const { executing, document, state, revision, version, dataResources } = options;
   const resources = new Map<string, ServingResource>([
     ...executing.resources,
@@ -725,6 +745,7 @@ const exportDocument = (options: {
   };
   const inliner = new AssetInliner(readResource);
   const mods = moduleUrls(executing, document, inliner);
+  yield* noteFindings(...mods.remote);
   const composed = composeOffline({
     executing,
     document,
@@ -733,7 +754,7 @@ const exportDocument = (options: {
     version,
     dataResources,
     inliner,
-    modules: mods,
+    modules: mods.urls,
   });
 
   const bundleResources: Record<
@@ -799,7 +820,7 @@ const exportDocument = (options: {
     `<script>${bootstrap}</script>` +
     fallback.slice(bodyInsertAt)
   );
-};
+});
 
 /**
  * Add deterministic `id="heading-N"` attributes to unaddressed headings outside
@@ -1090,7 +1111,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
 
   const html =
     options?.runtime === true
-      ? exportDocument({
+      ? yield* exportDocument({
           executing,
           document,
           state: snapshot.state,

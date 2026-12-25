@@ -461,16 +461,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           } else if (unownedPages.length > 0) {
             yield* say(agentFindings.notOwned(unownedPages));
           } else {
-            const damaged =
-              harness === null
-                ? []
-                : yield* claims
-                    .damaged(harness.session)
-                    .pipe(Effect.orElseSucceed(() => []));
-            for (const claim of damaged) yield* say(agentFindings.claimDamaged(claim));
-            if (damaged.length === 0) {
-              yield* say(agentFindings.nothingToWatch(explicit[0] ?? null));
-            }
+            yield* say(agentFindings.nothingToWatch(explicit[0] ?? null));
           }
           return { exitCode: 2, findings };
         }

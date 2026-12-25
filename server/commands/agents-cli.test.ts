@@ -1557,30 +1557,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
-  it.live("names a claim that can't be read, and how to hold the page again", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const { env, hook, page, run } = yield* heldPage("cli-damaged-claim");
-      const claims = `${env.XDG_STATE_HOME}/leaf/claims`;
-      const name = (yield* fs.readDirectory(claims)).find((n) => n.endsWith(".json"))!;
-      const record = `${claims}/${name}`;
-      yield* fs.writeFileString(record, "");
-
-      const remedy = `delete ${record}, then run \`leaf page claim ${page}\``;
-      assert.include(yield* hook("UserPromptSubmit", { prompt: "go" }), remedy);
-      const wait = yield* runMainCli(["wait"], { env });
-      assert.strictEqual(wait.exitCode, 2, wait.stdout);
-      assert.include(wait.stderr, remedy);
-
-      yield* fs.remove(record);
-      yield* run("page", "claim", page);
-      assert.include(
-        yield* hook("UserPromptSubmit", { prompt: "go" }),
-        "Is the kettle on?",
-      );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
-  );
-
   it.live("refuses a page with no <head> without printing a crash", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

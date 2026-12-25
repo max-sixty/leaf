@@ -211,19 +211,6 @@ export const agentFindings = {
       `${page}: server is not running; restart it with \`leaf server start ${page}\``,
       { page },
     ),
-  claimDamaged: ({
-    page,
-    record,
-  }: {
-    readonly page: string;
-    readonly record: string;
-  }): StructuredFinding =>
-    makeStructuredFinding(
-      "claim-damaged",
-      "advice",
-      `${page}: the record that this session holds it can't be read, so nothing written there reaches you; delete ${record}, then run \`leaf page claim ${page}\``,
-      { page, record },
-    ),
   notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "not-owned",

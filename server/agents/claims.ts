@@ -41,11 +41,6 @@ type ClaimsError =
   | FileLockError
   | LockTimeoutError;
 
-interface DamagedClaim {
-  readonly page: string;
-  readonly record: string;
-}
-
 /** Whether `claim` names `harness` (independent of liveness). */
 export const claimantMatches = (
   claim: PageClaim | null | undefined,
@@ -81,16 +76,11 @@ export interface ClaimsService {
   >;
   /**
    * Every claim on a page still here, or those that name `sessionId`, including one its
-   * session no longer holds by. A claim that can't be read is left out; `damaged`
-   * names it.
+   * session no longer holds by. A claim that can't be read is left out.
    */
   readonly list: (
     sessionId?: string,
   ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
-  /** The claims by `sessionId` that can't be read, each with the file that holds it. */
-  readonly damaged: (
-    sessionId: string,
-  ) => Effect.Effect<ReadonlyArray<DamagedClaim>, ClaimsError>;
   /** The claims by which `sessionId` holds its pages now, in the order of their paths. */
   readonly held: (
     sessionId: string,
@@ -350,24 +340,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         return resolved;
       });
 
-      const damaged = Effect.fn("Claims.damaged")(function* (
-        sessionId: string,
-      ): Effect.fn.Return<ReadonlyArray<DamagedClaim>, ClaimsError> {
-        const found: Array<DamagedClaim> = [];
-        for (const { claim, payloadPath } of yield* withFsPath(
-          readClaims(home, sessionId),
-        )) {
-          if (claim !== undefined) continue;
-          const page = yield* fs.readLink(locatorPath(sessionId, payloadPath));
-          if (!(yield* withFsPath(pageStands(page)))) continue;
-          found.push({
-            page,
-            record: PAGE_CLAIM.file(payloadPath, pathService),
-          });
-        }
-        return found;
-      });
-
       const held = Effect.fn("Claims.held")(function* (
         sessionId: string,
       ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, ClaimsError> {
@@ -437,7 +409,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         remove,
         read,
         list,
-        damaged,
         held,
         isActive,
         namesSession,

@@ -38,13 +38,33 @@ async function openAbout(page: Page): Promise<Locator> {
   return dialogOf(page);
 }
 
+// WebKit lets no script read the clipboard, so there the copy is pasted.
+async function expectCopied(control: Locator, text: string): Promise<void> {
+  const context = control.page().context();
+  if (context.browser()!.browserType().name() !== "webkit") {
+    expect(await copiedText(control)).toBe(text);
+    return;
+  }
+  await control.click();
+  const paper = await context.newPage();
+  await paper.setContent("<textarea></textarea>");
+  const words = paper.locator("textarea");
+  await expect(async () => {
+    await words.fill("");
+    await words.press("ControlOrMeta+v");
+    expect(await words.inputValue()).toBe(text);
+  }).toPass();
+  await paper.close();
+}
+
 // The report as each of its three places says it, which is one text.
 async function reportIn(about: Locator): Promise<string[]> {
   const report = await about.locator("pre").innerText();
   await allowClipboard(about.page().context());
-  expect(
-    await copiedText(about.getByRole("button", { name: "Copy report", exact: true })),
-  ).toBe(report);
+  await expectCopied(
+    about.getByRole("button", { name: "Copy report", exact: true }),
+    report,
+  );
   const link = about.getByRole("link", { name: "Open an issue", exact: true });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noreferrer");
@@ -193,13 +213,10 @@ test(
     await page.keyboard.press("Escape");
     await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
     const listed = page.locator(panelView("errors")).locator(".lf-fp-error").last();
-    expect(
-      (
-        await copiedText(
-          listed.getByRole("button", { name: /^Copy with page details/ }),
-        )
-      ).split("\n"),
-    ).toEqual([...lines.slice(0, 3), lines[5]]);
+    await expectCopied(
+      listed.getByRole("button", { name: /^Copy with page details/ }),
+      [...lines.slice(0, 3), lines[5]].join("\n"),
+    );
   },
 );
 

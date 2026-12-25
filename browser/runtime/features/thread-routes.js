@@ -251,7 +251,12 @@ export function createThreadRoutes(
             where: at,
             focus: focusIn(at),
             scroll: shows
-              ? [{ at, block: opens && runsPast(landingNode(at)) ? "start" : "nearest" }]
+              ? [
+                  {
+                    at,
+                    block: opens && runsPast(landingNode(at)) ? "start" : "nearest",
+                  },
+                ]
               : [],
           }
         );

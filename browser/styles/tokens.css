@@ -862,10 +862,11 @@
       oklch(from var(--lf-danger) 0.43 0.157 calc(h - 1))
     )
   );
+  --lf-hi: light-dark(oklch(0.95 0.207 101), oklch(0.51 0.122 94));
   --lf-hi-tint: color-mix(
     in oklab,
     oklab(from var(--lf-paper) l 0 0) 70%,
-    light-dark(oklch(0.95 0.207 101), oklch(0.51 0.122 94))
+    var(--lf-hi)
   );
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
   /* A forced palette replaces the ring's colour with its own ink for every outline, so the

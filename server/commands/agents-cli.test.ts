@@ -909,8 +909,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          "<html><body><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
+          "<html><body><p>ページ</p><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
         );
+        const invalidSrcCheck = yield* runMainCli(["page", "check", pageDir], {
+          env: baseEnv,
+        });
+        assert.strictEqual(invalidSrcCheck.exitCode, 1);
+        const invalidCheckFindings = (
+          JSON.parse(invalidSrcCheck.stdout) as {
+            findings: ReadonlyArray<{ code: string }>;
+          }
+        ).findings.map((f) => f.code);
+
         const invalidSrcReply = yield* runMainCli(
           ["thread", "reply", pageDir, widgetThreadId, "--text", "Fixed the page"],
           { env: baseEnv },
@@ -954,6 +964,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           doneOnceFixed.stderr || doneOnceFixed.stdout,
         );
 
+        const refusedState = yield* runMainCli(
+          ["page", "state", pageDir, "no-such-id"],
+          { env: baseEnv },
+        );
+        assert.strictEqual(refusedState.exitCode, 1);
+        const refusalText = (JSON.parse(refusedState.stdout) as { error: string })
+          .error;
+
         const helpCheck = yield* runMainCli(["task", "status", "--help"], {
           env: baseEnv,
         });
@@ -962,31 +980,39 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         // Every CLI invocation acting on the page records a `leaf_command` observation
         // (and `--help` records none).
         const obs = yield* readObservations(pageDir, { types: ["leaf_command"] });
-        const tail = obs.slice(-4);
+        const tail = obs.slice(-6);
         const enc = new TextEncoder();
         assert.deepStrictEqual(
           tail.map((r) => [r["command"], r["exitCode"], r["stdoutBytes"]]),
           [
+            ["page check", 1, enc.encode(invalidSrcCheck.stdout).byteLength],
             ["thread reply", 1, enc.encode(invalidSrcReply.stdout).byteLength],
             ["task status", 1, enc.encode(invalidSrcDone.stdout).byteLength],
             ["task status", 0, enc.encode(droppedWhileInvalid.stdout).byteLength],
             ["task status", 0, enc.encode(doneOnceFixed.stdout).byteLength],
+            ["page state", 1, enc.encode(refusedState.stdout).byteLength],
           ],
         );
-        assert.deepStrictEqual(tail[0]!["findingCodes"], ["invalid-source"]);
-        assert.strictEqual(typeof tail[0]!["refused"], "string");
+        assert.deepStrictEqual(
+          new Set(tail[0]!["findingCodes"] as ReadonlyArray<string>),
+          new Set(invalidCheckFindings),
+        );
+        assert.isUndefined(tail[0]!["refused"]);
         assert.deepStrictEqual(tail[1]!["findingCodes"], ["invalid-source"]);
         assert.strictEqual(typeof tail[1]!["refused"], "string");
-        assert.strictEqual(tail[2]!["refused"], undefined);
+        assert.deepStrictEqual(tail[2]!["findingCodes"], ["invalid-source"]);
+        assert.strictEqual(typeof tail[2]!["refused"], "string");
         assert.strictEqual(tail[3]!["refused"], undefined);
-        assert.strictEqual(tail[3]!["source"], "cli");
-        assert.strictEqual(tail[3]!["session"], "cli-holds-1");
-        assert.strictEqual(typeof tail[3]!["started"], "string");
-        assert.strictEqual(typeof tail[3]!["durationMs"], "number");
+        assert.strictEqual(tail[4]!["refused"], undefined);
+        assert.strictEqual(tail[4]!["source"], "cli");
+        assert.strictEqual(tail[4]!["session"], "cli-holds-1");
+        assert.strictEqual(typeof tail[4]!["started"], "string");
+        assert.strictEqual(typeof tail[4]!["durationMs"], "number");
         assert.strictEqual(
-          (tail[3]!["context"] as { harness?: string } | null)?.harness,
+          (tail[4]!["context"] as { harness?: string } | null)?.harness,
           "claude-code",
         );
+        assert.strictEqual(tail[5]!["refused"], refusalText);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     300_000,
   );

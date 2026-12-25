@@ -1241,12 +1241,6 @@ def acknowledged_through(page_dir):
     return transaction_model.acknowledged(read_events(page_dir))
 
 
-def acknowledge_through(page_dir, seq):
-    """Acknowledge the page's input through `seq`, as an ack does."""
-    with transaction_model.PageTransaction(page_dir) as page:
-        delivery_model.record_ack(page, seq)
-
-
 def read_record(path):
     """A page's record as Leaf reads it, or None where Leaf reads none."""
     return _page_record(path).read(path)

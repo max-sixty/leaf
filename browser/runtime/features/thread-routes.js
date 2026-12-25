@@ -126,7 +126,12 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { draftThread, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { surfaceFocusTarget } from "../records/thread/surfaces.js";
 import { deleted, editable, threadKey } from "../state/thread/model.js";
+import {
 
+  landingNode,
+
+
+} from "../dom/arrival-plan.js";
 
 
 import {
@@ -246,7 +251,7 @@ export function createThreadRoutes(
             where: at,
             focus: focusIn(at),
             scroll: shows
-              ? [{ at, block: opens && runsPast(at) ? "start" : "nearest" }]
+              ? [{ at, block: opens && runsPast(landingNode(at)) ? "start" : "nearest" }]
               : [],
           }
         );

@@ -80,7 +80,7 @@ def versions(run: Path, label: str, log: list[dict], pages: Path | None):
             went_live = {
                 e["revision"]: at(e["ts"]) for e in events if e["kind"] == "activation"
             }
-            # Later Leafs name a revision's words by their digest, in the record its
+            # Later Leaves name a revision's words by their digest, in the record its
             # activation names, and log the first version too.
             for event in events:
                 if event["kind"] == "activation":

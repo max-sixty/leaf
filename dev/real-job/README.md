@@ -24,6 +24,9 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
 - `saved.py`, left running beside the runs, keeps the plain side's versions for `waits.py`.
   `tables.py` prints a kept set's tables. `extra.py` says where a Leaf session's seconds and
   dollars beyond its plain one went. `results-8/` holds six runs on `main`'s `02c4040b26`.
+  `results-11-plan-meals/` holds eight on `4847c25aa3` and the Bun server's `842135a028`.
+- `steps.py` lists each model step, command, hook and Leaf call of a run in order, with its
+  seconds and dollars.
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 

@@ -44,8 +44,9 @@
    it judges, and has no host to ask. */
 import type { ParentNotice, SampleFailure } from "./sample-protocol.js";
 import { inSample, sendToHost } from "./sample-port.js";
-let admitted = false;
-let hostShows: boolean | null = null;
+// Whether the page holding this frame last said it shows it, null until it has said. A
+// sample stays out of sight until its host admits it.
+let told: boolean | null = inSample ? false : null;
 const observers: Set<(visibility: ReturnType<typeof frameVisibility>) => unknown> =
   new Set();
 export type SampleVisibility = Exclude<
@@ -118,9 +119,8 @@ if (!inSample)
 
 /** Null in a top-level document; otherwise whether its frame shows. */
 export function frameVisibility() {
-  if (inSample) return { visible: admitted };
-  if (!owners.length && hostShows === null) return null;
-  return { visible: hostShows !== false && owners.every((owner) => owner.shown()) };
+  const shows = owners.every((owner) => owner.shown()) && told;
+  return shows === null && !owners.length ? null : { visible: shows !== false };
 }
 export function onFrameVisibility(
   callback: (visibility: { visible: boolean } | null) => void,
@@ -150,7 +150,7 @@ function publish() {
 }
 /** Whether the Leaf page at another port that frames this one shows it (embed-host.js). */
 export function hearHostShows(shown: boolean) {
-  hostShows = shown;
+  told = shown;
   publish();
 }
 /** What a sample's host said of its frame (host/sample-child.js, `hearHost`): whether
@@ -173,7 +173,7 @@ export function hearFrameNotice(
     else reading?.resolve(detail);
     return;
   }
-  admitted = notice.detail.visible;
+  told = notice.detail.visible;
   // An unchanged admission also carries a containing layout or scroll change.
   // Exposure asks its containing geometry owner rather than reuse an old rect.
   publish();

@@ -33,13 +33,14 @@
    they land asks first (`beforeunload`), as it does over a comment's drawing, and over a
    gesture the log has yet to answer for.
 
-   Once a write fails, or the page goes or is hidden, this browser keeps the words the
-   server may not hold, with those of a send still unanswered: an entry for each
-   generation, so two tabs never write over each other's (`keepUnsent`). An entry is only
-   what the page's next opening takes into `draftCache`, unsent (`takeLeft`), from where
-   it goes to the server as any draft does. The server's answer takes the entry away, and
-   says whether the log already holds the words. Where it doesn't and the user had sent
-   them, a notice says they weren't sent (`tellUnsent`).
+   Once a write fails, the user writes on in the box of a message still unanswered, or
+   the page goes or is hidden, this browser keeps the words the server may not hold, with
+   those of a send still unanswered: an entry for each generation, so two tabs never
+   write over each other's (`keepUnsent`). An entry is only what the page's next opening
+   takes into `draftCache`, unsent (`takeLeft`), from where it goes to the server as any
+   draft does. The server's answer takes the entry away, and says whether the log already
+   holds the words. Where it doesn't and the user had sent them, a notice says they
+   weren't sent (`tellUnsent`).
 
    The server's store names itself, and within one store nothing this document heard
    goes back (`drafts.py`). A store that replaced the one this document heard from, as a
@@ -679,6 +680,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // found there on opening and has yet to take in, by draft.
       const kept = new Map<string, Pick<UnsentEntry, "ctx" | "at">>();
       const left = new Map<string, UnsentEntry[]>();
+      // The messages sent from `ctx` and unanswered that its draft has moved on from.
+      const wroteOnFrom = (ctx: string) =>
+        [...sending.values()]
+          .filter((sent) => sent.ctx === ctx && sent.apart)
+          .map(({ words }) => words)
+          .filter(({ attempt }) => attempt !== rawDraftRecord(ctx)?.attempt);
+
       // Keeps an entry for each generation of `ctx` the server may not hold, oldest
       // first: messages sent and unanswered, then the draft's own. Removes this
       // document's other entries for `ctx`. A page `going` also keeps saved words, in
@@ -690,10 +698,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const copy = draftCache.get(ctx);
           if (!copy) return;
           const { record, pending, store, version } = copy;
-          const records: DraftRecord[] = [...sending.values()]
-            .filter((sent) => sent.ctx === ctx && sent.apart)
-            .map(({ words }) => words)
-            .filter(({ attempt }) => attempt !== record.attempt);
+          const records: DraftRecord[] = wroteOnFrom(ctx);
           const apart = new Set(records.map(({ attempt }) => attempt));
           if (pending || ((going || store !== heard.store) && draftHoldsWork(ctx)))
             records.push(record);
@@ -760,9 +765,14 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return true;
       };
 
-      // Brings what the browser keeps for `ctx` up to date, where it keeps anything.
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything or
+      // the user has written on from a message, which their next save replaces on the
+      // server.
       const keepUnsentInLayer = (ctx: string) => {
-        if ([...kept.values()].some((entry) => entry.ctx === ctx))
+        if (
+          wroteOnFrom(ctx).length > 0 ||
+          [...kept.values()].some((entry) => entry.ctx === ctx)
+        )
           runBeside(keepUnsent(ctx));
       };
 
@@ -941,10 +951,12 @@ function tellUnsent(ctx: string) {
   );
 }
 const tellAllUnsent = () => draftCache.forEach((_, ctx) => tellUnsent(ctx));
-// How many drafts hold words the server hasn't taken yet, for a check that reads what
-// another tab or device would find.
+// The words of each draft the server hasn't taken yet, null where the user is done with
+// them, for a check that reads what another tab or device would find.
 export const draftsWaiting = () =>
-  [...draftCache.values()].filter(({ pending }) => pending).length;
+  [...draftCache.values()]
+    .filter(({ pending }) => pending)
+    .map(({ record }) => record.text ?? null);
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send

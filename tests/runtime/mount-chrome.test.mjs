@@ -39,7 +39,6 @@ import {
   getService,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { aboutOpening } from "/runtime/panel/page-about.js";
 import {
   acquireEnvironment,
   coreServicesLayer,
@@ -609,7 +608,7 @@ test("a gesture's Commands run in the task that handles it", async (t) => {
   assert.deepEqual(events, ["command-sync", "after-click", "command-yielded"]);
 });
 
-test("mountDocument draws the page and then the chrome into the parsed body, binds document context, and wires ReportAboutError to Errors", async (t) => {
+test("mountDocument draws the page and then the chrome into the parsed body, and binds document context", async (t) => {
   let closeDocument = () => Promise.resolve();
   t.after(() => closeDocument());
   t.mock.method(globalThis, "reportError", () => {});
@@ -658,35 +657,6 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
     true,
   );
   raised.clear();
-
-  // Opening About without ServerClient fails inside AboutView and routes through ReportAboutError -> Errors.
-  let unsubscribe = () => {};
-  const aboutFailed = new Promise((resolve) => {
-    unsubscribe = documentRuntime.registry.subscribe(errorsAtom, (entries) => {
-      if (
-        entries.some((entry) =>
-          entry.message.startsWith("About this page could not open:"),
-        )
-      ) {
-        unsubscribe();
-        resolve();
-      }
-    });
-  });
-  t.after(() => unsubscribe());
-  documentRuntime.registry.set(aboutOpening, {
-    key: 1,
-    intent: () => ({ active: true }),
-  });
-  await aboutFailed;
-  assert.equal(
-    documentRuntime.registry
-      .get(errorsAtom)
-      .some((entry) => entry.message.startsWith("About this page could not open:")),
-    true,
-  );
-  assert.equal(documentRuntime.registry.get(aboutOpening), null);
-  getService(Errors).dismissErrors();
 });
 
 test("mountDocument acquires async DevTools in the mounting Effect environment and awaits it before drawing over the parsed page", async (t) => {

@@ -513,15 +513,23 @@ export async function allowClipboard(context: BrowserContext): Promise<void> {
 }
 
 /** Press `control`, or run `press`, wait for `control` to hear the copy settle, and
- *  read the clipboard. */
+ *  read the clipboard. WebKit lets no script read it, so there it is pasted. */
 export async function copiedText(
   control: Locator,
   press: () => Promise<void> = () => control.click(),
 ): Promise<string> {
   await copyOutcomesInPage.call("hear", control);
   await press();
-  await copyOutcomesInPage.waitFor("count", control.page());
-  return control.page().evaluate(() => navigator.clipboard.readText());
+  const page = control.page();
+  await copyOutcomesInPage.waitFor("count", page);
+  if (page.context().browser()?.browserType().name() !== "webkit")
+    return page.evaluate(() => navigator.clipboard.readText());
+  const paper = await page.context().newPage();
+  await paper.setContent("<textarea></textarea>");
+  await paper.locator("textarea").press("ControlOrMeta+v");
+  const text = await paper.locator("textarea").inputValue();
+  await paper.close();
+  return text;
 }
 
 /** Navigate a watched `page` to `url` and wait until it states readiness. */

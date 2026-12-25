@@ -457,8 +457,7 @@ export function unreadSyntax() {
 }
 
 // The smallest size the drawing idiom sets its labels at, in viewBox units
-// (`--lf-drawing-small-size`). Both the live reading and the gate use this heuristic, and a
-// reading carries the threshold so its consumer can distinguish it from a failure.
+// (`--lf-drawing-small-size`). A reading carries the threshold, which its finding states.
 const SHRUNK_LABEL_THRESHOLD_PX = 10;
 // A label counts as shrunk only when scaled below 85% of its authored font-size.
 const SHRUNK_LABEL_MAX_SCALE = 0.85;

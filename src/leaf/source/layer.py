@@ -812,7 +812,7 @@ def is_running_leaf(provenance: dict) -> bool:
 def provenance_label(provenance: dict) -> str:
     """One line naming a payload's commit and date, as `payload_provenance` read it.
 
-    `+` marks uncommitted changes, as About this page does.
+    `+` marks uncommitted changes.
     """
     commit = provenance.get("commit")
     if not commit:

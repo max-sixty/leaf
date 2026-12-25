@@ -33,7 +33,7 @@ export const at = (el) => {
 
 // A structured path under the nearest authored id, or the document when none exists.
 // Child indices and explicit shadow steps keep two id-less boxes distinct. Consumers
-// serialize it only when they need a map key; navigation never parses a display label.
+// serialize it only when they need a map key.
 /** @typedef {{id: string | null, steps: ({shadow: number} | {child: number})[]}} Place */
 /** @param {Element} el @returns {Place} */
 export const place = (el) => {
@@ -57,21 +57,6 @@ export const place = (el) => {
   }
   return { id: null, steps };
 };
-
-/** @param {Place} location */
-export function resolvePlace(location) {
-  /** @type {Document | Element | null} */
-  let node = location.id === null ? document : document.getElementById(location.id);
-  for (const step of location.steps) {
-    node =
-      "shadow" in step
-        ? node instanceof Element
-          ? (node.shadowRoot?.children[step.shadow] ?? null)
-          : null
-        : ((node && builtIn(node, "children")[step.child]) ?? null);
-  }
-  return node instanceof Element ? node : null;
-}
 
 // Each record once, where a probe meets the same finding more than once.
 /** @template T @param {T[]} records @returns {T[]} */

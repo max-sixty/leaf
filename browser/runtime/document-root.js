@@ -43,7 +43,6 @@ import {
   Atom,
   AtomRegistry,
   Cause,
-  Command,
   Component,
   Context,
   Effect,
@@ -53,7 +52,6 @@ import {
   Html,
   HtmlHead,
   Layer,
-  Mount,
   Queue,
   Schema,
   Scope,
@@ -111,7 +109,6 @@ import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
-import { describeFailure } from "./lib/exception.js";
 import {                            drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
@@ -138,7 +135,7 @@ import {
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
-import { AboutView, ShowOnPage, aboutOpening } from "./panel/page-about.js";
+import { AboutPage, aboutOpening } from "./panel/page-about.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReference,
@@ -176,17 +173,13 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
 const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
-export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
+const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
 const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
 const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
-export const ChromeMessage = UiSchema.TaggedEnum({
+const ChromeMessage = UiSchema.TaggedEnum({
   ClosedAbout: {},
-  // Show on page found its element: About goes and `ShowOnPage` shows what it recorded.
-  ShowRequested: {},
-  AboutLoadFailed: { error: Schema.Unknown },
-  AboutFailed: { error: Schema.Unknown },
   // The command reference opened as `key` has closed; a newer opening stands.
   ClosedReference: { key: Schema.Number },
   // The Page Map opened as `key` has closed.
@@ -196,34 +189,6 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   // A close put the comment box away.
   LeftBox: {},
 });
-
-export class ReportAboutError extends Command.Service                  ()(
-  "Chrome.aboutError",
-  { args: { error: Schema.Unknown, report: Schema.Boolean } },
-) {}
-
-const reportAboutErrorLayer = ReportAboutError.toLayer(
-  Effect.gen(function* () {
-    const errors = yield* Errors;
-    return ({ error, report }) =>
-      Effect.sync(() => {
-        errors.raiseError(
-          `About this page could not open: ${describeFailure(error)}. Open the menu to retry.`,
-        );
-        if (report) reportError(error);
-      });
-  }),
-);
-
-/** Works around Effect: `Component.lazy` notifies no parent when its module load fails.
- *  Leaf needs `ChromeRoot` to close About and add an Errors menu row on a failed import
- *  (`AboutView`), rather than rendering an error card inside About chrome. Effect UI's
- *  `Component.lazy` routes child failures to `onFailure`, but a failed `load()` only reaches
- *  the pure `fallback` callback (`effect/src/ui/Component.ts`), which cannot run Effects or
- *  emit parent messages. So the `Failure` fallback mounts a hidden node carrying `Mount`
- *  to emit `ChromeMessage.AboutLoadFailed`. Removed when `Component.lazy` notifies on load
- *  failures or About keeps load errors in place. */
-const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
 
 // The command reference stands open while an opening stands, each opening a new
 // instance (panel/page-keys/command-reference.js).
@@ -262,7 +227,7 @@ const viewerView = (h                                   , opening               
       })
     : null;
 
-export const ChromeRoot = Html.component({
+const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
   message: ChromeMessage,
@@ -298,13 +263,6 @@ export const ChromeRoot = Html.component({
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     LeftBox: ($) => $.run(LeaveBox.make({})),
-    ShowRequested: ($) => $.run(AboutOpening.set(null)).run(ShowOnPage.make({})),
-    AboutLoadFailed: ($, { error }) =>
-      $.run(AboutOpening.set(null)).run(
-        ReportAboutError.make({ error, report: false }),
-      ),
-    AboutFailed: ($, { error }) =>
-      $.run(AboutOpening.set(null)).run(ReportAboutError.make({ error, report: true })),
   },
   view: (h) =>
     h.div
@@ -361,27 +319,10 @@ export const ChromeRoot = Html.component({
           fallback: () => contents(h, []),
         }),
         h.reads.about
-          ? AboutView(h, {
-              key: String(h.reads.about.key),
-              props: { intent: h.reads.about.intent },
-              onEmit: {
-                RequestedClose: () => ChromeMessage.ClosedAbout(),
-                RequestedShow: () => ChromeMessage.ShowRequested(),
-              },
-              onFailure: (failure) =>
-                ChromeMessage.AboutFailed({ error: Cause.squash(failure.cause) }),
-              fallback: (result) =>
-                result._tag === "Failure"
-                  ? h.span.style({ display: "none" }).onMount(
-                      AboutLoadFailed({}).pipe(
-                        Mount.map(() =>
-                          ChromeMessage.AboutLoadFailed({
-                            error: Cause.squash(result.cause),
-                          }),
-                        ),
-                      ),
-                    )
-                  : contents(h, []),
+          ? AboutPage(h, {
+              key: "about",
+              props: h.reads.about,
+              onEmit: { RequestedClose: () => ChromeMessage.ClosedAbout() },
             })
           : null,
         referenceView(h, h.reads.reference),
@@ -703,7 +644,6 @@ const pageInputsLayer = Layer.mergeAll(
 /** The Commands of the chrome's views that reach past the views, which the root
  *  provides as the page shows, each taking what it acts through as it is built. */
 const chromeCommands = Layer.mergeAll(
-  reportAboutErrorLayer,
   tellStatusLayer,
   commandReferenceLayer,
   captureAreaCommands,

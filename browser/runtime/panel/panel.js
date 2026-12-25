@@ -173,9 +173,9 @@
  * its lists, keeps a second surface with its own opening, holding and fade beside the
  * views. Rejected with it: the tabbed view's tabs at that menu's foot, a menu of rows for
  * Questions and Threads, and a Leaf icon that folds the panel or opens Tasks. A row that
- * copies a text is one press in the menu wherever the page can copy (`canCopy`), and
- * says which session or Leaf the page runs only in About this page (base/page-controls.js,
- * the `about` group). Navigation conveniences such as Page Map, Resume writing, Restore
+ * copies a text is one press in the menu wherever the page can copy (`canCopy`);
+ * which session or Leaf the page runs stands only in About this page
+ * (page-about.js). Navigation conveniences such as Page Map, Resume writing, Restore
  * selection, and Align current item at top stand under Navigate on desktop and touch
  * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
  * there: external actions as clickable controls (`data-lf-control`, trial), with key

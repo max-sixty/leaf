@@ -22,7 +22,7 @@
    Every view that closes a layer lands the user this way: the update that handles the
    gesture issues the close's one landing, and a close drawn inside an outer close's
    draw issues none, so the outer landing wins. About this page lands so too
-   (panel/page-inspection.ts). Code beside the view closes the margin's card, the
+   (panel/page-about.ts). Code beside the view closes the margin's card, the
    comment box and Select mode. Such a close writes where it hands the user on
    (`Leaving`) into the record its owner keeps of what the layer stands for. The view
    hears only that the layer closed, from state it already reads, and issues the

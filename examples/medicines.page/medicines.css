@@ -286,7 +286,8 @@ lf-medicine-week .tray {
   grid-template-rows: auto minmax(104px, auto) repeat(3, minmax(42px, auto));
   gap: 7px;
   padding: 8px 14px 11px 18px;
-  margin-block-end: 3px;
+  /* The lip's 3px, and the 6px the rows below keep from it: the two margins collapse. */
+  margin-block-end: 9px;
   border-radius: 18px;
   background: var(--tray);
   color: var(--tray-ink);
@@ -296,10 +297,6 @@ lf-medicine-week .tray {
 }
 lf-medicine-week .tray {
   scroll-margin-top: 16px;
-}
-/* Its rows' margin stays inside it, so the box's lip keeps its own room above. */
-lf-medicine-week .apart {
-  display: flow-root;
 }
 lf-medicine-week .day {
   grid-row: 1;

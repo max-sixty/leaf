@@ -247,6 +247,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
         if touch:
             field.tap()
             expect(field).to_be_focused()
+            rendered(page)
         write(field, words)
 
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()

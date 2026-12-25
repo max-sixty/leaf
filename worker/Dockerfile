@@ -44,10 +44,11 @@ RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \
     && test -f "$LEAF_INSTALL/server/main.ts"
 WORKDIR $LEAF_INSTALL
-RUN ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf \
+RUN ln -s "$LEAF_INSTALL/bin/leaf" "$LEAF_INSTALL/worker/server/answer-choice" /usr/local/bin/ \
     && test "$(leaf --root)" = "$LEAF_INSTALL" \
     && test "$(/usr/local/bin/leaf --root)" = "$LEAF_INSTALL" \
-    && leaf --version
+    && leaf --version \
+    && bash -lc 'answer-choice --help'
 
 WORKDIR /app
 COPY .tmp/site ./site

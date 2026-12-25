@@ -108,12 +108,15 @@ export const makeIsolatedWebsiteLayer = (options: {
 export const initPageFixture = Effect.fn("test.initPageFixture")(function* (
   pageDir: string,
   html: string = BASIC_PAGE_HTML,
-  options?: { readonly stamp?: string | undefined },
+  options?: {
+    readonly stamp?: string | undefined;
+    readonly packages?: ReadonlyArray<string> | undefined;
+  },
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   yield* fs.makeDirectory(pageDir, { recursive: true });
-  yield* cmdInit(pageDir, { selected: ["default"] });
+  yield* cmdInit(pageDir, { selected: options?.packages ?? ["default"] });
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
   const activated = yield* activateSource(pageDir);
   if (activated.error !== null) {

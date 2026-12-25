@@ -500,11 +500,10 @@ def test_the_site_changes_only_how_a_visitor_is_answered():
     assert package["$events"]["handling"].keys() == {"action"}
 
     replaced = []
-    for shape, [own, *kept] in package["$events"]["answering"].items():
-        assert kept == [
-            clause for clause in leaf["answering"][shape] if "when" in clause
-        ]
-        replaced.append(own)
+    for shape, clauses in package["$events"]["answering"].items():
+        kept = [clause for clause in leaf["answering"][shape] if "when" in clause]
+        assert clauses[-len(kept) :] == kept
+        replaced += clauses[: -len(kept)]
     for own, clause in zip(
         package["$events"]["handling"]["action"],
         leaf["handling"]["action"],
@@ -514,7 +513,7 @@ def test_the_site_changes_only_how_a_visitor_is_answered():
         if own != clause:
             assert clause["when"]["required"] == ["command"]
             replaced.append(own)
-    assert len(replaced) == 3
+    assert len(replaced) == 4
 
     instructions = (PLUGIN_ROOT / HOSTED_PACKAGE).with_suffix(".md").read_text()
     for own in replaced:

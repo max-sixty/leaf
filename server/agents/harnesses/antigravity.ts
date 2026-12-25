@@ -31,6 +31,7 @@ import { sandboxRemedy } from "../../platform/sandbox";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,
+  ANTIGRAVITY_ENDPOINT,
   type AntigravityEndpoint,
   type LiveTurn,
   parseAwareInstant,
@@ -166,19 +167,28 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
     );
 
+    const endpointBeforeBun = Effect.fnUntraced(function* (sessionId: string) {
+      const before = yield* ANTIGRAVITY_ENDPOINT.read(
+        home.sessionFile(sessionId, "antigravity"),
+      ).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, pathService),
+      );
+      if (before === undefined) return undefined;
+      const { app_data: appData, ...endpoint } = before;
+      return { ...endpoint, ...(appData !== undefined ? { appData } : {}) };
+    });
+
     const readEndpoint = (
       sessionId: string,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
-      sessions.readState(sessionId).pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.flatMap((state) => {
-          const endpoint = state?.antigravityEndpoint;
-          if (endpoint === undefined) return Effect.undefined;
-          return proc
-            .pidAlive(endpoint.pid)
-            .pipe(Effect.map((alive) => (alive ? endpoint : undefined)));
-        }),
-      );
+      Effect.gen(function* () {
+        const state = yield* sessions.readState(sessionId);
+        const endpoint =
+          state?.antigravityEndpoint ?? (yield* endpointBeforeBun(sessionId));
+        if (endpoint === undefined) return undefined;
+        return (yield* proc.pidAlive(endpoint.pid)) ? endpoint : undefined;
+      }).pipe(Effect.orElseSucceed(() => undefined));
 
     const fetchConversation = (
       sessionId: string,

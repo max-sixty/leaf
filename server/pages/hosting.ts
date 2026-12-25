@@ -715,7 +715,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
           ? new RefusedError({
               reason:
                 `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${serveErrorDetail(err)}. ` +
-                "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME`",
+                "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME` " +
+                "where this machine no longer has the address; the user then needs the URL it prints",
             })
           : err,
       ),

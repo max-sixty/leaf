@@ -81,7 +81,9 @@ def test_a_process_an_update_overtook_as_it_started_is_refused(
 
 def test_a_server_keeps_answering_once_its_copy_is_gone(tmp_path, request):
     """A harness removes the copy of Leaf it has replaced while a server still runs it.
-    A page nobody had opened yet opens, and what the agent saves next goes live."""
+    A page nobody had opened yet opens, and what the agent saves next goes live, a
+    module of Leaf's it imports included. The folder
+    the page was made in keeps the mode any other gets."""
     copy = tmp_path / "copy"
     tracked = subprocess.check_output(
         ["git", "-C", str(PLUGIN_ROOT), "ls-files", "-z", "bin", "browser", "packages"]
@@ -91,7 +93,7 @@ def test_a_server_keeps_answering_once_its_copy_is_gone(tmp_path, request):
     for name in filter(None, tracked.split("\0")):
         (copy / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(PLUGIN_ROOT / name, copy / name)
-    page = tmp_path / "page"
+    page = tmp_path / "reviews" / "page"
 
     def leaf(root, *args):
         ran = subprocess.run(
@@ -106,11 +108,13 @@ def test_a_server_keeps_answering_once_its_copy_is_gone(tmp_path, request):
 
     def write(words):
         (page / "index.html").write_text(
-            "<!doctype html><html><head><title>Seeds</title></head>"
+            "<!doctype html><html><head><title>Seeds</title><script type=module>"
+            'import {keeps} from "/runtime/lib/keeps.js";</script></head>'
             f"<body><p>{words}</p></body></html>"
         )
 
     leaf(copy, "page", "init", page, "--package", "reading")
+    assert page.parent.stat().st_mode == tmp_path.joinpath("copy").stat().st_mode
     write("Two ways")
     url = leaf(copy, "server", "start", page, "--lifetime", "persistent")["url"]
     request.addfinalizer(lambda: leaf(PLUGIN_ROOT, "server", "stop", page))

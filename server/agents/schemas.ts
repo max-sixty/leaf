@@ -271,6 +271,20 @@ const AntigravityEndpointSchema = Schema.Struct({
 });
 export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
 
+/** Where the Python Leaf kept a session's endpoint (`sessions/<key>@66.antigravity`). */
+export const ANTIGRAVITY_ENDPOINT = defineRecord({
+  kind: "antigravity",
+  since: 66,
+  schema: Schema.Struct({
+    address: Schema.NonEmptyString,
+    token: Schema.String,
+    pid: Schema.Int,
+    exe: Schema.optionalKey(Schema.String),
+    app_data: Schema.optionalKey(Schema.String),
+  }),
+  mode: 0o600,
+});
+
 /**
  * Unified per-session operational state (`sessions/<key>.state@1.json`, mode
  * `0o600`, serialized under `sessions/<key>.delivery.lock`).

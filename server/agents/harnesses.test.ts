@@ -30,7 +30,11 @@ import {
   SCRUBBED_IDENTITY_OVERLAY,
   uncountedName,
 } from "./harnesses/index";
-import { ANTIGRAVITY_APP, type SessionLifecycle } from "./schemas";
+import {
+  ANTIGRAVITY_APP,
+  ANTIGRAVITY_ENDPOINT,
+  type SessionLifecycle,
+} from "./schemas";
 import { Sessions } from "./sessions";
 
 const makeSession = (overrides: Partial<SessionLifecycle> = {}): SessionLifecycle => ({
@@ -308,9 +312,14 @@ describe("agents/harnesses", () => {
             ),
           );
 
+          // A session the Python Leaf started keeps its endpoint in a record of its own.
+          const home = yield* StateHome;
+          yield* ANTIGRAVITY_ENDPOINT.write(
+            home.sessionFile("agy-archived", "antigravity"),
+            { address: "127.0.0.1:58802", token: "secret-tok", pid: process.pid },
+          );
           for (const sid of [
             "agy-live",
-            "agy-archived",
             "agy-deleted",
             "agy-cli",
             "agy-stalled-body",

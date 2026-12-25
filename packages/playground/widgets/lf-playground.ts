@@ -61,7 +61,6 @@ import {
   onPress,
   PresentCopy,
   says as wordsOf,
-  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress, type PressButton } from "/runtime/lib/controls.js";
@@ -807,21 +806,25 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         const deck = host.querySelector(":scope > form");
         const foot = deck?.querySelector(":scope > footer");
         const measure = () => {
-          // Safari leaves the field typed in where it was as the form makes room for the
+          // Safari leaves the field typed in where it was as the form shrinks for the
           // keyboard, which can put it behind the buttons.
-          if (deck)
-            scrollIntoView(deck.querySelector(":read-write:focus"), {
-              block: "nearest",
-              within: deck,
-              kept: true,
-            });
+          deck?.querySelector(":read-write:focus")?.scrollIntoView({
+            block: "nearest",
+            inline: "nearest",
+          });
           send(
             Message.MeasuredDeck({
               height:
                 deck && getComputedStyle(deck).position === "sticky"
                   ? Math.round(deck.getBoundingClientRect().height)
                   : 0,
-              foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
+              // Less the room under them, which the stylesheet sets and adds back.
+              foot: foot
+                ? Math.ceil(
+                    foot.getBoundingClientRect().height -
+                      parseFloat(getComputedStyle(foot).paddingBlockEnd),
+                  )
+                : 0,
             }),
           );
         };

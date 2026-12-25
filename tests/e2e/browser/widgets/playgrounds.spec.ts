@@ -558,7 +558,8 @@ test(
       leafPage(
         "Settings",
         `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
-<form>${rows}<footer><button>Send</button></footer></form><p>The preview.</p></lf-playground>`,
+<form>${rows}<footer><button>Send</button></footer></form>
+<p>The preview. <input id="try" aria-label="Try it"></p></lf-playground>`,
       ),
     );
     const page = await browser.newPage({
@@ -568,32 +569,38 @@ test(
     await page.addInitScript(OVERLAID_KEYBOARD);
     await openPage(page, served.url);
     const box = (selector: string) => boxOf(page.locator(`#many ${selector}`));
-    const field = page.locator("#many [name=s4]");
-    await field.scrollIntoViewIfNeeded();
-    await field.tap();
-    // Safari moves the window up behind its keyboard until the field stands midway down
-    // what the keyboard leaves.
-    const keyboard = 330;
-    const left = 714 - keyboard;
-    const at = await box("[name=s4]");
-    const panned = Math.round(
-      Math.min(keyboard, Math.max(0, at.y + at.height / 2 - left / 2)),
-    );
-    await page.evaluate(
-      ([height, moved]) =>
-        (
-          window as unknown as { __cover: (height: number, panned: number) => void }
-        ).__cover(height!, moved!),
-      [keyboard, panned],
-    );
-    await rendered(page);
-    const typed = await box("[name=s4]");
-    const buttons = await box("footer");
-    const settings = await box("> form");
-    expect(typed.y).toBeGreaterThanOrEqual(settings.y);
-    expect(typed.y + typed.height).toBeLessThanOrEqual(buttons.y);
-    expect(buttons.y + buttons.height).toBeLessThanOrEqual(panned + left + 1);
-    expect(settings.y - panned).toBeGreaterThan(80);
+    const cover = async (height: number, panned = 0) => {
+      await page.evaluate(
+        ([height, panned]) =>
+          (
+            window as unknown as { __cover: (height: number, panned: number) => void }
+          ).__cover(height!, panned!),
+        [height, panned],
+      );
+      await rendered(page);
+    };
+
+    await test.step("typing in the preview leaves the settings behind the keyboard", async () => {
+      const settings = async () => [await box("> form"), await box("footer")];
+      const before = await settings();
+      await page.locator("#try").tap();
+      await cover(330);
+      expect(await settings()).toEqual(before);
+      await cover(0);
+    });
+
+    await page.locator("#many [name=s4]").tap();
+    for (const panned of [0, 200])
+      await test.step(`typing in a setting, the window moved up ${panned}px`, async () => {
+        await cover(330, panned);
+        const typed = await box("[name=s4]");
+        const buttons = await box("footer");
+        const settings = await box("> form");
+        expect(typed.y).toBeGreaterThanOrEqual(settings.y);
+        expect(typed.y + typed.height).toBeLessThanOrEqual(buttons.y);
+        expect(buttons.y + buttons.height).toBeLessThanOrEqual(714 - 330 + panned + 1);
+        expect(settings.y - panned).toBeGreaterThan(714 / 4);
+      });
   },
 );
 

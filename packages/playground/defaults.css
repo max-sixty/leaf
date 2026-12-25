@@ -530,7 +530,10 @@ lf-playground[controls="rail"] {
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;
-        max-block-size: max(50dvh, var(--lf-playground-foot-height, 0px) + 6.5rem);
+        --lf-playground-least: calc(
+          var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) + 7.25rem
+        );
+        max-block-size: max(50dvh, var(--lf-playground-least));
         /* As in the column beside the preview. */
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
@@ -574,8 +577,8 @@ lf-playground[controls="rail"] {
         --lf-playground-after: none;
         --lf-playground-foot: 0px;
         inset-block-end: var(--lf-keyboard);
-        max-block-size: calc(var(--lf-playground-foot-height, 0px) + 6.5rem);
-        scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 0.5rem);
+        max-block-size: var(--lf-playground-least);
+        scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 1.25rem);
       }
     }
   }

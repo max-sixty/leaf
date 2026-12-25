@@ -1009,7 +1009,10 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           await expect(page.locator("#ask")).toBeFocused();
           await waitNavIdle(page);
           await page.goBack();
-          await expect.poll(() => caretOffset(block)).toBe(expected);
+          // `q` left the caret standing, so only focus says that the return is done.
+          await expect(page.locator("#ask")).not.toBeFocused();
+          await waitNavIdle(page);
+          expect(await caretOffset(block)).toBe(expected);
         });
       }
 

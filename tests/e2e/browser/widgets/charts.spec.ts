@@ -24,6 +24,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { readExample } from "../anchors/helpers.ts";
 import { panelSays } from "../drafts/helpers.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { boxOf } from "./helpers.ts";
@@ -1489,7 +1490,7 @@ test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
     page,
     (await serve(leafPage("split", `<h1 id="t">Minutes</h1>${split}`))).url,
   );
-  const bar = page.locator("#split [data-lf-plot=bar] rect").nth(1);
+  const bar = page.locator("#split [data-lf-plot=bar] rect").first();
   await expect(bar).toBeVisible();
   await bar.hover();
   await expect(page.locator(PREVIEW)).toBeVisible();
@@ -1544,16 +1545,17 @@ test(
   },
 );
 
-test("a click on a bar lets go of the words selected before it", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(CLIMBS_PAGE)).url);
-  await page.locator("#t").selectText();
-  expect(await selectedText(page)).toBe("Climbs");
-  await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
-  expect(await selectedText(page)).toBe("");
-});
+test(
+  "a click on a bar lets go of the words selected before it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(CLIMBS_PAGE)).url);
+    await page.locator("#t").selectText();
+    expect(await selectedText(page)).toBe("Climbs");
+    await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
+    expect(await selectedText(page)).toBe("");
+  },
+);
 
 test(
   "after a click on the chart the next point shows its preview",
@@ -2486,6 +2488,45 @@ test(
     for (const [name, axis] of Object.entries(axes)) {
       expect(axis.shared, name).toBeGreaterThanOrEqual(1);
       expect(axis.minGap!, name).toBeGreaterThan(0);
+    }
+  },
+);
+
+test(
+  "alert-review charts keep hour ticks clear of each other under zoom",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const example = readExample("alert-review");
+    const served = await serve(example.html, {
+      packages: example.packages,
+      reading: example.packages.includes("reading"),
+    });
+
+    await page.setViewportSize({ width: 274, height: 538 });
+    await openPage(page, served.url);
+    await expect(page.locator("#ar-canary-hours svg[role=img]")).toBeVisible();
+    const ticks = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '#ar-canary-hours svg[role=img] [data-lf-plot="x-axis tick label"] text',
+        ),
+      ]
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            text: (el.textContent ?? "").trim(),
+            left: r.left,
+            right: r.right,
+          };
+        })
+        .sort((a, b) => a.left - b.left),
+    );
+    expect(ticks.length).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i + 1 < ticks.length; i += 1) {
+      expect(
+        ticks[i]!.right,
+        `${ticks[i]!.text} overlaps ${ticks[i + 1]!.text}`,
+      ).toBeLessThan(ticks[i + 1]!.left);
     }
   },
 );

@@ -1,0 +1,161 @@
+{
+  "lf-screening": {
+    "description": "The screening of a systematic review's search: every paper of a `screening-search` source as one mark, on the left while it waits for the reviewer and on the right once they have settled it. The desk between holds what they are working on: one paper, twenty proposed exclusions, the random check, the criteria or the record. A version of the criteria in new words lists under `papers` those to read again, on that criterion or, where `afresh` lists them too, on all four: read each, then set its `code`, `says` and `why`, and `under` to that version, which brings it back to the reviewer. The agent proposes and never settles: only the reviewer's `judge`, `confirm` and `check` do. A comment on a paper names it by its Europe PMC id as its `datum`, and one on a criterion as `criterion-who`, `criterion-what`, `criterion-kind` or `criterion-measured`. A link to `#<id>:<datum>` opens that paper. `page/screening.js` works out every proposal and count (`fold`).",
+    "attributes": {
+      "properties": { "source": { "type": "string" } },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "search": {
+        "contract": "screening-search",
+        "source": "source",
+        "property": "search"
+      }
+    },
+    "verbs": {
+      "judge": {
+        "unit": "paper",
+        "detail": {
+          "properties": {
+            "paper": { "type": "string" },
+            "title": { "type": "string" },
+            "to": { "enum": ["in", "out", "later"] },
+            "reason": { "enum": ["", "who", "what", "kind", "measured", "twice"] },
+            "of": { "type": "string" },
+            "version": { "type": "string" },
+            "at": { "type": "string" },
+            "says": { "type": "string" }
+          },
+          "required": ["paper", "title", "to", "reason", "version", "at", "says"]
+        }
+      },
+      "confirm": {
+        "unit": "batch",
+        "detail": {
+          "properties": {
+            "batch": { "type": "string" },
+            "reason": { "enum": ["who", "what", "kind", "measured", "twice"] },
+            "papers": { "type": "array", "items": { "type": "string" } },
+            "back": { "type": "array", "items": { "type": "string" } },
+            "kept": { "type": "object", "additionalProperties": { "type": "string" } },
+            "version": { "type": "string" },
+            "at": { "type": "string" },
+            "says": { "type": "string" }
+          },
+          "required": ["batch", "reason", "papers", "back", "version", "at", "says"]
+        }
+      },
+      "check": {
+        "unit": "paper",
+        "detail": {
+          "properties": {
+            "paper": { "type": "string" },
+            "title": { "type": "string" },
+            "said": { "enum": ["out", "ask", "in"] },
+            "version": { "type": "string" },
+            "at": { "type": "string" },
+            "says": { "type": "string" }
+          },
+          "required": ["paper", "title", "said", "version", "at", "says"]
+        }
+      },
+      "correct": {
+        "unit": "reading",
+        "detail": {
+          "properties": {
+            "reading": { "type": "string" },
+            "title": { "type": "string" },
+            "to": { "type": "string", "pattern": "^[a-z]$" },
+            "at": { "type": "string" },
+            "says": { "type": "string" }
+          },
+          "required": ["reading", "title", "to", "at", "says"]
+        }
+      },
+      "criteria": {
+        "unit": "version",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "version": { "type": "string" },
+            "changes": {
+              "type": "object",
+              "additionalProperties": { "enum": ["in", "ask", "out"] }
+            },
+            "moved": { "type": "integer" },
+            "words": { "type": "object", "additionalProperties": { "type": "string" } },
+            "papers": { "type": "array", "items": { "type": "string" } },
+            "afresh": { "type": "array", "items": { "type": "string" } },
+            "order": { "type": "string" },
+            "at": { "type": "string" },
+            "says": { "type": "string" }
+          },
+          "required": ["version", "changes", "moved", "at", "says"]
+        }
+      },
+      "hand": {
+        "unit": "what",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "what": { "type": "string", "enum": ["texts", "second", "again"] },
+            "order": { "type": "string" },
+            "papers": { "type": "array", "items": { "type": "string" } },
+            "at": { "type": "string" },
+            "says": { "type": "string" }
+          },
+          "required": ["what", "order", "papers", "at", "says"]
+        }
+      }
+    },
+    "example": "<lf-screening id=\"screening\" source=\"papers\"></lf-screening>"
+  },
+  "$data": {
+    "contracts": {
+      "screening-search": {
+        "description": "The papers a search found, and what the agent read in each abstract. `read` is the day the records were fetched and `query` the search as typed. Each paper has its Europe PMC `id`, `title`, `journal`, `year` (or null), `kind` of record, `url` and `abstract`; `code`, four letters for who was studied, what was done, what kind of study and what was measured (`page/screening.js`, CRITERIA, gives their meanings); `says`, the span of the abstract each letter rests on, as character offsets, under `p`, `i`, `d` and `o`; `why`, by criterion (`who`, `what`, `kind`, `measured`), what makes a reading unsure, in words the reviewer sees in its row; `twin`, the id of the record this one seems to double, with `alike` saying whether the titles are the same and what share of the abstract is; `under`, the version of the criteria the reading was last made under where it is not the first; and `trial`, a trial number another paper here gives too. `rerun` lists the ids the latest run of the search added, `sample` the proposed exclusions drawn at random for checking, in the order to read them, `pool` how many they were drawn from, and `again` the codes a second, blind reading gave.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "read": { "type": "string", "format": "date" },
+            "query": { "type": "string" },
+            "rerun": { "type": "array", "items": { "type": "string" } },
+            "pool": { "type": "integer" },
+            "sample": { "type": "array", "items": { "type": "string" } },
+            "again": { "type": "object" },
+            "papers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "abstract": { "type": "string" },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[dmcrnu][mxnu][rcsqvpou][aubo]$"
+                  },
+                  "why": { "type": "object" },
+                  "under": { "type": "integer" },
+                  "says": { "type": "object" }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "journal",
+                  "year",
+                  "url",
+                  "abstract",
+                  "code",
+                  "says"
+                ]
+              }
+            }
+          },
+          "required": ["read", "query", "rerun", "pool", "sample", "again", "papers"]
+        }
+      }
+    }
+  }
+}

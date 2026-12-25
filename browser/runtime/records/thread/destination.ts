@@ -95,6 +95,7 @@ import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
+import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
@@ -219,7 +220,7 @@ export type OpenThread = (
 /** Show in message and Undo's landing on an element an agent sent in a message, or on
  *  the page (features/thread-routes.js, `showElement`). */
 export type ShowElement = (
-  target: { id: string; message?: string },
+  target: { id: string; unit?: string | undefined; message?: string },
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
@@ -395,14 +396,16 @@ export const leave = (key: string) => {
  *  the agent resolved with words they haven't read, stay open where the reading puts
  *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
  *  now at its place, as Resolve does, for the reader the user asked for, or closes where
- *  there is none. */
+ *  there is none. From the card, the user's own Resolve travels to a next thread on a
+ *  part its widget has yet to draw, as on another minute of a replay, so that it does. */
 export const leaveMargin = (
   get: AtomRead,
   key: string,
   inCard: boolean,
   next: string | null,
-): "stays" | "steps" | "closes" => {
-  const thread = threadNamed(key, get(threadStateAtom));
+): "stays" | "steps" | "travels" | "closes" => {
+  const threads = get(threadStateAtom);
+  const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
@@ -411,7 +414,13 @@ export const leaveMargin = (
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
-  return to ? "steps" : "closes";
+  if (!to) return "closes";
+  const then = threadNamed(to, threads);
+  return inCard &&
+    thread?.resolved?.author === "user" &&
+    awaitsDrawing(then?.anchor, then && placedThread(get, then.id))
+    ? "travels"
+    : "steps";
 };
 /** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
  *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the

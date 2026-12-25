@@ -1,0 +1,421 @@
+{
+  "lf-still-broken": {
+    "description": "A project's open issues as one pile, oldest first, each a line as long as its title, coloured by what happened when its code was run today. Under it the user goes through them one at a time: the code as run, what the issue said, what it does now, the releases it was tried on, and the note that would close it. The user settles each (`settle`: the decision, the note as it stood and a few words), corrects a verdict the run was read wrongly for (`reread`), edits a note (`edit`) and hands the lot over in one go (`handover`: `close`, the issues whose note to post before closing them; `comment`, those whose note to post and that stay open; those to look at again or write failing tests for; those that stay open with nothing said; the corrected verdicts; and `taken_back`, what an earlier handover held and this one withdraws). Each `handover` holds only what is new or changed since the last one: an item with `was` replaces what was handed over for that issue, so change what was posted rather than post again. `handed_over` lists all that stands, for the record, and asks for nothing. Write a failing test on a branch, and open no pull request for it. Post from the user's own GitHub account, only what a `handover` holds, and nothing before one. Where something in `taken_back` was already done, undo it: reopen the issue and say so there. A comment on an issue names its number as the `datum`, and a link to `#<id>:<number>` opens it.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "open": {
+          "description": "The number of the issue the page opens on. Without it, the first that no longer happens.",
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "runs": {
+        "contract": "issue-runs",
+        "source": "source",
+        "property": "runs"
+      }
+    },
+    "verbs": {
+      "settle": {
+        "unit": "issue",
+        "detail": {
+          "properties": {
+            "issue": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "title": {
+              "type": "string"
+            },
+            "decision": {
+              "enum": [
+                "Close with this note",
+                "Post this note, keep open",
+                "Ask for an example",
+                "Write a failing test",
+                "Keep open",
+                "Look again"
+              ]
+            },
+            "note": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["issue", "title", "decision"]
+        }
+      },
+      "reread": {
+        "unit": "issue",
+        "detail": {
+          "properties": {
+            "issue": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "title": {
+              "type": "string"
+            },
+            "was": {
+              "type": "string"
+            },
+            "verdict": {
+              "enum": [
+                "No longer happens",
+                "Happens differently",
+                "Still happens",
+                "Couldn’t tell"
+              ]
+            }
+          },
+          "required": ["issue", "title", "was", "verdict"]
+        }
+      },
+      "edit": {
+        "unit": "issue",
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "issue": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "note": {
+              "type": "string"
+            },
+            "goes_with": {
+              "enum": [
+                "Close with this note",
+                "Post this note, keep open",
+                "Ask for an example"
+              ]
+            }
+          },
+          "required": ["issue", "goes_with", "note"]
+        }
+      },
+      "handover": {
+        "attention": true,
+        "detail": {
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "close": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "title"],
+                "additionalProperties": false
+              }
+            },
+            "look_again": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "title"],
+                "additionalProperties": false
+              }
+            },
+            "failing_tests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "title"],
+                "additionalProperties": false
+              }
+            },
+            "keep_open": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "title"],
+                "additionalProperties": false
+              }
+            },
+            "corrected": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "title"],
+                "additionalProperties": false
+              }
+            },
+            "comment": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "title"],
+                "additionalProperties": false
+              }
+            },
+            "taken_back": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "was"],
+                "additionalProperties": false
+              }
+            },
+            "handed_over": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "type": "string"
+                  },
+                  "was": {
+                    "type": "string"
+                  },
+                  "mark": {
+                    "type": "string"
+                  }
+                },
+                "required": ["issue", "was", "mark"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "summary",
+            "at",
+            "close",
+            "look_again",
+            "failing_tests",
+            "keep_open",
+            "comment"
+          ]
+        }
+      }
+    },
+    "example": "<lf-still-broken id=\"pile\" source=\"runs\"></lf-still-broken>"
+  },
+  "$data": {
+    "contracts": {
+      "issue-runs": {
+        "description": "A project's open issues, as `read` on that day, and what happened when the code in them was `ran` on the project's `version` with the libraries `beside` it. `pile` holds every issue, oldest first: number, title, day opened, comments, reactions, labels (places in `labels`), and its state: `g` no longer happens, `d` happens differently, `s` still happens, `u` couldn't tell, or why it wasn't run (`page/pile.js`, `WHY`). `runs` holds each one that was run, by number: its `code` a line at a time, each led by a space, `+` where the line was added or mended, or `-` where that replaced one; `at`, the lines the outcome comes from; `then`, what the issue shows; `now`, what came out; `says`, the outcome in a sentence; `told`, the issue's own opening words; `mend`, what was mended; `raised`, the file, line, function and code that raised; `tried`, older releases with 1 where the code worked; `fixed`, the first release where it did, and `by` `libraries` where another library brought that. `since` compares with the release before: `changed` holds, by number, the state there.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ran": {
+              "type": "string",
+              "format": "date"
+            },
+            "read": {
+              "type": "string",
+              "format": "date"
+            },
+            "version": {
+              "type": "string"
+            },
+            "beside": {
+              "type": "array"
+            },
+            "releases": {
+              "type": "array"
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "pile": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 7,
+                "maxItems": 7
+              }
+            },
+            "runs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["code", "at", "says", "now"]
+              }
+            },
+            "told": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "since": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "changed": {
+                  "type": "object"
+                }
+              },
+              "required": ["version", "changed"]
+            },
+            "alike": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "required": [
+            "ran",
+            "read",
+            "version",
+            "beside",
+            "releases",
+            "labels",
+            "pile",
+            "runs"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

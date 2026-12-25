@@ -17,12 +17,14 @@ from leaf.base.refusals import Refused
 from leaf.log.event_log import AttemptConflict
 from leaf.records.event_contracts import (
     EventRefused,
+    admitting_registry,
     append_admitted,
     browser_command_error,
 )
+from leaf.records.page_view import PageView
 from leaf.records.transaction import PageTransaction, requires_agent_attention
 from leaf.serving.served_state.wire import served_event
-from leaf.source.registry.contract import RegistryError
+from leaf.source.registry.contract import RegistryError, asks_agent
 from leaf.source.registry.kernel import (
     kernel_event_kinds,
     kernel_event_ownership,
@@ -56,21 +58,22 @@ def with_state(answer: dict, state: dict, sent: dict) -> dict:
 
     The state is read after admission has released its transaction, and a refusal
     carries it too, which restores the tab from current truth, other tabs' updates
-    included. An acceptance also says whether the event owes the agent an answer: its
-    update's task stands among those the agent owes an answer (`tasks.update_task`), which
-    a reader such as leaf.page's Worker, starting the hosted agent's turn, takes from
-    here rather than from the state, which may come as changes."""
+    included. An acceptance also says whether a turn starts for the event: its verb asks
+    the agent to act, as `accept_event` found, or its update's task stands among those the
+    agent owes an answer (`tasks.update_task`). A reader such as leaf.page's Worker,
+    starting the hosted agent's turn, takes this from here rather than from the state,
+    which may come as changes."""
     if answer["ok"]:
-        answer = {
-            **answer,
-            "needs_reply": answer["event"]["id"] in state["activity"]["answers"],
-        }
+        owed = answer["event"]["id"] in state["activity"]["answers"]
+        answer = {**answer, "needs_reply": answer["needs_reply"] or owed}
     return {**answer, "state": sent}
 
 
 def accept_event(page_dir: Path, event: dict) -> EventResponse:
     """Validate and append one browser record. An acceptance names the event the log
-    holds for it; the transport adds the state that shows it (`with_state`)."""
+    holds for it, and says as `needs_reply` whether its verb asks the agent to act
+    (`contract.asks_agent`). The transport adds whether it owes an answer, and the state
+    that shows it (`with_state`)."""
     # The shape check before the lease reads only the kernel's own records, which no
     # layer changes; admission inside the lease reads the page's vocabulary.
     contracts = kernel_event_kinds()
@@ -122,6 +125,7 @@ def _execute_event(
             return event_rejection(event, error, 409)
         except (EventRefused, RegistryError) as error:
             return event_rejection(event, error)
+        asks = asks_agent(admitting_registry(PageView(page_dir), admitted), admitted)
         if appended:
             claim = page.active_claim
             # Input that asks for the agent reaches it even when no watcher will.
@@ -141,4 +145,4 @@ def _execute_event(
         name_admitted_thread(
             title_generator(infer), page_dir, spoken[0], harness.session, harness.name
         )
-    return 200, {"ok": True, "event": served_event(admitted)}
+    return 200, {"ok": True, "event": served_event(admitted), "needs_reply": asks}

@@ -725,6 +725,19 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumOf(heavy), "0;body%20mass=3;x=1;y=2");
   assert.equal(datumPoint(named, datumOf(heavy)), heavy);
   assert.equal(datumWords(datumOf(heavy)), "body mass 3, x 1, y 2");
+  // A titled point goes by its title, as its tooltip does.
+  const titled = read({
+    marks: [
+      Plot.barY([{ day: "Sat", sum: 910 }], {
+        x: "day",
+        y: "sum",
+        title: (d) => `${d.day}\n$${d.sum}`,
+      }),
+    ],
+  });
+  const [saturday] = titled.points;
+  assert.ok(saturday);
+  assert.equal(datumWords(datumOf(saturday)), "Sat, $910");
   const bins = read({
     marks: [
       Plot.rectY(
@@ -1005,4 +1018,58 @@ test("a chart refuses an interval over dates written as strings, whatever else i
   Plot.plot({
     marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
   });
+});
+
+// Plot sorts an axis of names by spelling, which stands April before January and draws
+// a line through the months doubling back (build/vendor.mjs, `plot`).
+test("names stand along an axis in the order the data gives them", () => {
+  /** @param {any[]} values @param {string} scale */
+  const domain = (values, scale) =>
+    /** @type {any} */ (
+      drawn({
+        marks: [
+          Plot.dot(
+            values.map((name, count) => ({ name, count })),
+            { x: scale === "x" ? "name" : "count", fill: "name", y: "count" },
+          ),
+        ],
+        x: scale === "x" ? { type: "point" } : {},
+        color: { type: "categorical" },
+      }).svg
+    ).scale(scale).domain;
+  assert.deepEqual(domain(["Jan", "Feb", "Apr", "Jan"], "x"), ["Jan", "Feb", "Apr"]);
+  assert.deepEqual(domain(["Under 18", "18–64", "65+"], "x"), [
+    "Under 18",
+    "18–64",
+    "65+",
+  ]);
+  // Numbers and dates have an order of their own, however the rows run.
+  assert.deepEqual(domain(["2015", "2016", "2014"], "x"), ["2014", "2015", "2016"]);
+  assert.deepEqual(domain([2015, 2016, 2014], "x"), [2014, 2015, 2016]);
+  assert.deepEqual(domain(["2015-02", "2014-11"], "x"), ["2014-11", "2015-02"]);
+  // A name keeps one color across a page's charts, whatever order each lists it in.
+  assert.deepEqual(domain(["dogs", "cats"], "color"), ["cats", "dogs"]);
+});
+
+// A row with no name still has its place: a bar the chart left out would go unsaid.
+test("rows with no name stand after the names", () => {
+  for (const missing of [null, undefined, NaN]) {
+    const rows = [
+      { name: missing, n: 2 },
+      { name: "b", n: 1 },
+      { name: "a", n: 3 },
+    ];
+    /** @type {[string, any][]} */
+    const charts = [
+      ["x", Plot.barY(rows, { x: "name", y: "n" })],
+      ["y", Plot.barX(rows, { y: "name", x: "n" })],
+      ["fx", Plot.barY(rows, { fx: "name", y: "n" })],
+      ["fy", Plot.barX(rows, { fy: "name", x: "n" })],
+    ];
+    for (const [scale, mark] of charts) {
+      const svg = /** @type {any} */ (drawn({ marks: [mark] }).svg);
+      assert.deepEqual(svg.scale(scale).domain, ["b", "a", missing], scale);
+      assert.equal(svg.querySelectorAll("[aria-label=bar] rect").length, 3, scale);
+    }
+  }
 });

@@ -1,5 +1,102 @@
 {
   "$events": {
+    "handling": {
+      "action": [
+        {
+          "text": "The user already sees the action applied."
+        },
+        {
+          "when": {
+            "allOf": [
+              {
+                "not": {
+                  "required": ["verb"],
+                  "properties": {
+                    "verb": {
+                      "const": "decide"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": ["meaning"],
+                  "properties": {
+                    "meaning": {
+                      "required": ["scope"],
+                      "properties": {
+                        "scope": {
+                          "const": "thread"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "text": "The log keeps this action across later revisions, so leave it out of the markup."
+        },
+        {
+          "when": {
+            "required": ["verb"],
+            "properties": {
+              "verb": {
+                "const": "decide"
+              }
+            }
+          },
+          "text": "The user decided a suggestion; `detail.outcome` says which way: `accept` keeps the lf-new branch and `reject` the lf-old one. The page already shows it, and the user may be aiming at the next one, so while other suggestions on the page wait, leave the page as it is unless something else has to change. Then write each kept branch in as plain prose with its ids and remove its suggestion."
+        },
+        {
+          "when": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["answer"]
+                },
+                {
+                  "required": ["command"]
+                }
+              ]
+            }
+          },
+          "text": "This action owes no answer of its own."
+        },
+        {
+          "when": {
+            "required": ["command"],
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["answer"]
+                },
+                {
+                  "required": ["meaning"],
+                  "properties": {
+                    "meaning": {
+                      "required": ["scope"],
+                      "properties": {
+                        "scope": {
+                          "const": "thread"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "text": "They handed work over. Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they handed over is in `detail`."
+        },
+        {
+          "when": {
+            "required": ["waiting"]
+          },
+          "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
+        }
+      ]
+    },
     "answering": {
       "reply": [
         {
@@ -36,7 +133,28 @@
       ],
       "status": [
         {
-          "text": "Where they accepted or rejected a suggested rewording, write it into the page and end its task with `leaf task status . <id> done`. Answer any other choice with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they chose is in `detail`; an option's words are in `names`."
+          "when": {
+            "not": {
+              "required": ["verb"],
+              "properties": {
+                "verb": {
+                  "const": "decide"
+                }
+              }
+            }
+          },
+          "text": "Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they chose is in `detail`; an option's words are in `names`."
+        },
+        {
+          "when": {
+            "required": ["verb"],
+            "properties": {
+              "verb": {
+                "const": "decide"
+              }
+            }
+          },
+          "text": "Do to the page only what `handling` says for a decided suggestion, then end this event's task, as your instructions say under “Saved choices”."
         },
         {
           "when": {

@@ -77,7 +77,6 @@ import { CARD_SCOPE, createMarginCard,                       } from "./margin-ca
 import { floatingEditorFollows } from "./floating.js";
 import {
   decideCardTransition,
-  findThreadEntry,
   pickThreadEntryForTarget,
 
 
@@ -119,6 +118,7 @@ import {
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
+  findThreadEntry,
   markedOutletOf,
   primaryReading,
   railOnlyRow,
@@ -1853,6 +1853,8 @@ export function createMarginProjection({
               postBatch = () => {
                 if (decision.moved)
                   retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+                if (decision.kind === "advance" && decision.travels)
+                  void openPageThread(decision.intent.threadKey);
                 if (decision.landing === "opener") {
                   const nextEntry = entryNamed(decision.intent.entryKey);
                   if (nextEntry && entryMarkOutlet(nextEntry)) {

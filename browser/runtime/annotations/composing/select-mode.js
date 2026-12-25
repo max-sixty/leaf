@@ -70,6 +70,7 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
+
   hintChips,
   hintState,
   hintWalkRows,
@@ -77,6 +78,7 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { getService } from "../../base/document-context.js";
+import { coarsePointer } from "../../base/pointer.js";
 import {
   Notifications,
 
@@ -187,14 +189,17 @@ const pickerHints = hintState                 ({
 class PickerMeasure extends Context.Service                            ()(
   "leaf/PickerMeasure",
 ) {}
-/** The picker's chips, which the chrome draws (document-root.js), and none while page
- *  search stands over the picker, which hides them. */
+// Whether a finger opened the picker from the menu, which has no key to type a chip's
+// letters with. A key that opened it types them, on a phone's own keyboard too.
+const openedByFinger = createStateAtom(false);
+/** The picker's chips, which the chrome draws (document-root.js), and none where a
+ *  finger opened the picker or while page search stands over it. */
 export const PickerHints = hintChips(
   "PickerHints",
   pickerHints,
   "lf-ui lf-key-chips lf-select-mode-hints",
   PickerMeasure,
-  (get) => pageSearchOpen(get),
+  (get) => pageSearchOpen(get) || get(openedByFinger.atom),
 );
 
 const canChoose = (get          ) => anchoringIsReady(get);
@@ -678,7 +683,7 @@ const sameVisibleBox = (a     , b     ) =>
 
 /** Every target the user can see, as the mode they are in names them, with the box each
  *  shows. */
-export function visibleTargets() {
+export function visibleTargets(held            = new Map()) {
   const reading = room();
   const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
   // Every element the test of view reads, before it, so a target out of view is heard
@@ -713,7 +718,7 @@ export function visibleTargets() {
           sameVisibleBox(outer.rect, inner.rect),
       ),
   );
-  return codedHints(unique);
+  return codedHints(unique, hintElement, held);
 }
 
 // A direct slash opens the shared mode in page search, without a target map: search
@@ -1301,6 +1306,7 @@ function pressRow(command        , binding               , say                  
   };
   switch (command) {
     case "select.mode.open":
+      openedByFinger.set(binding === null && coarsePointer.matches);
       openSelectMode();
       break;
     case "page.search.open":

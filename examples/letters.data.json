@@ -1,0 +1,3412 @@
+{
+  "post": {
+    "today": "2026-12-15T08:30",
+    "letters": [
+      {
+        "id": "owen",
+        "address": "owen.tregarth@corrowhomes.example",
+        "name": "Owen Tregarth",
+        "short": "Owen",
+        "they": ["he", "him", "his"],
+        "now": "{role} at {firm} since {since}. Planning officer at Harrowby District Council before that.",
+        "facts": {
+          "role": "Land manager",
+          "firm": "Corrow Homes",
+          "since": "June",
+          "due": "Tuesday 12 January",
+          "visit": "Thursday 7 January, 10 am",
+          "houses": "62"
+        },
+        "reply": [
+          "Dear Owen,",
+          "It’s very good to hear from you, and congratulations on {firm}. I do still have the gloves.",
+          "@lodged",
+          "@hedge",
+          "@schedule",
+          "I can meet you at Saltmarsh Lane on {visit}, if that suits.",
+          "Ines"
+        ],
+        "calendar": {
+          "what": "Saltmarsh Lane with Owen",
+          "on": "{visit}"
+        },
+        "nowFrom": {
+          "message": "owen-32",
+          "quote": "I left the council in June and I’m now looking after land for Corrow Homes"
+        },
+        "points": [
+          {
+            "id": "schedule",
+            "kind": "yours",
+            "head": "You owe him the planting schedule",
+            "short": "You owe him the planting schedule.",
+            "due": "due",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "I owe you the planting schedule for the north bank. I promised it for the end of October last year and it never went. You’ll have it by {due}.",
+              "done": "The planting schedule for the north bank has gone to you.",
+              "dropped": "I’ve put the old planting schedule aside. It was drawn for the council’s scheme, and yours will need its own."
+            },
+            "cal": {
+              "owed": {
+                "what": "Planting schedule for the north bank, to Owen",
+                "on": "{due}"
+              }
+            },
+            "lines": [
+              {
+                "message": "owen-30",
+                "quote": "I’ll send you the planting schedule for the north bank by the end of the month."
+              }
+            ],
+            "today": {
+              "message": "owen-32",
+              "quote": "there was a planting schedule for the bank that never quite reached me"
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "hedge",
+            "kind": "clash",
+            "head": "How far the houses stand from the hedge",
+            "short": "15 metres to the hedge, or 8?",
+            "answers": [
+              ["a", "Fifteen metres"],
+              ["b", "Eight metres"],
+              ["settled", "We’ve settled this"]
+            ],
+            "ask": true,
+            "say": {
+              "settled": "On the hedge, we agreed on {hedge}, so I’ll draw to that.",
+              "a": "On the hedge, my notes don’t say eight metres. You wrote in November 2024 that the council would want fifteen metres clear and that you couldn’t support anything less, and it was minuted at the meeting that month. I’d want to draw to fifteen.",
+              "b": "Eight metres to the hedge is a good deal closer than we drew it for the council, but I’m happy to see what can be done with it."
+            },
+            "watch": {
+              "a": "Owen’s answer on the fifteen metres"
+            },
+            "lines": [
+              {
+                "message": "owen-21",
+                "quote": "The council will want fifteen metres clear between the hedge and the nearest plot, and I will not be able to support anything less."
+              },
+              {
+                "message": "owen-32",
+                "quote": "As I recall it, eight metres was always what the council had in mind"
+              }
+            ],
+            "lean": "a"
+          },
+          {
+            "id": "lodged",
+            "kind": "news",
+            "head": "Corrow Homes has applied to build {houses} houses there",
+            "short": "",
+            "when": "2026-11-26",
+            "source": "Harrowby Courier, planning notices, 26 November 2026",
+            "words": "Land north of Saltmarsh Lane: 62 dwellings, access and landscaping. Applicant: Corrow Homes.",
+            "sure": "certain",
+            "why": "It names the site and the firm.",
+            "answers": [
+              ["right", "Right"],
+              ["wrong", "Not so"]
+            ],
+            "say": {
+              "right": "I saw in the Courier that the application for {houses} houses has gone in, so I imagine the landscape drawings are already late."
+            },
+            "lines": [],
+            "lean": "right"
+          }
+        ],
+        "messages": [
+          {
+            "id": "owen-1",
+            "at": "2022-02-08T09:14",
+            "kind": "them",
+            "subject": "Mill Field allotments",
+            "body": "Dear Ines,\n\nThank you for the pre-application enquiry. I am the case officer for Mill Field and will be your point of contact at the council. Could you send the access plan as a separate sheet? It is hard to read at A3 with everything else on it.\n\nKind regards,\nOwen Tregarth\nPlanning Officer, Harrowby District Council"
+          },
+          {
+            "id": "owen-2",
+            "at": "2022-02-09T16:40",
+            "kind": "you",
+            "subject": "Mill Field allotments",
+            "body": "Owen, access plan attached on its own sheet. Shout if the scale is a nuisance. Ines"
+          },
+          {
+            "id": "owen-3",
+            "at": "2022-02-11T10:02",
+            "kind": "them",
+            "subject": "Mill Field allotments",
+            "body": "Much clearer, thank you. I have sent it to highways. Owen"
+          },
+          {
+            "id": "owen-4",
+            "at": "2022-03-03T11:30",
+            "kind": "met",
+            "subject": "On site at Mill Field",
+            "body": "Forty minutes in the rain. He measured the gate himself and lent you his spare gloves."
+          },
+          {
+            "id": "owen-5",
+            "at": "2022-03-04T08:55",
+            "kind": "you",
+            "subject": "Mill Field allotments",
+            "body": "Thank you for turning out in that. I still have your gloves. The gate can move two metres east if highways want it. Ines"
+          },
+          {
+            "id": "owen-6",
+            "at": "2022-03-08T14:21",
+            "kind": "them",
+            "subject": "Mill Field allotments",
+            "body": "Highways do want it, so two metres east would settle the matter. Keep the gloves until the next one. Owen"
+          },
+          {
+            "id": "owen-7",
+            "at": "2022-04-19T09:48",
+            "kind": "them",
+            "subject": "Mill Field allotments: decision",
+            "body": "Approved under delegated powers this morning. Conditions are the usual three. The notice will follow by post. Owen"
+          },
+          {
+            "id": "owen-8",
+            "at": "2022-04-19T09:57",
+            "kind": "you",
+            "subject": "Mill Field allotments: decision",
+            "body": "Lovely news, and quicker than I dared tell anybody. Thank you. Ines"
+          },
+          {
+            "id": "owen-9",
+            "at": "2023-01-24T15:05",
+            "kind": "you",
+            "subject": "Saltmarsh Lane, early question",
+            "body": "Owen, are you the right person for Saltmarsh Lane? The landowner has asked us what could be done with the north field and I’d rather ask the council before I draw anything. Ines"
+          },
+          {
+            "id": "owen-10",
+            "at": "2023-01-30T12:16",
+            "kind": "them",
+            "subject": "Saltmarsh Lane, early question",
+            "body": "I am, for my sins. The hedge along the north side is the thing to understand. It is on the 1840 tithe map and there are people who will chain themselves to it. Happy to talk. Owen"
+          },
+          {
+            "id": "owen-11",
+            "at": "2023-02-02T10:00",
+            "kind": "call",
+            "subject": "Call about the Saltmarsh hedge",
+            "body": "Eighteen minutes. He’d support a scheme that starts from the hedge. He would not put a figure on the gap yet."
+          },
+          {
+            "id": "owen-12",
+            "at": "2023-02-02T10:31",
+            "kind": "you",
+            "subject": "Saltmarsh Lane, early question",
+            "body": "Thanks for the call. I’ll start from the hedge and work south. Ines"
+          },
+          {
+            "id": "owen-13",
+            "at": "2023-06-14T09:20",
+            "kind": "you",
+            "subject": "Saltmarsh Lane, first sketch",
+            "body": "First sketch attached. The bank on the north side is there to keep headlights off the hedge. Is that the sort of thing you had in mind?"
+          },
+          {
+            "id": "owen-14",
+            "at": "2023-06-21T17:33",
+            "kind": "them",
+            "subject": "Saltmarsh Lane, first sketch",
+            "body": "It is very much the sort of thing. The ecologist likes the bank more than she likes me. I would want to see what is planted on it. Owen"
+          },
+          {
+            "id": "owen-15",
+            "at": "2023-09-12T11:08",
+            "kind": "them",
+            "subject": "Saltmarsh Lane",
+            "body": "Just to say the local plan is delayed again so nothing on this will move before the new year. Sorry. Owen"
+          },
+          {
+            "id": "owen-16",
+            "at": "2023-09-12T11:40",
+            "kind": "you",
+            "subject": "Saltmarsh Lane",
+            "body": "Understood. I’ll tell the owner to put the kettle on. Ines"
+          },
+          {
+            "id": "owen-17",
+            "at": "2024-02-06T10:12",
+            "kind": "you",
+            "subject": "Saltmarsh Lane",
+            "body": "New year, same question. Is the local plan any nearer?"
+          },
+          {
+            "id": "owen-18",
+            "at": "2024-02-15T13:50",
+            "kind": "them",
+            "subject": "Saltmarsh Lane",
+            "body": "Nearer, yes. Near, no. I would guess the autumn. Owen"
+          },
+          {
+            "id": "owen-19",
+            "at": "2024-10-22T09:36",
+            "kind": "them",
+            "subject": "Saltmarsh Lane: plan adopted",
+            "body": "The local plan was adopted last night, twenty-two votes to nineteen. Saltmarsh Lane is in it. You may want to dust off the sketch. Owen"
+          },
+          {
+            "id": "owen-20",
+            "at": "2024-10-23T08:45",
+            "kind": "you",
+            "subject": "Saltmarsh Lane: plan adopted",
+            "body": "Dusted. What gap will you want between the hedge and the first building? I need one number to draw with. Ines"
+          },
+          {
+            "id": "owen-21",
+            "at": "2024-11-12T16:28",
+            "kind": "them",
+            "subject": "Saltmarsh Lane: the hedge",
+            "body": "Dear Ines,\n\nI have been through this with our ecologist and with the tree officer, and I can now give you your number.\n\nThe council will want fifteen metres clear between the hedge and the nearest plot, and I will not be able to support anything less. That is measured from the outer face of the hedge and not from the stems. Gardens don’t count as clear, because people put sheds in them.\n\nI know it costs the owner a row of houses. It is also the reason the site got through.\n\nKind regards,\nOwen"
+          },
+          {
+            "id": "owen-22",
+            "at": "2024-11-13T09:10",
+            "kind": "you",
+            "subject": "Saltmarsh Lane: the hedge",
+            "body": "Fifteen it is. It costs four houses and I think the owner will live. Thank you for being plain about it. Ines"
+          },
+          {
+            "id": "owen-23",
+            "at": "2024-11-28T14:00",
+            "kind": "met",
+            "subject": "Pre-application meeting, council offices",
+            "body": "You, Owen, the ecologist and the owner’s agent. Fifteen metres minuted. The agent sulked."
+          },
+          {
+            "id": "owen-24",
+            "at": "2025-03-05T10:44",
+            "kind": "them",
+            "subject": "Saltmarsh Lane",
+            "body": "Could I have the bank in section when you have it? The committee can never read a contour. Owen"
+          },
+          {
+            "id": "owen-25",
+            "at": "2025-03-11T12:02",
+            "kind": "you",
+            "subject": "Saltmarsh Lane",
+            "body": "Section attached, with a person and a dog for scale. Ines"
+          },
+          {
+            "id": "owen-26",
+            "at": "2025-03-11T12:20",
+            "kind": "them",
+            "subject": "Saltmarsh Lane",
+            "body": "The dog will carry the committee. Owen"
+          },
+          {
+            "id": "owen-27",
+            "at": "2025-07-08T15:15",
+            "kind": "you",
+            "subject": "Saltmarsh Lane",
+            "body": "The owner has gone quiet. Are you hearing anything? Ines"
+          },
+          {
+            "id": "owen-28",
+            "at": "2025-07-16T09:29",
+            "kind": "them",
+            "subject": "Saltmarsh Lane",
+            "body": "Only that he is talking to housebuilders. You did not hear it from me. Owen"
+          },
+          {
+            "id": "owen-29",
+            "at": "2025-09-29T11:52",
+            "kind": "them",
+            "subject": "Saltmarsh Lane: planting",
+            "body": "Ines, before I write my note for the file I need to know what goes on the bank. A list of species and sizes would do. Owen"
+          },
+          {
+            "id": "owen-30",
+            "at": "2025-10-03T17:41",
+            "kind": "you",
+            "subject": "Saltmarsh Lane: planting",
+            "body": "Owen,\n\nSorry, it has been one of those weeks. It’s nearly done: hazel, field maple and spindle on the hedge side, and a tougher mix to the south where the lorries will be.\n\nI’ll send you the planting schedule for the north bank by the end of the month.\n\nInes"
+          },
+          {
+            "id": "owen-31",
+            "at": "2025-10-06T09:03",
+            "kind": "them",
+            "subject": "Saltmarsh Lane: planting",
+            "body": "No rush, the file can wait for it. Thank you. Owen"
+          },
+          {
+            "id": "owen-32",
+            "at": "2026-12-14T16:31",
+            "kind": "them",
+            "subject": "Saltmarsh Lane, again",
+            "body": "Hi Ines,\n\nA voice from the past! You’ll see from the address that I’ve crossed the road. I left the council in June and I’m now looking after land for Corrow Homes, who, as it happens, have bought Saltmarsh Lane.\n\nWe’d love to have you on it, since you know the site better than anybody here. I’ve told my director you’re the person who made sense of that hedge. On which, we have a layout that brings the plots up to eight metres from the hedge. As I recall it, eight metres was always what the council had in mind, so I don’t expect any trouble there.\n\nYou may remember there was a planting schedule for the bank that never quite reached me. I suppose it would be rather useful now.\n\nCould you meet me on site in the first full week of January? It would be good to see you, and I believe you still have my gloves.\n\nAll the best,\nOwen\n\nOwen Tregarth\nLand Manager, Corrow Homes"
+          }
+        ]
+      },
+      {
+        "limits": [
+          {
+            "fact": "order",
+            "by": "Friday 8 January",
+            "or": "Colin holds the hornbeams only until Friday 8 January."
+          }
+        ],
+        "id": "colin",
+        "address": "colin@overytrees.example",
+        "name": "Colin Pryce",
+        "short": "Colin",
+        "they": ["he", "him", "his"],
+        "now": "Grower at {firm}. No relation to Catrin Pryce, the engineer.",
+        "facts": {
+          "firm": "Overy Trees",
+          "low": "£186",
+          "order": "Tuesday 5 January"
+        },
+        "reply": ["Colin,", "@held", "@price", "@photos", "Ines"],
+        "nowFrom": {
+          "message": "colin-9",
+          "quote": "It is not going anywhere."
+        },
+        "points": [
+          {
+            "id": "held",
+            "kind": "answered",
+            "head": "He is holding the hornbeams, as you asked yesterday",
+            "short": "Answered: the hornbeams are held.",
+            "answers": [],
+            "say": {
+              "": "Thank you for the tape. You’ll have the order by {order}, so you can book the machine."
+            },
+            "cal": {
+              "": {
+                "what": "Order for twenty-four hornbeams, to Colin",
+                "on": "{order}"
+              }
+            },
+            "lines": [
+              {
+                "message": "colin-24",
+                "quote": "Would you hold the twenty-four hornbeams for me until Friday 8 January?"
+              },
+              {
+                "message": "colin-25",
+                "quote": "Held for you till Friday 8 January."
+              }
+            ],
+            "lean": ""
+          },
+          {
+            "id": "price",
+            "kind": "clash",
+            "head": "The price of a hornbeam",
+            "short": "£186 a tree, or £212?",
+            "answers": [
+              ["a", "£186"],
+              ["b", "£212"],
+              ["settled", "We’ve settled this"]
+            ],
+            "ask": true,
+            "say": {
+              "settled": "As we agreed, the hornbeams are {price} each, delivered.",
+              "a": "One thing on the price. You wrote {low} each on 5 November if I took all twenty-four, delivered, and that is the figure in the report to the council. Your letter of 14 December says £212, which is £624 more. Can we stay at {low}?",
+              "b": "£212 each is fine."
+            },
+            "watch": {
+              "a": "Colin’s answer on {low} a tree"
+            },
+            "lines": [
+              {
+                "message": "colin-21",
+                "quote": "I can do the hornbeams at £186 each if you take the twenty-four. Delivered."
+              },
+              {
+                "message": "colin-25",
+                "quote": "They are 24 at £212 delivered."
+              }
+            ],
+            "lean": "a"
+          },
+          {
+            "id": "photos",
+            "kind": "theirs",
+            "head": "He owes you photographs of the trees",
+            "short": "",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "And if you have a dry hour, I’d still like the photographs of all twenty-four.",
+              "done": "The photographs came, thank you.",
+              "dropped": null
+            },
+            "watch": {
+              "owed": "Colin’s photographs of the twenty-four"
+            },
+            "lines": [
+              {
+                "message": "colin-23",
+                "quote": "I’ll send you photographs of all twenty-four this week, so you can see what you would be losing."
+              }
+            ],
+            "lean": "owed"
+          }
+        ],
+        "messages": [
+          {
+            "id": "colin-1",
+            "at": "2023-10-04T08:20",
+            "kind": "you",
+            "subject": "Hedging for Marle End",
+            "body": "Dear Colin Pryce, Dilys at the garden show said to try you. We need sixty metres of mixed native hedge for November, bare root. Do you have it? Ines Aldous"
+          },
+          {
+            "id": "colin-2",
+            "at": "2023-10-05T12:15",
+            "kind": "them",
+            "subject": "Hedging for Marle End",
+            "body": "Plenty. Five to the metre, double row, I would go 60% hawthorn. £1.85 a plant. Colin"
+          },
+          {
+            "id": "colin-3",
+            "at": "2023-10-06T09:10",
+            "kind": "you",
+            "subject": "Hedging for Marle End",
+            "body": "Sixty per cent hawthorn it is. Six hundred plants, please, for the week of 20 November. Ines"
+          },
+          {
+            "id": "colin-4",
+            "at": "2023-11-20T07:45",
+            "kind": "them",
+            "subject": "Hedging for Marle End",
+            "body": "On the lorry, with you by ten. Keep the roots wet. Colin"
+          },
+          {
+            "id": "colin-5",
+            "at": "2023-11-22T16:30",
+            "kind": "you",
+            "subject": "Hedging for Marle End",
+            "body": "All in, all wet. Nice plants. Thank you. Ines"
+          },
+          {
+            "id": "colin-6",
+            "at": "2024-02-27T13:10",
+            "kind": "them",
+            "subject": "Open day",
+            "body": "Walking the fields 14 March if you want to see trees in the ground. Soup and mud. Colin"
+          },
+          {
+            "id": "colin-7",
+            "at": "2024-03-14T11:00",
+            "kind": "met",
+            "subject": "Overy Trees open day",
+            "body": "Two hours in the fields. Saw the pleached limes and the block of hornbeam he’s proud of. Tagged nothing."
+          },
+          {
+            "id": "colin-8",
+            "at": "2024-03-15T09:05",
+            "kind": "you",
+            "subject": "Open day",
+            "body": "That hornbeam. I’ll find a job for it if it takes me years. Ines"
+          },
+          {
+            "id": "colin-9",
+            "at": "2024-03-18T12:50",
+            "kind": "them",
+            "subject": "Open day",
+            "body": "It is not going anywhere. Colin"
+          },
+          {
+            "id": "colin-10",
+            "at": "2024-10-08T10:22",
+            "kind": "you",
+            "subject": "Field maples for Mill Field",
+            "body": "Eight field maples, 14 to 16 girth, for early December? Ines"
+          },
+          {
+            "id": "colin-11",
+            "at": "2024-10-09T12:20",
+            "kind": "them",
+            "subject": "Field maples for Mill Field",
+            "body": "Yes. £148 each, delivered. Colin"
+          },
+          {
+            "id": "colin-12",
+            "at": "2024-10-09T14:01",
+            "kind": "you",
+            "subject": "Field maples for Mill Field",
+            "body": "Done. Ines"
+          },
+          {
+            "id": "colin-13",
+            "at": "2024-12-05T07:50",
+            "kind": "them",
+            "subject": "Field maples for Mill Field",
+            "body": "Eight on the lorry. One has a twist in it, I put it in free as a ninth. Colin"
+          },
+          {
+            "id": "colin-14",
+            "at": "2024-12-06T10:40",
+            "kind": "you",
+            "subject": "Field maples for Mill Field",
+            "body": "The twisted one is the best of them. It’s by the gate. Ines"
+          },
+          {
+            "id": "colin-15",
+            "at": "2025-09-16T09:35",
+            "kind": "you",
+            "subject": "Canopies for Rope Walk Park",
+            "body": "Colin, early days, but we have a park at Kelder that wants an avenue. I’ve found the job for the hornbeam. Twenty-four, if the council says yes. Ines"
+          },
+          {
+            "id": "colin-16",
+            "at": "2025-09-17T12:30",
+            "kind": "them",
+            "subject": "Canopies for Rope Walk Park",
+            "body": "Told you. 20 to 25 girth now, so they will want a machine. Colin"
+          },
+          {
+            "id": "colin-17",
+            "at": "2026-04-21T11:15",
+            "kind": "call",
+            "subject": "Call about the hornbeams",
+            "body": "Six minutes. He’ll root-prune in the summer so they can lift in February."
+          },
+          {
+            "id": "colin-18",
+            "at": "2026-07-13T12:40",
+            "kind": "them",
+            "subject": "Hornbeams",
+            "body": "Root pruned, all twenty-four and four spare. Dry though. Colin"
+          },
+          {
+            "id": "colin-19",
+            "at": "2026-07-14T08:25",
+            "kind": "you",
+            "subject": "Hornbeams",
+            "body": "You’re a careful man. Thank you. Ines"
+          },
+          {
+            "id": "colin-20",
+            "at": "2026-11-04T10:05",
+            "kind": "you",
+            "subject": "Hornbeams, price",
+            "body": "Colin, the committee is on 9 December, so I need a price to put in front of them. Twenty-four, delivered to Kelder in February. Ines"
+          },
+          {
+            "id": "colin-21",
+            "at": "2026-11-05T12:25",
+            "kind": "them",
+            "subject": "Hornbeams, price",
+            "body": "Ines\n\nI can do the hornbeams at £186 each if you take the twenty-four. Delivered. That is a price for you and not for the internet.\n\nColin"
+          },
+          {
+            "id": "colin-22",
+            "at": "2026-11-05T13:00",
+            "kind": "you",
+            "subject": "Hornbeams, price",
+            "body": "£186 is in the report. Thank you. Ines"
+          },
+          {
+            "id": "colin-23",
+            "at": "2026-11-24T12:35",
+            "kind": "them",
+            "subject": "Hornbeams",
+            "body": "Had a man round looking at them for a golf club. I’ll send you photographs of all twenty-four this week, so you can see what you would be losing. Colin"
+          },
+          {
+            "id": "colin-24",
+            "at": "2026-12-14T09:40",
+            "kind": "you",
+            "subject": "Hornbeams: please hold them",
+            "body": "Colin,\n\nThe council said yes on Wednesday, so the avenue is going ahead.\n\nWould you hold the twenty-four hornbeams for me until Friday 8 January? You’ll have a proper order by then, and the golf club can have the spares.\n\nInes",
+            "agent": true
+          },
+          {
+            "id": "colin-25",
+            "at": "2026-12-14T16:52",
+            "kind": "them",
+            "subject": "Hornbeams: please hold them",
+            "body": "Ines\n\nGood. I have put a tape round them and told the golf club. Held for you till Friday 8 January.\n\nThey are 24 at £212 delivered. Order by the 8th please, as I need to book the lifting machine for February and he is a busy man.\n\nGround is like pudding here.\n\nColin"
+          }
+        ]
+      },
+      {
+        "id": "farida",
+        "address": "f.nasser-holt@calderwick.example",
+        "name": "Farida Nasser-Holt",
+        "short": "Farida",
+        "they": ["she", "her", "her"],
+        "now": "Your co-author on {book}. She teaches {role} at {firm}.",
+        "also": {
+          "with": "chapter:a",
+          "name": "Bryony",
+          "address": "bryony@lanternrow.example",
+          "if": [
+            {
+              "is": "intro:owed",
+              "paragraph": "She’ll have the introduction by {due}, and it will come to you straight after."
+            }
+          ],
+          "text": "Dear Bryony,\n\nOn 2 December I told you that I couldn’t finish the introduction because chapter five had never reached me. That was wrong. Farida sent it to me on 9 October, and I thanked her for it three days later. The delay is mine and none of it is hers.\n\nShe’ll have the introduction by {due}, and it will come to you straight after.\n\nInes"
+        },
+        "facts": {
+          "book": "Small Public Rooms",
+          "role": "architecture",
+          "firm": "Calderwick University",
+          "due": "Monday 21 December"
+        },
+        "reply": [
+          "Dear Farida,",
+          "@chapter",
+          "@intro",
+          "@reader",
+          "Can I ring you at the weekend?",
+          "Ines"
+        ],
+        "nowFrom": {
+          "message": "farida-1",
+          "quote": "Shall we write a book? Small public rooms: bus shelters, doorsteps, the bit by the bins."
+        },
+        "points": [
+          {
+            "id": "chapter",
+            "kind": "clash",
+            "head": "Whether chapter five reached you",
+            "short": "You told her editor she was late.",
+            "answers": [
+              ["a", "It came"],
+              ["b", "It never came"]
+            ],
+            "say": {
+              "a": "You’re right and I was wrong. You sent me chapter five on 9 October, I told you on the 12th that it was the best thing in the book, and on 2 December I told you and Bryony that it had never come. I’m sorry. I’ve written to Bryony to say that the delay is mine and none of it is yours. Her letter goes with this one.",
+              "b": "I’ve been through everything here and I still can’t find chapter five. Could you send it once more?"
+            },
+            "lines": [
+              {
+                "message": "farida-42",
+                "quote": "Chapter five is here, thank you. I read it twice yesterday and it’s the best thing in the book."
+              },
+              {
+                "message": "farida-46",
+                "quote": "I’ve told her I can’t finish the introduction because chapter five has never reached me."
+              }
+            ],
+            "today": {
+              "message": "farida-47",
+              "quote": "You wrote back on the Monday and said it was the best thing in it."
+            },
+            "lean": "a"
+          },
+          {
+            "id": "intro",
+            "kind": "yours",
+            "head": "You owe her the introduction, eight days late",
+            "short": "You owe her the introduction.",
+            "due": "due",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "The introduction is late as well. You’ll have it by {due}, finished or not, and you can be as Farida about it as you like.",
+              "done": "The introduction has gone to you separately.",
+              "dropped": "I’d like to do without an introduction. Doorsteps can open the book by itself."
+            },
+            "cal": {
+              "owed": {
+                "what": "Introduction, to Farida",
+                "on": "{due}"
+              }
+            },
+            "lines": [
+              {
+                "message": "farida-44",
+                "quote": "You’ll have the introduction by Monday 7 December."
+              }
+            ],
+            "today": {
+              "message": "farida-47",
+              "quote": "And could I please see the introduction? It was going to be with me on the 7th."
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "reader",
+            "kind": "news",
+            "head": "She is to be a reader at {firm}",
+            "short": "",
+            "when": "2026-12-04",
+            "source": "Calderwick University, staff notices, 4 December 2026",
+            "words": "Promoted to reader from 1 January: Dr F. Nasser-Holt, School of Architecture.",
+            "sure": "certain",
+            "why": "Her full surname, her department.",
+            "answers": [
+              ["right", "Right"],
+              ["wrong", "Not so"]
+            ],
+            "say": {
+              "right": "I also see that they’re making you a reader. It should have been the first thing I wrote to you this month."
+            },
+            "lines": [],
+            "lean": "right"
+          }
+        ],
+        "messages": [
+          {
+            "id": "farida-1",
+            "at": "2023-05-16T14:02",
+            "kind": "them",
+            "subject": "A mad idea about a book",
+            "body": "Ines! You were the only person on that panel who said anything. I’ve been thinking about it on the train. Shall we write a book? Small public rooms: bus shelters, doorsteps, the bit by the bins. You draw, I argue. Farida"
+          },
+          {
+            "id": "farida-2",
+            "at": "2023-05-16T20:18",
+            "kind": "you",
+            "subject": "A mad idea about a book",
+            "body": "Yes. I should have asked a question first but yes. Ines"
+          },
+          {
+            "id": "farida-3",
+            "at": "2023-05-17T08:01",
+            "kind": "them",
+            "subject": "A mad idea about a book",
+            "body": "HA. Right. I’ll do an outline by Sunday and you can take it apart. F"
+          },
+          {
+            "id": "farida-4",
+            "at": "2023-05-21T22:47",
+            "kind": "them",
+            "subject": "Outline",
+            "body": "Outline!! Eight chapters. Five is the hard one. F"
+          },
+          {
+            "id": "farida-5",
+            "at": "2023-05-25T09:30",
+            "kind": "you",
+            "subject": "Outline",
+            "body": "I’ve taken it apart and mostly put it back the same way. Doorsteps should come first, everybody has one. Ines"
+          },
+          {
+            "id": "farida-6",
+            "at": "2023-05-25T09:41",
+            "kind": "them",
+            "subject": "Outline",
+            "body": "Doorsteps first. Annoyingly right. F"
+          },
+          {
+            "id": "farida-7",
+            "at": "2023-06-08T18:00",
+            "kind": "met",
+            "subject": "Supper with Farida",
+            "body": "Agreed who does what over noodles. She writes 2, 3, 5 and 7. You write 1, 4, 6, 8 and the introduction."
+          },
+          {
+            "id": "farida-8",
+            "at": "2023-06-09T07:55",
+            "kind": "them",
+            "subject": "Who does what",
+            "body": "For the record, before the noodles wear off: me 2, 3, 5, 7. You 1, 4, 6, 8 and the introduction, because you’re the famous one. F"
+          },
+          {
+            "id": "farida-9",
+            "at": "2023-06-09T10:12",
+            "kind": "you",
+            "subject": "Who does what",
+            "body": "Famous in one postcode. Agreed. Ines"
+          },
+          {
+            "id": "farida-10",
+            "at": "2023-09-04T21:30",
+            "kind": "them",
+            "subject": "Publishers",
+            "body": "Wrote to six. Two have said no very nicely and one has said no. F"
+          },
+          {
+            "id": "farida-11",
+            "at": "2023-09-05T08:20",
+            "kind": "you",
+            "subject": "Publishers",
+            "body": "Three left. I have drawn eleven doorsteps. Ines"
+          },
+          {
+            "id": "farida-12",
+            "at": "2023-10-19T16:44",
+            "kind": "them",
+            "subject": "PUBLISHERS",
+            "body": "Lantern Row said YES. The editor is called Bryony and she lives above a bus shelter. It is meant to be. F"
+          },
+          {
+            "id": "farida-13",
+            "at": "2023-10-19T16:46",
+            "kind": "you",
+            "subject": "PUBLISHERS",
+            "body": "I’ve just frightened the whole office. Wonderful. Ines"
+          },
+          {
+            "id": "farida-14",
+            "at": "2023-11-02T11:00",
+            "kind": "call",
+            "subject": "Call with Farida and Bryony",
+            "body": "Forty minutes. Delivery at the end of 2026. Bryony wants eighty drawings."
+          },
+          {
+            "id": "farida-15",
+            "at": "2024-01-22T09:15",
+            "kind": "you",
+            "subject": "Chapter one",
+            "body": "Doorsteps attached. Be Farida about it. Ines"
+          },
+          {
+            "id": "farida-16",
+            "at": "2024-01-28T23:10",
+            "kind": "them",
+            "subject": "Chapter one",
+            "body": "It’s lovely and it has no argument whatsoever. What do you THINK about doorsteps? F"
+          },
+          {
+            "id": "farida-17",
+            "at": "2024-01-30T08:05",
+            "kind": "you",
+            "subject": "Chapter one",
+            "body": "I think that a doorstep is the last place you can be at home and be interrupted. Ines"
+          },
+          {
+            "id": "farida-18",
+            "at": "2024-01-30T08:11",
+            "kind": "them",
+            "subject": "Chapter one",
+            "body": "THAT IS THE CHAPTER. F"
+          },
+          {
+            "id": "farida-19",
+            "at": "2024-04-15T19:22",
+            "kind": "them",
+            "subject": "Chapter two",
+            "body": "Bus shelters. I’ve been rained on for this. F"
+          },
+          {
+            "id": "farida-20",
+            "at": "2024-04-22T12:40",
+            "kind": "you",
+            "subject": "Chapter two",
+            "body": "Read it at a bus shelter, naturally. The middle is superb. The end is a second beginning. Ines"
+          },
+          {
+            "id": "farida-21",
+            "at": "2024-04-22T13:02",
+            "kind": "them",
+            "subject": "Chapter two",
+            "body": "You’re right and I’m cross. F"
+          },
+          {
+            "id": "farida-22",
+            "at": "2024-07-11T10:00",
+            "kind": "met",
+            "subject": "Working day at Calderwick",
+            "body": "Whole day in her office. Chapter order fixed. She has a map of every bench in the city."
+          },
+          {
+            "id": "farida-23",
+            "at": "2024-07-12T08:40",
+            "kind": "you",
+            "subject": "After yesterday",
+            "body": "My feet hurt and I have thirty photographs of bollards. Good day. Ines"
+          },
+          {
+            "id": "farida-24",
+            "at": "2024-09-30T22:15",
+            "kind": "them",
+            "subject": "Chapter three",
+            "body": "Launderettes. Longer than it should be. So are launderettes. F"
+          },
+          {
+            "id": "farida-25",
+            "at": "2024-10-14T09:25",
+            "kind": "you",
+            "subject": "Chapter three",
+            "body": "Sorry to be slow, we had a deadline. It’s right. I’d cut the paragraph about your aunt. Ines"
+          },
+          {
+            "id": "farida-26",
+            "at": "2024-10-14T09:33",
+            "kind": "them",
+            "subject": "Chapter three",
+            "body": "The aunt stays. F"
+          },
+          {
+            "id": "farida-27",
+            "at": "2024-10-14T09:35",
+            "kind": "you",
+            "subject": "Chapter three",
+            "body": "The aunt stays. Ines"
+          },
+          {
+            "id": "farida-28",
+            "at": "2025-01-20T17:05",
+            "kind": "you",
+            "subject": "Chapter four",
+            "body": "Steps and stoops attached, nineteen drawings. Ines"
+          },
+          {
+            "id": "farida-29",
+            "at": "2025-01-26T21:48",
+            "kind": "them",
+            "subject": "Chapter four",
+            "body": "I cried at the one with the buggy. Two small notes in the margin. F"
+          },
+          {
+            "id": "farida-30",
+            "at": "2025-03-18T11:30",
+            "kind": "them",
+            "subject": "Money, briefly",
+            "body": "The advance has landed. Half each, less the noodles. F"
+          },
+          {
+            "id": "farida-31",
+            "at": "2025-03-18T12:01",
+            "kind": "you",
+            "subject": "Money, briefly",
+            "body": "You’re a gentlewoman. Ines"
+          },
+          {
+            "id": "farida-32",
+            "at": "2025-06-23T20:19",
+            "kind": "them",
+            "subject": "Teaching has eaten me",
+            "body": "Nothing from me till August, exam boards. Not dead. F"
+          },
+          {
+            "id": "farida-33",
+            "at": "2025-06-24T08:44",
+            "kind": "you",
+            "subject": "Teaching has eaten me",
+            "body": "Eat something back. I’ll get on with six. Ines"
+          },
+          {
+            "id": "farida-34",
+            "at": "2025-09-15T09:20",
+            "kind": "you",
+            "subject": "Chapter six",
+            "body": "The bit by the bins, attached. I’m proud of the bins. Ines"
+          },
+          {
+            "id": "farida-35",
+            "at": "2025-09-21T22:30",
+            "kind": "them",
+            "subject": "Chapter six",
+            "body": "Be proud of the bins!! Best drawings yet. F"
+          },
+          {
+            "id": "farida-36",
+            "at": "2025-12-08T18:55",
+            "kind": "them",
+            "subject": "Chapter seven",
+            "body": "Doing seven before five because five frightens me. Here is seven. F"
+          },
+          {
+            "id": "farida-37",
+            "at": "2025-12-15T10:10",
+            "kind": "you",
+            "subject": "Chapter seven",
+            "body": "Seven is very good and it makes me less frightened of five. Ines"
+          },
+          {
+            "id": "farida-38",
+            "at": "2026-03-02T09:45",
+            "kind": "you",
+            "subject": "Chapter eight",
+            "body": "Eight attached, short on purpose. That’s me done apart from the introduction. Ines"
+          },
+          {
+            "id": "farida-39",
+            "at": "2026-03-03T23:02",
+            "kind": "them",
+            "subject": "Chapter eight",
+            "body": "Perfect length. Now you’re waiting for me, I hate this. F"
+          },
+          {
+            "id": "farida-40",
+            "at": "2026-05-19T12:30",
+            "kind": "call",
+            "subject": "Call with Farida",
+            "body": "Twenty-five minutes. Chapter five is stuck at the counter of a post office. She’ll have it by the autumn."
+          },
+          {
+            "id": "farida-41",
+            "at": "2026-10-09T23:51",
+            "kind": "them",
+            "subject": "CHAPTER FIVE",
+            "body": "It’s done. It’s attached. Counters: post offices, chip shops, the pharmacy hatch. Eighteen months, Ines. I’m going to sleep until Tuesday.\n\nIf you hate it, tell me gently and not before noon.\n\nF"
+          },
+          {
+            "id": "farida-42",
+            "at": "2026-10-12T08:36",
+            "kind": "you",
+            "subject": "CHAPTER FIVE",
+            "body": "Farida,\n\nChapter five is here, thank you. I read it twice yesterday and it’s the best thing in the book. The pharmacy hatch is worth the eighteen months.\n\nNow I have no excuse. Introduction next.\n\nInes"
+          },
+          {
+            "id": "farida-43",
+            "at": "2026-10-12T08:39",
+            "kind": "them",
+            "subject": "CHAPTER FIVE",
+            "body": "I’m awake and I’m crying at a printer. THANK YOU. F"
+          },
+          {
+            "id": "farida-44",
+            "at": "2026-11-23T17:28",
+            "kind": "you",
+            "subject": "Introduction",
+            "body": "I know, I know. The office has been on fire since half term. You’ll have the introduction by Monday 7 December. Ines"
+          },
+          {
+            "id": "farida-45",
+            "at": "2026-11-23T17:40",
+            "kind": "them",
+            "subject": "Introduction",
+            "body": "Holding you to it! Bryony is getting twitchy about January. F"
+          },
+          {
+            "id": "farida-46",
+            "at": "2026-12-02T19:15",
+            "kind": "you",
+            "subject": "Introduction and chapter five",
+            "body": "Farida, Bryony has just rung and asked where everything is.\n\nI’ve told her I can’t finish the introduction because chapter five has never reached me. Could you send it this week? I don’t want us to lose the January slot.\n\nInes"
+          },
+          {
+            "id": "farida-47",
+            "at": "2026-12-14T22:47",
+            "kind": "them",
+            "subject": "I’ve waited a day to write this",
+            "body": "Ines,\n\nI’ve waited a day to write this so that I’d be fair.\n\nBryony forwarded me your note. It says that I’m holding up the book because I never sent you chapter five. I sent you chapter five on the 9th of October. You wrote back on the Monday and said it was the best thing in it. I printed that out. It’s on my wall.\n\nI don’t think you did it on purpose. I think you were tired and somebody rang. But Bryony now thinks I’m the one who’s late, a week after my department told her how reliable I am, and you haven’t put it right.\n\nCould you please tell her? And could I please see the introduction? It was going to be with me on the 7th.\n\nI’m not angry. I was yesterday.\n\nFarida"
+          }
+        ]
+      },
+      {
+        "id": "dean",
+        "address": "dean@whitlockandson.example",
+        "name": "Dean Whitlock",
+        "short": "Dean",
+        "they": ["he", "him", "his"],
+        "now": "Groundworks at {site}, for {firm}.",
+        "facts": {
+          "site": "Fullers Yard",
+          "firm": "Whitlock & Son",
+          "real": "Saturday 26 December"
+        },
+        "reply": [
+          "Morning Dean,",
+          "@soakaway",
+          "@kerb",
+          "@drawings",
+          "Happy Christmas to you and the lads.",
+          "Ines"
+        ],
+        "nowFrom": {
+          "message": "dean-1",
+          "quote": "Dean Whitlock here, Whitlock & Son."
+        },
+        "points": [
+          {
+            "id": "kerb",
+            "kind": "clash",
+            "head": "Who asked for the better kerb, and who pays",
+            "short": "£2,180 for a kerb he offered free.",
+            "answers": [
+              ["a", "No extra"],
+              ["b", "Pay £2,180"],
+              ["settled", "We’ve settled this"]
+            ],
+            "ask": true,
+            "say": {
+              "settled": "On the kerb, we’ve already agreed: {kerb}.",
+              "a": "The £2,180 for the kerb has to come off. The change was your idea, and you wrote on 17 September that there was no extra in it for us. Please send the invoice again without it.",
+              "b": "I’ll pass the £2,180 for the conservation kerb."
+            },
+            "watch": {
+              "a": "A new invoice from Dean, without the £2,180"
+            },
+            "lines": [
+              {
+                "message": "dean-34",
+                "quote": "We’d sooner use the conservation kerb here, it sits better, and there’s no extra in it for you."
+              },
+              {
+                "message": "dean-42",
+                "quote": "It’s got the £2,180 on it for the conservation kerb you asked for instead of the plain."
+              }
+            ],
+            "lean": "a"
+          },
+          {
+            "id": "drawings",
+            "kind": "theirs",
+            "head": "He owes you the drainage drawings",
+            "short": "He owes you the drainage drawings.",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "I still need the as-built drainage drawings, which you promised me for 6 November. Building control are still asking me for them. Can you send them before you shut?",
+              "done": "The drainage drawings have come, thank you.",
+              "dropped": null
+            },
+            "watch": {
+              "owed": "The as-built drainage drawings from Dean"
+            },
+            "lines": [
+              {
+                "message": "dean-39",
+                "quote": "I’ll get the as-built drainage drawings over to you by Friday 6 November."
+              }
+            ],
+            "lean": "owed"
+          },
+          {
+            "id": "soakaway",
+            "kind": "pattern",
+            "head": "He says the 18th. That has meant {real}",
+            "short": "",
+            "answers": [],
+            "say": {
+              "": "You say the soakaway will be covered on the 18th. If it’s going to be the 26th, tell me now, because that’s Boxing Day."
+            },
+            "watch": {
+              "": "Whether the soakaway is covered on Friday 18 December"
+            },
+            "lines": [
+              {
+                "message": "dean-42",
+                "quote": "We’ll have it filled and covered by Friday 18 December, then the yard’s yours."
+              }
+            ],
+            "lean": ""
+          }
+        ],
+        "messages": [
+          {
+            "id": "dean-1",
+            "at": "2025-02-03T07:12",
+            "kind": "them",
+            "subject": "Fullers Yard",
+            "body": "Morning Ines, Dean Whitlock here, Whitlock & Son. Gary at Marle End gave me your number. We can price the groundworks at Fullers Yard if you send the drawings over. Cheers Dean"
+          },
+          {
+            "id": "dean-2",
+            "at": "2025-02-03T11:20",
+            "kind": "you",
+            "subject": "Fullers Yard",
+            "body": "Dean, thanks. Drawings attached, drainage on sheet 4. I need a price by the 14th if you can. Ines"
+          },
+          {
+            "id": "dean-3",
+            "at": "2025-02-13T06:58",
+            "kind": "them",
+            "subject": "Fullers Yard price",
+            "body": "Price attached. Drainage is the big number, its deep. Dean"
+          },
+          {
+            "id": "dean-4",
+            "at": "2025-02-18T10:44",
+            "kind": "you",
+            "subject": "Fullers Yard price",
+            "body": "Client is happy. When could you start, and when would the strip-out be done? Ines"
+          },
+          {
+            "id": "dean-5",
+            "at": "2025-02-19T07:05",
+            "kind": "them",
+            "subject": "Fullers Yard price",
+            "body": "Start on the 3rd. Strip-out done by Friday 14 March no problem. Dean",
+            "due": ["strip", "2025-03-14"]
+          },
+          {
+            "id": "dean-6",
+            "at": "2025-03-17T07:31",
+            "kind": "them",
+            "subject": "Strip-out",
+            "body": "Sorry Ines, running behind, found an old tank. Be done end of the week. Dean"
+          },
+          {
+            "id": "dean-7",
+            "at": "2025-03-22T16:10",
+            "kind": "them",
+            "subject": "Strip-out",
+            "body": "All cleared today. Sorry about the wait. Photo of the tank attached, its a beauty. Dean",
+            "came": "strip"
+          },
+          {
+            "id": "dean-8",
+            "at": "2025-03-24T09:02",
+            "kind": "you",
+            "subject": "Strip-out",
+            "body": "It is a beauty. Can you give me a date for the trenches? Ines"
+          },
+          {
+            "id": "dean-9",
+            "at": "2025-03-25T07:00",
+            "kind": "them",
+            "subject": "Trenches",
+            "body": "Trenches open and pipe in by Friday 2 May. Dean",
+            "due": ["trench", "2025-05-02"]
+          },
+          {
+            "id": "dean-10",
+            "at": "2025-04-10T08:30",
+            "kind": "met",
+            "subject": "Site meeting, Fullers Yard",
+            "body": "Trench line moved to miss the plane tree roots. Dean brought bacon rolls for nine."
+          },
+          {
+            "id": "dean-11",
+            "at": "2025-05-06T07:22",
+            "kind": "them",
+            "subject": "Trenches",
+            "body": "Sorry Ines, digger was off with a hose. Nearly there. Dean"
+          },
+          {
+            "id": "dean-12",
+            "at": "2025-05-10T13:45",
+            "kind": "them",
+            "subject": "Trenches",
+            "body": "Pipe in and tested today. Sorry again. Dean",
+            "came": "trench"
+          },
+          {
+            "id": "dean-13",
+            "at": "2025-05-12T09:18",
+            "kind": "you",
+            "subject": "Trenches",
+            "body": "Thank you for the Saturday. It looks good. Next is the slab by the gate. Date? Ines"
+          },
+          {
+            "id": "dean-14",
+            "at": "2025-05-13T06:50",
+            "kind": "them",
+            "subject": "Slab",
+            "body": "18 July for the slab, thats with a week spare. Dean",
+            "due": ["slab", "2025-07-18"]
+          },
+          {
+            "id": "dean-15",
+            "at": "2025-07-21T07:15",
+            "kind": "them",
+            "subject": "Slab",
+            "body": "Used the week and then some. Sorry Ines. My lad broke his wrist. Dean"
+          },
+          {
+            "id": "dean-16",
+            "at": "2025-07-21T09:40",
+            "kind": "you",
+            "subject": "Slab",
+            "body": "Poor lad. Tell him to rest it. And tell me a day for the slab. Ines"
+          },
+          {
+            "id": "dean-17",
+            "at": "2025-07-26T15:20",
+            "kind": "them",
+            "subject": "Slab",
+            "body": "Slab poured this morning, sorry its late. Hes back Monday, light duties, moaning. Dean",
+            "came": "slab"
+          },
+          {
+            "id": "dean-18",
+            "at": "2025-08-14T11:00",
+            "kind": "call",
+            "subject": "Call about the wall footings",
+            "body": "Nine minutes. He’d start on the footings after his holiday. Asked for a drawing at a bigger scale."
+          },
+          {
+            "id": "dean-19",
+            "at": "2025-08-15T10:05",
+            "kind": "you",
+            "subject": "Wall footings",
+            "body": "Bigger drawing attached. When? Ines"
+          },
+          {
+            "id": "dean-20",
+            "at": "2025-09-01T07:08",
+            "kind": "them",
+            "subject": "Wall footings",
+            "body": "Back and brown. Footings done by Fri 3 October. Dean",
+            "due": ["foot", "2025-10-03"]
+          },
+          {
+            "id": "dean-21",
+            "at": "2025-10-07T07:19",
+            "kind": "them",
+            "subject": "Wall footings",
+            "body": "Sorry Ines, rain. Dean"
+          },
+          {
+            "id": "dean-22",
+            "at": "2025-10-11T14:55",
+            "kind": "them",
+            "subject": "Wall footings",
+            "body": "Footings done today. Sorry about that. Dean",
+            "came": "foot"
+          },
+          {
+            "id": "dean-23",
+            "at": "2025-10-13T09:26",
+            "kind": "you",
+            "subject": "Wall footings",
+            "body": "Dean, they’re very good footings. I only wish I’d told the client the 11th. Ines"
+          },
+          {
+            "id": "dean-24",
+            "at": "2025-10-13T12:40",
+            "kind": "them",
+            "subject": "Wall footings",
+            "body": "Fair. Dean"
+          },
+          {
+            "id": "dean-25",
+            "at": "2025-12-19T16:02",
+            "kind": "them",
+            "subject": "Happy Christmas",
+            "body": "Happy Christmas from all at Whitlock & Son. Shut till the 5th. Dean"
+          },
+          {
+            "id": "dean-26",
+            "at": "2025-12-19T16:20",
+            "kind": "you",
+            "subject": "Happy Christmas",
+            "body": "And to you and the wrist. Ines"
+          },
+          {
+            "id": "dean-27",
+            "at": "2026-02-24T10:10",
+            "kind": "you",
+            "subject": "Fullers Yard, second half",
+            "body": "We have the go-ahead for the courtyard. Can you take on the paving base and kerbs in April? Ines"
+          },
+          {
+            "id": "dean-28",
+            "at": "2026-02-25T06:55",
+            "kind": "them",
+            "subject": "Fullers Yard, second half",
+            "body": "Yes. Base down by 24 April. Dean",
+            "due": ["base", "2026-04-24"]
+          },
+          {
+            "id": "dean-29",
+            "at": "2026-04-28T07:20",
+            "kind": "them",
+            "subject": "Paving base",
+            "body": "Sorry Ines, stone was short on the lorry. Dean"
+          },
+          {
+            "id": "dean-30",
+            "at": "2026-05-02T12:30",
+            "kind": "them",
+            "subject": "Paving base",
+            "body": "Base down and rolled today. Sorry for the delay. Dean",
+            "came": "base"
+          },
+          {
+            "id": "dean-31",
+            "at": "2026-05-05T09:00",
+            "kind": "you",
+            "subject": "Paving base",
+            "body": "Thank you. It’s dead flat. I went over it with a marble. Ines"
+          },
+          {
+            "id": "dean-32",
+            "at": "2026-09-08T08:15",
+            "kind": "you",
+            "subject": "Kerbs",
+            "body": "Dean, kerbs next. The drawing has the plain concrete one, 125 wide. When can you do them? Ines"
+          },
+          {
+            "id": "dean-33",
+            "at": "2026-09-09T07:02",
+            "kind": "them",
+            "subject": "Kerbs",
+            "body": "Fri 25 September for the kerbs. Dean",
+            "due": ["kerb", "2026-09-25"]
+          },
+          {
+            "id": "dean-34",
+            "at": "2026-09-17T07:26",
+            "kind": "them",
+            "subject": "Kerbs, a thought",
+            "body": "Morning Ines,\n\nHad a look at the yard with the kerb samples yesterday. The plain one looks cheap next to that brick.\n\nWe’d sooner use the conservation kerb here, it sits better, and there’s no extra in it for you. I’ve got a pallet and a half left from the school job doing nothing.\n\nOk to go ahead?\n\nDean"
+          },
+          {
+            "id": "dean-35",
+            "at": "2026-09-17T09:12",
+            "kind": "you",
+            "subject": "Kerbs, a thought",
+            "body": "You’re right about the brick. Go ahead, and thank you for asking first. Ines"
+          },
+          {
+            "id": "dean-36",
+            "at": "2026-09-29T07:11",
+            "kind": "them",
+            "subject": "Kerbs",
+            "body": "Sorry Ines, lad on a course. Dean"
+          },
+          {
+            "id": "dean-37",
+            "at": "2026-10-03T15:38",
+            "kind": "them",
+            "subject": "Kerbs",
+            "body": "Kerbs in today. They look the business. Sorry for the wait. Dean",
+            "came": "kerb"
+          },
+          {
+            "id": "dean-38",
+            "at": "2026-10-27T10:30",
+            "kind": "met",
+            "subject": "Site walk, Fullers Yard",
+            "body": "Kerbs very good. Agreed the soakaway position with a can of spray paint. Asked him for the as-built drainage drawings."
+          },
+          {
+            "id": "dean-39",
+            "at": "2026-10-30T07:09",
+            "kind": "them",
+            "subject": "Drainage drawings",
+            "body": "Not forgotten. I’ll get the as-built drainage drawings over to you by Friday 6 November. Dean"
+          },
+          {
+            "id": "dean-40",
+            "at": "2026-11-24T09:33",
+            "kind": "you",
+            "subject": "Drainage drawings",
+            "body": "Dean, any sign of the drainage drawings? Building control are asking me. Ines"
+          },
+          {
+            "id": "dean-41",
+            "at": "2026-11-25T07:01",
+            "kind": "them",
+            "subject": "Drainage drawings",
+            "body": "Sorry Ines. On it. Dean"
+          },
+          {
+            "id": "dean-42",
+            "at": "2026-12-15T06:48",
+            "kind": "them",
+            "subject": "Soakaway and invoice",
+            "body": "Morning Ines,\n\nSorry I’ve not been in touch, been flat out before Christmas.\n\nSoakaway is dug and lined. We’ll have it filled and covered by Friday 18 December, then the yard’s yours.\n\nInvoice attached for the second half. It’s got the £2,180 on it for the conservation kerb you asked for instead of the plain. Be handy if you could get it through before we shut, the lads like paying at Christmas.\n\nSorry again about the wait on the other things.\n\nCheers\nDean"
+          }
+        ]
+      },
+      {
+        "id": "marguerite",
+        "address": "marguerite@ashdownpell.example",
+        "name": "Marguerite Ashdown-Pell",
+        "short": "Marguerite",
+        "they": ["she", "her", "her"],
+        "now": "Client for the garden at {site}, with {partner}.",
+        "facts": {
+          "site": "the Old Rectory, Little Sarnham",
+          "partner": "Lionel"
+        },
+        "reply": [
+          "Dear Marguerite,",
+          "March would be a good month to start, if the ground is kind.",
+          "@wall",
+          "@budget",
+          "@letter",
+          "Love to the dogs, and good luck with the boiler.",
+          "Ines"
+        ],
+        "nowFrom": {
+          "message": "marguerite-1",
+          "quote": "We have an acre and a bit at Little Sarnham which was lovely once."
+        },
+        "points": [
+          {
+            "id": "budget",
+            "kind": "clash",
+            "head": "What there is to spend",
+            "short": "£40,000, £55,000 or £35,000?",
+            "answers": [
+              ["a", "£40,000"],
+              ["b", "£55,000"],
+              ["c", "£35,000"],
+              ["settled", "We’ve settled this"]
+            ],
+            "lean": "b",
+            "ask": true,
+            "say": {
+              "settled": "On the money, we agreed on {budget}, and I’ll work to that.",
+              "a": "On the money, I have forty thousand in your letter of 9 March, and that is what the first layout was drawn to, in April. Shall we go back to that one?",
+              "b": "On the money, I have three figures from you: forty thousand in March, fifty-five in September, and thirty-five now. The layout you liked in October was drawn to the fifty-five, with the big pond in it, and comes to £53,800. For thirty-five I’d have to draw it again, and I can’t yet tell you what would become of the pond. Would you and Lionel settle on one and write it down for me?",
+              "c": "Thirty-five thousand it is. I’ll have to draw it again, and I can’t yet tell you what will become of the pond."
+            },
+            "watch": {
+              "a": "Marguerite’s answer on £40,000",
+              "b": "One figure from Marguerite and Lionel",
+              "c": "Marguerite’s answer on drawing it again"
+            },
+            "lines": [
+              {
+                "message": "marguerite-6",
+                "quote": "We have put forty thousand aside for the garden, all in, and Lionel won’t go a penny over."
+              },
+              {
+                "message": "marguerite-16",
+                "quote": "I’ve talked Lionel round to fifty-five thousand if the pond is in it."
+              },
+              {
+                "message": "marguerite-22",
+                "quote": "he says it must be kept to thirty-five thousand, which is what we have always said"
+              }
+            ]
+          },
+          {
+            "id": "letter",
+            "kind": "theirs",
+            "head": "She owes you the signed appointment",
+            "short": "She owes you the signed appointment.",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "I do hope the envelope under the fruit bowl is the one. If it has the signed appointment in it, would you post it before Christmas? I can’t book the stone until it’s here.",
+              "done": "The signed appointment is here, thank you.",
+              "dropped": null
+            },
+            "watch": {
+              "owed": "The signed appointment from Marguerite"
+            },
+            "lines": [
+              {
+                "message": "marguerite-19",
+                "quote": "I’ll post you the signed appointment on Monday, it’s on the hall table."
+              }
+            ],
+            "today": {
+              "message": "marguerite-22",
+              "quote": "There is an envelope with your name on it under the fruit bowl."
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "wall",
+            "kind": "news",
+            "head": "The council has agreed to the opening in the wall",
+            "short": "",
+            "when": "2026-12-08",
+            "source": "Sarnham district decision list, 8 December 2026",
+            "words": "The Old Rectory, Little Sarnham. New opening in north garden wall. Listed building consent granted.",
+            "sure": "certain",
+            "why": "It names the house and the wall.",
+            "answers": [
+              ["right", "Right"],
+              ["wrong", "Not so"]
+            ],
+            "say": {
+              "right": "There is good news about the wall. The council gave consent on 8 December, so you can have your way through to the orchard."
+            },
+            "lines": [],
+            "lean": "right"
+          }
+        ],
+        "messages": [
+          {
+            "id": "marguerite-1",
+            "at": "2026-01-19T20:14",
+            "kind": "them",
+            "subject": "Garden at the Old Rectory",
+            "body": "Dear Ines Aldous,\n\nYou did a garden for my cousin Philippa near Marle End and she has not stopped talking about it, which is unlike her. We have an acre and a bit at Little Sarnham which was lovely once. Would you come and look? The dogs are friendly.\n\nMarguerite Ashdown-Pell"
+          },
+          {
+            "id": "marguerite-2",
+            "at": "2026-01-21T09:30",
+            "kind": "you",
+            "subject": "Garden at the Old Rectory",
+            "body": "Dear Marguerite,\n\nDo thank Philippa for me. I’d like to come. Would Thursday 5 February suit, at eleven? Ines"
+          },
+          {
+            "id": "marguerite-3",
+            "at": "2026-01-21T21:02",
+            "kind": "them",
+            "subject": "Garden at the Old Rectory",
+            "body": "Thursday perfect. Bring boots. There will be soup. M"
+          },
+          {
+            "id": "marguerite-4",
+            "at": "2026-02-05T11:00",
+            "kind": "met",
+            "subject": "First visit, the Old Rectory",
+            "body": "Two hours and soup. She wants a pond, Lionel wants a lawn he can sit on. North wall is listed."
+          },
+          {
+            "id": "marguerite-5",
+            "at": "2026-02-06T10:15",
+            "kind": "you",
+            "subject": "Thank you for the soup",
+            "body": "Thank you both for yesterday. Before I draw anything I’ll need to know roughly what you want to spend, even if it’s only a feeling. Ines"
+          },
+          {
+            "id": "marguerite-6",
+            "at": "2026-03-09T19:47",
+            "kind": "them",
+            "subject": "Money, since you ask",
+            "body": "Dear Ines,\n\nI’m sorry to be slow, we have had the roof men. Lionel has done his sums at the kitchen table and come up smiling, so I shall write it down before he changes his mind.\n\nWe have put forty thousand aside for the garden, all in, and Lionel won’t go a penny over. I think that is a great deal of money for plants but Philippa says it isn’t.\n\nCould the pond be bigger than you drew it in the air?\n\nMarguerite"
+          },
+          {
+            "id": "marguerite-7",
+            "at": "2026-03-12T08:50",
+            "kind": "you",
+            "subject": "Money, since you ask",
+            "body": "Marguerite, that’s a clear answer and I’m grateful for it. Forty thousand will do the terrace and the beds well. A bigger pond is possible but it will want to eat something else. Ines"
+          },
+          {
+            "id": "marguerite-8",
+            "at": "2026-03-12T20:31",
+            "kind": "them",
+            "subject": "Money, since you ask",
+            "body": "Let it eat the lawn. Don’t tell Lionel. M"
+          },
+          {
+            "id": "marguerite-9",
+            "at": "2026-04-27T11:05",
+            "kind": "you",
+            "subject": "First layout",
+            "body": "First layout attached. The pond has eaten a third of the lawn, politely. Tell me what you both think, separately if necessary."
+          },
+          {
+            "id": "marguerite-10",
+            "at": "2026-05-10T18:22",
+            "kind": "them",
+            "subject": "First layout",
+            "body": "We love it. Lionel has found the lawn with a ruler and is being brave. Could there be a way through the north wall to the orchard? M"
+          },
+          {
+            "id": "marguerite-11",
+            "at": "2026-05-12T09:41",
+            "kind": "you",
+            "subject": "First layout",
+            "body": "There could, but the wall is listed, so an opening needs consent. I’d allow about six months. Shall I apply? Ines"
+          },
+          {
+            "id": "marguerite-12",
+            "at": "2026-05-12T19:58",
+            "kind": "them",
+            "subject": "First layout",
+            "body": "Yes please apply. M"
+          },
+          {
+            "id": "marguerite-13",
+            "at": "2026-06-16T10:20",
+            "kind": "you",
+            "subject": "The wall",
+            "body": "Application for the opening in the north wall went in today. They have given it a number and nothing else. Ines"
+          },
+          {
+            "id": "marguerite-14",
+            "at": "2026-07-30T17:16",
+            "kind": "them",
+            "subject": "Philippa’s plums",
+            "body": "Nothing about gardens, only that we have more plums than people. Come and take some. M"
+          },
+          {
+            "id": "marguerite-15",
+            "at": "2026-08-04T13:30",
+            "kind": "met",
+            "subject": "Plums, the Old Rectory",
+            "body": "Half an hour. Eleven pounds of plums. Lionel asked about frogs."
+          },
+          {
+            "id": "marguerite-16",
+            "at": "2026-09-21T20:40",
+            "kind": "them",
+            "subject": "Good news about money",
+            "body": "Dear Ines,\n\nI have been working on Lionel all summer and I have won.\n\nI’ve talked Lionel round to fifty-five thousand if the pond is in it. The big pond, with the stone edge, and the bench. He says the bench was his idea.\n\nSo please draw it as you would like it to be and stop being careful.\n\nMarguerite"
+          },
+          {
+            "id": "marguerite-17",
+            "at": "2026-09-23T08:58",
+            "kind": "you",
+            "subject": "Good news about money",
+            "body": "Marguerite, I have stopped being careful. Revised layout in two weeks, with the stone edge and Lionel’s bench. I’ll send an appointment letter with it, which is dull but needs a signature. Ines"
+          },
+          {
+            "id": "marguerite-18",
+            "at": "2026-10-01T12:12",
+            "kind": "you",
+            "subject": "Revised layout and appointment letter",
+            "body": "Both attached. The layout comes to £53,800 on today’s prices, with the pond, the stone edge and the bench in it. If you’re happy, sign the last page of the letter and post it back."
+          },
+          {
+            "id": "marguerite-19",
+            "at": "2026-10-02T18:35",
+            "kind": "them",
+            "subject": "Revised layout and appointment letter",
+            "body": "It is exactly right and Lionel is quite silent, which is praise. I’ll post you the signed appointment on Monday, it’s on the hall table. M"
+          },
+          {
+            "id": "marguerite-20",
+            "at": "2026-11-10T09:15",
+            "kind": "you",
+            "subject": "Appointment letter",
+            "body": "Marguerite, a gentle nudge. I haven’t had the signed letter and I can’t book the stone without it. Ines"
+          },
+          {
+            "id": "marguerite-21",
+            "at": "2026-11-15T21:20",
+            "kind": "them",
+            "subject": "Appointment letter",
+            "body": "Oh Lord, is it not with you? I shall look under things. M"
+          },
+          {
+            "id": "marguerite-22",
+            "at": "2026-12-15T06:55",
+            "kind": "them",
+            "subject": "Starting in the spring",
+            "body": "Dear Ines,\n\nI’m awake early and thinking about the garden, which is better than thinking about the boiler.\n\nWe should like you to start as soon as the ground allows. March? Lionel has one condition. He has been looking at the bank and he says it must be kept to thirty-five thousand, which is what we have always said. I’m sure you can make it come out, you are so clever about these things. I should be very sad to lose the pond.\n\nHas anybody at the council said anything about the wall? It seems a long time.\n\nWith love from both of us and the dogs,\nMarguerite\n\nPS There is an envelope with your name on it under the fruit bowl. Is that the thing you wanted?"
+          }
+        ]
+      },
+      {
+        "limits": [
+          {
+            "fact": "due",
+            "by": "Sunday 31 January",
+            "or": "Hugh’s editor wants everything by the end of January."
+          }
+        ],
+        "id": "hugh",
+        "address": "hugh@lascelles-byrne.example",
+        "name": "Hugh Lascelles-Byrne",
+        "short": "Hugh",
+        "they": ["he", "him", "his"],
+        "now": "Your old tutor, eighty in February. He lives at {address} now.",
+        "facts": {
+          "address": "Flat 6, Maltings Court",
+          "due": "Sunday 10 January"
+        },
+        "reply": [
+          "Dear Hugh,",
+          "I loved your letter, and I’m glad about Maureen. I want to see the car park at half past three.",
+          "@chapter",
+          "@lunch",
+          "@card",
+          "Love, Ines"
+        ],
+        "nowFrom": {
+          "message": "hugh-24",
+          "quote": "I moved on the first of November. There is a lift."
+        },
+        "points": [
+          {
+            "id": "chapter",
+            "kind": "yours",
+            "head": "You owe him a reading of chapter four",
+            "short": "You owe him a word on chapter four.",
+            "due": "due",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "I haven’t read chapter four. I said August, and August went. I’m going to read it over Christmas, away from the office, and I’ll write to you about it properly by {due}.",
+              "done": "I have read chapter four.",
+              "dropped": "I’m not going to be able to read chapter four in time to be any use to you, and I’m sorry. You should have an honest reader who is quicker."
+            },
+            "cal": {
+              "owed": {
+                "what": "Notes on chapter four, to Hugh",
+                "on": "{due}"
+              }
+            },
+            "lines": [
+              {
+                "message": "hugh-23",
+                "quote": "I’ll read chapter four properly in August and write to you about it."
+              }
+            ],
+            "today": {
+              "message": "hugh-24",
+              "quote": "Did you ever find time for chapter four?"
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "lunch",
+            "kind": "clash",
+            "head": "Which Saturday the lunch is",
+            "short": "Lunch on 20 or 27 February?",
+            "answers": [
+              ["a", "20 February"],
+              ["b", "27 February"],
+              ["settled", "We’ve settled this"]
+            ],
+            "lean": "b",
+            "ask": true,
+            "say": {
+              "settled": "The lunch is {lunch}, then, and it’s in the diary.",
+              "a": "I have the lunch down for Saturday 20 February, from your letter in June, and this one says the 27th. Would you ask your niece which she has told the Angel?",
+              "b": "In June you told me the 20th of February, so I’ve moved the lunch to Saturday the 27th. I’ll be there to defend you from the cousins."
+            },
+            "cal": {
+              "b": {
+                "what": "Hugh’s lunch at the Angel, moved from the 20th",
+                "on": "Saturday 27 February",
+                "at": "1 pm",
+                "own": true
+              },
+              "settled": {
+                "what": "Hugh’s lunch at the Angel",
+                "on": "{lunch}",
+                "at": "1 pm",
+                "own": true
+              }
+            },
+            "watch": {
+              "a": "Which Saturday the lunch is"
+            },
+            "lines": [
+              {
+                "message": "hugh-22",
+                "quote": "The lunch will be on Saturday the 20th of February, at one, at the Angel."
+              },
+              {
+                "message": "hugh-24",
+                "quote": "It is Saturday the 27th of February, at one, at the Angel."
+              }
+            ]
+          },
+          {
+            "id": "card",
+            "kind": "news",
+            "head": "Your card went to 14 Fallow Street",
+            "short": "",
+            "when": "2026-12-03",
+            "source": "Your office Christmas card list, 3 December 2026",
+            "words": "Lascelles-Byrne, H. 14 Fallow Street. Posted 3 December.",
+            "sure": "likely",
+            "why": "The list says posted. Nobody has said it came back.",
+            "answers": [
+              ["right", "Right"],
+              ["wrong", "Not so"]
+            ],
+            "say": {
+              "right": "Your Christmas card has gone to Fallow Street, so somebody there now knows how fond of you I am. I’ll send another to {address}."
+            },
+            "cal": {
+              "right": {
+                "what": "Another card for Hugh, to {address}",
+                "on": ""
+              }
+            },
+            "lines": [],
+            "lean": "right"
+          }
+        ],
+        "messages": [
+          {
+            "id": "hugh-1",
+            "at": "2021-06-20T15:10",
+            "kind": "them",
+            "subject": "From Fallow Street",
+            "body": "My dear Ines,\n\nIt is ten years this month since you left the school and I have been turning out drawers. I found your drawing of the canal steps, with my rude remarks on it in green. The remarks have not aged well. The drawing has.\n\nI hear you have a practice of your own and that there are three of you. Three is the best number. After that one spends the day being introduced.\n\nI am well, if slower on the stairs, and writing something about town squares that nobody has asked for.\n\nYours ever,\nHugh\n14 Fallow Street"
+          },
+          {
+            "id": "hugh-2",
+            "at": "2021-07-02T18:20",
+            "kind": "you",
+            "subject": "From Fallow Street",
+            "body": "Dear Hugh,\n\nYour letter made my week. I’d kept the green remarks in my head all this time and I’m rather sorry you’ve withdrawn them.\n\nThere are three of us, over a bicycle shop. We are mostly doing school playgrounds, which are town squares with worse behaviour. Please send me what you’re writing.\n\nLove, Ines"
+          },
+          {
+            "id": "hugh-3",
+            "at": "2021-12-12T11:00",
+            "kind": "them",
+            "subject": "Christmas, and squares",
+            "body": "My dear Ines,\n\nI enclose nothing, because the thing on squares has grown a second volume in the night and must be cut. I have learned this year that a square is chiefly made by the people who cross it without stopping. I offer you that for your playgrounds.\n\nMargaret sends her love and a warning about the ice at the corner of Fallow Street.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-4",
+            "at": "2021-12-21T21:15",
+            "kind": "you",
+            "subject": "Christmas, and squares",
+            "body": "Dear Hugh, I have already stolen the line about crossing without stopping and used it on a headteacher. It worked. Love to you both. Ines"
+          },
+          {
+            "id": "hugh-5",
+            "at": "2022-06-11T10:30",
+            "kind": "them",
+            "subject": "June",
+            "body": "My dear Ines,\n\nJune, and I am permitted the garden. I read that Mill Field has been approved and I was as pleased as if I had had anything to do with it. Allotments are the only public spaces we have in which people are expected to stay all afternoon.\n\nThe book is three chapters. My publisher has died, which he would have called a drastic way to refuse it.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-6",
+            "at": "2022-07-19T22:04",
+            "kind": "you",
+            "subject": "June",
+            "body": "Dear Hugh, I’m sorry about your publisher and sorrier that I laughed. Four of us now, and a kettle that works. When can I come and see you both? Ines"
+          },
+          {
+            "id": "hugh-7",
+            "at": "2022-08-20T13:00",
+            "kind": "met",
+            "subject": "Lunch at Fallow Street",
+            "body": "Three hours. Margaret’s bean salad. He read you the opening aloud and corrected it as he went."
+          },
+          {
+            "id": "hugh-8",
+            "at": "2022-12-11T16:45",
+            "kind": "them",
+            "subject": "A quieter letter",
+            "body": "My dear Ines,\n\nYou will have had my card. Margaret died on the ninth of November, at home, with the window open as she liked it. Your letter was the only one that mentioned her jokes, and I have read it to several people.\n\nI am looked after. My niece comes on Sundays and rearranges the kitchen so that I have something to do on Mondays.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-9",
+            "at": "2023-01-08T19:30",
+            "kind": "you",
+            "subject": "A quieter letter",
+            "body": "Dear Hugh, I think of her every time I overdress a salad. I’ll ring on Sunday, before your niece can move the telephone. Love, Ines"
+          },
+          {
+            "id": "hugh-10",
+            "at": "2023-01-15T17:00",
+            "kind": "call",
+            "subject": "Call with Hugh",
+            "body": "Fifty minutes. Better than he was. Has started the fourth chapter again from nothing."
+          },
+          {
+            "id": "hugh-11",
+            "at": "2023-06-18T12:25",
+            "kind": "them",
+            "subject": "Benches",
+            "body": "My dear Ines,\n\nI have a theory about benches, which is that they should be too long for one person and too short for three. I have tested it on eleven benches and been spoken to by a warden.\n\nThe fourth chapter is about edges. It is not good yet.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-12",
+            "at": "2023-07-30T20:10",
+            "kind": "you",
+            "subject": "Benches",
+            "body": "Dear Hugh, I’m building your bench. It is 1.45 metres and the client thinks it’s a mistake. Ines"
+          },
+          {
+            "id": "hugh-13",
+            "at": "2023-12-17T14:20",
+            "kind": "them",
+            "subject": "The bench",
+            "body": "My dear Ines,\n\nI went to see the bench. I took a bus and a flask. Two people who did not know each other sat on it for eleven minutes and one of them offered the other a mint. I have never been so vindicated.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-14",
+            "at": "2024-01-14T17:45",
+            "kind": "you",
+            "subject": "The bench",
+            "body": "Dear Hugh, I’ve read that to the whole office. There are five of us now and all five cheered. Love, Ines"
+          },
+          {
+            "id": "hugh-15",
+            "at": "2024-06-16T11:15",
+            "kind": "them",
+            "subject": "Stairs",
+            "body": "My dear Ines,\n\nThe stairs and I have had words. My niece has a scheme for a flat with a lift and a warden, presumably the same warden. I am resisting it with great politeness.\n\nChapter four is nearly fit to be seen.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-16",
+            "at": "2024-12-15T10:05",
+            "kind": "them",
+            "subject": "December, resisting",
+            "body": "My dear Ines,\n\nStill at Fallow Street. The scheme with the lift has been put to me again with a brochure. Every person in the brochure is laughing at a salad.\n\nI hope that the six of you are paid and warm.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-17",
+            "at": "2025-01-26T18:00",
+            "kind": "you",
+            "subject": "December, resisting",
+            "body": "Dear Hugh, forgive a late and short one. Paid, just about, and warm on the south side. I laughed at a salad today in your honour. Ines"
+          },
+          {
+            "id": "hugh-18",
+            "at": "2025-06-15T09:50",
+            "kind": "them",
+            "subject": "In which I am published",
+            "body": "My dear Ines,\n\nA small press in the north has said yes to the squares. The editor is twenty-six and has crossed out half of chapter two, correctly.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-19",
+            "at": "2025-06-24T08:15",
+            "kind": "you",
+            "subject": "In which I am published",
+            "body": "Hugh! At last. I want six copies and I want them signed in green. Ines"
+          },
+          {
+            "id": "hugh-20",
+            "at": "2025-12-14T15:30",
+            "kind": "them",
+            "subject": "Proofs",
+            "body": "My dear Ines,\n\nThe young woman in the north wants the whole of it by next Christmas. I have asked her whether she means it as encouragement.\n\nI am going slowly. Chapter four must be rewritten again, and I shall want an honest reader for it. You were always the honest one.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-21",
+            "at": "2026-01-11T19:05",
+            "kind": "you",
+            "subject": "Proofs",
+            "body": "Dear Hugh, honest is the kindest word anyone has found for it. Send me chapter four whenever it’s ready. Love, Ines"
+          },
+          {
+            "id": "hugh-22",
+            "at": "2026-06-14T11:40",
+            "kind": "them",
+            "subject": "Chapter four, and a lunch",
+            "body": "My dear Ines,\n\nHere it is. Chapter four, on edges, thirty-one pages. I should like you to be as rude as I was in 2009, and in any colour.\n\nI am to be eighty in the new year, and my niece insists that it be noticed. The lunch will be on Saturday the 20th of February, at one, at the Angel. You are to sit next to me and defend me from the cousins.\n\nYours ever,\nHugh"
+          },
+          {
+            "id": "hugh-23",
+            "at": "2026-06-28T21:50",
+            "kind": "you",
+            "subject": "Chapter four, and a lunch",
+            "body": "Dear Hugh,\n\nIt has come and it’s on my desk, on top of everything. I’ll defend you from any number of cousins, and I’ve put the lunch in the diary.\n\nI’ll read chapter four properly in August and write to you about it. No half-reading on trains.\n\nLove, Ines"
+          },
+          {
+            "id": "hugh-24",
+            "at": "2026-12-15T07:10",
+            "kind": "them",
+            "subject": "From a new address",
+            "body": "My dear Ines,\n\nYou see from the head of this that I have lost. I moved on the first of November. There is a lift. There is a warden, called Maureen, who has read more than I have. My window looks on to a car park which at half past three, when the school comes out, is the best square in the town.\n\nI have been unpacking books and putting them in the wrong order for the pleasure of it. Your drawing of the canal steps is over the desk.\n\nI don’t like to ask, so I shall do it at once and get it over. Did you ever find time for chapter four? The young woman in the north wants everything by the end of January and I would sooner hear it from you than from her. If it is no good you must say so. If you have not read it you must say that too, and I shall be relieved, because I have thought since that it was no good.\n\nThe lunch goes ahead. It is Saturday the 27th of February, at one, at the Angel. My niece has ordered a cake with a town square on it, and I am told there will be pigeons.\n\nYours ever,\nHugh\n\nFlat 6, Maltings Court"
+          }
+        ]
+      },
+      {
+        "limits": [
+          {
+            "fact": "due",
+            "by": "Friday 18 December",
+            "or": "Catrin issues her drawings on Friday 18 December."
+          }
+        ],
+        "id": "catrin",
+        "address": "c.pryce@haldenstructures.example",
+        "name": "Catrin Pryce",
+        "short": "Catrin",
+        "they": ["she", "her", "her"],
+        "now": "Structural engineer at {firm}, which took in Pryce Lindqvist in {since}. No relation to Colin Pryce, the grower.",
+        "facts": {
+          "firm": "Halden Structures",
+          "since": "October",
+          "due": "Friday 18 December"
+        },
+        "reply": [
+          "Dear Catrin,",
+          "Your three things:",
+          "@weights",
+          "2. The tree is still over C4, as you asked in July.",
+          "@load",
+          "@panel",
+          "Ines"
+        ],
+        "nowFrom": {
+          "message": "catrin-18",
+          "quote": "Pryce Lindqvist has joined Halden Structures from 1 October."
+        },
+        "points": [
+          {
+            "id": "weights",
+            "kind": "yours",
+            "head": "You owe her the planter weights",
+            "short": "You owe her the planter weights.",
+            "due": "due",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "1. I’ve owed you the planter weights since August, and I’m sorry. I’m after the supplier for the wet figures and aim to have them with you by {due}.",
+              "done": "1. The planter weights, wet, have gone to you.",
+              "dropped": "1. Please leave the planter weights out for now. The planters are being redrawn."
+            },
+            "cal": {
+              "owed": {
+                "what": "Wet planter weights, to Catrin",
+                "on": "{due}"
+              }
+            },
+            "lines": [
+              {
+                "message": "catrin-16",
+                "quote": "I’ll confirm the planter weights this week, once the soil supplier gives me the wet figure."
+              }
+            ],
+            "today": {
+              "message": "catrin-21",
+              "quote": "The planter weights, wet. I have asked once."
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "load",
+            "careful": true,
+            "safe": "a",
+            "warn": "Catrin’s own check says the slab takes 3.5 kN. Her drawings go out on Friday 18 December saying 5.0.",
+            "kind": "clash",
+            "head": "What the terrace slab will take",
+            "short": "Unsafe slab figure.",
+            "answers": [
+              ["a", "3.5 kN"],
+              ["b", "5.0 kN"],
+              ["settled", "We’ve settled this"]
+            ],
+            "ask": true,
+            "say": {
+              "settled": "3. The general note should say {load} per square metre, as we agreed.",
+              "a": "3. Please don’t issue the general note as it stands. It says 5.0 kN per square metre, and your own check of 30 July says the slab will take 3.5, planters and people together. Please put it right before anybody builds to it.",
+              "b": "3. The general note is right at 5.0 kN per square metre."
+            },
+            "watch": {
+              "a": "A corrected general note from Catrin, before Friday 18 December"
+            },
+            "lines": [
+              {
+                "message": "catrin-14",
+                "quote": "The slab will take 3.5 kN per square metre, planters and people together."
+              },
+              {
+                "message": "catrin-21",
+                "quote": "It says the terrace is designed for the 5.0 kN per square metre we agreed."
+              }
+            ],
+            "lean": "a"
+          },
+          {
+            "id": "panel",
+            "kind": "news",
+            "head": "She may have joined the county design panel",
+            "short": "",
+            "when": "2026-11-20",
+            "source": "Harrowby county notices, 20 November 2026",
+            "words": "Appointed to the design review panel for three years: C. Pryce.",
+            "sure": "unsure",
+            "why": "It says only C. Pryce, and you write to two.",
+            "answers": [
+              ["right", "It’s her"],
+              ["wrong", "It’s not her"]
+            ],
+            "say": {
+              "right": "Congratulations on the design review panel. They’re lucky to have somebody who says no."
+            },
+            "lean": "",
+            "lines": []
+          }
+        ],
+        "messages": [
+          {
+            "id": "catrin-1",
+            "at": "2024-05-20T10:30",
+            "kind": "you",
+            "subject": "Roof terrace, Coopers Wharf",
+            "body": "Dear Catrin, we have a roof terrace at Coopers Wharf and an architect who says the slab will take anything. I’d like somebody to tell me what it will really take. Ines Aldous"
+          },
+          {
+            "id": "catrin-2",
+            "at": "2024-05-21T09:00",
+            "kind": "them",
+            "subject": "Roof terrace, Coopers Wharf",
+            "body": "Dear Ines, no slab takes anything. Please send: 1. the original structural drawings, if they exist. 2. your proposed soil depths. 3. the architect’s telephone number. Catrin Pryce, Pryce Lindqvist"
+          },
+          {
+            "id": "catrin-3",
+            "at": "2024-05-24T14:12",
+            "kind": "you",
+            "subject": "Roof terrace, Coopers Wharf",
+            "body": "All three attached, though 1 is a photograph of a photocopy. Ines"
+          },
+          {
+            "id": "catrin-4",
+            "at": "2024-06-11T09:05",
+            "kind": "them",
+            "subject": "Roof terrace, Coopers Wharf",
+            "body": "Enough to start. I need a trial hole in the screed to confirm the slab thickness. My fee is attached. Catrin"
+          },
+          {
+            "id": "catrin-5",
+            "at": "2024-06-12T11:30",
+            "kind": "you",
+            "subject": "Roof terrace, Coopers Wharf",
+            "body": "Fee agreed. Trial hole on the 26th. Ines"
+          },
+          {
+            "id": "catrin-6",
+            "at": "2024-06-26T09:30",
+            "kind": "met",
+            "subject": "Trial hole, Coopers Wharf",
+            "body": "Slab is 40 mm thinner than drawn. Catrin said “there you are” and nothing else."
+          },
+          {
+            "id": "catrin-7",
+            "at": "2024-07-01T09:00",
+            "kind": "them",
+            "subject": "Coopers Wharf: slab",
+            "body": "Slab is 210 mm, not 250. This matters. I will rework the figures when the client confirms the job is going ahead. Catrin"
+          },
+          {
+            "id": "catrin-8",
+            "at": "2024-07-02T10:20",
+            "kind": "you",
+            "subject": "Coopers Wharf: slab",
+            "body": "Understood. The client is thinking, which may take a while. Ines"
+          },
+          {
+            "id": "catrin-9",
+            "at": "2025-02-11T15:40",
+            "kind": "you",
+            "subject": "Coopers Wharf",
+            "body": "Still thinking. I haven’t forgotten you. Ines"
+          },
+          {
+            "id": "catrin-10",
+            "at": "2025-02-12T09:00",
+            "kind": "them",
+            "subject": "Coopers Wharf",
+            "body": "Noted. My calculations are kept for seven years. Catrin"
+          },
+          {
+            "id": "catrin-11",
+            "at": "2026-05-14T11:10",
+            "kind": "you",
+            "subject": "Coopers Wharf is on",
+            "body": "It’s on! They’d like planters, forty people and a tree. Could you give me the figure to design to? Ines"
+          },
+          {
+            "id": "catrin-12",
+            "at": "2026-05-15T09:00",
+            "kind": "them",
+            "subject": "Coopers Wharf is on",
+            "body": "Good. I will need two months. Is the tree a joke? Catrin"
+          },
+          {
+            "id": "catrin-13",
+            "at": "2026-05-15T09:20",
+            "kind": "you",
+            "subject": "Coopers Wharf is on",
+            "body": "A small tree. Ines"
+          },
+          {
+            "id": "catrin-14",
+            "at": "2026-07-30T09:00",
+            "kind": "them",
+            "subject": "Coopers Wharf: allowable load",
+            "body": "Dear Ines,\n\nI have finished the check on the terrace slab.\n\n1. The slab will take 3.5 kN per square metre, planters and people together.\n2. That is with the screed left in place. If the screed comes off I will look again.\n3. The tree may stand over column C4 and nowhere else.\n\nPlease don’t let the contractor store pallets up there.\n\nCatrin"
+          },
+          {
+            "id": "catrin-15",
+            "at": "2026-07-30T10:44",
+            "kind": "you",
+            "subject": "Coopers Wharf: allowable load",
+            "body": "That’s clear, and tighter than I’d hoped. Lighter soil, then, and the tree over C4. Ines"
+          },
+          {
+            "id": "catrin-16",
+            "at": "2026-08-18T12:05",
+            "kind": "you",
+            "subject": "Coopers Wharf: planters",
+            "body": "Catrin, the planters are drawn. I’ll confirm the planter weights this week, once the soil supplier gives me the wet figure. Ines"
+          },
+          {
+            "id": "catrin-17",
+            "at": "2026-08-19T09:00",
+            "kind": "them",
+            "subject": "Coopers Wharf: planters",
+            "body": "I will wait for the wet figure. Dry figures are fiction. Catrin"
+          },
+          {
+            "id": "catrin-18",
+            "at": "2026-10-05T09:00",
+            "kind": "them",
+            "subject": "Change of name",
+            "body": "Dear all, Pryce Lindqvist has joined Halden Structures from 1 October. My number is the same. My address is above. Catrin Pryce, Associate Director, Halden Structures"
+          },
+          {
+            "id": "catrin-19",
+            "at": "2026-10-05T13:15",
+            "kind": "you",
+            "subject": "Change of name",
+            "body": "Congratulations, if it’s the good kind of joining. Ines"
+          },
+          {
+            "id": "catrin-20",
+            "at": "2026-10-06T09:00",
+            "kind": "them",
+            "subject": "Change of name",
+            "body": "It is the kind with a pension. Catrin"
+          },
+          {
+            "id": "catrin-21",
+            "at": "2026-12-15T07:30",
+            "kind": "them",
+            "subject": "Coopers Wharf: final drawings",
+            "body": "Dear Ines,\n\nOur new office issues drawings with a different title block, so I am reissuing Coopers Wharf and need three things from you by Friday 18 December.\n\n1. The planter weights, wet. I have asked once.\n2. Confirmation that the tree is still over C4.\n3. A check of the general note, which a colleague has typed up. It says the terrace is designed for the 5.0 kN per square metre we agreed.\n\nIf I don’t hear I will issue it as it stands.\n\nRegards,\nCatrin\n\nCatrin Pryce\nAssociate Director, Halden Structures"
+          }
+        ]
+      },
+      {
+        "limits": [
+          {
+            "fact": "examples",
+            "by": "Friday 8 January",
+            "or": "Shanice needs the examples by Friday 8 January."
+          }
+        ],
+        "id": "shanice",
+        "address": "s.obuya-reid@harrowby-dc.example",
+        "name": "Shanice Obuya-Reid",
+        "short": "Shanice",
+        "they": ["she", "her", "her"],
+        "now": "{role} at {firm} since September. She was a student when you met.",
+        "facts": {
+          "role": "Project officer, parks,",
+          "firm": "Harrowby District Council",
+          "due": "Friday 22 January",
+          "examples": "Tuesday 22 December",
+          "value": "£1.4 million"
+        },
+        "reply": [
+          "Dear Shanice,",
+          "@portfolio",
+          "Thank you for suggesting us. We’d be very glad to be considered, and you’ll have two finished examples from me by {examples}.",
+          "@brief",
+          "And congratulations. You asked the right question in that lecture, and it’s good to know who is asking it at the council.",
+          "Ines"
+        ],
+        "calendar": {
+          "what": "Two finished examples, to Shanice",
+          "on": "{examples}"
+        },
+        "nowFrom": {
+          "message": "shanice-9",
+          "quote": "I’ve been a project officer in the parks team at Harrowby District Council since September."
+        },
+        "points": [
+          {
+            "id": "portfolio",
+            "kind": "yours",
+            "head": "You never answered her",
+            "short": "You never answered her.",
+            "due": "due",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "Your portfolio did not go to the wrong address. It came to me in February last year, with four letters after it, and I answered none of them, having told you that I always do. I’m sorry. I’d like to look at the market that turns into a playground properly, and write to you about it by {due}.",
+              "done": "I’ve written to you separately about your portfolio.",
+              "dropped": "Your portfolio did not go to the wrong address. I should have answered it, and I’m sorry that I didn’t."
+            },
+            "cal": {
+              "owed": {
+                "what": "Read Shanice’s portfolio and write to her",
+                "on": "{due}"
+              }
+            },
+            "lines": [
+              {
+                "message": "shanice-3",
+                "quote": "Do send me your portfolio. I read everything that comes, and I always answer."
+              },
+              {
+                "message": "shanice-8",
+                "quote": "You don’t need to reply to this one."
+              }
+            ],
+            "today": {
+              "message": "shanice-9",
+              "quote": "I did wonder if my portfolio had gone to the wrong address."
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "brief",
+            "kind": "news",
+            "head": "The job is probably the Corn Market, about {value}",
+            "short": "She is choosing who to invite.",
+            "when": "2026-12-07",
+            "source": "Harrowby District Council, forward plan of contracts, 7 December 2026",
+            "words": "Corn Market public realm. Design services. Estimated value £1.4 million. Invitations January 2027.",
+            "sure": "likely",
+            "why": "The only town centre job on the plan. She doesn’t name it.",
+            "answers": [
+              ["right", "Right"],
+              ["wrong", "Not so"]
+            ],
+            "say": {
+              "right": "If the project is the Corn Market, it’s one we’d love to do."
+            },
+            "quiet": true,
+            "lines": [],
+            "lean": "right"
+          }
+        ],
+        "messages": [
+          {
+            "id": "shanice-1",
+            "at": "2025-02-11T18:30",
+            "kind": "met",
+            "subject": "Your lecture at Calderwick",
+            "body": "Ninety people. She asked the last question, about who gets asked to leave a public square."
+          },
+          {
+            "id": "shanice-2",
+            "at": "2025-02-13T19:12",
+            "kind": "them",
+            "subject": "Your lecture on Tuesday",
+            "body": "Dear Ms Aldous,\n\nI asked the question at the end about who gets moved on. You said it was the only question that mattered and then the lights went off! I’m in my last year at Calderwick. Would it be all right to send you my work?\n\nShanice Obuya-Reid"
+          },
+          {
+            "id": "shanice-3",
+            "at": "2025-02-17T08:40",
+            "kind": "you",
+            "subject": "Your lecture on Tuesday",
+            "body": "Dear Shanice,\n\nI went home thinking about your question and I still haven’t got a good answer to it.\n\nDo send me your portfolio. I read everything that comes, and I always answer.\n\nInes Aldous"
+          },
+          {
+            "id": "shanice-4",
+            "at": "2025-02-24T17:55",
+            "kind": "them",
+            "subject": "Portfolio",
+            "body": "Dear Ines,\n\nThank you so much. Portfolio attached, 22 pages. The project I care about is the one at the back, the market that turns into a playground on Sundays. I would love to know what you think, even if it’s one line.\n\nShanice"
+          },
+          {
+            "id": "shanice-5",
+            "at": "2025-04-02T09:30",
+            "kind": "them",
+            "subject": "Portfolio",
+            "body": "Dear Ines, just checking that my portfolio arrived as the file was quite big. I can send a smaller one. Shanice"
+          },
+          {
+            "id": "shanice-6",
+            "at": "2025-06-09T13:20",
+            "kind": "them",
+            "subject": "Summer",
+            "body": "Dear Ines, I’ve graduated, with a first! I wondered whether you ever take people on over the summer. I’m happy to do anything, including the filing. Shanice"
+          },
+          {
+            "id": "shanice-7",
+            "at": "2025-11-03T18:05",
+            "kind": "them",
+            "subject": "Still here",
+            "body": "Dear Ines, I know you must be very busy. I’m working at a garden centre and drawing in the evenings. If you ever had ten minutes to look at the market project I’d be really grateful. Shanice"
+          },
+          {
+            "id": "shanice-8",
+            "at": "2026-05-12T20:41",
+            "kind": "them",
+            "subject": "Last time, I promise",
+            "body": "Dear Ines, I have an interview with a council next week, so I wanted to say thank you for the lecture, which is why I applied. You don’t need to reply to this one. Shanice"
+          },
+          {
+            "id": "shanice-9",
+            "at": "2026-12-15T08:05",
+            "kind": "them",
+            "subject": "A different sort of letter",
+            "body": "Dear Ines,\n\nI hope you’re well. This is a different sort of letter, as I’m writing for work.\n\nI’ve been a project officer in the parks team at Harrowby District Council since September. We’re putting together a list of practices to invite for a town centre project in the new year, and I’ve suggested yours. My manager asked if I knew you, and I said that we had met.\n\nIf you’d like to be considered, could you send me two examples of squares or markets you have finished, by Friday 8 January?\n\nI should say that it was your lecture that got me here. I did wonder if my portfolio had gone to the wrong address.\n\nBest wishes,\nShanice\n\nShanice Obuya-Reid\nProject Officer, Parks, Harrowby District Council"
+          }
+        ]
+      },
+      {
+        "id": "tobias",
+        "address": "t.venn@kelder-tc.example",
+        "name": "Tobias Venn",
+        "short": "Mr Venn",
+        "they": ["he", "him", "his"],
+        "now": "{role} at {firm}. Your client for Rope Walk Park.",
+        "facts": {
+          "role": "Parks manager",
+          "firm": "Kelder Town Council"
+        },
+        "reply": [
+          "Dear Mr Venn,",
+          "@approved",
+          "@contract",
+          "You may tell Councillor Ferris that all twenty-four hornbeams are reserved, with a tape round them, until 8 January.",
+          "@benches",
+          "Yours sincerely,\nInes Aldous"
+        ],
+        "nowFrom": {
+          "message": "tobias-5",
+          "quote": "I am pleased to say that the committee resolved last night to appoint your practice."
+        },
+        "points": [
+          {
+            "id": "benches",
+            "kind": "theirs",
+            "head": "He owes you a number of benches",
+            "short": "He owes you a number of benches.",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "May I ask again about the benches? The working group was to settle on twelve or sixteen on 4 November, and I need to order them in the first week of January.",
+              "done": "Thank you for confirming the number of benches.",
+              "dropped": null
+            },
+            "watch": {
+              "owed": "Twelve benches or sixteen, from Mr Venn"
+            },
+            "lines": [
+              {
+                "message": "tobias-26",
+                "quote": "I shall confirm the number of benches after its meeting on 4 November."
+              }
+            ],
+            "lean": "owed"
+          },
+          {
+            "id": "contract",
+            "kind": "clash",
+            "head": "When your comments on the contract are due",
+            "short": "Comments due 15 January, or the 8th?",
+            "answers": [
+              ["a", "15 January"],
+              ["b", "8 January"],
+              ["settled", "We’ve settled this"]
+            ],
+            "lean": "b",
+            "ask": true,
+            "say": {
+              "settled": "As we agreed, you shall have my comments on the draft contract by {contract}.",
+              "a": "On the draft contract, your letter of 1 December gave me until noon on Friday 15 January and this one says the 8th. I had planned on the 15th. Could you confirm that it still stands?",
+              "b": "On the draft contract, your letter of 1 December gave me until Friday 15 January. I see why it has to be sooner, and you shall have my comments by noon on Friday 8 January. I may be brief about clause 14."
+            },
+            "cal": {
+              "a": {
+                "what": "Comments on the draft contract, to Mr Venn",
+                "on": "Friday 15 January",
+                "at": "noon",
+                "own": true
+              },
+              "b": {
+                "what": "Comments on the draft contract, to Mr Venn, moved from the 15th",
+                "on": "Friday 8 January",
+                "at": "noon",
+                "own": true
+              },
+              "settled": {
+                "what": "Comments on the draft contract, to Mr Venn",
+                "on": "{contract}",
+                "at": "noon",
+                "own": true
+              }
+            },
+            "watch": {
+              "a": "Mr Venn’s answer on 15 January"
+            },
+            "lines": [
+              {
+                "message": "tobias-28",
+                "quote": "Your comments on the draft contract are due by noon on Friday 15 January."
+              },
+              {
+                "message": "tobias-30",
+                "quote": "Your comments on the draft contract should therefore reach me by noon on Friday 8 January, as previously advised."
+              }
+            ]
+          },
+          {
+            "id": "approved",
+            "kind": "news",
+            "head": "Rope Walk Park was approved, with a condition on the lights",
+            "short": "",
+            "when": "2026-12-09",
+            "source": "Kelder planning committee, decision list, 9 December 2026",
+            "words": "Rope Walk Park. Approved. Condition 7: lighting to be switched off between 11 pm and 6 am.",
+            "sure": "certain",
+            "why": "The committee’s own list.",
+            "answers": [
+              ["right", "Right"],
+              ["wrong", "Not so"]
+            ],
+            "cal": {
+              "right": {
+                "what": "Check that the Rope Walk lights can go off between 11 and 6",
+                "on": ""
+              }
+            },
+            "say": {
+              "right": "I was delighted by the committee’s decision. Condition 7 asks for the lights to go off between 11 and 6. I’ll check that the fittings can do it."
+            },
+            "lines": [],
+            "lean": "right"
+          }
+        ],
+        "messages": [
+          {
+            "id": "tobias-1",
+            "at": "2024-11-18T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: invitation to quote",
+            "body": "Dear Ms Aldous,\n\nKelder Town Council invites your practice to quote for the design of Rope Walk Park. The brief is attached. Quotations are to reach me by noon on Friday 13 December.\n\nYours sincerely,\nTobias Venn\nParks Manager"
+          },
+          {
+            "id": "tobias-2",
+            "at": "2024-11-19T11:25",
+            "kind": "you",
+            "subject": "Rope Walk Park: invitation to quote",
+            "body": "Dear Mr Venn, thank you, we’d be glad to. May we walk the site first? Ines Aldous"
+          },
+          {
+            "id": "tobias-3",
+            "at": "2024-11-20T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: invitation to quote",
+            "body": "Dear Ms Aldous, certainly. The gate code is 1902, the year it was given to the town. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-4",
+            "at": "2024-12-12T16:55",
+            "kind": "you",
+            "subject": "Rope Walk Park: quotation",
+            "body": "Dear Mr Venn, our quotation is attached, a day early, which will not happen again. Ines Aldous"
+          },
+          {
+            "id": "tobias-5",
+            "at": "2025-01-22T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: appointment",
+            "body": "Dear Ms Aldous,\n\nI am pleased to say that the committee resolved last night to appoint your practice. The vote was unanimous but for Councillor Ferris, who abstains from everything.\n\nYours sincerely,\nTobias Venn"
+          },
+          {
+            "id": "tobias-6",
+            "at": "2025-01-22T09:31",
+            "kind": "you",
+            "subject": "Rope Walk Park: appointment",
+            "body": "Dear Mr Venn, what a good start to a Wednesday. Thank you. When may we meet? Ines Aldous"
+          },
+          {
+            "id": "tobias-7",
+            "at": "2025-02-04T10:00",
+            "kind": "met",
+            "subject": "First meeting, Kelder Town Hall",
+            "body": "He had read everything, including the appendix. Walked the rope walk end to end: 212 paces."
+          },
+          {
+            "id": "tobias-8",
+            "at": "2025-03-13T14:20",
+            "kind": "you",
+            "subject": "Rope Walk Park: first ideas",
+            "body": "Dear Mr Venn, three ideas attached. The one with the avenue is the one I would build. Ines Aldous"
+          },
+          {
+            "id": "tobias-9",
+            "at": "2025-03-27T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: first ideas",
+            "body": "Dear Ms Aldous, the working group prefers the avenue. One member asks whether trees are necessary. I have said that they are. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-10",
+            "at": "2025-05-20T12:10",
+            "kind": "you",
+            "subject": "Rope Walk Park: consultation boards",
+            "body": "Dear Mr Venn, boards for the consultation attached, six of them, large type. Ines Aldous"
+          },
+          {
+            "id": "tobias-11",
+            "at": "2025-05-22T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: consultation boards",
+            "body": "Dear Ms Aldous, received with thanks. Could “active travel” become “walking and cycling”? Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-12",
+            "at": "2025-05-22T09:14",
+            "kind": "you",
+            "subject": "Rope Walk Park: consultation boards",
+            "body": "Dear Mr Venn, it could, and I’m ashamed. Changed. Ines Aldous"
+          },
+          {
+            "id": "tobias-13",
+            "at": "2025-07-05T10:00",
+            "kind": "met",
+            "subject": "Consultation day, Rope Walk",
+            "body": "Two hundred and six people came. Eleven asked about dogs. He made the tea himself."
+          },
+          {
+            "id": "tobias-14",
+            "at": "2025-07-16T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: consultation results",
+            "body": "Dear Ms Aldous, 206 attended and 171 returned a form. 149 favour the avenue. 88 ask for more places to sit. The full table is attached. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-15",
+            "at": "2025-07-17T10:35",
+            "kind": "you",
+            "subject": "Rope Walk Park: consultation results",
+            "body": "Dear Mr Venn, more places to sit it is. I have views on the length of a bench which I’ll spare you until we meet. Ines Aldous"
+          },
+          {
+            "id": "tobias-16",
+            "at": "2025-10-15T11:40",
+            "kind": "you",
+            "subject": "Rope Walk Park: developed design",
+            "body": "Dear Mr Venn, developed design attached: 24 hornbeams, benches either side, lighting at knee height. Ines Aldous"
+          },
+          {
+            "id": "tobias-17",
+            "at": "2025-10-30T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: developed design",
+            "body": "Dear Ms Aldous, the design is well liked. The question of lighting will come back. It always does. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-18",
+            "at": "2026-01-14T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: budget",
+            "body": "Dear Ms Aldous, the budget is confirmed at £412,000 excluding VAT. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-19",
+            "at": "2026-01-14T10:22",
+            "kind": "you",
+            "subject": "Rope Walk Park: budget",
+            "body": "Dear Mr Venn, that will build it properly. Thank you for whatever you said to them. Ines Aldous"
+          },
+          {
+            "id": "tobias-20",
+            "at": "2026-03-24T15:00",
+            "kind": "call",
+            "subject": "Call about the lighting",
+            "body": "Fourteen minutes. Neighbours at the north end worried about glare. Agreed to shade the last six lights."
+          },
+          {
+            "id": "tobias-21",
+            "at": "2026-03-25T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: lighting",
+            "body": "Dear Ms Aldous, to confirm our conversation, the northernmost six lights are to be shaded on the house side. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-22",
+            "at": "2026-06-02T13:45",
+            "kind": "you",
+            "subject": "Rope Walk Park: planning application",
+            "body": "Dear Mr Venn, everything is in. The reference is on the attached receipt. Ines Aldous"
+          },
+          {
+            "id": "tobias-23",
+            "at": "2026-06-03T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: planning application",
+            "body": "Dear Ms Aldous, thank you. We now wait. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-24",
+            "at": "2026-08-26T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: planning application",
+            "body": "Dear Ms Aldous, I am told that the case will go to the December committee and not the October one. I am sorry for it. Yours sincerely, Tobias Venn"
+          },
+          {
+            "id": "tobias-25",
+            "at": "2026-10-13T10:18",
+            "kind": "you",
+            "subject": "Rope Walk Park: benches",
+            "body": "Dear Mr Venn, I need to order the benches in January. Are we at twelve or sixteen? Ines Aldous"
+          },
+          {
+            "id": "tobias-26",
+            "at": "2026-10-16T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: benches",
+            "body": "Dear Ms Aldous,\n\nThe working group is divided. I shall confirm the number of benches after its meeting on 4 November.\n\nYours sincerely,\nTobias Venn"
+          },
+          {
+            "id": "tobias-27",
+            "at": "2026-11-19T09:50",
+            "kind": "you",
+            "subject": "Rope Walk Park: benches",
+            "body": "Dear Mr Venn, did the working group settle on a number? Ines Aldous"
+          },
+          {
+            "id": "tobias-28",
+            "at": "2026-12-01T09:00",
+            "kind": "them",
+            "subject": "Rope Walk Park: draft contract",
+            "body": "Dear Ms Aldous,\n\nThe draft contract for the works is attached, in advance of the committee.\n\nYour comments on the draft contract are due by noon on Friday 15 January. I would draw your attention to clause 14, which was written by a committee and reads like it.\n\nYours sincerely,\nTobias Venn"
+          },
+          {
+            "id": "tobias-29",
+            "at": "2026-12-02T11:05",
+            "kind": "you",
+            "subject": "Rope Walk Park: draft contract",
+            "body": "Dear Mr Venn, safely received. Noon on 15 January is in the diary, and so is clause 14. Ines Aldous"
+          },
+          {
+            "id": "tobias-30",
+            "at": "2026-12-15T08:20",
+            "kind": "them",
+            "subject": "Rope Walk Park: next steps",
+            "body": "Dear Ms Aldous,\n\nYou will have seen that the planning committee met on Wednesday. I was glad to be there.\n\nI write to set out the next steps. The council must publish the tender on Monday 1 February. Your comments on the draft contract should therefore reach me by noon on Friday 8 January, as previously advised.\n\nI should also be grateful for your confirmation that the hornbeams are reserved, since Councillor Ferris has asked and I should like, for once, to have an answer in my pocket.\n\nThe office is closed from Christmas Eve until Monday 4 January.\n\nYours sincerely,\nTobias Venn\nParks Manager, Kelder Town Council"
+          }
+        ]
+      },
+      {
+        "id": "ros",
+        "address": "ros@achterberg.example",
+        "name": "Rosalind Achterberg",
+        "short": "Ros",
+        "they": ["she", "her", "her"],
+        "now": "Ecologist, {work} since {since}. At Fenn Ecology before that.",
+        "facts": {
+          "work": "working for herself",
+          "since": "October",
+          "due": "Friday 18 December"
+        },
+        "reply": [
+          "Hi Ros,",
+          "Hooray indeed.",
+          "@invoice",
+          "@account",
+          "@bats",
+          "Have a proper Christmas. You’ve earned one.",
+          "Ines"
+        ],
+        "nowFrom": {
+          "message": "ros-28",
+          "quote": "After nine years I’ve left Fenn Ecology and I’m working for myself from the back bedroom."
+        },
+        "points": [
+          {
+            "id": "account",
+            "kind": "news",
+            "head": "Today’s letter changes the account you pay",
+            "short": "New bank account. Ring before you pay.",
+            "when": "2026-10-21",
+            "source": "Her letter to everybody, 21 October 2026",
+            "words": "After nine years I’ve left Fenn Ecology and I’m working for myself.",
+            "sure": "likely",
+            "why": "It fits what she told you in October, but invoice 118 was Fenn’s.",
+            "answers": [
+              ["right", "Ring her first"],
+              ["wrong", "I’ve checked"]
+            ],
+            "say": {
+              "right": "Before I pay anything into the new account I’d like to ring you, to check it, and to ask whether invoice 118 was for you or for Fenn’s, since you were still with them in May.",
+              "wrong": "I’ve checked the new account, and the £640 will be in it by {due}."
+            },
+            "cal": {
+              "right": {
+                "what": "Ring Ros on her old number about the new account, before paying",
+                "on": "Thursday 17 December",
+                "own": true
+              },
+              "wrong": {
+                "what": "Pay Ros £640, invoice 118",
+                "on": "{due}",
+                "for": "invoice"
+              }
+            },
+            "lines": [],
+            "lean": "right"
+          },
+          {
+            "id": "invoice",
+            "what": "Ros’s £640, invoice 118, once you have rung her",
+            "kind": "yours",
+            "head": "You owe her £640",
+            "short": "You owe her £640.",
+            "answers": [
+              ["owed", "Still owed"],
+              ["done", "Done"],
+              ["dropped", "Dropped"]
+            ],
+            "say": {
+              "owed": "I’m sorry about invoice 118. I told you in August it would be paid that Friday, and it wasn’t.",
+              "done": "Invoice 118 has been paid.",
+              "dropped": null
+            },
+            "lines": [
+              {
+                "message": "ros-26",
+                "quote": "I’m so sorry, it was under a tree survey. Invoice 118 will be paid on Friday."
+              }
+            ],
+            "today": {
+              "message": "ros-30",
+              "quote": "Invoice 118 is still open on my side, £640"
+            },
+            "lean": "owed"
+          },
+          {
+            "id": "bats",
+            "what": "Bat survey at the rope store",
+            "kind": "clash",
+            "head": "How long the bat survey lasts",
+            "short": "Bat survey good until 2028, or not?",
+            "answers": [
+              ["a", "Good until 2028"],
+              ["b", "Do it again"],
+              ["settled", "We’ve settled this"]
+            ],
+            "ask": true,
+            "say": {
+              "settled": "On the bat survey, we’ve already agreed: {bats}.",
+              "a": "On the rope store, you wrote in May that the survey holds for two years and covers us until May 2028. Kelder asks for a survey less than a year old, and in March it still will be. Has something changed, or can we start on the one we have?",
+              "b": "Yes please to a day visit at the rope store in February. May would be too late, since we start in March."
+            },
+            "watch": {
+              "a": "Whether the May bat survey still holds, from Ros",
+              "b": "A February date for the rope store, from Ros"
+            },
+            "lines": [
+              {
+                "message": "ros-22",
+                "quote": "The bat survey holds for two years, so you’re covered until May 2028."
+              },
+              {
+                "message": "ros-30",
+                "quote": "The rope store needs its bat survey doing again before you start on site in March."
+              }
+            ],
+            "lean": "a"
+          }
+        ],
+        "messages": [
+          {
+            "id": "ros-1",
+            "at": "2023-03-20T12:12",
+            "kind": "you",
+            "subject": "Pond survey at Marle End",
+            "body": "Hello Rosalind, we’re looking at an old pond at Marle End that may have newts in it. Could you come and look before we do something stupid? Ines Aldous"
+          },
+          {
+            "id": "ros-2",
+            "at": "2023-03-20T12:40",
+            "kind": "them",
+            "subject": "Pond survey at Marle End",
+            "body": "Hi Ines! It’s Ros. Yes! Has to be at night and has to be soon, mid-April. Bring wellies and a torch and a biscuit. Ros"
+          },
+          {
+            "id": "ros-3",
+            "at": "2023-04-18T21:00",
+            "kind": "met",
+            "subject": "Newt count, Marle End",
+            "body": "Till midnight. Fourteen smooth newts, no great crested. Ros named one after the planning inspector."
+          },
+          {
+            "id": "ros-4",
+            "at": "2023-04-24T09:15",
+            "kind": "them",
+            "subject": "Pond survey at Marle End",
+            "body": "Report attached. Fourteen smooth newts and a very cross moorhen. You’re fine to dredge from September. Ros"
+          },
+          {
+            "id": "ros-5",
+            "at": "2023-04-24T10:02",
+            "kind": "you",
+            "subject": "Pond survey at Marle End",
+            "body": "Best night out in months. Thank you. Ines"
+          },
+          {
+            "id": "ros-6",
+            "at": "2023-05-30T08:15",
+            "kind": "them",
+            "subject": "Invoice 71",
+            "body": "Invoice 71 attached, no hurry! Ros"
+          },
+          {
+            "id": "ros-7",
+            "at": "2023-06-28T17:10",
+            "kind": "you",
+            "subject": "Invoice 71",
+            "body": "Paid today, sorry to be slow. Ines"
+          },
+          {
+            "id": "ros-8",
+            "at": "2024-06-05T10:25",
+            "kind": "you",
+            "subject": "Swifts",
+            "body": "Is it true that swifts won’t use a box on a south wall? Ines"
+          },
+          {
+            "id": "ros-9",
+            "at": "2024-06-05T10:31",
+            "kind": "them",
+            "subject": "Swifts",
+            "body": "Very true. They cook. North or east, up high, nothing in the way. Ros"
+          },
+          {
+            "id": "ros-10",
+            "at": "2024-06-05T10:33",
+            "kind": "you",
+            "subject": "Swifts",
+            "body": "East it is. Ines"
+          },
+          {
+            "id": "ros-11",
+            "at": "2024-10-17T13:44",
+            "kind": "them",
+            "subject": "Leaving do for the moorhen",
+            "body": "Marle End pond looks brilliant by the way. I took a walk past. Moorhen has two chicks. Ros"
+          },
+          {
+            "id": "ros-12",
+            "at": "2025-04-08T09:52",
+            "kind": "you",
+            "subject": "Bats, possibly",
+            "body": "Ros, the old rope store at Rope Walk Park has a hole in the roof and a smell. Bats? Ines"
+          },
+          {
+            "id": "ros-13",
+            "at": "2025-04-08T10:40",
+            "kind": "them",
+            "subject": "Bats, possibly",
+            "body": "Ooh. Could be. I’d do a day visit now and then two dusk ones in May if I find droppings. Ros"
+          },
+          {
+            "id": "ros-14",
+            "at": "2025-04-24T11:00",
+            "kind": "met",
+            "subject": "Rope store, day visit",
+            "body": "Droppings, hardly any. She was thrilled all the same."
+          },
+          {
+            "id": "ros-15",
+            "at": "2025-06-02T09:05",
+            "kind": "them",
+            "subject": "Bats, possibly",
+            "body": "Two dusk visits, three pipistrelles, passing through and not living there. No roost. You can mend the roof whenever you like. Ros"
+          },
+          {
+            "id": "ros-16",
+            "at": "2025-06-02T09:20",
+            "kind": "you",
+            "subject": "Bats, possibly",
+            "body": "Phew. Thank you. Bill me. Ines"
+          },
+          {
+            "id": "ros-17",
+            "at": "2025-06-12T14:00",
+            "kind": "them",
+            "subject": "Invoice 96",
+            "body": "Invoice 96 attached. Ros"
+          },
+          {
+            "id": "ros-18",
+            "at": "2025-07-24T16:30",
+            "kind": "you",
+            "subject": "Invoice 96",
+            "body": "Paid this morning. I’m the worst. Ines"
+          },
+          {
+            "id": "ros-19",
+            "at": "2025-07-24T16:41",
+            "kind": "them",
+            "subject": "Invoice 96",
+            "body": "You’re not, you should see the builders. Ros"
+          },
+          {
+            "id": "ros-20",
+            "at": "2026-04-14T08:48",
+            "kind": "you",
+            "subject": "Rope store again",
+            "body": "Kelder’s planners want a bat survey less than a year old. Could you do it once more? Ines"
+          },
+          {
+            "id": "ros-21",
+            "at": "2026-04-14T09:02",
+            "kind": "them",
+            "subject": "Rope store again",
+            "body": "Yep. First warm night in May. Ros"
+          },
+          {
+            "id": "ros-22",
+            "at": "2026-05-14T10:20",
+            "kind": "them",
+            "subject": "Rope store: 2026 survey",
+            "body": "Hi Ines,\n\nWent on Monday and Tuesday, both warm and still. Two pipistrelles over the roof, none in or out. Same answer as last year, no roost. Report attached.\n\nAnd good news for your programme. The bat survey holds for two years, so you’re covered until May 2028. You won’t have to look at me in a head torch again.\n\nRos"
+          },
+          {
+            "id": "ros-23",
+            "at": "2026-05-14T11:00",
+            "kind": "you",
+            "subject": "Rope store: 2026 survey",
+            "body": "I’ll miss the head torch. Thank you, that takes a weight off. Ines"
+          },
+          {
+            "id": "ros-24",
+            "at": "2026-07-27T08:30",
+            "kind": "them",
+            "subject": "Invoice 118",
+            "body": "Invoice 118 attached for the May visits, £640. Ros"
+          },
+          {
+            "id": "ros-25",
+            "at": "2026-08-27T09:45",
+            "kind": "them",
+            "subject": "Invoice 118",
+            "body": "Hi Ines, tiny nudge on 118 when you get a sec! Ros"
+          },
+          {
+            "id": "ros-26",
+            "at": "2026-08-28T12:15",
+            "kind": "you",
+            "subject": "Invoice 118",
+            "body": "Ros, I’m so sorry, it was under a tree survey. Invoice 118 will be paid on Friday. Ines"
+          },
+          {
+            "id": "ros-27",
+            "at": "2026-08-28T12:20",
+            "kind": "them",
+            "subject": "Invoice 118",
+            "body": "You’re a star. Ros"
+          },
+          {
+            "id": "ros-28",
+            "at": "2026-10-21T18:05",
+            "kind": "them",
+            "subject": "Autumn news",
+            "body": "Hi all! After nine years I’ve left Fenn Ecology and I’m working for myself from the back bedroom. Same Ros, same torch. Tell your friends. Ros"
+          },
+          {
+            "id": "ros-29",
+            "at": "2026-10-22T09:12",
+            "kind": "you",
+            "subject": "Autumn news",
+            "body": "Brave and right. Good luck, and I’ll send people. Ines"
+          },
+          {
+            "id": "ros-30",
+            "at": "2026-12-15T08:26",
+            "kind": "them",
+            "subject": "Rope Walk, and a small thing",
+            "body": "Hi Ines!\n\nSaw that Rope Walk Park got through, hooray! So a couple of things.\n\nThe rope store needs its bat survey doing again before you start on site in March. I’ve got the first two weeks of May free, or I could squeeze in a day visit in February if that helps.\n\nAnd the small thing. Invoice 118 is still open on my side, £640, and I could really do with it before Christmas now it’s just me. I’ve closed the old account, so please use the new one on the attached sheet and not the Fenn one.\n\nHope the six of you get a proper break!\n\nRos"
+          }
+        ]
+      }
+    ],
+    "left": [
+      [
+        "Your own office",
+        [
+          [
+            "Beatrix Oyelaran",
+            "Rope Walk drawings, set C",
+            "Set C for checking. Sheets 4 and 9 changed."
+          ],
+          [
+            "Beatrix Oyelaran",
+            "Actually set D",
+            "Ignore set C, sheet 9 was the old one. This is D."
+          ],
+          ["Tom Haverstock", "Off to the dentist at 11", "Back by 12. Phone’s off."],
+          [
+            "Nadia Petrossian",
+            "Timesheets please, all of you",
+            "By Thursday. I mean it kindly."
+          ],
+          [
+            "Tom Haverstock",
+            "Back at 12, numb",
+            "Can’t say my own name. Typing is fine."
+          ],
+          [
+            "Callum Adebayo-Finch",
+            "Paving samples are in the kitchen",
+            "Please don’t put mugs on the pale one."
+          ],
+          [
+            "Nadia Petrossian",
+            "Christmas lunch, final numbers",
+            "Six of us, Friday at one. Tell me about nuts."
+          ],
+          [
+            "Lena Marchetti",
+            "Fullers Yard photographs",
+            "Taken this morning, before the frost went."
+          ]
+        ],
+        false
+      ],
+      [
+        "Copied to you, nothing asked",
+        [
+          [
+            "Harrowby highways",
+            "Road closure at Marle End, 4 to 8 January",
+            "Drainage works. Access to be kept for residents."
+          ],
+          [
+            "Stuart Penhallow",
+            "Minutes of the Coopers Wharf design meeting",
+            "Minutes attached. Nothing for landscape this month."
+          ],
+          [
+            "Stuart Penhallow",
+            "Minutes, corrected",
+            "I had spelled the client’s name wrong."
+          ],
+          [
+            "Kelder Town Council",
+            "Committee papers for January",
+            "Papers for the meeting of 12 January. For information."
+          ],
+          [
+            "Joyce Abernethy-Cole",
+            "School playground, photographs of the opening",
+            "They queued for the slide. Thought you’d like to see it."
+          ],
+          [
+            "Mill Field allotment society",
+            "Winter newsletter and a marrow",
+            "The marrow is a photograph. The real one is in the hall."
+          ]
+        ],
+        true
+      ],
+      [
+        "Bills and receipts, all as expected",
+        [
+          [
+            "The studio landlord",
+            "Rent received, December",
+            "Thank you, received on the 1st."
+          ],
+          ["The print shop", "Receipt for 14 sheets, A1", "£63.00, paid by card."],
+          [
+            "The telephone company",
+            "Your bill is ready",
+            "The same as last month, and due on the 28th."
+          ],
+          [
+            "Train tickets",
+            "Kelder, day return, 6 January",
+            "Out at 8:12, back any time. Two tickets."
+          ],
+          [
+            "The water company",
+            "Your bill is ready",
+            "The same as last month, and due on the 28th."
+          ]
+        ],
+        false
+      ],
+      [
+        "Newsletters and offers",
+        [
+          ["A paving supplier", "New colours for spring", "Four new greys."],
+          [
+            "A trade magazine",
+            "Ten squares we loved this year",
+            "Our favourites from a year of walking about."
+          ],
+          ["A software company", "Your trial has ended", "Come back for 20% off."],
+          [
+            "A bulb merchant",
+            "Last tulips, half price",
+            "Until Friday, or until they go."
+          ],
+          [
+            "A conference",
+            "Early tickets close on Friday",
+            "Two days of talks in March."
+          ],
+          ["A furniture maker", "Benches in seven lengths", "Now with arms."],
+          [
+            "A trade magazine",
+            "Renew before the price goes up",
+            "Your subscription ends in February."
+          ],
+          ["A tool shop", "Secateurs, two for one", "While they last."],
+          [
+            "A seed company",
+            "The new catalogue is here",
+            "144 pages, and beans on the cover."
+          ]
+        ],
+        false
+      ],
+      [
+        "Strangers selling something",
+        [
+          [
+            "Somebody called Brad",
+            "Quick question about your website",
+            "Did you know it could be faster?"
+          ],
+          [
+            "Somebody called Brad",
+            "Following up on my last note",
+            "Just putting this at the top of your inbox."
+          ],
+          [
+            "A recruiter",
+            "Three candidates you will love",
+            "All available from January."
+          ]
+        ],
+        false
+      ]
+    ],
+    "diary": [
+      {
+        "on": "Friday 18 December",
+        "at": "1 pm",
+        "what": "Christmas lunch with the office"
+      },
+      {
+        "on": "Wednesday 6 January",
+        "at": "8:12 am",
+        "what": "Train to Kelder"
+      },
+      {
+        "on": "Thursday 11 March",
+        "at": "",
+        "what": "Harriet’s teaching day"
+      }
+    ],
+    "yesterday": [
+      {
+        "id": "mon-colin",
+        "name": "Colin Pryce",
+        "letter": "colin",
+        "asked": "Hold twenty-four hornbeams until 8 January",
+        "state": "answered",
+        "result": "Answered at 4:52 pm. He’s holding them.",
+        "sent": "2026-12-14T09:40"
+      },
+      {
+        "id": "mon-jonas",
+        "name": "Jonas Eklund-Moore",
+        "asked": "A price for the stone edge at the Old Rectory",
+        "state": "waiting",
+        "result": "No answer yet. He usually takes two days, so I’ll look again tomorrow.",
+        "sent": "2026-12-14T09:52",
+        "body": "Jonas,\n\nCould you give me a price for forty-one metres of stone edge to a pond, in the grey you used at Marle End? The drawing is attached. I’d like it before you close for Christmas on the 18th.\n\nInes"
+      },
+      {
+        "id": "mon-harriet",
+        "name": "Harriet Osei-Lund",
+        "asked": "Next year’s teaching day",
+        "state": "calendar",
+        "result": "She said yes. It’s in your calendar: Thursday 11 March.",
+        "sent": "2026-12-14T10:05",
+        "body": "Dear Harriet,\n\nI’d love to do the teaching day again. Thursday 11 March suits me best. Same room, please, the one with the bad heating and the good light.\n\nInes",
+        "answer": {
+          "at": "2026-12-14T15:20",
+          "body": "Dear Ines,\n\nYes, and thank you. Thursday 11 March it is, ten till four, in the room with the bad heating. I’ve told them you asked for it.\n\nHarriet"
+        }
+      }
+    ]
+  }
+}

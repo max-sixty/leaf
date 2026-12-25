@@ -104,6 +104,7 @@ from leaf_dev.example_data import (
     data_companion,
     data_file,
     named_source,
+    page_file_trees,
     page_files,
 )
 from leaf_dev.leaf_assets import CACHE as ASSETS_CACHE
@@ -294,10 +295,10 @@ def copy_media(media: Path, page: Path) -> None:
 def incoming_files(source: Path) -> dict[str, bytes]:
     """The authored inputs a preview installs: the markup as builders read it
     (`authored_markup`), and the source's page-owned files."""
-    return {
-        **authored_files(source, page_files(source)),
-        "index.html": authored_markup(source).encode(),
-    }
+    files = {}
+    for tree in page_file_trees(source):
+        files |= authored_files(source, tree)
+    return files | {"index.html": authored_markup(source).encode()}
 
 
 def refresh_media(source: Path, page: Path, run_leaf) -> None:

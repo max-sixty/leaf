@@ -1403,24 +1403,6 @@ def held_stale(context):
     return stale
 
 
-FIRST_PAINT = """() => performance
-  .getEntriesByType('paint')
-  .some(entry => entry.name === 'first-contentful-paint')"""
-
-
-def displayed(page):
-    """Wait for first contentful paint before measuring pre-runtime geometry.
-
-    Visibility checks can force layout before a render-blocking stylesheet arrives;
-    first contentful paint excludes that unstyled reading."""
-    try:
-        page.wait_for_function(FIRST_PAINT)
-    except PlaywrightTimeout as error:
-        raise AssertionError(
-            f"{page.url} never reported a first contentful paint"
-        ) from error
-
-
 def stored_drafts(page) -> dict:
     """The drafts the page's server holds, by context, once this tab has sent it every
     word it holds (`draftsWaiting`, runtime/records/drafts.js): what another tab, another

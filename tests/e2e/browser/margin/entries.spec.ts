@@ -1054,6 +1054,45 @@ test("a margin row leaves with its target before the next paint", async ({
   }
 });
 
+test("a comment on a header leaves the Leaf icon the page seats in it in sight", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 402, height: 714 });
+  const served = await serve(
+    leafPage(
+      "The depot",
+      '<header id="bar" style="display:flex;justify-content:space-between;padding:8px"><span>The depot</span>' +
+        '<lf-leaf-icon></lf-leaf-icon></header><main><h1>Lines out</h1><p>Six leave here.</p></main>',
+    ),
+    {
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Name the town.",
+          anchor: { element: "bar" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const mark = page.locator('[data-lf-margin-for="bar"] .lf-margin-marker');
+  await expect(mark).toBeVisible();
+  await rendered(page);
+  const stands = (part: Locator) =>
+    part.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect);
+  const over = await stands(mark);
+  const icon = await stands(page.locator("lf-leaf-icon"));
+  const clear =
+    over.right <= icon.left ||
+    over.left >= icon.right ||
+    over.bottom <= icon.top ||
+    over.top >= icon.bottom;
+  expect(clear, JSON.stringify({ over, icon })).toBe(true);
+});
+
 test("a comment on a chart's label leaves the labels in sight on a phone", async ({
   page,
   serve,

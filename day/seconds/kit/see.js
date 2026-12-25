@@ -30,6 +30,7 @@
   const CONTROL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[role=button],[role=tab],[role=radio],[role=checkbox],[role=switch],[role=option],[role=menuitem],[role=slider],[role=textbox]';
   const isLeaf = (e) => { for (let n = e; n; n = up(n)) if (n.matches?.(window.__leafChrome ?? "never")) return true; return false; };
   const out = [], controls = [], words = [];
+  let gap = true;
   const kind = (e) => e.getAttribute("role") ?? ({ A: "link", BUTTON: "button", SELECT: "menu", TEXTAREA: "text box", SUMMARY: "opener" }[e.tagName] ?? (e.tagName === "INPUT" ? { checkbox: "checkbox", radio: "radio", range: "slider", submit: "button", button: "button" }[e.type] ?? `${e.type} box` : "text box"));
   const label = (e) => (e.getAttribute("aria-label") || (e.getAttribute("aria-labelledby") ?? "").split(" ").map((i) => i && e.getRootNode().getElementById?.(i)?.textContent).join(" ").trim() || e.labels?.[0]?.innerText || e.title || e.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 80);
   const block = (e) => { while (e && /^(inline|contents)/.test(getComputedStyle(e).display) && getComputedStyle(e).display !== "inline-flex") e = up(e); return e; };
@@ -62,7 +63,10 @@
   };
   const text = (n) => {
     const p = n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentElement, raw = n.data;
-    if (!raw.trim() || !p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE|OPTION|TEXTAREA)$/.test(p.tagName)) return;
+    if (!raw.trim()) return void (gap = true);
+    if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE|OPTION|TEXTAREA)$/.test(p.tagName)) return;
+    const joined = !gap && !/^\s/.test(raw);
+    gap = /\s$/.test(raw);
     const flat = raw.trim().replace(/\s+/g, " "), o = (nth.get(flat) ?? 0) + 1;
     nth.set(flat, o);
     const range = document.createRange();
@@ -80,7 +84,7 @@
       if (!s) continue;
       words.push([`${o}|${flat.slice(0, 400)}|${i}`, m[0], leaf, Math.round(s[0]), Math.round(s[1]), Math.round(r.left), Math.round(r.right)]);
       if (line && Math.abs(line.y - s[1]) < 5) line.t += " " + m[0];
-      else out.push((line = { b, y: s[1], t: m[0], leaf, tight: !/^\s/.test(raw.slice(0, m.index + 1)) && m.index === 0 }));
+      else out.push((line = { b, y: s[1], t: m[0], leaf, tight: joined && m.index === 0 }));
     }
   };
   const walk = (n) => {

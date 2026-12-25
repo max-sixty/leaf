@@ -6,12 +6,12 @@ import os
 import re
 import textwrap
 from copy import deepcopy
-from pathlib import Path
 from typing import cast
 
 import pytest
 import turbohtml
 from interact_support import (
+    ROOT,
     Json,
     Prose,
     answer_refs,
@@ -312,7 +312,7 @@ def test_the_events_reference_gives_every_kind_its_meaning():
     site's Data structures page links that kind to (`leaf_dev.docs.EVENTS_REFERENCE`).
     """
     kinds = cleanup_model.kernel_registry()["$events"]["kinds"]
-    text = (Path(schema_model.__file__).parents[1] / "events.md").read_text()
+    text = (ROOT / "server" / "records" / "events.md").read_text()
     named = re.findall(r'<a id="kind-([a-z_]+)"></a>\*\*`([a-z_]+)`\*\*', text)
     assert sorted(named) == sorted((kind, kind) for kind in kinds)
 

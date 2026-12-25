@@ -368,7 +368,7 @@ _NON_CONTEXT_PI_EVENTS = frozenset(
     {"session_start", "session_shutdown", "tool_result", "agent_start", "agent_settled"}
 )
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_AGENT_CONTEXT_MAP = _REPO_ROOT / "src" / "leaf" / "agent-context.md"
+_AGENT_CONTEXT_MAP = _REPO_ROOT / "server" / "agents" / "agent-context.md"
 
 
 def _section_text(markdown: str, heading: str) -> str:
@@ -402,7 +402,7 @@ def _resolve_cli_command(invocation: str) -> None:
 
 
 def test_agent_context_map_matches_code():
-    """`src/leaf/agent-context.md` names every registered hook that carries context
+    """`server/agents/agent-context.md` names every registered hook that carries context
     (Pi's included) and every catalogue section, and each path, module, function,
     constant and `leaf` command it cites exists."""
     text = _AGENT_CONTEXT_MAP.read_text(encoding="utf-8")
@@ -447,7 +447,15 @@ def test_agent_context_map_matches_code():
 
     # 3. Every backticked repository path, `module.py` and `module.name` exists,
     #    and every `leaf <cmd>` resolves.
-    path_prefixes = ("src/", "browser/", "hooks/", "skills/", "tests/", "worker/")
+    path_prefixes = (
+        "server/",
+        "src/",
+        "browser/",
+        "hooks/",
+        "skills/",
+        "tests/",
+        "worker/",
+    )
     cited_code = re.findall(r"`([^`]+)`", text)
     repo_paths = {
         item

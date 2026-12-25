@@ -27,7 +27,7 @@ server. The page's own declarations don't stop it: if they or the source fail th
 under the new layer, the command says so, and the page makes no new revision until they
 pass. Running `page init` again keeps the selection unless `--package` or
 `--no-packages` replaces it. What the user decided and the agent reported never blocks a
-change. Each records the operation it was admitted under (`events.md`, "Admission",
+change. Each records the operation it was admitted under (`../records/events.md`, "Admission",
 `meaning.state`), so one the new layer still accepts goes on applying, and any other
 stays in the log and sets nothing.
 
@@ -103,7 +103,7 @@ links carry over. Besides `format`, `packages` is the only field a Leaf reads fr
 layer record at another protocol, so both keep their names and meanings through any
 change to that record.
 
-`session-lifetime.md`, "Which Leaf runs a session", says what a Leaf may do to a page
+`../agents/session-lifetime.md`, "Which Leaf runs a session", says what a Leaf may do to a page
 held by a session that runs a different one.
 
 ### A record at another shape
@@ -160,7 +160,7 @@ load, it also reloads once from the same server; if that reload still can't star
 stops asking and leaves reloading to the user.
 
 The server checks an event from a tab running an older layer or runtime as it checks any
-other: against the vocabulary of the event's revision (`events.md`, "Admission"), as the
+other: against the vocabulary of the event's revision (`../records/events.md`, "Admission"), as the
 server composes that layer now. An event that vocabulary can't take is refused, and one
 whose verb kept its name and schema while its meaning changed is recorded in the new
 meaning. The tab reads what the answer says became of the event but not the state beside

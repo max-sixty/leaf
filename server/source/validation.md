@@ -4,7 +4,7 @@ Each input is validated once, where it enters, and code past that point reads it
 directly:
 
 - **An event**, from a browser or a command, as admission appends it ([events.md,
-  "Admission"](events.md#admission)).
+  "Admission"](../records/events.md#admission)).
 - **A page's source**, by `check_source` (`records/authored_checks/source.py`), which
   `page check`, activation, `page stamp` and `page init` all run ("Static validation").
 - **The HTML in an agent's message**, by `authored_checks.admission.check_markup`, which
@@ -46,7 +46,7 @@ These are the decisions behind them:
   an id accepts either.
 - **The past never vetoes a revision.** Wording, placement and vocabulary may all
   change. The check says which threads would move ([events.md,
-  "Revisions"](events.md#revisions)), and activation records the moves together with the
+  "Revisions"](../records/events.md#revisions)), and activation records the moves together with the
   revision.
 - **Each problem has one owner**, so that one run reports everything once. The markup
   rules own the document's markup. The capture, which collects the document and every
@@ -186,7 +186,7 @@ is only evidence, since it can differ from what a widget draws. It is used to:
   gone too (`source_history.revision_moves`);
 - tell the agent about a selection in data. A change to data makes no revision and moves
   no thread. An anchor with an `identity` follows its subject from one value to the next
-  ([events.md, "Anchors"](events.md#anchors)). When the new value no longer holds the
+  ([events.md, "Anchors"](../records/events.md#anchors)). When the new value no longer holds the
   words an open thread quotes, `page check` and each of the agent's answers list that
   thread (`source.dropped_quotes`).
 

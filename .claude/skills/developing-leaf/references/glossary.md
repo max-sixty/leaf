@@ -95,8 +95,8 @@ questions and tasks, and of the lists that show them, the work lists. `src/leaf/
 ## Delivery
 
 `src/leaf/agents/delivery.py` owns deliveries, pickups and acks,
-`src/leaf/records/workflows.py` receipts, `src/leaf/session-lifetime.md` wakes and
-nudges, and `src/leaf/agent-context.md` every path into an agent's context.
+`src/leaf/records/workflows.py` receipts, `server/agents/session-lifetime.md` wakes and
+nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -113,8 +113,8 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 ## Sessions and turns
 
-`src/leaf/session-lifetime.md` owns claims, holds, presence and turns, and
-`src/leaf/agent-context.md`, "Background forks", owns forks.
+`server/agents/session-lifetime.md` owns claims, holds, presence and turns, and
+`server/agents/agent-context.md`, "Background forks", owns forks.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -129,7 +129,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 ## Threads
 
-`src/leaf/events.md` owns threads, anchors and messages, and `leaf thread --help`
+`server/records/events.md` owns threads, anchors and messages, and `leaf thread --help`
 documents each thread command.
 
 | Name | What it is | In each layer | Not |
@@ -140,7 +140,7 @@ documents each thread command.
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` | |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” | *response* |
 | **Anchor** | Where a thread stands on the page | `anchor`, `--quote`, `--element`, `--part`; “§ …” | *section*, for the element an anchor names |
-| **Passage** | The text a comment points at, a list of segments (`src/leaf/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` | |
+| **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` | |
 | **Visual part** | A declared part of a picture that a comment can point at | `anchor.part`, `--part` | *visual* |
 | **Resolution** | The closing in force on a thread | `resolve`, `Thread.resolved`, `--resolve`; “Resolve”, “Resolved” | *close*, *settle* |
 | **Reopen** | Ending a thread's resolution | `reopen`; “Reopen”, “Reply to reopen…” | *unresolve* |
@@ -149,7 +149,7 @@ documents each thread command.
 
 ## Page source and versions
 
-`src/leaf/page-storage.md` owns a page's files and revisions, and `src/leaf/events.md`
+`server/storage/page-storage.md` owns a page's files and revisions, and `server/records/events.md`
 the events that activate and stamp them.
 
 | Name | What it is | In each layer | Not |
@@ -167,7 +167,7 @@ the events that activate and stamp them.
 ## Versions and identities
 
 On their own, *version* and *revision* mean the page's. Name every other one with the
-thing it belongs to, as in *Leaf version*. `src/leaf/layer-registry.md` owns the page
+thing it belongs to, as in *Leaf version*. `server/source/layer-registry.md` owns the page
 protocol and each record's format.
 
 | Name | What it is | In each layer | Not |
@@ -187,7 +187,7 @@ protocol and each record's format.
 
 ## The user's input
 
-`src/leaf/events.md` owns events, admission and undo.
+`server/records/events.md` owns events, admission and undo.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -201,7 +201,7 @@ protocol and each record's format.
 
 ## Pages, packages and layers
 
-`src/leaf/page-storage.md` owns the page directory, and `src/leaf/layer-registry.md`
+`server/storage/page-storage.md` owns the page directory, and `server/source/layer-registry.md`
 composition and the layer record.
 
 | Name | What it is | In each layer | Not |

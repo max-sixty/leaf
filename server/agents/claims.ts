@@ -3,7 +3,7 @@
  *
  * Claims live flat at `claims/<page-key>@68.json`, and each session keeps a symlink
  * to every page it holds at `claims/<session-key>/<page-key>@68.json`, by which any
- * Leaf on the machine finds the session's pages (`src/leaf/session-lifetime.md`,
+ * Leaf on the machine finds the session's pages (`server/agents/session-lifetime.md`,
  * "When a record's shape moved"). `PageClaim` is immutable after publication,
  * `ResolvedClaim` pairs `{ claim, session }`, and `claims.lock` is taken only by
  * `publish`, `remove`, and gone-claim retirement inside `list` (strictly after

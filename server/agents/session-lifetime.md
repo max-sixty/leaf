@@ -174,7 +174,7 @@ pause shows in the terminal, in the band above the prompt.
 
 **When Stop keeps a turn going.** Elsewhere it does so for a page whose layer
 record could not be renewed, or whose source fails the checks once it was
-(`layer-registry.md`). It also does so for a page whose next input nothing would carry
+(`../source/layer-registry.md`). It also does so for a page whose next input nothing would carry
 (`Harness.watcher_live`), such as a Codex session's with no adapter, unless that page is
 a developer preview (`service.is_preview`) with no input waiting. Where no watch follows
 the turn, it does so as well for new input that needs an answer, for each unanswered
@@ -314,7 +314,7 @@ claims the page first. Whether the session that a claim names still holds the pa
 read from that session's own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
-hook or writing command of the session that holds it (`layer-registry.md`, "Page
+hook or writing command of the session that holds it (`../source/layer-registry.md`, "Page
 protocol"). Until then its input waits, though a watch or adapter of the old copy still
 wakes the session for it.
 
@@ -330,7 +330,7 @@ hooks have recorded no root, as Antigravity's record none before its first claim
 whose hooks' record is at another shape.
 
 **When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
-at the shapes it writes (`layer-registry.md`, "Page protocol"). It treats a page as held
+at the shapes it writes (`../source/layer-registry.md`, "Page protocol"). It treats a page as held
 while a claim of another shape stands. Where it can read the claim, it still treats the
 page as held if the claim's session has a lifecycle record of another shape and no
 record of this Leaf's shape for the claim's generation (`service.page_holder`). So

@@ -6,7 +6,7 @@
 # `server/platform/start.js`: `server/main.ts`, or the bundle a harness's copy makes of it
 # at its first command (`server/platform/build.ts`), with
 # `--tsconfig-override="$root/server/vendor/tsconfig.json"`. So a harness session runs
-# the copy it loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs
+# the copy it loaded (`server/agents/session-lifetime.md`, "Which Leaf runs
 # a session"). Which harness session is running, and under what id, is the hook
 # registration's and payload's to say, or a shell command's environment's, never
 # this launcher's.

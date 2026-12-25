@@ -30,13 +30,13 @@ In the page directory:
   named by the SHA-256 of its bytes, and one manifest per revision, `H.json`, which
   names the document, the file at each path and the packages the page selected
   (`revision_artifact.py`). The log says which revisions there are: an event puts one
-  live by naming it `rN-H` ([events.md](events.md), "Revisions"). Its files are durable
+  live by naming it `rN-H` ([events.md](../records/events.md), "Revisions"). Its files are durable
   before that event, and nothing changes or removes one. A file no event leads to is
   left from an activation that never landed and means nothing. The Leaf serving the page
-  supplies the runtime and the layer ([layer-registry.md](layer-registry.md)). A save
+  supplies the runtime and the layer ([layer-registry.md](../source/layer-registry.md)). A save
   that changes nothing makes no new revision.
 
-- `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
+- `events.jsonl` — the append-only log ([events.md](../records/events.md)). An event's seq is its line number
   from 1. A stored line also holds `context`, the harness's own details of the session
   that wrote it, which `event_log.py` takes off for every reader but the page's
   diagnostics. The agent's acknowledgements are events in the log too, so the record of
@@ -57,7 +57,7 @@ In the page directory:
   own record holds it too.
 
 - `layer.json` — the packages the page selects, and the page protocol it was written at
-  ([layer-registry.md](layer-registry.md)). The layer they make is stored nowhere.
+  ([layer-registry.md](../source/layer-registry.md)). The layer they make is stored nowhere.
 
 - `package-copies/<name>/` — the page's copy of each package it selects by path. Leaf copies
   it because the path is relative to where `page init` ran, so no later reader could
@@ -88,7 +88,7 @@ In the page directory:
 
 - `service.json` — whether the page should be served, at what address, for how long and
   by which Leaf, and the identity of the server now running (`server.SERVICE`;
-  [session-lifetime.md](session-lifetime.md#lifetime)). The access key in the page's URL
+  [session-lifetime.md](../agents/session-lifetime.md#lifetime)). The access key in the page's URL
   belongs to the machine, not to the page (`server.host_key`).
 
 - `server.lock` — the running server's lease, whose bytes name that server. A server is
@@ -97,7 +97,7 @@ In the page directory:
   (`leases.py`).
 
 - `serving.lock` — taken by whatever changes which server runs the page or which session
-  holds the page ([session-lifetime.md](session-lifetime.md), "Starting a server").
+  holds the page ([session-lifetime.md](../agents/session-lifetime.md), "Starting a server").
 
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.
@@ -151,7 +151,7 @@ In the state home:
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files
-([session-lifetime.md](session-lifetime.md), "A session's files").
+([session-lifetime.md](../agents/session-lifetime.md), "A session's files").
 
 `page init` on a new page removes any claim, connection grant and render reading that an
 earlier page at the same path left behind. A record whose pages are all gone is removed
@@ -162,7 +162,7 @@ owns it, and only that module's functions write it. The names above leave out th
 of the record's shape. Every such record but `layer.json` has it before the suffix, as
 in `drafts@<since>.json` or `data/<source>@<since>.json`, so two versions of Leaf with
 different shapes never read or overwrite each other's files
-([layer-registry.md](layer-registry.md), "Page protocol").
+([layer-registry.md](../source/layer-registry.md), "Page protocol").
 
 ## Revision delivery
 

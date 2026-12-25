@@ -60,7 +60,7 @@ Done by the agent:
   reply can.
 - <a id="kind-start"></a>**`start`** says the agent has a task in hand, with the line
   the page's status shows. A progress message carrying `start` says the same
-  ("Messages"). `session-lifetime.md`, "Workflows and tasks", says when a start ends.
+  ("Messages"). `../agents/session-lifetime.md`, "Workflows and tasks", says when a start ends.
 - <a id="kind-handover"></a>**`handover`** says that the agent has finished with the
   source it saved so far, so that Leaf may check it and show the user what is wrong with
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to
@@ -97,7 +97,7 @@ passages apart. An empty side says that the passage meets the edge of its text t
 such as a widget's boundary. An omitted side says nothing, so a quote without context
 resolves only where the page holds it once. A browser always writes both sides. An
 agent's command writes them only where Leaf's reading of the file finds the quote once.
-`validation.md`, "Passages", says how a quote is found and where the thread stands when
+`../source/validation.md`, "Passages", says how a quote is found and where the thread stands when
 it isn't.
 
 An anchor on something other than authored words uses other fields:
@@ -158,7 +158,7 @@ The event is the `version` or reply that brought the revision, or else an `activ
 which Leaf writes when it finds the saved source changed because someone opened or read
 the page. Its `revision` is the revision's number, one more than the last, and its `ts`
 the date the revision went live. The revision's files are on disk before the event is
-([page-storage.md](page-storage.md)). Only `revision_activation.py` writes the field.
+([page-storage.md](../storage/page-storage.md)). Only `revision_activation.py` writes the field.
 
 The same event carries what the revision changes, so no reader sees the revision without
 it:
@@ -249,7 +249,7 @@ revision, or with other sections in view, is the attempt the log holds
 since the append may have happened, and the browser sends the same attempt again.
 
 An event is checked against the vocabulary of the revision it was made on, which is the
-widgets and verbs that revision's layer declares (`layer-registry.md`). So changing the
+widgets and verbs that revision's layer declares (`../source/layer-registry.md`). So changing the
 page's layer can't reinterpret a document the user already acted on. What a later reader
 couldn't recover without that vocabulary, admission records in the `meaning` of each
 `action` and `report`:
@@ -266,7 +266,7 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but
-  sets nothing (`layer-registry.md`). A new description or `attention` leaves the event
+  sets nothing (`../source/layer-registry.md`). A new description or `attention` leaves the event
   in force.
 - **`answer`** is present on the action that answers its widget's question. It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too

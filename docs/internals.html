@@ -1397,12 +1397,12 @@ flowchart TD
                     >Pi</a
                   >).
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md"
                     >Session lifetime</a
                   >
                   owns the hooks and adapters behind them.
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/storage/page-storage.md"
                     >Page storage</a
                   >
                   owns revisions and browser replacement.
@@ -1509,7 +1509,7 @@ flowchart TD
                   the protocol unchanged; the build refuses any schema change to a
                   logged event or
                   <code>layer.json</code> until the number moves (<a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md#page-protocol"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).
                 </p>
@@ -1521,7 +1521,7 @@ flowchart TD
                 </p>
                 <p id="leaf-copy-contract">
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md"
                     >Session lifetime</a
                   >
                   owns these rules, and
@@ -2689,7 +2689,8 @@ flowchart TD
               <p id="data-fold-append">
                 Undo appends an event naming the action it withdraws, and both records
                 stay in the log. The rules live in the
-                <a href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
                   >events contract</a
                 >
                 and in the registry's definition of
@@ -3113,7 +3114,7 @@ flowchart TD
                 Typed external data under <code>data/</code> is replaced in place rather
                 than logged, so the feed does not carry it. The events contract's
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md#following-the-log"
+                  href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md#following-the-log"
                   >Following the log</a
                 >
                 gives the feed's whole contract.
@@ -3124,7 +3125,7 @@ flowchart TD
               <ul id="sources-list">
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
                     >Events and threads</a
                   >: every event kind, undo, admission and <code>meaning</code>, and the
                   change feed.
@@ -3146,7 +3147,7 @@ flowchart TD
                 </li>
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md"
                     >Layer composition</a
                   >: how recorded actions read once the page's layer changes.
                 </li>
@@ -5764,7 +5765,7 @@ sequenceDiagram
                   </li>
                   <li id="source-lifetime">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md#watchers"
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md#watchers"
                       >Session lifetime, “Watchers”</a
                     >: how a thread message reaches the main thread as any input does,
                     at its next tool call or at the prompt of a turn the watch wakes, as

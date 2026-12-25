@@ -7,7 +7,7 @@ it checks. A run spends the target's login. Add `--browser` when what the page s
 is part of the change.
 
 The suite only stands in for each harness, and an installed session runs its harness's
-copy of Leaf rather than this checkout (`src/leaf/session-lifetime.md`, "Which Leaf runs
+copy of Leaf rather than this checkout (`server/agents/session-lifetime.md`, "Which Leaf runs
 a session"). So run the journey on the harness a change touches:
 
 - `claude-code` (`commands/journey/_claude_code.py`): after a change to `hooks/hooks.json`,

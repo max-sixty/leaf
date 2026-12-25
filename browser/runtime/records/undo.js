@@ -209,6 +209,7 @@ import { Errors } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
+  activeDraft,
   activeDraftRecord,
   clearDraft,
   commentDraft,
@@ -224,6 +225,10 @@ import {
 import { readEditorsForContext } from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
+import { agentName } from "../state/semantic-state.js";
+import { hasSource } from "../state/work/source.js";
+import { answerWordsWith } from "./questions/answer.js";
+import { readWork } from "./work/place.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
@@ -826,11 +831,13 @@ export const UndoKeys = Html.component({
 // What the user did that the log hadn't answered for as the page went, kept by this
 // browser until the page next opens here, which names each one the log doesn't hold. An
 // act and its undo cancel out, and words come back as a draft instead
-// (records/drafts.js, `tellUnsent`).
+// (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of a
+// widget whose state the act set, stands instead of it.
 const Unsent = Schema.Array(
   Schema.Struct({
     attempt: Schema.String,
     widget: Schema.optional(Schema.String),
+    place: Schema.optional(Schema.String),
     words: Schema.String,
   }),
 );
@@ -848,86 +855,115 @@ const notSent = (get          , one            ) => {
   return {
     attempt: one.event.attempt,
     widget: act.widget,
+    place:
+      act.widget && JSON.stringify([act.widget, act.verb, unitIn(act             )]),
     words: `${undone ? "Not undone" : "Not sent"}: ${what}${what.includes(where) ? "" : ` in ${where}`}`,
   };
 };
-const unsentLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    if (offlineInteractive) return;
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const errors = yield* Errors;
-    const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
-    const browser = KeyValueStore.toSchemaStore(
-      yield* KeyValueStore.KeyValueStore,
-      Unsent,
-    );
-    const run = yield* FiberSet.makeRuntime       ();
-    const left = Option.getOrNull(
-      yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
-    );
-
-    let kept = false;
-    const keep = () => {
-      const { unresolved } = readApplication();
-      const acts = unresolved.flatMap((one) => {
-        const cancelled = unresolved.some(
-          (other) => undoes(other) === one.localId || undoes(one) === other.localId,
-        );
-        const act =
-          cancelled || fromDraft(one.event.attempt)
-            ? null
-            : notSent((atom) => registry.get(atom), one);
-        return act ? [act] : [];
-      });
-      if (acts.length) run(Effect.ignore(browser.set(UNSENT, acts)));
-      else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
-      kept = acts.length > 0;
-    };
-    yield* registered(() => {
-      const onVisibility = () => document.visibilityState === "hidden" && keep();
-      addEventListener("pagehide", keep);
-      document.addEventListener("visibilitychange", onVisibility);
-      return () => {
-        window.removeEventListener("pagehide", keep);
-        document.removeEventListener("visibilitychange", onVisibility);
-      };
-    });
-
-    if (!left) return;
-    const ask = (path        ) =>
-      requestJsonEffect             (
-        pageUrl(path),
-        { cache: "no-store" },
-        "what the log holds",
+// The answer `widget` still stands on, which the agent has in place of one it was never
+// sent.
+const standingAnswer = (get          , widget        ) => {
+  const asked = readWork(get).all.find(
+    (item) => hasSource(item, "widget") && item.source.id === widget,
+  );
+  const words = asked && inlineText(answerWordsWith(get, asked));
+  return words ? `. ${agentName(get)} still has “${words}”` : "";
+};
+const unsentLayer = (showElement             ) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      if (offlineInteractive) return;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const errors = yield* Errors;
+      const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
+      const browser = KeyValueStore.toSchemaStore(
+        yield* KeyValueStore.KeyValueStore,
+        Unsent,
       );
-    yield* Effect.gen(function* () {
-      const state = yield* firstReading((get) => get(runtimeAtoms.state));
-      // leaf.page's published page isn't the user's own until they ask it for
-      // something of theirs, such as their drafts.
-      const own = sessionIsActive()
-        ? state
-        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-      yield* browser.remove(UNSENT);
-      void afterPresentation(() => {
-        for (const { attempt, widget, words } of left) {
-          if (own.events.some((event) => event.attempt === attempt)) continue;
-          const { clear } = errors.raiseError(words);
-          // The log can take it late, and the user can do it again.
-          const over = (get          ) =>
-            get(runtimeAtoms.state)?.events.some(
-              (event) => event.attempt === attempt,
-            ) ||
-            get(runtimeAtoms.unresolved).some((one) => {
-              const again = notSent(get, one);
-              return again?.widget === widget && again?.words === words;
-            }) ||
-            null;
-          void until(over).then(clear);
-        }
+      const run = yield* FiberSet.makeRuntime       ();
+      const left = Option.getOrNull(
+        yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
+      );
+
+      let kept = false;
+      const keep = () => {
+        const { unresolved } = readApplication();
+        const acts = unresolved.flatMap((one) => {
+          const cancelled = unresolved.some(
+            (other) => undoes(other) === one.localId || undoes(one) === other.localId,
+          );
+          const act =
+            cancelled || fromDraft(one.event.attempt)
+              ? null
+              : notSent((atom) => registry.get(atom), one);
+          return act ? [act] : [];
+        });
+        if (acts.length) run(Effect.ignore(browser.set(UNSENT, acts)));
+        else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
+        kept = acts.length > 0;
+      };
+      yield* registered(() => {
+        const onVisibility = () => document.visibilityState === "hidden" && keep();
+        addEventListener("pagehide", keep);
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+          window.removeEventListener("pagehide", keep);
+          document.removeEventListener("visibilitychange", onVisibility);
+        };
       });
-    }).pipe(Effect.ignore, Effect.forkScoped);
-  }),
-);
+
+      if (!left) return;
+      const ask = (path        ) =>
+        requestJsonEffect             (
+          pageUrl(path),
+          { cache: "no-store" },
+          "what the log holds",
+        );
+      yield* Effect.gen(function* () {
+        const state = yield* firstReading((get) => get(runtimeAtoms.state));
+        // leaf.page's published page isn't the user's own until they ask it for
+        // something of theirs, such as their drafts.
+        const own = sessionIsActive()
+          ? state
+          : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+        yield* browser.remove(UNSENT);
+        void afterPresentation(() => {
+          const read           = (atom) => registry.get(atom);
+          for (const { attempt, widget, place, words } of left) {
+            if (own.events.some((event) => event.attempt === attempt)) continue;
+            const { clear } = errors.raiseError(
+              widget ? `${words}${standingAnswer(read, widget)}` : words,
+              {
+                // Over the page's comment box where the user's own words fill it, or the
+                // panel's field would say nothing of the act until those are sent.
+                subject: activeDraft(read, PAGE_DRAFT) && PAGE_DRAFT,
+                press: widget
+                  ? {
+                      action: "show",
+                      command: null,
+                      run: () => showElement({ id: widget }, retainUserIntent()),
+                      anywhere: true,
+                      stands: (get) => elementByIdWith(get, widget) !== null,
+                    }
+                  : null,
+              },
+            );
+            // The log can take it late, and the user can act there again.
+            const over = (get          ) =>
+              get(runtimeAtoms.state)?.events.some(
+                (event) => event.attempt === attempt,
+              ) ||
+              (place &&
+                get(runtimeAtoms.unresolved).some(
+                  (one) => notSent(get, one)?.place === place,
+                )) ||
+              null;
+            void until(over).then(clear);
+          }
+        });
+      }).pipe(Effect.ignore, Effect.forkScoped);
+    }),
+  );
 
 export function createUndo({
   post,
@@ -1199,7 +1235,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer.pipe(Layer.provide(browserStore)),
+      unsentLayer(showElement).pipe(Layer.provide(browserStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

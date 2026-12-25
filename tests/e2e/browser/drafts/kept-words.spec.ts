@@ -27,6 +27,7 @@ import {
   panelView,
   pressDraftControl,
   refuse,
+  resized,
   roundTrip,
   sending,
   told,
@@ -735,6 +736,49 @@ test.describe(
         },
       ));
 
+    test("lost pick says which answer stands and goes to its question", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, baseUrl, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.baseUrl);
+          await sending(page, "the first pick", () => pick(page, "south"));
+          await outage([page], async () => {
+            await pick(page, "north");
+            await composeWith(page, "h1", FIRST);
+            await page.keyboard.press(SEND);
+            await unanswered(page);
+          });
+          await leftBehind(user, port, "North");
+          await served.publish(
+            2,
+            TRIP_PAGE.replace('label="Where?"', 'label="Which way?"'),
+            "renamed",
+          );
+          const p = await reopen(baseUrl());
+          await expectPanelSays(p, "Not sent: Chose “North”");
+          await expect(p.locator("#south")).toHaveAttribute("selected", "");
+          await resized(p, 390, 400);
+          await p.locator(".lf-fp-field").getByRole("button", { name: "Show" }).click();
+          await expect(p.locator("#where")).toBeInViewport();
+          await (await panelControl(p, "errors")).click();
+          await expect(
+            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+          ).toHaveText([
+            "Not sent: Chose “North” in “Where?”. Claude still has “South”",
+          ]);
+          await p.locator(".lf-fp-close").click();
+          await pick(p, "north");
+          await expectPanelSays(p, "Chose “North”", false);
+        },
+      ));
+
     test("playground sent while server gone is named by its button", ({
       browser,
       isolatedSession,
@@ -779,7 +823,7 @@ test.describe(
       });
     });
 
-    test("pick left with a comment waits in Errors menu until comment sends", ({
+    test("pick left with a page comment covers its box until pressed", ({
       browser,
       isolatedSession,
       serve,
@@ -799,14 +843,20 @@ test.describe(
           });
           await leftBehind(user, port, "North");
           const p = await reopen();
+          const cover = p.locator(".lf-fp-field .lf-compose-error");
+          await expect(cover).toHaveText("Not sent: Chose “North” in “Where?”");
+          await cover.click();
+          await expect(cover).toHaveCount(0);
           await expect(await pageComment(p)).toHaveJSProperty("value", FIRST);
-          await expectErrorWaitsInMenu(p, "Not sent: Chose “North” in “Where?”");
-          await pageComment(p);
           await sending(p, "the comment", () => p.keyboard.press(SEND));
           expect(await commentsOf(served)).toEqual([FIRST]);
-          await expectPanelSays(p, "Not sent: Chose “North”");
+          await expectErrorWaitsInMenu(
+            p,
+            "Not sent: Chose “North” in “Where?”",
+            "Show",
+          );
           await pick(p, "north");
-          await expectPanelSays(p, "Not sent", false);
+          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toHaveCount(0);
         },
       ));
 

@@ -534,7 +534,8 @@ export function createField({
       error: error && {
         message: error.message,
         press:
-          error.press?.stands(get) && pressKeys(error.press, get).length > 0
+          error.press?.stands(get) &&
+          (error.press.command === null || pressKeys(error.press, get).length > 0)
             ? pressReading(error.press, get)
             : null,
       },

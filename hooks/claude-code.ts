@@ -307,7 +307,7 @@ let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
-// whether the turn has run a `leaf` command since a step's hook last ran, which may have
+// whether a `leaf` command has ended since a step's hook last ran, which may have
 // queued the agent a line or taken a page no follower lists yet.
 let waiting = false;
 let ranLeaf = false;
@@ -326,18 +326,22 @@ const ranBytes = ($: EngineInterface) =>
     () => 0,
   );
 
-/** Whether a `leaf` command has ended since this last looked, after which the session
- * may hold a page: the follower starts, and the limit holds from the next call until a
- * listing taken after the command shows none. */
+/** Look, after any tool's call, whether a `leaf` command has ended since the last look.
+ * One in the background, in `Monitor` or in a skill's own shell lines ends with no Bash
+ * call of its own. The session may then hold a page: the follower
+ * starts, and the limit holds from the next call until a listing taken after the
+ * command shows none. */
 async function noticeLeaf($: EngineInterface) {
   const size = await ranBytes($);
-  if (size === ranSize) return false;
+  if (size === ranSize) return;
   ranSize = size;
+  // Whoever's call sees it, since a subagent's can end while the main thread's `leaf`
+  // command still runs: the main thread's next call to end hands over what waits.
+  ranLeaf = true;
   leafCommands += 1;
   if (!paused) await limitSteps($, true);
   // Nothing after a call's result may fail it.
   void sessionOf($).then((session) => follow($, session));
-  return true;
 }
 
 // Whether a launch's failure has paused the module's launches, and how many times a
@@ -997,7 +1001,7 @@ export const register: Register = (on, options) => {
     let result;
     try {
       result = await next(e);
-      ranLeaf = (await noticeLeaf($)) || ranLeaf;
+      await noticeLeaf($);
     } finally {
       // In one step with the look below, so that of two ending together one is last.
       running.delete(e.tool_use_id);

@@ -852,6 +852,29 @@ def test_only_a_command_that_runs_leaf_gets_leaves_hook_before_it(
     driven.quit()
 
 
+def test_a_subagents_call_leaves_the_main_threads_leaf_command_noticed(
+    spawn, sessionless, tmp_path
+):
+    """A subagent's call can end after the main thread's `leaf` command did and before
+    the shell call that ran it. The main thread's call still brings what waits."""
+    recording_launcher(tmp_path)
+    driven = ClaudeCode(spawn, "cc-beside", {"pluginRoot": str(tmp_path)})
+    driven.emit("prompt.submit", {"text": "hi"})
+    before = [args for args, _ in launches(tmp_path)]
+    wrote, seen = tmp_path / "wrote", tmp_path / "seen"
+    line = f"{LEAF_ENDED}; touch '{wrote}'; until [ -e '{seen}' ]; do sleep 0.01; done"
+    # The subagent's call starts once `leaf` has ended, and holds the shell call open
+    # until a second one of its calls shows that the first was looked at.
+    first = call("true", "s1", agentId="a1", after=str(wrote))
+    second = call(f"sleep 0.3; touch '{seen}'", "s2", agentId="a1", after=str(wrote))
+    driven.emit(
+        "tool.call",
+        [call(line, "m1", runs=True), first, {**second, "runs": True}],
+    )
+    assert [args for args, _ in launches(tmp_path)] == [*before, HOOK]
+    driven.quit()
+
+
 @pytest.mark.parametrize("failure", ["exit", "missing", "garbled"])
 def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     spawn, sessionless, tmp_path, failure

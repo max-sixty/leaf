@@ -38,6 +38,32 @@ test("fields share one size, large enough to type in with a finger", async ({
   }
 });
 
+// As in the browser that an app such as X opens on an iPhone.
+test("on a short phone window the settings hold its lower half, and no more", async ({
+  browser,
+  serve,
+}) => {
+  const rows = Array.from(
+    { length: 12 },
+    (_, n) => `<label>Setting ${n} <input name="s${n}" value="${n}"></label>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Settings",
+      `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
+<form>${rows}<button type="submit">Send</button></form><p>The preview.</p></lf-playground>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 402, height: 620 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  const { y, height } = (await page.locator("#many > form").boundingBox())!;
+  expect(y).toBeCloseTo(310, 0);
+  expect(y + height).toBeCloseTo(620, 0);
+});
+
 // Chrome on Android moves a slider as a finger lands on it, and leaves it there when the
 // finger goes on to scroll the page.
 test("a scroll that begins on a slider leaves its setting alone, and a drag sets it", async ({

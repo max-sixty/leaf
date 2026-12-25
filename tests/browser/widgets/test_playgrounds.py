@@ -3986,7 +3986,7 @@ def test_undo_takes_back_one_change_in_an_explorer(browser, serve):
         with sending(page, "a setting"):
             change()
     undo(page)
-    expect(says).to_contain_text("Undone: Changed the playground's settings")
+    expect(says).to_contain_text("Undone: Changed your choice")
     expect(hash_field).to_have_value("md5")
     expect(skewed).to_be_checked()
     page.reload()

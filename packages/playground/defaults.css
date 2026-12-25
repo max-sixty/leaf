@@ -610,7 +610,7 @@ lf-playground[controls="rail"] {
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {
-      --lf-playground-deck: max(50dvh, 22rem);
+      --lf-playground-deck: 50dvh;
       display: flex;
       flex-direction: column;
       reading-flow: flex-visual;

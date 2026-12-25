@@ -174,8 +174,9 @@ export const partLanding = (at               , part            ) => {
 // card (`partLanding`), then at the thread's place unless that already shows,
 // centred, or by `block`, as `nearest` for a reader beside the page that moves the
 // page only as far as the place needs (records/thread/destination.js).
-// A part in the page's flow, as a seat's thread is inside its element or under its line
-// of a diff, skips the second landing where the two don't fit the room together, since
+// A message or reply in the page's flow, as under a line of a diff, skips the second
+// landing where the place and it don't fit the room together, and so does any part
+// inside a place taller than its room, as in a seat inside its element, since
 // landing the place would scroll the part back out of view. A card stands fixed over the
 // page by its thread's place, so an arrival in it, as `q` reaching a question in an
 // agent's answer, lands here too.
@@ -190,14 +191,18 @@ export function threadLanding(
   const at = target && focusElement(target);
   const scroll                    = [];
   if (at) scroll.push(partLanding(at, part));
-  const flows = at !== null && at !== where && !offFlow(at);
-  const inside = flows && where instanceof Element && under(at, where);
-  const beside = flows && !inside ? "nearest" : block;
+  const inside =
+    at !== null && at !== where && where instanceof Element && under(at, where);
+  const late =
+    !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
+  const beside = late ? "nearest" : block;
   scroll.push({
     at: where,
     block: beside,
     when: () =>
-      !alreadyShown(where, { block: beside }) && !(flows && !fitsRun(where, at)),
+      !alreadyShown(where, { block: beside }) &&
+      !(inside && !fitsWhole(where)) &&
+      !(late && !fitsRun(where, at)),
   });
   return { where, focus: target, scroll };
 }

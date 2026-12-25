@@ -26,8 +26,14 @@ export const clock = (at) => {
   return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
 };
 
-const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export { counted };
+export const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// A stable key for a message left in the mailbox, so removing another row never shifts it.
+export const mailId = (name, subject) =>
+  `${name} ${subject}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 // A stretch of time as somebody would say it.
 export function stretch(ms) {
@@ -113,6 +119,11 @@ const SILENCE = 100 * DAY;
 
 export function prepare(post) {
   today = time(post.today);
+  closedPeriods = (post.closed ?? []).map((each) => ({
+    from: time(each.from),
+    to: time(each.to),
+    note: each.note,
+  }));
   const letters = post.letters.map((letter) => {
     const { messages } = letter;
     const silences = [];
@@ -498,7 +509,14 @@ export function planOf(letter, state, reply, sends = true) {
     const what = fill(letter, state, entry.what, over);
     const at = (on !== when && timeIn(when)) || entry.at || "";
     return [
-      { date: isoOf(on), on, at, what, ...(point && { point: entry.for ?? point }) },
+      {
+        date: isoOf(on),
+        on,
+        at,
+        what,
+        ...(keys.length === 1 && entry.on === `{${keys[0]}}` && { fact: keys[0] }),
+        ...(point && { point: entry.for ?? point }),
+      },
     ];
   });
   const said = sends ? quoted : [];
@@ -564,11 +582,20 @@ export function doubtsOf(letter, state, reply, also, sends = true) {
       ? [or]
       : [];
   });
+  const shut = (words) => {
+    const when = dayIn(words);
+    if (when === null) return [];
+    const dayStart = Math.floor(when / DAY) * DAY;
+    const dayEnd = dayStart + DAY - 1;
+    return closedPeriods
+      .filter(({ from, to }) => dayEnd >= from && dayStart <= to)
+      .map(({ note }) => note);
+  };
   return [
     ...new Set([
       ...warningsOf(letter, state, reply),
       ...misdated(text),
-      ...used.flatMap((key) => doubt(now(key))),
+      ...used.flatMap((key) => [...doubt(now(key)), ...shut(now(key))]),
       ...late,
       ...vague.map((sentence) => `No day in the calendar for “${sentence}”`),
       ...[
@@ -737,6 +764,7 @@ const monthOf = (name) =>
 const weekdayOf = (name) =>
   WEEKDAYS.findIndex((day) => cutShort(day) === cutShort(name));
 let today = 0;
+let closedPeriods = [];
 // The next day of that name after today's date, since these are all plans.
 const planned = (day, month) => {
   const year = new Date(today).getUTCFullYear();

@@ -267,6 +267,9 @@
             },
             "diary": {
               "type": "array"
+            },
+            "closed": {
+              "type": "array"
             }
           },
           "required": ["today", "letters", "left", "yesterday"],

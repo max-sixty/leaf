@@ -16,6 +16,7 @@
  * can leave the reply and come back as the reader left it. They are kept in the tab at
  * each key and recorded as the field is left. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -23,8 +24,10 @@ import {
   HtmlCommand,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   asReadingRegion,
@@ -40,7 +43,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { afterPresentation, focusDestination } from "/runtime/widget-api.js";
+import { afterPresentation, focusDestination, readWork } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
@@ -69,6 +72,7 @@ import {
   levels,
   likeSides,
   longDate,
+  mailId,
   open,
   owingOf,
   planOf,
@@ -130,6 +134,7 @@ const Msg = UiSchema.TaggedEnum({
   TookBack: {},
   Kept: {},
   Brought: { mail: Text },
+  OpenedThread: { thread: Text },
   Travelled: { id: Schema.Number, key: Text },
 });
 
@@ -187,7 +192,12 @@ const foundIn = (letter, find) => {
 const HANDED = "handed";
 const LEFT = "left";
 const HOW = { now: "Goes now", thursday: "Goes Thursday", none: "No reply" };
-const mailKey = (group, row) => `mail-${group + 1}-${row + 1}`;
+const mailKey = (name, subject) => `mail:${mailId(name, subject)}`;
+const leftMailById = (post, key) => {
+  for (const [, rows] of post.left)
+    for (const row of rows) if (mailKey(row[0], row[1]) === key) return row;
+  return null;
+};
 
 // ---- Commands ------------------------------------------------------------------------
 
@@ -540,12 +550,71 @@ function agree($, point, typed) {
   );
 }
 
+const plainWords = (text) =>
+  String(text ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[*_`#]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const brief = (text, max) => {
+  if (!text || text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const end = Math.max(
+    cut.lastIndexOf(". "),
+    cut.lastIndexOf("? "),
+    cut.lastIndexOf("! "),
+  );
+  if (end >= max * 0.5) return cut.slice(0, end + 1);
+  return `${cut.replace(/\s+\S*$/, "").replace(/[.,;:]+$/, "")}…`;
+};
+
+const Threads = UiAtom.share(
+  Atom.make((get) => {
+    const askingIds = new Set(
+      readWork(get)
+        .work.questions.flat()
+        .map((item) => item?.thread)
+        .filter(Boolean),
+    );
+    return readThreads(get)
+      .threads.filter((thread) => !thread.resolved)
+      .map((thread) => {
+        const userMsg =
+          thread.msgs.find((message) => message.author === "user") ?? thread.msgs[0];
+        const agentMsg =
+          thread.msgs.findLast((message) => message.author === "agent") ?? null;
+        return {
+          id: thread.id,
+          datum: thread.anchor?.datum ?? "",
+          asking: askingIds.has(thread.id),
+          unread: Object.keys(thread.unread ?? {}).length > 0,
+          count: thread.msgs.length,
+          userTs: userMsg?.ts ?? "",
+          userText: plainWords(userMsg?.plainText ?? userMsg?.text ?? ""),
+          agentName: agentMsg?.agent ?? "Assistant",
+          agentText: plainWords(agentMsg?.plainText ?? agentMsg?.text ?? ""),
+        };
+      });
+  }),
+  { name: "Correspondence.threads" },
+);
+
+const threadsForLetter = (threads, letter) =>
+  (threads ?? []).filter(
+    ({ datum }) =>
+      datum === letter.id ||
+      datum.startsWith(`${letter.id}/`) ||
+      letter.byId.has(datum),
+  );
+
 const Correspondence = Html.component({
   name: "lf-correspondence",
   props: Schema.Struct({ ...widgetProps, post: Schema.optional(InputReading()) }),
   model: Model,
   message: Msg,
   reads: {
+    threads: Threads,
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -640,6 +709,7 @@ const Correspondence = Html.component({
     },
     Correcting: ($, { fact }) =>
       $.evolve({ fact, words: factOf(letterAt($), $.props.state, fact) }).run(
+        HtmlCommand.focus(FactField, noop),
         HtmlCommand.select(FactField, noop),
       ),
     Worded: ($, { value }) => $.evolve({ words: value }),
@@ -732,7 +802,21 @@ const Correspondence = Html.component({
       return rewrite($, letter, { skip: { list: [...list, sentence] } });
     },
     Finding: ($) => $.run(HtmlCommand.focus(Find, noop)),
-    Sought: ($, { value }) => $.evolve({ find: value }),
+    Sought: ($, { value }) => {
+      const letter = letterAt($);
+      const found = letter ? foundIn(letter, value) : null;
+      const current = $.model.reading ?? letter?.today.id;
+      if (found?.size && !found.has(current)) {
+        const hit = letter.messages.findLast(({ id }) => found.has(id));
+        if (hit)
+          return $.evolve({
+            find: value,
+            reading: hit.id === letter.today.id ? null : hit.id,
+            pointed: null,
+          });
+      }
+      return $.evolve({ find: value });
+    },
     FoundNext: ($, { by }) => {
       const letter = letterAt($);
       const found = letter ? foundIn(letter, $.model.find) : null;
@@ -829,11 +913,14 @@ const Correspondence = Html.component({
     },
     Brought: ($, { mail }) => {
       const on = !detailOf($.props.state, "bring", mail)?.on;
-      const [group, row] = mail.split("-").slice(1).map(Number);
-      const [name, subject] = postOf($.props).left[group - 1][1][row - 1];
+      const found = leftMailById(postOf($.props), mail);
+      if (!found) return $;
+      const [name, subject] = found;
       const said = `${on ? "Find our history and add to the letters:" : "Leave in the mailbox:"} “${subject}” from ${name}`;
       return $.run(record("bring", { mail, on, said }, said));
     },
+    OpenedThread: ($, { thread }) =>
+      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {
       const post = postOf($.props);
       const letter =
@@ -1078,6 +1165,7 @@ const stateWords = {
 function letterRow(h, post, letter, row) {
   const { state } = h.props;
   const hand = handOf(state, letter);
+  const threads = threadsForLetter(h.reads.threads, letter);
   const over = ["done", "dropped", "settled", "wrong"];
   const point = letter.weighed
     .filter(
@@ -1093,13 +1181,21 @@ function letterRow(h, post, letter, row) {
         Boolean(b.answers.length) - Boolean(a.answers.length),
     )[0];
   const danger = point && inDanger(letter, state, point);
+  const asking = threads.some((each) => each.asking);
   const why = hand
     ? `${HOW[hand.how]}${danger ? `. ${point.short}` : ""}`
     : (point?.short ?? "All settled.");
   return row(
     letter.id,
     hand ? "row handed" : "row",
-    h.span.class("who").children(letter.name),
+    h.span
+      .class("who")
+      .children(
+        letter.name,
+        threads.length
+          ? h.i.class(asking ? "spoke asking" : "spoke").attr("aria-hidden", "true")
+          : null,
+      ),
     strand(h, post, letter, hand),
     h.span
       .class(danger ? "why careful" : "why")
@@ -1217,8 +1313,8 @@ function person(h, model, letter, post) {
         )
         .style({ "--mid": `${shapeOf(model).mid}px` })
         .children(
-          theirs(h, model, letter),
-          points(h, model, letter, diary),
+          theirs(h, model, letter, post),
+          points(h, model, letter, diary, post),
           yours(h, model, letter, post, diary),
         ),
     );
@@ -1351,13 +1447,14 @@ function shapeOf(model) {
 
 // The sentences a thread leads to, down the points: each older than today's letter.
 function hung(letter) {
-  return letter.points.flatMap((point) =>
-    point.lines?.length
+  return letter.points.flatMap((point) => {
+    const items = point.lines?.length
       ? point.lines
           .filter(({ message }) => message !== letter.today.id)
-          .map((line) => ({ point, line }))
-      : [{ point, line: null }],
-  );
+          .map((line) => ({ point, line, extra: null }))
+      : [{ point, line: null, extra: null }];
+    return point.extra ? [...items, { point, line: null, extra: point.extra }] : items;
+  });
 }
 const laneOf = (all, at) => 5 + (all - 1 - at) * LANE;
 
@@ -1417,7 +1514,7 @@ function past(h, model, letter) {
     (to > from ? (at - from) / (to - from) : 1) * (width - gutter - 6 - end);
   const all = hung(letter);
   const bar = 6 + heightOf(letter.today.body) * REACH;
-  const marks = all.map(({ point, line }, at) => {
+  const marks = all.map(({ point, line, extra }, at) => {
     const same = {
       point,
       n: letter.points.indexOf(point) + 1,
@@ -1428,7 +1525,7 @@ function past(h, model, letter) {
     if (!line)
       return {
         ...same,
-        x: x(Math.min(to, time(point.when))),
+        x: x(Math.min(to, time(extra ? extra.when : point.when))),
         news: true,
         foot: BASE + 5,
       };
@@ -1718,14 +1815,14 @@ function stroke(h, { id, kind, body }, at, pressed, pointed, missed) {
 
 // ---- The points ----------------------------------------------------------------------
 
-function points(h, model, letter, diary) {
+function points(h, model, letter, diary, post) {
   return h.section
     .key("points")
     .class("points")
     .attr("aria-label", "What bears on today’s letter")
     .children(
       letter.points.map((point, at) =>
-        pointView(h, model, letter, point, at + 1, diary),
+        pointView(h, model, letter, point, at + 1, diary, post),
       ),
     );
 }
@@ -1736,7 +1833,50 @@ const isSettled = (letter, state, point) =>
 // One point in a morning's letters may be marked as the one to answer with most care.
 const isCareful = inDanger;
 
-function pointView(h, model, letter, point, n, diary) {
+function exchanges(h, threads, datum, todayIso = "") {
+  const list = (threads ?? []).filter((each) => each.datum === datum);
+  if (!list.length) return null;
+  const sameDayAsPost = (ts) =>
+    Boolean(ts && todayIso && ts.slice(0, 10) === todayIso.slice(0, 10));
+  return h.div
+    .key(`exchanges-${datum}`)
+    .class("exchanges")
+    .children(
+      list.map((thread) =>
+        h.button
+          .key(thread.id)
+          .class(thread.asking ? "exchange asking" : "exchange")
+          .attr("type", "button")
+          .on("click", Msg.OpenedThread({ thread: thread.id }))
+          .children(
+            thread.userText
+              ? h.span
+                  .class("who-said")
+                  .children(
+                    sameDayAsPost(thread.userTs)
+                      ? `You, ${clock(thread.userTs)}`
+                      : "You",
+                  )
+              : null,
+            thread.userText
+              ? h.span.class("you-said").children(`“${brief(thread.userText, 120)}”`)
+              : null,
+            h.span
+              .class("agent-did")
+              .children(
+                thread.agentText
+                  ? h.b.key("agent").children(`${thread.agentName}: `)
+                  : null,
+                thread.agentText ? brief(thread.agentText, 130) : "Waiting for reply",
+                " ",
+                h.span.class("more").children(thread.asking ? "Reply ›" : "Read ›"),
+              ),
+          ),
+      ),
+    );
+}
+
+function pointView(h, model, letter, point, n, diary, post) {
   const { state } = h.props;
   const key = pointKey(letter, point);
   const now = answerOf(letter, state, point);
@@ -1752,8 +1892,10 @@ function pointView(h, model, letter, point, n, diary) {
     isSettled(letter, state, point) && "settled",
     model.lit === point.id && "lit",
   ];
-  const lane = (line) => {
-    const at = all.findIndex((each) => each.point === point && each.line === line);
+  const lane = (line, extra = null) => {
+    const at = all.findIndex(
+      (each) => each.point === point && each.line === line && each.extra === extra,
+    );
     return wide && at >= 0
       ? h.i.class("lane").style({ "--lane": `${LANES - laneOf(all.length, at)}px` })
       : null;
@@ -1763,6 +1905,8 @@ function pointView(h, model, letter, point, n, diary) {
     ({ message }) => !wide || message !== letter.today.id,
   );
   const able = !hand && part.available;
+  const dueShown =
+    point.due && Boolean(point.cal?.[now]?.on?.includes(`{${point.due}}`));
   return h.article
     .key(point.id)
     .class(cls.filter(Boolean).join(" "))
@@ -1797,6 +1941,16 @@ function pointView(h, model, letter, point, n, diary) {
             h.blockquote.children(`“${line.quote}”`),
           );
       }),
+      point.extra
+        ? h.figure
+            .key("extra")
+            .class("line-said notice")
+            .children(
+              lane(null, point.extra),
+              h.figcaption.children(h.span.class("when").children(point.extra.source)),
+              h.blockquote.children(point.extra.words),
+            )
+        : null,
       point.lines?.length
         ? null
         : h.figure
@@ -1807,12 +1961,11 @@ function pointView(h, model, letter, point, n, diary) {
               h.figcaption.children(h.span.class("when").children(point.source)),
               h.blockquote.children(point.words),
             ),
-      // A press anywhere on the title raises the point or leaves it out. The numeral is
-      // the control the keyboard reaches, since the title may hold facts to correct.
+      // Only the numeral toggles the point, so drag-selecting the heading or pressing a
+      // fact inside it never raises or lowers the point by accident.
       h.div
         .key("title")
-        .class(able ? "title" : "title still")
-        .on("click", Msg.Raised({ point: point.id }))
+        .class("title still")
         .children(
           h.button
             .class(part.on ? "numeral raised" : "numeral")
@@ -1824,12 +1977,18 @@ function pointView(h, model, letter, point, n, diary) {
               part.on ? "Leave it out of the reply" : "Raise it in the reply",
             )
             .prop("disabled", !able)
+            .on("click", Msg.Raised({ point: point.id }))
             .children(String(n)),
-          h.h3.children(facts(h, model, letter, point.head)),
+          h.div
+            .class("title-words")
+            .children(
+              point.was ? h.del.key("was").class("was").children(point.was) : null,
+              h.h3.children(facts(h, model, letter, point.head)),
+            ),
         ),
       h.p
         .key("aside")
-        .class(point.due && now !== "owed" ? "aside gone" : "aside")
+        .class(point.due && !dueShown ? "aside gone" : "aside")
         .children(asideOf(h, model, letter, point, now, diary)),
       point.answers.length
         ? h.div
@@ -1853,6 +2012,7 @@ function pointView(h, model, letter, point, n, diary) {
       point.ask && now === "settled"
         ? settledOn(h, model, letter, point, Boolean(hand))
         : null,
+      exchanges(h, h.reads.threads, key, post.today),
     );
 }
 
@@ -1909,6 +2069,7 @@ function asideOf(h, model, letter, point, now, diary) {
     const late = slips.map((slip) => slip.late);
     return `${letter.they[2][0].toUpperCase()}${letter.they[2].slice(1)} last ${late.length} dates on site each came in ${late[0]} days late.`;
   }
+  if (point.note) return point.note;
   if (point.due) {
     const typed = retyped(
       letter,
@@ -1917,8 +2078,18 @@ function asideOf(h, model, letter, point, now, diary) {
     ).over;
     if (typed[point.due] === null) return "";
     const day = asDay(typed[point.due] ?? factOf(letter, h.props.state, point.due));
+    const wasDate =
+      !typed[point.due] &&
+      !detailOf(h.props.state, "correct", `${letter.id}/${point.due}`) &&
+      letter.wasFacts?.[point.due];
+    const prompt = point.dueSay ?? "Promise it for {due}.";
     return [
-      ...facts(h, model, letter, "Promise it for {due}.", typed),
+      wasDate
+        ? h.span
+            .key("was-due")
+            .children("Promise it for ", h.del.class("was").children(wasDate), " ")
+        : null,
+      ...facts(h, model, letter, wasDate ? "{due}." : prompt, typed),
       h.span.key("same-day").children(sameDay(diary, letter, day)),
     ];
   }
@@ -2001,7 +2172,7 @@ function body(h, model, letter, message) {
     .map((paragraph, at) => h.p.key(`${message.id}-${at}`).children(within(paragraph)));
 }
 
-function theirs(h, model, letter) {
+function theirs(h, model, letter, post) {
   const message = letter.byId.get(model.reading) ?? letter.today;
   const today = message === letter.today;
   const at = letter.messages.indexOf(message);
@@ -2055,6 +2226,7 @@ function theirs(h, model, letter) {
         .key(`body-${message.id}`)
         .class("body")
         .children(body(h, model, letter, message)),
+      exchanges(h, h.reads.threads, message.id, post.today),
     );
 }
 
@@ -2183,6 +2355,7 @@ function yours(h, model, letter, post, diary) {
                       ),
                     )
                 : null,
+              exchanges(h, h.reads.threads, key, post.today),
               lines(
                 h,
                 "For your calendar",
@@ -2195,23 +2368,44 @@ function yours(h, model, letter, post, diary) {
                   .map((plan) => {
                     const words = sayPlan(plan);
                     const own = words.endsWith("”");
+                    const editable =
+                      !own && plan.fact && letter.facts[plan.fact] !== undefined;
+                    const wasDate =
+                      editable &&
+                      !detailOf(state, "correct", `${letter.id}/${plan.fact}`) &&
+                      letter.wasFacts?.[plan.fact];
                     return h.span.children(
-                      own ? words : `${words}.`,
+                      editable
+                        ? h.span
+                            .key(`plan-${plan.fact}`)
+                            .children(
+                              `${plan.what}: `,
+                              wasDate
+                                ? h.del.key("was").class("was").children(wasDate)
+                                : null,
+                              wasDate ? " " : null,
+                              h.span
+                                .key("fact")
+                                .children(facts(h, model, letter, `{${plan.fact}}`)),
+                              ".",
+                            )
+                        : own
+                          ? words
+                          : `${words}.`,
                       sameDay(diary, letter, plan.on, plan.what),
+                      own ? " " : null,
                       own
-                        ? [
-                            " ",
-                            h.button
-                              .class("quiet-press")
-                              .attr("type", "button")
-                              .on(
-                                "click",
-                                Msg.Skipped({
-                                  sentence: words.slice(words.indexOf("“") + 1, -1),
-                                }),
-                              )
-                              .children("Leave it out"),
-                          ]
+                        ? h.button
+                            .key("leave-out")
+                            .class("quiet-press")
+                            .attr("type", "button")
+                            .on(
+                              "click",
+                              Msg.Skipped({
+                                sentence: words.slice(words.indexOf("“") + 1, -1),
+                              }),
+                            )
+                            .children("Leave it out")
                         : null,
                     );
                   }),
@@ -2351,6 +2545,7 @@ function handed(h, letter, hand, post, marks) {
             )
         : null,
       lookAgain(h, hand.look, warningsOf(letter, h.props.state, [], false)),
+      exchanges(h, h.reads.threads, `${letter.id}/reply`, post.today),
       lines(h, "For your calendar", hand.calendar.map(sayPlan)),
       lines(h, "Still owed, with no date", hand.owing),
       lines(h, "To watch for", hand.watch),
@@ -2372,12 +2567,17 @@ function handedOver(h, post) {
         hand.also ? `${letter.name}, and ${letter.also.name}` : letter.name,
       );
   const all = (field) => hands.flatMap(({ hand }) => hand[field] ?? []);
-  // What was settled or put right, but for the dates, which the calendar shows.
+  // What was settled or put right, but for the dates, which the calendar shows,
+  // and mail requests the agent has already pulled out of Left in the mailbox.
   const learnt = ["answer", "correct", "keep", "bring"].flatMap((verb) =>
     Object.values(state?.[verb]?.units ?? {})
       .map(({ detail }) => detail)
-      .filter(({ on, value }) =>
-        verb === "answer" || verb === "correct" ? value && !isWhen(asWhen(value)) : on,
+      .filter(({ on, value, mail }) =>
+        verb === "answer" || verb === "correct"
+          ? value && !isWhen(asWhen(value))
+          : verb === "bring"
+            ? on && Boolean(leftMailById(post, mail))
+            : on,
       )
       .map(({ said }) => said),
   );
@@ -2470,8 +2670,8 @@ function mailbox(h, post) {
           h.section.key(reason).children(
             h.h3.children(reason, h.span.class("n").children(String(rows.length))),
             h.ul.children(
-              rows.map(([name, subject, body], row) => {
-                const mail = mailKey(group, row);
+              rows.map(([name, subject, body]) => {
+                const mail = mailKey(name, subject);
                 const on = Boolean(detailOf(state, "bring", mail)?.on);
                 return h.li
                   .key(mail)

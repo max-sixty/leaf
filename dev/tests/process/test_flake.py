@@ -101,3 +101,41 @@ def test_flake_copies_share_a_snapshot_but_not_outputs(tmp_path, monkeypatch, sc
     assert subprocess.run(spinning, capture_output=True).stdout == b""
     if flake.BACKGROUND:
         assert bands.read_text() == "1111"
+
+
+def test_flake_counts_each_repeat_of_a_playwright_spec(tmp_path, monkeypatch):
+    flake = importlib.import_module("leaf_dev.commands.suite.flake")
+    repo = Path(flake.__file__).parents[4]
+    (tmp_path / "node_modules").symlink_to(repo / "node_modules")
+    (tmp_path / "playwright.config.ts").write_text(
+        'import { defineConfig } from "playwright/test";\n'
+        'export default defineConfig({ testDir: "e2e",'
+        ' projects: [{ name: "a" }, { name: "b" }] });\n'
+    )
+    (tmp_path / "e2e").mkdir()
+    (tmp_path / "e2e" / "probe.spec.ts").write_text(
+        'import { expect, test } from "playwright/test";\n'
+        'test.describe("probe", () => {\n'
+        '  test("fails on odd repeats", async ({}, info) => {\n'
+        "    expect(info.repeatEachIndex % 2).toBe(0);\n"
+        "  });\n"
+        '  test("skips", async () => test.skip());\n'
+        "});\n"
+    )
+    monkeypatch.setattr(flake, "ROOT", tmp_path)
+    monkeypatch.setattr(flake, "OUT", tmp_path / ".tmp" / "flake")
+    monkeypatch.setattr(flake, "PLAYWRIGHT_CONFIG", tmp_path / "playwright.config.ts")
+    run = CliRunner().invoke
+    result = run(
+        flake.flake, ["--copies", "3", "--project", "a", "e2e/probe.spec.ts:3"]
+    )
+    assert result.exit_code == 1, result.output
+    assert "| `e2e/probe.spec.ts:3 › probe › fails on odd repeats [a]` | 2 | 1 |" in (
+        result.output
+    )
+    assert "e2e/probe.spec.ts:4: Error: expect(received).toBe" in result.output
+    # A selection that names no test is refused rather than read as a green run.
+    result = run(flake.flake, ["e2e/probe.spec.ts:3", "e2e/probe.spec.ts:5"])
+    assert "Playwright ran no test e2e/probe.spec.ts:5 names." in result.output
+    result = run(flake.flake, ["--project", "a", "test_x.py"])
+    assert result.exit_code == 2, result.output

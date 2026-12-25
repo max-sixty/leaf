@@ -52,24 +52,6 @@ from leaf_dev.in_page import threads_in_panel
 PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]'
 PANEL_NEWS = ".lf-fp-head .lf-thread-news"
 
-# macOS draws a thread's scrollbar as an overlay, which takes no room; a styled one
-# takes room on every host, as Linux and Windows, or macOS with a mouse, draw it.
-# Chromium styles a bar with `::-webkit-scrollbar` only once the standard properties
-# are unset. The sheet unsets them a type selector's weight above Leaf's thin bar, so a
-# rule Leaf states on the scroller's own state, such as hiding its bar, still wins.
-THREAD_BARS_TAKE_ROOM = """(() => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`
-    .lf-margin-thread .lf-thread-transcript:not(a),
-    .lf-fp-view:not(a) {
-      scrollbar-width: auto;
-      scrollbar-color: auto;
-    }
-    .lf-margin-thread .lf-thread-transcript::-webkit-scrollbar,
-    .lf-fp-view::-webkit-scrollbar { width: 11px; }`);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-})()"""
-
 
 def seated_reply(thread):
     """The reply row of `thread`, a selector for a thread's node (`:scope` from a

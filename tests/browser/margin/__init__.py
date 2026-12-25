@@ -4,7 +4,6 @@ modules share."""
 import pytest
 from in_page import margin_card, margin_refresh
 from playwright.sync_api import expect
-from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
     leaf_page,
     open_page,
@@ -12,11 +11,9 @@ from render_harness import (
     resized,
     round_trip,
     scroll_settled,
-    sending,
     write,
 )
 
-from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, text_field
 
@@ -26,16 +23,6 @@ COMMENT_ON_QUESTION = {
     "revision": 1,
     "text": "Check whether these jobs can share one visit.",
     "anchor": {"element": "bracket"},
-}
-
-
-# A comment whose lines take the card's whole measure, for a case about the room a
-# placement gives the card rather than the width a short thread takes inside it.
-PARAGRAPH_ON_QUESTION = {
-    **COMMENT_ON_QUESTION,
-    "text": "Check whether these jobs can share one visit: the mounts, the bracket and "
-    "the cable run all need the same ladder and the same afternoon, and one visit would "
-    "halve the call-out charge.",
 }
 
 
@@ -75,15 +62,6 @@ ACTION_ON_QUESTION = {
 }
 
 
-COMMENT_ON_SUGGESTION = {
-    "kind": "comment",
-    "author": "user",
-    "revision": 1,
-    "text": "Check this wording before accepting it.",
-    "anchor": {"element": "sug-refill"},
-}
-
-
 def resized_shell(page, inline_size, height):
     """Resize by the container's own width, independent of scrollbar posture."""
     viewport_width = page.viewport_size["width"]
@@ -98,20 +76,6 @@ def resized_shell(page, inline_size, height):
     assert page.evaluate(
         "() => document.body.getBoundingClientRect().width"
     ) == pytest.approx(inline_size, abs=0.5)
-
-
-ACTION_PAGE = SUGGESTION_PAGE.replace(
-    '<main class="layout-column">',
-    '<main class="layout-column"><section id="action-section">',
-).replace(
-    "</main>",
-    """
-<lf-draft id="draft-ops"><pre>
-  Run the migration before deploying.
-</pre></lf-draft>
-<div style="height: 500px" aria-hidden="true"></div>
-    </section></main>""",
-)
 
 
 FOLDING_PAGE = leaf_page(
@@ -195,13 +159,6 @@ CARD_AT_REST = (
 )
 
 
-# The card's visible outline from its face's bounding box: its top and its foot.
-CARD_OUTLINE = """card => {
-  const face = card.querySelector('.lf-margin-preview-card').getBoundingClientRect();
-  return [face.top, face.bottom];
-}"""
-
-
 LONG_THREAD_ROOT = {
     "kind": "comment",
     "author": "user",
@@ -269,12 +226,6 @@ def open_long_thread(browser, serve, height=900):
     return page, preview, transcript
 
 
-ON_THE_PAGE = (
-    "() => document.activeElement !== document.body && "
-    "!document.activeElement.closest('.lf-chrome')"
-)
-
-
 def leave_card(page):
     """Escape from a card's thread takes the card down in one press, whatever opened it,
     and leaves the user beside the target it is about rather than on any control."""
@@ -282,31 +233,6 @@ def leave_card(page):
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
     assert page.evaluate("() => document.activeElement === document.body")
-
-
-def put_card_away(page):
-    """Take down a card a failed case left open, so the next case starts without one.
-
-    A card put away fades out before it hides, inert, its close button going with it
-    (margin-card.js, `close`), so a card still open is one that isn't inert: the
-    close button of one fading out vanishes under the press that waits for it."""
-    preview = page.locator(".lf-margin-preview")
-    if page.locator(".lf-margin-preview:not([inert])").is_visible():
-        preview.locator(".lf-margin-preview-close").click()
-    expect(preview).to_be_hidden()
-
-
-def seeded_thread(page, page_dir, passage):
-    """Comment on a passage by pointer and let the card go, leaving its thread behind."""
-    page.locator(passage).click(click_count=3)
-    page.locator(".lf-response-control").click()
-    page.keyboard.type(f"A thread on {passage}.")
-    with sending(page, f"the comment on {passage}"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(page_dir)[-1]
-    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    leave_card(page)
-    return sent
 
 
 # Observe the actual editor glyphs without changing its closed-root behavior.

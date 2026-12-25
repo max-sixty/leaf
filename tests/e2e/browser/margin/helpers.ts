@@ -10,6 +10,7 @@ import {
   type Page,
 } from "playwright/test";
 import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
+import type * as MarginCard from "../../../in_page/margin_card.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
@@ -20,6 +21,121 @@ import { takeBrowserErrors } from "../../harness/watches.ts";
 export const contributions = inPage<
   Pick<typeof Contributions, "drawn" | "presses" | "withdraw">
 >("dev/leaf_dev/in_page/contributions.js");
+
+export const marginCardInPage = inPage<typeof MarginCard>(
+  "tests/in_page/margin_card.js",
+);
+
+export const COMMENT_ON_QUESTION = {
+  kind: "comment",
+  author: "user" as const,
+  revision: 1,
+  text: "Check whether these jobs can share one visit.",
+  anchor: { element: "bracket" },
+};
+
+/** A comment whose lines take the card's whole measure, for a case about the room a
+ *  placement gives the card rather than the width a short thread takes inside it. */
+export const PARAGRAPH_ON_QUESTION = {
+  ...COMMENT_ON_QUESTION,
+  text:
+    "Check whether these jobs can share one visit: the mounts, the bracket and " +
+    "the cable run all need the same ladder and the same afternoon, and one visit would " +
+    "halve the call-out charge.",
+};
+
+export const ACTION_ON_QUESTION = {
+  kind: "action",
+  author: "user" as const,
+  revision: 1,
+  widget: "bracket",
+  verb: "choose",
+  detail: { value: ["br-steel"] },
+  answered: true,
+  meaning: {
+    scope: "page",
+    unit: "bracket",
+    depends: ["br-steel", "bracket"],
+    answer: null,
+    state: {
+      origin: "lf-options",
+      unit: "widget",
+      record: { kind: "attribute", attr: "selected" },
+      creates: null,
+      decides: false,
+      detail: {
+        type: "object",
+        properties: {
+          value: {
+            type: "array",
+            items: { type: "string" },
+            uniqueItems: true,
+          },
+        },
+        required: ["value"],
+        additionalProperties: false,
+      },
+    },
+  },
+};
+
+export const LONG_THREAD_PAGE = leafPage(
+  "Long thread",
+  `
+<h1 id="title">Long thread</h1>
+<p>The open questions follow.</p>
+<section id="open"><h2>What this leaves open</h2>
+<p>Two layers close onto the control that opened them rather than the page.</p>
+</section>
+`,
+);
+
+export const LONG_THREAD_ROOT = {
+  kind: "comment",
+  author: "user" as const,
+  revision: 1,
+  text: "What should we do about these, and why are they hard to follow?",
+  anchor: { element: "open" },
+  id: "a".repeat(32),
+  ts: "2026-09-18T18:29:21-07:00",
+};
+
+export const LONG_THREAD = [
+  LONG_THREAD_ROOT,
+  {
+    kind: "reply",
+    author: "agent" as const,
+    agent: "Claude",
+    parent: LONG_THREAD_ROOT.id,
+    responds: LONG_THREAD_ROOT.id,
+    revision: 1,
+    text: Array.from(
+      { length: 12 },
+      (_, idx) =>
+        `${idx + 1}. A layer the mouse opened closes to the page, so the Escape that ` +
+        "follows a click lands where the user was reading rather than on the " +
+        "button they pressed.",
+    ).join("\n\n"),
+    id: "b".repeat(32),
+    ts: "2026-09-18T18:34:26-07:00",
+  },
+  {
+    kind: "reply",
+    author: "user" as const,
+    parent: LONG_THREAD_ROOT.id,
+    revision: 1,
+    text: "Start with the first two.",
+    id: "c".repeat(32),
+    ts: "2026-09-18T18:42:22-07:00",
+  },
+] as const;
+
+export function readCardOutline(card: Locator): Promise<readonly [number, number]> {
+  return card.evaluate((node) => {
+    const face = node.querySelector(".lf-margin-preview-card")!.getBoundingClientRect();
+    return [face.top, face.bottom] as const;
+  });
+}
 
 export const MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
   '<p id="replace">',

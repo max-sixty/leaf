@@ -1,4 +1,4 @@
-/* What tests/browser/margin/test_card_placement.py and its journeys namesake read
+/* What tests/e2e/browser/margin/card-placement.spec.ts and its journeys namesake read
    inside the page: the gap a card keeps from what it is about, and its least width. */
 import {
   cardMinimum,

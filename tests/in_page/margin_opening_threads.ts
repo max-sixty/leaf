@@ -1,4 +1,4 @@
-/* What tests/browser/margin/test_opening_threads.py and its journeys namesake do
+/* What tests/e2e/browser/margin/opening-threads.spec.ts and its journeys namesake do
    inside the page: opening a thread by its route, and the contributions its rows hold
    beside the thread's marker. */
 import {

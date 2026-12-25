@@ -8,16 +8,20 @@ import {
   Config,
   ConfigProvider,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   Layer,
   Path,
   Queue,
   Schedule,
+  Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { LiveLayer } from "../live-layer";
+import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { PageServices } from "../serving/service-record";
@@ -78,36 +82,43 @@ const codexTask = Effect.gen(function* () {
     PATH: `${at("bin")}:${pathService.dirname(process.execPath)}:${yield* Config.String("PATH")}`,
     CODEX_THREAD_ID: session,
   };
-  const typed = yield* Queue.unbounded<string>();
-  const host = yield* spawner.spawn(
-    ChildProcess.make(at("codex"), [], {
-      env,
-      stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
-      stdout: "pipe",
-      stderr: "inherit",
-    }),
-  );
-  const exits = yield* Queue.unbounded<string>();
-  yield* host.stdout.pipe(
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runForEach((line) => Queue.offer(exits, line)),
-    Effect.forkScoped,
-  );
-
   const leafBin = pathService.join(yield* pluginRoot(), "bin", "leaf");
-  /** Run one `leaf` command in the task and return what it printed. */
-  const leaf = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
-    yield* fs.writeFileString(at("stdin"), stdin);
-    yield* Queue.offer(
-      typed,
-      `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(at("stdin"))} > ${shellQuote(at("out"))} 2>&1; echo $?\n`,
+  /** Start a Codex process on the task, and run `leaf` commands in it. */
+  const codex = Effect.gen(function* () {
+    const typed = yield* Queue.unbounded<string>();
+    const host = yield* spawner.spawn(
+      ChildProcess.make(at("codex"), [], {
+        env,
+        stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
+        stdout: "pipe",
+        stderr: "inherit",
+      }),
     );
-    const exit = yield* Queue.take(exits);
-    const out = yield* fs.readFileString(at("out"));
-    assert.strictEqual(exit, "0", `leaf ${args.join(" ")}: ${out}`);
-    return out;
+    const exits = yield* Queue.unbounded<string>();
+    yield* host.stdout.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.runForEach((line) => Queue.offer(exits, line)),
+      Effect.forkScoped,
+    );
+    /** Run one `leaf` command in the task and return what it printed. */
+    const leaf = Effect.fnUntraced(function* (
+      args: ReadonlyArray<string>,
+      stdin = "",
+    ) {
+      yield* fs.writeFileString(at("stdin"), stdin);
+      yield* Queue.offer(
+        typed,
+        `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(at("stdin"))} > ${shellQuote(at("out"))} 2>&1; echo $?\n`,
+      );
+      const exit = yield* Queue.take(exits);
+      const out = yield* fs.readFileString(at("out"));
+      assert.strictEqual(exit, "0", `leaf ${args.join(" ")}: ${out}`);
+      return out;
+    });
+    return { host, leaf };
   });
+  const { host, leaf } = yield* codex;
 
   const context = yield* Layer.build(
     LiveLayer.pipe(
@@ -167,6 +178,7 @@ const codexTask = Effect.gen(function* () {
     adapterLease,
     adapterLog,
     at,
+    codex,
     comment,
     context,
     host,
@@ -236,6 +248,62 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* eventually(readOrUndefined(task.at("bin", "queued"))),
         `${task.session}\n`,
       );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("queues a comment in a task whose hooks last ran before Codex quit", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+      for (const event of ["UserPromptSubmit", "Stop"]) {
+        yield* task.leaf(
+          ["hook", "--harness", "codex"],
+          JSON.stringify({
+            hook_event_name: event,
+            session_id: task.session,
+            turn_id: "turn-1",
+          }),
+        );
+      }
+      yield* task.host.kill();
+      yield* eventually(task.noAdapter);
+
+      const again = yield* task.codex;
+      yield* again.leaf(["server", "start", task.page]);
+      yield* task.comment("Why thistle?");
+
+      assert.strictEqual(
+        yield* eventually(readOrUndefined(task.at("bin", "queued"))),
+        `${task.session}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("starts anew for a task that comes back while its adapter is ending", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+      const starting = yield* Scope.fork(yield* Scope.Scope);
+      const waiting = yield* Scope.fork(yield* Scope.Scope);
+      const comeBack = yield* Effect.gen(function* () {
+        const home = yield* StateHome;
+        const leases = yield* Leases;
+        const fileLock = yield* FileLock;
+        yield* leases
+          .takeLease(home.sessionLeasePath(task.session, "wait"), { supersede: true })
+          .pipe(Scope.provide(waiting));
+        yield* eventually(task.noAdapter);
+        yield* fileLock
+          .acquireForStart(home.sessionStartLockPath(task.session))
+          .pipe(Scope.provide(starting));
+        // An ending adapter lets go of its own lease, then the wait's, then the start lock.
+        return yield* Effect.forkScoped(task.leaf(["server", "start", task.page]));
+      }).pipe(Effect.provide(task.context));
+
+      yield* Fiber.join(comeBack).pipe(Effect.timeoutOption("3 seconds"));
+      yield* Scope.close(waiting, Exit.void);
+      yield* Scope.close(starting, Exit.void);
+      yield* Fiber.join(comeBack);
+
+      assert.isDefined(yield* task.adapter);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -306,22 +306,6 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
 
-  const waitLive = yield* leases.leaseSpeaksHere(
-    home.sessionLeasePath(harness.session, "wait"),
-  );
-  const adapterLeasePath = home.sessionLeasePath(harness.session, "adapter");
-  const adapterLive = yield* fileLock
-    .probeHeld(adapterLeasePath)
-    .pipe(Effect.orElseSucceed(() => false));
-  if (waitLive && !adapterLive) return;
-
-  const executable = yield* findExecutable("codex");
-  if (executable === undefined) {
-    return yield* new RefusedError({
-      reason: "cannot find the `codex` executable on PATH",
-    });
-  }
-
   const startLock = yield* fileLock
     .acquireForStart(home.sessionStartLockPath(harness.session), { deadline })
     .pipe(
@@ -334,8 +318,21 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
       ),
     );
 
-  const runningLeaf = yield* leases.readAdapterLeaf(adapterLeasePath);
-  if (runningLeaf !== undefined && (yield* isRunningLeaf(runningLeaf))) return;
+  const runningLeaf = yield* leases.readAdapterLeaf(
+    home.sessionLeasePath(harness.session, "adapter"),
+  );
+  const delivering =
+    runningLeaf === undefined
+      ? yield* leases.leaseSpeaksHere(home.sessionLeasePath(harness.session, "wait"))
+      : yield* isRunningLeaf(runningLeaf);
+  if (delivering) return;
+
+  const executable = yield* findExecutable("codex");
+  if (executable === undefined) {
+    return yield* new RefusedError({
+      reason: "cannot find the `codex` executable on PATH",
+    });
+  }
 
   const held = yield* claims.held(harness.session);
   if (held.length === 0) {

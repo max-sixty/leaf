@@ -1505,6 +1505,12 @@ lf-flat-hunt .off svg {
     height: calc(100dvh - var(--drag));
     transition: none;
   }
+  /* While something in it is typed in, it grows by what the keyboard covers. */
+  lf-flat-hunt > .side:where(:has(:read-write:focus)) {
+    box-sizing: border-box;
+    height: min(100dvh, var(--sheet) + var(--lf-keyboard, 0px));
+    padding-block-end: var(--lf-keyboard, 0px);
+  }
   .side[data-sheet="low"] .scroll {
     overflow: hidden;
     touch-action: none;
@@ -1514,6 +1520,9 @@ lf-flat-hunt .off svg {
     grid-row: 1;
     position: relative;
     touch-action: none;
+  }
+  :is(.ruler input, .side .handle, .row .open, .folded summary) {
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   .side .handle::before {
     content: "";
@@ -1600,6 +1609,59 @@ lf-flat-hunt .off svg {
   }
   .letter .words-of {
     font-size: 16px;
+  }
+}
+
+/* On its side a phone has no height to lay one over the other. The map and the limits keep
+   the left half, and the page scrolls the column, which lets the browser fold its own bars
+   away and bring what is typed in above the keyboard. */
+@media (width <= 56.25rem) and (height < 30rem) and (orientation: landscape) {
+  body {
+    overflow: visible;
+  }
+  lf-flat-hunt {
+    height: auto;
+  }
+  lf-flat-hunt > .map {
+    position: fixed;
+    inset: 0 50% 146px 0;
+  }
+  lf-flat-hunt > .rulers {
+    position: fixed;
+    inset: auto 50% 0 0;
+  }
+  lf-flat-hunt > .side {
+    position: static;
+    grid-template-rows: 1fr auto;
+    height: auto;
+    min-height: 100dvh;
+    padding-block-end: 0;
+    margin-inline-start: 50%;
+    border-inline-start: 1px solid var(--rule);
+  }
+  .side .handle {
+    display: none;
+  }
+  .side .scroll,
+  .side[data-sheet="low"] .scroll {
+    grid-row: 1;
+    padding-block-start: 14px;
+    overflow: visible;
+    touch-action: auto;
+    --lf-holds-height: 0;
+  }
+  .side .foot {
+    grid-row: 2;
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--paper);
+  }
+  .headings {
+    top: 0;
+  }
+  .send {
+    position: static;
   }
 }
 

@@ -1192,6 +1192,7 @@ lf-low-water .flag.talked.on {
     order: 2;
     padding: 0 var(--gutter) 14px;
     font-size: 17px;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   lf-low-water .arrow {
     width: 56px;
@@ -1220,6 +1221,7 @@ lf-low-water .flag.talked.on {
     margin: 0;
     padding: 11px var(--gutter) !important;
     border-radius: 0;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   lf-low-water .spot::before {
     display: none;

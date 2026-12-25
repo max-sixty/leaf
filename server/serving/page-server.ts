@@ -25,7 +25,6 @@ import {
   HttpEffect,
   HttpMiddleware,
   type HttpPlatform,
-  HttpRouter,
   HttpServerError,
   HttpServerRequest,
   HttpServerResponse,
@@ -64,7 +63,7 @@ import {
 import { Inference } from "../agents/inference/index";
 import { Presence } from "../agents/presence";
 import { randomHex } from "../platform/util";
-import { PageRoutesLayer } from "./routes";
+import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingRuntimeService } from "./runtime";
 import { type SampleRegistry, makeSampleRegistry } from "./samples";
 import {
@@ -632,7 +631,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
   const origin = pageOrigin(advertisedHost, port);
 
-  const routerEffect = yield* HttpRouter.toHttpEffect(PageRoutesLayer);
+  const routerEffect = yield* exactRouter(PageRoutesLayer);
   const httpApp = pageMiddleware({
     source,
     mode,

@@ -1376,6 +1376,21 @@ const onLivePage = <E>(
     ).pipe(Effect.provide(makeTestLayer())),
   );
 
+const writePageFile = Effect.fnUntraced(function* (
+  pageDir: string,
+  name: string,
+  content: string | Uint8Array,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const file = pathService.join(pageDir, "page", name);
+  yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+  yield* fs.writeFile(
+    file,
+    typeof content === "string" ? new TextEncoder().encode(content) : content,
+  );
+});
+
 /** Bind `notes.md` as `note`, with a script, a log and a clip beside it. */
 const bindNote = Effect.fnUntraced(function* (pageDir: string, tempRoot: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -1458,5 +1473,19 @@ describe("what a live page's server answers", () => {
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
         }),
       bindNote,
+    ));
+
+  it("serves a page's own folder whose name differs from Leaf's only in case", () =>
+    onLivePage(
+      ({ ask, post }) =>
+        Effect.gen(function* () {
+          const own = yield* ask("/Media/x.txt");
+          expect(own.status).toBe(200);
+          expect(yield* Effect.promise(() => own.text())).toBe("mine");
+          expect((yield* ask("/api/State")).status).toBe(404);
+          expect((yield* ask("/api/state/")).status).toBe(404);
+          expect((yield* post("/api/Event", {})).status).toBe(404);
+        }),
+      (pageDir) => writePageFile(pageDir, "Media/x.txt", "mine"),
     ));
 });

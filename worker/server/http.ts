@@ -53,7 +53,7 @@ import {
   type PageSourceError,
   makeLivePageSource,
 } from "../../server/serving/page-source";
-import { PageRoutesLayer } from "../../server/serving/routes";
+import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/samples";
 import {
@@ -250,7 +250,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
   const agentHarness = Option.getOrNull(
     yield* Effect.serviceOption(WebsiteCodexHarness),
   );
-  const routerEffect = yield* HttpRouter.toHttpEffect(
+  const routerEffect = yield* exactRouter(
     Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
   );
   const shutdownSignal = yield* Deferred.make<void>();

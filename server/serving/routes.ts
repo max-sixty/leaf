@@ -2,7 +2,7 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Effect, FileSystem, Path, Result, Schema } from "effect";
+import { Effect, FileSystem, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -104,6 +104,16 @@ const refuseEvent = (
   const [st, body] = eventRejection(posted, new RefusedError({ reason }), status);
   return jsonOk(body, st);
 };
+
+/** A router over `routes` that matches an address only as its route spells it. */
+export const exactRouter = <A, E, R>(routes: Layer.Layer<A, E, R>) =>
+  HttpRouter.toHttpEffect(routes).pipe(
+    Effect.provideService(HttpRouter.RouterConfig, {
+      caseSensitive: true,
+      ignoreTrailingSlash: false,
+      ignoreDuplicateSlashes: false,
+    }),
+  );
 
 export const PageRoutesLayer = HttpRouter.use((router) =>
   Effect.gen(function* () {

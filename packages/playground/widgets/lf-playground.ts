@@ -243,15 +243,27 @@ const write = (controls: readonly Control[], value: Json) =>
     return true;
   });
 
+/** A control and the options in it: all that `disabled` can take out of what is sent. */
+const withOptions = (control: Control) => [
+  control,
+  ...control.querySelectorAll<HTMLOptionElement | HTMLOptGroupElement>(
+    "option, optgroup",
+  ),
+];
+
 const copies = (controls: readonly Control[]) => {
   const form = document.createElement("form");
   const own = controls.map((control) => control.cloneNode(true) as Control);
   own.forEach((copy, at) => {
     // One that names its form would not join this one.
     copy.removeAttribute("form");
-    // A script disables a control as the user goes, which says nothing of what it starts on.
-    const source = drawnFrom(controls[at]!);
-    if (source) copy.disabled = "disabled" in source.attrs;
+    // A script disables a control or an option as the user goes, which says nothing of what
+    // it starts on.
+    const live = withOptions(controls[at]!);
+    withOptions(copy).forEach((part, nth) => {
+      const source = drawnFrom(live[nth]!);
+      if (source) part.disabled = "disabled" in source.attrs;
+    });
   });
   form.append(...own);
   // A field may be named as one of its form's own members, which it then hides.

@@ -1342,6 +1342,50 @@ test("a thread card opens on its latest message and fades where words run on", a
   expect((await readCardEdges()).topFade).toBe(true);
 });
 
+test("Save takes the press where a finger scrolled it under a thread's jump", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, `Opening turn. ${LANDING_WORDS}`);
+  for (let turn = 1; turn < 12; turn += 1) {
+    served.appendEvent({
+      kind: "reply",
+      author: turn % 2 ? "agent" : "user",
+      parent: root,
+      text: `Turn ${turn}. ${LANDING_WORDS}`,
+    });
+  }
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  await openPage(page, served.url);
+  await openThreads(page);
+  const thread = await openPanelThread(page, root);
+  const message = thread.locator(".lf-msg").nth(6);
+  await message.getByRole("button", { name: "Edit message", exact: true }).click();
+  const field = message.locator(".lf-msg-editor leaf-text");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Corrected. ");
+  const save = message.locator(".lf-msg-edit-actions").getByRole("button").last();
+  const jump = thread.locator('.lf-thread-jump[data-lf-jump="start"]');
+  const middle = async (press: Locator) => {
+    const box = (await press.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const under = (await middle(save)).y - (await middle(jump)).y;
+  await thread.evaluate((view, by) => {
+    view.closest(".lf-fp-view")!.scrollTop += by;
+  }, under);
+  await rendered(page);
+  const at = await middle(save);
+  expect(Math.abs(at.y - (await middle(jump)).y)).toBeLessThan(2);
+  await sending(page, "the rewrite", () => page.touchscreen.tap(at.x, at.y));
+  await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+  await expect(message).toContainText("Corrected.");
+});
+
 for (const scaled of [false, true] as const) {
   test(`a short window keeps media, choices, and send around the scrolling draft (${scaled ? "scaled" : "unscaled"})`, async ({
     page,

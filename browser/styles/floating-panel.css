@@ -1610,6 +1610,13 @@
     opacity: 1;
     visibility: visible;
   }
+  /* A message's own presses and the words being edited in it scroll past in the jumps'
+     column, so they stand over a jump. What already stood over a message's head stands
+     over it still. */
+  .lf-fp-view
+    :is(.lf-msg-head, .lf-msg-editor .lf-compose-field, .lf-thread-news, .lf-awaited) {
+    z-index: 3;
+  }
 
   /* A list's rows lay out as every list's do (controls.css, `.lf-rows`). A row's words
      stand on one line, cut with an ellipsis where the panel's width runs out, and its

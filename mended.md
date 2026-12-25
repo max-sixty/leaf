@@ -6,4 +6,4 @@
 - hold 4: mended in 7a553f757a
 - hold 8: mended in e2b4b4e43d
 - hold 9 (exit code only): mended in 29a83bd671
-- hold 11: taken
+- hold 11: mended in f9bef53bf8

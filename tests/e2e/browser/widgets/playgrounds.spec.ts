@@ -4348,7 +4348,7 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await openPage(page, served.url);
   const bar = page.locator("#radius > form");
   const words = page.locator("#radius output[name=summary]");
-  const more = bar.locator("footer > [popovertarget][aria-expanded]");
+  const more = bar.locator("footer [popovertarget][aria-expanded]");
   await page.getByLabel("Radius", { exact: true }).fill("9");
   await expect(words).toBeHidden();
   const [bounds, button] = [await bar.boundingBox(), await more.boundingBox()];

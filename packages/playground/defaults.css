@@ -275,8 +275,12 @@ lf-playground[controls="rail"] {
       flex: 0 1 auto;
       white-space: normal;
     }
-    & > [popovertarget] {
-      anchor-name: --lf-playground-more;
+    & > .lf-playground-more {
+      display: contents;
+
+      & > [popovertarget] {
+        anchor-name: --lf-playground-more;
+      }
     }
     /* Until Leaf draws the button that opens it. */
     & > output[name] {
@@ -285,7 +289,7 @@ lf-playground[controls="rail"] {
   }
   /* What the page writes after the buttons, such as what came of a press, stands under
    * them and stays in view with them. */
-  :where(footer > :not(button, input, output, [popover])) {
+  :where(footer > :not(button, input, output, .lf-playground-more)) {
     order: 1;
     flex: 1 0 100%;
     box-sizing: border-box;
@@ -303,25 +307,26 @@ lf-playground[controls="rail"] {
     flip-inline,
     flip-block flip-inline;
   inset: auto;
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: var(--lf-sp-1);
   box-sizing: border-box;
   inline-size: min(26rem, 100dvw - 2 * var(--lf-sp-4));
   max-block-size: 60dvh;
   margin: var(--lf-sp-1) 0;
   padding: var(--lf-sp-2) var(--lf-sp-3) var(--lf-sp-3);
   overflow-y: auto;
+}
+.lf-playground-said > header {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-1);
 
   & > p {
+    flex: 1;
     margin: 0;
-  }
-  & > output {
-    grid-column: 1 / -1;
   }
 }
 .lf-playground-said > output {
+  display: block;
+  margin-block-start: var(--lf-sp-1);
   font: var(--lf-font-widget);
 
   & output {
@@ -342,8 +347,8 @@ lf-playground[controls="rail"] {
     border: 0;
     background: none;
   }
-  [popovertarget]:has(+ .lf-playground-said),
-  .lf-playground-said > button {
+  .lf-playground-more > [popovertarget],
+  .lf-playground-said > header > button {
     display: none;
   }
 }
@@ -489,18 +494,16 @@ lf-playground[controls="rail"] {
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     @scope (lf-playground[controls] > form:first-of-type > footer) to (lf-playground) {
-      :where(:scope > :not(button, input, output, [popover])) {
+      :where(:scope > :not(button, input, output, .lf-playground-more, [hidden])) {
+        display: var(--lf-playground-after, block);
         max-block-size: 5lh;
         overflow-y: auto;
         --lf-holds-height: 1;
       }
     }
     @media (pointer: coarse) {
-      lf-playground[controls]
-        > form:has(:read-write:focus)
-        > footer
-        > :not(button, input, output, [popover]) {
-        display: none;
+      lf-playground[controls] > form:has(:read-write:focus) {
+        --lf-playground-after: none;
       }
     }
   }

@@ -38,7 +38,7 @@ import {
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { readThreads } from "/runtime/threads.js";
+import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import {
   agreement,
@@ -55,6 +55,7 @@ import {
   KEY,
   LEVERS,
   methods,
+  ongoingStudies,
   paragraphs,
   parted,
   PARTS,
@@ -104,8 +105,12 @@ const Msg = UiSchema.TaggedEnum({
   Went: { to: Schema.String },
   Closed: {},
   Sought: { words: Schema.String },
+  Filtered: { filter: Schema.String },
   Opened: { id: Schema.String },
   Aimed: { id: Schema.NullOr(Schema.String) },
+  AimedRule: { id: Schema.NullOr(Schema.String) },
+  OpenedThread: { thread: Schema.String },
+  Composed: { datum: Schema.String },
   Judged: { to: Schema.String, reason: Schema.String, of: Schema.String },
   Agreed: {},
   Asked: { what: Schema.String },
@@ -119,9 +124,9 @@ const Msg = UiSchema.TaggedEnum({
   Dropped: {},
   Locked: {},
   Handed: { what: Schema.String },
-  Copied: {},
+  Copied: { what: Schema.String },
   Saved: {},
-  CopiedIt: {},
+  CopiedIt: { what: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
@@ -133,15 +138,17 @@ const Model = Schema.Struct({
   open: Schema.NullOr(Schema.String),
   trips: Schema.Number,
   aimed: Schema.NullOr(Schema.String),
+  aimedRule: Schema.NullOr(Schema.String),
   pulled: Schema.Array(Schema.String),
   draft: Schema.Record(Schema.String, Schema.String),
   // What a paper's decision still asks: `why` it is out (on a phone), or which paper it is
   // the `twice` of.
   asking: Schema.String,
   soughtTwin: Schema.String,
-  copied: Schema.Boolean,
+  copied: Schema.String,
   // What Find looks for.
   sought: Schema.String,
+  findFilter: Schema.String,
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
@@ -391,10 +398,10 @@ const Swipe = Mount.makeStream("lf-screening/Swipe", {}, (host) =>
 
 const CopyWords = Command.make(
   "CopyWords",
-  { args: { words: Schema.String } },
-  ({ words }) =>
+  { args: { words: Schema.String, what: Schema.String } },
+  ({ words, what }) =>
     Effect.promise(() => navigator.clipboard.writeText(words).catch(() => {})).pipe(
-      Effect.as(Msg.CopiedIt()),
+      Effect.as(Msg.CopiedIt({ what })),
     ),
 );
 const SaveFile = Command.make(
@@ -436,7 +443,10 @@ const DESKS = [
   "record",
   "find",
 ];
-const kept = (props) => (DESKS.includes(props.kept?.desk) ? props.kept.desk : START);
+const kept = (props) => {
+  const desk = props.kept?.desk;
+  return desk && (DESKS.includes(desk) || desk.startsWith("rule:")) ? desk : START;
+};
 
 const capital = (words) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 const settle = ($, to, reason, of = "") => {
@@ -506,18 +516,61 @@ const ORDERS = {
   texts: (papers) =>
     `Find the full texts of the ${plural(papers.length, "paper")} I have let in, and read each against the criteria its abstract couldn’t settle. Tell me where agitation was measured, with the page.`,
   second: (papers, all) =>
-    `Send the record as it stands to the second reviewer: all ${all.papers.length} papers, what you proposed and on which words, what I decided and when, and under which version of the criteria. They judge without seeing my decisions first. Then show me where we differ.`,
+    `Send the record as it stands to the second reviewer: all ${all.papers.length} papers, what you proposed and on which words, what I decided and when, under which version of the criteria${all.standingRules.length ? `, and the ${plural(all.standingRules.length, "standing rule")} added during screening` : ""}. They judge without seeing my decisions first. Then show me where we differ.`,
 };
 
-/** The papers a comment stands on, by id. */
-const Signed = UiAtom.share(
+/** Strip widget HTML, Markdown emphasis, and links for concise inline excerpts. */
+const plainWords = (text) =>
+  String(text ?? "")
+    .replace(/<lf-[\w-]+[\s\S]*?<\/lf-[\w-]+>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const clip = (text, max) => {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const end = Math.max(
+    cut.lastIndexOf(". "),
+    cut.lastIndexOf("? "),
+    cut.lastIndexOf("! "),
+  );
+  if (end >= max * 0.55) return cut.slice(0, end + 1);
+  return `${cut.replace(/\s+\S*$/, "").replace(/[.,;:]+$/, "")}…`;
+};
+
+/** Live threads on the page, projected to the compact facts the desk and criteria show. */
+const Threads = UiAtom.share(
   Atom.make((get) =>
-    readThreads(get)
-      .threads.map(({ anchor }) => anchor?.datum ?? "")
-      .join(" "),
+    readThreads(get).threads.map((thread) => {
+      const userMsg = thread.msgs.find((m) => m.author === "user") ?? thread.msgs[0];
+      const agentMsg = thread.msgs.findLast((m) => m.author === "agent") ?? null;
+      return {
+        id: thread.id,
+        datum: thread.anchor?.datum ?? "",
+        resolved: Boolean(thread.resolved),
+        count: thread.msgs.length,
+        asking: thread.leading?.next_actor === "user",
+        unread: Object.keys(thread.unread ?? {}).length > 0,
+        userText: plainWords(userMsg?.plainText ?? userMsg?.text ?? ""),
+        agentText: plainWords(agentMsg?.plainText ?? agentMsg?.text ?? ""),
+        agentName: agentMsg?.agent ?? "Claude",
+      };
+    }),
   ),
-  { name: "Screening.signed" },
+  { name: "Screening.threads" },
 );
+
+const threadsForPaper = (threads, id) =>
+  threads.filter((thread) => thread.datum === id);
+
+const threadForRule = (threads, rule) =>
+  (rule.thread && threads.find((t) => t.id === rule.thread)) ||
+  threads.find((t) => t.datum === rule.from) ||
+  threads.find((t) => t.datum === `criterion-${rule.part}`) ||
+  null;
 
 const Screening = Html.component({
   name: "lf-screening",
@@ -525,7 +578,7 @@ const Screening = Html.component({
   model: Model,
   message: Msg,
   reads: {
-    signed: Signed,
+    threads: Threads,
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -535,17 +588,23 @@ const Screening = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    size: { width: 0, height: 0, narrow: false },
+    size: {
+      width: 0,
+      height: 0,
+      narrow: typeof matchMedia === "function" && matchMedia(PHONE).matches,
+    },
     desk: kept(props),
     open: null,
     trips: 0,
     aimed: null,
+    aimedRule: null,
     pulled: props.kept?.pulled ?? [],
     draft: props.kept?.draft ?? {},
     asking: "",
     soughtTwin: "",
-    copied: false,
+    copied: "",
     sought: props.kept?.sought ?? "",
+    findFilter: "all",
     shown: null,
   }),
   update: {
@@ -558,13 +617,21 @@ const Screening = Html.component({
         desk: to,
         open: null,
         asking: "",
+        aimedRule: null,
         trips: $.model.trips + 1,
       }).run(keep($, "desk", to)),
     // What lay on the desk waits under the paper, and comes back when it is settled.
     Opened: ($, { id }) => $.evolve({ open: id, aimed: null, asking: "" }),
     Closed: ($) => $.evolve({ open: null, asking: "" }),
     Sought: ($, { words }) => $.evolve({ sought: words }).run(keep($, "sought", words)),
+    Filtered: ($, { filter }) => $.evolve({ findFilter: filter }),
     Aimed: ($, { id }) => ($.model.aimed === id ? $ : $.evolve({ aimed: id })),
+    AimedRule: ($, { id }) =>
+      $.model.aimedRule === id ? $ : $.evolve({ aimedRule: id }),
+    OpenedThread: ($, { thread }) =>
+      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    Composed: ($, { datum }) =>
+      $.run(ComposeThread.make({ datum }).pipe(Command.asNoop)),
     Asked: ($, { what }) => $.evolve({ asking: what }),
     SoughtTwin: ($, { words }) => $.evolve({ soughtTwin: words }),
     Judged: ($, { to, reason, of }) => settle($, to, reason, of),
@@ -736,13 +803,15 @@ const Screening = Html.component({
         }),
       );
     },
-    Copied: ($) =>
-      $.run(
-        CopyWords.make({
-          words: methods($.props.search.value, locked($.props)).join("\n\n"),
-        }),
-      ),
-    CopiedIt: ($) => $.evolve({ copied: true }),
+    Copied: ($, { what }) => {
+      const all = locked($.props);
+      const words =
+        what === "ongoing"
+          ? ongoingTable(all)
+          : methods($.props.search.value, all).join("\n\n");
+      return $.run(CopyWords.make({ words, what }));
+    },
+    CopiedIt: ($, { what }) => $.evolve({ copied: what }),
     Saved: ($) =>
       $.run(
         SaveFile.make({
@@ -828,29 +897,44 @@ const tone = ({ settled, flag, lane, proposal }) =>
   settled ? settled.to : lane === "reread" ? "out" : flag ? "ask" : proposal.to;
 
 function picture(h, model, all) {
-  const { size, aimed, desk } = model;
+  const { size, aimed, aimedRule, desk } = model;
   const { narrow } = size;
   const { bank, pitch, tall, small, tallOf, spots, heads } = arrange(size, all.lanes);
-  const signed = h.reads.signed ?? "";
+  const threads = h.reads.threads ?? [];
+  const discussed = new Set(threads.map(({ datum }) => datum).filter(Boolean));
   const draft = meant(drafted(model));
   const drafting = Object.keys(draft).length > 0;
   const on = current(model, all);
   const carded =
     model.open || ONE.includes(desk) || desk === "check" ? on?.paper.id : null;
+  const activeRuleId =
+    aimedRule ?? (desk.startsWith("rule:") && !model.open ? desk.slice(5) : null);
+  const activeRule = activeRuleId
+    ? (all.standingRules.find((each) => each.id === activeRuleId) ?? null)
+    : null;
   const inHand = new Set(
-    (model.open
-      ? []
-      : isMany(desk)
-        ? twenty(desk, all)
-        : drafting
-          ? touches(h.props, draft)
-              .filter((each) => each.moves || each.reread)
-              .map(({ row }) => row)
-          : []
+    (activeRule
+      ? [...activeRule.moved, ...activeRule.unsure].map((id) => ({ paper: { id } }))
+      : model.open
+        ? []
+        : isMany(desk)
+          ? twenty(desk, all)
+          : drafting
+            ? touches(h.props, draft)
+                .filter((each) => each.moves || each.reread)
+                .map(({ row }) => row)
+            : []
     ).map(({ paper }) => paper.id),
   );
-  const found = desk === "find" && !model.open ? seek(model.sought, all) : null;
-  const lit = found && new Set(found.map(({ paper }) => paper.id));
+  const found =
+    desk === "find" && !model.open
+      ? seekFiltered(model.sought, model.findFilter, all, discussed)
+      : null;
+  const lit = activeRule
+    ? new Set(activeRule.checked)
+    : found
+      ? new Set(found.map(({ paper }) => paper.id))
+      : null;
   const tipped = aimed && all.byId.get(aimed);
   return h.div
     .key("picture")
@@ -899,28 +983,17 @@ function picture(h, model, all) {
         ? all.papers.map((row) => {
             const { paper, settled } = row;
             const spot = spots.get(paper.id);
-            const sign = carded !== paper.id && signed.split(" ").includes(paper.id);
-            const [x, y] = sign ? spot.sign : [spot.x, spot.y];
             const state = settled ? "done" : "wait";
             const held = carded === paper.id || inHand.has(paper.id);
             const dim = lit && !lit.has(paper.id);
+            const noted = discussed.has(paper.id);
             return (
               h.i
                 .key(paper.id)
                 .class(
-                  `mark ${tone(row)} ${state}${held ? " held" : ""}${dim ? " dim" : ""}${PARTS.includes(row.lane) ? " small" : ""}${sign ? " signed" : ""}`,
+                  `mark ${tone(row)} ${state}${held ? " held" : ""}${dim ? " dim" : ""}${PARTS.includes(row.lane) ? " small" : ""}${noted ? " noted" : ""}`,
                 )
-                .style({
-                  transform: `translate(${x}px, ${y}px)`,
-                  ...(sign
-                    ? {
-                        "--dx": `${spot.x - x + 2}px`,
-                        "--dy": `${spot.y - y + 1.5}px`,
-                        "--dw": `${spot.wide - 4}px`,
-                        "--dh": `${spot.tall - 3}px`,
-                      }
-                    : {}),
-                })
+                .style({ transform: `translate(${spot.x}px, ${spot.y}px)` })
                 // The paper on the desk is commented on there, and Leaf takes a datum once.
                 .attrs(carded === paper.id ? {} : paperMarks(paper))
                 .on("click", Msg.Opened({ id: paper.id }))
@@ -992,6 +1065,38 @@ const aside = (lane, { sample: { wrong, read }, lanes }) => {
 const seek = (sought, all, where = wholeText) =>
   sought.trim() ? all.papers.filter(({ paper }) => holds(where(paper), sought)) : null;
 
+const seekFiltered = (sought, filter, all, discussed) => {
+  const base = sought.trim()
+    ? all.papers.filter(({ paper }) => holds(wholeText(paper), sought))
+    : filter === "all"
+      ? null
+      : all.papers;
+  if (!base) return null;
+  if (filter === "reread")
+    return base.filter(
+      ({ paper }) =>
+        Boolean(paper.was) ||
+        all.standingRules.some((r) => r.unsure.includes(paper.id)),
+    );
+  if (filter === "discussed")
+    return base.filter(({ paper }) => discussed.has(paper.id));
+  if (filter === "waiting") return base.filter((row) => !row.settled);
+  if (filter === "settled") return base.filter((row) => Boolean(row.settled));
+  return base;
+};
+
+const ruleCount = (rule) => {
+  const open = rule.unsureOpen?.length ?? rule.unsure.length;
+  return (
+    [
+      rule.moved.length ? `${rule.moved.length} moved` : "",
+      open ? `${open} unsure` : "",
+    ]
+      .filter(Boolean)
+      .join(", ") || `${rule.checked.length} checked`
+  );
+};
+
 /** The piles as a row of buttons, for a window too narrow to press the marks. */
 const piles = (h, { desk }, all) =>
   h.div
@@ -1017,6 +1122,15 @@ const piles = (h, { desk }, all) =>
               aside(lane, all) ? h.i.children(`, ${aside(lane, all)}`) : null,
             ),
         ),
+      all.standingRules.map((rule) =>
+        h.button
+          .key(`prule-${rule.id}`)
+          .class(desk === `rule:${rule.id}` ? "on" : "")
+          .attr("type", "button")
+          .attr("aria-pressed", String(desk === `rule:${rule.id}`))
+          .on("click", Msg.Went({ to: `rule:${rule.id}` }))
+          .children(rule.fromLabel, h.span.class("n").children(` ${ruleCount(rule)}`)),
+      ),
     );
 
 // ---- The criteria at the head ----------------------------------------------------------
@@ -1024,29 +1138,73 @@ const piles = (h, { desk }, all) =>
 const criteria = (h, model, all) => {
   const now = all.versions.at(-1);
   const words = { ...now.words, ...parted(meant(drafted(model))).words };
+  const threads = h.reads.threads ?? [];
+  const { narrow } = model.size;
+  const drawCriterion = (part) => {
+    const partRules = all.standingRules.filter((each) => each.part === part);
+    const skipLevers = partRules.flatMap((each) => each.levers ?? []);
+    const criterionThread = threads.find((t) => t.datum === `criterion-${part}`);
+    const extra = amended(part, all.rules, skipLevers);
+    return h.div
+      .key(part)
+      .class("criterion")
+      .attrs(
+        datumMarks(`criterion-${part}`, null, {
+          identity: `criterion-${part}`,
+          label: CRITERIA[part].name,
+        }),
+      )
+      .children(
+        h.div.class("criterion-head").children(
+          h.h2.children(CRITERIA[part].name),
+          h.button
+            .class("criterion-ask quiet")
+            .attr("type", "button")
+            .attr(
+              "aria-label",
+              criterionThread
+                ? `Open thread on ${CRITERIA[part].name}`
+                : `Comment on ${CRITERIA[part].name}`,
+            )
+            .on(
+              "click",
+              criterionThread
+                ? Msg.OpenedThread({ thread: criterionThread.id })
+                : Msg.Composed({ datum: `criterion-${part}` }),
+            )
+            .children(criterionThread ? "Thread" : "Ask"),
+        ),
+        h.p.children(words[part], extra ? ` ${extra}` : null),
+        partRules.map((rule) => {
+          const active = model.desk === `rule:${rule.id}` && !model.open;
+          return h.button
+            .key(`rule-${rule.id}`)
+            .class(`standing-rule${active ? " on" : ""}`)
+            .attr("type", "button")
+            .attr("aria-pressed", String(active))
+            .on("click", Msg.Went({ to: `rule:${rule.id}` }))
+            .on("pointerenter", ({ pointerType }) =>
+              pointerType === "touch" ? undefined : Msg.AimedRule({ id: rule.id }),
+            )
+            .on("pointerleave", Msg.AimedRule({ id: null }))
+            .on("focus", Msg.AimedRule({ id: rule.id }))
+            .on("blur", Msg.AimedRule({ id: null }))
+            .children(
+              h.span.class("rule-say").children(rule.rule),
+              " ",
+              h.span
+                .class("rule-reach")
+                .children(`${rule.fromLabel} · ${ruleCount(rule)}`),
+            );
+        }),
+      );
+  };
   return h.section
     .key("criteria")
     .class("criteria")
     .attr("aria-label", "Criteria")
     .children(
-      PARTS.map((part) =>
-        h.div
-          .key(part)
-          .class("criterion")
-          .attrs(
-            datumMarks(`criterion-${part}`, null, {
-              identity: `criterion-${part}`,
-              label: CRITERIA[part].name,
-            }),
-          )
-          .children(
-            h.h2.children(CRITERIA[part].name),
-            h.p.children(
-              words[part],
-              amended(part, all.rules) ? ` ${amended(part, all.rules)}` : null,
-            ),
-          ),
-      ),
+      narrow ? null : PARTS.map(drawCriterion),
       h.div
         .key("version")
         .class("version")
@@ -1076,6 +1234,25 @@ const criteria = (h, model, all) => {
               .children("Find"),
           ),
         ),
+      narrow
+        ? h.details
+            .key("phone-criteria")
+            .class("phone-criteria")
+            .attr("data-lf-open-key", "phone-criteria")
+            .children(
+              h.summary
+                .attrs(
+                  datumMarks("phone-criteria", null, {
+                    identity: "phone-criteria",
+                    label: "Criteria and standing rules",
+                  }),
+                )
+                .children(
+                  `Criteria and ${plural(all.standingRules.length, "standing rule")}`,
+                ),
+              h.div.class("phone-criteria-list").children(PARTS.map(drawCriterion)),
+            )
+        : null,
     );
 };
 
@@ -1088,20 +1265,22 @@ function sheet(h, model, all, data) {
       ? checking(h, model, all)
       : model.open || ONE.includes(desk)
         ? single(h, model, all)
-        : desk === "criteria"
-          ? editor(h, model, all)
-          : desk === "record"
-            ? ledger(h, model, all, data)
-            : desk === "find"
-              ? finding(h, model, all)
-              : isList(desk)
-                ? listed(h, model, all)
-                : desk === "check"
-                  ? checking(h, model, all)
-                  : many(h, model, all);
+        : desk.startsWith("rule:")
+          ? ruled(h, model, all, desk.slice(5))
+          : desk === "criteria"
+            ? editor(h, model, all)
+            : desk === "record"
+              ? ledger(h, model, all, data)
+              : desk === "find"
+                ? finding(h, model, all)
+                : isList(desk)
+                  ? listed(h, model, all)
+                  : desk === "check"
+                    ? checking(h, model, all)
+                    : many(h, model, all);
   return h.section
     .key("sheet")
-    .class(`sheet on-${desk}`)
+    .class(`sheet on-${desk.startsWith("rule:") ? "rule" : desk}`)
     .attr("aria-label", "Desk")
     .children(draw);
 }
@@ -1127,6 +1306,8 @@ const lately = (h, all) => {
             h.button
               .class("quiet")
               .attr("type", "button")
+              .attr("title", "Undo (z)")
+              .attr("aria-keyshortcuts", "z")
               .on("click", Msg.TookBack({ verb: last.verb, unit: last.unit }))
               .children("Undo"),
           ]
@@ -1200,8 +1381,9 @@ function abstract(h, { paper, proposal }, marked) {
   });
 }
 
-const about = (h, { paper }) =>
-  h.p
+const about = (h, { paper }, threads = []) => {
+  const paperThread = threadsForPaper(threads, paper.id)[0] ?? null;
+  return h.p
     .key("cite")
     .class("cite")
     .children(
@@ -1212,7 +1394,102 @@ const about = (h, { paper }) =>
         .attr("target", "_blank")
         .attr("rel", "noopener")
         .children("Europe PMC"),
+      paperThread
+        ? null
+        : h.button
+            .key("ask-paper")
+            .class("quiet cite-ask")
+            .attr("type", "button")
+            .on("click", Msg.Composed({ datum: paper.id }))
+            .children("Comment"),
     );
+};
+
+/** Live conversation or standing rule on this paper, with one press to open the thread. */
+function exchange(h, row, all, threads) {
+  const { paper } = row;
+  const direct = threadsForPaper(threads, paper.id);
+  if (direct.length) {
+    const t = direct.at(-1);
+    const rule = all.standingRules.find((r) => r.from === paper.id) ?? null;
+    return h.div
+      .key(`exchange-${t.id}`)
+      .class("exchange")
+      .children(
+        h.p.class("ex-who").children("Sunniva"),
+        h.div.class("ex-body").children(
+          h.q.children(clip(t.userText, 195)),
+          t.agentText
+            ? h.p.class("ex-reply").children(
+                h.b.children(`${t.agentName}: `),
+                clip(t.agentText, 195),
+                " ",
+                h.button
+                  .class("quiet")
+                  .attr("type", "button")
+                  .on("click", Msg.OpenedThread({ thread: t.id }))
+                  .children(t.asking ? "Answer" : "Read exchange"),
+                rule
+                  ? [
+                      " · ",
+                      h.button
+                        .class("quiet")
+                        .attr("type", "button")
+                        .on("click", Msg.Went({ to: `rule:${rule.id}` }))
+                        .children(`${rule.checked.length} checked`),
+                    ]
+                  : null,
+              )
+            : h.p.class("ex-reply").children(
+                "Waiting for reply · ",
+                h.button
+                  .class("quiet")
+                  .attr("type", "button")
+                  .on("click", Msg.OpenedThread({ thread: t.id }))
+                  .children("Open thread"),
+              ),
+        ),
+      );
+  }
+  const hit = all.standingRules.find(
+    (r) => r.moved.includes(paper.id) || r.unsure.includes(paper.id),
+  );
+  if (!hit) return null;
+  const ruleThread = threadForRule(threads, hit);
+  return h.div
+    .key(`rule-hit-${hit.id}`)
+    .class("exchange")
+    .children(
+      h.p.class("ex-who").children(CRITERIA[hit.part].short),
+      h.div.class("ex-body").children(
+        h.p.class("ex-reply").children(
+          h.b.children(hit.rule),
+          " — from ",
+          h.button
+            .class("quiet")
+            .attr("type", "button")
+            .on("click", Msg.Opened({ id: hit.from }))
+            .children(hit.fromLabel),
+          ruleThread
+            ? [
+                " · ",
+                h.button
+                  .class("quiet")
+                  .attr("type", "button")
+                  .on("click", Msg.OpenedThread({ thread: ruleThread.id }))
+                  .children("Read exchange"),
+              ]
+            : null,
+          " · ",
+          h.button
+            .class("quiet")
+            .attr("type", "button")
+            .on("click", Msg.Went({ to: `rule:${hit.id}` }))
+            .children(`${hit.checked.length} reached`),
+        ),
+      ),
+    );
+}
 
 /** What the agent read, criterion by criterion, with the words it read it from. Pressing
  *  a reading corrects it, and the proposal follows. */
@@ -1225,10 +1502,11 @@ const readings = (h, { code, paper, proposal, waits }) =>
         const { name, letters } = CRITERIA[part];
         const turns = proposal.to !== "in" && proposal.on === part;
         const span = paper.says[KEY[part]];
+        const prev = paper.was?.[part];
         return h.div
           .key(part)
           .class(
-            `reading${turns ? " turns" : ""}${code[at] !== paper.code[at] ? " changed" : ""}`,
+            `reading${turns ? " turns" : ""}${code[at] !== paper.code[at] || prev ? " changed" : ""}`,
           )
           .children(
             h.span.key("name").class("name").children(name),
@@ -1256,7 +1534,9 @@ const readings = (h, { code, paper, proposal, waits }) =>
                   ? h.span
                       .class("was")
                       .children(`Claude read: ${letters[paper.code[at]]}`)
-                  : null,
+                  : prev
+                    ? h.span.class("was").children(`Was: ${letters[prev]}`)
+                    : null,
                 span ? h.q.children(paper.abstract.slice(...span)) : null,
                 waits.has(part)
                   ? h.span
@@ -1407,6 +1687,16 @@ function single(h, model, all) {
       message: says("out", reason),
     })),
     { id: "screening.later", title: "Later", keys: ["l"], message: says("later") },
+    ...(all.last
+      ? [
+          {
+            id: "screening.undo",
+            title: "Undo last",
+            keys: ["z"],
+            message: Msg.TookBack({ verb: all.last.verb, unit: all.last.unit }),
+          },
+        ]
+      : []),
   ];
   return withKeys(h, { title: "Judging a paper", rows, at: "host" }, (keys) => [
     head(h, model, all, name, place),
@@ -1414,23 +1704,29 @@ function single(h, model, all) {
       h,
       model,
       `paper-${paper.id}-${row.code}`,
-      h.article
-        .key("card")
-        .class("card")
+      h.div
+        .key("frame")
+        .class("card-frame")
         .attr("tabindex", "-1")
         .attr("data-start", "")
-        .attrs(paperMarks(paper))
-        .onMount(Swipe())
         .children(
-          about(h, row),
-          h.h2.key("title").children(paper.title),
-          turn(h, row),
-          doubles(h, row, all),
-          readings(h, row),
-          h.div
-            .key("abstract")
-            .class("abstract")
-            .children(abstract(h, row, true)),
+          h.article
+            .key("card")
+            .class("card")
+            .attrs(paperMarks(paper))
+            .onMount(Swipe())
+            .children(
+              about(h, row, h.reads.threads ?? []),
+              h.h2.key("title").children(paper.title),
+              turn(h, row),
+              exchange(h, row, all, h.reads.threads ?? []),
+              doubles(h, row, all),
+              readings(h, row),
+              h.div
+                .key("abstract")
+                .class("abstract")
+                .children(abstract(h, row, true)),
+            ),
         ),
     ),
     h.div
@@ -1652,24 +1948,43 @@ function pair(h, paper, kept, off) {
     .key(paper.id)
     .class(off ? "pair off" : "pair")
     .children(
-      h.div
-        .class("what")
-        .children(
-          record("this", differ(mine, theirs), paper),
-          record(
-            "kept",
-            [
-              h.span.key("keeps").class("keeps").children("Keeps "),
-              ...differ(theirs, mine),
-            ],
-            kept,
-          ),
-          h.p
-            .key("shared")
-            .children(
-              shared && words < 0.5 ? h.mark.class("decides").children(shared) : shared,
-            ),
+      h.div.class("what").children(
+        record("this", differ(mine, theirs), paper),
+        record(
+          "kept",
+          [
+            h.span.key("keeps").class("keeps").children("Keeps "),
+            ...differ(theirs, mine),
+          ],
+          kept,
         ),
+        h.p
+          .key("shared")
+          .children(
+            shared && words < 0.5 ? h.mark.class("decides").children(shared) : shared,
+          ),
+        words !== null && words < 0.8
+          ? h.details
+              .key("compare")
+              .class("pair-compare")
+              .attr("data-lf-open-key", `pair-${paper.id}`)
+              .children(
+                h.summary.children("Compare abstracts"),
+                h.div
+                  .class("pair-cols")
+                  .children(
+                    h.div.children(
+                      h.b.children(cite(paper)),
+                      h.p.children(paper.abstract),
+                    ),
+                    h.div.children(
+                      h.b.children(`Keeps: ${cite(kept)}`),
+                      h.p.children(kept.abstract),
+                    ),
+                  ),
+              )
+          : null,
+      ),
       h.button
         .class("pull")
         .attr("type", "button")
@@ -1833,12 +2148,24 @@ function checking(h, model, all) {
     ["ask", "Should have asked", "2"],
     ["in", "Should be in", "3"],
   ];
-  const rows = options.map(([said, title, key]) => ({
-    id: `screening.check-${said}`,
-    title,
-    keys: [key],
-    message: Msg.Checked({ said }),
-  }));
+  const rows = [
+    ...options.map(([said, title, key]) => ({
+      id: `screening.check-${said}`,
+      title,
+      keys: [key],
+      message: Msg.Checked({ said }),
+    })),
+    ...(all.last
+      ? [
+          {
+            id: "screening.undo",
+            title: "Undo last",
+            keys: ["z"],
+            message: Msg.TookBack({ verb: all.last.verb, unit: all.last.unit }),
+          },
+        ]
+      : []),
+  ];
   return withKeys(h, { title: "Random check", rows, at: "host" }, (keys) => [
     head(h, model, all, NAMES.check, place),
     gauge(h, all),
@@ -1846,19 +2173,24 @@ function checking(h, model, all) {
       h,
       model,
       `check-${row.paper.id}`,
-      h.article
-        .key("card")
-        .class("card")
+      h.div
+        .key("frame")
+        .class("card-frame")
         .attr("tabindex", "-1")
         .attr("data-start", "")
-        .attrs(paperMarks(row.paper))
         .children(
-          about(h, row),
-          h.h2.key("title").children(row.paper.title),
-          h.div
-            .key("abstract")
-            .class("abstract")
-            .children(abstract(h, row, false)),
+          h.article
+            .key("card")
+            .class("card")
+            .attrs(paperMarks(row.paper))
+            .children(
+              about(h, row),
+              h.h2.key("title").children(row.paper.title),
+              h.div
+                .key("abstract")
+                .class("abstract")
+                .children(abstract(h, row, false)),
+            ),
         ),
     ),
     h.div
@@ -1939,23 +2271,31 @@ function editor(h, model, all) {
     ({ row, reread, moves }) => !reread && !moves && row.lane === "reread",
   ).length;
   const backs = touched.filter(({ was, row }) => was.settled && !row.settled).length;
-  const readAs = (part, letter) =>
-    now.papers.filter(
+  const readAs = (part, letter) => {
+    const rows = now.papers.filter(
       (row) =>
         row.code[PARTS.indexOf(part)] === letter &&
         !row.twinned &&
         row.settled?.on !== "twice",
-    ).length;
+    );
+    const waiting = rows.filter((row) => !row.settled).length;
+    return { total: rows.length, waiting };
+  };
   const lever = ([of, letter, name]) => {
     const key = `${of}.${letter}`;
     const value = all.rules[of][letter];
+    const { total, waiting } = readAs(of, letter);
     return h.fieldset
       .key(key)
       .class(`lever${key in draft ? " changed" : ""}`)
       .children(
         h.legend.children(
           name,
-          h.span.class("n").children(` ${plural(readAs(of, letter), "paper")}`),
+          h.span
+            .class("n")
+            .children(
+              ` ${plural(total, "paper")}${waiting ? `, ${waiting} waiting` : ""}`,
+            ),
         ),
         h.span.class("choice").children(
           Object.entries(WORDS).map(([to, word]) =>
@@ -2025,20 +2365,36 @@ function editor(h, model, all) {
             .key("moves")
             .class("moves")
             .children(
-              outcomes(touched).map(({ words: name, rows }) =>
-                h.div
-                  .key(name)
-                  .children(
-                    h.h3.children(name, h.span.class("n").children(` ${rows.length}`)),
-                    h.ul.children(
-                      rows.map(({ paper }) =>
-                        h.li
-                          .key(paper.id)
-                          .children(paper.title, h.span.children(` ${cite(paper)}`)),
-                      ),
-                    ),
+              outcomes(touched).map(({ rank, words: name, rows }) => {
+                const list = h.ul.children(
+                  rows.map(({ paper }) =>
+                    h.li
+                      .key(paper.id)
+                      .children(paper.title, h.span.children(` ${cite(paper)}`)),
                   ),
-              ),
+                );
+                return rank >= 4
+                  ? h.details
+                      .key(name)
+                      .class("moves-kept")
+                      .attr("data-lf-open-key", `moves-${rank}-${rows.length}`)
+                      .children(
+                        h.summary.children(
+                          name,
+                          h.span.class("n").children(` ${rows.length}`),
+                        ),
+                        list,
+                      )
+                  : h.div
+                      .key(name)
+                      .children(
+                        h.h3.children(
+                          name,
+                          h.span.class("n").children(` ${rows.length}`),
+                        ),
+                        list,
+                      );
+              }),
             )
         : h.ol
             .key("versions")
@@ -2115,10 +2471,158 @@ function editor(h, model, all) {
   ];
 }
 
+// ---- Standing rule sweep ---------------------------------------------------------------
+
+function ruled(h, model, all, ruleId) {
+  const rule = all.standingRules.find((each) => each.id === ruleId);
+  if (!rule) return done(h, model, all);
+  const threads = h.reads.threads ?? [];
+  const thread = threadForRule(threads, rule);
+  const origin = all.byId.get(rule.from);
+  const item = (id) => {
+    const row = all.byId.get(id);
+    if (!row) return null;
+    const { paper } = row;
+    const prev = paper.was?.[rule.part];
+    const at = PARTS.indexOf(rule.part);
+    const note = paper.why?.[rule.part];
+    return h.li
+      .key(id)
+      .children(
+        h.button
+          .class("title")
+          .attr("type", "button")
+          .on("click", Msg.Opened({ id }))
+          .children(paper.title),
+        h.span.children(cite(paper)),
+        h.span.children(
+          prev
+            ? `${CRITERIA[rule.part].letters[prev]} → ${CRITERIA[rule.part].letters[row.code[at]]}`
+            : standsAs(row),
+        ),
+        prev ? h.span.children(standsAs(row)) : null,
+        note ? h.p.class("rule-note").children(note) : null,
+      );
+  };
+  return [
+    head(h, model, all, CRITERIA[rule.part].name, `${rule.checked.length} checked`),
+    scroller(
+      h,
+      model,
+      `rule-${rule.id}`,
+      h.div
+        .key("rule-view")
+        .class("rule-view")
+        .attr("tabindex", "-1")
+        .attr("data-start", "")
+        .children(
+          h.h2.children(rule.rule),
+          h.p.class("rule-meta").children(
+            "From ",
+            origin
+              ? h.button
+                  .class("quiet")
+                  .attr("type", "button")
+                  .on("click", Msg.Opened({ id: rule.from }))
+                  .children(origin.paper.title)
+              : rule.fromLabel,
+            thread
+              ? [
+                  " · ",
+                  h.button
+                    .class("quiet")
+                    .attr("type", "button")
+                    .on("click", Msg.OpenedThread({ thread: thread.id }))
+                    .children(thread.asking ? "Answer in thread" : "Open thread"),
+                ]
+              : null,
+            rule.levers?.length
+              ? [
+                  " · ",
+                  h.button
+                    .class("quiet")
+                    .attr("type", "button")
+                    .on("click", Msg.Went({ to: "criteria" }))
+                    .children("Criteria"),
+                ]
+              : null,
+          ),
+          thread
+            ? h.div.class("exchange rule-ex").children(
+                h.p.class("ex-who").children("Sunniva"),
+                h.div.class("ex-body").children(
+                  h.q.children(clip(thread.userText, 220)),
+                  thread.agentText
+                    ? h.p.class("ex-reply").children(
+                        h.b.children(`${thread.agentName}: `),
+                        clip(thread.agentText, 240),
+                        " ",
+                        h.button
+                          .class("quiet")
+                          .attr("type", "button")
+                          .on("click", Msg.OpenedThread({ thread: thread.id }))
+                          .children("Read full thread"),
+                      )
+                    : null,
+                ),
+              )
+            : null,
+          rule.unsure.length
+            ? h.div
+                .key("unsure")
+                .class("rule-group")
+                .children(
+                  h.h3.children(
+                    "Not sure — for your eye",
+                    h.span.class("n").children(` ${rule.unsure.length}`),
+                  ),
+                  h.ul.class("found").children(rule.unsure.map(item)),
+                )
+            : null,
+          rule.moved.length
+            ? h.div
+                .key("moved")
+                .class("rule-group")
+                .children(
+                  h.h3.children(
+                    "Changed or moved",
+                    h.span.class("n").children(` ${rule.moved.length}`),
+                  ),
+                  h.ul.class("found").children(rule.moved.map(item)),
+                )
+            : null,
+          rule.untouched.length
+            ? h.details
+                .key("untouched")
+                .class("rule-group rule-checked")
+                .attr("data-lf-open-key", `rule-checked-${rule.id}`)
+                .children(
+                  h.summary.children(
+                    `Checked, stayed as they were`,
+                    h.span.class("n").children(` ${rule.untouched.length}`),
+                  ),
+                  h.ul.class("found").children(rule.untouched.map(item)),
+                )
+            : null,
+        ),
+    ),
+  ];
+}
+
 // ---- Finding a paper --------------------------------------------------------------------
 
+const FIND_FILTERS = [
+  ["all", "All"],
+  ["reread", "Re-read"],
+  ["discussed", "With thread"],
+  ["waiting", "Waiting"],
+  ["settled", "Settled"],
+];
+
 function finding(h, model, all) {
-  const found = seek(model.sought, all);
+  const threads = h.reads.threads ?? [];
+  const discussed = new Set(threads.map(({ datum }) => datum).filter(Boolean));
+  const found = seekFiltered(model.sought, model.findFilter, all, discussed);
   return [
     head(h, model, all, "Find", found ? plural(found.length, "paper") : ""),
     scroller(
@@ -2139,6 +2643,22 @@ function finding(h, model, all) {
             ? Msg.Opened({ id: found[0].paper.id })
             : undefined,
         ),
+      h.div
+        .key("filters")
+        .class("find-filters")
+        .attr("role", "group")
+        .attr("aria-label", "Filter")
+        .children(
+          FIND_FILTERS.map(([key, label]) =>
+            h.button
+              .key(key)
+              .class(model.findFilter === key ? "quiet on" : "quiet")
+              .attr("type", "button")
+              .attr("aria-pressed", String(model.findFilter === key))
+              .on("click", Msg.Filtered({ filter: key }))
+              .children(label),
+          ),
+        ),
       h.ul
         .key("found")
         .class("found")
@@ -2152,6 +2672,7 @@ function finding(h, model, all) {
                 .children(row.paper.title),
               h.span.children(cite(row.paper)),
               h.span.children(standsAs(row)),
+              discussed.has(row.paper.id) ? h.span.children("Thread") : null,
             ),
           ),
         ),
@@ -2184,6 +2705,29 @@ function reread(h, data, all) {
   );
 }
 
+const TRIAL_REG = /NCT\d{8}|ISRCTN ?\d{7,8}|ACTRN\d{14}|DRKS\d{8}/g;
+const trialRegs = (paper) => [
+  ...new Set(
+    (paper.abstract.match(TRIAL_REG) ?? []).map((each) => each.replace(/\s+/g, "")),
+  ),
+];
+const ongoingTable = (all) =>
+  [
+    ["Study", "Journal", "Year", "Trial registration", "Status", "Europe PMC"].join(
+      "\t",
+    ),
+    ...ongoingStudies(all).map((row) =>
+      [
+        row.paper.title,
+        row.paper.journal,
+        row.paper.year ?? "",
+        trialRegs(row.paper).join(", "),
+        standsAs(row),
+        row.paper.url,
+      ].join("\t"),
+    ),
+  ].join("\n");
+
 function ledger(h, model, all, data) {
   const first = data.papers.length - data.rerun.length;
   const { lanes, hands } = all;
@@ -2196,6 +2740,7 @@ function ledger(h, model, all, data) {
   const box = (key, ...children) =>
     h.div.key(key).class(`box ${key}`).children(children);
   const chosen = lanes["in!"].map(({ paper }) => paper);
+  const ongoing = ongoingStudies(all);
   const order = (what, name) => {
     const handed = hands.get(what);
     const words = ORDERS[what](chosen, all);
@@ -2310,6 +2855,64 @@ function ledger(h, model, all, data) {
               ),
             ),
           ),
+      ongoing.length
+        ? h.section
+            .key("ongoing")
+            .class("chosen")
+            .children(
+              h.h2.children(
+                "Ongoing studies ",
+                h.span.class("n").children(String(ongoing.length)),
+              ),
+              h.ul.children(
+                ongoing.map((row) => {
+                  const { paper } = row;
+                  const regs = trialRegs(paper);
+                  const kin = alike(row, all).kin;
+                  return h.li.key(paper.id).children(
+                    h.button
+                      .class("title")
+                      .attr("type", "button")
+                      .on("click", Msg.Opened({ id: paper.id }))
+                      .children(paper.title),
+                    h.span.children(cite(paper)),
+                    regs.length ? h.span.children(regs.join(", ")) : null,
+                    h.span.children(standsAs(row)),
+                    h.a
+                      .attr("href", paper.url)
+                      .attr("target", "_blank")
+                      .attr("rel", "noopener")
+                      .children("Europe PMC"),
+                    kin.length
+                      ? h.span.class("ongoing-kin").children(
+                          "Later in search: ",
+                          kin.flatMap((other, at) => [
+                            at ? ", " : null,
+                            h.button
+                              .key(other.paper.id)
+                              .class("quiet")
+                              .attr("type", "button")
+                              .on("click", Msg.Opened({ id: other.paper.id }))
+                              .children(cite(other.paper)),
+                          ]),
+                        )
+                      : null,
+                  );
+                }),
+              ),
+              h.div.class("acts").children(
+                h.button
+                  .class("quiet")
+                  .attr("type", "button")
+                  .on("click", Msg.Copied({ what: "ongoing" }))
+                  .children(
+                    model.copied === "ongoing"
+                      ? "Copied table"
+                      : "Copy ongoing studies table",
+                  ),
+              ),
+            )
+        : null,
       h.section
         .key("methods")
         .class("methods")
@@ -2320,8 +2923,8 @@ function ledger(h, model, all, data) {
             h.button
               .class("quiet")
               .attr("type", "button")
-              .on("click", Msg.Copied())
-              .children(model.copied ? "Copied" : "Copy"),
+              .on("click", Msg.Copied({ what: "methods" }))
+              .children(model.copied === "methods" ? "Copied" : "Copy"),
             h.button
               .class("quiet")
               .attr("type", "button")
@@ -2343,4 +2946,17 @@ function ledger(h, model, all, data) {
 
 export default defineWidget("lf-screening", Screening, {
   kept: ["desk", "pulled", "sought", "draft"],
+  datumLabel: (key, data) => {
+    if (key === "phone-criteria") return "Criteria and standing rules";
+    if (key.startsWith("criterion-")) return CRITERIA[key.slice(10)]?.name ?? null;
+    return data.search?.value?.papers?.find((p) => p.id === key)?.title ?? null;
+  },
+  standIn: (key, data) => {
+    if (key.startsWith("criterion-")) return [key, "phone-criteria"];
+    const rule = data.search?.value?.rules?.find((r) => r.from === key);
+    if (rule) return [key, `criterion-${rule.part}`, "phone-criteria"];
+    return data.search?.value?.papers?.some((p) => p.id === key)
+      ? [key, "phone-criteria"]
+      : [];
+  },
 });

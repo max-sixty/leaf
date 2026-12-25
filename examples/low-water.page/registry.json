@@ -1,6 +1,6 @@
 {
   "lf-low-water": {
-    "description": "A year of low water at the places she takes children tide-pooling, drawn from a `shore` source: the sea's height through the weeks over the ledges she knows, the hours those are bare in daylight while she is free, and the wind and waves as far as they are forecast. She pulls the height that counts, sets her hours, picks a place and a day, holds it, and hands over the note to the other families. A comment on a day names it as its `datum`, `<place>/<date>T<time of the low water>`, such as `natural-bridges/2027-01-03T14:19`; one on a ledge names `<place>/<ledge>`, such as `natural-bridges/anemones`; one on a family names `family/<id>`. A link to `#<id>:<datum>` opens that day. The rules are in `page/model.js`. What she records: `rule`: what counts, her hours and the shortest time, as she last set them. `correct`: She corrected the height the agent read for a ledge from her notes. `hold`: She held a day, or let one go. The agent puts it in her calendar as written, or takes it out, and watches the forecast for it. `letter`: The note for a day as she has it so far, not yet handed over; `<day>/off` names the one that calls it off. `send`: She handed over the note for a day. The agent sends it as written to the families named.",
+    "description": "A year of low water at the places she takes children tide-pooling, drawn from a `shore` source: the sea's height through the weeks over the ledges she knows, the hours those are bare in daylight while she is free, and the wind and waves as far as they are forecast. She pulls the height that counts, sets her hours, picks a place and a day, holds it, and hands over the note to the other families. A comment on a day names it as its `datum`, `<place>/<date>T<time of the low water>`, such as `natural-bridges/2027-01-03T14:19`; one on a ledge names `<place>/<ledge>`, such as `natural-bridges/anemones`; one on a family names `family/<id>`. A link to `#<id>:<datum>` opens that day. The rules are in `page/shore.js`. What she records: `rule`: what counts, her hours and the shortest time, as she last set them. `correct`: She corrected the height the agent read for a ledge from her notes. `hold`: She held a day, or let one go. The agent puts it in her calendar as written, or takes it out, and watches the forecast for it. `letter`: The note for a day as she has it so far, not yet handed over; `<day>/off` names the one that calls it off. `send`: She handed over the note for a day. The agent sends it as written to the families named.",
     "attributes": {
       "properties": {
         "source": {
@@ -65,7 +65,11 @@
               "maxItems": 2
             },
             "minutes": {
-              "description": "The shortest time worth going for.",
+              "description": "The shortest time worth going for, with the family.",
+              "type": "number"
+            },
+            "classMinutes": {
+              "description": "The shortest time worth going for, with the class.",
               "type": "number"
             },
             "waves": {
@@ -168,6 +172,10 @@
                 "minutes": {
                   "description": "The shortest time worth going for.",
                   "type": "number"
+                },
+                "classMinutes": {
+                  "description": "The shortest time worth going for, with the class.",
+                  "type": "number"
                 }
               }
             }
@@ -266,6 +274,9 @@
             },
             "class": {
               "type": "object"
+            },
+            "gear": {
+              "type": "string"
             }
           },
           "required": [

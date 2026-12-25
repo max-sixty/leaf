@@ -91,6 +91,12 @@ function read(shore) {
       .get(place)
       .lows.filter(({ ms }) => dayKey(ms) === date)
       .reduce((a, b) => (a && a.v <= b.v ? a : b), null);
+  const moves = shore.moves.map(({ place, from: a, to, on, why }) => ({
+    from: lowOn(place, a).id,
+    to: lowOn(place, to).id,
+    on,
+    why,
+  }));
   return {
     shore,
     now,
@@ -101,16 +107,16 @@ function read(shore) {
     places,
     place: (id) => byId.get(id),
     moons: moons(from, until, -122.2),
-    holds: shore.holds.map(({ place, low, on }) => ({ id: lowOn(place, low).id, on })),
-    moves: shore.moves.map(({ place, from: a, to, on }) => ({
-      from: lowOn(place, a).id,
-      to: lowOn(place, to).id,
+    holds: shore.holds.map(({ place, low, on, who, height, for: reason }) => ({
+      id: lowOn(place, low).id,
       on,
+      who,
+      height,
+      for: reason,
     })),
-    // The day the families have been answering about.
-    asked: shore.moves.length
-      ? lowOn(shore.moves[0].place, shore.moves[0].to).id
-      : null,
+    moves,
+    // The day the families have been answering about (the latest move target).
+    asked: moves.length ? moves.at(-1).to : null,
     trips: new Map(
       shore.trips.map(({ place, low, text }) => [lowOn(place, low).id, text]),
     ),
@@ -224,21 +230,37 @@ export function settle(known, rules, corrections) {
   const places = known.places.map((place) => {
     const ledges = place.ledges.map((ledge) => {
       const fixed = corrections[`${place.id}/${ledge.id}`];
-      return fixed === undefined
-        ? ledge
-        : { ...ledge, read: ledge.ft, ft: fixed, unsure: undefined };
+      if (fixed === undefined || fixed === ledge.ft) return ledge;
+      return {
+        ...ledge,
+        read: ledge.ft,
+        ft: fixed,
+        until: undefined,
+        usual: undefined,
+        unsure: undefined,
+      };
     });
+    const pathLedge = ledges.find(({ id }) => id === "path");
     return {
       place,
       ledges,
       ...measure(ledges, rules.height),
       waves: rules.waves[place.id] ?? place.waves,
-      path: ledges.find(({ id }) => id === "path").ft,
+      path: pathLedge.ft,
+      pathLedge,
       rules,
     };
   });
   return { rules, places, at: (id) => places.find(({ place }) => place.id === id) };
 }
+
+/** A place's effective path-back height on `dayKey`, honoring seasonal scour (`until`/`usual`). */
+export const pathOn = (settled, dayKey) => {
+  const ledge = settled.pathLedge;
+  return ledge?.until && ledge.usual !== undefined && dayKey > ledge.until
+    ? ledge.usual
+    : settled.path;
+};
 
 /** The stretch around a low water when the sea stands under `height`, or null. */
 export function under(place, low, height) {
@@ -274,12 +296,25 @@ const longest = (spans) =>
  *  couldn't, what stops her (`why`). Whatever stops her, `weather` says what the sea and
  *  the wind would do then, as far as anybody knows. */
 export function look(known, settled, low) {
-  const { place, height, path } = settled;
-  const { who, minutes } = settled.rules;
-  const least = minutes * MINUTE;
+  const { place, height } = settled;
+  const { who } = settled.rules;
+  const room = known.shore.class;
+  const minFor =
+    who === "class"
+      ? (settled.rules.classMinutes ?? room.minutes ?? settled.rules.minutes)
+      : settled.rules.minutes;
+  const least = minFor * MINUTE;
   const drive = place.drive * MINUTE;
   const day = known.days[low.day];
-  const { free, taken } = known.calendar[low.day];
+  const path = pathOn(settled, day.key);
+  const { free, taken: baseTaken } = known.calendar[low.day];
+  const classBusy =
+    who === "class"
+      ? (room.busy ?? [])
+          .filter(([date]) => date === day.key)
+          .map(([, a, b, what]) => ({ from: minutesOf(a), to: minutesOf(b), what }))
+      : [];
+  const taken = classBusy.length ? [...baseTaken, ...classBusy] : baseTaken;
   const sun = place.suns[low.day];
   const at = (m) => fromLocal(day.key) + m * MINUTE + shiftOf(day, m);
   const bare = under(place, low, height);
@@ -288,6 +323,8 @@ export function look(known, settled, low) {
   const base = {
     by: settled,
     most: settled.waves,
+    path,
+    minFor,
     low,
     sun,
     day,
@@ -307,10 +344,14 @@ export function look(known, settled, low) {
   if (bare[1] - bare[0] < least) return no("brief");
   if (lit[1] - lit[0] < least) return no("dark");
   if (who === "class" && free) return no("noschool");
+  if (who === "class" && room.weekdays && !room.weekdays.includes(day.weekday))
+    return no("district");
   const [out, latest] =
     settled.rules[who === "class" ? "class" : free ? "free" : "school"];
   const long = (span) => (span ? Math.max(0, span[1] - span[0]) : 0);
-  const mine = [Math.max(lit[0], at(out) + drive), Math.min(lit[1], at(latest))];
+  // For the class, `latest` is back at school, so subtract the return drive.
+  const offCap = who === "class" ? at(latest) - drive : at(latest);
+  const mine = [Math.max(lit[0], at(out) + drive), Math.min(lit[1], offCap)];
   if (long(mine) < least) return no(free ? "hours" : "school", { got: long(mine) });
   let spans = [mine];
   let clash = null;
@@ -402,11 +443,34 @@ export function lookHeld(known, settled, low, hold) {
 /** The days in her calendar: what the agent put there, moved, and what she has pressed
  *  since. Each names the day it was moved from, if it was. */
 export function holdsOf(known, pressed = {}) {
-  const held = new Map(known.holds.map(({ id, on }) => [id, { id, on }]));
-  for (const { from, to, on } of known.moves) {
+  const held = new Map(
+    known.holds.map(({ id, on, who, height, for: reason }) => [
+      id,
+      {
+        id,
+        on,
+        ...(reason ? { for: reason } : {}),
+        ...(who || height
+          ? {
+              rules: {
+                ...kept(OPENING),
+                ...(who ? { who } : {}),
+                ...(height ? { height } : {}),
+              },
+            }
+          : {}),
+      },
+    ]),
+  );
+  for (const { from, to, on, why } of known.moves) {
     const was = held.get(from);
     held.delete(from);
-    held.set(to, { id: to, on: was?.on ?? on, moved: { from, on } });
+    held.set(to, {
+      id: to,
+      on: was?.on ?? on,
+      ...(was?.rules ? { rules: was.rules } : {}),
+      moved: { from, on, why, prior: was?.moved ?? null },
+    });
   }
   for (const [id, { held: on, rules }] of Object.entries(pressed)) {
     if (on) held.set(id, { ...held.get(id), id, rules });
@@ -492,12 +556,16 @@ export function weatherWords(known, place, view) {
 
 /** Why she couldn't go. */
 export function whyNot(view) {
-  const { why, bare, lit, low, sun, clash, got, by, free } = view;
+  const { why, bare, lit, low, sun, clash, got, by, free, minFor } = view;
   const { place, counts, height, rules } = by;
   const ledge = counts ? counts.name.toLowerCase() : `${feet(height)} line`;
+  const need = (minFor ?? rules.minutes) * MINUTE;
   const most = () =>
-    `the most you’d get there is ${lengthOf(got)}, not ${lengthOf(rules.minutes * MINUTE)}`;
-  const span = bare && `Bare ${spanOf(...bare)}`;
+    `the most you’d get there is ${lengthOf(got)}, not ${lengthOf(need)}`;
+  // Whole minutes, inward, as a good day's are.
+  const span =
+    bare &&
+    `Bare ${spanOf(Math.ceil(bare[0] / MINUTE) * MINUTE, Math.floor(bare[1] / MINUTE) * MINUTE)}`;
   switch (why) {
     case "covered":
       return `The sea only falls to ${feet(low.v)}, ${counts ? `which leaves the ${ledge} covered` : `not to ${feet(height)}`}.`;
@@ -507,6 +575,8 @@ export function whyNot(view) {
       return `${span}, ${lit[1] > lit[0] ? `with ${lengthOf(lit[1] - lit[0])} of it in daylight` : "all of it in the dark"}. Sunrise ${timeOf(sun.sunrise)}, sunset ${timeOf(sun.sunset)}.`;
     case "noschool":
       return `${span}, but there’s no school.`;
+    case "district":
+      return `${span}, but district policy is Tuesday–Thursday only for field trips.`;
     case "school":
     case "hours":
       return got > 0
@@ -528,9 +598,35 @@ export const dayWords = (known, view) => {
   return off ?? (free ? "" : "School day");
 };
 
+/** Upcoming dates a seasonal ledge change drops or shortens, worked out from the curve. */
+export function seasonalImpact(known, settled) {
+  const ledge = settled.pathLedge;
+  if (!ledge?.until || ledge.usual === undefined || ledge.usual === ledge.ft)
+    return null;
+  const before = {
+    ...settled,
+    path: ledge.usual,
+    pathLedge: { ...ledge, ft: ledge.usual, until: undefined },
+  };
+  const dropped = [];
+  const shortened = [];
+  for (const low of settled.place.lows) {
+    if (low.ms < known.now) continue;
+    const day = known.days[low.day];
+    if (day.key > ledge.until) continue;
+    const was = look(known, before, low);
+    const now = look(known, settled, low);
+    if (was.ok && !now.ok) dropped.push({ was, now });
+    else if (was.ok && now.ok && (was.arrive !== now.arrive || was.off !== now.off))
+      shortened.push({ was, now });
+  }
+  return { ledge, dropped, shortened };
+}
+
 /** The calendar entry, as the agent is to write it. */
 export function entry(known, view) {
-  const { place, path, rules } = view.by;
+  const { place, rules } = view.by;
+  const path = view.path ?? view.by.path;
   const { home, class: room } = known.shore;
   const early = view.early
     ? `, or ${timeOf(view.early[1])} if the sea runs a foot high`
@@ -541,27 +637,42 @@ export function entry(known, view) {
     `Leave ${view.free ? home : "school"} ${timeOf(view.leave)}`,
     `On the rocks ${timeOf(view.arrive)}`,
     `Tide turns ${timeOf(view.turn)}, ${feet(view.low.v)}`,
-    `Off the rocks by ${timeOf(view.off)}`,
+    `Off the rocks by ${timeOf(view.off)}${rules.who === "class" ? ` (back at school ${timeOf(view.off + place.drive * MINUTE)})` : ""}`,
     `Path back (${feet(path)}) covers ${timeOf(view.pathCovers)}${early}`,
+    ...(rules.who === "class" && place.permit ? [place.permit] : []),
   ];
 }
 
 const DUSK = 30 * MINUTE;
 
+/** Families whose drive cap excludes this beach. */
+export const skippedByDrive = (known, view) =>
+  view.by.rules.who === "class"
+    ? []
+    : known.shore.families.filter(
+        ({ answer, maxDrive }) =>
+          answer !== "no" && maxDrive && view.by.place.drive > maxDrive,
+      );
+
 /** Who a day's note goes to. */
 export const readers = (known, view) =>
   view.by.rules.who === "class"
     ? [known.shore.class.to]
-    : known.shore.families.map(({ who }) => who);
+    : known.shore.families
+        .filter(
+          ({ answer, maxDrive }) =>
+            answer !== "no" && (!maxDrive || view.by.place.drive <= maxDrive),
+        )
+        .map(({ who }) => who);
 
 const first = ({ who }) => who.split(" ")[0];
 
 /** The note about a day: an invitation, a confirmation to those who have answered already,
  *  or a page for the class's parents. */
-export function letter(known, view) {
+export function letter(known, view, hold = null) {
   const { place, rules, waves: most } = view.by;
   const { weather, arrive, off, turn, leave, low, sun } = view;
-  const { families, class: room } = known.shore;
+  const { families, class: room, gear } = known.shore;
   const { last } = place.forecast;
   const look = reaches(known, place.forecast.seaEnds, arrive);
   const forClass = rules.who === "class";
@@ -596,27 +707,32 @@ export function letter(known, view) {
   const rule = place.rule
     ? " We look and put everything back; nothing goes home in a bucket."
     : "";
+  const shoes = gear || "Shoes that can get wet";
   if (forClass)
     return [
       hello,
       `${room.name} is going to the tide pools at ${day}. We leave school at ${timeOf(leave)}, are on the rocks from ${timeOf(arrive)}, and are back at school by ${timeOf(off + place.drive * MINUTE)}. ${walk}${night}`,
       sea,
-      `Shoes that can get wet${torch}, a dry pair of socks, something warm, and a packed lunch.${rule}`,
-      "I need three grown-ups to walk with us. Tell me if you can be one.",
+      `${shoes}${torch}, a dry pair of socks, something warm, and a packed lunch.${rule}`,
+      `I need ${room.drivers ?? 3} parent drivers to take ${room.children} children and walk with us (please bring a booster seat if your child uses one and return the permission slip). Tell me if you can drive.`,
       sign,
     ].join("\n\n");
   const asked = low.id === known.asked;
-  const coming = asked ? families.filter(({ answer }) => answer === "yes") : [];
-  const open = families.filter((family) => !coming.includes(family));
+  const active = families.filter(
+    ({ answer, maxDrive }) => answer !== "no" && (!maxDrive || place.drive <= maxDrive),
+  );
+  const coming = asked ? active.filter(({ answer }) => answer === "yes") : [];
+  const open = active.filter((family) => !coming.includes(family));
   const heads = coming.reduce((sum, { party }) => sum + party, 0);
   const late = coming.filter(
     ({ from }) => from && fromLocal(`${dayKey(arrive)} ${from}`) > arrive,
   );
+  const purpose = hold?.for ? ` ${hold.for}` : "";
   return [
     hello,
-    `${asked ? "We’re on for the tide" : "Tide"} pools at ${day}. Be there at ${timeOf(arrive)}. ${walk}${night}`,
+    `${asked ? "We’re on for the tide" : view.by.counts?.id === "stars" ? "Tide pools for sea stars" : "Tide"} ${asked || view.by.counts?.id === "stars" ? "" : "pools "}at ${day}. Be there at ${timeOf(arrive)}. ${walk}${night}${purpose}`,
     sea,
-    `Shoes that can get wet${torch}, a dry pair of socks, and something warm.${rule}`,
+    `${shoes}${torch}, a dry pair of socks, and something warm.${rule}`,
     asked
       ? `So far it’s ${list(coming.map(first))} with ${heads} between them, and the three of us.${late.map((family) => ` ${first(family)}, ${clockOf(minutesOf(family.from))} is fine.`).join("")}${open.length ? ` ${list(open.map(first))}, are you coming?` : ""}`
       : "Tell me if you’re coming and how many.",
@@ -624,16 +740,23 @@ export function letter(known, view) {
   ].join("\n\n");
 }
 
-/** The note to those who have been told of a day she has let go. */
+/** The note to those who have been told of a day she has let go, or whose conditions broke. */
 export function callingOff(known, view, to) {
-  const { class: room } = known.shore;
+  const { class: room, gear } = known.shore;
   const forClass = to.includes(room.to);
-  const { place, waves: most } = view.by;
+  const { place, waves: most, pathLedge } = view.by;
   const { waves } = view.weather;
+  const why =
+    view.why === "path"
+      ? ` Winter surf has scoured the path back (${feet(view.path ?? view.by.path)}${pathLedge?.until ? " through March" : ""}), so a foot of surge cuts the way back too soon.`
+      : waves > most
+        ? ` Waves of ${waves.toFixed(0)} ft are forecast, and we stop at ${most}.`
+        : "";
+  const footwear = !forClass && gear ? `\n\nFor the next one: ${gear}.` : "";
   return [
     forClass ? "Dear parents," : "Hello all,",
-    `The tide pools at ${place.name} on ${dateOf(view.turn)} are off.${waves > most ? ` Waves of ${waves.toFixed(0)} ft are forecast, and we stop at ${most}.` : ""} Please don’t go down without us.`,
-    "I’ll send another date.",
+    `The tide pools at ${place.name} on ${dateOf(view.turn)} are off.${why} Please don’t go down without us.`,
+    `I’ll send another date.${footwear}`,
     forClass ? room.sign : "Marguerite",
   ].join("\n\n");
 }

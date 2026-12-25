@@ -571,9 +571,10 @@ lf-playground[controls="rail"] {
       }
     }
     /* While a setting is typed in, they stand on the keyboard, no taller than that setting
-     * and the buttons, so the preview shows over them. */
+     * and the buttons, so the preview shows over them. A press takes focus from the setting
+     * as it starts, and lands only if what it is on stays put until it ends. */
     @container style(--lf-keyboard) {
-      lf-playground[controls] > form:first-of-type:has(:read-write:focus) {
+      lf-playground[controls] > form:first-of-type:has(:read-write:focus, :active) {
         --lf-playground-after: none;
         --lf-playground-foot: 0px;
         inset-block-end: var(--lf-keyboard);

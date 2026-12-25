@@ -601,6 +601,11 @@ test(
         expect(buttons.y + buttons.height).toBeLessThanOrEqual(714 - 330 + panned + 1);
         expect(settings.y - panned).toBeGreaterThan(714 / 4);
       });
+
+    await test.step("a tap on a button under the setting presses it", async () => {
+      await page.getByRole("button", { name: "Send" }).tap();
+      await expect.poll(async () => (await actions(served)).length).toBe(1);
+    });
   },
 );
 

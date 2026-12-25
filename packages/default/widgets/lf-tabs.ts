@@ -446,11 +446,9 @@ const Tab = (
     .key(`tab:${id}`)
     .ref(TabRef.at(id))
     .attrs(
-      selectableAttributes(
-        "tab",
-        side ? undefined : "lf-tab-btn",
-        side ? "row" : undefined,
-      ),
+      side
+        ? selectableAttributes("tab", undefined, "row")
+        : selectableAttributes("tab", "lf-tab-btn"),
     )
     .attrs({
       id: tabId(id),

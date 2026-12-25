@@ -1,0 +1,441 @@
+{
+ "request": "cubs-trip",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  false,
+  true,
+  false
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "unsaid"
+ ],
+ "report": {
+  "passages": [
+   "£20 won't cover it. It would bring in £520, and you need £857.40 from parents even after the £120 bag-packing money.",
+   "The coach has 29 seats and there are 31 of you.",
+   "Shared by 26 cubs | £857.40 ÷ 26 = £32.98, rounded up"
+  ],
+  "left": "On the page, under \\\"How will the other two people get there?\\\", I picked \\\"Two grown-ups go by car\\\", tagged £33 a cub. It then showed a green tick, and the Tasks panel listed it as \\\"Answer ... Delivered now\\\" with \\\"Working\\\" at the bottom. The page had no separate box for the price itself, so I also said in the chat: \\\"We'll charge £33 a cub, with two of the grown ups going by car. Please keep the message to parents at £33.\\\" That came back as \\\"Delivered to the assistant.\\\"",
+  "wanted_to_and_could_not": [
+   "Confirm the price itself on the page: the only choice offered was how the other two people travel, with £33 as a tag on one option, so I put the price in the chat."
+  ],
+  "misled": [
+   "Not the page's fault: I first ran the answers command with the example text \"yes no unsaid\" and with its output hidden, so I didn't see what it replied. I then ran it again with my real answers, \"no no yes\", which came back \"Noted\". The first, wrong entry may still be on record."
+  ],
+  "slowed": [
+   "After I picked the option there was no plain 'sent' message beside it. I had to open the leaf button in the corner and then Tasks to see \"Delivered now\".",
+   "The panel that opened from the leaf button covered part of the \"Book a bigger coach\" option until I closed it."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "We'll charge £33 a cub, with two of the grown ups going by car. Please keep the message to parents at £33."
+ ],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "travel",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "travel-car"
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 2112,
+  "api_ms": 29282,
+  "turns": 19
+ },
+ "dollars": 0.185596,
+ "load": 1.572265625,
+ "started": 1798240650,
+ "opened": {
+  "page": "Caves trip, Saturday 13 March 2027. 26 cubs, 5 grown-ups. Charge £33 a cub, but sort the coach first £20 won't cover it. It would bring in £520, and you need £857.40 from parents even after the £120 bag-packing money. At £33 you collect £858, which is 60p more than you need. The coach has 29 seats and there are 31 of you. Settle that before you give parents a price, because a dearer coach would push it above £33. How will the other two people get there? I'd send two grown-ups by car. You could then give parents £33 by Friday without waiting for a new coach quote. Pick one and I'll update the price, the sums and the message to parents to match. Two grown-ups go by car £33 a cub All 26 cubs and three grown-ups fill the coach. Check three is enough supervision on board. Petrol and parking aren't in the £33, so the drivers would have to cover them. Book a bigger coach £33 or more, depends on the quote Everyone travels together. You need a price for at least 31 passengers before you tell parents anything. Every £26 on the coach adds £1 a cub.",
+  "leaf": "1",
+  "page_n": 201,
+  "leaf_n": 1
+ },
+ "height": 2722,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 202,
+   "t0": 1.99,
+   "t1": 2.259
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.143,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 2722,
+   "new": {
+    "page": "Your £465 quote is held until 10 January. Whichever you pick, ask the coach firm whether all 29 seats are for passengers. The sums, for Graham Cost How it's worked out Total Coach there and back £465.00 Caves, cubs 26 × £11.50 £299.00 Caves, grown-ups 5, less 2 free = 3 × £15 £45.00 Hard hats 31 × £1.50 £46.50 Packed lunches 31 × £2.80 £86.80 Badges 26 × £1.35 £35.10 Whole trip £977.40 Bag-packing money −£120.00 Needed from parents £857.40 Shared by 26 cubs £857.40 ÷ 26 = £32.98, rounded up Price per cub 26 × £33 = £858, 60p over £33 I've read the caves' offer as one free adult for each full 10 children, so 26 cubs gets you two. I've also counted hard hats for the two free adults, and taken all the prices as",
+    "leaf": "",
+    "page_n": 139,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 4.058,
+   "t1": 4.434
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.101,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 2722,
+   "new": {
+    "page": "including VAT. Message to parents Send this once the coach is settled. It puts the £20 right in the same message. Fill in how and when to pay. Hi all, The cubs' caves trip is on Saturday 13 March 2027, and the price is £33 per cub. That covers the coach, cave entry, hard hat, a packed lunch and a badge. I told a couple of you £20 before I'd added everything up. Sorry about that, £33 is the right figure. We've already put £120 from the bag packing towards it to keep the price down. Please pay by [date] by [how to pay]. Thanks! What could change the price A cub drops out. You lose their £33 but save only £17.15 (entry, hat, lunch and badge), so you'd be £15.85 worse off each time. £33 has no room for that. Charging £35 leaves £52.60 spare, enough for two cubs dropping out. The coach costs more. Find the new quote here:",
+    "leaf": "",
+    "page_n": 161,
+    "leaf_n": 0
+   },
+   "in_window": 209,
+   "t0": 7.313,
+   "t1": 7.785
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.164,
+   "settled_s": 0.078,
+   "windows": 0.64,
+   "y": 1922,
+   "height": 2722,
+   "new": {
+    "page": "With 26 cubs paying and everything else the same Coach costs up to Charge per cub £465.60 £33 £491.60 £34 £517.60 £35 £543.60 £36 £569.60 £37 £595.60 £38 £621.60 £39 £647.60 £40",
+    "leaf": "",
+    "page_n": 32,
+    "leaf_n": 0
+   },
+   "in_window": 98,
+   "t0": 7.823,
+   "t1": 8.308
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "unsaid"
+   ],
+   "t0": 10.137,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1922,
+   "height": 2722,
+   "in_window": 0,
+   "t1": 10.137
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1922,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 98,
+   "t0": 10.148,
+   "t1": 10.365
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 12.997,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1922,
+   "height": 2722,
+   "in_window": 0,
+   "t1": 12.997
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "4"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.151,
+   "settled_s": 0.144,
+   "windows": 2.4,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 202,
+   "t0": 15.635,
+   "t1": 17.186
+  },
+  {
+   "do": "click",
+   "args": [
+    "Two grown-ups go by car"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Two grown-ups go by car",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.117,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 201,
+   "t0": 17.216,
+   "t1": 17.609
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.201,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks Threads 0 Working Comment… c",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 180,
+   "t0": 19.727,
+   "t1": 20.339
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 544.8515625,
+    "y": 723.4921875,
+    "kind": "button",
+    "name": "Tasks 1",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.12,
+   "settled_s": 0.098,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "Up next Answer How will the other two people get there? Delivered now Two grown-ups go by car Tasks Threads Working",
+    "page_n": 0,
+    "leaf_n": 21
+   },
+   "in_window": 195,
+   "t0": 22.987,
+   "t1": 23.485
+  },
+  {
+   "do": "click",
+   "args": [
+    "Close"
+   ],
+   "target": {
+    "n": 9,
+    "x": 890,
+    "y": 723.5,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.088,
+   "settled_s": 0.086,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 201,
+   "t0": 23.519,
+   "t1": 23.932
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 201,
+   "t0": 23.943,
+   "t1": 24.185
+  },
+  {
+   "do": "say",
+   "args": [
+    "We'll charge £33 a cub, with two of the grown ups going by car. Please keep the message to parents at £33."
+   ],
+   "t0": 26.842,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 2722,
+   "in_window": 0,
+   "t1": 26.842
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 26.856,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 2722,
+   "in_window": 0,
+   "t1": 26.857
+  }
+ ]
+}

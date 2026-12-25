@@ -1,0 +1,785 @@
+{
+ "request": "recipe-issues",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Same bug as #41. The link said 1½ cups, the import kept 1, and doubling that gave 2 instead of 3. The servings buttons are fine. Fix #41 and close both.",
+   "The search-fts branch already ignores accents, so finishing #52 closes this. A separate fix would be thrown away when #52 lands.",
+   "Marked S, but it isn’t. The app can’t tell people apart, so it needs user accounts (#12) first."
+  ],
+  "left": "The weekend list, in the page's \\\"Your weekend\\\" panel, in this order: #84 (raised from 1 h to 2 h), #68 (1 h), #41 (4 h, also closes #97), #103 (1 h), #99 (1 h), #86 (1 h), #60 (1 h). The panel showed \\\"11 h picked, 1 h left\\\"; I left hour 12 empty on purpose, for getting 2.6 out. I pressed \\\"Copy list\\\" and it showed \\\"Copied\\\". After a reload the list was still there. I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The page is nearly seven windows long, so I scrolled through all of it before picking, and then back up to the top to start ticking."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 2240,
+  "api_ms": 31863,
+  "turns": 27
+ },
+ "dollars": 0.35813,
+ "load": 1.2744140625,
+ "started": 1798240710,
+ "opened": {
+  "page": "There are 36 open issues, but only 25 to choose between Two need Windows. Two get fixed by fixing something else. One can’t start until user accounts exist. Six are a whole weekend each. They’re at the bottom , out of the way. By your own guesses, 13 of the 25 take an hour and 12 take half a day. Your 12 hours could be three half-days, a dozen small ones, or a mix. Do #84 first: backups leave out the photos Anyone who moves machines or loses a disk gets their recipes back with grey boxes for photos, and won’t know until they restore. Mossy only got away with it because the old disk still worked. It has one thumbs up, so it’s easy to miss, and you guessed an hour. Put #84 on my list After that, the picking is yours. Only show what still fits in my hours People are losing things Photos not in the backup? 1 h The backup zip only holds the database. Restore has to put the photos back too. #84, 1 thumbs up, 1 comment Your weekend 12 hours Nothing picked yet. Tick something and it lands here. 1 2 3 4 5 6 7 8 9 10 11 12",
+  "leaf": "",
+  "page_n": 208,
+  "leaf_n": 0
+ },
+ "height": 5480,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5480,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 208,
+   "t0": 2.076,
+   "t1": 2.349
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5480,
+   "new": {
+    "page": "Ask before deleting a recipe 1 h Delete is right beside Edit and there’s no undo. Someone lost a family recipe this way. #68, 13 thumbs up Two recipes with the same name overwrite each other's photo 4 h Photo files are named after the recipe title, so the second “Apple cake” replaces the first one’s photo. Existing files need renaming too. #95, 3 thumbs up, 1 comment Recipes come in wrong, or not at all Units in the wrong case 1 h Imports write “500 G flour”. Handy to do alongside #41 if you’re in the import code anyway. #93, 1 thumbs up Import from Paprika 4 h Someone has 600 recipes waiting. Ask them for an export file before the weekend so you have something to test with. #107, 10 thumbs up Import fails on sites with a cookie banner 4 h About one link in five fails. Nobody has found the cause yet, so half a day is a shakier guess here. #49, 8 thumbs up Sunday lunch: 2.6 goes out Copy list Clear You can change the hours on anything you pick. Your list is saved in this browser.",
+    "leaf": "",
+    "page_n": 193,
+    "leaf_n": 0
+   },
+   "in_window": 246,
+   "t0": 4.06,
+   "t1": 4.523
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5480,
+   "new": {
+    "page": "Imported recipes lose the half 4 h ½ and the like are dropped, so 1½ cups becomes 1. This is also why doubling goes wrong in #97, so one fix closes both. Recipes already imported stay wrong until they’re imported again. #41, 5 thumbs up, 1 comment In the kitchen Keep the screen on while cooking 1 h A few lines, as you said. But browsers only allow it over https, so it won’t work for anyone opening Larderbook on a plain http address. #86, 16 thumbs up, 2 comments Shopping list: tick things off 1 h You can make a shopping list but not cross things off it. #99, 12 thumbs up Log in again every day 1 h The login cookie lasts 24 hours, and you said there’s no good reason for that. #103, 9 thumbs up, 1 comment Dark mode 4 h For cooking at night. #17, 9 thumbs up Timer in the method 4 h Tap “20 minutes” in a step to start a timer.",
+    "leaf": "",
+    "page_n": 169,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 6.215,
+   "t1": 6.631
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.15,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 5480,
+   "new": {
+    "page": "#72, 8 thumbs up Ingredients in the order you use them 4 h Drag ingredients into order after an import. #55, 4 thumbs up Finding a recipe Sort by date added 1 h It’s only A to Z now, so last week’s recipe is hard to find. #38, 7 thumbs up Tag pages have no title 1 h Every tag page’s browser tab just says “Larderbook”. #63, 1 thumbs up Move search to sqlite full text 4 h You’ve already started: the search-fts branch is fast, and what’s left is keeping the index right after edits and deletes. It also fixes “creme brulee” (#79). Check part-words: “berry” finds strawberry today and may stop doing so. #52, 3 thumbs up, 1 comment Paper and sharing Print view: photo pushes the method to page 2 1 h The photo fills page one, so every recipe takes two sheets.",
+    "leaf": "",
+    "page_n": 146,
+    "leaf_n": 0
+   },
+   "in_window": 219,
+   "t0": 7.097,
+   "t1": 7.512
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.139,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 5480,
+   "new": {
+    "page": "#60, 5 thumbs up Link to share one recipe without the password 4 h A link for one recipe, instead of sending screenshots. #88, 15 thumbs up Export everything as PDF 4 h One PDF of everything, for relatives who won’t use a website. #70, 6 thumbs up Installing it Docs: how to put it behind a reverse proxy 1 h A paragraph on BASE_URL and an nginx example. It cost someone an evening. #29, 6 thumbs up Say in the README which Python you need 1 h It dies with a syntax error on 3.10 and the README doesn’t say why. #101, 2 thumbs up Docker image is 1.3 GB 4 h The build tools are still in the image. A second build stage would drop most of it. #74, 7 thumbs up",
+    "leaf": "",
+    "page_n": 134,
+    "leaf_n": 0
+   },
+   "in_window": 208,
+   "t0": 7.54,
+   "t1": 7.945
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 5480,
+   "new": {
+    "page": "Words and languages Button text runs over in German 1 h “Zur Einkaufsliste hinzufügen” sticks out of its button. #47, 2 thumbs up Typo on the settings page 1 h “Prefered” should be “Preferred”. It counts as an hour here because it’s an S, but you can lower that once it’s on your list. #76, 0 thumbs up Spanish translation 4 h Limonera will do the words if you show them where they go. Replying with that might be all you need to do this weekend. #105, 3 thumbs up Or one big one, and nothing else You sized each of these as a weekend by itself, so any one takes all 12 hours and is the whole of 2.6. Phone app 12 h The most wanted thing on the list. iPhone and Android, with offline. #23, 31 thumbs up, 2 comments Weekly meal planner 12 h Drag recipes onto days and get one shopping list. #44, 22 thumbs up",
+    "leaf": "",
+    "page_n": 160,
+    "leaf_n": 0
+   },
+   "in_window": 214,
+   "t0": 7.974,
+   "t1": 8.396
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 4224,
+   "height": 5480,
+   "new": {
+    "page": "Grams / cups switch 12 h Needs a weight for each ingredient, not just a multiplication. #91, 19 thumbs up Import from a photo of a cookbook page 12 h Read recipes from photos of clippings. #33, 17 thumbs up User accounts 12 h Touches nearly every table, as you said. It’s what #66 is waiting for. #12, 14 thumbs up, 1 comment Nutrition info per serving 12 h Calories and protein worked out from the ingredients. #26, 12 thumbs up Not this weekend Doubling a recipe gives the wrong amounts Same bug as #41. The link said 1½ cups, the import kept 1, and doubling that gave 2 instead of 3. The servings buttons are fine. Fix #41 and close both. #97, 6 thumbs up, 1 comment Can't find crème brûlée The search-fts branch already ignores accents, so finishing #52 closes this. A separate fix would be thrown away when #52 lands.",
+    "leaf": "",
+    "page_n": 153,
+    "leaf_n": 0
+   },
+   "in_window": 220,
+   "t0": 8.426,
+   "t1": 8.823
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.57,
+   "y": 4680,
+   "height": 5480,
+   "new": {
+    "page": "#79, 4 thumbs up Own favourites for each person Marked S, but it isn’t. The app can’t tell people apart, so it needs user accounts (#12) first. #66, 10 thumbs up, 1 comment Windows: installer stops at \"creating service\" Needs Windows. Three people have hit it. #58, 11 thumbs up, 2 comments Windows: photos upload sideways Needs Windows. #81, 2 thumbs up",
+    "leaf": "",
+    "page_n": 62,
+    "leaf_n": 0
+   },
+   "in_window": 201,
+   "t0": 10.516,
+   "t1": 10.933
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 13.931,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4680,
+   "height": 5480,
+   "in_window": 0,
+   "t1": 13.931
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "7"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 5.85,
+   "y": 0,
+   "height": 5480,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 208,
+   "t0": 13.948,
+   "t1": 16.552
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 181.203125,
+    "y": 487.296875,
+    "kind": "button",
+    "name": "Put #84 on my list",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.065,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5480,
+   "new": {
+    "page": "On your list. Take it off 1 h picked, 11 h left Photos not in the backup? #84 1",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 213,
+   "t0": 18.636,
+   "t1": 18.962
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 215.375,
+    "y": 784.53125,
+    "kind": "opener",
+    "name": "#84, 1 thumbs up, 1 comment",
+    "leaf": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.045,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5655,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 213,
+   "t0": 20.704,
+   "t1": 21.013
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5655,
+   "new": {
+    "page": "mossy Moved to a new machine using Settings > Backup and then Restore. All the recipes came over, every photo is a grey box. I opened the zip and there's just the one database file in it. I still had the old disk so I'm fine. you Oh no. You're right, it only ever zips the database, the photos folder isn't in there. Restore will need to put them back as well but that part's easy.",
+    "leaf": "",
+    "page_n": 76,
+    "leaf_n": 0
+   },
+   "in_window": 287,
+   "t0": 21.042,
+   "t1": 21.469
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 94,
+    "y": 306.28125,
+    "kind": "checkbox",
+    "name": "Ask before deleting a recipe 1 h Delete is right beside Edit and there’s no undo",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.09,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 5655,
+   "new": {
+    "page": "2 h picked, 10 h left Ask before deleting a recipe #68 1 Whatever’s unfinished at Sunday lunch misses 2.6, so put what matters most at the top.",
+    "leaf": "",
+    "page_n": 28,
+    "leaf_n": 0
+   },
+   "in_window": 309,
+   "t0": 23.668,
+   "t1": 24.004
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5655,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 285,
+   "t0": 24.053,
+   "t1": 24.525
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 94,
+    "y": 302.765625,
+    "kind": "checkbox",
+    "name": "Imported recipes lose the half 4 h ½ and the like are dropped, so 1½ cups become",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.079,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 5655,
+   "new": {
+    "page": "6 h picked, 6 h left 3–6 Imported recipes lose the half #41, also closes #97 4",
+    "leaf": "",
+    "page_n": 17,
+    "leaf_n": 0
+   },
+   "in_window": 292,
+   "t0": 26.796,
+   "t1": 27.143
+  },
+  {
+   "do": "click",
+   "args": [
+    "12"
+   ],
+   "target": {
+    "n": 12,
+    "x": 94,
+    "y": 748.25,
+    "kind": "checkbox",
+    "name": "Log in again every day 1 h The login cookie lasts 24 hours, and you said there’s",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.09,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 5655,
+   "new": {
+    "page": "7 h picked, 5 h left Log in again every day #103 1",
+    "leaf": "",
+    "page_n": 13,
+    "leaf_n": 0
+   },
+   "in_window": 299,
+   "t0": 27.171,
+   "t1": 27.531
+  },
+  {
+   "do": "click",
+   "args": [
+    "10"
+   ],
+   "target": {
+    "n": 10,
+    "x": 94,
+    "y": 644.75,
+    "kind": "checkbox",
+    "name": "Shopping list: tick things off 1 h You can make a shopping list but not cross th",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.091,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 5655,
+   "new": {
+    "page": "8 h picked, 4 h left Shopping list: tick things off #99 1",
+    "leaf": "",
+    "page_n": 13,
+    "leaf_n": 0
+   },
+   "in_window": 306,
+   "t0": 27.557,
+   "t1": 27.926
+  },
+  {
+   "do": "click",
+   "args": [
+    "8"
+   ],
+   "target": {
+    "n": 8,
+    "x": 94,
+    "y": 517.25,
+    "kind": "checkbox",
+    "name": "Keep the screen on while cooking 1 h A few lines, as you said. But browsers only",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.098,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 5655,
+   "new": {
+    "page": "won’t fit won’t fit 9 h picked, 3 h left Keep the screen on while cooking #86 1",
+    "leaf": "",
+    "page_n": 18,
+    "leaf_n": 0
+   },
+   "in_window": 318,
+   "t0": 27.954,
+   "t1": 28.332
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "won’t fit won’t fit won’t fit won’t fit\nwon’t fit won’t fit",
+    "leaf": "",
+    "page_n": 12,
+    "leaf_n": 0
+   },
+   "in_window": 292,
+   "t0": 28.359,
+   "t1": 29.177
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 94,
+    "y": 238.71875,
+    "kind": "checkbox",
+    "name": "Print view: photo pushes the method to page 2 1 h The photo fills page one, so e",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "10 h picked, 2 h left Print view: photo pushes the method to page 2 #60 1",
+    "leaf": "",
+    "page_n": 17,
+    "leaf_n": 0
+   },
+   "in_window": 303,
+   "t0": 31.754,
+   "t1": 32.196
+  },
+  {
+   "do": "click",
+   "args": [
+    "14"
+   ],
+   "target": {
+    "n": 14,
+    "x": 1061.3046875,
+    "y": 118,
+    "kind": "number box",
+    "name": "Hours for #84",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.056,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 303,
+   "t0": 32.223,
+   "t1": 32.563
+  },
+  {
+   "do": "press",
+   "args": [
+    "Control+a"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.006,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 303,
+   "t0": 32.573,
+   "t1": 32.893
+  },
+  {
+   "do": "type",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.007,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "2",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 303,
+   "t0": 32.906,
+   "t1": 33.19
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.011,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "11 h picked, 1 h left 1–2 4–7",
+    "leaf": "",
+    "page_n": 8,
+    "leaf_n": 0
+   },
+   "in_window": 302,
+   "t0": 33.202,
+   "t1": 33.487
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy list"
+   ],
+   "target": {
+    "n": 42,
+    "x": 838.1875,
+    "y": 671,
+    "kind": "button",
+    "name": "Copy list",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.048,
+   "settled_s": 0.115,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 5655,
+   "new": {
+    "page": "Copied",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 303,
+   "t0": 35.982,
+   "t1": 36.412
+  },
+  {
+   "do": "reload",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.032,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2642,
+   "height": 5480,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 302,
+   "t0": 36.423,
+   "t1": 36.771
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 38.48,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2642,
+   "height": 5480,
+   "in_window": 0,
+   "t1": 38.48
+  }
+ ]
+}

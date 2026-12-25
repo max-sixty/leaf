@@ -4,6 +4,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parents[1]
 PRICES = json.loads((HERE / "prices.json").read_text())
+INDEX = json.loads((HERE / "requests/index.json").read_text())
 CAUSES = ["page's words", "scrolling", "opening", "Leaf's own surfaces", "writing", "waiting", "page's controls"]
 OPENS = {"opener", "tab"}
 
@@ -52,11 +53,16 @@ def load(folder="visits"):
         first = {"do": "open", "args": [], "target": None, "trouble": None, "new": visit["opened"], "windows": 0, "settled_s": 0, "t0": 0, "t1": 0}
         visit["steps"].insert(0, first)
         part, last = 1, 0.0
-        for step in visit["steps"]:
+        # Said twice, as when a player first ran the brief's example as it stood, the last is the answer.
+        given = max(i for i, s in enumerate(visit["steps"]) if s["do"] == "answers")
+        facts = next(e["facts"] for e in INDEX if e["name"] == visit["request"])
+        visit["answers"] = visit["steps"][given]["args"]
+        visit["right"] = [a.strip().lower() == f["answer"] for a, f in zip(visit["answers"], facts)]
+        for i, step in enumerate(visit["steps"]):
             step["part"] = part
             step["think"], step["tool"], last = step["t0"] - last, step["t1"] - step["t0"], step["t1"]
             step["machine"] = step["think"] + step["tool"]
-            if step["do"] == "answers":
+            if i == given:
                 part = 2
         visits.append(visit)
     return visits

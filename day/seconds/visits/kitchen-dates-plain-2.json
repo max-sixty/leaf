@@ -1,0 +1,162 @@
+{
+ "request": "kitchen-dates",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "No. They go in on Friday 16 April.",
+   "Wed 24 – Thu 25 March / Tue 30 – Wed 31 March: Neil: fits the units",
+   "No water: Mon 8 March to Fri 16 April"
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "No line says outright that the units are all in by the end of March. I got it from Neil's last fitting day, Wed 31 March, in the list and the calendar."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 906,
+  "api_ms": 13151,
+  "turns": 8
+ },
+ "dollars": 0.075735,
+ "load": 1.7119140625,
+ "started": 1798240764,
+ "opened": {
+  "page": "Will there be a working sink and hob by Saturday 10 April? No. They go in on Friday 16 April . That’s the day before Dan’s parents leave. The worktop is what takes the time: it can’t be measured until the units are in, and then it’s 10 working days. No water Mon 8 March to Fri 16 April Nearly six weeks. The old hob goes on 8 March too. Keep out of the kitchen 8–16 March, 23–25 March, 30 March – 1 April, 15–20 April Weekdays only. Leave the plaster alone while it dries, 17–23 March. Longest quiet spell Fri 2 to Wed 14 April Nobody is due while the worktop is being made. Day by day Mon Tue Wed Thu Fri Sat Sun 8 Mar Strip out 9 Strip out 10 Marek 11 Marek 12 Marek 13 14 15 Plaster 16 Plaster 17 Dry 18 Dry 19 Dry 20 Dry 21 Dry 22 Dry 23 Units 24 Neil 25 Neil 26 Good Friday 27 28 29 Easter Mon 30 Neil 31 Neil 1 Apr Mea­sure 2 3 4 The dates to give people Mon 8 – Tue 9 March Old kitchen out Skip arrives Monday morning. Water goes off. Wed 10 – Fri 12 March Marek: electrics and pipes Mon 15 – Tue 16 March Plasterer Wed 17 – Tue 23 March Plaster dries for seven days Tue 23 March Units delivered They need somewhere to sit overnight, off the new plaster. Wed 24 – Thu 25 March Neil: fits the units",
+  "leaf": "",
+  "page_n": 254,
+  "leaf_n": 0
+ },
+ "height": 1662,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1662,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 1.802,
+   "t1": 2.155
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1662,
+   "new": {
+    "page": "5 6 7 8 9 10 11 12 13 14 15 Work­top 16 Sink, hob 17 18 19 Tiles 20 Tiles 21 22 23 24 25 Someone’s in Plaster drying Sink and hob in No water Dan’s parents here Tue 30 – Wed 31 March Easter splits his four days. Good Friday is the 26th and Easter Monday the 29th. Thu 1 April Worktop measured Fri 2 – Wed 14 April Worktop being made, nobody due. Dan’s parents arrive on Sat 10. Thu 15 April Worktop fitted Fri 16 April Marek: sink and hob Water back on. Mon 19 – Tue 20 April Tiler No date yet Floor. It can go in whenever suits. What could get a sink and hob in for the 10th A quicker worktop. If it can be made and fitted in five working days instead of ten, it goes in on Thu 8 April and Marek can do the sink and hob on Fri 9. Ask the worktop people first, then ask Marek to hold that Friday. A temporary set-up. Ask if Marek can rig up the old sink on a board once the worktop is measured on Thu 1 April, with a plug-in hob beside it. If that’s a yes, keep the old sink out of the skip on 8 March. A later visit. By Sat 17 April the sink and hob are in. By Sat 24 April the tiles are done as well. Where it could slip There are no spare days before Neil starts. If Marek or the plasterer runs one day over, the sink and hob move to Mon 19 April , after Dan’s parents have gone. Worth checking Marek: is the water off in the whole house, or just the kitchen? If it’s the whole house, ask about capping the kitchen pipes and turning the rest back on. Tiler: these dates assume two weekdays’ work. Nobody has",
+    "leaf": "",
+    "page_n": 317,
+    "leaf_n": 0
+   },
+   "in_window": 361,
+   "t0": 4.166,
+   "t1": 4.647
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.2,
+   "y": 862,
+   "height": 1662,
+   "new": {
+    "page": "Hurrying Neil won’t do it. Even if he worked straight through Easter, the sink would go in on Wed 14 April. said if they do weekends. Worktop people: these dates count the ten days from the day after they measure, weekdays only.",
+    "leaf": "",
+    "page_n": 42,
+    "leaf_n": 0
+   },
+   "in_window": 332,
+   "t0": 7.643,
+   "t1": 8.024
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "t0": 8.062,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 862,
+   "height": 1662,
+   "in_window": 0,
+   "t1": 8.062
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 11.296,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 862,
+   "height": 1662,
+   "in_window": 0,
+   "t1": 11.296
+  }
+ ]
+}

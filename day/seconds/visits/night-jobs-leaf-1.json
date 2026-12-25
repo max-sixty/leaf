@@ -1,0 +1,515 @@
+{
+ "request": "night-jobs",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "With today’s crontab, three big jobs run together from 02:30 to 02:35 and again from 03:00 to 03:10, every night.",
+   "never runs today: there is no 30 February",
+   "Finished by 6:00 in Gdańsk: No. Last job ends: Mon–Sat 03:45, Sunday 05:30 UTC."
+  ],
+  "left": "New start times, set in the page's own controls; nothing sent in the chat. I pressed \\\"Suggested\\\", ticked \\\"test it on 1 March\\\" for archive_year, typed 00:10 in the sync_suppliers start box so it ends before stock_recount, then pressed \\\"Copy\\\". The page showed \\\"Yes\\\" for two big jobs at most, for report waits for sales and for finished by 6:00 in Gdańsk all year, with 20% room for a slow night. The crontab block showed: sync_suppliers 10 0 * * *, stock_recount 0 1 * * *, sales_rollup 55 2 * * *, vacuum_tables 0 22 * * 6, report_email 50 3 * * *, archive_year 0 22 1 3 *, with the other lines unchanged. \\\"Copied\\\" appeared beside the button.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The crontab lines and the Copy button are a window below the time boxes, so after changing a time I had to scroll down to see the resulting line.",
+   "The note that \"Suggested\" starts stock_recount 30 minutes before the sync begins is only at the bottom of the page, so I went back up to move sync_suppliers after choosing the plan."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [
+  "0 1 * * *      backup_full\n10 0 * * *     sync_suppliers\n0 1 * * *      stock_recount\n15 2 * * *     invoices_pdf\n30 2 * * *     reindex_search\n55 2 * * *     sales_rollup\n0 22 * * 6     vacuum_tables\n50 3 * * *     report_email\n0 22 1 3 *     archive_year\n*/15 * * * *   price_feed\n"
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "stock_recount": "01:00",
+     "sales_rollup": "02:55",
+     "vacuum_tables": "22:00",
+     "report_email": "03:50",
+     "archive_year": "22:00"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "stock_recount": "01:00",
+     "sales_rollup": "02:55",
+     "vacuum_tables": "22:00",
+     "report_email": "03:50",
+     "archive_on": true,
+     "archive_year": "22:00"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "sync_suppliers": "00:10",
+     "stock_recount": "01:00",
+     "sales_rollup": "02:55",
+     "vacuum_tables": "22:00",
+     "report_email": "03:50",
+     "archive_on": true,
+     "archive_year": "22:00"
+    }
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1797,
+  "api_ms": 20333,
+  "turns": 13
+ },
+ "dollars": 0.190996,
+ "load": 1.96337890625,
+ "started": 1798240681,
+ "opened": {
+  "page": "Which start times fit the night? With today’s crontab, three big jobs run together from 02:30 to 02:35 and again from 03:00 to 03:10, every night. stock_recount is in both. Moving four jobs fixes it : press “Suggested”, or drag the bars yourself. Today Suggested All after midnight Slow night: every job takes 0 % longer 0 Two big jobs at most No. Mon–Sat: 3 at 02:30–02:35, 3 at 03:00–03:10. Sunday: 3 at 02:30–02:35, 4 at 03:00–03:10, 3 at 03:10–03:25. Report waits for sales No. sales_rollup ends 03:45, report_email starts 03:30. Finished by 6:00 in Gdańsk No. Last job ends: Mon–Sat 03:45, Sunday 05:30 UTC. Room for a slow night None. It does not fit even with average times. Job Start UTC Min 21:00 22:00 23:00 00:00 01:00 02:00 03:00 04:00 05:00 06:00 6:00 Gdańsk summer 6:00 Gdańsk winter backup_full big 01:00 95 sync_suppliers 01:30 40 stock_recount big 02:00 70 invoices_pdf 02:15 25 reindex_search big 02:30 55 sales_rollup big 03:00 45 vacuum_tables big Sunday only 03:00 150 report_email after sales_rollup 03:30 5 archive_year big test it on 1 March 04:00 120 price_feed all day, every 15 min */15 3 Big jobs running at the same time Monday to Saturday 1 2 2 3 2 1 Sunday 1 2 2 4 3 2 1 1 March, archive_year never runs today: there is no 30 February",
+  "leaf": "",
+  "page_n": 224,
+  "leaf_n": 0
+ },
+ "height": 1449,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 224,
+   "t0": 1.898,
+   "t1": 2.184
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 4.409,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1449,
+   "in_window": 0,
+   "t1": 4.409
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "big small three or more big together where it is today Drag a bar, or type a time. In a time box, the ↑ and ↓ keys move it by 5 minutes. Crontab for these times Marked lines are different from today. Copy only the time columns; your real commands stay as they are. This page changes nothing on your server. 0 1 * * * backup_full 30 1 * * * sync_suppliers 0 2 * * * stock_recount 15 2 * * * invoices_pdf 30 2 * * * reindex_search 0 3 * * * sales_rollup 0 3 * * 0 vacuum_tables 30 3 * * * report_email 0 4 30 2 * archive_year */15 * * * * price_feed Copy Before you change the real one 6:00 in Gdańsk is 05:00 UTC in winter and 04:00 UTC in summer. I count a plan as good only if it is finished by 04:00, so it still works after the clocks change on 28 March 2027. Sunday is the difficult night. The five big jobs need at least 3 h 30 min, even perfectly packed two at a time. “Suggested” starts vacuum_tables on Saturday at 22:00 UTC (23:00 in Gdańsk in winter, midnight in summer). Its cron day becomes 6. If people still use the database then, take “All after midnight”, which has less room for a slow night. archive_year never runs. Its date is 30 February. If you want it, choose a real date; I used 1 March. Do not use 28 February: in 2027 it is a Sunday. First check what the job deletes or moves, because this would be its first run from this line. report_email starts 15 minutes too early today , at 03:30, while sales_rollup ends about 03:45. Safer than a gap: run both from one cron line, sales_rollup && report_email , so the report always waits. Does stock_recount need new data from sync_suppliers ? Both plans assume no other job waits for another. Today it already starts 10 minutes before the sync ends. In “Suggested” it starts 30 minutes before the sync begins. I have not seen your logs. The overlap happens every night, but the job was killed only twice. Look in the system log at those two times for “out of memory” to confirm the reason.",
+    "leaf": "",
+    "page_n": 384,
+    "leaf_n": 0
+   },
+   "in_window": 427,
+   "t0": 4.421,
+   "t1": 4.842
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 224,
+   "t0": 4.872,
+   "t1": 5.266
+  },
+  {
+   "do": "click",
+   "args": [
+    "Suggested"
+   ],
+   "target": {
+    "n": 2,
+    "x": 157.6953125,
+    "y": 137.71875,
+    "kind": "button",
+    "name": "Suggested",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.156,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "Undo Yes. At most 2 run together on any night. Yes. sales_rollup ends 03:40, report_email starts 03:50. Yes, all year. Last job ends: Mon–Sat 03:55, Sunday 03:55 UTC. 20%. Fits if every job takes up to 20% longer than its average. 01:00 02:55 22:00 03:50 22:00 1 1 1",
+    "leaf": "",
+    "page_n": 49,
+    "leaf_n": 0
+   },
+   "in_window": 220,
+   "t0": 5.275,
+   "t1": 5.723
+  },
+  {
+   "do": "click",
+   "args": [
+    "22"
+   ],
+   "target": {
+    "n": 22,
+    "x": 175.515625,
+    "y": 620.390625,
+    "kind": "checkbox",
+    "name": "test it on 1 March",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.087,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "Last job ends: Mon–Sat 03:55, Sunday 03:55, 1 March 03:55 UTC. 1 1 1 1",
+    "leaf": "",
+    "page_n": 15,
+    "leaf_n": 0
+   },
+   "in_window": 221,
+   "t0": 8.218,
+   "t1": 8.57
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "0 1 * * * stock_recount 55 2 * * * sales_rollup 0 22 * * 6 vacuum_tables 50 3 * * * report_email 0 22 1 3 * archive_year",
+    "leaf": "",
+    "page_n": 30,
+    "leaf_n": 0
+   },
+   "in_window": 423,
+   "t0": 8.58,
+   "t1": 8.971
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 221,
+   "t0": 14.028,
+   "t1": 14.47
+  },
+  {
+   "do": "click",
+   "args": [
+    "8"
+   ],
+   "target": {
+    "n": 8,
+    "x": 330.5859375,
+    "y": 380.90625,
+    "kind": "text box",
+    "name": "sync_suppliers start time, UTC",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.07,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 221,
+   "t0": 14.481,
+   "t1": 14.872
+  },
+  {
+   "do": "press",
+   "args": [
+    "Control+a"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.007,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 221,
+   "t0": 14.881,
+   "t1": 15.226
+  },
+  {
+   "do": "type",
+   "args": [
+    "00:10"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.177,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "00:10",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 220,
+   "t0": 15.239,
+   "t1": 15.689
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.007,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 220,
+   "t0": 15.702,
+   "t1": 16.017
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "10 0 * * * sync_suppliers",
+    "leaf": "",
+    "page_n": 6,
+    "leaf_n": 0
+   },
+   "in_window": 423,
+   "t0": 16.028,
+   "t1": 16.426
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy only"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Copy only",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.073,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 423,
+   "t0": 16.455,
+   "t1": 16.822
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 57.640625,
+    "y": 629.59375,
+    "kind": "button",
+    "name": "Copy",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.077,
+   "settled_s": 0.125,
+   "windows": 0.0,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "Copied",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 424,
+   "t0": 16.833,
+   "t1": 17.243
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 19.686,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 649,
+   "height": 1449,
+   "in_window": 0,
+   "t1": 19.686
+  }
+ ]
+}

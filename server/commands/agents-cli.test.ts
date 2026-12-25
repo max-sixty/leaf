@@ -1439,6 +1439,23 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("tells the turn-end check who closed a question's thread", () =>
+    Effect.gen(function* () {
+      const { fork, page, run } = yield* heldPage("cli-closed-question");
+      const ask = ["thread", "create", page, "--question", "--title", "Tea"];
+      const { stdout } = yield* run(...ask, "--text", "Green or black?");
+      const { id } = JSON.parse(stdout);
+      yield* withPageTransaction(page, {}, (txn) =>
+        txn.appendAdmitted({ kind: "resolve", author: "user", thread: id }),
+      );
+      const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
+      assert.include(
+        ended.do[0].request.prompt,
+        `message:${id}, in "Tea", closed by the user: Green or black?`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   /** The report of a repair fork that began at `page`'s first revision. */
   const repairReport = (page: string) => ({
     done: "repair:1",

@@ -235,7 +235,8 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (q.state === "ended") {
       how = "answered";
     } else if (q.next_actor === null) {
-      const closer = q.thread !== null ? durable.threads.get(q.thread)?.resolved : null;
+      const closer =
+        q.thread !== null ? durable.threads.get(q.thread)?.resolved?.author : null;
       how = closer ? `closed by the ${closer}` : "closed";
     }
     if (how === undefined) continue;

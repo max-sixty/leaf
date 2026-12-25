@@ -416,7 +416,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 }
               : reading.active;
           const checked = yield* provide(
-            checkMessageMarkup(txn.pageDir, bodyText, txn.events, {
+            checkMessageMarkup(txn.pageDir, "reply", bodyText, txn.events, {
               threadId,
               active: markupSource,
             }),
@@ -488,7 +488,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             loadActiveRevision(txn.pageDir, txn.events, options?.active),
           );
           const checked = yield* provide(
-            checkMessageMarkup(txn.pageDir, body, txn.events, { active }),
+            checkMessageMarkup(txn.pageDir, "comment", body, txn.events, { active }),
           );
 
           const event: Record<string, unknown> = {
@@ -587,7 +587,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           }
 
           const checked = yield* provide(
-            checkMessageMarkup(txn.pageDir, body, txn.events, {
+            checkMessageMarkup(txn.pageDir, "reply", body, txn.events, {
               threadId,
               active: reading.active,
             }),
@@ -1079,7 +1079,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     });
                   }
                   const checked = yield* provide(
-                    checkMessageMarkup(txn.pageDir, text, txn.events, {
+                    checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
                       threadId: work.durable.thread.threadByName.get(message),
                       replacing: message,
                       active,

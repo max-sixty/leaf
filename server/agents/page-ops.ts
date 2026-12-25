@@ -474,13 +474,53 @@ export const agentFindings = {
 
 export const refusedFromFindings = (
   findings: ReadonlyArray<StructuredFinding>,
-  exitCode?: number,
+  heading?: string,
 ): RefusedError =>
   new RefusedError({
-    reason: findings.map((f) => f.text).join("; "),
+    reason:
+      heading === undefined
+        ? findings.map((f) => f.text).join("; ")
+        : `${heading}:\n${findings.map((f) => `  - ${f.text}`).join("\n")}`,
     findings: [...findings],
-    ...(exitCode !== undefined ? { exitCode } : {}),
   });
+
+/** Each `line` that a finding's values name, at any depth. */
+const linesNamed = (value: unknown): ReadonlyArray<number> =>
+  Predicate.isObject(value)
+    ? Object.entries(value).flatMap(([key, held]) =>
+        key === "line" && Predicate.isNumber(held) ? [held] : linesNamed(held),
+      )
+    : Array.isArray(value)
+      ? value.flatMap(linesNamed)
+      : [];
+
+/**
+ * The lines `findings` name, with one either side, of the HTML that a message's
+ * Markdown draws. Its writer never sees that HTML, which is often the cause, as where
+ * Markdown puts a paragraph around a widget.
+ */
+const drawnLines = (
+  markup: string,
+  findings: ReadonlyArray<StructuredFinding>,
+): string => {
+  const lines = markup.trimEnd().split("\n");
+  const near = new Set(
+    findings
+      .flatMap(({ values }) => linesNamed(values))
+      .flatMap((line) => [line - 1, line, line + 1]),
+  );
+  const rows = lines.flatMap((text, index) =>
+    near.has(index + 1)
+      ? [`${String(index + 1).padStart(4)}  ${text}`]
+      : near.has(index)
+        ? ["     \u2026"]
+        : [],
+  );
+  if (rows.at(-1) === "     \u2026") rows.pop();
+  return rows.length === 0
+    ? ""
+    : `. Its Markdown draws this HTML, where the findings count lines:\n${rows.join("\n")}\nFindings`;
+};
 
 // ============================================================================
 // Registry `$events.handling` / `$events.answering` clause selection
@@ -718,6 +758,18 @@ export const widgetAsks = (
   );
 };
 
+/** Refuse Markdown that names media the page doesn't hold. */
+export const checkTextMedia = Effect.fn("pageOps.checkTextMedia")(function* (
+  pageDir: string,
+  text: string,
+  html = false,
+) {
+  const errors = yield* textMediaErrors(text, pageDir, html);
+  if (errors.length > 0) {
+    return yield* refusedFromFindings(errors, "text names media the page won't show");
+  }
+});
+
 /**
  * Validate agent message markup against the page's composed registry, active
  * revision document, and media references via `messageMarkupFindings` and
@@ -725,6 +777,7 @@ export const widgetAsks = (
  */
 export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(function* (
   pageDir: string,
+  kind: "comment" | "reply" | "edit",
   body: string,
   events: ReadonlyArray<EventRecord>,
   options?: {
@@ -779,8 +832,9 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     pageDoc = parseSourceDocument(rawHtml);
   }
 
-  const frag = parseSourceDocument(drawnMarkup(body), { fragment: true });
-  const mediaErrs = yield* textMediaErrors(body, canonical);
+  yield* checkTextMedia(canonical, body, true);
+  const markup = drawnMarkup(body);
+  const frag = parseSourceDocument(markup, { fragment: true });
   const markupErrs = yield* messageMarkupFindings({
     pageDir: canonical,
     frag,
@@ -793,10 +847,12 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     replacing: options?.replacing ?? null,
   });
 
-  const allFindings = [...mediaErrs, ...markupErrs];
-  const errors = allFindings.filter((f) => f.severity === "error");
+  const errors = markupErrs.filter((f) => f.refuses);
   if (errors.length > 0) {
-    return yield* refusedFromFindings(errors);
+    return yield* refusedFromFindings(
+      errors,
+      `the HTML in the ${kind} doesn't validate${drawnLines(markup, errors)}`,
+    );
   }
 
   return {

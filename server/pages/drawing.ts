@@ -5,9 +5,10 @@
  * they have a message to draw.
  */
 import { Effect, Layer } from "effect";
+import { refusedFromFindings } from "../agents/page-ops";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError, toStructuredFinding } from "../platform/refusals";
+import { toStructuredFinding } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import {
   markupFindings,
@@ -19,6 +20,7 @@ import { type DrawnVisual, writeVisuals } from "../records/render-reading";
 import { liveOtherPageOrigins } from "../render/console";
 import { readDrawnVisuals } from "../render/drawn-anchor";
 import {
+  type FormattedRenderFinding,
   formatRenderFinding,
   normalizeDrawnVisuals,
   renderFindingToSource,
@@ -152,16 +154,16 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
     screens: false,
   });
   const found = pageCode.map(formatRenderFinding);
+  const toFinding = (finding: FormattedRenderFinding) =>
+    toStructuredFinding(renderFindingToSource(finding));
   const failed = found.filter((finding) => finding.refuses);
   if (failed.length > 0) {
-    return yield* new RefusedError({
-      reason: `the HTML in the ${kind} doesn't draw: ${failed.map((f) => f.text).join("; ")}`,
-      findings: failed,
-    });
+    return yield* refusedFromFindings(
+      failed.map(toFinding),
+      `the HTML in the ${kind} doesn't draw`,
+    );
   }
-  yield* noteFindings(
-    ...found.map((finding) => toStructuredFinding(renderFindingToSource(finding))),
-  );
+  yield* noteFindings(...found.map(toFinding));
 }, Effect.provide(DrawingLayer));
 
 /** What each visual of `revision` draws, kept for later readings of the same page. */

@@ -817,7 +817,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         { concurrency: "unbounded" },
       );
       assert.deepStrictEqual(
-        refused.map(({ error, exitCode }) => [exitCode, error.split(": ")[0]]),
+        refused.map(({ error, exitCode }) => [exitCode, error.split(":\n")[0]]),
         ["comment", "reply", "edit"].map((kind) => [
           1,
           `the HTML in the ${kind} doesn't draw`,
@@ -870,6 +870,27 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const report = yield* leaf("page", "check", "--render", pageDir);
       assert.notInclude(codes(report), "undrawn-part");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a message whose HTML doesn't validate shows the HTML its Markdown drew",
+    () =>
+      Effect.gen(function* () {
+        const { leaf, pageDir } = yield* madePage("<p>Hello</p>", [
+          "default",
+          "diagram",
+        ]);
+        const refused = yield* leaf(
+          ...["thread", "create", pageDir, "--title=T"],
+          '--text=Here:\n\n<lf-diagram id="d"><pre>\nflowchart TD\n  A --> B\n</pre></lf-diagram>',
+        );
+        assert.strictEqual(refused.exitCode, 1);
+        assert.include(
+          refused.error,
+          "the HTML in the comment doesn't validate. Its Markdown draws this HTML, where the findings count lines:",
+        );
+        assert.include(refused.error, '   2  <p><lf-diagram id="d"><pre>');
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a thread on a page with no revision yet is told to write one", () =>

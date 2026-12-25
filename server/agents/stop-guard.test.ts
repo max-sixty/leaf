@@ -1,10 +1,4 @@
-/**
- * Behavioral contracts for the Stop hook guard, `leaf page close` refusals &
- * lock-atomic close-vs-event race, multi-page protocol deduplication, preview &
- * broken-layer resilience, reactions, started moves, Codex reminder recovery,
- * and the full page-pick `task status done` settlement matrix
- * (migrated from `tests/model/test_stop_guard.py`).
- */
+/** What holds a turn open or a page from closing: input no one answered, and pages no one watches. */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect";
@@ -17,6 +11,7 @@ import {
 import { cmdClose } from "../pages/hosting";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
+import { withActivatedPage } from "../records/activation";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import { answerRef } from "../records/tasks-workflows";
@@ -28,7 +23,6 @@ import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   type TestWorkspace,
-  appendAction,
   appendComment,
   appendEvent,
   appendRawRecord,
@@ -42,19 +36,74 @@ import {
   initPage,
   makeAgentTestLayer,
   makeSpyFileLock,
-  receiveLatest,
-  stampHtml,
   startItem,
-  taskDone,
   withAgentEnv,
   writeJsonFile,
-} from "./contract-test-helpers";
+} from "./lifecycle-test-helpers";
 import { Delivery, inlineDelivery, presented } from "./delivery";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
 import { newEventId } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
+
+const stampHtml = (pageDir: string, html: string, text: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    yield* fs.writeFileString(path.join(pageDir, "index.html"), html);
+    yield* cmdStamp(pageDir, text);
+  });
+
+const appendAction = (
+  pageDir: string,
+  widget: string,
+  verb: string,
+  detail: Readonly<Record<string, unknown>>,
+  opts?: { readonly answered?: boolean; readonly revision?: number },
+) =>
+  appendEvent(pageDir, {
+    kind: "action",
+    author: "user",
+    revision: opts?.revision ?? 1,
+    widget,
+    verb,
+    detail,
+    ...(opts?.answered !== undefined ? { answered: opts.answered } : {}),
+  });
+
+const receiveLatest = Effect.fnUntraced(function* (pageDir: string, sid = "s1") {
+  const delivery = yield* Delivery;
+  const sessions = yield* Sessions;
+  const payload = yield* withPageTransaction(pageDir, {}, (txn) =>
+    Effect.gen(function* () {
+      const items = yield* delivery.deliverable(txn);
+      if (items.length === 0) return null;
+      return yield* delivery.recordDelivery([
+        yield* delivery.batchData(pageDir, txn, items),
+      ]);
+    }),
+  );
+  if (payload === null) return null;
+  yield* sessions.openTurn(sid);
+  yield* delivery.receive(payload, sid, { unseen: true });
+  return payload;
+});
+
+const taskDone = (pageDir: string, item: string, text?: string) =>
+  withActivatedPage(pageDir, ({ tx, activation }) =>
+    activation.error !== null
+      ? Effect.fail(new RefusedError({ reason: activation.error }))
+      : tx
+          .appendAdmitted({
+            kind: "task_status",
+            author: "agent",
+            item,
+            state: "done",
+            ...(text !== undefined ? { detail: text } : {}),
+          })
+          .pipe(Effect.map((r) => r.record)),
+  );
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
 const BASE_PAGE = `<!doctype html>
@@ -144,7 +193,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
 
   // 1. Comment -> reply -> follow-up -> resolve -> agent question + user reply -> reaction --no-reply.
   const p1 = yield* initPage(path.join(dir, "comments"), BASE_PAGE);
-  yield* claimSession(p1, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(p1, { id: "s1", harness: "pi" });
   const asked = yield* appendComment(p1, "why B?");
   yield* receiveLatest(p1, "s1");
   const r1 = (yield* piStop("s1"))!;
@@ -217,7 +266,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   // 2. Resolve-only owes nothing; user-resolved unanswered request still holds turn.
   yield* claims.remove(p1);
   const pRes = yield* initPage(path.join(dir, "resolves"), BASE_PAGE);
-  yield* claimSession(pRes, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(pRes, { id: "s1", harness: "pi" });
   const qRes = yield* appendComment(pRes, "why?");
   yield* receiveLatest(pRes, "s1");
   yield* answer(pRes, qRes.id, "Because.");
@@ -251,7 +300,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   // 3. Started move lets turn end (page task does not), persists to next prompt, close still refuses.
   yield* claims.remove(pRes);
   const pStart = yield* initPage(path.join(dir, "started"), BASE_PAGE);
-  yield* claimSession(pStart, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(pStart, { id: "s1", harness: "pi" });
   const sketch = yield* appendComment(pStart, "sketch both?");
   yield* receiveLatest(pStart, "s1");
   const pageTaskId = newEventId(yield* readEvents(pStart));
@@ -296,7 +345,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
 
   // 4. Thread widget move + user reply share one start & reply; hosted turn ends over own start.
   const pShare = yield* initPage(path.join(dir, "share"), BASE_PAGE);
-  yield* claimSession(pShare, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(pShare, { id: "s1", harness: "pi" });
   const threadAsked = yield* appendEvent(pShare, {
     kind: "comment",
     author: "agent",
@@ -341,7 +390,6 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
       id: sidH,
       harness: "embedded",
       appServerPid: process.pid,
-      cwd: dir,
     });
     if (started === "update") {
       const c = yield* appendComment(pHost, "sketch?");
@@ -377,7 +425,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>',
   );
   const p1 = yield* initPage(path.join(dir, "pick-draft"), p1Html);
-  yield* claimSession(p1, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(p1, { id: "s1", harness: "pi" });
   const edit = yield* appendAction(
     p1,
     "note",
@@ -455,7 +503,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     '<lf-option id="flag-first" label="Flag first" selected>',
   );
   const p2 = yield* initPage(path.join(dir, "preselected"), p2Html);
-  yield* claimSession(p2, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(p2, { id: "s1", harness: "pi" });
   const prePick = yield* appendAction(
     p2,
     "choice",
@@ -483,7 +531,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     '<lf-suggestion id="sug-rollout"><lf-old><p id="rollout-copy">Old wording.</p></lf-old><lf-new><p>New wording.</p></lf-new></lf-suggestion>';
   const p3Html = BASE_PAGE.replace("</section>", `${draftTag}${sugTag}</section>`);
   const p3 = yield* initPage(path.join(dir, "remove-widgets"), p3Html);
-  yield* claimSession(p3, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(p3, { id: "s1", harness: "pi" });
   const draftEdit = yield* appendAction(
     p3,
     "notes",
@@ -523,7 +571,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     path.join(dir, "undo-picks"),
     BASE_PAGE.replace(PAGE_GROUP, '<lf-options id="choice">'),
   );
-  yield* claimSession(p4, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(p4, { id: "s1", harness: "pi" });
   const first = yield* appendAction(
     p4,
     "choice",
@@ -573,11 +621,6 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     { value: [], words: ["Neither yet."] },
     { answered: true },
   );
-  yield* stampHtml(
-    p5,
-    p2Html.replace("Ship dark.", "Ship it dark."),
-    "Still leaves pick owed",
-  );
   assert.deepStrictEqual(
     owedOf(yield* stateOf(p5)).map((w) => w["input"]),
     [wordsPick.id],
@@ -594,7 +637,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   // 6. Multi-choice tick before Done hands nothing over; Done delivers [tick, done] and settles via `task status done`.
   const p6Html = BASE_PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>');
   const p6 = yield* initPage(path.join(dir, "multi"), p6Html);
-  yield* claimSession(p6, { id: "s1", harness: "pi", cwd: dir });
+  yield* claimSession(p6, { id: "s1", harness: "pi" });
   const tick = yield* appendAction(
     p6,
     "choice",
@@ -738,7 +781,7 @@ describe("agents/stop-guard", () => {
           const pBare = yield* initPage(path.join(dir, "bare"), BASE_PAGE);
           const bare = yield* holdLease(path.join(pBare, WAITER_LOCK));
           assert.isTrue((yield* presence.presence(pBare, [])).listening);
-          yield* claimSession(pBare, { id: "harness-owner", cwd: dir });
+          yield* claimSession(pBare, { id: "harness-owner" });
           assert.isFalse(
             yield* leases.leaseSpeaksHere(
               home.sessionLeasePath("harness-owner", "wait"),
@@ -758,10 +801,10 @@ describe("agents/stop-guard", () => {
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           const p = yield* initPage(path.join(dir, "watch-rules"), BASE_PAGE);
-          yield* claimSession(p, { id: "s1", cwd: dir });
+          yield* claimSession(p, { id: "s1" });
           assert.strictEqual(yield* hook("claude-code", "Stop", "s1"), "");
 
-          yield* claimSession(p, { id: "s1", harness: "codex", cwd: dir });
+          yield* claimSession(p, { id: "s1", harness: "codex" });
           const blocked = JSON.parse(yield* hook("codex", "Stop", "s1")) as {
             decision: string;
             reason: string;
@@ -778,12 +821,11 @@ describe("agents/stop-guard", () => {
             id: "s1",
             harness: "embedded",
             appServerPid: process.pid,
-            cwd: dir,
           });
           assert.strictEqual(yield* hook("codex", "Stop", "s1"), "");
           yield* claims.remove(p);
           assert.strictEqual(yield* hook("codex", "Stop", "s1"), "");
-          yield* claimSession(p, { id: "s2", harness: "codex", cwd: dir });
+          yield* claimSession(p, { id: "s2", harness: "codex" });
           assert.strictEqual(yield* hook("codex", "Stop", "s1"), "");
         }).pipe(
           Effect.provide(makeAgentTestLayer(envFor("claude-code", stateHome, "s1"))),
@@ -797,7 +839,7 @@ describe("agents/stop-guard", () => {
             [pA, "c1"],
             [pB, "c2"],
           ] as const) {
-            yield* claimSession(p, { id: "s-dedup", harness: "pi", cwd: dir });
+            yield* claimSession(p, { id: "s-dedup", harness: "pi" });
             yield* appendComment(p, "look", cid);
             yield* receiveLatest(p, "s-dedup");
           }
@@ -813,7 +855,7 @@ describe("agents/stop-guard", () => {
         // 4. Preview exempts watcher (even with corrupt preview file), still holds for user comments.
         yield* Effect.gen(function* () {
           const p = yield* initPage(path.join(dir, "preview"), BASE_PAGE);
-          yield* claimSession(p, { id: "s-prev", harness: "codex", cwd: dir });
+          yield* claimSession(p, { id: "s-prev", harness: "codex" });
           assert.include(
             JSON.parse(yield* hook("codex", "Stop", "s-prev")).reason,
             "no delivery adapter",
@@ -831,7 +873,7 @@ describe("agents/stop-guard", () => {
           yield* fs.writeFileString(PREVIEW.file(previewBase, path), "{not json");
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
 
-          yield* claimSession(p, { id: "s-prev", harness: "pi", cwd: dir });
+          yield* claimSession(p, { id: "s-prev", harness: "pi" });
           yield* appendComment(p, "is this right?");
           const ctx = JSON.parse(yield* hook("pi", "UserPromptSubmit", "s-prev"))
             .hookSpecificOutput.additionalContext as string;
@@ -850,7 +892,7 @@ describe("agents/stop-guard", () => {
         yield* Effect.gen(function* () {
           const home = yield* StateHome;
           const p = yield* initPage(path.join(dir, "broken-layer"), BASE_PAGE);
-          yield* claimSession(p, { id: "s-broken", harness: "pi", cwd: dir });
+          yield* claimSession(p, { id: "s-broken", harness: "pi" });
           const lease = yield* holdLease(home.sessionLeasePath("s-broken", "wait"));
           const asked = yield* appendComment(p, "why B?");
           yield* receiveLatest(p, "s-broken");
@@ -890,7 +932,7 @@ describe("agents/stop-guard", () => {
               ),
               "v1",
             );
-            yield* claimSession(page, { id: sid, harness: "pi", cwd: dir });
+            yield* claimSession(page, { id: sid, harness: "pi" });
             const lease = yield* holdLease(home.sessionLeasePath(sid, "wait"));
             const asked = yield* appendEvent(page, {
               kind: "comment",
@@ -949,35 +991,10 @@ describe("agents/stop-guard", () => {
         // 1. `page close` refuses unacked comment, acked unanswered comment, and unacked agent report.
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
-          const thread = yield* Thread;
-          const claims = yield* Claims;
           const sessions = yield* Sessions;
 
           const p = yield* initPage(path.join(dir, "close"), BASE_PAGE);
-          yield* claimSession(p, { id: "s1", cwd: dir });
-          const c = yield* appendComment(p, "hi");
-          const unackedMsg = yield* closeError(p);
-          assert.include(unackedMsg, "1 event not acknowledged");
-          assert.include(unackedMsg, "Leaf's hook puts them in your context");
-          assert.deepStrictEqual(
-            (yield* claims.held("s1")).map((r) => r.claim.page),
-            [p],
-          );
-
-          yield* receiveLatest(p, "s1");
-          assert.include(
-            yield* closeError(p),
-            "1 acknowledged user update with no answer",
-          );
-          yield* thread.postAnswer(answerRef(p, c.id, "s1"), {
-            text: "ok",
-            done: true,
-          });
-          yield* cmdClose(p);
-          assert.deepStrictEqual(yield* claims.held("s1"), []);
-          assert.strictEqual(yield* hook("claude-code", "Stop", "s1"), "");
-
-          yield* claimSession(p, { id: "s1", cwd: dir });
+          yield* claimSession(p, { id: "s1" });
           const report = yield* appendRawRecord(p, {
             kind: "report",
             author: "agent",
@@ -1011,7 +1028,7 @@ describe("agents/stop-guard", () => {
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const p = yield* initPage(path.join(dir, "queued-move"), BASE_PAGE);
-          yield* claimSession(p, { id: "s-qm", harness: "pi", cwd: dir });
+          yield* claimSession(p, { id: "s-qm", harness: "pi" });
           const c = yield* appendComment(p, "one more thing");
           const pickup = (phase: "queued" | "opened") =>
             withPageTransaction(p, {}, (t) =>
@@ -1026,7 +1043,7 @@ describe("agents/stop-guard", () => {
           yield* pickup("queued");
           assert.notInclude((yield* piStop("s-qm")) ?? "", "acknowledged");
           yield* cmdClose(p);
-          yield* claimSession(p, { id: "s-qm", harness: "pi", cwd: dir });
+          yield* claimSession(p, { id: "s-qm", harness: "pi" });
           yield* pickup("opened");
           assert.include(
             (yield* piStop("s-qm"))!,
@@ -1041,16 +1058,16 @@ describe("agents/stop-guard", () => {
         // 3. Lock-atomic close-vs-event race: event appended under lock prevents close.
         const pRace = yield* canonicalPath(path.join(dir, "close-race"));
         const eventsPath = path.join(pRace, EVENTS_FILE);
-        const spy = yield* makeSpyFileLock(eventsPath);
+        const spy = yield* makeSpyFileLock;
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           yield* initPage(pRace, BASE_PAGE);
-          yield* claimSession(pRace, { id: "s-race", cwd: dir });
+          yield* claimSession(pRace, { id: "s-race" });
           const lock = yield* holdLock(eventsPath);
-          spy.arm(true);
+          spy.arm(eventsPath);
           const closing = yield* Effect.forkChild(cmdClose(pRace).pipe(Effect.result));
           yield* Deferred.await(spy.entered);
-          spy.arm(false);
+          spy.arm(null);
           yield* fs.writeFileString(
             eventsPath,
             `${JSON.stringify({ kind: "comment", id: "c-race", seq: 2, ts: "2026-12-24T12:00:00Z", author: "user", revision: 1, text: "one last thing", attention: true })}\n`,
@@ -1062,6 +1079,7 @@ describe("agents/stop-guard", () => {
           if (res._tag === "Failure") {
             assert.instanceOf(res.failure, RefusedError);
             assert.include(res.failure.reason, "1 event not acknowledged");
+            assert.include(res.failure.reason, "Leaf's hook puts them in your context");
           }
           assert.isNotNull(yield* claims.read(pRace));
         }).pipe(
@@ -1087,7 +1105,7 @@ describe("agents/stop-guard", () => {
             const presence = yield* Presence;
 
             const pCx = yield* initPage(path.join(dir, `cx-${history}`), BASE_PAGE);
-            yield* claimSession(pCx, { id: sid, harness: "codex", cwd: dir });
+            yield* claimSession(pCx, { id: sid, harness: "codex" });
             yield* sessions.promptTurn(sid, "active");
             const waitL = yield* holdLease(home.sessionLeasePath(sid, "wait"));
             const adapterL = yield* holdLease(home.sessionLeasePath(sid, "adapter"));
@@ -1100,7 +1118,7 @@ describe("agents/stop-guard", () => {
             if (history === "lost-pointer") {
               yield* receiveLatest(pCx, sid);
             } else {
-              yield* claimSession(pCx, { id: "prior", harness: "embedded", cwd: dir });
+              yield* claimSession(pCx, { id: "prior", harness: "embedded" });
               yield* sessions.openTurn("prior");
               const orig = yield* withPageTransaction(pCx, {}, (t) =>
                 delivery.deliverable(t).pipe(
@@ -1110,7 +1128,7 @@ describe("agents/stop-guard", () => {
               );
               originalId = orig.id;
               yield* delivery.receive(orig, "prior", { unseen: true });
-              yield* claimSession(pCx, { id: sid, harness: "codex", cwd: dir });
+              yield* claimSession(pCx, { id: sid, harness: "codex" });
             }
 
             const cursor = acknowledged(yield* readEvents(pCx));

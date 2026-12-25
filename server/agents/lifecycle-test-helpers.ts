@@ -22,15 +22,8 @@ import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
-import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
-import {
-  type EventRecord,
-  acknowledged,
-  readEvents,
-  toEventRecord,
-} from "../records/events";
-import { cmdStamp } from "../records/stamping";
+import { toEventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
@@ -43,7 +36,7 @@ import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import type { EnvironmentHarnessName, HookPayload } from "./harnesses/types";
+import type { EnvironmentHarnessName } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { newEventId, startEvent } from "./page-ops";
@@ -53,9 +46,8 @@ import { LIFECYCLE_SUFFIX, type LiveTurn, SESSION_LIFECYCLE } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
+import { ThreadTitles } from "./thread-titles";
 import { Wake } from "./wake";
-
-export const DEAD_PID = 999_999_999;
 
 export type HarnessKind = "claude-code" | "pi" | "codex" | "antigravity" | "none";
 
@@ -163,19 +155,16 @@ export const makeAgentTestLayer = (
     HookTransport.layer,
   ).pipe(Layer.provideMerge(deliveryLayer));
   const hooksLayer = Hooks.layer.pipe(Layer.provideMerge(opsLayer));
-  const wakeNotifierLayer = Layer.effect(
-    WakeNotifier,
-    Effect.map(Wake, (wake) =>
-      WakeNotifier.of({
-        wakePage: (p) => wake.wakePendingPage(p).pipe(Effect.ignore),
-        wakeInterrupted: (p, l) => wake.wakeInterrupted(p, l).pipe(Effect.ignore),
-        wakeRetryAt: (_p, r) =>
-          wake.wakeRetryAt(r).pipe(Effect.orElseSucceed(() => null)),
-        nameAdmittedThread: () => Effect.void,
+  const wakeNotifierLayer = WakeNotifier.liveLayer.pipe(
+    Layer.provide(
+      Layer.mock(ThreadTitles)({
+        namePageMessage: () => Effect.void,
         titleUntitledThreads: () => Effect.succeed(false),
+        generatorForHarness: () => () => Effect.die("no thread titles here"),
       }),
     ),
-  ).pipe(Layer.provideMerge(hooksLayer));
+    Layer.provideMerge(hooksLayer),
+  );
   return wakeNotifierLayer.pipe(Layer.provideMerge(BunServices.layer));
 };
 
@@ -201,6 +190,7 @@ export const withAgentEnv = <A, E>(
     ) => Record<string, string | undefined>;
     readonly clock?: string | number;
     readonly harnessOverrides?: HarnessOverrides;
+    readonly fileLockLayer?: Layer.Layer<FileLock>;
   },
   body: (ws: TestWorkspace) => Effect.Effect<A, E, AgentTestServices | Scope.Scope>,
 ) =>
@@ -222,11 +212,7 @@ export const withAgentEnv = <A, E>(
       options.sid,
       options.extraEnv?.(dir, path),
     );
-    const layer = makeAgentTestLayer(env, {
-      ...(options.harnessOverrides
-        ? { harnessOverrides: options.harnessOverrides }
-        : {}),
-    });
+    const layer = makeAgentTestLayer(env, options);
     return yield* body({ dir, stateHome, env, fs, path }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
@@ -268,22 +254,6 @@ export const initPage = Effect.fnUntraced(function* (
   return pageDir;
 });
 
-export const stampHtml = (pageDir: string, html: string, text: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    yield* fs.writeFileString(path.join(pageDir, "index.html"), html);
-    yield* cmdStamp(pageDir, text);
-  });
-
-const DEFAULT_AGENT: Record<string, string> = {
-  "claude-code": "Claude",
-  codex: "Codex",
-  pi: "Pi",
-  antigravity: "Antigravity",
-  embedded: "Agent",
-};
-
 export const claimSession = Effect.fnUntraced(function* (
   pageDir: string,
   options: {
@@ -295,8 +265,7 @@ export const claimSession = Effect.fnUntraced(function* (
     readonly appServerPid?: number;
     readonly turnOpened?: DateTime.Utc;
     readonly turnClosed?: DateTime.Utc;
-    readonly cwd: string;
-  },
+  } = {},
 ) {
   const claims = yield* Claims;
   const sessions = yield* Sessions;
@@ -332,8 +301,8 @@ export const claimSession = Effect.fnUntraced(function* (
     generation: latest.generation,
     acquisition: `acq-${sid}`,
     harness,
-    agent: options.agent ?? DEFAULT_AGENT[harness]!,
-    cwd: options.cwd,
+    agent: options.agent ?? (yield* Harnesses).specFor(harness).defaultAgent ?? "Agent",
+    cwd: (yield* Path.Path).dirname(pageDir),
   });
   if (deadPid) {
     yield* SESSION_LIFECYCLE.write(home.sessionFile(sid, LIFECYCLE_SUFFIX), {
@@ -384,25 +353,29 @@ export const holdLease = (leasePath: string) =>
 export const holdLock = (lockPath: string) =>
   acquireEarly(FileLock.use((l) => l.acquire(lockPath)));
 
-export const makeSpyFileLock = (targetPath: string) =>
-  Effect.gen(function* () {
-    const entered = yield* Deferred.make<void>();
-    let armed = false;
-    const layer = Layer.effect(
-      FileLock,
-      Effect.map(FileLock, (real) =>
-        FileLock.of({
-          ...real,
-          withLock: (lockPath, use, opts) =>
-            (armed && lockPath === targetPath
-              ? Deferred.succeed(entered, undefined).pipe(Effect.asVoid)
-              : Effect.void
-            ).pipe(Effect.andThen(real.withLock(lockPath, use, opts))),
-        }),
-      ),
-    ).pipe(Layer.provide(Layer.orDie(FileLock.layer)));
-    return { layer, entered, arm: (on: boolean) => void (armed = on) };
-  });
+/** Tells when a fiber asks for the lock at the path given to `arm`. */
+export const makeSpyFileLock = Effect.gen(function* () {
+  const entered = yield* Deferred.make<void>();
+  let watched: string | null = null;
+  const layer = Layer.effect(
+    FileLock,
+    Effect.map(FileLock, (real) =>
+      FileLock.of({
+        ...real,
+        withLock: (lockPath, use, opts) =>
+          (lockPath === watched
+            ? Deferred.succeed(entered, undefined).pipe(Effect.asVoid)
+            : Effect.void
+          ).pipe(Effect.andThen(real.withLock(lockPath, use, opts))),
+      }),
+    ),
+  ).pipe(Layer.provide(Layer.orDie(FileLock.layer)));
+  return {
+    layer,
+    entered,
+    arm: (lockPath: string | null) => void (watched = lockPath),
+  };
+});
 
 export const appendEvent = (
   pageDir: string,
@@ -457,91 +430,6 @@ export const appendUserReply = (
     ...extra,
   });
 
-export const appendAction = (
-  pageDir: string,
-  widget: string,
-  verb: string,
-  detail: Readonly<Record<string, unknown>>,
-  opts?: { readonly answered?: boolean; readonly revision?: number },
-) =>
-  appendEvent(pageDir, {
-    kind: "action",
-    author: "user",
-    revision: opts?.revision ?? 1,
-    widget,
-    verb,
-    detail,
-    ...(opts?.answered !== undefined ? { answered: opts.answered } : {}),
-  });
-
-export const ackCursor = (pageDir: string) =>
-  readEvents(pageDir).pipe(Effect.map(acknowledged));
-
-export const freezeEvents = Effect.fnUntraced(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-) {
-  const delivery = yield* Delivery;
-  return yield* withPageTransaction(pageDir, {}, (txn) =>
-    delivery
-      .batchData(pageDir, txn, events)
-      .pipe(Effect.flatMap((b) => delivery.recordDelivery([b]))),
-  );
-});
-
-export const receiveLatest = Effect.fnUntraced(function* (pageDir: string, sid = "s1") {
-  const delivery = yield* Delivery;
-  const sessions = yield* Sessions;
-  const payload = yield* withPageTransaction(pageDir, {}, (txn) =>
-    Effect.gen(function* () {
-      const items = yield* delivery.deliverable(txn);
-      if (items.length === 0) return null;
-      return yield* delivery.recordDelivery([
-        yield* delivery.batchData(pageDir, txn, items),
-      ]);
-    }),
-  );
-  if (payload === null) return null;
-  yield* sessions.openTurn(sid);
-  yield* delivery.receive(payload, sid, { unseen: true });
-  return payload;
-});
-
-export const declareWork = Effect.fnUntraced(function* (
-  pageDir: string,
-  text: string,
-  options?: {
-    readonly session?: string;
-    readonly agent?: string | null;
-    readonly ts?: string;
-  },
-) {
-  const session = options?.session ?? "s1";
-  const agent = options?.agent === undefined ? "Claude" : options.agent;
-  const voice = agent !== null ? { agent, session } : undefined;
-  const turn = yield* Sessions.use((s) => s.actingTurn(session));
-  return yield* withPageTransaction(
-    pageDir,
-    options?.ts !== undefined ? { now: Effect.succeed(options.ts) } : {},
-    (txn) =>
-      Effect.gen(function* () {
-        const taskId = newEventId(txn.events);
-        const [, start] = yield* txn.appendAllAdmitted([
-          {
-            kind: "task",
-            id: taskId,
-            author: "agent",
-            ...(voice ?? { session }),
-            subject: { kind: "page" },
-            title: text,
-          },
-          startEvent(taskId, text, voice, turn),
-        ]);
-        return start!;
-      }),
-  );
-});
-
 export const startItem = Effect.fnUntraced(function* (
   pageDir: string,
   item: string,
@@ -556,52 +444,20 @@ export const startItem = Effect.fnUntraced(function* (
   );
 });
 
-export const taskDone = (pageDir: string, item: string, text?: string) =>
-  withActivatedPage(pageDir, ({ tx, activation }) =>
-    activation.error !== null
-      ? Effect.fail(new RefusedError({ reason: activation.error }))
-      : tx
-          .appendAdmitted({
-            kind: "task_status",
-            author: "agent",
-            item,
-            state: "done",
-            ...(text !== undefined ? { detail: text } : {}),
-          })
-          .pipe(Effect.map((r) => r.record)),
-  );
-
-export const endAllOwnTasks = (pageDir: string) =>
-  withPageTransaction(pageDir, {}, (txn) =>
-    Effect.gen(function* () {
-      const { work } = yield* Presence.use((p) => p.readWork(pageDir, txn.events));
-      for (const task of work.durable.log.openOwnTasks) {
-        yield* txn.appendAdmitted({
-          kind: "task_status",
-          author: "agent",
-          item: task.id,
-          state: "done",
-        });
-      }
-    }),
-  );
-
-export const runHook = Effect.fnUntraced(function* (
-  harness: EnvironmentHarnessName,
-  payload: HookPayload,
-) {
-  const lines: Array<string> = [];
-  yield* Hooks.use((h) =>
-    h.cmdHook(harness, payload, {
-      emit: (line) => Effect.sync(() => void lines.push(line)),
-    }),
-  );
-  return lines.join("\n");
-});
-
 export const hook = (
   harness: EnvironmentHarnessName,
   event: string,
   sid: string,
   extra?: Readonly<Record<string, unknown>>,
-) => runHook(harness, { hook_event_name: event, session_id: sid, ...extra });
+) =>
+  Effect.gen(function* () {
+    const lines: Array<string> = [];
+    yield* Hooks.use((h) =>
+      h.cmdHook(
+        harness,
+        { hook_event_name: event, session_id: sid, ...extra },
+        { emit: (line) => Effect.sync(() => void lines.push(line)) },
+      ),
+    );
+    return lines.join("\n");
+  });

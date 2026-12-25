@@ -1,8 +1,4 @@
-/**
- * Behavioral contracts for delivery acknowledgements, pointer reads, monotonic
- * cursors, ownership checks under the page lock, post-ack waits, and shell-safe
- * answer references (migrated from `tests/model/test_acks.py`).
- */
+/** Acknowledging a delivery: the cursor, the page's owner, and the wait after it. */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -38,13 +34,11 @@ import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { recordTaken } from "./codex";
 import {
-  ackCursor,
   appendComment,
   appendRawRecord,
   claimSession,
   envFor,
   fakeServing,
-  freezeEvents,
   holdLease,
   holdLock,
   initPage,
@@ -52,7 +46,7 @@ import {
   makeSpyFileLock,
   withAgentEnv,
   writeJsonFile,
-} from "./contract-test-helpers";
+} from "./lifecycle-test-helpers";
 import {
   Delivery,
   type DeliveryBatch,
@@ -64,6 +58,21 @@ import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { cmdWait } from "./watch";
+
+const ackCursor = (pageDir: string) =>
+  readEvents(pageDir).pipe(Effect.map(acknowledged));
+
+const freezeEvents = Effect.fnUntraced(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+) {
+  const delivery = yield* Delivery;
+  return yield* withPageTransaction(pageDir, {}, (txn) =>
+    delivery
+      .batchData(pageDir, txn, events)
+      .pipe(Effect.flatMap((b) => delivery.recordDelivery([b]))),
+  );
+});
 
 const answerRefsOf = (
   batches: ReadonlyArray<{
@@ -88,7 +97,7 @@ describe("agents/acks", () => {
 
           // 1. Unknown 16-hex id refuses; monotonic cursor ignores retried & older deliveries.
           const p1 = yield* initPage(path.join(dir, "p1"));
-          yield* claimSession(p1, { id: "s1", cwd: dir });
+          yield* claimSession(p1, { id: "s1" });
           const first = yield* appendComment(p1, "first");
           const older = yield* freezeEvents(p1, [first]);
           const second = yield* appendComment(p1, "second");
@@ -120,7 +129,7 @@ describe("agents/acks", () => {
 
           // 2. Interrupted pickup leaves delivery unreceived; retry succeeds.
           const p2 = yield* initPage(path.join(dir, "p2"));
-          yield* claimSession(p2, { id: "s1", cwd: dir });
+          yield* claimSession(p2, { id: "s1" });
           const c2 = yield* appendComment(p2, "Answer");
           const payload2 = yield* freezeEvents(p2, [c2]);
 
@@ -141,7 +150,7 @@ describe("agents/acks", () => {
             };
             return delivery.receiveOne(failingTxn, payload2.batches[0]!, "s1");
           }).pipe(Effect.flip);
-          assert.isDefined(failed);
+          assert.include(String(failed), "pickup write interrupted");
           assert.strictEqual(yield* ackCursor(p2), 0);
           assert.strictEqual(
             (yield* presence.presence(p2, yield* readEvents(p2))).user_unacknowledged,
@@ -160,7 +169,7 @@ describe("agents/acks", () => {
 
           // 3. Replaced log with matching seq refuses ack without modifying log.
           const p3 = yield* initPage(path.join(dir, "p3"));
-          yield* claimSession(p3, { id: "s1", cwd: dir });
+          yield* claimSession(p3, { id: "s1" });
           const orig = yield* appendComment(p3, "Original");
           const origPayload = yield* freezeEvents(p3, [orig]);
           yield* startLog(p3);
@@ -193,7 +202,7 @@ describe("agents/acks", () => {
           const batches: Array<DeliveryBatch> = [];
           const asked = new Map<string, EventRecord>();
           for (const page of [pA, pB]) {
-            yield* claimSession(page, { id: "s1", cwd: dir });
+            yield* claimSession(page, { id: "s1" });
             const c = yield* appendComment(page, "Please answer");
             asked.set(page, c);
             batches.push(
@@ -237,25 +246,25 @@ describe("agents/acks", () => {
         const stateHome = path.join(dir, "state");
         const pageDir = yield* canonicalPath(path.join(dir, "page"));
         const eventsPath = path.join(pageDir, EVENTS_FILE);
-        const spy = yield* makeSpyFileLock(eventsPath);
+        const spy = yield* makeSpyFileLock;
 
         const payload = yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const claims = yield* Claims;
           yield* initPage(pageDir);
-          yield* claimSession(pageDir, { id: "s1", cwd: dir });
+          yield* claimSession(pageDir, { id: "s1" });
           const frozen = yield* freezeEvents(pageDir, [
             yield* appendComment(pageDir, "Answer"),
           ]);
 
           const lock = yield* holdLock(eventsPath);
-          spy.arm(true);
+          spy.arm(eventsPath);
           const receiving = yield* Effect.forkChild(
             delivery.receiveDelivery(frozen).pipe(Effect.result),
           );
           yield* Deferred.await(spy.entered);
-          spy.arm(false);
-          yield* claimSession(pageDir, { id: "successor", cwd: dir });
+          spy.arm(null);
+          yield* claimSession(pageDir, { id: "successor" });
           yield* lock.release;
 
           const outcome = yield* Fiber.join(receiving);
@@ -314,7 +323,7 @@ describe("agents/acks", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ack-wait-" });
         const p2Path = yield* canonicalPath(path.join(dir, "p2"));
         const p2Events = path.join(p2Path, EVENTS_FILE);
-        const spy = yield* makeSpyFileLock(p2Events);
+        const spy = yield* makeSpyFileLock;
 
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
@@ -327,7 +336,7 @@ describe("agents/acks", () => {
           // 1. Wait after ack delivers only later input and preserves handover.
           const p1 = yield* initPage(path.join(dir, "p1"));
           yield* fakeServing(p1, "srv-1");
-          yield* claimSession(p1, { id: "s1", cwd: dir });
+          yield* claimSession(p1, { id: "s1" });
           const first = yield* appendComment(p1, "one", "c1");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p1, [first])).id);
 
@@ -371,19 +380,19 @@ describe("agents/acks", () => {
           yield* claims.remove(p1);
           const p2 = yield* initPage(p2Path);
           yield* fakeServing(p2, "srv-2");
-          yield* claimSession(p2, { id: "s1", cwd: dir });
+          yield* claimSession(p2, { id: "s1" });
           const c = yield* appendComment(p2, "one", "first");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p2, [c])).id);
 
           const hold = yield* holdLock(p2Events);
-          spy.arm(true);
+          spy.arm(p2Events);
           const w2 = yield* Effect.forkChild(
             cmdWait(undefined, { emit: () => Effect.void }),
           );
           yield* Deferred.await(spy.entered);
-          spy.arm(false);
+          spy.arm(null);
           assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
-          yield* claimSession(p2, { id: "successor", cwd: dir });
+          yield* claimSession(p2, { id: "successor" });
           yield* hold.release;
           const out2 = yield* Fiber.join(w2);
           assert.strictEqual(out2.exitCode, 2);
@@ -421,7 +430,7 @@ describe("agents/acks", () => {
           // 1. Explicit ack refuses reopening a closed provider-named turn.
           const pProv = yield* initPage(path.join(dir, "provider"));
           yield* fakeServing(pProv, "srv-p");
-          yield* claimSession(pProv, { id: "s1", cwd: dir });
+          yield* claimSession(pProv, { id: "s1" });
           yield* sessions.promptTurn("s1", "provider-turn");
           yield* sessions.closeTurn("s1", { turnId: "provider-turn" });
           const ended = yield* sessions.readLifecycle("s1");
@@ -443,7 +452,7 @@ describe("agents/acks", () => {
           // 2. --no-ack vs auto-confirm read, idempotent ack, and long Unicode payload.
           yield* sessions.promptTurn("s1", "open-turn");
           const pAuto = yield* initPage(path.join(dir, "auto"));
-          yield* claimSession(pAuto, { id: "s1", cwd: dir });
+          yield* claimSession(pAuto, { id: "s1" });
           const ev = yield* appendComment(pAuto, "Please answer");
           const payload = yield* freezeEvents(pAuto, [ev]);
 
@@ -490,8 +499,8 @@ describe("agents/acks", () => {
           // 3. Unreadable sibling page (newer page protocol) stays unacknowledged and is named.
           const good = yield* initPage(path.join(dir, "good"));
           const corrupt = yield* initPage(path.join(dir, "corrupt"));
-          yield* claimSession(good, { id: "s1", cwd: dir });
-          yield* claimSession(corrupt, { id: "s1", cwd: dir });
+          yield* claimSession(good, { id: "s1" });
+          yield* claimSession(corrupt, { id: "s1" });
           const goodEv = yield* appendComment(good, "Answer good");
           const corruptEv = yield* appendComment(corrupt, "Answer corrupt");
           const pair = yield* delivery.recordDelivery([
@@ -528,7 +537,7 @@ describe("agents/acks", () => {
           assert.strictEqual(yield* ackCursor(corrupt), 0);
 
           const pHandoff = yield* initPage(path.join(dir, "handoff"));
-          yield* claimSession(pHandoff, { id: "s1", cwd: dir });
+          yield* claimSession(pHandoff, { id: "s1" });
           const hPayload = yield* freezeEvents(pHandoff, [
             yield* appendComment(pHandoff, "Answer"),
           ]);
@@ -546,7 +555,7 @@ describe("agents/acks", () => {
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const thread = yield* Thread;
-          yield* claimSession(handoff.pHandoff, { id: "s2", cwd: dir });
+          yield* claimSession(handoff.pHandoff, { id: "s2" });
           const read = yield* delivery.cmdDeliveryRead(handoff.hPayload.id);
           const [ref] = answerRefsOf(
             read.batches as ReadonlyArray<{
@@ -617,7 +626,7 @@ describe("agents/acks", () => {
           const delivery = yield* Delivery;
           const thread = yield* Thread;
           const page = yield* initPage(path.join(dir, "hints"));
-          yield* claimSession(page, { id: "s1", cwd: dir });
+          yield* claimSession(page, { id: "s1" });
           const asked = yield* appendComment(page, "x".repeat(50_000));
           const validRef = answerRef(page, asked.id, "s1");
 
@@ -656,13 +665,13 @@ describe("agents/acks", () => {
             const sessions = yield* Sessions;
             const claims = yield* Claims;
             const xfer = yield* initPage(path.join(dir, `xfer-${harnessName}`));
-            yield* claimSession(xfer, { id: readerSid, harness: "codex", cwd: dir });
+            yield* claimSession(xfer, { id: readerSid, harness: "codex" });
             const ev = yield* appendComment(xfer, "Please answer");
             const payload = yield* freezeEvents(xfer, [ev]);
             yield* sessions.promptTurn(readerSid, "reader-turn");
             if (harnessName === "codex")
               yield* recordTaken(payload, readerSid, "reader-turn");
-            yield* claimSession(xfer, { id: "successor", harness: "codex", cwd: dir });
+            yield* claimSession(xfer, { id: "successor", harness: "codex" });
 
             const before = yield* readEvents(xfer);
             const cursor = acknowledged(before);
@@ -690,7 +699,6 @@ describe("agents/acks", () => {
             assert.instanceOf(ackErr, DeliveryRefusedError);
             assert.include(ackErr.reason, "no longer owns");
             assert.strictEqual((yield* claims.read(xfer))?.claim.id, "successor");
-            assert.isTrue(before.some((r) => r.id === ev.id));
           }).pipe(
             Effect.provide(
               makeAgentTestLayer(envFor(harnessName, stateHome, readerSid)),

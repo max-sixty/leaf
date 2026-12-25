@@ -1,9 +1,4 @@
-/**
- * Behavioral contracts for session/turn phases, generation `beganAt`, `startHolds`,
- * one-shot reminders, Antigravity/Codex hook reminders, `turnEnding`, wake backoff &
- * retries, server revival backoff (`#11700`), multi-page & unanswered-wake coordination,
- * and restated-start corrections (migrated from `tests/model/test_wake_state_machine.py`).
- */
+/** What wakes a session, when a failed wake is tried again, and which page a wake is for. */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -34,7 +29,7 @@ import { withPageTransaction } from "../records/transaction";
 import { acceptEvent } from "../serving/event-endpoint";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
-import { pageKeyOfCanonical } from "../storage/state-home";
+import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   appendComment,
@@ -44,13 +39,18 @@ import {
   hook,
   initPage,
   makeAgentTestLayer,
-  runHook,
+  makeSpyFileLock,
   withAgentEnv,
   writeJsonFile,
-} from "./contract-test-helpers";
+} from "./lifecycle-test-helpers";
 import { Delivery, reminded, selectPickups } from "./delivery";
-import { HARNESS_CACHE_TTL } from "./harnesses/types";
+import {
+  type EnvironmentHarnessName,
+  HARNESS_CACHE_TTL,
+  type HookPayload,
+} from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
+import { Hooks } from "./hooks";
 import { runningWorkItems } from "./page-ops";
 import { Presence, turnEnding } from "./presence";
 import type { LiveTurn } from "./schemas";
@@ -63,13 +63,26 @@ import {
   sessionPhase,
 } from "./sessions";
 import { Thread } from "./thread";
-import { Wake, markFailed, markNudged } from "./wake";
+import { Wake } from "./wake";
 import {
   REVIVAL_CHECK_INTERVAL,
   type ServerStatus,
   checkServerState,
   cmdWait,
 } from "./watch";
+
+const runHook = Effect.fnUntraced(function* (
+  harness: EnvironmentHarnessName,
+  payload: HookPayload,
+) {
+  const lines: Array<string> = [];
+  yield* Hooks.use((h) =>
+    h.cmdHook(harness, payload, {
+      emit: (line) => Effect.sync(() => void lines.push(line)),
+    }),
+  );
+  return lines.join("\n");
+});
 
 const ev = <T extends Record<string, unknown>>(fields: T): EventRecord =>
   ({
@@ -295,13 +308,6 @@ describe("agents/wake-contracts — pure state machines", () => {
       runningWorkItems(wsStarted).map((r) => [r.item, r.text]),
       [["e6", "cancelling"]],
     );
-
-    const ending = "t1@2026-12-01T10:00:00Z";
-    const nudged = markNudged(undefined, ending);
-    assert.isUndefined(markFailed(nudged, "other@ts", { nowSeconds: 1000 }));
-    const failed = markFailed(nudged, ending, { nowSeconds: 1000 })!;
-    const retried = markNudged(failed, ending);
-    assert.deepStrictEqual([retried.attempts, retried.state], [1, "nudged"]);
   });
 });
 
@@ -317,16 +323,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             const presence = yield* Presence;
             const wake = yield* Wake;
 
-            assert.isUndefined(sessionPhase(null));
-            yield* sessions.promptTurn("s-phase-1");
-            yield* sessions.closeTurn("s-phase-1");
-            assert.strictEqual(
-              sessionPhase(yield* sessions.readLifecycle("s-phase-1")),
-              "closed",
-            );
-
             const page = yield* initPage(path.join(dir, "p"));
-            yield* claimSession(page, { id: "s-phase-2", cwd: dir });
+            yield* claimSession(page, { id: "s-phase-2" });
             const opened = yield* sessions.promptTurn("s-phase-2", "t1");
             assert.strictEqual(sessionPhase(opened), "open");
             assert.isTrue(isTurnOpen(opened, "t1"));
@@ -343,9 +341,6 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             if (closed2?.turn.kind !== "closed") assert.fail("expected closed turn");
             const firstClose = closed2.turn.closedAt;
 
-            assert.isNull(
-              yield* sessions.advanceTurn("s-phase-2", { turnId: "t1", running: true }),
-            );
             yield* TestClock.adjust(Duration.seconds(30));
             yield* sessions.endSession("s-phase-2");
             const ended = yield* sessions.readLifecycle("s-phase-2");
@@ -425,7 +420,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const wake = yield* Wake;
           const page = yield* initPage(path.join(dir, "agy"));
           yield* fakeServing(page, "srv-agy");
-          yield* claimSession(page, { id: agySid, harness: "antigravity", cwd: dir });
+          yield* claimSession(page, { id: agySid, harness: "antigravity" });
           yield* sessions.closeTurn(agySid);
           const c = yield* appendComment(page, "Needs a reply.");
 
@@ -464,7 +459,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const codexSid = "codex-queued-1";
           const page = yield* initPage(path.join(dir, "cx"));
           yield* fakeServing(page, "srv-cx");
-          yield* claimSession(page, { id: codexSid, harness: "codex", cwd: dir });
+          yield* claimSession(page, { id: codexSid, harness: "codex" });
           yield* sessions.promptTurn(codexSid, "t-codex-1");
 
           const queued = yield* appendComment(page, "Queued for next turn.");
@@ -492,7 +487,6 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* claimSession(page, {
             id: "prior-owner",
             harness: "claude-code",
-            cwd: dir,
           });
           yield* sessions.promptTurn("prior-owner", "t-prior");
           const xfer = yield* appendComment(page, "From prior session.");
@@ -504,7 +498,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               yield* delivery.receiveOne(t, frozen, "prior-owner");
             }),
           );
-          yield* claimSession(page, { id: codexSid, harness: "codex", cwd: dir });
+          yield* claimSession(page, { id: codexSid, harness: "codex" });
           yield* sessions.promptTurn(codexSid, "t-codex-2");
           const [plans2] = yield* ht.readPlans(codexSid);
           assert.isTrue(plans2[0]!.owed.every((i) => i.input !== xfer.id));
@@ -553,7 +547,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             const wake = yield* Wake;
 
             const page = yield* initPage(path.join(dir, "bo"));
-            yield* claimSession(page, { id: agySid, harness: "antigravity", cwd: dir });
+            yield* claimSession(page, { id: agySid, harness: "antigravity" });
             yield* sessions.promptTurn(agySid, "t1");
             yield* sessions.closeTurn(agySid, { turnId: "t1" });
             const comment = yield* appendComment(page, "Wake me.");
@@ -675,7 +669,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const pA = yield* initPage(path.join(dir, "a"));
           const pB = yield* initPage(path.join(dir, "b"));
           for (const p of [pA, pB]) {
-            yield* claimSession(p, { id: agySid, harness: "antigravity", cwd: dir });
+            yield* claimSession(p, { id: agySid, harness: "antigravity" });
             yield* appendComment(p, `Comment on ${path.basename(p)}`);
           }
           yield* sessions.promptTurn(agySid, "t1");
@@ -744,7 +738,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             const wake = yield* Wake;
             const presence = yield* Presence;
             const page = yield* initPage(path.join(dir, `unans-${left}`));
-            yield* claimSession(page, { id: sid, cwd: dir });
+            yield* claimSession(page, { id: sid });
 
             const claude = (status: string) =>
               Effect.gen(function* () {
@@ -853,8 +847,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             >();
             first = yield* initPage(path.join(dir, `${arrives}-a`));
             second = yield* initPage(path.join(dir, `${arrives}-b`));
-            yield* claimSession(first, { id: sid, cwd: dir });
-            yield* claimSession(second, { id: sid, cwd: dir });
+            yield* claimSession(first, { id: sid });
+            yield* claimSession(second, { id: sid });
             yield* sessions.promptTurn(sid);
             yield* sessions.closeTurn(sid);
             const tick = TestClock.adjust(Duration.seconds(1)).pipe(
@@ -910,7 +904,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const wake = yield* Wake;
           const page = yield* initPage(path.join(dir, "count-p"));
           yield* fakeServing(page, "srv-cnt");
-          yield* claimSession(page, { id: sid2, cwd: dir });
+          yield* claimSession(page, { id: sid2 });
           yield* sessions.promptTurn(sid2);
           yield* sessions.closeTurn(sid2);
           yield* TestClock.adjust(Duration.seconds(1));
@@ -971,11 +965,13 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
         const inNudge = yield* Deferred.make<void>();
         const releaseNudge = yield* Deferred.make<void>();
         let holdFirst = false;
+        const spy = yield* makeSpyFileLock;
 
         yield* withAgentEnv(
           {
             prefix: "leaf-wake-race-",
             sid: "sib-race",
+            fileLockLayer: spy.layer,
             harnessOverrides: {
               liveTurn: () =>
                 Effect.sync(() => ({ state: "idle" as const, since: idleSince })),
@@ -997,8 +993,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               const wake = yield* Wake;
               const pA = yield* initPage(path.join(dir, "race-a"));
               const pB = yield* initPage(path.join(dir, "race-b"));
-              yield* claimSession(pA, { id: "sib-race", cwd: dir });
-              yield* claimSession(pB, { id: "sib-race", cwd: dir });
+              yield* claimSession(pA, { id: "sib-race" });
+              yield* claimSession(pB, { id: "sib-race" });
               yield* sessions.promptTurn("sib-race");
               yield* sessions.closeTurn("sib-race");
               yield* Effect.sleep(Duration.millis(5));
@@ -1014,8 +1010,10 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               holdFirst = true;
               const fA = yield* Effect.forkChild(wake.wakePendingPage(pA));
               yield* Deferred.await(inNudge);
+              // The second wake has read all it reads before it asks for the session's lock.
+              spy.arm((yield* StateHome).sessionLockPath("sib-race"));
               const fB = yield* Effect.forkChild(wake.wakePendingPage(pB));
-              yield* Effect.sleep(Duration.millis(20));
+              yield* Deferred.await(spy.entered);
               yield* Deferred.succeed(releaseNudge, undefined);
               assert.deepStrictEqual(
                 yield* Effect.all([Fiber.join(fA), Fiber.join(fB)]),

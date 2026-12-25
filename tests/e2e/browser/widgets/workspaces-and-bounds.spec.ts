@@ -195,11 +195,11 @@ const PLAYGROUND_WORKSPACE_PAGE = leafPage(
     '<label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label></fieldset>' +
     '<label id="accent">Accent <input type="color" name="accent" value="#4f766f"></label>' +
     '<label id="title">Title <input name="title" value="Field note" placeholder="Card title"></label>' +
-    '<button type="reset">Reset</button><button>Use these settings</button></form>' +
-    '<article id="playground-card"><strong>Card preview</strong><p>Open until dusk.</p></article>' +
+    '<button type="reset">Reset</button><button>Use these settings</button>' +
     '<output name="summary" id="card-instruction">Use a <output for="radius"></output>px radius, ' +
     'compact spacing set to <output for="compact"></output>, a <output for="tone"></output> tone, ' +
-    '<output for="accent"></output> accents, and the title <output for="title"></output>.</output>' +
+    '<output for="accent"></output> accents, and the title <output for="title"></output>.</output></form>' +
+    '<article id="playground-card"><strong>Card preview</strong><p>Open until dusk.</p></article>' +
     '</lf-playground><p id="note">The release ships on Friday.</p></lf-group>',
   { layout: "workspace" },
 );

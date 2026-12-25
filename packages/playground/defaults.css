@@ -301,10 +301,13 @@ lf-playground[controls="rail"] {
         z-index: 2;
         max-block-size: 50dvh;
         overflow-y: auto;
-        /* A fade at its edge would show the page under it. */
-        --lf-more-fade: 0px;
         --lf-top: 0px;
         --lf-holds-height: 1;
+
+        /* The buttons stand at its lower edge, which a fade would thin. */
+        &:has(> footer) {
+          --lf-more-fade: 0px;
+        }
       }
     }
   }
@@ -406,6 +409,8 @@ lf-playground[controls="rail"] {
         max-block-size: max(50dvh, 22rem);
         /* As in the column beside the preview. */
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
+        /* A fade at its edge would show the preview under it. */
+        --lf-more-fade: 0px;
         border: 0;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);

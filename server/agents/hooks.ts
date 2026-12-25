@@ -520,7 +520,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             let waiting = false;
             const feed = yield* provide(
               openWatchFeed({
-                extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
+                extraDirs: [home.claimsHome],
+                files: [home.sessionFiles(sid)],
               }),
             );
 
@@ -554,7 +555,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
                 yield* feed.sync({
                   pageDirs: forking ? [...heldSet] : [],
-                  extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
+                  extraDirs: [home.claimsHome],
+                  files: [
+                    home.sessionFiles(sid),
+                    ...[...heldSet].map((page) => home.pageListingPath(page)),
+                  ],
                 });
 
                 if (claude) {

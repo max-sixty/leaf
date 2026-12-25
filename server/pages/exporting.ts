@@ -721,7 +721,7 @@ const composeOffline = (options: {
 
 /**
  * Bundle one captured revision as a standalone interactive offline HTML file
- * (`--runtime`, `exporting.export_document`).
+ * (`--runtime`, `exportDocument`).
  */
 const exportDocument = Effect.fn("exporting.exportDocument")(function* (options: {
   readonly executing: ExecutingArtifact;

@@ -6749,8 +6749,9 @@ flowchart TD
             <div id="browser-revisions-install">
               <p>
                 A revision’s executable identity is its package selection, the page’s
-                own declarations and JavaScript modules, and its script elements. Each
-                install pairs the revision with its corresponding state.
+                own declarations and JavaScript modules, its script elements, and, where it
+                has a script, the data files the script may read. Each install pairs the revision
+                with its corresponding state.
               </p>
               <figure id="runtime-install-paths" class="diagram-figure">
                 <lf-diagram id="runtime-install-paths-diagram">

@@ -38,8 +38,9 @@ the rest of the layer only where it uses it:
   file. Commands that only read the page go on working.
 - **Modules** are read when a selection changes, and by `leaf package check` and
   `leaf package install`. One that doesn't parse is refused, and so is a widget module
-  that nothing loads. Leaf's own suite checks the modules of the packages it ships, so
-  no page command reads those. Serving and exporting don't check a module's code.
+  that nothing loads, which is all that Leaf reads a module's imports for. Leaf's own
+  suite checks the modules of the packages it ships, so no page command reads those.
+  Serving and exporting don't check a module's code.
   `page check` reports what is wrong in the packages copied into the page and in the
   page's own widgets, and that alone doesn't fail the check.
 

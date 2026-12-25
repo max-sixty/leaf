@@ -77,7 +77,7 @@ export interface StartLock {
 export interface AcquireOptions {
   /** Opens with `O_RDWR` only (never `O_CREAT`), preventing recreation of deleted `events.jsonl`. */
   readonly openExisting?: boolean | undefined;
-  /** Opens an existing directory with `O_RDONLY | O_DIRECTORY` (`leases.page_locked`). */
+  /** Opens an existing directory with `O_RDONLY | O_DIRECTORY`. */
   readonly directory?: boolean | undefined;
   /** Maximum duration to wait on contention before failing with `LockTimeoutError`. */
   readonly deadline?: Duration.Input | undefined;

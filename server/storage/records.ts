@@ -16,9 +16,13 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { settledFileStamp } from "../platform/fs-ops";
 import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
 
 const textEncoder = new TextEncoder();
+
+/** The most records of one kind a process holds, since some kinds have a file per use. */
+const KEPT_RECORDS = 64;
 
 /**
  * Standard JSON serialization with `", "` and `": "` separators for persisted
@@ -108,6 +112,7 @@ export const defineRecord = <
   const format = `leaf-${kind}/${since}`;
   const decode = Schema.decodeUnknownEffect(schema);
   const encodeValue = Schema.encodeEffect(schema);
+  const kept = new Map<string, { readonly stamp: string; readonly value: A }>();
 
   const file = (basePath: string, pathService: Path.Path): string =>
     shapedPath(basePath, since, pathService);
@@ -135,6 +140,10 @@ export const defineRecord = <
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const target = file(basePath, pathService);
+    const stamp = yield* settledFileStamp(target);
+    const held = kept.get(target);
+    if (held !== undefined && held.stamp === stamp) return held.value;
+    kept.delete(target);
     const text = yield* fs
       .readFileString(target)
       .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
@@ -153,7 +162,7 @@ export const defineRecord = <
     if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return undefined;
     if (parsed["format"] !== format) return undefined;
 
-    return yield* decode(parsed).pipe(
+    const value = yield* decode(parsed).pipe(
       Effect.mapError(
         (cause) =>
           new RecordCorruptError({
@@ -163,6 +172,9 @@ export const defineRecord = <
           }),
       ),
     );
+    if (stamp !== undefined) kept.set(target, { stamp, value });
+    if (kept.size > KEPT_RECORDS) kept.delete(kept.keys().next().value!);
+    return value;
   });
 
   const write = Effect.fn(`Record(${kind}).write`)(function* (

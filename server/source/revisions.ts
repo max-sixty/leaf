@@ -48,6 +48,7 @@ import {
 } from "./html";
 import {
   type ComposedPage,
+  HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
   packageStamp,
@@ -632,16 +633,37 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   },
 );
 
+// What an element or a stylesheet draws from a file, so its new bytes reach an open page
+// by its address. Only a script reads any other type.
+const DRAWN_TYPES = [
+  "text/html",
+  "text/css",
+  "image/",
+  "audio/",
+  "video/",
+  "font/",
+  "application/pdf",
+];
+
 /**
- * Digest of inputs an open document cannot patch in place.
+ * Digest of inputs an open document cannot patch in place: among them, on a page with a
+ * script, each file the script may read, such as JSON or CSV, since nothing tells it to
+ * read the file again.
  */
 export const executableIdentity = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
+  const scripted = [...document.inlineScripts, ...document.externalScripts].some(
+    ({ attrs }) => ["module", "classic"].includes(scriptKind(attrs)),
+  );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
-    if (resourceType(logical) === "application/javascript") {
+    const type = resourceType(logical);
+    const data =
+      logical.startsWith("/page/") &&
+      !DRAWN_TYPES.some((drawn) => type.startsWith(drawn));
+    if (type === "application/javascript" || (scripted && data)) {
       modules[logical] = resource.digest;
     }
   }
@@ -1065,7 +1087,8 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
 );
 
 class VocabularyKey extends Data.Class<{
-  readonly pageDir: string;
+  /** Where a package chosen by path is found, or null where each is chosen by name. */
+  readonly pageDir: string | null;
   readonly pkgStamp: string;
   readonly packages: string;
   readonly declarations: string | undefined;
@@ -1075,15 +1098,14 @@ class VocabularyKey extends Data.Class<{
 const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
   key: VocabularyKey,
 ) {
-  const pathService = yield* Path.Path;
   const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
   return yield* composePageFromSnapshots({
-    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir),
+    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir ?? ""),
     packageNames,
     rawPageRegistry: key.declarations,
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
-    layerPath: pathService.join(key.pageDir, LAYER_FILE),
+    layerPath: LAYER_FILE,
   });
 });
 
@@ -1155,7 +1177,9 @@ export class RevisionCache extends Context.Service<
           );
         }
         const key = new VocabularyKey({
-          pageDir,
+          pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
+            ? null
+            : pageDir,
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
           declarations: declarations.success,

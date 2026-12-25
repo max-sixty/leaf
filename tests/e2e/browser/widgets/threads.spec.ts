@@ -451,7 +451,9 @@ test("undo names a suggestion accepted on another device", async ({
   const phone = await browser.newPage();
   await openPage(phone, served.url);
   await undo(phone);
-  await expect(phone.locator(".lf-live")).toContainText("“daily → weekly”");
+  await expect(phone.locator(".lf-live")).toHaveText(
+    "Undone: Accepted suggested change: weekly just now",
+  );
 });
 
 test("a thread on a widget an agent sent stands in its message", async ({

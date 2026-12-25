@@ -20,19 +20,15 @@ import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   addressCode,
-  goToVersions,
   oneFrame,
   openPage,
-  panelControl,
-  panelSettled,
-  pressVisible,
   rendered,
   resized,
   scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
-import { appendComment, drawOver, widgetFiles } from "./support.ts";
+import { appendComment, drawOver, openCaptureArea, widgetFiles } from "./support.ts";
 
 test.use({ watchShifts: false });
 
@@ -231,22 +227,6 @@ async function openCapturePage(browser: Browser, serve: ServeFixture) {
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   return page;
-}
-
-async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
-  if (nested) {
-    await goToVersions(page);
-    await page.keyboard.press("Escape");
-  }
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
-  const surface = page.getByRole("region", { name: "Capture area", exact: true });
-  await expect(surface).toBeVisible();
-  await expect(surface.locator(".lf-region-selection")).toBeHidden();
-  await panelSettled(page, false);
-  return surface;
 }
 
 async function openReplyDraft(
@@ -1074,16 +1054,16 @@ test("a capture of no target opens its comment in view and Escape puts it away",
   await expect(field).toHaveCount(0);
 });
 
-test("a capture that fails to draw stands for another drag", async ({
-  browser,
-  serve,
-}) => {
+test("a capture that fails to draw says so and closes", async ({ browser, serve }) => {
   const page = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
   const target = (await page.locator("#capture-target").boundingBox())!;
   const [left, top] = [Math.trunc(target.x) + 10, Math.trunc(target.y) + 10];
+  const from = page.locator("#capture-copy");
+  await from.evaluate((copy) => copy.setAttribute("tabindex", "0"));
+  await from.focus();
   const surface = await openCaptureArea(page);
   const drag = async () => {
     await dragMouse(page, left, top, left + 200, top + 120, 4);
@@ -1091,13 +1071,14 @@ test("a capture that fails to draw stands for another drag", async ({
   };
 
   await drag();
-  await expect(surface.locator(".lf-region-status")).toHaveText(
-    "Not captured — the renderer failed",
-  );
-  await expect(surface).toBeVisible();
-  await expect(surface).not.toHaveAttribute("aria-busy", "true");
+  await expect(
+    page.getByText("Not captured — the renderer failed").first(),
+  ).toBeVisible();
+  await expect(surface).toBeHidden();
+  await expect(from).toBeFocused();
   await expect(page.locator(".lf-compose-media-item")).toHaveCount(0);
 
+  await openCaptureArea(page);
   await attachOn(page, drag);
   await expect(surface).toBeHidden();
   const attachment = page.locator(".lf-compose-media-item img");
@@ -1216,56 +1197,51 @@ test("a capture attaches to the box an error stood over", async ({ page, serve }
   await expect(cover).toBeHidden();
 });
 
-for (const change of ["resize", "revision"] as const) {
-  test(`capture area anchors the page as it stands at confirmation (${change})`, async ({
-    browser,
-    serve,
-  }) => {
-    const source = leafPage(
-      "Capture after the page changes",
-      '<h1>Capture current content</h1><section id="capture-first" class="capture-zone">First area</section>' +
-        '<section id="capture-second" class="capture-zone">Second area</section>',
-      {
-        head:
-          "<style>.capture-zone{position:fixed;top:240px;width:180px;height:120px;background:rgb(10,150,30)}" +
-          "#capture-first,#capture-revised{left:100px}#capture-second{left:650px}" +
-          "@media (max-width:1000px){#capture-first{left:650px}#capture-second{left:100px}}</style>",
-      },
-    );
-    const served = await serve(source);
-    const page = await openSized(browser, served.baseUrl, 1200, 900);
-    const surface = await openCaptureArea(page);
-    let expected: string;
-    if (change === "resize") {
-      await resized(page, 900, 900);
-      expected = "capture-second";
-    } else {
-      await served.publish(
-        2,
-        source.replace('id="capture-first"', 'id="capture-revised"'),
-        "Replace the first capture area",
-      );
-      await told(page);
-      expected = "capture-revised";
-    }
-    await expect(surface).toBeVisible();
-    const target = (await page.locator(`#${expected}`).boundingBox())!;
-    await dragMouse(page, target.x + 20, target.y + 20, target.x + 100, target.y + 80);
-    await attachOn(page, () => page.mouse.up());
-    await expect(surface).toBeHidden();
-    await expect(page.locator(".lf-compose-media-item img")).toBeVisible();
-    const field = page.locator(".lf-anchored-comment-box leaf-text");
-    await expect(field).toBeFocused();
-    await sending(page, "the capture of the current page target", () =>
-      field.press("ControlOrMeta+Enter"),
-    );
-    const comment = (await served.readEvents()).at(-1);
-    expect(comment?.kind).toBe("comment");
-    expect((comment?.["anchor"] as { element?: string } | undefined)?.element).toBe(
-      expected,
-    );
-  });
-}
+test("capture area anchors the page as it stands at confirmation", async ({
+  browser,
+  serve,
+}) => {
+  const source = leafPage(
+    "Capture after the page changes",
+    '<h1>Capture current content</h1><section id="capture-first" class="capture-zone">First area</section>' +
+      '<section id="capture-second" class="capture-zone">Second area</section>',
+    {
+      head:
+        "<style>.capture-zone{position:fixed;top:240px;width:180px;height:120px;background:rgb(10,150,30)}" +
+        "#capture-first{left:100px}#capture-second{left:650px}" +
+        "@media (max-width:1000px){#capture-first{left:650px}#capture-second{left:100px}}</style>",
+    },
+  );
+  const served = await serve(source);
+  const page = await openSized(browser, served.baseUrl, 1200, 900);
+  const surface = await openCaptureArea(page);
+  await resized(page, 900, 900);
+  await served.publish(
+    2,
+    source.replace('id="capture-first"', 'id="capture-revised"'),
+    "Replace the first capture area",
+  );
+  await told(page);
+  // The version waits until the capture is over.
+  await expect(page.locator("#capture-revised")).toHaveCount(0);
+  await expect(surface).toBeVisible();
+  const target = (await page.locator("#capture-second").boundingBox())!;
+  await dragMouse(page, target.x + 20, target.y + 20, target.x + 100, target.y + 80);
+  await attachOn(page, () => page.mouse.up());
+  await expect(surface).toBeHidden();
+  await expect(page.locator(".lf-compose-media-item img")).toBeVisible();
+  const field = page.locator(".lf-anchored-comment-box leaf-text");
+  await expect(field).toBeFocused();
+  await sending(page, "the capture of the current page target", () =>
+    field.press("ControlOrMeta+Enter"),
+  );
+  const comment = (await served.readEvents()).at(-1);
+  expect(comment?.kind).toBe("comment");
+  expect((comment?.["anchor"] as { element?: string } | undefined)?.element).toBe(
+    "capture-second",
+  );
+  await expect(page.locator("#capture-revised")).toBeVisible();
+});
 
 test("capture in Design keeps the exact repeated control", async ({ page, serve }) => {
   const rows = ["api", "web", "worker"]

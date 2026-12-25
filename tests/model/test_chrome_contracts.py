@@ -60,24 +60,6 @@ def test_consuming_browser_problems_accounts_for_every_entry():
             consume_browser_errors(page, "expected fault")
 
 
-def test_console_finding_drops_pre_27_3_webkit_interactive_widget_error():
-    """Pre-27.3 WebKit's error for Leaf's default interactive-widget key is ignored,
-    while other unrecognized viewport keys still report as console errors."""
-    location = {"url": ""}
-    known = SimpleNamespace(
-        type="error",
-        text='Viewport argument key "interactive-widget" not recognized and ignored.',
-        location=location,
-    )
-    other = SimpleNamespace(
-        type="error",
-        text='Viewport argument key "bogus" not recognized and ignored.',
-        location=location,
-    )
-    assert console_finding(known) is None
-    assert console_finding(other) == said(other.text)
-
-
 def test_console_finding_leaves_firefox_s_own_code_to_the_browser():
     """A warning Firefox files under its own code, as Playwright's driver forcing layout
     early, is no finding of the page's; the same warning filed under the page is."""

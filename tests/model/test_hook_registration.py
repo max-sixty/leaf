@@ -4,6 +4,7 @@ each is given, and the launcher that runs a hook through uv."""
 import io
 import json
 import os
+import pathlib
 import re
 import shlex
 import shutil
@@ -249,6 +250,15 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (woke.returncode, woke.stdout) == (2, ""), woke.stderr
     assert woke.stderr.startswith(f"{claimed} has new input")
 
+    # The wake quotes the user whole, past what a pipe holds at once.
+    pasted = "seed " * 40_000 + "but not on Sunday"
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": pasted}
+    )
+    woke = run(env)
+    assert woke.returncode == 2
+    assert pasted in woke.stderr
+
     # Where Claude Code didn't load the module, or the module paused its launches,
     # nothing says that it delivers, and the watch stands down, as it does in a session
     # started inside one whose module does.
@@ -256,24 +266,29 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
         down = run(env | {"LEAF_DELIVERS": delivers})
         assert (down.returncode, down.stdout, down.stderr) == (0, "", "")
 
-    # uv and Python spend exit 2 on startup failures too. Report the error as a
-    # nonblocking failure, distinct from the successful delivery wake.
+    # Startup or runtime failures in Leaf (even exit 2) must be reported as a
+    # nonblocking exit 1 failure, distinct from a successful delivery wake.
     broken = tmp_path / "plugin"
     (broken / "hooks" / "scripts").mkdir(parents=True)
-    (broken / "pyproject.toml").write_text("not a project")
+    (broken / "server" / "vendor").mkdir(parents=True)
+    (broken / "server" / "platform").mkdir()
+    (broken / "server" / "platform" / "start.js").write_text(
+        'console.error("broken leaf"); process.exit(2);\n'
+    )
     shutil.copy(
-        PLUGIN_ROOT / "hooks" / "scripts" / "background-watch.py",
+        PLUGIN_ROOT / "server" / "vendor" / "tsconfig.json",
+        broken / "server" / "vendor" / "tsconfig.json",
+    )
+    shutil.copy(
+        PLUGIN_ROOT / "hooks" / "scripts" / "background-watch.ts",
         broken / "hooks" / "scripts",
     )
     (broken / "bin").mkdir()
     shutil.copy(PLUGIN_ROOT / "bin/leaf", broken / "bin/leaf")
-    # The interpreter of the environment its first run built.
-    (broken / ".venv" / "bin").mkdir(parents=True)
-    (broken / ".venv" / "bin" / "python").symlink_to(sys.executable)
     failed = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
     assert (failed.returncode, failed.stdout) == (1, "")
     assert failed.stderr.startswith("Leaf watch failed"), failed.stderr
-    assert "pyproject.toml" in failed.stderr
+    assert "broken leaf" in failed.stderr
 
     # An install Claude Code deleted under a running session wakes nothing.
     gone = run(env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path / "deleted")})
@@ -405,10 +420,12 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     tmp_path, spawn
 ):
     """Cancellation stays quiet even if the child catches SIGTERM and exits zero."""
+    bun = shutil.which("bun")
+    assert bun is not None
     project = tmp_path / "plugin"
-    supervisor = project / "hooks/scripts/background-watch.py"
+    supervisor = project / "hooks/scripts/background-watch.ts"
     supervisor.parent.mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "hooks/scripts/background-watch.py", supervisor)
+    shutil.copy(PLUGIN_ROOT / "hooks/scripts/background-watch.ts", supervisor)
     launcher = project / "bin/leaf"
     launcher.parent.mkdir()
     launcher.write_text(
@@ -426,7 +443,14 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     launcher.chmod(0o755)
     ready = tmp_path / "ready"
     watching = spawn(
-        [sys.executable, str(supervisor), str(ready)],
+        [
+            bun,
+            "--no-install",
+            "--no-env-file",
+            "--config=/dev/null",
+            str(supervisor),
+            str(ready),
+        ],
         env=os.environ | {"LEAF_DELIVERS": "1", "CLAUDE_PID": "1"},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -463,7 +487,6 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
     assert "hook expects" in crashed.stderr
 
 
-INSTALL_UV = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 INSTALL_BUN = "curl -fsSL https://bun.sh/install | bash"
 
 
@@ -477,13 +500,14 @@ def _write_stub(path, body):
 def _write_bun_stub(path, version="1.4.5", body='echo "bun:$*"'):
     return _write_stub(
         path,
-        f'case "$*" in *"--print Bun.version") echo "{version}"; exit 0 ;; esac\n{body}',
+        f'case "$*" in --version | *"--print Bun.version") echo "{version}"; exit 0 ;; '
+        f"esac\n{body}",
     )
 
 
 @pytest.fixture
 def without_tools(tmp_path):
-    """The environment of a host without uv or bun: a PATH that finds only the tools
+    """The environment of a host without bun or uv: a PATH that finds only the tools
     the launcher itself runs, and a home nothing was installed into."""
     tools, home = tmp_path / "no-tools", tmp_path / "home"
     tools.mkdir()
@@ -497,14 +521,13 @@ def without_tools(tmp_path):
     }
 
 
-def test_a_host_without_uv_or_bun_is_told_how_to_install_or_upgrade_them(
+def test_a_host_without_bun_is_told_how_to_install_or_upgrade_it(
     tmp_path, without_tools
 ):
-    """A command and each launch of Claude Code's module refuse naming the missing
-    tool installers or `bun upgrade` (when Bun is below 1.4.5) and where Leaf looks
-    for them. The same process's next launch finds what those installers put in
-    `~/.local/bin` and `~/.bun/bin`, which no PATH set before the install names, so a
-    retry needs no restart."""
+    """A command and each launch of Claude Code's module refuse naming Bun's
+    installer or `bun upgrade` (when Bun is below 1.4.5) and where Leaf looks
+    for it. The same process's next launch finds what the installer put in
+    `~/.bun/bin`, with no `uv` required and no restart needed."""
 
     def leaf(*arguments):
         return subprocess.run(
@@ -517,44 +540,18 @@ def test_a_host_without_uv_or_bun_is_told_how_to_install_or_upgrade_them(
             check=False,
         )
 
-    uv_path = tmp_path / "home/.local/bin/uv"
     bun_path = tmp_path / "home/.bun/bin/bun"
     hook = ("hook", "--harness", "claude-code", "--if-claimed")
 
-    # 1. Both uv and bun missing.
+    # 1. Missing bun (no uv either): refuses naming only Bun.
     for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
         assert (refused.returncode, refused.stdout) == (127, "")
         assert refused.stderr.count("\n") == 1
-        assert INSTALL_UV in refused.stderr and INSTALL_BUN in refused.stderr
-        assert "~/.local/bin" in refused.stderr and "~/.bun/bin" in refused.stderr
+        assert INSTALL_BUN in refused.stderr
+        assert "~/.bun/bin" in refused.stderr
+        assert "uv" not in refused.stderr
 
-    # 2. Missing uv, old bun (1.3.5).
-    _write_bun_stub(bun_path, version="1.3.5")
-    missing_uv_old_bun = leaf("--version")
-    assert (missing_uv_old_bun.returncode, missing_uv_old_bun.stdout) == (127, "")
-    assert missing_uv_old_bun.stderr.count("\n") == 1
-    assert INSTALL_UV in missing_uv_old_bun.stderr
-    assert "1.4.5" in missing_uv_old_bun.stderr and "1.3.5" in missing_uv_old_bun.stderr
-    assert "bun upgrade" in missing_uv_old_bun.stderr
-
-    # 3. Missing uv only (bun 1.4.5 present in ~/.bun/bin).
-    _write_bun_stub(bun_path, version="1.4.5")
-    missing_uv = leaf("--version")
-    assert (missing_uv.returncode, missing_uv.stdout) == (127, "")
-    assert missing_uv.stderr.count("\n") == 1 and INSTALL_UV in missing_uv.stderr
-    assert "~/.local/bin" in missing_uv.stderr
-    assert INSTALL_BUN not in missing_uv.stderr
-
-    # 4. Missing bun only (uv present in ~/.local/bin).
-    bun_path.unlink()
-    _write_stub(uv_path, "echo started")
-    missing_bun = leaf("--version")
-    assert (missing_bun.returncode, missing_bun.stdout) == (127, "")
-    assert missing_bun.stderr.count("\n") == 1 and INSTALL_BUN in missing_bun.stderr
-    assert "~/.bun/bin" in missing_bun.stderr
-    assert INSTALL_UV not in missing_bun.stderr
-
-    # 5. Old bun (1.3.5) with uv present -> bun upgrade refusal.
+    # 2. Old bun (1.3.5): refuses with `bun upgrade`.
     _write_bun_stub(bun_path, version="1.3.5")
     old_bun = leaf("--version")
     assert (old_bun.returncode, old_bun.stdout) == (127, "")
@@ -562,8 +559,8 @@ def test_a_host_without_uv_or_bun_is_told_how_to_install_or_upgrade_them(
     assert "1.4.5" in old_bun.stderr and "1.3.5" in old_bun.stderr
     assert "bun upgrade" in old_bun.stderr
 
-    # 6. Once both uv and bun >= 1.4.5 exist, retry starts without PATH change.
-    _write_bun_stub(bun_path, version="1.4.5")
+    # 3. Once bun >= 1.4.5 exists in ~/.bun/bin, retry starts without PATH change or uv.
+    _write_bun_stub(bun_path, version="1.4.5", body="echo started")
     started = leaf("--version")
     assert (started.returncode, started.stdout) == (0, "started\n"), started.stderr
 
@@ -578,16 +575,18 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     old_first = tmp_path / "old-first"
     old_second = tmp_path / "old-second"
     good_later = tmp_path / "good-later"
-    _write_stub(tmp_path / "home/.local/bin/uv", "exit 0")
     _write_bun_stub(old_first / "bun", version="1.3.5", body='echo "old-first"')
     _write_bun_stub(old_second / "bun", version="1.2.0", body='echo "old-second"')
     _write_bun_stub(good_later / "bun", version="1.4.5", body='echo "good-later"')
 
-    def run_with_path(*dirs):
+    def run_with_path(*dirs, extra_env=None):
         path = os.pathsep.join([*(str(d) for d in dirs), without_tools["PATH"]])
+        env = without_tools | {"PATH": path}
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             [str(PLUGIN_ROOT / "bin/leaf"), "page", "events", "/tmp/demo"],
-            env=without_tools | {"PATH": path},
+            env=env,
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,
@@ -603,11 +602,12 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     )
 
     # A bun that can't run here, as Windows's in WSL -> uses the later bun, and without
-    # one says that none is installed.
+    # one under WSL says that none is installed.
     windows = tmp_path / "windows"
     _write_stub(windows / "bun", '[ "$1" = --version ] && echo 1.4.5 || exit 1')
-    assert run_with_path(windows, good_later).stdout == "good-later\n"
-    only_windows = run_with_path(windows)
+    wsl = {"WSL_DISTRO_NAME": "Ubuntu"}
+    assert run_with_path(windows, good_later, extra_env=wsl).stdout == "good-later\n"
+    only_windows = run_with_path(windows, extra_env=wsl)
     assert (only_windows.returncode, only_windows.stdout) == (127, "")
     assert INSTALL_BUN in only_windows.stderr
 
@@ -628,13 +628,59 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     )
 
 
-def test_without_uv_or_bun_a_harness_hears_why_from_its_hooks(tmp_path, without_tools):
+@pytest.mark.parametrize(
+    "first",
+    [
+        # What a Bun from before 1.1.30 does with a bundled copy: nothing. Reading what is
+        # handed to it can't take a message from Leaf.
+        'cat; [ "$1" = --version ] && echo 1.1.20; exit 0',
+        # A version manager's shim, with no version set for the folder.
+        'echo "No version is set for command bun" >&2; exit 126',
+    ],
+    ids=["old", "shim"],
+)
+def test_a_command_runs_whichever_bun_comes_first(tmp_path, without_tools, first):
+    _write_stub(tmp_path / "first/bun", first)
+    _write_bun_stub(tmp_path / "home/.bun/bin/bun", body="cat")
+    ran = subprocess.run(
+        [str(PLUGIN_ROOT / "bin/leaf"), "thread", "reply"],
+        input="replied\n",
+        env=without_tools
+        | {"PATH": f"{tmp_path / 'first'}{os.pathsep}{without_tools['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "replied\n", "")
+
+
+def test_a_signal_to_the_launcher_reaches_leaf_past_an_older_bun(
+    tmp_path, without_tools, spawn
+):
+    """A harness ends a `leaf wait` by the process id it started, so Leaf runs as that
+    process, whichever `bun` comes first on PATH."""
+    good = tmp_path / "good/bun"
+    _write_bun_stub(good, body="echo $$")
+    _write_bun_stub(tmp_path / "old/bun", version="1.3.5", body=f'"{good}" "$@"')
+    path = f"{tmp_path / 'old'}{os.pathsep}{good.parent}"
+    waiting = spawn(
+        [str(PLUGIN_ROOT / "bin/leaf"), "wait"],
+        env=without_tools | {"PATH": f"{path}{os.pathsep}{without_tools['PATH']}"},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    printed, _ = waiting.communicate(timeout=STATED_TIMEOUT)
+    assert printed == f"{waiting.pid}\n"
+
+
+def test_without_bun_a_harness_hears_why_from_its_hooks(tmp_path, without_tools):
     """Codex shows a failed hook's status at every event and never its reason, and
-    shows a `systemMessage` whole. So its hooks name the missing installers or
+    shows a `systemMessage` whole. So its hooks name Bun's installer or
     `bun upgrade` as the session starts, and say nothing after that. Antigravity has
     no such message, so its hooks fail with the reason on stderr, and a page the user
     has open doesn't go quiet without a word."""
-    cleanup_model.state_home()  # Leaf has run here, so no hook skips uv.
+    cleanup_model.state_home()
 
     def run_hook(harness, event):
         return subprocess.run(
@@ -658,95 +704,27 @@ def test_without_uv_or_bun_a_harness_hears_why_from_its_hooks(tmp_path, without_
     status, printed, errors = said.pop(("codex", "SessionStart"))
     [message] = json.loads(printed).items()
     assert (status, errors, message[0]) == (0, "", "systemMessage")
-    assert INSTALL_UV in message[1] and INSTALL_BUN in message[1]
+    assert INSTALL_BUN in message[1] and "uv" not in message[1]
     for event in _registrations("antigravity"):
         status, printed, errors = said.pop(("antigravity", event))
         assert (status, printed) == (1, "")
-        assert INSTALL_UV in errors and INSTALL_BUN in errors
+        assert INSTALL_BUN in errors and "uv" not in errors
     assert len(said) == 4 and set(said.values()) == {(0, "", "")}
 
-    # With uv present and bun missing, Codex SessionStart names Bun's installer.
-    _write_stub(tmp_path / "home/.local/bin/uv", "exit 0")
-    missing_bun = run_hook("codex", "SessionStart")
-    assert (missing_bun.returncode, missing_bun.stderr) == (0, "")
-    assert INSTALL_BUN in json.loads(missing_bun.stdout)["systemMessage"]
-
-    # With uv present and old bun (1.3.5), Codex SessionStart names `bun upgrade`.
+    # With old bun (1.3.5), Codex SessionStart names `bun upgrade`.
     _write_bun_stub(tmp_path / "home/.bun/bin/bun", version="1.3.5")
-    old_bun = run_hook("codex", "SessionStart")
+    old_bun = subprocess.run(
+        ["/bin/sh", "-c", _registered_hook_command("codex", "SessionStart")],
+        input=json.dumps({"hook_event_name": "SessionStart", "session_id": "s"}),
+        cwd=PLUGIN_ROOT,
+        env=without_tools,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
     assert (old_bun.returncode, old_bun.stderr) == (0, "")
     assert "bun upgrade" in json.loads(old_bun.stdout)["systemMessage"]
-
-
-def test_a_command_says_that_it_starts_the_first_download(tmp_path):
-    """uv is silent through a download that can outlast an agent's limit on a command,
-    so a Python command says what it waits on, until the environment stands. What a
-    harness runs says nothing, since it reads the output of its own launches."""
-    project = tmp_path / "plugin"
-    (project / "bin").mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
-    (project / "pyproject.toml").touch()
-    _write_stub(tmp_path / "uv", "exit 0")
-    _write_bun_stub(tmp_path / "bun", version="1.4.5", body="exit 0")
-    cleanup_model.state_home()  # Leaf has run here before, from another copy.
-
-    def said(*arguments):
-        ran = subprocess.run(
-            [str(project / "bin/leaf"), *arguments],
-            input="{}",
-            env=os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-        assert (ran.returncode, ran.stdout) == (0, "")
-        return ran.stderr
-
-    hook = ("hook", "--harness", "claude-code", "--if-claimed")
-    for launch in (hook, (*hook, "--pages"), ("session-end",), ("mcp",)):
-        assert said(*launch) == ""
-    assert "first run downloads its environment" in said("page", "check", "demo")
-    built = project / ".venv/bin/leaf"
-    built.parent.mkdir(parents=True)
-    built.write_text("")
-    built.chmod(0o755)
-    assert said("page", "check", "demo") == ""
-
-
-def test_leaf_runs_in_its_own_environment_and_hands_the_users_back(tmp_path):
-    """UV_PROJECT_ENVIRONMENT names the user's project's environment, which Leaf
-    neither builds in nor hides from what it starts, such as a session that runs uv in
-    that project."""
-    theirs = tmp_path / "their-project-env"
-
-    def run(path, **env):
-        ran = subprocess.run(
-            [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
-            env={k: v for k, v in os.environ.items() if k != "UV_PROJECT_ENVIRONMENT"}
-            | {"PATH": path, **env},
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-        assert ran.returncode == 0, ran.stderr
-        return ran.stdout
-
-    set_by_user = {"UV_PROJECT_ENVIRONMENT": str(theirs)}
-    assert run(os.environ["PATH"], **set_by_user).startswith("leaf ")
-    assert not theirs.exists()
-    # uv, saying where it would build, and then the command it runs: Leaf's Python,
-    # saying what Leaf's own children would inherit.
-    _write_bun_stub(tmp_path / "bun", version="1.4.5")
-    for tool, script in {
-        "uv": 'echo "builds ${UV_PROJECT_ENVIRONMENT-unset}"; shift 5; exec "$@"',
-        "python": 'echo "runs ${UV_PROJECT_ENVIRONMENT-unset}"',
-    }.items():
-        _write_stub(tmp_path / tool, script)
-    path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
-    assert run(path, **set_by_user) == f"builds {PLUGIN_ROOT}/.venv\nruns {theirs}\n"
-    assert run(path) == "builds unset\nruns unset\n"
 
 
 @pytest.mark.parametrize(
@@ -763,15 +741,15 @@ def test_leaf_runs_in_its_own_environment_and_hands_the_users_back(tmp_path):
         (["page", "check", "demo"], True),
     ],
 )
-def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, waits):
-    """Leaf's first run downloads its environment, which on an ordinary line takes
-    longer than a hook has. Until a Leaf has run and made the state home, which keeps
-    every session and claim, no hook has anything to act on, so each leaves the
-    download to the other launches."""
+def test_hooks_exit_immediately_before_leaf_has_a_state_home(
+    tmp_path, monkeypatch, arguments, waits
+):
+    """Until a Leaf has run and made the state home, which keeps every session and
+    claim, no turn-blocking hook has anything to act on, so each exits immediately
+    without starting Bun."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     tools = tmp_path / "tools"
-    _write_stub(tools / "uv", "echo launched")
-    _write_bun_stub(tools / "bun", version="1.4.5")
+    _write_bun_stub(tools / "bun", version="1.4.5", body="echo launched")
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
 
     def launched():
@@ -791,37 +769,34 @@ def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, 
     assert launched() is True
 
 
-def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
-    """`bin/leaf` routes `--root`, `page events`, `page observations`, and `mcp` to
-    Bun before `SANDBOX_RUNTIME`, keeps `page list` on the Python/bridge path, and
-    bootstraps `.venv` on first `mcp` run."""
+def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_bridge(
+    tmp_path,
+):
+    """`bin/leaf` runs every command on Bun without requiring `uv` or `.venv`:
+    `--root` and `mcp` bypass `SANDBOX_RUNTIME`, while every other command
+    dispatches consistently via `_bridge-run` with `NO_PROXY`/`no_proxy` unset."""
     project = tmp_path / "plugin"
     launcher = project / "bin/leaf"
     launcher.parent.mkdir(parents=True)
     shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
-    (project / "pyproject.toml").touch()
-    _write_stub(project / ".venv/bin/python", 'printf "bridge:%s\\n" "$*"')
+    (project / "server/platform").mkdir(parents=True)
+    (project / "server/platform/start.js").write_text("// Leaf\n")
 
-    uv_log = tmp_path / "uv.log"
     tools = tmp_path / "tools"
-    _write_stub(
-        tools / "uv",
-        f'printf "uv:%s|%s\\n" "${{UV_PROJECT_ENVIRONMENT-}}" "$*" >> "{uv_log}"\n'
-        'echo "uv-stdout-must-go-to-stderr"\n',
-    )
     _write_bun_stub(
         tools / "bun",
         version="1.4.5",
-        body='printf "%s\\n" "$@"',
+        body='printf "NO_PROXY=%s|no_proxy=%s|UV=%s\\n" "${NO_PROXY-unset}" "${no_proxy-unset}" "${UV-unset}"\nprintf "%s\\n" "$@"',
     )
 
     def run(*args, extra_env=None):
         env = {
             k: v
             for k, v in os.environ.items()
-            if k not in ("SANDBOX_RUNTIME", "UV_PROJECT_ENVIRONMENT")
+            if k not in ("SANDBOX_RUNTIME", "UV", "NO_PROXY", "no_proxy")
         }
         env["PATH"] = f"{tools}:/usr/bin:/bin"
+        env["HOME"] = str(tmp_path / "empty-home")
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
@@ -838,123 +813,77 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         "--no-env-file",
         "--config=/dev/null",
         f"--tsconfig-override={project}/server/vendor/tsconfig.json",
-        f"{project}/server/main.ts",
+        f"{project}/server/platform/start.js",
     ]
 
-    # 1. Switched `page` and read-only `package` commands bypass SANDBOX_RUNTIME and uv.
+    # 1. `--root` and `mcp` bypass SANDBOX_RUNTIME directly on Bun.
+    for cmd in (
+        ("--root",),
+        ("mcp",),
+    ):
+        res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1", "NO_PROXY": "localhost"})
+        assert (res.returncode, res.stderr) == (0, "")
+        lines = res.stdout.splitlines()
+        assert lines[0] == "NO_PROXY=localhost|no_proxy=unset|UV=unset"
+        assert lines[1:] == [*expected_prefix, *cmd]
+
+    # 2. All other commands dispatch via `_bridge-run` under SANDBOX_RUNTIME=1
+    #    (unsetting NO_PROXY/no_proxy) and directly on Bun outside the sandbox.
     for cmd in (
         ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
         ("page", "inspect", "/tmp/demo", "--revision", "1"),
         ("page", "_lint-packages", "/tmp/demo"),
         ("page", "observations", "/tmp/demo", "--type", "event"),
         ("page", "reference", "/tmp/demo"),
+        ("page", "list"),
+        ("page", "claim", "/tmp/demo"),
         ("package", "list"),
         ("package", "check", "/tmp/kit"),
-    ):
-        res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
-        assert (res.returncode, res.stderr) == (0, "")
-        assert res.stdout.splitlines() == [*expected_prefix, *cmd]
-    assert not uv_log.exists()
-
-    # 1b. `package init`, `package install`, and `package run` use the bridge under SANDBOX_RUNTIME=1
-    #     (workspace/state-home writes and uv script execution) and run directly on Bun outside it.
-    for cmd in (
         ("package", "init", "/tmp/kit", "--widget", "lf-demo"),
         ("package", "install", "/tmp/kit"),
         ("package", "run", "playwright", "import_trace.py", "--help"),
-    ):
-        bridged = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
-        assert (bridged.returncode, bridged.stderr) == (0, "")
-        assert (
-            bridged.stdout.strip()
-            == f"bridge:-I -m leaf.base.bridge run {' '.join(cmd)}"
-        )
-        direct = run(*cmd)
-        assert (direct.returncode, direct.stderr) == (0, "")
-        assert direct.stdout.splitlines() == [*expected_prefix, *cmd]
-    assert not uv_log.exists()
-
-    # 1c. `package check --render` stays on Python/bridge until Stage 3C-1 lands.
-    for cmd in (
         ("package", "check", "--render", "/tmp/kit"),
         ("package", "check", "/tmp/kit", "--render"),
     ):
-        bridged = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
-        assert (bridged.returncode, bridged.stderr) == (0, "")
-        assert (
-            bridged.stdout.strip()
-            == f"bridge:-I -m leaf.base.bridge run {' '.join(cmd)}"
-        )
-        direct = run(*cmd)
-        assert direct.returncode == 0
-        assert uv_log.read_text().splitlines() == [
-            f"uv:|run -q --no-dev --project {project} python -P -m leaf {' '.join(cmd)}"
-        ]
-        uv_log.unlink()
-
-    # 2. `page list` stays on the bridge under SANDBOX_RUNTIME=1 and uv outside it.
-    bridged_list = run("page", "list", extra_env={"SANDBOX_RUNTIME": "1"})
-    assert (bridged_list.returncode, bridged_list.stderr) == (0, "")
-    assert bridged_list.stdout.strip() == "bridge:-I -m leaf.base.bridge run page list"
-
-    direct_list = run("page", "list")
-    assert direct_list.returncode == 0
-    assert uv_log.read_text().splitlines() == [
-        f"uv:|run -q --no-dev --project {project} python -P -m leaf page list"
-    ]
-    uv_log.unlink()
-
-    # 3. `--root` and `mcp` bypass SANDBOX_RUNTIME, sync .venv to stderr on first run
-    #    (never polluting stdout), and skip uv sync once .venv/bin/leaf exists.
-    for cmd in (("--root",), ("mcp",)):
-        cold = run(
+        bridged = run(
             *cmd,
             extra_env={
                 "SANDBOX_RUNTIME": "1",
-                "UV_PROJECT_ENVIRONMENT": "/user/venv",
+                "NO_PROXY": "127.0.0.1",
+                "no_proxy": "localhost",
             },
         )
-        assert cold.returncode == 0
-        assert "uv-stdout-must-go-to-stderr" in cold.stderr
-        assert cold.stdout.splitlines() == [*expected_prefix, *cmd]
-        assert uv_log.read_text().splitlines() == [
-            f"uv:{project}/.venv|sync -q --no-dev --project {project}"
-        ]
-        uv_log.unlink()
+        assert (bridged.returncode, bridged.stderr) == (0, "")
+        bridged_lines = bridged.stdout.splitlines()
+        assert bridged_lines[0] == "NO_PROXY=unset|no_proxy=unset|UV=unset"
+        assert bridged_lines[1:] == [*expected_prefix, "_bridge-run", *cmd]
 
-    _write_stub(project / ".venv/bin/leaf", "exit 0")
-    for cmd in (("--root",), ("mcp",)):
-        warm = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
-        assert (warm.returncode, warm.stderr) == (0, "")
-        assert warm.stdout.splitlines() == [*expected_prefix, *cmd]
-    assert not uv_log.exists()
+        direct = run(*cmd)
+        assert (direct.returncode, direct.stderr) == (0, "")
+        assert direct.stdout.splitlines()[1:] == [*expected_prefix, *cmd]
 
-    # Direct Python invocation (`python -P -m leaf` / `.venv/bin/leaf`) hands off
-    # ported `page` and `package` subcommands to `bin/leaf` (Bun), `--help` included.
-    for group, subcmd in (
-        ("page", "events"),
-        ("page", "observations"),
-        ("package", "list"),
-        ("package", "init"),
-        ("package", "install"),
-        ("package", "run"),
-    ):
-        handed = subprocess.run(
-            [sys.executable, "-P", "-m", "leaf", group, subcmd, "--help"],
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-        assert (handed.returncode, handed.stderr) == (0, "")
-        assert f"leaf {group} {subcmd}" in handed.stdout
+    # 3. `_watch-rewake` launches hooks/scripts/background-watch.ts directly on Bun.
+    rewake = run(
+        "_watch-rewake", "hook", "--harness", "claude-code", "--if-claimed", "--watch"
+    )
+    assert (rewake.returncode, rewake.stderr) == (0, "")
+    assert rewake.stdout.splitlines()[1:] == [
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"{project}/hooks/scripts/background-watch.ts",
+        "hook",
+        "--harness",
+        "claude-code",
+        "--if-claimed",
+        "--watch",
+    ]
 
 
 def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
-    """A `git archive HEAD` install has no `node_modules`, no `server/tsconfig.json`,
-    and no `server/**/*.test.ts`, and runs all switched Bun commands (`--root`,
-    `page events`, `page inspect`, `page observations`, `page reference`, `mcp`)
-    through `bin/leaf` with empty stderr."""
+    """A `git archive HEAD` install has no `node_modules`, no `.venv`, no
+    `server/tsconfig.json`, and no `server/**/*.test.ts`, and runs Leaf commands
+    through `bin/leaf` on Bun with empty stderr and zero `.venv` bootstrap."""
     from leaf.base.schema import kernel_registry
 
     installed = tmp_path / "plugin"
@@ -1003,7 +932,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     ev = subprocess.run(
         [leaf, "page", "events", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1016,7 +945,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     obs = subprocess.run(
         [leaf, "page", "observations", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1029,7 +958,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     ref = subprocess.run(
         [leaf, "page", "reference", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1043,7 +972,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     insp = subprocess.run(
         [leaf, "page", "inspect", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1057,7 +986,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     pkg_list = subprocess.run(
         [leaf, "package", "list"],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1072,7 +1001,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     pkg_check = subprocess.run(
         [leaf, "package", "check", str(installed / "packages/default")],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1084,7 +1013,6 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
         "findings": [],
         "browser": None,
     }
-    assert not (installed / ".venv").exists()
 
     root_out = subprocess.run(
         [leaf, "--root"],
@@ -1097,10 +1025,9 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     )
     assert (root_out.returncode, root_out.stderr) == (0, "")
     assert root_out.stdout.strip() == str(installed.resolve())
-    assert (installed / ".venv/bin/leaf").is_file()
 
     # A symlinked `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` resolves the same
-    # plugin root and runs both Bun (`--root`) and Python (`--version`) offline.
+    # plugin root and runs `--version` offline without `.venv`.
     linked = tmp_path / "usr-local-bin/leaf"
     linked.parent.mkdir()
     linked.symlink_to(installed / "bin/leaf")
@@ -1118,7 +1045,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     linked_ver = subprocess.run(
         [str(linked), "--version"],
         cwd=tmp_path,
-        env=env | {"UV_OFFLINE": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1164,7 +1091,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     replies = [json.loads(line) for line in mcp.stdout.splitlines()]
     assert [r["id"] for r in replies] == [0, 1]
     assert [t["name"] for t in replies[1]["result"]["tools"]] == ["run"]
-    assert (installed / ".venv/bin/leaf").is_file()
+    assert not (installed / ".venv").exists()
 
 
 @pytest.mark.parametrize(
@@ -1179,28 +1106,29 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
         ("antigravity", "Stop"),
     ],
 )
-def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_path):
-    """Every registered hook needs no system Python; the shell launcher owns uv.
-
-    This plugin copy has no library, and system python3 refuses to run. A recording
-    uv witnesses the selected project, application command and unchanged payload.
-    """
+def test_the_registered_hook_runs_through_bun_without_python_or_uv(
+    harness, event, tmp_path
+):
+    """Every registered hook runs through Bun with neither system Python nor uv."""
     project = tmp_path / "plugin"
     launcher = project / "bin/leaf"
     launcher.parent.mkdir(parents=True)
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
-    (project / "pyproject.toml").touch()
+    (project / "server/platform").mkdir(parents=True)
+    (project / "server/platform/start.js").write_text("// Leaf\n")
     cleanup_model.state_home()  # Leaf has run here before.
     tools = tmp_path / "tools"
-    _write_bun_stub(tools / "bun", version="1.4.5")
-    _write_stub(
-        tools / "uv",
-        'printf \'%s\\n\' "$@" > "$UV_CALLED"\n/bin/cat > "$UV_INPUT"',
+    _write_bun_stub(
+        tools / "bun",
+        version="1.4.5",
+        body='printf \'%s\\n\' "$@" > "$BUN_CALLED"\n/bin/cat > "$BUN_INPUT"',
     )
     _write_stub(tools / "python3", 'printf called > "$PYTHON_CALLED"\nexit 99')
+    _write_stub(tools / "uv", 'printf called > "$UV_CALLED"\nexit 99')
     python_called = tmp_path / "python-called"
-    called, received = tmp_path / "uv-called", tmp_path / "uv-input"
+    uv_called = tmp_path / "uv-called"
+    called, received = tmp_path / "bun-called", tmp_path / "bun-input"
     payload = json.dumps({"hook_event_name": event, "session_id": "hook-harness"})
     done = subprocess.run(
         ["/bin/sh", "-c", _registered_hook_command(harness, event)],
@@ -1212,8 +1140,9 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
             "CLAUDE_PLUGIN_ROOT": str(project),
             "PLUGIN_ROOT": str(project),
             "PYTHON_CALLED": str(python_called),
-            "UV_CALLED": str(called),
-            "UV_INPUT": str(received),
+            "UV_CALLED": str(uv_called),
+            "BUN_CALLED": str(called),
+            "BUN_INPUT": str(received),
         },
         capture_output=True,
         text=True,
@@ -1222,32 +1151,72 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert called.read_text().splitlines() == [
-        "run",
-        "-q",
-        "--no-dev",
-        "--project",
-        str(project),
-        "python",
-        "-P",
-        "-m",
-        "leaf",
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={project}/server/vendor/tsconfig.json",
+        f"{project}/server/platform/start.js",
         *_registered_hook_arguments(harness, event),
     ]
     assert received.read_text() == payload
     assert not python_called.exists()
+    assert not uv_called.exists()
+
+
+@pytest.mark.parametrize(
+    "place,builds",
+    [("work/leaf", False), (".codex/plugins/cache/leaf/leaf/local", True)],
+)
+def test_only_a_copy_in_a_harness_cache_builds_its_bundle(place, builds, tmp_path):
+    root = tmp_path / place
+    launcher = root / "bin/leaf"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
+    launcher.chmod(0o755)
+    (root / "server/platform").mkdir(parents=True)
+    (root / "server/platform/start.js").write_text("// Leaf\n")
+    calls = tmp_path / "calls"
+    _write_bun_stub(tmp_path / "tools/bun", body=f'echo "$*" >> {calls}')
+
+    # Every process the launcher starts holds this pipe, so it ends with the last one.
+    ended, held = os.pipe()
+    subprocess.run(
+        [launcher, "--root"],
+        env=os.environ | {"PATH": f"{tmp_path / 'tools'}:/usr/bin:/bin"},
+        pass_fds=(held,),
+        check=True,
+        timeout=STATED_TIMEOUT,
+    )
+    os.close(held)
+    with open(ended, "rb") as pipe:
+        pipe.read()
+
+    ran = sorted(
+        pathlib.Path(word).name
+        for line in calls.read_text().splitlines()
+        for word in line.split()
+        if word.startswith(f"{root}/")
+    )
+    assert ran == ["build.ts"] * builds + ["start.js"]
 
 
 def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path, spawn):
     """Codex stops a session's end hook after 3 seconds, and a busy machine can take
-    longer to start Leaf. So the hook hands Leaf the end and returns. Here uv holds Leaf
-    back until the hook has returned and closed its output, which Codex waits for too."""
+    longer to start Leaf. So the hook hands Leaf the end and returns. Here a slow bun
+    wrapper holds Leaf back until the hook has returned and closed its output, which
+    Codex waits for too."""
+    real_bun = shutil.which("bun")
+    assert real_bun is not None
     returned = tmp_path / "returned"
-    uv = tmp_path / "uv"
-    uv.write_text(
-        f'#!/bin/sh\nwhile [ ! -e "{returned}" ]; do sleep 0.05; done\n'
-        f'exec "{shutil.which("uv")}" "$@"\n'
+    bun = tmp_path / "bun"
+    bun.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in --version | *"--print Bun.version") exec '
+        f'"{real_bun}" "$@" ;; esac\n'
+        f'while [ ! -e "{returned}" ]; do sleep 0.05; done\n'
+        f'exec "{real_bun}" "$@"\n'
     )
-    uv.chmod(0o755)
+    bun.chmod(0o755)
     hook = spawn(
         ["/bin/sh", "-c", _registered_hook_command("codex", "SessionEnd")],
         stdin=subprocess.PIPE,
@@ -1404,7 +1373,7 @@ def test_a_session_holding_a_page_loads_only_the_dependencies_each_step_uses(
     source checks, the server or the file watcher. None of them asks Codex anything
     or draws anything in a browser: the reply's HTML runs the message check, which
     loads the browser run only for markup a browser must judge
-    (`render_check/messages.py`)."""
+    (`render_check.command.message_check`)."""
     stamped(claimed)
     hook = ["hook", "--harness", "claude-code"]
     payload = {"hook_event_name": process, "session_id": "s1", "prompt_id": "p1"}

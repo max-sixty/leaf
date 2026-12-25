@@ -1212,3 +1212,24 @@ test("stacked authored disclosures give 44px touch targets with vertically cente
     ).toBeLessThanOrEqual(1);
   }
 });
+
+for (const theme of ["ui", "reading"] as const)
+  test(`a page's own text box wears the field's border (${theme})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Notes",
+        '<h1>Notes</h1><input id="line"><textarea id="box"></textarea>',
+      ),
+      { reading: theme === "reading", packages: [theme, "default"] },
+    );
+    await openPage(page, served.url);
+    const face = (id: string) =>
+      page.locator(id).evaluate((field) => {
+        const { borderTop, borderRadius, backgroundColor } = getComputedStyle(field);
+        return [borderTop, borderRadius, backgroundColor];
+      });
+    expect(await face("#box")).toEqual(await face("#line"));
+  });

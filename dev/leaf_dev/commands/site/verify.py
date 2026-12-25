@@ -34,6 +34,7 @@ from leaf_dev.browser import go_to_threads, headless_shell, panel_view
 from leaf_dev.startup import startup_line, startup_profile, startup_reading
 from leaf_dev.website import (
     SITE,
+    SITE_MANIFEST,
     AgentSession,
     LocalWorker,
     activation_read,
@@ -47,7 +48,6 @@ from leaf_dev.website import (
     user_session,
     wait_for_host_network,
 )
-from leaf_website import SITE_MANIFEST
 
 PAGES = (
     ("/", True),
@@ -233,10 +233,10 @@ def shown_ids(state: dict) -> set[str]:
 def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     """A cold browser restores a private page while its page container is stopped.
 
-    Fixture writes use Python's canonical transaction inside this run's container;
-    they need no model turn. The browser then gets a revised document, its captured
-    stylesheet, a saved comment and choice from durable delivery. A mechanical media
-    write wakes the container and proves the canonical record is restored for writes.
+    The fixture writes from inside this run's container, which needs no model turn. The
+    browser then gets a revised document, its captured stylesheet, a saved comment and
+    choice from durable delivery. A mechanical media write wakes the container and
+    proves the canonical record is restored for writes.
     Elapsed time is a profile, while an unchanged running-container set is the gate.
     """
     url = f"{worker.origin}/examples/heat-loss/"
@@ -251,7 +251,7 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     allocated = worker.containers() - before
     check(len(allocated) == 1, f"fixture allocated {len(allocated)} page containers")
     container = allocated.pop()
-    seeded = worker.python(container, SAVED_STATE_FIXTURE)
+    seeded = worker.python(container, saved_state_fixture())
     # Read through the real HTTP owner too; it must agree with the fixture's commits.
     context = open_render_context(browser)
     context.add_cookies(cookies)
@@ -371,7 +371,9 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     # session's container (`prewarmContainer`), so it comes after the reads and
     # the write above, which must each find the container stopped.
     go_to_threads(page)
-    page.locator(f'.lf-fp-thread[data-lf-key="{seeded["comment"]}"]').click()
+    page.locator(
+        ".lf-fp-thread", has_text="Saved before the container stopped."
+    ).click()
     page.locator(panel_view("thread")).get_by_text(
         "Saved before the container stopped.", exact=True
     ).wait_for(state="visible")
@@ -380,24 +382,40 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     return {"running": warm_profile, "stopped": profile}
 
 
-# Runs only in a verifier-owned container. Admission is the same Python owner HTTP and
-# the hosted agent use, and the container's server publishes what the fixture writes,
-# as it publishes the agent's writes; no fake state or model is involved.
-SAVED_STATE_PAGE = """
+# Runs only in a verifier-owned container. It writes files as the agent does, and posts to
+# the container's own server, whose private routes the Worker also uses: an event posted
+# there starts no turn, and `fail` settles it, so the page owes no answer when it stops.
+# Settling a choice writes the site's own words beside it, in a new revision.
+SAVED_STATE_PAGE = f"""
 import json, os
 from pathlib import Path
-from leaf_website import SITE_MANIFEST
 root = Path(os.environ["LEAF_SITE_ROOT"])
-manifest = json.loads((root / SITE_MANIFEST).read_text())
+manifest = json.loads((root / {SITE_MANIFEST!r}).read_text())
 page = root / manifest["pages"]["/examples/heat-loss"]["directory"]
 """
-SAVED_STATE_FIXTURE = (
-    SAVED_STATE_PAGE
-    + r"""
-from leaf.records.event_contracts import append_admitted
-from leaf.base.files import latest_revision, revision_name
-from leaf.records.revisioning import activate_source
-from leaf.records.transaction import PageTransaction
+
+
+def saved_state_fixture(origin: str = "http://127.0.0.1:8080") -> str:
+    """The script that gives the page at `origin`, inside its container, a revised
+    document, a stylesheet, a comment and a choice."""
+    return (
+        SAVED_STATE_PAGE
+        + f"""
+import urllib.request
+url = "{origin}/examples/heat-loss/"
+"""
+        + r"""
+def ask(path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url + path, data, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request) as response:
+        return json.load(response)
+def write(name, **event):
+    event = {"attempt": f"saved-state-{name}", "revision": active["revision"], **event}
+    answer = ask("api/event", event)
+    ask("_leaf/agent/fail", {"event": answer["event"]["id"], "failure": "startup_failed"})
+    return answer["event"]["id"]
+before = ask("api/state")["active"]["revision"]
 stylesheet = "#saved-state-recall { font-weight: 600; }\n"
 (page / "page").mkdir(exist_ok=True)
 (page / "page/saved-state-recall.css").write_text(stylesheet)
@@ -405,18 +423,16 @@ source = (page / "index.html").read_text()
 source = source.replace("</head>", '<link rel="stylesheet" href="/page/saved-state-recall.css"></head>')
 source = source.replace("</main>", '<p id="saved-state-recall">Saved private document</p></main>')
 (page / "index.html").write_text(source)
-activation = activate_source(page)
-if activation.error:
-    raise RuntimeError(activation.error)
-revision = latest_revision(page)
-with PageTransaction(page) as transaction:
-    choice, _ = append_admitted(transaction, {"kind": "action", "author": "user", "revision": revision, "widget": "heat-first", "verb": "choose", "detail": {"value": ["heat-opt-window"]}, "answered": True})
-    comment, _ = append_admitted(transaction, {"kind": "comment", "author": "user", "revision": revision, "text": "Saved before the container stopped."})
-    append_admitted(transaction, {"kind": "reply", "author": "agent", "revision": revision, "parent": comment["id"], "responds": comment["id"], "text": "Answered before the container stopped."})
-    append_admitted(transaction, {"kind": "task_status", "author": "agent", "item": choice["id"], "state": "done"})
-print(json.dumps({"revision": revision, "revision_name": revision_name(page, revision) + ".html", "comment": comment["id"], "choice": choice["id"], "stylesheet": stylesheet}))
+state = ask("api/state")
+active = state["active"]
+if active["revision"] == before:
+    raise RuntimeError(f"the revised document did not activate: {state.get('source_error')}")
+choice = write("choice", kind="action", widget="heat-first", verb="choose", detail={"value": ["heat-opt-window"]}, answered=True)
+comment = write("comment", kind="comment", text="Saved before the container stopped.")
+active = ask("api/state")["active"]
+print(json.dumps({"revision": active["revision"], "revision_name": Path(active["url"]).name, "comment": comment, "choice": choice, "stylesheet": stylesheet}))
 """
-)
+    )
 
 
 def built_release() -> str:

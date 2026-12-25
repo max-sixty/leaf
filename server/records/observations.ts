@@ -1,5 +1,5 @@
 /**
- * Diagnostic observation log reader (`src/leaf/log/observation_log.py`).
+ * Diagnostic observation log reader and rotated writer.
  *
  * Reads archived chunks (`observations/*.jsonl.gz`, `observations/*.jsonl`),
  * the live trace (`observations.jsonl`), and stored semantic events
@@ -11,6 +11,7 @@
  * `(host instant, sequence, arrival order)`.
  */
 import {
+  Clock,
   DateTime,
   Effect,
   Equal,
@@ -19,12 +20,26 @@ import {
   Path,
   type PlatformError,
   Predicate,
+  Result,
   Schema,
 } from "effect";
+import batchSchemaJson from "./interaction-batch.schema.json";
+import { jsonlLine } from "../platform/command-result";
+import { FileLock } from "../platform/file-lock";
+import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
+import { RefusedError, localNowIso } from "../platform/refusals";
+import { randomHex } from "../platform/util";
+import { readMachineSettings, settingsPath } from "../source/layer";
+import { jsonValidator } from "../source/schema";
 import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
+  isAbsentError,
+  lstatIfExists,
+  statIfExists,
+  strayLink,
+  writeFileDurable,
 } from "../storage/files";
 import { parseJsonlObjects } from "./events";
 
@@ -293,3 +308,329 @@ export const readObservations = Effect.fn("observations.readObservations")(funct
 
   return yield* filterAndOrderObservations(rows, want, options);
 });
+
+const MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEPT_DAYS = 14;
+const ARCHIVE_NAME_RE =
+  /^(?:[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.jsonl(?:\.gz)?|\.leaf-[0-9a-f]{8}\.tmp)$/;
+
+const textEncoder = new TextEncoder();
+
+const randomHex4 = (): string => randomHex(4);
+
+const batchValidator = jsonValidator({ ...batchSchemaJson });
+
+export interface AdmittedInteractionBatch {
+  readonly tab: string;
+  readonly entries: ReadonlyArray<Readonly<Record<string, unknown>>>;
+}
+
+/** Validate one browser `/api/interaction` batch against `interaction-batch.schema.json`. */
+export const admitInteractionBatch = (
+  batch: unknown,
+): Result.Result<AdmittedInteractionBatch, string> => {
+  const err = batchValidator(batch);
+  if (err !== null) {
+    return Result.fail(`interaction batch: ${err.message}`);
+  }
+  if (
+    !Predicate.isObject(batch) ||
+    !Predicate.isString(batch["tab"]) ||
+    !Array.isArray(batch["entries"])
+  ) {
+    return Result.fail("interaction batch: invalid payload");
+  }
+  const entries = batch["entries"].filter(Predicate.isObject);
+  return Result.succeed({ tab: batch["tab"], entries });
+};
+
+const filterKeptValue = (schema: unknown, value: unknown): unknown => {
+  if (!Predicate.isObject(schema)) return undefined;
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => filterKeptValue(schema["items"], item))
+      .filter((item) => item !== undefined);
+    return items.length > 0 ? items : undefined;
+  }
+  if (Predicate.isObject(value)) {
+    const props = Predicate.isObject(schema["properties"]) ? schema["properties"] : {};
+    const filtered = filterKeptFields(props, value);
+    return Object.keys(filtered).length > 0 ? filtered : undefined;
+  }
+  if (typeof value === "string" && Predicate.isString(schema["pattern"])) {
+    const match = new RegExp(schema["pattern"]).exec(value);
+    return match !== null ? match[0] : undefined;
+  }
+  if (typeof value === "boolean") {
+    return schema["type"] === "boolean" ? value : undefined;
+  }
+  if (typeof value === "number") {
+    return schema["type"] === "number" ? value : undefined;
+  }
+  return undefined;
+};
+
+const filterKeptFields = (
+  fields: Readonly<Record<string, unknown>>,
+  values: Readonly<Record<string, unknown>>,
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(values)) {
+    const kept = filterKeptValue(fields[name], value);
+    if (kept !== undefined) out[name] = kept;
+  }
+  return out;
+};
+
+const INTERACTION_CARRIED: ReadonlyArray<string> =
+  batchSchemaJson.properties.entries.items.required;
+const INTERACTION_KEPT: Readonly<Record<string, unknown>> = {
+  ...batchSchemaJson.$defs.kept.properties,
+};
+
+/**
+ * Filter admitted browser interaction entries down to safe metadata unless
+ * `full_trace = true` is set in `~/.config/leaf/config.toml` (`observation_log.kept`).
+ */
+export const keptInteractionEntries = Effect.fn("observations.keptInteractionEntries")(
+  function* (
+    entries: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): Effect.fn.Return<
+    ReadonlyArray<Readonly<Record<string, unknown>>>,
+    never,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fullTrace = yield* readMachineSettings().pipe(
+      Effect.map((cfg) => cfg.full_trace === true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (fullTrace) return entries;
+    return entries.map((entry) => {
+      const base: Record<string, unknown> = {};
+      for (const name of INTERACTION_CARRIED) {
+        if (name in entry) base[name] = entry[name];
+      }
+      return {
+        ...base,
+        ...filterKeptFields(INTERACTION_KEPT, entry),
+      };
+    });
+  },
+);
+
+/** Tag admitted browser interaction entries with `source: "client"`, `tab`, and `page`. */
+export const clientInteractionRecords = (
+  tab: string,
+  page: string,
+  entries: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): ReadonlyArray<Readonly<Record<string, unknown>>> =>
+  entries.map((entry) => {
+    const { ts: _ts, ...rest } = entry;
+    return { ...rest, source: "client", tab, page };
+  });
+
+const compressArchive = Effect.fnUntraced(function* (
+  archiveDir: string,
+  pendingPath: string,
+  token: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const tmpPath = pathService.join(archiveDir, `.leaf-${token}.tmp`);
+  yield* Effect.gen(function* () {
+    const raw = yield* fs.readFile(pendingPath);
+    const compressed = Bun.gzipSync(raw as Uint8Array<ArrayBuffer>, { level: 6 });
+    yield* writeFileDurable(tmpPath, compressed, { mode: 0o600 });
+    const srcStat = yield* fs.stat(pendingPath);
+    if (Option.isSome(srcStat.atime) && Option.isSome(srcStat.mtime)) {
+      yield* fs.utimes(tmpPath, srcStat.atime.value, srcStat.mtime.value);
+    }
+    yield* fs.rename(tmpPath, `${pendingPath}.gz`);
+    yield* fs.remove(pendingPath, { force: true });
+  }).pipe(Effect.catch(() => fs.remove(tmpPath, { force: true }).pipe(Effect.ignore)));
+});
+
+const formatUtcArchivePrefix = (epochMs: number): string => {
+  const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(epochMs));
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${parts.year}${pad2(parts.month)}${pad2(parts.day)}` +
+    `T${pad2(parts.hour)}${pad2(parts.minute)}${pad2(parts.second)}Z`
+  );
+};
+
+/**
+ * Append diagnostic rows to `<pageDir>/observations.jsonl` under `flock(2)`,
+ * rotating daily or past 20 MiB into `observations/*.jsonl.gz`
+ * (`observation_log.append_observations`).
+ */
+export const appendObservations = Effect.fn("observations.appendObservations")(
+  function* (
+    pageDir: string,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    options?: { readonly wait?: boolean },
+  ): Effect.fn.Return<
+    ReadonlyArray<Readonly<Record<string, unknown>>>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | FileLock
+  > {
+    if (records.length === 0) return [];
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
+    const stamp = yield* localNowIso;
+    const nowMs = yield* Clock.currentTimeMillis;
+    const stamped = records.map((record) => ({ ts: stamp, ...record }));
+    const payload = textEncoder.encode(
+      stamped.map((record) => `${jsonlLine(record)}\n`).join(""),
+    );
+    const livePath = pathService.join(pageDir, OBSERVATIONS_FILE);
+    const rotated: Array<{
+      readonly archiveDir: string;
+      readonly pending: string;
+      readonly token: string;
+    }> = [];
+
+    const lockOptions =
+      options?.wait === false ? { deadline: "0 millis" as const } : undefined;
+
+    let done = false;
+    while (!done) {
+      const outcome = yield* fileLock
+        .withLock(
+          livePath,
+          (lock) =>
+            Effect.gen(function* () {
+              const before = yield* fstatFd(lock.fd);
+              const todays =
+                before.size === 0n ||
+                Math.floor(before.mtimeMs / DAY_MS) === Math.floor(nowMs / DAY_MS);
+              let sizeAfter = before.size;
+              if (todays) {
+                yield* appendFdAtomic(lock.fd, payload, Number(before.size));
+                sizeAfter = before.size + BigInt(payload.byteLength);
+              }
+              if (!todays || sizeAfter >= BigInt(MAX_OBSERVATIONS_BYTES)) {
+                const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
+                yield* fs.makeDirectory(archiveDir, { recursive: true, mode: 0o700 });
+                const token = randomHex4();
+                const pending = pathService.join(
+                  archiveDir,
+                  `${formatUtcArchivePrefix(nowMs)}-${token}.jsonl`,
+                );
+                yield* fs.rename(livePath, pending);
+                rotated.push({ archiveDir, pending, token });
+              }
+              return todays;
+            }),
+          lockOptions,
+        )
+        .pipe(
+          Effect.catchTags({
+            LockTimeoutError: () => Effect.succeed(true),
+            FileLockError: () => Effect.succeed(true),
+          }),
+        );
+      done = outcome;
+    }
+
+    for (const item of rotated) {
+      yield* compressArchive(item.archiveDir, item.pending, item.token);
+    }
+    return stamped;
+  },
+);
+
+/** Best-effort CLI/server observation note (`observation_log.note`). */
+export const noteObservation = Effect.fn("observations.noteObservation")(function* (
+  pageDir: string,
+  record: Readonly<Record<string, unknown>>,
+  options?: { readonly wait?: boolean; readonly source?: string },
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  yield* appendObservations(
+    pageDir,
+    [{ source: options?.source ?? "cli", ...record }],
+    options,
+  ).pipe(Effect.ignore);
+});
+
+const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: string) {
+  const pathService = yield* Path.Path;
+  let current = targetPath;
+  while (true) {
+    const link = yield* lstatIfExists(current).pipe(
+      Effect.orElseSucceed(() => undefined),
+    );
+    if (link?.type === "SymbolicLink") {
+      const resolved = yield* statIfExists(current).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (resolved === undefined) return true;
+    }
+    const parent = pathService.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+});
+
+/**
+ * Expire observation trace files older than `KEPT_DAYS` across `knownPageDirs`
+ * unless `full_trace = true` or settings are unreadable (`observation_log.expire_observations`).
+ */
+export const expireObservations = Effect.fn("observations.expireObservations")(
+  function* (
+    knownPageDirs: ReadonlyArray<string>,
+  ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const activeSettingsPath = yield* settingsPath();
+    const accountSettingsPath = pathService.join(
+      accountHomeDir(),
+      ".config",
+      "leaf",
+      "config.toml",
+    );
+
+    for (const cfgPath of [activeSettingsPath, accountSettingsPath]) {
+      const broken = yield* hasBrokenSymlinkInAncestry(cfgPath);
+      if (broken) return;
+      const cfg = yield* readMachineSettings(cfgPath).pipe(
+        Effect.orElseSucceed((): RefusedError | null => null),
+      );
+      if (cfg === null || cfg instanceof RefusedError || cfg.full_trace === true) {
+        return;
+      }
+    }
+
+    const cutoffMs = (yield* Clock.currentTimeMillis) - KEPT_DAYS * DAY_MS;
+    for (const pageDir of knownPageDirs) {
+      const badLink = yield* strayLink(pageDir).pipe(
+        Effect.orElseSucceed(() => "error"),
+      );
+      if (badLink !== undefined) continue;
+
+      const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
+      const entries = yield* fs.readDirectory(archiveDir).pipe(
+        Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
+        Effect.orElseSucceed(() => [] as Array<string>),
+      );
+      const candidates = [
+        pathService.join(pageDir, OBSERVATIONS_FILE),
+        ...entries
+          .filter((name) => ARCHIVE_NAME_RE.test(name))
+          .map((name) => pathService.join(archiveDir, name)),
+      ];
+      for (const filePath of candidates) {
+        const info = yield* statIfExists(filePath).pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (info === undefined) continue;
+        const mtimeOpt = info.mtime;
+        if (Option.isSome(mtimeOpt) && mtimeOpt.value.getTime() < cutoffMs) {
+          yield* fs.remove(filePath, { force: true }).pipe(Effect.ignore);
+        }
+      }
+    }
+  },
+);

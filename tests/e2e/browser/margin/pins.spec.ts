@@ -520,6 +520,38 @@ test.describe("pin seating, folding, and controls", () => {
     }
   });
 
+  test(
+    "a comment on a level or upright line has a mark by it",
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "lines",
+          `<h1 id="t">Lines</h1><svg viewBox="0 0 600 300" width="600" height="300"
+            role="img" aria-label="Lines" stroke="#444" stroke-width="4">
+            <line id="level" x1="40" y1="60" x2="300" y2="60"/>
+            <g id="held"><path id="upright" d="M500 100 V260"/></g></svg>`,
+        ),
+        { events: [commentOn("level"), commentOn("held")] },
+      );
+      await openPage(page, served.url);
+      await marginsLaidOut(page);
+      for (const id of ["level", "held"]) {
+        const marker = rowFor(page, id).locator(".lf-margin-marker");
+        await expect(marker).toBeVisible();
+        const [mark, line] = await Promise.all([
+          readEdges(marker),
+          readEdges(page.locator(`#${id}`)),
+        ]);
+        expectNear(mark.top, line.top, 16, { id, mark, line });
+      }
+      await rowFor(page, "level").locator(".lf-margin-marker").click();
+      await expect(
+        page.getByText("A comment on this.", { exact: true }).first(),
+      ).toBeVisible();
+    },
+  );
+
   test("a pin in a scrolling box moves with it when a save pushes it far down", async ({
     page,
     serve,

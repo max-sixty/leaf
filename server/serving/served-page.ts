@@ -1,0 +1,587 @@
+/**
+ * Transport-neutral browser state projection (`ServedReading`, `ServedBrowser`,
+ * `ServedView`, `ServedProjection`, `ServedThread`) built directly from pure
+ * `server/records/` folds.
+ *
+ * Pure TypeScript functions with zero I/O or global caches. HTTP/SSE page
+ * servers mount directly on `neededRevisions`, `buildServedReading`, and
+ * `servedView` without duplicating any domain fold.
+ */
+import { Effect } from "effect";
+import type {
+  EventMap,
+  ServedActionWords,
+  ServedBrowser,
+  ServedEvent,
+  ServedMessage,
+  ServedProjection,
+  ServedQuestion,
+  ServedReading,
+  ServedTask,
+  ServedThread,
+  ServedVerb,
+  ServedView,
+  ServedViewDocument,
+  ServedViewResponse,
+} from "../../browser/types/contract";
+import type { PagePresence } from "../agents/presence";
+import { RefusedError } from "../platform/refusals";
+import {
+  type WorkState,
+  goneElement,
+  progressEnds,
+  startHolds,
+  viewThreadLeading,
+  workLists,
+} from "../records/activity";
+import { type EventRecord, type FoldedMessage, agentName } from "../records/events";
+import { actionSummary, history } from "../records/facts";
+import {
+  type PageReading,
+  type StateProjection,
+  foldedValue,
+  pageReading,
+} from "../records/projection";
+import type { DocumentReading } from "../records/questions";
+import { answered } from "../records/standing";
+import {
+  type WorkReading,
+  seenRevision,
+  unreadContent,
+} from "../records/tasks-workflows";
+import {
+  UndoReading,
+  activeSummaries,
+  anchorAt,
+  contentVersion,
+  contents,
+  eventCoordinate,
+  restatedUnder,
+  threadOutlet,
+  updatesToAnswer,
+} from "../records/threads";
+import type { StoredData } from "../source/data";
+import type { GrantedFileEntry } from "../source/file-bindings";
+import type { SourceReading } from "../source/reading";
+import { kindsDeclaring, verbWriters } from "../source/registry";
+import {
+  type LoadedRevision,
+  revisionDescriptor,
+  revisionLabels,
+  versionDescriptors,
+} from "../source/revisions";
+
+/**
+ * The event as the browser receives it: the logged record less its `facts`,
+ * which only the server reads.
+ */
+export const servedEvent = <T extends EventRecord>(event: T): T => {
+  if (!("facts" in event)) return event;
+  const copy = { ...event };
+  delete (copy as { facts?: unknown }).facts;
+  return copy;
+};
+
+const namedEvent = <T extends EventRecord>(event: T): T & { agent?: string } => {
+  const name = agentName(event);
+  const served = servedEvent(event);
+  return name !== null ? { ...served, agent: name } : served;
+};
+
+/**
+ * The events of `events` a browser tab reads: widget writers, `undo`, and
+ * user-authored attempts.
+ */
+export const tabEvents = (
+  events: ReadonlyArray<EventRecord>,
+): ReadonlyArray<ServedEvent> => {
+  const counted = new Set([...Object.keys(verbWriters()), "undo"]);
+  const out: Array<ServedEvent> = [];
+  for (const event of events) {
+    if (
+      counted.has(event.kind) ||
+      (event.attempt !== undefined && event.author !== "agent")
+    ) {
+      out.push(servedEvent(event));
+    }
+  }
+  return out;
+};
+
+/**
+ * Serialize one declared `StateProjection` into `ServedProjection`.
+ */
+const browserProjection = (
+  projection: StateProjection,
+  options: {
+    readonly scope: "page" | "thread";
+    readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
+    readonly floors: ReadonlyMap<string, number>;
+  },
+): ServedProjection => {
+  const inside = contents(options.within);
+  const entries: Array<ServedProjection["entries"][number]> = [];
+  for (const { event, spec } of projection.classified.values()) {
+    const standing = projection.inForce.get(event.id) ?? event;
+    const entryEvent: EventMap["action"] | EventMap["report"] =
+      event.kind === "action"
+        ? servedEvent({ ...event, detail: standing.detail })
+        : servedEvent({ ...event, detail: standing.detail });
+    entries.push({
+      event: entryEvent,
+      coordinate: eventCoordinate(event),
+      spec: spec as ServedVerb,
+      value: spec.record !== undefined ? foldedValue(standing, spec) : null,
+      scope: options.scope,
+      restated:
+        event.kind === "action" ? restatedUnder(event, options.floors, inside) : [],
+      rank: projection.ranks.get(event.id) ?? null,
+      in_force: projection.inForce.has(event.id),
+    });
+  }
+  return {
+    entries,
+    actions: [...projection.actions.values()].map((e) => e.event.id),
+    desired: [...projection.desired.values()].map((e) => e.event.id),
+  };
+};
+
+/**
+ * A revision's document as a view serves it (`GET /api/view` and `browser.views`).
+ */
+export const browserDocument = (page: PageReading): ServedViewDocument => ({
+  revision: page.revision,
+  projection: browserProjection(page.projection, {
+    scope: "page",
+    within: page.within,
+    floors: page.floors,
+  }),
+});
+
+/** The view of `revision` as it stood once event `throughSeq` was appended. */
+export const servedView = Effect.fnUntraced(function* (
+  reading: SourceReading,
+  events: ReadonlyArray<EventRecord>,
+  revision: number,
+  throughSeq: number,
+): Effect.fn.Return<ServedViewResponse, RefusedError> {
+  const latest = events.at(-1)?.seq ?? 0;
+  if (throughSeq > latest) {
+    return yield* new RefusedError({
+      reason: `view sequence ${throughSeq} is newer than log sequence ${latest}`,
+    });
+  }
+  const standing = events.filter((event) => event.seq <= throughSeq);
+  return { document: browserDocument(pageReading(reading, standing, revision)) };
+});
+
+/**
+ * The user's undoable events this document can withdraw, newest first.
+ */
+const browserUndoCandidates = (
+  events: ReadonlyArray<EventRecord>,
+  document: DocumentReading,
+  threadProjection: StateProjection,
+  undoReading: UndoReading,
+): ServedView["undo"] => {
+  const candidates: Array<{
+    readonly event: ServedEvent;
+    readonly coordinate?: ReadonlyArray<string>;
+    readonly newest?: true;
+    readonly action?: ServedActionWords;
+  }> = [];
+  const withdrawn = undoReading.withdrawn;
+  const bookkeeping = kindsDeclaring("bookkeeping");
+  const messageKinds = kindsDeclaring("message");
+
+  let newest: string | null = null;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (
+      event.author === "user" &&
+      event.kind !== "undo" &&
+      !bookkeeping.has(event.kind) &&
+      !withdrawn.has(event.id)
+    ) {
+      newest = event.id;
+      break;
+    }
+  }
+
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.author !== "user" || event.kind === "undo" || withdrawn.has(event.id)) {
+      continue;
+    }
+    if (undoReading.error({ undoes: event.id }) !== null) continue;
+    if (
+      messageKinds.has(event.kind) &&
+      event.emoji === undefined &&
+      event.id !== newest
+    ) {
+      continue;
+    }
+
+    let coordinate: ReadonlyArray<string> | undefined;
+    if (event.kind === "action") {
+      if (document.projection.classified.has(event.id)) {
+        if (!document.projection.inForce.has(event.id)) continue;
+      } else if (!threadProjection.classified.has(event.id)) {
+        continue;
+      }
+      coordinate = eventCoordinate(event);
+    }
+
+    const isHeadNewest = candidates.length === 0 && event.id === newest;
+    candidates.push({
+      event: servedEvent(event),
+      ...(coordinate !== undefined ? { coordinate } : {}),
+      ...(isHeadNewest ? { newest: true as const } : {}),
+      ...(isHeadNewest && event.kind === "action"
+        ? { action: actionSummary(event) }
+        : {}),
+    });
+  }
+  return candidates;
+};
+
+const toServedMessage = (
+  message: FoldedMessage,
+  hasHtml: boolean,
+  completedBy: string | null | undefined,
+  hasCompletedBy: boolean,
+): ServedMessage => {
+  const named = namedEvent(message);
+  if (named.kind === "reply") {
+    const { moved: _moved, ...rest } = named;
+    return {
+      ...rest,
+      ...(hasHtml ? { html: true as const } : {}),
+      content_version: contentVersion(message),
+      ...(hasCompletedBy ? { completed_by: completedBy ?? null } : {}),
+    };
+  }
+  if (named.kind !== "comment") {
+    throw new Error(`Unexpected thread message kind: ${named.kind}`);
+  }
+  return {
+    ...named,
+    ...(hasHtml ? { html: true as const } : {}),
+    content_version: contentVersion(message),
+    ...(hasCompletedBy ? { completed_by: completedBy ?? null } : {}),
+  };
+};
+
+/**
+ * Serialize thread history shared across views of a log snapshot.
+ */
+const browserThreads = (
+  work: WorkReading,
+  runs: (message: FoldedMessage) => boolean,
+): ReadonlyArray<Omit<ServedThread, "leading">> => {
+  const { events, threads, thread: reading } = work;
+  const fragments = reading.structure.fragments;
+  const unread = unreadContent(events, threads, reading);
+  const summariesFor = activeSummaries(events, threads);
+  const rendered: Array<Omit<ServedThread, "leading">> = [];
+
+  for (const [threadId, thread] of threads) {
+    const owed = updatesToAnswer(thread);
+    const ends = progressEnds(thread, owed[0]?.seq ?? null, runs);
+    const [firstMsg, ...restMsgs] = thread.msgs.map((message) =>
+      toServedMessage(
+        message,
+        fragments.has(message.id),
+        ends.get(message.id),
+        ends.has(message.id),
+      ),
+    );
+    if (firstMsg === undefined) continue;
+    const resolved = thread.resolved;
+    rendered.push({
+      id: thread.id,
+      title: thread.title,
+      anchor: thread.anchor as ServedThread["anchor"],
+      msgs: [firstMsg, ...restMsgs] as const,
+      resolved:
+        resolved !== null && (resolved.kind === "resolve" || resolved.kind === "action")
+          ? namedEvent(resolved)
+          : null,
+      gone_element: goneElement(thread, work.within),
+      outlet: threadOutlet(thread),
+      summaries: (summariesFor.get(threadId) ?? []).map((s) => ({ ...s })),
+      unread: Object.fromEntries(unread.get(threadId) ?? []),
+    });
+  }
+  return rendered;
+};
+
+/**
+ * Build the `browser` section of `ServedReading` for the requested view
+ * revisions (`viewRevisions`).
+ */
+export const buildBrowserState = (
+  readings: ReadonlyMap<number, SourceReading>,
+  events: ReadonlyArray<EventRecord>,
+  activeRevision: number,
+  viewRevisions: ReadonlySet<number>,
+  work: WorkState,
+): ServedBrowser => {
+  const throughSeq = events.length > 0 ? events[events.length - 1]!.seq : 0;
+  const durable = work.durable;
+  const activePage = durable.page;
+  if (activePage === null) {
+    throw new Error("buildBrowserState requires an active page reading");
+  }
+  const undoReading = new UndoReading(events, durable.structure.withdrawn);
+  const workflows = work.workflows;
+
+  const activeStarts = new Set<number>();
+  for (const item of work.activity.own_tasks) {
+    if (item.state === "running" && item.start !== null) {
+      activeStarts.add(item.start.seq);
+    }
+  }
+  for (const item of work.activity.workflows) {
+    if (item.state === "running") {
+      for (const start of item.started_by) {
+        activeStarts.add(start.seq);
+      }
+    }
+  }
+
+  const progressHolds = (message: FoldedMessage): boolean => {
+    if (message.start !== undefined) return activeStarts.has(message.seq);
+    return (
+      (message.session ?? null) === (work.presence.claim_session ?? null) &&
+      startHolds(message, work.presence)
+    );
+  };
+
+  const renderedThreads = browserThreads(durable, progressHolds);
+  const tasks: ReadonlyArray<ServedTask> = work.tasks.map((record) => ({
+    ...record,
+    answered: answered(record),
+  }));
+
+  const views: Record<string, ServedView> = {};
+  const sortedRevisions = [...viewRevisions].sort((a, b) => a - b);
+
+  for (const revision of sortedRevisions) {
+    const page =
+      revision === activeRevision
+        ? activePage
+        : pageReading(readings.get(revision)!, events, revision);
+    const viewed = durable.viewing(page);
+    const docReading = viewed.document;
+    if (docReading === null) {
+      throw new Error(`Missing document reading for revision r${revision}`);
+    }
+    const questions: ReadonlyArray<ServedQuestion> = viewed.questions.all.map(
+      (record) => ({
+        ...record,
+        answered: answered(record),
+      }),
+    );
+    const records = [...questions, ...tasks];
+    const leadingByThread = viewThreadLeading(
+      records,
+      renderedThreads,
+      durable.threads,
+      workflows,
+    );
+    views[String(revision)] = {
+      basis: { revision, through_seq: throughSeq },
+      document: browserDocument(page),
+      thread: {
+        projection: browserProjection(viewed.thread.projection, {
+          scope: "thread",
+          within: new Map(),
+          floors: new Map(),
+        }),
+        threads: renderedThreads.map((t) => ({
+          ...t,
+          anchor: anchorAt(
+            durable.threads.get(t.id)!,
+            revision,
+          ) as ServedThread["anchor"],
+          leading: leadingByThread.get(t.id) ?? null,
+        })),
+      },
+      questions,
+      tasks,
+      undo: browserUndoCandidates(
+        events,
+        docReading,
+        viewed.thread.projection,
+        undoReading,
+      ),
+      work_lists: workLists(workflows, records, durable.threads, docReading.within),
+    };
+  }
+
+  const threadMemberships: Record<string, ReadonlyArray<string>> = {};
+  for (const [identity, ids] of durable.memberships) {
+    if (ids.length > 0) threadMemberships[identity] = ids;
+  }
+
+  const versionNotes: Record<string, string> = {};
+  for (const event of events) {
+    if (event.kind === "version") {
+      versionNotes[String(event.version)] = event.text;
+    }
+  }
+
+  return {
+    basis: { through_seq: throughSeq },
+    history: history(
+      events,
+      durable.threads,
+      durable.thread.threadByName,
+      durable.thread.threadByWidget,
+    ),
+    views,
+    thread_memberships: threadMemberships,
+    version_notes: versionNotes,
+  };
+};
+
+/**
+ * The sorted revision numbers `buildServedReading` needs loaded in its
+ * `revisions` map (active, viewed, `seen`, and `last_visit`).
+ */
+export const neededRevisions = (
+  events: ReadonlyArray<EventRecord>,
+  activeRevision: number | null,
+  options?: {
+    readonly viewRevision?: number | null | undefined;
+    readonly publication?: ServedReading["publication"] | undefined;
+  },
+): ReadonlyArray<number> => {
+  const wanted = new Set<number>();
+  if (activeRevision !== null) {
+    wanted.add(activeRevision);
+    if (options?.viewRevision !== undefined && options.viewRevision !== null) {
+      wanted.add(options.viewRevision);
+    }
+  }
+  if (options?.publication === undefined) {
+    const seen = seenRevision(events);
+    if (seen !== null) wanted.add(seen);
+    if (activeRevision !== null) {
+      const lastVisit = seenRevision(events, activeRevision);
+      if (lastVisit !== null) wanted.add(lastVisit);
+    }
+  }
+  return [...wanted].sort((a, b) => a - b);
+};
+
+export interface BuildServedReadingInput {
+  readonly now: string;
+  readonly taken: number;
+  readonly activeRevision: number | null;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly allRevisions: ReadonlySet<number>;
+  /** Loaded revisions for every revision returned by `neededRevisions(...)`. */
+  readonly revisions: ReadonlyMap<number, LoadedRevision>;
+  readonly work: WorkState;
+  readonly data: StoredData;
+  readonly files: Readonly<Record<string, GrantedFileEntry>>;
+  readonly presence: PagePresence;
+  readonly preview?: ServedReading["preview"] | undefined;
+  readonly publication?: ServedReading["publication"] | undefined;
+  readonly sourceError?: string | null | undefined;
+  readonly viewRevision?: number | null | undefined;
+}
+
+/**
+ * Assemble one complete `ServedReading` payload for `/api/state`.
+ */
+export const buildServedReading = (input: BuildServedReadingInput): ServedReading => {
+  const { activeRevision, events, revisions, work } = input;
+  const activeLoaded =
+    activeRevision !== null ? (revisions.get(activeRevision) ?? null) : null;
+  const active =
+    activeLoaded !== null ? revisionDescriptor(activeLoaded, events) : null;
+
+  let browser: ServedBrowser | null = null;
+  if (activeRevision !== null) {
+    const viewRev = input.viewRevision ?? activeRevision;
+    const wanted = new Set<number>([activeRevision, viewRev]);
+    const readings = new Map<number, SourceReading>();
+    for (const rev of [...wanted].sort((a, b) => a - b)) {
+      const loaded = revisions.get(rev);
+      if (loaded === undefined) {
+        throw new Error(`Missing loaded revision r${rev} in buildServedReading`);
+      }
+      readings.set(rev, loaded.reading);
+    }
+    browser = buildBrowserState(readings, events, activeRevision, wanted, work);
+  }
+
+  const labelRevisions = new Set<number>(input.allRevisions);
+  for (const event of events) {
+    if (typeof event.revision === "number") labelRevisions.add(event.revision);
+  }
+  const labelsByRev = revisionLabels(
+    events,
+    [...labelRevisions].sort((a, b) => a - b),
+  );
+  const revisionLabelMap: Record<string, string> = {};
+  for (const [rev, label] of Object.entries(labelsByRev)) {
+    revisionLabelMap[rev] = label;
+  }
+
+  const seenRev = input.publication === undefined ? seenRevision(events) : null;
+  const lastVisitRev =
+    input.publication === undefined && activeRevision !== null
+      ? seenRevision(events, activeRevision)
+      : null;
+
+  const descriptorFor = (rev: number | null) => {
+    if (rev === null) return null;
+    const loaded = revisions.get(rev);
+    if (loaded === undefined) {
+      throw new Error(`Missing loaded revision r${rev} for descriptor`);
+    }
+    return revisionDescriptor(loaded, events);
+  };
+
+  const servedFiles: Record<string, { readonly label: string }> = {};
+  for (const [name, entry] of Object.entries(input.files)) {
+    if (entry.label !== undefined) servedFiles[name] = { label: entry.label };
+  }
+
+  const {
+    workflows: _workflows,
+    own_tasks: _ownTasks,
+    records: _records,
+    answers: _answers,
+    ...activityBase
+  } = work.activity;
+
+  return {
+    now: input.now,
+    taken: input.taken,
+    active,
+    versions: versionDescriptors(events),
+    revision_labels: revisionLabelMap,
+    seen: descriptorFor(seenRev),
+    last_visit: descriptorFor(lastVisitRev),
+    source_error: input.sourceError ?? null,
+    data: input.data,
+    files: servedFiles,
+    ...input.presence,
+    activity: {
+      ...activityBase,
+      answers: work.answers.map((item) => item.task),
+    },
+    workflows: work.workflows,
+    browser,
+    events: tabEvents(events),
+    ...(input.preview !== undefined ? { preview: input.preview } : {}),
+    ...(input.publication !== undefined
+      ? { publication: input.publication, agent: input.publication.agent }
+      : {}),
+  };
+};

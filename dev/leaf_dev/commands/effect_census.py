@@ -1,6 +1,6 @@
 """Count remaining imperative bridges and Effect UI anti-idioms in browser runtime and
-widget TypeScript (`notes/effect-ui-transition.md`), and refuse growth past the base
-revision.
+widget TypeScript (`notes/effect-ui-transition.md`), and refuse a total past the base
+revision's.
 
 Each entry identifies a class, module path, and top-level declaration with its site
 count across `browser/**/*.ts` and `packages/*/widgets/**/*.ts`.
@@ -38,13 +38,17 @@ Effect UI anti-idioms:
   element it stands on (a lifecycle parked on an unrelated sibling node instead of a
   `Layer.effect` host service).
 - `module-state`: a top-level `let` in a module or in a classic script's IIFE.
+- `module-read`: a read of such a `let` in its own file, anywhere outside `Mount.make`.
 
 `effect_census.mjs` scans the TypeScript AST using the repository's Babel TypeScript
 parser and ESLint scope analysis. Without `--check`, the command prints the current
-table; `--check` compares each class's total against `EFFECT_CENSUS_BASE` on the fly
-(and prints any added declarations offset by removals), with no committed inventory file. CI sets it to the pull request's base commit; by
-default it is the merge base (`leaf_dev.arms.merge_base`), so a local check covers every
-commit on the branch rather than only uncommitted changes.
+table; `--check` compares the total of every class with that at `EFFECT_CENSUS_BASE` and
+prints what each class gained and lost, with no committed inventory file. A class may
+grow where the others fall by as much, the maintainer's choice: moving state from
+variables into atoms, which the transition asks for, turns `module-state` and
+`module-read` sites into fewer `atom-read` ones. CI sets the base to the pull request's
+base commit; by default it is the merge base (`leaf_dev.arms.merge_base`), so a local
+check covers every commit on the branch rather than only uncommitted changes.
 """
 
 import json
@@ -101,32 +105,23 @@ def census_at(revision: str) -> Counter[Entry]:
         return census(Path(tree))
 
 
-def additions(baseline: Counter[Entry], current: Counter[Entry]) -> str:
-    """Return formatted lines for every declaration whose site count increased."""
-    return "".join(
-        f"  {kind}\t{file}\t{declaration}\t+{count - baseline[kind, file, declaration]}\n"
-        for (kind, file, declaration), count in sorted(current.items())
-        if count > baseline[kind, file, declaration]
-    )
-
-
-def growth(baseline: Counter[Entry], current: Counter[Entry]) -> str:
-    """Return formatted growth lines for every tracked class whose total increased."""
-    classes: Counter[str] = Counter()
+def changes(baseline: Counter[Entry], current: Counter[Entry]) -> str:
+    """Return each class's net change, with every declaration that gained sites."""
+    grown = current - baseline
+    net: Counter[str] = Counter()
     for (kind, *_), n in current.items():
-        classes[kind] += n
+        net[kind] += n
     for (kind, *_), n in baseline.items():
-        classes[kind] -= n
+        net[kind] -= n
     return "".join(
-        f"  {kind}: {n} more site{'s' if n > 1 else ''}\n"
+        f"  {kind}: {n:+}\n"
         + "".join(
-            f"    {file}\t{declaration}\t+{current[kind, file, declaration] - baseline[kind, file, declaration]}\n"
-            for (entry_kind, file, declaration) in sorted(current)
+            f"    {file}\t{declaration}\t+{more}\n"
+            for (entry_kind, file, declaration), more in sorted(grown.items())
             if entry_kind == kind
-            and current[kind, file, declaration] > baseline[kind, file, declaration]
         )
-        for kind, n in sorted(classes.items())
-        if n > 0
+        for kind, n in sorted(net.items())
+        if n or any(entry_kind == kind for entry_kind, *_ in grown)
     )
 
 
@@ -134,7 +129,7 @@ def growth(baseline: Counter[Entry], current: Counter[Entry]) -> str:
 @click.option(
     "--check",
     is_flag=True,
-    help="Refuse a change that adds bridge or anti-idiom sites past EFFECT_CENSUS_BASE.",
+    help="Refuse a change that raises the total of all sites past EFFECT_CENSUS_BASE.",
 )
 def effect_census(check: bool) -> None:
     """Print remaining imperative bridges and anti-idioms, or refuse growth past base."""
@@ -143,21 +138,18 @@ def effect_census(check: bool) -> None:
         click.echo(render(current), nl=False)
         return
     baseline = census_at(os.environ.get("EFFECT_CENSUS_BASE") or merge_base())
-    grown = growth(baseline, current)
-    if grown:
+    changed = changes(baseline, current)
+    more = current.total() - baseline.total()
+    if more > 0:
         raise click.ClickException(
-            "Imperative bridges and Effect UI anti-idioms cannot grow, and this "
-            "change adds:\n\n"
-            + grown
+            "The total of imperative bridges and Effect UI anti-idioms cannot grow, and "
+            f"this change adds {more}:\n\n"
+            + changed
             + "\nFix an unported surface in its existing owner without adding a new "
             "bridge. New work goes in an Effect UI view or a `Layer.effect` host "
             "service, keeps its state there, and yields its services and "
             "`AtomRegistry.AtomRegistry` instead of calling `getService`, `readAtom` "
             'or `.peek()` (`browser/AGENTS.md`, "Renderers").'
         )
-    added = additions(baseline, current)
-    if added:
-        click.echo(
-            "Added declarations (offset by removals in the same class):\n" + added,
-            nl=False,
-        )
+    if changed:
+        click.echo(f"Total: {more:+}\n{changed}", nl=False)

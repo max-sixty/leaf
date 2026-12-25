@@ -99,15 +99,15 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey, type FocusKey } from "../records/carry.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
 import { presented } from "../dom/geometry.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
 import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
-import { awaitsDrawing } from "../readings/anchor-resolution.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
+import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
@@ -146,6 +146,7 @@ import type {
   OpenThread,
   OpenThreadOptions,
   ThreadCardOpen,
+  ShowElement,
   ThreadDrawn,
   ThreadPart,
   ThreadReader,
@@ -164,6 +165,7 @@ export type Navigation = {
 /** Anchor travel's steps a route takes inside its own navigation, and the scope travel
  *  stands in, which a passive move's route outlives the move in (`outlive`). */
 export type TravelSteps = {
+  modes: PageModesService;
   navigate: (retained: UserIntent, thread: string | null) => Navigation;
   travellingTo: (id?: string) => boolean;
   arrive: (...step: Parameters<Arrive>) => Effect.Effect<boolean>;
@@ -187,7 +189,15 @@ export type TravelSteps = {
 
 export function createThreadRoutes(
   opening: Opening,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }: TravelSteps,
+  {
+    modes,
+    navigate,
+    travellingTo,
+    arrive,
+    scrollToThread,
+    revealThread,
+    scope,
+  }: TravelSteps,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name: string) =>
@@ -227,10 +237,12 @@ export function createThreadRoutes(
     find: () => T | null,
     {
       shows,
+      part = null,
       focusIn = (landed) => landed,
       intent,
     }: {
       shows: boolean;
+      part?: ThreadPart;
       focusIn?: (landed: T) => FocusDestination;
       intent: UserIntent;
     },
@@ -242,7 +254,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
-            scroll: shows ? [{ at, block: "nearest" }] : [],
+            scroll: shows ? [partLanding(at, part)] : [],
           }
         );
       },
@@ -407,6 +419,7 @@ export function createThreadRoutes(
             const reached = yield* whileAttached(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
+                part,
                 focusIn,
                 intent: arriving,
               }),
@@ -993,7 +1006,7 @@ export function createThreadRoutes(
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
   function showElement(
-    { id, message }: { id: string; message?: string },
+    { id, unit, message }: Parameters<ShowElement>[0],
     retained: UserIntent,
   ) {
     const { intent, run } = navigate(retained, message ? threadId(message) : null);
@@ -1009,7 +1022,8 @@ export function createThreadRoutes(
         if (!within) return false;
         return yield* arrive(
           () => {
-            const where = elementById(id, within);
+            const drawn = elementById(id, within);
+            const where = drawn && memberElement(drawn, unit);
             return where?.isConnected
               ? {
                   where,
@@ -1114,7 +1128,7 @@ export function createThreadRoutes(
         const name = opening.returnNow();
         if (name === null) return;
         sayRan(row, binding);
-        leavePageModes();
+        modes.leaveAll();
         void openPageThread(name, { part: "thread" });
       },
     );

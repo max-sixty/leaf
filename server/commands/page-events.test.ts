@@ -232,7 +232,7 @@ describe("commands/page-events (subprocess)", () => {
         assert.notStrictEqual(result.exitCode, 0);
         assert.strictEqual(result.stdout, "");
         assert.isTrue(result.stderr.trim().length > 0);
-        assert.include(result.stderr, "PermissionDenied");
+        assert.include(result.stderr, "EACCES");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

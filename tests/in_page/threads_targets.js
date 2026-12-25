@@ -1,4 +1,4 @@
-/* Compiled from threads_targets.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/threads/test_targets.py reads inside the page. */
+/* Compiled from threads_targets.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/threads/targets.spec.ts reads inside the page. */
 import { readAtom, resolveAnchor, shownParts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 

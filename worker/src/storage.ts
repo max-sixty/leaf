@@ -10,7 +10,7 @@
  * This owner never interprets the log, computes widget state or infers activity.
  * A page's drafts store is a record of its own, the store of record, which Python
  * replaces whole with each write before it answers the write (`saveDrafts`,
- * `save_drafts` in `worker/leaf_website/storage.py`). A save names the store and
+ * `saveDrafts` in `worker/server/storage.ts`). A save names the store and
  * version it replaces, and is taken only over that, so a save that arrives late, as
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
@@ -34,7 +34,7 @@
  * beside each committed page and serves the page's responses only to it; under another
  * release the request wakes the container, which serves the page on its own runtime
  * and saves the page's responses again after its first request on the page
- * (`Publications` in `worker/leaf_website/storage.py`).
+ * (`Publications` in `worker/server/storage.ts`).
  * Each request a container makes names the release its image runs (`Leaf-Release`).
  * A container running when a deploy lands keeps the previous image until its session's
  * first request after the deploy stops it (`VisitorSession` in `index.ts`). The session

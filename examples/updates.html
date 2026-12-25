@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>What breaks if we update</title>
+    <meta
+      name="description"
+      content="A codebase is 59 packages behind, and the agent tried every update. Follow each one to the lines of code it touches, and choose what goes in now, needs a fix or waits."
+    />
+    <link rel="stylesheet" href="/page/updates.css" />
+  </head>
+  <body>
+    <main id="loom">
+      <lf-updates id="updates" source="updates">
+        <h1 id="updates-title">What breaks if we update</h1>
+      </lf-updates>
+      <footer id="updates-about">
+        <p>
+          The code is
+          <a
+            href="https://github.com/max-sixty/leaf/tree/0a4fdb863bd3b597456a8866d4e3237a777f33c8"
+            >commit 0a4fdb8</a
+          >, against what npm and PyPI held on 24 December. Each update was installed
+          and tested on a 4-core Linux machine that day, several at a time, so times run
+          long. The quoted changelogs belong to their projects.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

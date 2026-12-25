@@ -431,8 +431,17 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // So a selection the press made or moved, as a drag or a double-click does, is always
 // the press's, and one it found is the press's where the release stands over one of
 // its characters.
-const releases: PressRecords<{ before: unknown[]; focus?: Node | null }> =
-  pressRecords();
+//
+// A press starts no selection in a native button or a link, so Chromium and Firefox can
+// leave words selected there standing through it. So one that left the selection as it
+// found it (`found`) works the control, such as a tap after a held finger selected a word
+// in a button.
+const STARTS_NO_SELECTION = "button, a[href]";
+const releases: PressRecords<{
+  before: unknown[];
+  focus?: Node | null;
+  found?: boolean;
+}> = pressRecords();
 onPress((start) => {
   const sel = getSelection();
   releases.keep(start, { before: sel ? selectionEnds(sel) : [] });
@@ -445,9 +454,11 @@ addEventListener(
     const focus = selectionFocus();
     if (focus === null) return;
     const sel = getSelection();
+    release.found =
+      sel !== null && selectionEnds(sel).every((end, i) => end === release.before[i]);
     release.focus =
       sel !== null &&
-      selectionEnds(sel).every((end, i) => end === release.before[i]) &&
+      release.found &&
       !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
         ? null
         : focus;
@@ -543,7 +554,9 @@ document.addEventListener(
         (node): node is Element =>
           node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
       );
-    if (control && reachedForWords(control)) {
+    if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
+      return;
+    if (reachedForWords(control)) {
       ev.stopPropagation();
       ev.preventDefault();
     }

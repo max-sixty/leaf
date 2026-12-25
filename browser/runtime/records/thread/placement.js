@@ -38,7 +38,13 @@ import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
-import { alreadyShown, fitsWhole, runsPast } from "../../readings/landing-scroll.js";
+import {
+  alreadyShown,
+  fitsRun,
+  fitsWhole,
+  runsPast,
+} from "../../readings/landing-scroll.js";
+import { offFlow } from "../../readings/off-flow.js";
 import {
   targetElement,
   targetPlace,
@@ -47,13 +53,18 @@ import {
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { livePoint } from "../../readings/pointed-place.js";
+import {
+  landingNode,
 
+
+} from "../../dom/arrival-plan.js";
 import {
 
   threadCollectionAtom,
   threadsBySection,
 } from "./state.js";
 import { threadLeading } from "./workflow.js";
+
 import {
   placedThread,
   placesThread,
@@ -150,30 +161,50 @@ export function threadRunsPast(id        ) {
   return whole !== null && runsPast(whole);
 }
 
+/** How an arrival brings `at`, a `part` of a thread, into its view: at the nearest edge,
+ *  or a message too tall to show whole at its start, unless the user is reading it. */
+export const partLanding = (at               , part            ) => {
+  const node = landingNode(at);
+  return part === "message" && runsPast(node)
+    ? { at, block: "start"         , when: () => !alreadyShown(node) }
+    : { at, block: "nearest"          };
+};
+
 // Where an arrival at a thread lands: on `target`, a node of the thread's or in its
-// card, at the nearest edge, then at the thread's place unless that already shows,
+// card (`partLanding`), then at the thread's place unless that already shows,
 // centred, or by `block`, as `nearest` for a reader beside the page that moves the
 // page only as far as the place needs (records/thread/destination.js).
-// A part inside a place taller than its room, as a seat's thread can be inside its
-// element, skips the second landing, since landing the place would scroll the part
-// back out of view. A card stands fixed over the page by its thread's place, so an
-// arrival in it, as `q` reaching a question in an agent's answer, lands here too.
+// A message or reply in the page's flow, as under a line of a diff, skips the second
+// landing where the place and it don't fit the room together, and so does any part
+// inside a place taller than its room, as in a seat inside its element, since
+// landing the place would scroll the part back out of view. The code round such a message
+// or reply still scrolls across to the place, so the reader who scrolls up finds it. A
+// card stands fixed over the page by its thread's place, so an arrival in it, as `q`
+// reaching a question in an agent's answer, lands here too.
 export function threadLanding(
   id        ,
   target                         ,
   block                       = "center",
+  part             = null,
 ) {
   const where = threadDestination(id);
   if (!where) return null;
   const at = target && focusElement(target);
   const scroll                    = [];
-  if (at) scroll.push({ at, block: "nearest" });
+  if (at) scroll.push(partLanding(at, part));
   const inside =
     at !== null && at !== where && where instanceof Element && under(at, where);
+  const late =
+    !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
+  const beside = late ? "nearest" : block;
+  if (late) scroll.push({ at: where, block: null });
   scroll.push({
     at: where,
-    block,
-    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+    block: beside,
+    when: () =>
+      !alreadyShown(where, { block: beside }) &&
+      !(inside && !fitsWhole(where)) &&
+      !(late && !fitsRun(where, at)),
   });
   return { where, focus: target, scroll };
 }

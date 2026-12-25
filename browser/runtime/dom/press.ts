@@ -2,9 +2,10 @@
    what its release owes, and light dismissal ("press away").
 
    Every owner that judges a gesture where it starts and acts where it ends reads both
-   from this one press: `onPress` hears it begin and end, `pressRecords` keeps what an
-   owner knows of it, `claimReleaseClick` takes its click, and `onPressAway` puts a
-   surface away. `pressLayer` hears the browser while the document's root stands.
+   from this one press: `onPress` hears it begin and end, `afterPress` waits for it to be
+   over, `pressRecords` keeps what an owner knows of it, `claimReleaseClick` takes its
+   click, and `onPressAway` puts a surface away. `pressLayer` hears the browser while the
+   document's root stands.
 
    Rejected: each owner tracking presses itself, which left each to wait out a release's
    click its own way, by a timer the next press could outrun or a flag that a stopped
@@ -78,6 +79,14 @@ export const onPress = (read: PressReader) =>
       reportError(error);
     }
   });
+/** Runs `then` once the press under way is over, or now where there is none. What the user
+ *  is pressing has to stand where it was until its click arrives, so what a press's own
+ *  move of the caret would change under it waits by this. */
+export const afterPress = (then: () => void) => {
+  const under = pressing();
+  if (under) under.overs.push(then);
+  else then();
+};
 export type PressRecords<T> = {
   keep: (event: PointerEvent, value: T) => T;
   kept: () => T | null;
@@ -246,8 +255,8 @@ export const pressLayer = Layer.effectDiscard(
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    window.addEventListener("click", judgeClick, { capture: true, signal });
-    window.addEventListener("dblclick", judgeClick, { capture: true, signal });
+    document.addEventListener("click", judgeClick, { capture: true, signal });
+    document.addEventListener("dblclick", judgeClick, { capture: true, signal });
     hearInputs(
       (event) => {
         const now = underWay();

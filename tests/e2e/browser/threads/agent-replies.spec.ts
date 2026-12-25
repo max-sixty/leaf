@@ -553,18 +553,23 @@ test.describe("agent replies", () => {
           await say(sent, answer);
           await expect(newReply).toHaveCount(0);
           const last = view.locator(".lf-msg").last();
-          if (answer.length > 100)
-            await expect(last.locator(".lf-msg-body")).toBeInViewport();
-          else await expect(last).toBeInViewport({ ratio: 1 });
-          const [foot, shown] = [
-            (await last.boundingBox())!.y,
-            (await turn.boundingBox())!,
-          ];
-          expect((await view.boundingBox())!.y).toBeLessThanOrEqual(shown.y);
-          expect(shown.y + shown.height).toBeLessThanOrEqual(foot + 0.5);
+          const top = (await view.boundingBox())!.y;
+          const { y: head } = (await last.boundingBox())!;
+          // A long answer takes the view from its beginning, past the turn it answers.
+          if (answer.length > 100) {
+            expect(head).toBeGreaterThanOrEqual(top);
+            expect(head).toBeLessThan(top + 24);
+            continue;
+          }
+          await expect(last).toBeInViewport({ ratio: 1 });
+          const shown = (await turn.boundingBox())!;
+          expect(top).toBeLessThanOrEqual(shown.y);
+          expect(shown.y + shown.height).toBeLessThanOrEqual(head + 0.5);
         }
 
-        const { sent } = await waitAtEnd("And the retention rules?");
+        // Once the user has pressed and scrolled, nothing moves.
+        const { turn, sent } = await waitAtEnd("And the retention rules?");
+        await turn.locator(".lf-msg-body").click();
         await view.evaluate((v) => v.scrollBy(0, -30));
         await scrollSettled(page, panelView("thread"));
         const stood = await view.evaluate((v) => v.scrollTop);

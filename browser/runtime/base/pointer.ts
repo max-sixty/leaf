@@ -16,8 +16,8 @@ let last = {
 const remember = (ev: PointerEvent) => {
   // As layout moves what stands under a finger's last tap, WebKit sends a mouse's move
   // to that same point, where nothing rests.
-  if (ev.type === "pointermove" && ev.clientX === last.x && ev.clientY === last.y)
-    return;
+  const { x, y } = last;
+  if (ev.type === "pointermove" && ev.clientX === x && ev.clientY === y) return;
   last = { x: ev.clientX, y: ev.clientY, source: ev.pointerId, rests: true };
 };
 document.addEventListener("pointermove", remember, { capture: true });
@@ -36,8 +36,9 @@ document.addEventListener(
   "pointerout",
   (ev) => {
     if (ev.relatedTarget) return;
-    if (ev.pointerId === last.source) last = { ...last, rests: false };
-    if (ev.pointerType === "mouse") last = { ...last, ...nowhere };
+    const { source, rests, ...at } = last;
+    const gone = ev.pointerType === "mouse" ? nowhere : at;
+    last = { ...gone, source, rests: rests && ev.pointerId !== source };
   },
   { capture: true },
 );

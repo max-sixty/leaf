@@ -1,0 +1,207 @@
+Upload retry patch review
+
+Owner Rina. On hold until the deadline test is in. Tests not run.
+
+Go to decision
+src/
+artifacts/
+uploader.py
+tests/
+artifacts/
+test_uploader.py
+docs/
+operations/
+upload-retries.md
+releases/
+artifact-uploader.md
+
+Click a line number to comment on that line.
+
+src/artifacts/uploader.py
+Modified, +19 −4
+As written
+With your changes
+
+The proposed patch compared with the current uploader.
+
+1
+−
+def upload(client, job, payload):
+2
+−
+    response = client.post("/objects", json=payload, timeout=10)
+3
+−
+    response.raise_for_status()
+4
+−
+    return response.json()["object_id"]
+1
++
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
++
+ 
+3
++
+import time
+4
++
+ 
+5
++
+ 
+6
++
+def upload(client, job, payload, max_attempts=3):
+7
++
+    key = f"upload:{job.id}"
+8
++
+    for attempt in range(max_attempts):
+9
++
+        try:
+10
++
+            response = client.post(
+11
++
+                "/objects", json=payload,
+12
++
+                headers={"Idempotency-Key": key}, timeout=10,
+13
++
+            )
+14
++
+            response.raise_for_status()
+15
++
+            return response.json()["object_id"]
+16
++
+        except TimeoutError:
+17
++
+            if attempt + 1 == max_attempts:
+18
++
+                raise
+19
++
+            time.sleep(0.5 * 2**attempt)
+Status
+Failure cases
+Contracts
+Decision
+On hold until Rina adds the deadline test
+Attempts: two, with a condition
+
+Ship with a default of two only if Rina first adds a test showing that a call which times out on every attempt still ends inside 22 seconds. No test means hold. You’ve asked Rina and haven’t heard back.
+
+To prove that, the test has to use the default cap and count 10 s per request plus the backoff on a fake clock. A mock that times out instantly would pass with three attempts too.
+
+Two-attempt default
+Key: add the tenant
+
+Put tenant_id in the key. The security team want to see the tenant when they read the server’s logs. It isn’t needed for uniqueness, because job IDs are already unique.
+
+This only helps if the server logs the idempotency key. Nothing in the patch or contracts says it does, so check that. No current test checks that the tenant is in the key.
+
+Key with tenantKey as written
+Rollout: date open
+
+Thursday, unless there’s a release freeze that day; then the Monday after. You’ll see the calendar tonight.
+
+Not settled: which timeout the client raises
+
+The deadline test won’t answer this if its fake client raises TimeoutError itself. Details are under “The retry may never fire”.
+
+Risks
+Three attempts miss the deadline
+Default	Worst case	Against 22 s
+3 attempts	31.5 s	9.5 s over
+2 attempts	20.5 s	1.5 s left
+
+That 1.5 s has to cover everything else the caller does.
+
+Default, line 6Backoff, line 19
+The retry may never fire
+
+The patch catches Python’s built-in TimeoutError. If client is a requests session, its timeout is a different exception and goes straight past this handler. I confirmed that on requests 2.31. The patch doesn’t show which client you use.
+
+The tests can’t catch this, because their mock raises TimeoutError directly.
+
+Handler, lines 16–18Mock, line 40
+No test covers the default
+
+The cap test passes max_attempts=2 itself, so it passes whether the default is two or three. Nothing checks the 22-second limit yet; that is the test you’ve asked for.
+
+Cap test, lines 53–57
+The docs don’t match yet
+
+Both docs describe three attempts as the proposed default. The release record also lists the tenant key and two attempts as still being considered. Update both before merging.
+
+Operations, lines 16–17Release record, lines 8–11
+Failure cases
+
+These are proposed acceptance checks. None has been run.
+
+Fast success
+
+One request; return the created object ID.
+
+TestCode
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+TestCode
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+TestCode
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+TestCode
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+TestCode
+Contracts
+A client timeout can lose the response after the server has created the object. Retrying with the same key recovers that object instead of creating another.
+Each job creates one object, and every retry carries the same payload.
+The server keeps keys for 24 hours. The same key on the same endpoint returns the original object ID.
+Different uploads must have different keys. job.id is globally unique; the job also has a tenant_id.
+The interactive caller has 22 seconds. Each attempt can take 10, with backoffs of 0.5 s and then 1 s.
+Only TimeoutError is retried. A 403 or any other HTTP failure propagates immediately.
+The key is computed before the loop and stays the same across attempts.
+The version with your changes keeps the same endpoint, timeout, error handling and backoff formula.
+Decision
+
+Records your review only. It doesn’t deploy code.
+
+Your comment (optional)
+Final call
+Ship with two attempts
+Rina’s deadline test is in and passing. Key includes the tenant.
+Hold
+The deadline test isn’t in, or something else is unresolved.
+Rollout, if it ships
+Thursday
+No release freeze.
+The Monday after
+Release freeze on Thursday.
+Not known yet
+Calendar not checked.
+
+Record decision
+
+Drafts save automatically in this browser.

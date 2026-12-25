@@ -1,0 +1,205 @@
+Upload retry patch
+
+On hold for the deadline test. The patch's tests are proposed, not run. Owner Rina.
+
+Decision
+Change
+Deadline test
+Failure cases
+To confirm
+5
+src/artifacts/
+uploader.py
++19 −4
+1
+def upload(client, job, payload):
+2
+    response = client.post("/objects", json=payload, timeout=10)
+3
+    response.raise_for_status()
+4
+    return response.json()["object_id"]
+1
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
+3
+import time
+4
+5
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+8
+    for attempt in range(max_attempts):
+9
+        try:
+10
+            response = client.post(
+11
+                "/objects", json=payload,
+12
+                headers={"Idempotency-Key": key}, timeout=10,
+13
+            )
+14
+            response.raise_for_status()
+15
+            return response.json()["object_id"]
+16
+        except TimeoutError:
+17
+            if attempt + 1 == max_attempts:
+18
+                raise
+19
+            time.sleep(0.5 * 2**attempt)
+On hold until the deadline test is in
+
+You decided:
+
+Ship with two attempts by default, once Rina adds a test that a call timing out on every attempt still ends inside 22 seconds. Without that test, the patch is held. The request timeout stays at 10 seconds. You've asked Rina and are waiting for a reply.
+Put tenant_id in the key changed so the security team can see the tenant when they read the server's logs. This replaces your earlier choice to keep the key as Rina wrote it, on line 7.
+Roll out Thursday, or the Monday after if there is a release freeze. You'll see the calendar tonight. Either day also needs passing tests.
+Why two attempts
+
+When the server never answers, someone waiting on an upload is cut off at 22 seconds while the patch is still on its third attempt.
+
+3 attempts, as written
+31.5 s
+2 attempts
+20.5 s
+22 s deadline
+Each block is one 10-second attempt. The gaps are the 0.5 and 1 second backoffs.
+
+Two attempts leave 1.5 seconds to spare, and still recover one lost response.
+
+What changes in Rina's patch
+src/artifacts/
+uploader.py
++2 −2
+5 unmodified lines
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+
+Not made yet. The file view still shows the patch as proposed.
+
+The docs need to match: artifact-uploader.md line 8 says the default is three attempts, and upload-retries.md line 17 calls three the proposed default. The release record should also name the tenant-and-job key.
+
+A deadline test to offer Rina
+
+My draft, for the end of test_uploader.py. It adds up the timeouts and backoffs instead of waiting for them.
+
+def test_all_timeouts_end_inside_caller_deadline(client, job, payload, monkeypatch):
+
+    elapsed = []
+
+    monkeypatch.setattr("artifacts.uploader.time.sleep", elapsed.append)
+
+
+
+    def time_out(*args, timeout, **kwargs):
+
+        elapsed.append(timeout)
+
+        raise TimeoutError("upstream unavailable")
+
+
+
+    client.post.side_effect = time_out
+
+
+
+    # No max_attempts here: the default has to meet the deadline.
+
+    with pytest.raises(TimeoutError, match="upstream unavailable"):
+
+        upload(client, job, payload)
+
+
+
+    assert sum(elapsed) < 22
+
+
+I ran this draft on scratch copies of the uploader. With three attempts it fails at 31.5 seconds. With two it passes, at 20.5, and still does with the tenant in the key.
+
+It assumes each request really ends at its 10-second timeout. In requests, for one, that number limits each wait for data, not the whole request, so a slow response could run longer.
+
+Failure cases
+
+Expected results from the proposed tests. None has been run. Each name opens its test.
+
+Check	Expected result
+Fast success	One request; return the created object ID
+Response lost after creation	Retry with the same key; return the same object ID
+All attempts time out	Raise the final TimeoutError after the selected attempt cap
+HTTP 403	One request; propagate the HTTP error without retrying
+Stable key	Every attempt for the same upload sends the same key
+
+From reading the code, the patch should pass all five with two attempts and the tenant in the key, provided the client raises the timeout error it catches.
+
+To confirm before rollout
+Does the client raise Python's own TimeoutError? The patch catches only that, on line 16. requests and httpx raise their own timeout classes, which it would miss, so nothing would be retried. The tests use a mock that raises the built-in error, so neither they nor my draft can show this. The patch doesn't say which client is passed in, so this could still stop the retry from working once your condition is met.
+Do the server's logs show the key? Putting the tenant in it helps the security team only if they do. Nothing in the patch or its docs says so.
+No test checks that the tenant is in the key. The stable-key test only checks that the key doesn't change between attempts, so it would pass without the tenant.
+Minor: zero attempts returns nothing. With max_attempts=0 the loop on line 8 never runs, and the caller gets None without an error.
+Contracts this review relies on
+Is Rina's deadline test in the patch?
+
+If so, it ships with two attempts. Answering deploys nothing.
+
+Yes, ship it
+No, hold it
+Which day does it roll out?
+
+The Monday after if there's a release freeze.
+
+Thursday
+Monday after
+Log key includes tenant_id
+Next unread
+
+Changed
+
+Keep the key as Rina wrote it
+Me
+5m ago
+
+Thanks, leave the timeout at 10. Changed my mind on the key though: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. The rest stands. Get everything up to date with that, I'm stepping out for the afternoon.
+
+Claude
+4m ago
+edited
+New
+
+The agreed key is now upload:{job.tenant_id}:{job.id}. The timeout stays at 10, and the two-attempt default, the condition on Rina's test and the open rollout day stand.
+
+My draft deadline test still passes with the new key.
+
+For when you're back:
+
+Tell Rina. The key change is recorded only on this page. The patch still has the old key.
+Check the server logs the key. Security will see the tenant only if it does, and nothing in the patch says so.
+No test covers this. The stable-key test would pass with or without the tenant. Both points are under To confirm.
+Claude
+4m ago
+New
+
+The page is up to date: the decision, the code change, the docs note and the points to confirm all use the new key.
+
+Reply…
+c
+8 agent messages in 6 threads
+1 comment
+1 comment
+1 comment
+2 comments
+1 comment
+Respond to file tree · Changed files
+Respond to figure · Each block is one 10-second attempt. The gaps are the 0.5 and 1 second backoffs.

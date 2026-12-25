@@ -2964,7 +2964,7 @@ flowchart TD
                 <lf-code id="captured-log">
                   <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
- "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
+ "says": "Answered “After the canary is healthy”", "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
  "id": "f541943a",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -2987,7 +2987,7 @@ flowchart TD
  "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
- "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
+ "says": "Chose “Later”", "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
  "id": "0450d79c",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -3017,6 +3017,7 @@ flowchart TD
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
+                    <code>says</code>, the widget's name for what the user did, which Undo shows,
                     <code>answered</code>, the widget's word on whether its question is
                     answered, and <code>attempt</code>, its retry key. Leaf added the
                     remaining fields. <code>attention</code> records whether the agent

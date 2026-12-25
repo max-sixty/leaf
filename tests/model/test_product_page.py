@@ -240,12 +240,12 @@ def shown_log(records: list[dict]) -> str:
     width = 96
 
     def field(key, value, indent=0):
-        line = f"{json.dumps(key)}: {json.dumps(value)}"
+        line = f"{json.dumps(key, ensure_ascii=False)}: {json.dumps(value, ensure_ascii=False)}"
         if not isinstance(value, dict) or len(line) + indent <= width:
             return line
         members = [field(k, v, indent + 2) for k, v in value.items()]
         return (
-            f"{json.dumps(key)}: {{" + (",\n" + " " * (indent + 3)).join(members) + "}"
+            f"{json.dumps(key, ensure_ascii=False)}: {{" + (",\n" + " " * (indent + 3)).join(members) + "}"
         )
 
     shown = []
@@ -314,6 +314,7 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
         "widget",
         "verb",
         "detail",
+        "says",
         "answered",
         "attempt",
     )

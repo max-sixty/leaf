@@ -21,6 +21,12 @@ nav.example-nav {
   }
 }
 
+/* The demo agent's answer to a playground is about the settings that were sent, so it
+ * shows only while they stand. */
+lf-playground:not([data-lf-playground-chosen]) .demo-choice {
+  display: none;
+}
+
 /* The demo agent's answer right after the control the visitor pressed (`withAnswer` in
  * worker/server/answer-choice.ts). The control may fill the window, so the answer
  * stands over its foot until the reader closes it or scrolls to where it is written. The

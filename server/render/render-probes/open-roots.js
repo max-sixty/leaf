@@ -21,7 +21,7 @@ import { drawnElements, treesUnder } from "/runtime/lib/shadow-tree.js";
 export const openRoots = (root) => treesUnder(root);
 
 // What the browser draws of the page (`drawnElements` in runtime/lib/shadow-tree.js). Two
-// readings can share one walk, as each reading of the view and each geometry sample do.
+// readings can share one walk, as each geometry sample does.
 export const drawnPage = () => {
   const page = pageDocument();
   return page ? drawnElements(page).filter((element) => !inChrome(element)) : [];

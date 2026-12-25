@@ -36,8 +36,8 @@
 # one inotify instance across a process (`file_changes`).
 #
 # Browser render checks, static exports, and screenshots now run on Bun via
-# `server/vendor/playwright-core.js`, so Playwright stays in the dev group for
-# surviving Python browser tests rather than the runtime dependency list.
+# `server/vendor/playwright-core.js`, so Playwright is a dependency of the browser tests
+# and `leaf-dev`, not of the runtime.
 
 [project]
 name = "leaf"

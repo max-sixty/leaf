@@ -779,6 +779,7 @@ source = { editable = "dev" }
 dependencies = [
     { name = "click" },
     { name = "pillow" },
+    { name = "playwright" },
     { name = "pyyaml" },
     { name = "selenium" },
 ]
@@ -787,6 +788,7 @@ dependencies = [
 requires-dist = [
     { name = "click", specifier = ">=8" },
     { name = "pillow", specifier = ">=12.1" },
+    { name = "playwright", specifier = ">=1.65" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "selenium", specifier = ">=4.51" },
 ]

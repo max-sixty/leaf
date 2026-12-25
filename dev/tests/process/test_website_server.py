@@ -941,7 +941,7 @@ def test_the_deploy_gate_reads_a_durable_harness_failure(page_dir):
         comment["id"],
         "startup_failed",
         website.FAILURE_ANSWERS["startup_failed"],
-        attempt=f"failure:startup_failed:{comment['id']}",
+        attempt=f"website-agent-{comment['id']}",
     )
     replies = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert reply is not None

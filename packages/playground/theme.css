@@ -12,10 +12,10 @@
         [type="range"],
         [type="reset"],
         [type="submit"]
-      ),
-      select,
-      textarea
-    ) {
+      )
+    ),
+    :where(select),
+    :where(textarea) {
       border: 1px solid var(--lf-border);
       border-radius: var(--lf-r);
       background-color: var(--lf-card);

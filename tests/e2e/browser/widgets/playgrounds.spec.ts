@@ -2271,14 +2271,14 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
         getComputedStyle(element);
       return [borderTopWidth, borderTopStyle, borderTopColor, borderRadius].join(" ");
     };
-    const leafs = document.createElement("div");
-    leafs.style.cssText =
+    const plain = document.createElement("div");
+    plain.style.cssText =
       "border: 1px solid var(--lf-border); border-radius: var(--lf-r)";
-    form.append(leafs);
+    form.append(plain);
     const wearing = [...form.querySelectorAll("input, select, textarea")]
-      .filter((field) => face(field) === face(leafs))
+      .filter((field) => face(field) === face(plain))
       .map((field) => field.getAttribute("name") ?? field.getAttribute("type"));
-    leafs.remove();
+    plain.remove();
     return wearing;
   });
   expect(faces).toEqual(["tone", "words", "size", "notes"]);

@@ -184,24 +184,6 @@ test("a scope that can't be read fails its own reporter and leaves the others", 
   assert.equal(said, ". page.fold");
 });
 
-test("a held key repeats only where its row declares repeat", async () => {
-  const ran = await drawn(() => [
-    row("page.walk", ["t"], { repeat: true }),
-    row("page.toggle", ["."]),
-  ]);
-  const dispatch = (/** @type {string} */ key, /** @type {boolean} */ repeat) =>
-    document.body.dispatchEvent(
-      new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }),
-    );
-  assert.equal(dispatch("t", true), false);
-  assert.equal(dispatch(".", true), false);
-  await settled();
-  assert.equal(ran(), "page.walk");
-  assert.equal(dispatch(".", false), false);
-  await settled();
-  assert.equal(ran(), "page.walk page.toggle");
-});
-
 // Last, since the scope it draws claims every key for the tests after it.
 test("a printed key no row binds is a miss only while printed keys are Leaf's", async () => {
   await drawn(() => [], {

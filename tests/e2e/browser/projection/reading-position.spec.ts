@@ -10,7 +10,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -27,6 +27,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { waitUntilPresented } from "../navigation/helpers.ts";
 import {
   LIVE_READING,
   LIVE_V1,
@@ -1307,19 +1308,7 @@ ${above}
     await holdRoutes(page, routePattern, async (firstHeld) => {
       await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
       await firstHeld;
-      await page.waitForFunction(
-        () => {
-          const entry = document.querySelector<HTMLScriptElement>(
-            "script[data-lf-entry]",
-          );
-          return (
-            Boolean(entry?.lfReadiness) &&
-            entry!.lfReadiness!(null, "presented") === null
-          );
-        },
-        undefined,
-        { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-      );
+      await waitUntilPresented(page);
     });
 
     await waitUntilReady(page);

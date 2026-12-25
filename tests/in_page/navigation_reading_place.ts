@@ -216,9 +216,9 @@ export function aligned(
   return exact ? Math.abs(offset - margin) < 2 : offset > -2 && offset < margin + 2;
 }
 
-// The cases of `test_a_nearest_landing_asks_whether_its_box_is_already_shown`: each
-// lands one box of its page nearest, from where the window shows the box, and reads
-// in the task that lands it.
+// The cases of "a nearest landing asks whether its box is already shown" in
+// reading-place.spec.ts: each lands one box of its page nearest, from where the window
+// shows the box, and reads in the task that lands it.
 
 /** From 100px down, land `#fixed`, a box fixed in the window: where the page stands. */
 export function landFixed(): number {

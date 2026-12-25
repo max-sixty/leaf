@@ -26,6 +26,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { BOARD_PAGE } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
@@ -47,14 +48,6 @@ const COMMENT_ON_QUESTION = commentOn(
   "Check whether these jobs can share one visit.",
 );
 const UNID_SELECTION_PAGE = PANEL_PAGE.replace('<p id="how-cap">', "<p>");
-const BOARD_PAGE = leafPage(
-  "board",
-  `<h1 id="h">Sprint</h1><div><lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column><lf-column id="col-done" label="Done"></lf-column></lf-board></div>`,
-);
 
 interface ArrivalWindow extends Window {
   lfArrivals?: { mapped: boolean; iterations: string }[];

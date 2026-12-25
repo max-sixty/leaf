@@ -45,7 +45,7 @@ import {
   tabOnto,
   told,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -53,6 +53,7 @@ import {
 } from "../threads/support.ts";
 import {
   ADDRESSED_PAGE,
+  anchoredComment,
   BINDING_BADGE_PAGE,
   BOARD_PAGE,
   CONTROL_LABEL_PAGE,
@@ -60,6 +61,7 @@ import {
   expectDesignMode,
   holdSelection,
   INLINE_PAGE,
+  markPoint,
   PANEL,
   wheelTo,
   WHERE_I_STAND_PAGE,
@@ -108,35 +110,53 @@ const SEAT_DIFF =
   "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
   '@@ -1 +1 @@\n-return "old"\n+return "new"\n';
 
+interface KeyWindow extends Window {
+  heard?: string[];
+  chosen?: string[];
+  escapes?: number;
+  arrows?: number;
+  __componentCard?: { card: HTMLElement };
+}
+
+interface TransitionWindow extends Window {
+  dialog: HTMLDialogElement;
+  popover: HTMLElement;
+  shadowModal: HTMLDialogElement;
+  guard: (roots: HTMLElement[], change: () => void) => void;
+}
+
+const TWO_THREADS = [
+  anchoredComment("p", "bold text", "c-bold"),
+  anchoredComment("p2", "neighbouring block", "c-block"),
+];
+const TWO_THREAD_IDS = ["c-bold", "c-block"] as const;
+
 async function offered(page: Page): Promise<Set<string>> {
   const routes = await availableCommands(page);
   return new Set(Object.values(routes).flat());
 }
 
-/** Center coordinates of a painted CSS highlight range, verifying it lies on screen. */
-async function markPoint(
-  page: Page,
-  name: string,
-  index = 0,
-): Promise<readonly [number, number]> {
-  const box = await page.evaluate(
-    ([highlightName, i]: readonly [string, number]) => {
-      const range = [...CSS.highlights.get(highlightName)!][i]! as Range;
-      const rect = range.getClientRects()[0]!;
-      return {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-        w: innerWidth,
-        h: innerHeight,
-      };
-    },
-    [name, index] as const,
+async function expectOnBody(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
   );
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x).toBeLessThan(box.w);
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y).toBeLessThan(box.h);
-  return [box.x, box.y];
+}
+
+async function showPopoverFrom(
+  page: Page,
+  popoverId: string,
+  sourceId: string,
+): Promise<void> {
+  await page.evaluate(
+    ([pop, src]: readonly [string, string]) => {
+      (
+        document.getElementById(pop) as HTMLElement & {
+          showPopover(opts?: { source?: Element }): void;
+        }
+      ).showPopover({ source: document.getElementById(src)! });
+    },
+    [popoverId, sourceId] as const,
+  );
 }
 
 /** Android back gesture on a page initialized with `browser_back.js`: waits two frames
@@ -160,27 +180,7 @@ async function backGestureWithBrowserBack(page: Page): Promise<void> {
 }
 
 test("a walked thread leaves through what holds it", async ({ page, serve }) => {
-  const served = await serve(INLINE_PAGE, {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About bold.",
-        anchor: { element: "p", quote: "bold text" },
-      },
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About block.",
-        anchor: { element: "p2", quote: "neighbouring block" },
-      },
-    ],
-  });
-  const roots = (await served.readEvents())
-    .filter((e) => e.kind === "comment")
-    .map((e) => String(e["id"]));
+  const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   const asked = appendComment(served, "Is this the passage you meant?", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
@@ -188,7 +188,7 @@ test("a walked thread leaves through what holds it", async ({ page, serve }) => 
   await openPage(page, served.url);
   await page.setViewportSize({ width: 1200, height: 844 });
   const preview = page.locator(".lf-margin-preview");
-  const threads = roots.map((root) =>
+  const threads = TWO_THREAD_IDS.map((root) =>
     page.locator(`.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`),
   );
 
@@ -198,9 +198,7 @@ test("a walked thread leaves through what holds it", async ({ page, serve }) => 
   await expect(threads[1]!).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expectOnBody(page);
   expect(
     await page.evaluate(() =>
       Boolean(document.activeElement?.closest(".lf-margin-projection")),
@@ -235,11 +233,9 @@ test("a walked thread leaves through what holds it", async ({ page, serve }) => 
   await expect(threads[1]!).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expectOnBody(page);
 
-  const view = await openPanelThread(page, roots[0]!);
+  const view = await openPanelThread(page, TWO_THREAD_IDS[0]);
   await view.focus();
   await page.keyboard.press("c");
   await expect(panelField(page)).toBeFocused();
@@ -248,46 +244,24 @@ test("a walked thread leaves through what holds it", async ({ page, serve }) => 
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
 
-  const viewAgain = await openPanelThread(page, roots[0]!);
+  const viewAgain = await openPanelThread(page, TWO_THREAD_IDS[0]);
   await viewAgain.locator(".lf-msg").first().click();
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expectOnBody(page);
 });
 
 test("the thread walk goes on from the place the panel holds", async ({
   page,
   serve,
 }) => {
-  const served = await serve(INLINE_PAGE, {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About bold.",
-        anchor: { element: "p", quote: "bold text" },
-      },
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About block.",
-        anchor: { element: "p2", quote: "neighbouring block" },
-      },
-    ],
-  });
-  const roots = (await served.readEvents())
-    .filter((e) => e.kind === "comment")
-    .map((e) => String(e["id"]));
+  const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   appendComment(served, "Is this the passage you meant?", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
   await openPage(page, served.url);
-  const threads = roots.map((root) =>
+  const threads = TWO_THREAD_IDS.map((root) =>
     page.locator(`.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`),
   );
   await page.keyboard.press("t");
@@ -328,34 +302,13 @@ test("the thread walk goes on from a seated thread the panel holds", async ({
 });
 
 test("a layer is left the same way however it was reached", async ({ page, serve }) => {
-  const served = await serve(INLINE_PAGE, {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About bold.",
-        anchor: { element: "p", quote: "bold text" },
-      },
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About block.",
-        anchor: { element: "p2", quote: "neighbouring block" },
-      },
-    ],
-  });
-  const roots = (await served.readEvents())
-    .filter((e) => e.kind === "comment")
-    .map((e) => String(e["id"]));
+  const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   await openPage(page, served.url);
   await page.setViewportSize({ width: 1200, height: 844 });
-  const onBody = () => page.evaluate(() => document.activeElement === document.body);
   const preview = page.locator(".lf-margin-preview");
   const toggle = page.locator(".lf-fp-leaf");
   const marker = page.locator('[data-lf-margin-for="p"] > .lf-margin-marker');
-  const threads = roots.map((root) =>
+  const threads = TWO_THREAD_IDS.map((root) =>
     page.locator(`.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`),
   );
 
@@ -364,19 +317,19 @@ test("a layer is left the same way however it was reached", async ({ page, serve
     await control.focus();
     await expect(control).toBeFocused();
     await page.keyboard.press("Escape");
-    expect(await onBody()).toBe(true);
+    await expectOnBody(page);
   }
 
   await openQuestions(page);
   await panelSettled(page, true, "work-list");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
-  expect(await onBody()).toBe(true);
+  await expectOnBody(page);
 
   const out = async () => {
     await page.keyboard.press("Escape");
     await expect(preview).toBeHidden();
-    expect(await onBody()).toBe(true);
+    await expectOnBody(page);
   };
 
   await marker.click();
@@ -413,7 +366,7 @@ test("a layer is left the same way however it was reached", async ({ page, serve
   await panelSettled(page, true, "threads");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
-  expect(await onBody()).toBe(true);
+  await expectOnBody(page);
 });
 
 test("a view reached from another view leaves both of them shut", async ({
@@ -447,20 +400,12 @@ test("a view reached from another view leaves both of them shut", async ({
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+t");
   const threads = page.locator(panelView("threads"));
-  const handle = await threads.elementHandle();
-  try {
-    await page.waitForFunction(
-      (view: Element) => view.contains(document.activeElement),
-      handle!,
-    );
-  } finally {
-    await handle?.dispose();
-  }
+  await expect
+    .poll(() => threads.evaluate((view) => view.contains(document.activeElement)))
+    .toBe(true);
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expectOnBody(page);
 });
 
 test("a widget that renames its role keeps the press offer gave it", async ({
@@ -706,15 +651,11 @@ test(
         document.querySelector("main")!.append(host);
         card.showPopover();
         button.focus();
-        (
-          window as Window & { __componentCard?: { card: HTMLElement } }
-        ).__componentCard = { card };
+        (window as KeyWindow).__componentCard = { card };
       });
       const readInside = () =>
         page.evaluate(() =>
-          (
-            window as Window & { __componentCard?: { card: HTMLElement } }
-          ).__componentCard!.card.matches(":focus-within"),
+          (window as KeyWindow).__componentCard!.card.matches(":focus-within"),
         );
       expect(await readInside()).toBe(true);
       await page.keyboard.press("Escape");
@@ -722,9 +663,7 @@ test(
       expect(await readInside()).toBe(true);
       expect(
         await page.evaluate(() =>
-          (
-            window as Window & { __componentCard?: { card: HTMLElement } }
-          ).__componentCard!.card.matches(":popover-open"),
+          (window as KeyWindow).__componentCard!.card.matches(":popover-open"),
         ),
       ).toBe(true);
     });
@@ -771,15 +710,7 @@ test(
 
     const outside = page.locator("#outside");
     await outside.focus();
-    await page.evaluate(() =>
-      (
-        document.querySelector("#scripted-list") as HTMLElement & {
-          showPopover(opts?: { source?: Element }): void;
-        }
-      ).showPopover({
-        source: document.querySelector("#scripted-control")!,
-      }),
-    );
+    await showPopoverFrom(page, "scripted-list", "scripted-control");
     const opener = page.locator("#scripted-control");
     await expect(page.locator("#scripted-list")).toBeVisible();
     await expect(opener).toHaveAttribute("aria-expanded", "true");
@@ -788,15 +719,7 @@ test(
     await expect(page.locator("#scripted-list")).toBeHidden();
     await expect(opener).toHaveAttribute("aria-expanded", "false");
 
-    await page.evaluate(() =>
-      (
-        document.querySelector("#scripted-list") as HTMLElement & {
-          showPopover(opts?: { source?: Element }): void;
-        }
-      ).showPopover({
-        source: document.querySelector("#scripted-control")!,
-      }),
-    );
+    await showPopoverFrom(page, "scripted-list", "scripted-control");
     await expect(opener).toHaveAttribute("aria-expanded", "true");
     await control.focus();
     await page.keyboard.press("Enter");
@@ -840,18 +763,14 @@ document.addEventListener('keydown', ({ key }) => {
       .map((e) => e["detail"]);
 
   await sending(page, "the page's own answer", () => page.keyboard.press("1"));
-  expect(
-    await page.evaluate(() => (window as Window & { heard?: string[] }).heard),
-  ).toEqual(["1"]);
+  expect(await page.evaluate(() => (window as KeyWindow).heard)).toEqual(["1"]);
   expect(await answers()).toEqual([{ value: ["close"] }]);
 
   await page.keyboard.press("Tab");
   await expect(page.locator("#triage .lf-pick").first()).toBeFocused();
   await sending(page, "Leaf's answer", () => page.keyboard.press("2"));
   expect(await answers()).toEqual([{ value: ["close"] }, { value: ["fix"] }]);
-  expect(
-    await page.evaluate(() => (window as Window & { heard?: string[] }).heard),
-  ).toEqual(["1"]);
+  expect(await page.evaluate(() => (window as KeyWindow).heard)).toEqual(["1"]);
 });
 
 test("keys answered by page or chrome handlers take no step of leaf's", async ({
@@ -863,7 +782,7 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
 
   await test.step("page menus, tooltips, window listeners, and page widgets keep prevented keys", async () => {
     await page.evaluate(() => {
-      const win = window as Window & { chosen?: string[] };
+      const win = window as KeyWindow;
       const trigger = document.createElement("button");
       trigger.id = "menu-trigger";
       trigger.textContent = "Actions";
@@ -930,9 +849,7 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
       await expect(trigger).toBeFocused();
       await expect(trigger).toHaveAttribute("aria-expanded", "false");
     }
-    expect(
-      await page.evaluate(() => (window as Window & { chosen?: string[] }).chosen),
-    ).toEqual(["rename"]);
+    expect(await page.evaluate(() => (window as KeyWindow).chosen)).toEqual(["rename"]);
 
     await page.locator("#info").click();
     await expect(page.locator("#tip")).toBeVisible();
@@ -941,7 +858,7 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
     await expect(page.locator("#info")).toBeFocused();
 
     await page.evaluate(() => {
-      const win = window as Window & { escapes?: number };
+      const win = window as KeyWindow;
       win.escapes = 0;
       window.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
@@ -955,30 +872,24 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
       await expectDesignMode(page);
       if (target) await target.focus();
       await page.evaluate(() => {
-        (window as Window & { escapes?: number }).escapes = 0;
+        (window as KeyWindow).escapes = 0;
       });
       await page.keyboard.press("Escape");
       await expectDesignMode(page, false);
-      expect(
-        await page.evaluate(() => (window as Window & { escapes?: number }).escapes),
-      ).toBe(0);
+      expect(await page.evaluate(() => (window as KeyWindow).escapes)).toBe(0);
       await page.keyboard.press("Escape");
-      expect(
-        await page.evaluate(() => (window as Window & { escapes?: number }).escapes),
-      ).toBe(1);
+      expect(await page.evaluate(() => (window as KeyWindow).escapes)).toBe(1);
     }
 
     await trigger.focus();
     await page.keyboard.press("g");
     await expect(body).toHaveAttribute("data-lf-go-to-active", "");
     await page.evaluate(() => {
-      (window as Window & { escapes?: number }).escapes = 0;
+      (window as KeyWindow).escapes = 0;
     });
     await page.keyboard.press("Escape");
     await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
-    expect(
-      await page.evaluate(() => (window as Window & { escapes?: number }).escapes),
-    ).toBe(0);
+    expect(await page.evaluate(() => (window as KeyWindow).escapes)).toBe(0);
 
     await page.evaluate(() => {
       const stepper = document.createElement("section");
@@ -986,7 +897,7 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
       stepper.tabIndex = 0;
       stepper.textContent = "A stepper";
       document.querySelector("main")!.append(stepper);
-      const win = window as Window & { arrows?: number };
+      const win = window as KeyWindow;
       win.arrows = 0;
       window.addEventListener("keydown", (event) => {
         if (!event.key.startsWith("Arrow")) return;
@@ -999,13 +910,9 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
     await keyScopesInPage.call("countRuns", stepper, ["ArrowRight"]);
     await page.keyboard.press("ArrowRight");
     await expect(stepper).toHaveAttribute("data-runs", "1");
-    expect(
-      await page.evaluate(() => (window as Window & { arrows?: number }).arrows),
-    ).toBe(0);
+    expect(await page.evaluate(() => (window as KeyWindow).arrows)).toBe(0);
     await page.keyboard.press("ArrowLeft");
-    expect(
-      await page.evaluate(() => (window as Window & { arrows?: number }).arrows),
-    ).toBe(1);
+    expect(await page.evaluate(() => (window as KeyWindow).arrows)).toBe(1);
 
     await page.evaluate(() => {
       const film = document.createElement("section");
@@ -1172,12 +1079,8 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const beforeSvg = solidSvg(600, 300, "#d2dceb");
-    const afterSvg = solidSvg(600, 300, "#ebd7cd");
     const beforeSrc = mediaPath(beforeSvg);
-    const afterSrc = mediaPath(afterSvg);
-    const served = await serve(NOTED_PAGE, {
-      files: { [beforeSrc]: beforeSvg, [afterSrc]: afterSvg },
-    });
+    const served = await serve(NOTED_PAGE, { files: { [beforeSrc]: beforeSvg } });
     await openPage(page, served.url);
 
     await holdRoutes(page, "**/vendor/photoswipe.esm.js", async (held) => {
@@ -1212,9 +1115,7 @@ test(
       await expect(page.locator("#component-options")).toBeHidden();
       expect(await widgetPreparation.call("preparationsSettled", page)).toBe(true);
       await rendered(page);
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-        true,
-      );
+      await expectOnBody(page);
     });
   },
 );
@@ -1633,15 +1534,9 @@ test(
     const wheelAway = async (control: ReturnType<Page["locator"]>) => {
       await control.hover();
       await page.mouse.wheel(0, 500);
-      const handle = await control.elementHandle();
-      try {
-        await page.waitForFunction(
-          (node: Element) => node.parentElement!.scrollTop === 500,
-          handle!,
-        );
-      } finally {
-        await handle?.dispose();
-      }
+      await expect
+        .poll(() => control.evaluate((node) => node.parentElement!.scrollTop))
+        .toBe(500);
     };
 
     const control = page.locator("#control");
@@ -1683,6 +1578,7 @@ test(
 
     for (const oldId of ["old-button", "old-input"] as const) {
       await test.step(oldId, async () => {
+        await page.mouse.move(10, 10);
         await page.locator(`#${oldId}`).focus();
         await rendered(page);
         await wheelTo(page, page.locator("#cols"), 100);
@@ -1879,9 +1775,7 @@ test("a questions pick stays a place to stand after the answer", async ({
   ).toBe(true);
   await expect(pick).toBeFocused();
   await page.keyboard.press("Escape");
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expectOnBody(page);
 });
 
 test("a control takes only the keys it uses and leaves the page the rest", async ({
@@ -1949,7 +1843,7 @@ test("a control takes only the keys it uses and leaves the page the rest", async
     await page.locator("#flip").focus();
     const routes = await availableCommands(page);
     for (const cmd of ["comment.create", "page.down", "page.up"]) {
-      expect(routes).toHaveProperty(cmd);
+      expect(routes).toHaveProperty([cmd]);
     }
     await page.keyboard.press("?");
     await expect(page.locator(".lf-command-reference")).toBeVisible();
@@ -2257,9 +2151,7 @@ test("comment escape returns to its authored parent", async ({ page, serve }) =>
       await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
       await expect(item).toBeFocused();
       await page.keyboard.press("Escape");
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-        true,
-      );
+      await expectOnBody(page);
     });
   }
 });
@@ -2309,21 +2201,16 @@ test("native layer transitions change state without rewriting reflected attribut
       "<div id=native-popover popover=manual><input autofocus></div></dialog>",
   );
   await page.evaluate(() => {
-    const win = window as Window & {
-      dialog?: HTMLDialogElement;
-      popover?: HTMLElement;
-      shadowModal?: HTMLDialogElement;
-      guard?: (roots: HTMLElement[], change: () => void) => void;
-    };
-    win.dialog = document.querySelector<HTMLDialogElement>("#native-transition-probe")!;
-    win.popover = document.querySelector<HTMLElement>("#native-popover")!;
-    win.shadowModal = document.createElement("dialog");
-    win.shadowModal.id = "shadow-modal";
+    const w = window as unknown as TransitionWindow;
+    w.dialog = document.querySelector<HTMLDialogElement>("#native-transition-probe")!;
+    w.popover = document.querySelector<HTMLElement>("#native-popover")!;
+    w.shadowModal = document.createElement("dialog");
+    w.shadowModal.id = "shadow-modal";
     document
       .querySelector("#shadow-host")!
       .attachShadow({ mode: "closed" })
-      .append(win.shadowModal);
-    win.guard = (roots, change) => {
+      .append(w.shadowModal);
+    w.guard = (roots, change) => {
       for (const root of roots) root.inert = true;
       try {
         change();
@@ -2331,68 +2218,21 @@ test("native layer transitions change state without rewriting reflected attribut
         for (const root of roots) root.inert = false;
       }
     };
-    win.dialog.show();
+    w.dialog.show();
   });
 
-  const transitions = [
-    () =>
-      page.evaluate(() => {
-        const w = window as unknown as {
-          dialog: HTMLDialogElement;
-          guard: (r: HTMLElement[], fn: () => void) => void;
-        };
-        w.guard([w.dialog], () => {
-          w.dialog.close();
-          w.dialog.showModal();
-        });
-      }),
-    () =>
-      page.evaluate(() => {
-        const w = window as unknown as {
-          shadowModal: HTMLDialogElement;
-          guard: (r: HTMLElement[], fn: () => void) => void;
-        };
-        w.guard([w.shadowModal], () => w.shadowModal.showModal());
-      }),
-    () =>
-      page.evaluate(() => {
-        const w = window as unknown as {
-          dialog: HTMLDialogElement;
-          shadowModal: HTMLDialogElement;
-          guard: (r: HTMLElement[], fn: () => void) => void;
-        };
-        w.guard([document.documentElement, w.dialog, w.shadowModal], () =>
-          w.shadowModal.close(),
-        );
-      }),
-    () =>
-      page.evaluate(() => {
-        const w = window as unknown as {
-          popover: HTMLElement;
-          guard: (r: HTMLElement[], fn: () => void) => void;
-        };
-        w.guard([w.popover], () => w.popover.showPopover());
-      }),
-    () =>
-      page.evaluate(() => {
-        const w = window as unknown as {
-          dialog: HTMLDialogElement;
-          popover: HTMLElement;
-          guard: (r: HTMLElement[], fn: () => void) => void;
-        };
-        w.guard([document.documentElement, w.dialog], () => w.popover.hidePopover());
-      }),
-  ];
-  for (const step of transitions) {
-    await step();
+  for (const step of [
+    "guard([dialog], () => { dialog.close(); dialog.showModal(); })",
+    "guard([shadowModal], () => shadowModal.showModal())",
+    "guard([document.documentElement, dialog, shadowModal], () => shadowModal.close())",
+    "guard([popover], () => popover.showPopover())",
+    "guard([document.documentElement, dialog], () => popover.hidePopover())",
+  ]) {
+    await page.evaluate(step);
   }
   expect(
     await page.evaluate(() => {
-      const w = window as unknown as {
-        dialog: HTMLDialogElement;
-        shadowModal: HTMLDialogElement;
-        popover: HTMLElement;
-      };
+      const w = window as unknown as TransitionWindow;
       return {
         modal: w.dialog.matches(":modal"),
         shadow: w.shadowModal.open,
@@ -2403,14 +2243,10 @@ test("native layer transitions change state without rewriting reflected attribut
       };
     }),
   ).toEqual({ modal: true, shadow: false, popover: false, inert: false });
+  expect(takeBrowserErrors(page)).toEqual([]);
 
   await page.evaluate(() => {
-    const w = window as unknown as {
-      dialog: HTMLDialogElement;
-      shadowModal: HTMLDialogElement;
-      popover: HTMLElement;
-      guard: (r: HTMLElement[], fn: () => void) => void;
-    };
+    const w = window as unknown as TransitionWindow;
     w.dialog.setAttribute("open", "");
     w.guard([w.dialog], () => {});
     w.guard([w.shadowModal, document.documentElement], () => w.shadowModal.close());
@@ -2418,13 +2254,7 @@ test("native layer transitions change state without rewriting reflected attribut
       w.popover.showPopover(),
     );
   });
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      popover: HTMLElement;
-      guard: (r: HTMLElement[], fn: () => void) => void;
-    };
-    w.guard([w.popover], () => w.popover.showPopover());
-  });
+  await page.evaluate("guard([popover], () => popover.showPopover())");
   const failures = await consumeBrowserErrors(page, { code: "unchanged-write" });
   const got = new Set(
     failures.map((error) =>
@@ -2444,10 +2274,7 @@ test("native layer transitions change state without rewriting reflected attribut
     ),
   );
   await page.evaluate(() => {
-    const w = window as unknown as {
-      dialog: HTMLDialogElement;
-      popover: HTMLElement;
-    };
+    const w = window as unknown as TransitionWindow;
     w.popover.hidePopover();
     w.dialog.close();
   });

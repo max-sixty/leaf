@@ -23,16 +23,17 @@ import {
   scrollSettled,
   told,
 } from "../../harness/waits.ts";
+import { lineKey } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, LANDING_WORDS } from "../threads/support.ts";
 import {
   addressCodes,
   ADDRESSED_PAGE,
+  anchoredComment,
   BINDING_BADGE_PAGE,
   CHIPS,
   CONTROL_LABEL_PAGE,
   expectWalkPosition,
   goToAddress,
-  lineKey,
   ROUTE_CHIPS,
   withDeckKeys,
 } from "./helpers.ts";
@@ -104,6 +105,14 @@ const CHIPS_ON_TARGETS = `() => [...document.querySelectorAll(
       c.left - t.right, 0);
     return off <= c.height;
   })`;
+
+const chipFor = (page: Page, target: string) =>
+  page.locator(`${CHIPS}[data-lf-go-to-target="${target}"]`);
+
+async function armGoTo(page: Page): Promise<void> {
+  await page.keyboard.press("g");
+  await expect(page.locator(CHIPS).first()).toBeVisible();
+}
 
 /** Walk the armed map aloud, each hint once, returning `{ routeLabel: code }`. */
 async function heardRoutes(page: Page): Promise<Record<string, string>> {
@@ -287,25 +296,15 @@ test("go to skips targets whose chip corner is covered", async ({ page, serve })
   await resized(page, 960, 760);
   await page.keyboard.press("g");
   await expect(page.locator(`${CHIPS}[data-lf-go-to-kind="Link"]`)).toHaveCount(3);
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="round-btn"]`)).toHaveCount(
-    1,
-  );
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="wide-fold"]`)).toHaveCount(
-    0,
-  );
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="wide-field"]`)).toHaveCount(
-    0,
-  );
+  await expect(chipFor(page, "round-btn")).toHaveCount(1);
+  await expect(chipFor(page, "wide-fold")).toHaveCount(0);
+  await expect(chipFor(page, "wide-field")).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await resized(page, 1920, 900);
   await page.keyboard.press("g");
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="wide-fold"]`)).toHaveCount(
-    1,
-  );
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="wide-field"]`)).toHaveCount(
-    1,
-  );
+  await expect(chipFor(page, "wide-fold")).toHaveCount(1);
+  await expect(chipFor(page, "wide-field")).toHaveCount(1);
   expect(
     await page.evaluate(
       () =>
@@ -357,8 +356,7 @@ test("generated hints fit the visible screen", async ({ page, serve }) => {
     (link as HTMLElement).style.left = `${(panel.left + panel.right) / 2}px`;
   });
 
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const reading = await page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     height: document.documentElement.clientHeight,
@@ -366,19 +364,13 @@ test("generated hints fit the visible screen", async ({ page, serve }) => {
       ...document.querySelectorAll<HTMLElement>(
         '.lf-go-to-hints .lf-go-to-hint[data-lf-hint-code][data-lf-go-to-kind="Link"]',
       ),
-    ].map((chip) => {
-      const r = chip.getBoundingClientRect();
-      return {
-        route: chip.textContent,
-        code: chip.dataset["lfHintCode"],
-        target: chip.dataset["lfGoToTarget"],
-        shown: chip.checkVisibility({ visibilityProperty: true }),
-        left: r.left,
-        right: r.right,
-        top: r.top,
-        bottom: r.bottom,
-      };
-    }),
+    ].map((chip) => ({
+      route: chip.textContent,
+      code: chip.dataset["lfHintCode"],
+      target: chip.dataset["lfGoToTarget"],
+      shown: chip.checkVisibility({ visibilityProperty: true }),
+      ...(chip.getBoundingClientRect().toJSON() as DOMRect),
+    })),
   }));
   expect(reading.chips).toHaveLength(7);
   expect(reading.chips.filter((c) => !c.shown).map((c) => c.target)).toEqual([
@@ -387,8 +379,10 @@ test("generated hints fit the visible screen", async ({ page, serve }) => {
   for (const chip of reading.chips) {
     if (!chip.shown) continue;
     expect(chip.left).toBeGreaterThanOrEqual(0);
+    expect(chip.left).toBeLessThan(chip.right);
     expect(chip.right).toBeLessThanOrEqual(reading.width);
     expect(chip.top).toBeGreaterThanOrEqual(0);
+    expect(chip.top).toBeLessThan(chip.bottom);
     expect(chip.bottom).toBeLessThanOrEqual(reading.height);
     expect(chip.route).toBe(chip.code);
   }
@@ -512,8 +506,7 @@ test("the walk's chip is drawn over the chips beside it", async ({ page, serve }
       `<h1 id="top">Short rows</h1><div id="rows">${rows}</div>`,
   );
   await openPage(page, (await serve(html)).url);
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const shown = new Set(await addressCodes(page, ROUTE_CHIPS));
   const walked = page.locator(`${ROUTE_CHIPS}.lf-current`);
   for (let i = 0; i < 12; i += 1) {
@@ -565,8 +558,7 @@ for (const [id, drawing] of [
         )
       ).url,
     );
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await rendered(page);
     const chips = await page.evaluate((selector: string) => {
       const run = document.getElementById("run")!.getBoundingClientRect();
@@ -652,8 +644,7 @@ test("narrowing the map leaves every kept chip where it stood", async ({
 test("generated hints follow the page while it moves", async ({ page, serve }) => {
   await openPage(page, (await serve(DENSE_LINKS)).url);
   await resized(page, 1280, 900);
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   await rendered(page);
 
   const travel = await page.evaluate(async () => {
@@ -796,8 +787,7 @@ test("go to chips stand only near the window and reseat on resize's first frame"
 
   await test.step("a window resize seats chips in the first frame it draws", async () => {
     await resized(page, 1280, 900);
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await rendered(page);
     expect(
       ((await page.evaluate(`(${CHIPS_ON_TARGETS})()`)) as boolean[]).every(Boolean),
@@ -832,15 +822,7 @@ test("a map armed as a walk lands names what the landed page shows", async ({
     "<p id='p42'>Paragraph 42. <a id='near' href='#p42'>Near</a>",
   );
   const served = await serve(source, {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "About p41.",
-        anchor: { element: "p41", quote: "Paragraph 41." },
-      },
-    ],
+    events: [anchoredComment("p41", "Paragraph 41.")],
   });
 
   const hints = async (during: boolean) => {
@@ -889,8 +871,7 @@ test("go to follows the shadow scroller its slotted links scroll in", async ({
       '<div id="box" style="block-size: 120px; overflow: auto"><slot></slot></div>';
   });
   await rendered(page);
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
 
   const namedLinks = async () =>
     (
@@ -913,9 +894,7 @@ test("go to follows the shadow scroller its slotted links scroll in", async ({
       document.getElementById("strip")!.shadowRoot!.getElementById("box")!.scrollTop =
         y;
     }, top);
-    await expect(
-      page.locator(`${CHIPS}[data-lf-go-to-target="${inView[0]}"]`),
-    ).toHaveCount(1);
+    await expect(chipFor(page, inView[0])).toHaveCount(1);
     await rendered(page);
     expect(await namedLinks()).toEqual([...inView]);
   }
@@ -924,8 +903,7 @@ test("go to follows the shadow scroller its slotted links scroll in", async ({
 test("a page target's hint is never drawn on the panel", async ({ page, serve }) => {
   await openPage(page, (await serve(FOOTED_PAGE)).url);
   await resized(page, 900, 700);
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
 
   const room = await page.evaluate(
     () =>
@@ -1011,8 +989,7 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
     const name = page.locator(".lf-fp-mode");
     const leave = page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Close Go to"]');
     await page.locator("body").focus();
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await expect(name).toHaveText("Go to");
     await expect(leave).toBeVisible();
     await expect(field).toHaveAttribute("placeholder", / · Close esc$/);
@@ -1040,8 +1017,7 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+t");
     await expect(panel).toHaveAttribute("data-lf-open", "threads");
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await expect(page.locator(".lf-fp-row > .lf-fp-exit")).toHaveAccessibleName(
       "Close Go to",
     );
@@ -1078,8 +1054,7 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
 
     await page.keyboard.press("Escape");
     await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await page.keyboard.type(routes["Control, Menu"]!);
     await expect(panel).toHaveAttribute("data-lf-open", "menu");
     await expect(page.locator(".lf-fp-tab", { hasText: "Menu" })).toBeFocused();
@@ -1320,8 +1295,7 @@ test("go to names an arriving panel view and gives page-keyed controls their own
     await view.focus();
 
     const armedRoutes = async () => {
-      await page.keyboard.press("g");
-      await expect(page.locator(CHIPS).first()).toBeVisible();
+      await armGoTo(page);
       const routes = await heardRoutes(page);
       await page.keyboard.press("Escape");
       await expect(page.locator("body")).not.toHaveAttribute(
@@ -1349,8 +1323,7 @@ test("go to names an arriving panel view and gives page-keyed controls their own
     expect(resolveCode).not.toBe("r");
 
     await view.focus();
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await page.keyboard.press("h");
     await page.keyboard.press("r");
     await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
@@ -1362,8 +1335,7 @@ test("go to names an arriving panel view and gives page-keyed controls their own
     expect(await threadReading.call("threadResolved", page, root)).toBe(false);
 
     await view.focus();
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     await page.keyboard.press("r");
     await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
     await threadReading.waitFor("threadResolved", page, [root]);
@@ -1406,8 +1378,7 @@ test("a message's controls wear chips only while they show", async ({
   await page.mouse.move(4, 4);
   const react = view.locator(".lf-react-trigger");
   await expect(react).toHaveCSS("opacity", "0");
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const routes = await heardRoutes(page);
   expect(routes).toHaveProperty("Control, Resolve thread");
   expect(routes).not.toHaveProperty("Control, Add reaction");
@@ -1415,8 +1386,7 @@ test("a message's controls wear chips only while they show", async ({
   await page.keyboard.press("Escape");
   await view.locator(".lf-msg").last().hover();
   await expect(react).toHaveCSS("opacity", "1");
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   expect(await heardRoutes(page)).toHaveProperty("Control, Add reaction");
 });
 
@@ -1447,8 +1417,7 @@ test("a copy control's code copies", async ({ browser, serve }) => {
 
   await page.evaluate(() => navigator.clipboard.writeText("kept"));
   await page.locator("#run").hover();
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const routes = await heardRoutes(page);
   const copyCode = Object.entries(routes).find(([route]) =>
     route.includes("Copy"),
@@ -1483,8 +1452,7 @@ test("generated hints branch after the single-letter alphabet", async ({
     },
   );
   await openPage(page, (await serve(html)).url);
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const allCodes = await addressCodes(page);
   expect(allCodes).toContain("C");
   const codes = allCodes.filter((c) => c !== "C");
@@ -1571,23 +1539,14 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
 
   await test.step("diff line numbers get no chip while the file's Fold and Control keep theirs", async () => {
     await expect(page.locator("lf-diff .lf-diff-line-comment")).toHaveCount(3);
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
-    const live = page.locator(".lf-live");
-    const total = await page.locator(CHIPS).count();
-    const heard: string[] = [];
-    for (let i = 0; i < total; i += 1) {
-      await page.keyboard.press("Tab");
-      await expect(live).toHaveText(/^Hint \S+: /);
-      if (heard.length > 0) await expect(live).not.toHaveText(heard.at(-1)!);
-      heard.push((await live.textContent()) ?? "");
-    }
+    await armGoTo(page);
+    const routes = Object.keys(await heardRoutes(page));
     expect(
-      heard
+      routes
         .filter((said) => said.includes("app.py"))
-        .map((said) => said.split(": ")[1]!.split(",")[0]),
+        .map((said) => said.split(",")[0]),
     ).toEqual(["Fold", "Control"]);
-    expect(heard.filter((said) => said.includes(" line "))).toEqual([]);
+    expect(routes.filter((said) => said.includes(" line "))).toEqual([]);
     await page.keyboard.press("Escape");
   });
 
@@ -1598,8 +1557,7 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
     await told(page);
     const reply = page.locator("#patch .lf-thread-reply leaf-text");
     await expect(reply).toBeVisible();
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
+    await armGoTo(page);
     const routes = await heardRoutes(page);
     const code = routes["Field, Reply"];
     expect(code).toBeTruthy();
@@ -1689,21 +1647,17 @@ test("a segmented choice's letter leaves its words clear", async ({ page, serve 
     `<h1 id="t">Tone</h1><fieldset id="tone" class="lf-radio-group"><legend>Button tone</legend>${choices}</fieldset>`,
   );
   await openPage(page, (await serve(html)).url);
-  await page.keyboard.press("g");
-  const chips = page.locator(CHIPS);
-  await expect(chips.first()).toBeVisible();
+  await armGoTo(page);
   await rendered(page);
-  const letters = await chips.evaluateAll((nodes) =>
-    nodes.map((n) => {
-      const r = n.getBoundingClientRect();
-      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-    }),
-  );
+  const letters = await page
+    .locator(CHIPS)
+    .evaluateAll((nodes) =>
+      nodes.map((n) => n.getBoundingClientRect().toJSON() as DOMRect),
+    );
   for (const words of await page.locator("#tone label span").all()) {
-    const box = await words.evaluate((n) => {
-      const r = n.getBoundingClientRect();
-      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-    });
+    const box = await words.evaluate(
+      (n) => n.getBoundingClientRect().toJSON() as DOMRect,
+    );
     const near = letters.filter(
       (chip) =>
         chip.right > box.left - 40 &&
@@ -1761,8 +1715,7 @@ test("go to hints native controls and questions arrange chooser", async ({
   );
   await openPage(page, (await serve(html)).url);
 
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const routes = await heardRoutes(page);
   for (const label of [
     "Control, Run check",
@@ -1776,12 +1729,8 @@ test("go to hints native controls and questions arrange chooser", async ({
     expect(routes).toHaveProperty(label);
   }
   expect(Object.keys(routes).some((l) => l.includes("Read only"))).toBe(false);
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="speed-wrap"]`)).toHaveCount(
-    0,
-  );
-  await expect(
-    page.locator(`${CHIPS}[data-lf-go-to-target="compact-wrap"]`),
-  ).toHaveCount(0);
+  await expect(chipFor(page, "speed-wrap")).toHaveCount(0);
+  await expect(chipFor(page, "compact-wrap")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await goToAddress(page, "Control", "plain-btn");
@@ -1815,8 +1764,7 @@ test("go to hints native controls and questions arrange chooser", async ({
   await page.keyboard.press("Shift+Q");
   const arrange = page.locator(".lf-fp-chooser select");
   await expect(arrange).toBeAttached();
-  await page.keyboard.press("g");
-  await expect(page.locator(CHIPS).first()).toBeVisible();
+  await armGoTo(page);
   const questionsRoutes = await heardRoutes(page);
   const arrangeCode = questionsRoutes["Control, Group questions"];
   expect(arrangeCode).toBeTruthy();
@@ -1854,9 +1802,7 @@ test("generated hints are browsable without entering the paint layer", async ({
   await expect(page.locator(".lf-live")).toHaveText(
     `Hint ${firstCode}: Link, First destination. Enter go to target`,
   );
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="first"]`)).toHaveClass(
-    /\blf-current\b/,
-  );
+  await expect(chipFor(page, "first")).toHaveClass(/\blf-current\b/);
 
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
@@ -1883,31 +1829,22 @@ test("a revision under an armed go to keeps its letters and walk", async ({
   await openPage(page, served.baseUrl);
   await page.keyboard.press("g");
   await expect(page.locator(ROUTE_CHIPS)).toHaveCount(5);
-  const codes = new Map<number, string>();
-  for (let n = 1; n <= 5; n += 1) {
-    codes.set(n, await addressCode(page, "Link", `l${n}`));
-  }
+  const readCodes = () =>
+    Promise.all([1, 2, 3, 4, 5].map((n) => addressCode(page, "Link", `l${n}`)));
+  const codes = await readCodes();
   for (let i = 0; i < 3; i += 1) {
     await page.keyboard.press("Tab");
   }
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="l3"]`)).toHaveClass(
-    /\blf-current\b/,
-  );
+  await expect(chipFor(page, "l3")).toHaveClass(/\blf-current\b/);
 
   const added = '<p>New words with <a id="new" href="#top">a new link</a>.</p>';
   await saveSource(served, page, source.replace(heading, heading + added));
   await expect(page.locator("#new")).toBeVisible();
   await rendered(page);
-  for (let n = 1; n <= 5; n += 1) {
-    expect(await addressCode(page, "Link", `l${n}`)).toBe(codes.get(n));
-  }
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="l3"]`)).toHaveClass(
-    /\blf-current\b/,
-  );
+  expect(await readCodes()).toEqual(codes);
+  await expect(chipFor(page, "l3")).toHaveClass(/\blf-current\b/);
   await page.keyboard.press("Tab");
-  await expect(page.locator(`${CHIPS}[data-lf-go-to-target="l4"]`)).toHaveClass(
-    /\blf-current\b/,
-  );
+  await expect(chipFor(page, "l4")).toHaveClass(/\blf-current\b/);
   await expect(page.locator(".lf-live")).toContainText("Destination 4");
 });
 

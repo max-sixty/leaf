@@ -8,10 +8,12 @@ import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { PROBE_POLL_MS, REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   addressCode,
   evaluateProbe,
+  panelSettled,
+  panelView,
   rendered,
   scrollSettled,
 } from "../../harness/waits.ts";
@@ -327,6 +329,15 @@ export const BOARD_PAGE = leafPage(
 `,
 );
 
+export const SQUEEZED_BOARD_PAGE = leafPage(
+  "squeezed board",
+  `<h1 id="t">Sprint</h1><lf-board id="crowd">${Array.from(
+    { length: 8 },
+    (_, i) =>
+      `<lf-column id="sq-col-${i}" label="Lane ${i}"><lf-card id="sq-card-${i}" label="Perch ${i}">    <strong>Perch ${i}</strong> The warden has documented every reading she takes at dawn.</lf-card></lf-column>`,
+  ).join("")}</lf-board>`,
+);
+
 export async function addressCodes(
   page: Page,
   chips: string = CHIPS,
@@ -360,12 +371,34 @@ document.addEventListener('keydown', (event) => {
   return source.replace("</head>", `${script}\n</head>`);
 }
 
-export function lineKey(
-  filePath: string,
-  side: "old" | "new" | "context",
-  words: string,
-): string {
-  return JSON.stringify([filePath, side, words]);
+export async function markPoint(
+  page: Page,
+  name: string,
+  index = 0,
+): Promise<readonly [number, number]> {
+  const box = await page.evaluate(
+    ([highlightName, i]: readonly [string, number]) => {
+      const range = [...(CSS.highlights.get(highlightName) ?? [])][i] as Range;
+      const rect = range.getClientRects()[0]!;
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+        w: innerWidth,
+        h: innerHeight,
+      };
+    },
+    [name, index] as const,
+  );
+  expect(box.x >= 0 && box.x < box.w && box.y >= 0 && box.y < box.h).toBe(true);
+  return [box.x, box.y];
+}
+
+export async function showDone(page: Page): Promise<void> {
+  const heading = page
+    .locator(panelView("work-list"))
+    .locator('[data-lf-walk-key^="group:done:"]');
+  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
+  await panelSettled(page, true, "work-list");
 }
 
 export async function holdSelection(
@@ -390,14 +423,18 @@ export async function expectDesignMode(page: Page, on = true): Promise<void> {
 }
 
 export async function waitUntilPresented(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const entry = document.querySelector<
-      HTMLScriptElement & {
-        lfReadiness?: (expected: unknown, through?: string) => string | null;
-      }
-    >("script[data-lf-entry]");
-    return (
-      Boolean(entry?.lfReadiness) && entry!.lfReadiness!(null, "presented") === null
-    );
-  });
+  await page.waitForFunction(
+    () => {
+      const entry = document.querySelector<
+        HTMLScriptElement & {
+          lfReadiness?: (expected: unknown, through?: string) => string | null;
+        }
+      >("script[data-lf-entry]");
+      return (
+        Boolean(entry?.lfReadiness) && entry!.lfReadiness!(null, "presented") === null
+      );
+    },
+    undefined,
+    { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
+  );
 }

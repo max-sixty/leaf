@@ -1,7 +1,5 @@
 /** Commenting with `c`: what a comment lands on, where its box opens, and how its
  *  keys type and send. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -19,9 +17,9 @@ import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
+  compose,
   draftControl,
   expectPanelSays,
   openPage,
@@ -36,14 +34,19 @@ import {
   sending,
   told,
   waitUntilReady,
+  wordBox,
+  wordPoint,
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
+import { loadAxeSource } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
 import {
   DISCLOSED_PAGE,
   holdSelection,
   INLINE_PAGE,
+  showDone,
+  SQUEEZED_BOARD_PAGE,
   TARGETS_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
@@ -87,15 +90,6 @@ const A_PARAGRAPH = leafPage(
   '<h1>A paragraph</h1><p id="words">The words a comment is about.</p>',
 );
 
-const SQUEEZED_BOARD_PAGE = leafPage(
-  "squeezed board",
-  `<h1 id="t">Sprint</h1><lf-board id="crowd">${Array.from(
-    { length: 8 },
-    (_, i) =>
-      `<lf-column id="sq-col-${i}" label="Lane ${i}"><lf-card id="sq-card-${i}" label="Perch ${i}">    <strong>Perch ${i}</strong> The warden has documented every reading she takes at dawn.</lf-card></lf-column>`,
-  ).join("")}</lf-board>`,
-);
-
 const DECK_SLIDES: Readonly<Record<string, string>> = {
   intro: "<h2>Where we started</h2><p>Three teams shared one build pipeline.</p>",
   results: "<h2>What it bought</h2><p>Release lead time fell from nine days.</p>",
@@ -105,104 +99,48 @@ const DECK_SLIDES: Readonly<Record<string, string>> = {
     "</rect></svg>",
 };
 
-interface WordsBoxRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly right: number;
+async function selectProse(page: Page): Promise<void> {
+  const box = (await page.locator("#prose").boundingBox())!;
+  await select(
+    page,
+    [box.x + 1, box.y + 4],
+    [box.x + box.width - 1, box.y + box.height - 4],
+    12,
+  );
 }
 
-/** First drawn line box of `words` inside `selector` (walking text nodes across inline elements). */
-async function wordsBox(
-  page: Page,
-  selector: string,
-  words: string,
-): Promise<WordsBoxRect> {
-  return page.locator(selector).evaluate((root, sought: string) => {
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes: { node: Text; start: number; end: number }[] = [];
-    let full = "";
-    for (let current = walk.nextNode(); current; current = walk.nextNode()) {
-      const node = current as Text;
-      const start = full.length;
-      full += node.data;
-      nodes.push({ node, start, end: full.length });
-    }
-    const at = full.indexOf(sought);
-    if (at < 0) throw new Error(`no words ${JSON.stringify(sought)} in ${root.id}`);
-    const endAt = at + sought.length;
-    const locate = (offset: number) => {
-      for (const entry of nodes) {
-        if (offset <= entry.end) return [entry.node, offset - entry.start] as const;
-      }
-      const last = nodes.at(-1)!;
-      return [last.node, last.node.length] as const;
-    };
-    const [sn, so] = locate(at);
-    const [en, eo] = locate(endAt);
-    const range = document.createRange();
-    range.setStart(sn, so);
-    range.setEnd(en, eo);
-    const rects: DOMRect[] = [];
-    for (const { node } of nodes) {
-      if (!range.intersectsNode(node)) continue;
-      const part = document.createRange();
-      part.setStart(node, node === range.startContainer ? range.startOffset : 0);
-      part.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
-      rects.push(...[...part.getClientRects()].filter((b) => b.width));
-    }
-    const first = rects[0];
-    if (!first) throw new Error(`no drawn rects for ${JSON.stringify(sought)}`);
-    return {
-      x: first.x,
-      y: first.y,
-      width: first.width,
-      height: first.height,
-      right: first.right,
-    };
-  }, words);
+async function drawInkNote(page: Page, text: string): Promise<void> {
+  const prose = (await page.locator("#prose").boundingBox())!;
+  await page.keyboard.press("w");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
+  await page.mouse.move(prose.x + 10, prose.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(prose.x + prose.width * 0.4, prose.y + 12, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(1);
+  await expect(page.locator(".lf-response-control")).toBeFocused();
+  await page.keyboard.type(text);
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(1);
 }
 
-async function wordAt(
-  page: Page,
-  selector: string,
-  word: string,
-): Promise<{ readonly x: number; readonly y: number }> {
-  const box = await wordsBox(page, selector, word);
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+async function expectStoredDrawing(page: Page, text: string): Promise<void> {
+  const drafts = await storedDrafts(page);
+  expect(
+    Object.values(drafts).some((draft) => {
+      const d = draft as { text?: string; payload?: { drawing?: unknown } } | undefined;
+      return Boolean(d?.payload?.drawing) && d?.text === text;
+    }),
+  ).toBe(true);
 }
 
-interface AxeViolation {
-  readonly id: string;
-  readonly impact: string;
-}
-
-let cachedAxeScript: string | undefined;
-function getAxeScript(): string {
-  if (cachedAxeScript !== undefined) return cachedAxeScript;
-  const libDir = path.join(REPO_ROOT, ".venv", "lib");
-  for (const entry of fs.readdirSync(libDir)) {
-    const candidate = path.join(
-      libDir,
-      entry,
-      "site-packages/axe_playwright_python/axe.min.js",
-    );
-    if (fs.existsSync(candidate)) {
-      cachedAxeScript = fs.readFileSync(candidate, "utf8");
-      return cachedAxeScript;
-    }
-  }
-  throw new Error(`axe.min.js not found under ${libDir}`);
-}
-
-async function seriousAxeViolations(page: Page): Promise<AxeViolation[]> {
-  await page.evaluate(getAxeScript());
+async function seriousAxeViolations(page: Page) {
+  await page.evaluate(loadAxeSource());
   return page.evaluate(async () => {
     type AxeRun = (
       d: Document,
       o: Record<string, unknown>,
-    ) => Promise<{ violations: AxeViolation[] }>;
+    ) => Promise<{ violations: { id: string; impact: string }[] }>;
     const { violations } = await (
       window as unknown as { axe: { run: AxeRun } }
     ).axe.run(document, {
@@ -226,40 +164,26 @@ interface WriteRecord {
   readonly step: number;
 }
 
-interface WriteWatchWindow extends Window {
-  lfWrites?: WriteRecord[] | null;
-}
-
 async function gestureWrites<Read>(
   page: Page,
   by: number,
-  gesture?: (
+  gesture: (
     box: Locator,
     delta: number,
     frames: number,
   ) => Promise<readonly { scrolled: number; read: Read }[]>,
-): Promise<{
-  readonly writes: readonly WriteRecord[];
-  readonly frames: number;
-  readonly samples: readonly { scrolled: number; read: Read }[];
-}> {
+) {
   const box = page.locator(":root");
   await page.mouse.move(2, 300);
   await rendered(page);
   const start = await box.evaluate((el) => el.scrollTop);
-  const samples = gesture
-    ? await gesture(box, by, GESTURE_FRAMES)
-    : ((await scrollingInPage.call(
-        "scrollGesture",
-        box,
-        by,
-        GESTURE_FRAMES,
-      )) as readonly { scrolled: number; read: Read }[]);
+  const samples = await gesture(box, by, GESTURE_FRAMES);
   await rendered(page);
-  const after = await box.evaluate((el) => el.scrollTop);
-  expect(Math.abs(after - (start + by))).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs((await box.evaluate((el) => el.scrollTop)) - (start + by)),
+  ).toBeLessThanOrEqual(1);
   const writes = await page.evaluate(() => {
-    const win = window as WriteWatchWindow;
+    const win = window as Window & { lfWrites?: WriteRecord[] | null };
     const w = win.lfWrites ?? [];
     win.lfWrites = null;
     return w;
@@ -268,33 +192,15 @@ async function gestureWrites<Read>(
 }
 
 function scrollFollowers(writes: readonly WriteRecord[], frames: number): string[] {
-  const byKey = new Map<string, WriteRecord[]>();
-  for (const w of writes) {
-    const list = byKey.get(w.key) ?? [];
-    list.push(w);
-    byKey.set(w.key, list);
-  }
-  const found: string[] = [];
-  for (const list of byKey.values()) {
-    const first = list[0]!;
-    const steps = new Set(list.map((w) => w.step));
-    if (steps.size > Math.max(2, frames / 3)) {
-      found.push(
-        `${first.type} ${first.attribute ?? ""} on ${first.target.join(" > ")} follows the scroll, written on ${steps.size} steps`,
-      );
-    }
-  }
-  return found;
-}
-
-async function showDone(page: Page): Promise<void> {
-  const heading = page
-    .locator(panelView("work-list"))
-    .locator('[data-lf-walk-key^="group:done:"]');
-  if ((await heading.getAttribute("aria-expanded")) !== "true") {
-    await heading.click();
-  }
-  await panelSettled(page, true, "work-list");
+  const groups = Map.groupBy(writes, (w) => w.key);
+  return [...groups.values()].flatMap((list) => {
+    const steps = new Set(list.map((w) => w.step)).size;
+    return steps > Math.max(2, frames / 3)
+      ? [
+          `${list[0]!.type} ${list[0]!.attribute ?? ""} on ${list[0]!.target.join(" > ")} follows the scroll, written on ${steps} steps`,
+        ]
+      : [];
+  });
 }
 
 test("reactionless other responses can turn the compact field into a suggestion", async ({
@@ -414,13 +320,7 @@ test("comment enters the selected passage's field and takes its letters", async 
   await expect(helpEl).toContainText("Comment on the page");
   await page.keyboard.press("Escape");
 
-  const box = (await page.locator("#prose").boundingBox())!;
-  await select(
-    page,
-    [box.x + 1, box.y + 4],
-    [box.x + box.width - 1, box.y + box.height - 4],
-    12,
-  );
+  await selectProse(page);
   const field = page.locator(".lf-response-control");
   await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
   await expect(field).not.toBeFocused();
@@ -470,21 +370,15 @@ test("leaving a passage's field for another target or its holding element drops 
   page,
   serve,
 }) => {
-  const html = TARGETS_PAGE.replace(
-    '<p id="prose">',
-    '<p id="prose" tabindex="0">',
-  ).replace("</main>", '<p><a id="later" href="#t">Later</a></p></main>');
-  await openPage(page, (await serve(html)).url);
   const field = page.locator(".lf-response-control");
 
   await test.step("leaving for another link removes c and c comments on the link", async () => {
-    const box = (await page.locator("#prose").boundingBox())!;
-    await select(
-      page,
-      [box.x + 1, box.y + 4],
-      [box.x + box.width - 1, box.y + box.height - 4],
-      12,
+    const html = TARGETS_PAGE.replace(
+      "</main>",
+      '<p><a id="later" href="#t">Later</a></p></main>',
     );
+    await openPage(page, (await serve(html)).url);
+    await selectProse(page);
     await expect(field).toHaveAttribute("placeholder", "Comment… c");
     await page.keyboard.press("c");
     await expect(field).toBeFocused();
@@ -495,18 +389,18 @@ test("leaving a passage's field for another target or its holding element drops 
     await page.keyboard.press("c");
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-label", /Later/);
-    await page.keyboard.press("Escape");
   });
 
   await test.step("standing on the element holding a drafted passage comments on the element", async () => {
-    const word = await wordAt(page, "#prose", "paragraph");
+    // No intervening link so Shift+Tab lands straight on `#prose` from the drafted field.
+    const html = TARGETS_PAGE.replace('<p id="prose">', '<p id="prose" tabindex="0">');
+    await openPage(page, (await serve(html)).url);
+    const word = await wordPoint(page.locator("#prose"), "paragraph");
     await page.mouse.dblclick(word.x, word.y);
     await expect(field).toHaveAttribute("placeholder", "Comment… c");
     await page.keyboard.press("c");
     await expect(field).toBeFocused();
     await page.keyboard.type("Only this word");
-    await page.keyboard.press("Shift+Tab");
-    await expect(page.locator("#later")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(page.locator("#prose")).toBeFocused();
     const passage = (await field.getAttribute("aria-label"))!;
@@ -521,35 +415,30 @@ test("pointer presses and drags while selecting words take c from stale boxes", 
   serve,
 }) => {
   await openPage(page, (await serve(TARGETS_PAGE)).url);
+  const prose = page.locator("#prose");
   const field = page.locator(".lf-response-control");
   const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');
 
   await test.step("a press dropping selected words takes c from their field", async () => {
-    const prose = (await page.locator("#prose").boundingBox())!;
     const heading = (await page.locator("#t").boundingBox())!;
     const y = heading.y + heading.height / 2;
 
-    const selectProse = async () => {
-      await select(
-        page,
-        [prose.x + 1, prose.y + 4],
-        [prose.x + prose.width - 1, prose.y + prose.height - 4],
-        12,
-      );
+    const armAndPress = async () => {
+      await selectProse(page);
       await expect(field).toHaveAttribute("placeholder", "Comment… c");
       await page.mouse.move(heading.x + 1, y);
       await page.mouse.down();
       await expect(field).toHaveAttribute("placeholder", "Comment…");
     };
 
-    await selectProse();
+    await armAndPress();
     await page.keyboard.press("c");
     await expect(comment).toBeFocused();
     await page.mouse.up();
     await page.keyboard.press("Escape");
     await expect(comment).not.toBeFocused();
 
-    await selectProse();
+    await armAndPress();
     await page.mouse.move(heading.x + heading.width - 1, y, { steps: 8 });
     await page.waitForFunction(() => String(getSelection()).includes("Targets"));
     await expect(field).toHaveAttribute("placeholder", "Comment…");
@@ -561,11 +450,11 @@ test("pointer presses and drags while selecting words take c from stale boxes", 
   });
 
   await test.step("a drag still selecting words shows c on no box", async () => {
-    const word = await wordsBox(page, "#prose", "paragraph");
+    const word = await wordBox(prose, "paragraph");
     const y = Math.floor(word.y + word.height / 2);
     await page.mouse.dblclick(word.x + word.width / 2, y);
     await expect(field).toHaveAttribute("placeholder", "Comment… c");
-    const spaced = await wordsBox(page, "#prose", " paragraph");
+    const spaced = await wordBox(prose, " paragraph");
     await holdSelection(page, [spaced.x + 1, y], [word.right - 0.25, y], {
       steps: 1,
       frameThePress: true,
@@ -575,7 +464,7 @@ test("pointer presses and drags while selecting words take c from stale boxes", 
     await expect(field).toBeVisible();
     await expect(field).toHaveAttribute("aria-label", /“paragraph”/);
     await expect(field).toHaveAttribute("placeholder", "Comment…");
-    const far = await wordAt(page, "#prose", "enough");
+    const far = await wordPoint(prose, "enough");
     await page.mouse.move(far.x, y, { steps: 4 });
     await page.waitForFunction(() => String(getSelection()).includes("with"));
     await rendered(page);
@@ -590,9 +479,9 @@ test("pointer presses and drags while selecting words take c from stale boxes", 
   });
 
   await test.step("a drag from a lone space into words takes c from the page field", async () => {
-    const word = await wordsBox(page, "#prose", "paragraph");
+    const word = await wordBox(prose, "paragraph");
     const y = Math.floor(word.y + word.height / 2);
-    const spaced = await wordsBox(page, "#prose", " paragraph");
+    const spaced = await wordBox(prose, " paragraph");
     await holdSelection(page, [spaced.x + 1, y], [word.x + 1, y], { steps: 2 });
     await page.waitForFunction(() => String(getSelection()) === " ");
     await rendered(page);
@@ -613,16 +502,11 @@ test("pointer presses and drags over restored words withdraw the panel offer", a
   serve,
 }) => {
   await openPage(page, (await serve(TARGETS_PAGE)).url);
+  const prose = page.locator("#prose");
 
   await test.step("a press dropping restored words withdraws the panel offer", async () => {
-    const prose = (await page.locator("#prose").boundingBox())!;
     const caption = (await page.locator("#fig figcaption").boundingBox())!;
-    await select(
-      page,
-      [prose.x + 1, prose.y + 4],
-      [prose.x + prose.width - 1, prose.y + prose.height - 4],
-      12,
-    );
+    await selectProse(page);
     await page.keyboard.press("Escape");
     await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
     await page.keyboard.press("g");
@@ -639,7 +523,7 @@ test("pointer presses and drags over restored words withdraw the panel offer", a
   });
 
   await test.step("a Shift-press still selecting words offers none in the panel", async () => {
-    const word = await wordAt(page, "#prose", "paragraph");
+    const word = await wordPoint(prose, "paragraph");
     await page.mouse.dblclick(word.x, word.y);
     await expect(page.locator(".lf-response-control")).toHaveAttribute(
       "placeholder",
@@ -650,13 +534,13 @@ test("pointer presses and drags over restored words withdraw the panel offer", a
     await page.keyboard.press("g");
     await page.keyboard.press("v");
     await expectPanelSays(page, "paragraph");
-    const far = await wordAt(page, "#prose", "select");
+    const far = await wordPoint(prose, "select");
     await page.keyboard.down("Shift");
     await page.mouse.move(far.x, far.y);
     await page.mouse.down();
     await page.keyboard.up("Shift");
     await expectPanelSays(page, "paragraph", false);
-    const near = await wordAt(page, "#prose", "enough");
+    const near = await wordPoint(prose, "enough");
     await page.mouse.move(near.x, near.y, { steps: 6 });
     await expectPanelSays(page, "words in it", false);
     await page.keyboard.press("c");
@@ -677,19 +561,9 @@ test("submit shortcuts activate the controls that promise the action", async ({
   );
   await openPage(page, (await serve(html)).url);
 
-  const box = (await page.locator("#prose").boundingBox())!;
-  await select(
-    page,
-    [box.x + 1, box.y + 4],
-    [box.x + box.width - 1, box.y + box.height - 4],
-    12,
-  );
+  await compose(page, "#prose");
   const anchoredDraft = page.locator(".lf-anchored-comment-box-draft");
   const field = page.locator(".lf-response-control");
-  await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
-  await expect(field).not.toBeFocused();
-  await page.keyboard.press("c");
-  await expect(field).toBeFocused();
   await writeField(field, "Send through the compact control.");
   await page.keyboard.press("Shift+Enter");
   await expect(field).toHaveJSProperty("value", "Send through the compact control.\n");
@@ -1117,7 +991,9 @@ for (const box of ["resting", "open"] as const) {
         await expect(page.locator(".lf-response-control")).toBeFocused();
         await page.keyboard.type("Take the left one");
       }
-      await gestureWrites(page, -100);
+      const plainScroll = (root: Locator, delta: number, count: number) =>
+        scrollingInPage.call("scrollGesture", root, delta, count);
+      await gestureWrites(page, -100, plainScroll);
       await rendered(page);
       const stood = (await page.locator(".lf-anchored-comment-box").boundingBox())!.y;
       const { writes, frames, samples } = await gestureWrites(
@@ -1146,7 +1022,7 @@ for (const box of ["resting", "open"] as const) {
       const foot = await page.evaluate(
         () => document.getElementById("route")!.getBoundingClientRect().bottom,
       );
-      await gestureWrites(page, Math.round(foot) + 200);
+      await gestureWrites(page, Math.round(foot) + 200, plainScroll);
       const backRun = await gestureWrites(page, -400, (root, delta, count) =>
         commentingInPage.call("boxBesideRouteFoot", root, delta, count),
       );
@@ -1275,7 +1151,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
   await page.locator("#picked .lf-pick").first().focus();
   await rendered(page);
-  await expect(page.locator("[data-lf-question]")).toHaveCount(0);
+  expect(await page.locator("[data-lf-question]").count()).toBe(0);
 });
 
 test("c in a thread reaches that thread's own box", async ({ page, serve }) => {
@@ -1751,28 +1627,12 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   await page.keyboard.press("Escape");
   await expect(comment).not.toBeFocused();
 
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.move(prose.x + 10, prose.y + 6);
-  await page.mouse.down();
-  await page.mouse.move(prose.x + prose.width * 0.4, prose.y + 12, { steps: 6 });
-  await page.mouse.up();
-  await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(1);
-  await expect(page.locator(".lf-response-control")).toBeFocused();
-  await page.keyboard.type("ink note");
-  await page.keyboard.press("Shift+Tab");
-  await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(1);
+  await drawInkNote(page, "ink note");
   await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
   await goPageComment();
   await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
   await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
-  const drafts = await storedDrafts(page);
-  expect(
-    Object.values(drafts).some((draft) => {
-      const d = draft as { text?: string; payload?: { drawing?: unknown } } | undefined;
-      return Boolean(d?.payload?.drawing) && d?.text === "ink note";
-    }),
-  ).toBe(true);
+  await expectStoredDrawing(page, "ink note");
   await page.keyboard.type(" draw");
   await expect(comment).toHaveJSProperty("value", "go draw");
   await page.keyboard.press("Escape");
@@ -1821,17 +1681,7 @@ test("page modes and reading surfaces transition cleanly", async ({ page, serve 
   await page.keyboard.press("Escape");
   await expect(comment).not.toBeFocused();
 
-  const prose = (await page.locator("#prose").boundingBox())!;
-  await page.keyboard.press("w");
-  await page.mouse.move(prose.x + 10, prose.y + 6);
-  await page.mouse.down();
-  await page.mouse.move(prose.x + prose.width * 0.4, prose.y + 12, { steps: 6 });
-  await page.mouse.up();
-  await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(1);
-  await expect(page.locator(".lf-response-control")).toBeFocused();
-  await page.keyboard.type("kept ink note");
-  await page.keyboard.press("Shift+Tab");
-  await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(1);
+  await drawInkNote(page, "kept ink note");
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+t");
   await expect(page.locator(panelView("threads"))).toBeVisible();
@@ -1839,13 +1689,7 @@ test("page modes and reading surfaces transition cleanly", async ({ page, serve 
   await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(panelView("threads"))).toHaveCount(0);
-  const drafts = await storedDrafts(page);
-  expect(
-    Object.values(drafts).some((draft) => {
-      const d = draft as { text?: string; payload?: { drawing?: unknown } } | undefined;
-      return Boolean(d?.payload?.drawing) && d?.text === "kept ink note";
-    }),
-  ).toBe(true);
+  await expectStoredDrawing(page, "kept ink note");
 
   await page.keyboard.press("w");
   await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");

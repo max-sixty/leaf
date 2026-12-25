@@ -46,6 +46,7 @@ import {
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
+import { holdSelection } from "../navigation/helpers.ts";
 import { appendComment } from "../threads/support.ts";
 import { boxOf, HOLD_MOTION } from "../widgets/helpers.ts";
 import {
@@ -191,18 +192,6 @@ async function modClick(page: Page, x: number, y: number): Promise<void> {
   } finally {
     await page.keyboard.up("ControlOrMeta");
   }
-}
-
-async function holdSelection(
-  page: Page,
-  start: readonly [number, number],
-  end: readonly [number, number],
-  frameThePress = false,
-): Promise<void> {
-  await page.mouse.move(Math.floor(start[0]), Math.floor(start[1]));
-  await page.mouse.down();
-  if (frameThePress) await rendered(page);
-  await page.mouse.move(end[0], end[1], { steps: 8 });
 }
 
 async function composeIme(page: Page, words: string): Promise<void> {
@@ -3477,7 +3466,9 @@ test("a drag holds the draft preview until release", async ({ page, serve }) => 
   const expectedMarks = ["[", "](https://claude.com/resources/articles/1m-context-ga)"];
   expect(await syntaxMarks()).toEqual([]);
 
-  await holdSelection(page, [longer.x, longer.y], [march.x, march.y], true);
+  await holdSelection(page, [longer.x, longer.y], [march.x, march.y], {
+    frameThePress: true,
+  });
   const held = await readCaret(editor);
   expect(held[1]).toBeGreaterThan(linkStart);
   expect(held[1]).toBeLessThan(linkEnd);

@@ -1,8 +1,6 @@
 /** A reading place names what the page shows at the reading line, in the column the
  *  reader is in, along with Back/Forward history, reading landmarks, aligning the
  *  current item, and restoring a remembered selection. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -17,7 +15,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   openPage,
   panelControl,
@@ -34,8 +32,16 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
-import { appendAgentReply, appendComment } from "../threads/support.ts";
-import { CHIPS, lineKey, pageAtRest, PANEL, waitUntilPresented } from "./helpers.ts";
+import { lineKey } from "../drafts/helpers.ts";
+import { appendAgentReply, appendComment, waitNavIdle } from "../threads/support.ts";
+import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
+import {
+  addressCodes,
+  CHIPS,
+  pageAtRest,
+  PANEL,
+  waitUntilPresented,
+} from "./helpers.ts";
 
 const reading = inPage<
   Omit<typeof ReadingPlace, "blockRead" | "placeRead"> & {
@@ -282,8 +288,6 @@ test("a walk under a workspace's short title starts in its first pane", async ({
   await expect(page.locator("#second-body")).toHaveJSProperty("scrollTop", 0);
 });
 
-const WIDGET_FIXTURES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
-
 const READING_CONTROLS_PAGE = LONG_PAGE.replace(
   '<h1 id="t">',
   '<button id="first-control">First control</button><h1 id="t">',
@@ -431,8 +435,8 @@ const UNNAMED_PROSE = `
 <lf-option id="right">Right</lf-option></lf-options></lf-group>
 `;
 
-const ITEMS_FILES: Readonly<Record<string, string>> = {
-  "page/registry.json": JSON.stringify({
+const ITEMS_FILES = pageWidgets(
+  {
     "lf-items": {
       description: "Items drawn one at a time, each part addressed by item/part.",
       attributes: { properties: {}, required: ["id"] },
@@ -452,31 +456,24 @@ const ITEMS_FILES: Readonly<Record<string, string>> = {
       refers: { for: {} },
       example: '<lf-item-link id="jump" for="items" key="a/1"></lf-item-link>',
     },
-  }),
-  "page/widgets/lf-items.js": fs.readFileSync(
-    path.join(WIDGET_FIXTURES_DIR, "reveal-items.js"),
-    "utf8",
-  ),
-  "page/widgets/lf-item-link.js": fs.readFileSync(
-    path.join(WIDGET_FIXTURES_DIR, "item-link.js"),
-    "utf8",
-  ),
-};
+  },
+  {
+    "lf-items.js": widgetFixture("reveal-items.js"),
+    "lf-item-link.js": widgetFixture("item-link.js"),
+  },
+);
 
-const ARRIVAL_HOLD_FILES: Readonly<Record<string, string>> = {
-  "page/registry.json": JSON.stringify({
+const ARRIVAL_HOLD_FILES = pageWidgets(
+  {
     "lf-arrival-hold": {
       description: "A widget whose deferred work waits for the page.",
       attributes: { properties: {}, required: ["id"] },
       content: "empty",
       example: '<lf-arrival-hold id="example"></lf-arrival-hold>',
     },
-  }),
-  "page/widgets/lf-arrival-hold.js": fs.readFileSync(
-    path.join(WIDGET_FIXTURES_DIR, "arrival-hold.js"),
-    "utf8",
-  ),
-};
+  },
+  { "lf-arrival-hold.js": widgetFixture("arrival-hold.js") },
+);
 
 const RESTORE_SELECTION_PAGE = leafPage(
   "restore selection",
@@ -539,12 +536,50 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 `,
 );
 
-const waitNavIdle = (page: Page) =>
-  page.waitForFunction(
-    () =>
-      (window as Window & { navigation?: { transition: unknown } }).navigation
-        ?.transition === null,
+const readEntry = (page: Page) =>
+  page.evaluate(() => ({
+    length: history.length,
+    key: navigation.currentEntry?.key ?? null,
+    url: location.href,
+    scroll: scrollY,
+  }));
+
+async function rememberSelection(
+  page: Page,
+  scrollDelta: number,
+  includeActive = false,
+): Promise<void> {
+  await page.evaluate(
+    ([dy, withActive]: readonly [number, boolean]) => {
+      const sel = getSelection()!;
+      (window as Window & { beforeAlign?: unknown[] }).beforeAlign = [
+        sel.anchorNode,
+        sel.anchorOffset,
+        sel.focusNode,
+        sel.focusOffset,
+        ...(withActive ? [document.activeElement] : []),
+      ];
+      window.scrollBy(0, dy);
+    },
+    [scrollDelta, includeActive] as const,
   );
+}
+
+async function expectSelectionKept(page: Page, includeActive = false): Promise<void> {
+  expect(
+    await page.evaluate((withActive: boolean) => {
+      const sel = getSelection()!;
+      const before = (window as Window & { beforeAlign?: unknown[] }).beforeAlign!;
+      return [
+        sel.anchorNode,
+        sel.anchorOffset,
+        sel.focusNode,
+        sel.focusOffset,
+        ...(withActive ? [document.activeElement] : []),
+      ].every((v, i) => v === before[i]);
+    }, includeActive),
+  ).toBe(true);
+}
 
 async function expectAligned(
   page: Page,
@@ -555,6 +590,17 @@ async function expectAligned(
   await reading.waitFor("aligned", page, [target, scroller, exactMargin], {
     polling: PROBE_POLL_MS,
   });
+}
+
+async function expectBackwardSelection(page: Page): Promise<void> {
+  expect(
+    await page.evaluate(() => {
+      const sel = getSelection()!;
+      const probe = document.createRange();
+      probe.setStart(sel.anchorNode!, sel.anchorOffset);
+      return probe.compareBoundaryPoints(Range.START_TO_START, sel.getRangeAt(0)) > 0;
+    }),
+  ).toBe(true);
 }
 
 async function selectRememberedBackwards(page: Page): Promise<void> {
@@ -569,14 +615,7 @@ async function selectRememberedBackwards(page: Page): Promise<void> {
   await page.waitForFunction(
     () => getSelection()?.toString() === "The amber passage keeps its own identity.",
   );
-  expect(
-    await page.evaluate(() => {
-      const sel = getSelection()!;
-      const probe = document.createRange();
-      probe.setStart(sel.anchorNode!, sel.anchorOffset);
-      return probe.compareBoundaryPoints(Range.START_TO_START, sel.getRangeAt(0)) > 0;
-    }),
-  ).toBe(true);
+  await expectBackwardSelection(page);
 }
 
 test.describe("history, landmarks, alignment, and remembered selection", () => {
@@ -707,8 +746,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     });
 
     await test.step("a followed link tints its paragraph and a section link tints only its heading", async () => {
-      const isTinted = (id: string) =>
-        page.evaluate(
+      const waitTinted = (id: string) =>
+        page.waitForFunction(
           (elId: string) =>
             document
               .getElementById(elId)!
@@ -722,11 +761,22 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         );
       await page.locator("#to-finding").click();
       await expect(page.locator("#p7")).toBeFocused();
-      await expect.poll(() => isTinted("p7")).toBe(true);
+      await waitTinted("p7");
       await page.goBack();
       await page.locator("#to-results").click();
-      await expect.poll(() => isTinted("results-h")).toBe(true);
-      expect(await isTinted("results")).toBe(false);
+      await waitTinted("results-h");
+      expect(
+        await page.evaluate(() =>
+          document
+            .getElementById("results")!
+            .getAnimations()
+            .some((played) =>
+              (played.effect as KeyframeEffect)
+                .getKeyframes()
+                .some((frame) => "backgroundColor" in frame),
+            ),
+        ),
+      ).toBe(false);
     });
   });
 
@@ -863,11 +913,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
             );
 
       const entries = await page.evaluate(() => history.length);
-      const loaded = await page.evaluate(
-        () =>
-          (window as Window & { navigation?: { currentEntry?: { index: number } } })
-            .navigation?.currentEntry?.index,
-      );
+      const loaded = await page.evaluate(() => navigation.currentEntry?.index);
       await page.keyboard.press(key);
       await expect(stops[0]!).toBeFocused();
       expect(await page.evaluate(() => history.length)).toBe(entries + 1);
@@ -875,13 +921,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         await waitNavIdle(page);
         await page.goBack();
         await expect(page.locator(".lf-margin-preview")).toBeHidden();
-        expect(
-          await page.evaluate(
-            () =>
-              (window as Window & { navigation?: { currentEntry?: { index: number } } })
-                .navigation?.currentEntry?.index,
-          ),
-        ).toBe(loaded);
+        expect(await page.evaluate(() => navigation.currentEntry?.index)).toBe(loaded);
         return;
       }
       await page.keyboard.press(key);
@@ -1130,13 +1170,9 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       const served = await serve(TARGET_PAGE);
       await openPage(page, `${served.baseUrl}#section`);
       await page.evaluate(() => {
-        (window as Window & { navigation: EventTarget }).navigation.addEventListener(
-          "navigate",
-          (event) => {
-            const nav = event as Event & { sourceElement?: Element | null };
-            if (nav.sourceElement?.id === "to-section") event.preventDefault();
-          },
-        );
+        navigation.addEventListener("navigate", (event) => {
+          if (event.sourceElement?.id === "to-section") event.preventDefault();
+        });
       });
       await scrollSettled(page);
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -1165,16 +1201,9 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       const served = await serve(TARGET_PAGE);
       await openPage(page, served.baseUrl);
       await page.evaluate(() => {
-        (window as Window & { navigation: EventTarget }).navigation.addEventListener(
-          "navigate",
-          (event) => {
-            const nav = event as Event & {
-              sourceElement?: Element | null;
-              intercept: (opts: { handler: () => void }) => void;
-            };
-            if (nav.sourceElement) nav.intercept({ handler() {} });
-          },
-        );
+        navigation.addEventListener("navigate", (event) => {
+          if (event.sourceElement) event.intercept({ handler() {} });
+        });
       });
       await page.locator("#to-section").click();
       await page.waitForFunction(() => location.hash === "#section");
@@ -1248,8 +1277,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           await page.goBack();
           await page.waitForFunction(
             (top: number) =>
-              (window as Window & { navigation?: { transition: unknown } }).navigation
-                ?.transition === null && Math.abs(scrollY - top) <= 2,
+              navigation.transition === null && Math.abs(scrollY - top) <= 2,
             readTo,
           );
         });
@@ -1260,7 +1288,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
   test(
     "back returns past a place that takes focus",
     { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
+    async ({ browser, serve }) => {
       const served = await serve(LINKS_BY_A_PANEL);
       for (const focused of [true, false] as const) {
         for (const [link, readTo] of [
@@ -1268,7 +1296,10 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           ["inside", 1300],
         ] as const) {
           await test.step(`focused=${focused} link=${link}`, async () => {
-            await openPage(page, `${served.baseUrl}#panel`);
+            const page = await openPage(
+              await browser.newPage(),
+              `${served.baseUrl}#panel`,
+            );
             await page.evaluate((top: number) => window.scrollTo(0, top), readTo);
             await scrollSettled(page);
             const pressed = page.locator(`#${link}`);
@@ -1292,9 +1323,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
             await waitNavIdle(page);
             await page.goBack();
             await page.waitForFunction(
-              () =>
-                (window as Window & { navigation?: { transition: unknown } }).navigation
-                  ?.transition === null && location.hash === "#panel",
+              () => navigation.transition === null && location.hash === "#panel",
             );
             await rendered(page);
             await scrollSettled(page);
@@ -1323,9 +1352,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       await waitNavIdle(page);
       await page.goBack();
       await page.waitForFunction(
-        () =>
-          (window as Window & { navigation?: { transition: unknown } }).navigation
-            ?.transition === null && location.hash === "#one",
+        () => navigation.transition === null && location.hash === "#one",
       );
       await rendered(page);
       await expect(page.locator("#one")).toBeFocused();
@@ -1512,49 +1539,56 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await expect(part).toHaveCount(0);
   });
 
-  test("tabs holding keyed widget parts preserve reload choices and back traversal", async ({
+  test("a reload keeps the tab chosen since a url named a part in another", async ({
     page,
     serve,
   }) => {
     const html = leafPage(
       "Items in a tab",
-      '<h1 id="top">Items</h1><lf-tabs id="views">' +
-        '<lf-tab id="first" label="First">' +
-        '<p><a id="to-part" href="#items:b/3">Part 3 of item b</a></p>' +
-        '<lf-items id="items"></lf-items><div style="height:1600px"></div></lf-tab>' +
-        '<lf-tab id="second" label="Second"><p>Elsewhere.</p></lf-tab>' +
-        "</lf-tabs>",
+      '<h1 id="top">Items</h1><section><lf-tabs id="views">' +
+        '<lf-tab id="one" label="One"><p>One.</p></lf-tab>' +
+        '<lf-tab id="two" label="Two"><lf-items id="items"></lf-items></lf-tab>' +
+        "</lf-tabs></section>",
     );
     const served = await serve(html, { files: ITEMS_FILES });
+    await openPage(page, `${served.baseUrl}#items:b/3`);
+    const one = page.getByRole("tab", { name: "One", exact: true });
+    await expect(page.locator('#items [data-item="b"][data-part="3"]')).toBeVisible();
+    await one.click();
+    await expect(one).toHaveAttribute("aria-selected", "true");
+    await page.reload();
+    await waitUntilReady(page);
+    expect(page.url().endsWith("#items:b/3")).toBe(true);
+    await expect(one).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("back across root tabs draws the key the entry names", async ({
+    page,
+    serve,
+  }) => {
+    const html = leafPage(
+      "Items in tabs",
+      '<lf-tabs id="views"><lf-tab id="first" label="First">' +
+        '<p><a id="to-part" href="#items:b/3">Part 3 of item b</a></p>' +
+        '<lf-items id="items"></lf-items><div style="height:1600px"></div>' +
+        '</lf-tab><lf-tab id="second" label="Second"><p>Elsewhere.</p>' +
+        "</lf-tab></lf-tabs>",
+    );
+    const served = await serve(html, { files: ITEMS_FILES });
+    await openPage(page, served.baseUrl);
     const b3 = page.locator('#items [data-item="b"][data-part="3"]');
-
-    await test.step("reload keeps the tab chosen after a URL opened another tab's part", async () => {
-      await openPage(page, `${served.baseUrl}#items:b/3`);
-      const second = page.getByRole("tab", { name: "Second", exact: true });
-      await expect(b3).toBeVisible();
-      await second.click();
-      await expect(second).toHaveAttribute("aria-selected", "true");
-      await page.reload();
-      await waitUntilReady(page);
-      expect(page.url().endsWith("#items:b/3")).toBe(true);
-      await expect(second).toHaveAttribute("aria-selected", "true");
-    });
-
-    await test.step("Back across root tabs draws the item key the entry names", async () => {
-      await openPage(page, served.baseUrl);
-      await page.locator("#to-part").click();
-      await expect(b3).toBeInViewport();
-      await page.locator('#items [data-show="a"]').click();
-      await expect(b3).toHaveCount(0);
-      await page
-        .locator("#views")
-        .getByRole("tab", { name: "Second", exact: true })
-        .click();
-      await page.waitForURL(/#second$/);
-      await page.goBack();
-      await page.waitForURL(/#items:b\/3$/);
-      await expect(b3).toBeInViewport();
-    });
+    await page.locator("#to-part").click();
+    await expect(b3).toBeInViewport();
+    await page.locator('#items [data-show="a"]').click();
+    await expect(b3).toHaveCount(0);
+    await page
+      .locator("#views")
+      .getByRole("tab", { name: "Second", exact: true })
+      .click();
+    await page.waitForURL(/#second$/);
+    await page.goBack();
+    await page.waitForURL(/#items:b\/3$/);
+    await expect(b3).toBeInViewport();
   });
 
   test("a trip that puts a thread away leaves an entry naming none", async ({
@@ -2247,12 +2281,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     const readingTop = await page.evaluate(() => document.scrollingElement!.scrollTop);
     expect(readingTop).toBeGreaterThan(2000);
 
-    const entry = () =>
-      page.evaluate(
-        () =>
-          (window as Window & { navigation?: { currentEntry?: { index: number } } })
-            .navigation!.currentEntry!.index,
-      );
+    const entry = () => page.evaluate(() => navigation.currentEntry!.index);
     const backTo = async (top: number) => {
       await waitNavIdle(page);
       await page.goBack();
@@ -2371,14 +2400,7 @@ ${context}
     await page.locator("#align-yes").getByRole("checkbox").focus();
     await expect(page.locator("#align-yes").getByRole("checkbox")).toBeFocused();
     await page.evaluate(() => window.scrollBy(0, -180));
-    const historyRead = () =>
-      page.evaluate(() => [
-        history.length,
-        (window as Window & { navigation?: { currentEntry?: { key: string } } })
-          .navigation?.currentEntry?.key ?? null,
-        location.href,
-      ]);
-    const hist = await historyRead();
+    const hist = await readEntry(page);
 
     await page.keyboard.press("?");
     const reference = page.locator(".lf-command-reference");
@@ -2400,7 +2422,12 @@ ${context}
     await page.keyboard.press("z");
     await expectAligned(page, "#align-ask");
     await expect(page.locator("#align-yes").getByRole("checkbox")).toBeFocused();
-    expect(await historyRead()).toEqual(hist);
+    const afterAlign = await readEntry(page);
+    expect([afterAlign.length, afterAlign.key, afterAlign.url]).toEqual([
+      hist.length,
+      hist.key,
+      hist.url,
+    ]);
 
     await page.locator("#align-heading").focus();
     await page.keyboard.press("g");
@@ -2410,33 +2437,11 @@ ${context}
 
     await page.locator("#remembered").scrollIntoViewIfNeeded();
     await selectRememberedBackwards(page);
-    await page.evaluate(() => {
-      const sel = getSelection()!;
-      (window as Window & { beforeAlign?: unknown[] }).beforeAlign = [
-        sel.anchorNode,
-        sel.anchorOffset,
-        sel.focusNode,
-        sel.focusOffset,
-        document.activeElement,
-      ];
-      window.scrollBy(0, -120);
-    });
+    await rememberSelection(page, -120, true);
     await page.keyboard.press("g");
     await page.keyboard.press("z");
     await expectAligned(page, "#remembered");
-    expect(
-      await page.evaluate(() => {
-        const sel = getSelection()!;
-        const before = (window as Window & { beforeAlign?: unknown[] }).beforeAlign!;
-        return [
-          sel.anchorNode,
-          sel.anchorOffset,
-          sel.focusNode,
-          sel.focusOffset,
-          document.activeElement,
-        ].every((v, i) => v === before[i]);
-      }),
-    ).toBe(true);
+    await expectSelectionKept(page, true);
     await page.locator("#native").focus();
     await page.keyboard.type("gz");
     await expect(page.locator("#native")).toHaveValue("gzEditor words");
@@ -2499,18 +2504,11 @@ ${context}
       const threads = page.locator(panelView("threads"));
       await expect(threads).toBeFocused();
       await page.waitForFunction(() => Boolean(getSelection()?.isCollapsed));
-      const readState = () =>
-        page.evaluate(() => [
-          scrollY,
-          history.length,
-          (window as Window & { navigation?: { currentEntry?: { key: string } } })
-            .navigation?.currentEntry?.key ?? null,
-        ]);
-      const before = await readState();
+      const before = await readEntry(page);
       await page.keyboard.press("g");
       await page.keyboard.press("z");
       await expect(threads).toBeFocused();
-      expect(await readState()).toEqual(before);
+      expect(await readEntry(page)).toEqual(before);
       await page.keyboard.press("Escape");
       await panelSettled(page, false);
     });
@@ -2528,40 +2526,19 @@ ${context}
       await page.locator("#align-heading").focus();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
-      const codes = await page
-        .locator(CHIPS)
-        .evaluateAll((nodes) =>
-          nodes.map((n) => (n as HTMLElement).dataset["lfHintCode"] ?? ""),
-        );
+      const codes = await addressCodes(page);
       expect(codes.length).toBeGreaterThan(0);
       expect(codes.every((c) => !c.includes("z"))).toBe(true);
       await page.keyboard.press("Escape");
 
       const point = await wordPoint(page.locator("#remembered"), "amber");
       await page.mouse.dblclick(point.x, point.y);
-      await page.evaluate(() => {
-        const s = getSelection()!;
-        (window as Window & { beforeAlign?: unknown[] }).beforeAlign = [
-          s.anchorNode,
-          s.anchorOffset,
-          s.focusNode,
-          s.focusOffset,
-        ];
-        window.scrollBy(0, -80);
-      });
+      await rememberSelection(page, -80);
       await pressVisible(page, await panelControl(page, ALIGN_ROW, "navigate"), {
         touch: true,
       });
       await expectAligned(page, "#remembered");
-      expect(
-        await page.evaluate(() => {
-          const s = getSelection()!;
-          const before = (window as Window & { beforeAlign?: unknown[] }).beforeAlign!;
-          return [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset].every(
-            (v, i) => v === before[i],
-          );
-        }),
-      ).toBe(true);
+      await expectSelectionKept(page);
       await page.locator("#native").focus();
       await page.keyboard.type("gz");
       await expect(page.locator("#native")).toHaveValue("gzEditor words");
@@ -2629,14 +2606,6 @@ ${context}
         '<lf-option id="reply-no">Wait</lf-option></lf-options></lf-group>',
     );
     await openPage(page, served.url);
-    const readTravel = () =>
-      page.evaluate(() => [
-        scrollY,
-        history.length,
-        (window as Window & { navigation?: { currentEntry?: { key: string } } })
-          .navigation?.currentEntry?.key ?? null,
-        location.href,
-      ]);
 
     await test.step("a row in Threads", async () => {
       await page.keyboard.press("g");
@@ -2645,25 +2614,25 @@ ${context}
       const row = page.locator(".lf-fp-thread").nth(4);
       await row.focus();
       await rendered(page);
-      const before = await readTravel();
+      const before = await readEntry(page);
       await page.keyboard.press("g");
       await page.keyboard.press("z");
       await rendered(page);
       await expect(row).toBeFocused();
       await panelSettled(page, true, "threads");
-      expect(await readTravel()).toEqual(before);
+      expect(await readEntry(page)).toEqual(before);
     });
 
     await test.step("a question in a reply", async () => {
       const view = await openPanelThread(page, roots[4]!);
       const control = view.locator('lf-option[id="reply-yes"]').getByRole("checkbox");
       await control.focus();
-      const before = await readTravel();
+      const before = await readEntry(page);
       await page.keyboard.press("g");
       await page.keyboard.press("z");
       await rendered(page);
       await expect(control).toBeFocused();
-      expect(await readTravel()).toEqual(before);
+      expect(await readEntry(page)).toEqual(before);
     });
   });
 
@@ -2823,20 +2792,15 @@ ${context}
       });
       await scrollSettled(page);
       expect((await page.locator("#tall").boundingBox())!.y).toBeLessThan(0);
-      const readHist = () =>
-        page.evaluate(() => [
-          history.length,
-          (window as Window & { navigation?: { currentEntry?: { key: string } } })
-            .navigation?.currentEntry?.key ?? null,
-        ]);
-      const hist = await readHist();
+      const hist = await readEntry(page);
       await page.keyboard.press("g");
       await page.keyboard.press("z");
       await scrollSettled(page);
       await expectAligned(page, "#tall");
       expect(await page.locator("#inner").evaluate((b) => b.scrollTop)).toBe(0);
       await expect(page.locator("#tall")).toBeFocused();
-      expect(await readHist()).toEqual(hist);
+      const afterHist = await readEntry(page);
+      expect([afterHist.length, afterHist.key]).toEqual([hist.length, hist.key]);
     });
 
     await test.step("end landing reveals a tall item's closing edge through outer scrollers", async () => {
@@ -2925,6 +2889,7 @@ ${context}
           2,
         stood,
       );
+      await waitNavIdle(page);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await scrollSettled(page);
@@ -2937,11 +2902,7 @@ ${context}
       await page.locator("#away").scrollIntoViewIfNeeded();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
-      const codes = await page
-        .locator(CHIPS)
-        .evaluateAll((nodes) =>
-          nodes.map((n) => (n as HTMLElement).dataset["lfHintCode"] ?? ""),
-        );
+      const codes = await addressCodes(page);
       expect(codes.length).toBeGreaterThan(0);
       expect(codes.every((c) => !c.includes("v"))).toBe(true);
       await page.keyboard.press("v");
@@ -2950,14 +2911,7 @@ ${context}
         () =>
           getSelection()?.toString() === "The amber passage keeps its own identity.",
       );
-      expect(
-        await page.evaluate(() => {
-          const s = getSelection()!;
-          const p = document.createRange();
-          p.setStart(s.anchorNode!, s.anchorOffset);
-          return p.compareBoundaryPoints(Range.START_TO_START, s.getRangeAt(0)) > 0;
-        }),
-      ).toBe(true);
+      await expectBackwardSelection(page);
       expect((await page.locator("#remembered").boundingBox())!.y).toBeLessThan(700);
 
       await page.goBack();
@@ -3017,14 +2971,7 @@ ${context}
     await page.waitForFunction(
       () => getSelection()?.toString() === "The amber passage keeps its own identity.",
     );
-    expect(
-      await page.evaluate(() => {
-        const s = getSelection()!;
-        const p = document.createRange();
-        p.setStart(s.anchorNode!, s.anchorOffset);
-        return p.compareBoundaryPoints(Range.START_TO_START, s.getRangeAt(0)) > 0;
-      }),
-    ).toBe(true);
+    await expectBackwardSelection(page);
     await page.keyboard.press("Escape");
 
     const missing = revised.replace(
@@ -3179,18 +3126,13 @@ ${context}
       await told(page);
       await expect(line).toHaveCount(0);
       await page.locator("#away").scrollIntoViewIfNeeded();
-      const readEntry = () =>
-        page.evaluate(() => ({
-          length: history.length,
-          key:
-            (window as Window & { navigation?: { currentEntry?: { key: string } } })
-              .navigation?.currentEntry?.key ?? null,
-        }));
-      const before = await readEntry();
+      const before = await readEntry(page);
       await page.keyboard.press("g");
       await page.keyboard.press("v");
       await diffHolds.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
-      expect(await readEntry()).toEqual(before);
+      expect([before.length, before.key]).toEqual(
+        await readEntry(page).then((e) => [e.length, e.key]),
+      );
       if (cancel) {
         await page.keyboard.press("Escape");
       }
@@ -3202,13 +3144,10 @@ ${context}
           /^That selected passage is unavailable on this version/,
         );
       }
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
+      await rendered(page);
+      expect([before.length, before.key]).toEqual(
+        await readEntry(page).then((e) => [e.length, e.key]),
       );
-      expect(await readEntry()).toEqual(before);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
       expect(takeBrowserErrors(page)).toEqual([]);
     });
@@ -3233,14 +3172,7 @@ ${context}
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Second", exact: true }).click();
     await page.locator("#away").click();
-    const before = await page.evaluate(() => ({
-      url: location.href,
-      offset: scrollY,
-      length: history.length,
-      key:
-        (window as Window & { navigation?: { currentEntry?: { key: string } } })
-          .navigation?.currentEntry?.key ?? null,
-    }));
+    const before = await readEntry(page);
     expect(before.url.endsWith("#second")).toBe(true);
     await page.keyboard.press("g");
     await page.keyboard.press("v");
@@ -3261,15 +3193,9 @@ ${context}
     expect(page.url()).toBe(before.url);
     await page.waitForFunction(
       (offset: number) => Math.abs(scrollY - offset) < 2,
-      before.offset,
+      before.scroll,
     );
-    expect(
-      await page.evaluate(
-        () =>
-          (window as Window & { navigation?: { currentEntry?: { key: string } } })
-            .navigation?.currentEntry?.key ?? null,
-      ),
-    ).toBe(before.key);
+    expect((await readEntry(page)).key).toBe(before.key);
 
     await page.goForward();
     await expect(page.getByRole("tab", { name: "First", exact: true })).toHaveAttribute(

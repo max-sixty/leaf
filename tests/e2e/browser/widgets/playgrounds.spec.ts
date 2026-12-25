@@ -3624,6 +3624,41 @@ test("a form sends what the browser would, including fields shadowing form membe
   });
 });
 
+test("what a page's own button sets is undone in one step", async ({ page, serve }) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Poster",
+    `<h1>Poster</h1><lf-playground id="poster" label="Which poster?"><form>
+<label>Title <input name="title" value="Evening"></label>
+<label>Ink <select name="ink"><option>Red</option><option>Blue</option></select></label>
+<label>Margin <input name="margin" type="range" min="0" max="9" value="3"></label>
+<button>Print it</button></form></lf-playground>
+<button id="own">Use the quartet's</button>
+<script>
+  document.getElementById("own").addEventListener("click", () => {
+    for (const [name, value] of [["title", "Quartet"], ["ink", "Blue"], ["margin", "7"]]) {
+      const field = document.querySelector("#poster form").elements[name];
+      field.value = value;
+      for (const type of ["input", "change"])
+        field.dispatchEvent(new Event(type, { bubbles: true }));
+    }
+  });
+</script>`,
+  );
+  const held = () =>
+    page
+      .locator("#poster form")
+      .evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form)));
+  await page.getByLabel("Title").fill("Dusk");
+  await page.getByLabel("Title").blur();
+  await expect.poll(async () => (await actions(served)).length).toBe(1);
+  await sending(page, "the poster", () => btn(page, "Use the quartet's").click());
+  expect(await held()).toEqual({ title: "Quartet", ink: "Blue", margin: "7" });
+  await undo(page);
+  await expect.poll(held).toEqual({ title: "Dusk", ink: "Red", margin: "3" });
+});
+
 for (const when of ["input", "submit", "neither"] as const) {
   for (const send of ["the button", "Questions"] as const) {
     test(`the agent gets what the form holds at the press (when=${when}, send=${send})`, async ({

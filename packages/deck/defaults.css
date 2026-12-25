@@ -48,13 +48,11 @@ lf-deck {
 .lf-deck-pips {
   display: flex;
   max-inline-size: 100%;
-  gap: 3px;
+  gap: var(--lf-sp-1);
 }
 /* Segmented progress pips share one horizontal strip whose items shrink evenly for
    long decks and narrow touch screens, so they opt out of the 44px touch-width floor
-   while keeping a full 24px vertical hit box. Each pip carries two tracks: a 2px
-   current-location line above and a 3px status bar below, so the active card's
-   completion state stays visible. */
+   while keeping a full 24px vertical hit box. */
 .lf-deck-pip {
   --lf-aim-floor: 0px;
   display: flex;
@@ -67,8 +65,9 @@ lf-deck {
   padding-block: 0;
 }
 .lf-deck-pip-mark {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: 10px 2px;
+  align-items: center;
   gap: 3px;
   inline-size: 100%;
 }
@@ -77,50 +76,57 @@ lf-deck {
   content: "";
   display: block;
   inline-size: 100%;
+  border-radius: 999px;
 }
+/* Card status uses Leaf's canonical party/settled marks (tokens.css, "Leaf's own
+   marks"); stepped height and outlined agent styling keep waiting-on-me distinct from
+   settled cards and custom accent palettes, above the 2px current-step underline. */
 .lf-deck-pip-mark::before {
+  box-sizing: border-box;
+  block-size: 2px;
+  background: var(--lf-rule);
+  transition:
+    block-size var(--lf-motion-mark) var(--lf-motion-ease),
+    background-color var(--lf-motion-mark) var(--lf-motion-ease),
+    transform var(--lf-motion-mark) var(--lf-motion-ease);
+}
+.lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::before {
+  block-size: 7px;
+  background: var(--lf-ok);
+}
+.lf-deck-pip[data-lf-state="agent"] > .lf-deck-pip-mark::before {
+  block-size: 7px;
+  border: 1.5px solid var(--lf-accent);
+  background: var(--lf-accent-tint);
+}
+.lf-deck-pip[data-lf-state="done"] > .lf-deck-pip-mark::before {
+  block-size: 3px;
+  background: var(--lf-border);
+}
+.lf-deck-pip-mark::after {
   block-size: 2px;
   background: transparent;
   transition: background-color var(--lf-motion-mark) var(--lf-motion-ease);
 }
-.lf-deck-pip[aria-current="step"] > .lf-deck-pip-mark::before {
+.lf-deck-pip[aria-current="step"] > .lf-deck-pip-mark::after {
   background: var(--lf-ink);
-}
-.lf-deck-pip-mark::after {
-  block-size: 3px;
-  background: var(--lf-rule);
-  transition:
-    background-color var(--lf-motion-mark) var(--lf-motion-ease),
-    transform var(--lf-motion-mark) var(--lf-motion-ease);
-}
-/* Card status uses Leaf's canonical party/settled marks (tokens.css, "Leaf's own
-   marks"): green for Questions (waiting on user), blue for waiting on the agent, and
-   muted settled ink once answered so remaining green items stand out. */
-.lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::after {
-  background: var(--lf-ok);
-}
-.lf-deck-pip[data-lf-state="agent"] > .lf-deck-pip-mark::after {
-  background: var(--lf-accent);
-}
-.lf-deck-pip[data-lf-state="done"] > .lf-deck-pip-mark::after {
-  background: var(--lf-muted);
 }
 .lf-deck-summary {
   flex: none;
   font: inherit;
 }
 @media (hover: hover) {
-  button.lf-deck-pip:hover > .lf-deck-pip-mark::after {
-    transform: scaleY(1.35);
+  button.lf-deck-pip:hover > .lf-deck-pip-mark::before {
+    transform: scaleY(1.25);
   }
-  button.lf-deck-pip[data-lf-state=""]:hover > .lf-deck-pip-mark::after {
+  button.lf-deck-pip[data-lf-state=""]:hover > .lf-deck-pip-mark::before {
     background: var(--lf-muted);
   }
 }
 /* Where the cards stood once the pass is over: a quiet dashed frame while cards still
    wait, and a solid card frame once every card is answered. Keep its flex and frame
    properties on `[hidden]` too so an exiting recap stays styled while `allow-discrete`
-   holds its `display: flex`. */
+   (or `lf-deck.ts`'s Firefox hold) keeps its `display: flex`. */
 .lf-deck-end {
   display: none;
   flex-wrap: wrap;
@@ -213,9 +219,10 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
     }
 
     /* Cards and the end frame share row 2 even while `[hidden]` so an exiting item stays
-       styled and stacked while `display ... allow-discrete` holds it drawn. Defaulting to
-       `transition: none` cancels any running exit transition immediately when
-       `data-lf-deck-dir` is removed on an external reveal or rapid step. */
+       styled and stacked while `display ... allow-discrete` (or `lf-deck.ts`'s Firefox
+       hold) keeps it drawn. Defaulting to `transition: none` cancels any running exit
+       transition immediately when `data-lf-deck-dir` is removed on an external reveal or
+       rapid step. */
     :scope:is(lf-deck) > [data-lf-view],
     :scope:is(lf-deck) > .lf-deck-end {
       grid-column: 1;
@@ -284,9 +291,9 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       pointer-events: none;
     }
     /* Deliberate steps, answers, and swipes cross-slide incoming and outgoing items in
-       row 2 using CSS `allow-discrete` and `@starting-style`; browsers without discrete
-       `display` transitions hide the outgoing item at once while sliding the incoming one
-       in. Omitting `data-lf-deck-dir` suppresses motion on initial paint, external reveals,
+       row 2 using CSS `allow-discrete` and `@starting-style` (with `lf-deck.ts` holding
+       the leaving item's computed `display` in Firefox where `display` does not animate).
+       Omitting `data-lf-deck-dir` suppresses motion on initial paint, external reveals,
        and rapid repeated steps. */
     :scope:is(lf-deck)[data-lf-deck-dir="1"] {
       --lf-deck-dir: 1;
@@ -321,6 +328,51 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
         translate: calc(var(--lf-deck-dir) * 24%);
         rotate: calc(var(--lf-deck-dir) * 2deg);
       }
+    }
+    /* When an answer advances the deck, keep the answered card on top for a brief beat
+       (`--lf-motion-disclosure`) so the picked option registers before the card deals
+       off (`--lf-motion-fold`) while dissolving cleanly (`--lf-motion-disclosure`),
+       unveiling the next card beneath it. Dimming unselected options and deepening the
+       picked option's tint keeps the choice legible even when another option wears a
+       green tag. */
+    :scope:is(lf-deck)[data-lf-deck-answered] > [data-lf-view][hidden] {
+      z-index: 2;
+      translate: calc(var(--lf-deck-dir) * -1 * var(--lf-sp-5));
+      rotate: calc(var(--lf-deck-dir) * -1deg);
+      box-shadow: var(--lf-raise-1);
+      transition:
+        translate var(--lf-motion-fold) var(--lf-motion-ease)
+          var(--lf-motion-disclosure),
+        rotate var(--lf-motion-fold) var(--lf-motion-ease) var(--lf-motion-disclosure),
+        opacity var(--lf-motion-disclosure) ease-out var(--lf-motion-disclosure),
+        display calc(var(--lf-motion-disclosure) + var(--lf-motion-fold)) allow-discrete;
+    }
+    :scope:is(lf-deck)[data-lf-deck-answered] > [data-lf-view]:not([hidden]),
+    :scope:is(lf-deck)[data-lf-deck-answered] > .lf-deck-end:not([hidden]) {
+      transition:
+        scale var(--lf-motion-fold) var(--lf-motion-ease) var(--lf-motion-disclosure),
+        translate var(--lf-motion-fold) var(--lf-motion-ease)
+          var(--lf-motion-disclosure),
+        opacity var(--lf-motion-mark) ease-out var(--lf-motion-mark);
+      @starting-style {
+        opacity: 0;
+        scale: 0.98;
+        translate: 0 var(--lf-sp-2);
+      }
+    }
+    :scope:is(lf-deck)[data-lf-deck-answered]
+      > [data-lf-view][hidden]
+      lf-options
+      > :is(lf-option:not([selected]), [part~="write"]) {
+      opacity: 0.32;
+      transition: opacity var(--lf-motion-disclosure) ease-out;
+    }
+    :scope:is(lf-deck)[data-lf-deck-answered]
+      > [data-lf-view][hidden]
+      lf-option[selected] {
+      --lf-ground: var(--lf-ok-tint);
+      border-color: var(--lf-ok);
+      box-shadow: inset 0 0 0 1px var(--lf-ok);
     }
   }
 }

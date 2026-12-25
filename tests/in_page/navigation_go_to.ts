@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_go_to.py does inside the page. */
+/* What tests/e2e/browser/navigation/go-to.spec.ts does inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
 import { record, said } from "./commands_ran.js";

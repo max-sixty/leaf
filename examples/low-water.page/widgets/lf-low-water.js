@@ -20,7 +20,6 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { readWork } from "/runtime/widget-api.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import {
   clockOf,
@@ -120,12 +119,6 @@ const Model = Schema.Struct({
 const ShoreThreads = UiAtom.family(
   Atom.family((id) =>
     Atom.make((get) => {
-      const asking = new Set(
-        readWork(get)
-          .work.questions.flat()
-          .map((item) => item.thread)
-          .filter(Boolean),
-      );
       return JSON.stringify(
         readThreads(get)
           .threads.filter(({ anchor, resolved }) => !resolved && anchor?.element === id)
@@ -136,7 +129,7 @@ const ShoreThreads = UiAtom.family(
             agent:
               [...t.msgs].reverse().find((m) => m.author === "agent")?.agent ??
               "Claude",
-            asking: asking.has(t.id),
+            asking: t.leading?.next_actor === "user",
             unread: Object.keys(t.unread ?? {}).length > 0,
             count: t.msgs.length,
           })),

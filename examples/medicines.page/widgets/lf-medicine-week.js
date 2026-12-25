@@ -87,11 +87,10 @@ const plainWords = (text = "") =>
 
 const clip = (text, max) => {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max);
-  let end = -1;
-  for (const m of cut.matchAll(/(?<!\bDr)[.?!]\s/g)) end = m.index;
-  if (end >= max * 0.55) return cut.slice(0, end + 1);
-  return `${cut.replace(/\s+\S*$/, "").replace(/[.,;:]+$/, "")}…`;
+  return `${text
+    .slice(0, max)
+    .replace(/\s+\S*$/, "")
+    .replace(/[.,;:]+$/, "")}…`;
 };
 
 const shortWhen = (ts) => {
@@ -116,7 +115,7 @@ const Threads = UiAtom.share(
         quote: thread.anchor?.quote ?? "",
         resolved: Boolean(thread.resolved),
         count: msgs.length,
-        asking: Boolean(thread.leading),
+        asking: thread.leading?.next_actor === "user",
         userText: plainWords(userMsg?.plainText ?? userMsg?.text ?? ""),
         userWhen: shortWhen(userMsg?.ts ?? ""),
         agentText: plainWords(agentMsg?.plainText ?? agentMsg?.text ?? ""),

@@ -552,7 +552,7 @@ const Threads = UiAtom.share(
         datum: thread.anchor?.datum ?? "",
         resolved: Boolean(thread.resolved),
         count: thread.msgs.length,
-        asking: Boolean(thread.leading),
+        asking: thread.leading?.next_actor === "user",
         unread: Object.keys(thread.unread ?? {}).length > 0,
         userText: plainWords(userMsg?.plainText ?? userMsg?.text ?? ""),
         agentText: plainWords(agentMsg?.plainText ?? agentMsg?.text ?? ""),

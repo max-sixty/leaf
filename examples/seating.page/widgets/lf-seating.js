@@ -32,7 +32,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { ComposeThread, readThreads } from "/runtime/threads.js";
-import { focusDestination, readWork } from "/runtime/widget-api.js";
+import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -890,11 +890,6 @@ const stripWords = (text) =>
 const Talked = UiAtom.share(
   Atom.make((get) => {
     const all = readThreads(get).threads;
-    const work = readWork(get);
-    const waiting = new Set();
-    for (const row of work.work?.questions ?? [])
-      for (const q of Array.isArray(row) ? row : [row])
-        if (q?.thread) waiting.add(q.thread);
     const items = all
       .filter(({ anchor }) => anchor?.datum)
       .map((thread) => {
@@ -908,7 +903,7 @@ const Talked = UiAtom.share(
           datum: thread.anchor.datum,
           title: thread.title ?? "",
           resolved: Boolean(thread.resolved),
-          waiting: waiting.has(thread.id),
+          waiting: thread.leading?.next_actor === "user",
           userText: stripWords(latestUser?.text ?? ""),
           agent: latestAgent?.agent ?? "",
           agentText: stripWords(latestAgent?.text ?? ""),

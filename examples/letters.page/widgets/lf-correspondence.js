@@ -43,7 +43,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { afterPresentation, focusDestination, readWork } from "/runtime/widget-api.js";
+import { afterPresentation, focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
@@ -571,12 +571,6 @@ const brief = (text, max) => {
 
 const Threads = UiAtom.share(
   Atom.make((get) => {
-    const askingIds = new Set(
-      readWork(get)
-        .work.questions.flat()
-        .map((item) => item?.thread)
-        .filter(Boolean),
-    );
     return readThreads(get)
       .threads.filter((thread) => !thread.resolved)
       .map((thread) => {
@@ -587,7 +581,7 @@ const Threads = UiAtom.share(
         return {
           id: thread.id,
           datum: thread.anchor?.datum ?? "",
-          asking: askingIds.has(thread.id),
+          asking: thread.leading?.next_actor === "user",
           unread: Object.keys(thread.unread ?? {}).length > 0,
           count: thread.msgs.length,
           userTs: userMsg?.ts ?? "",

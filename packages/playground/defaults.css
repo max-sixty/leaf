@@ -301,6 +301,8 @@ lf-playground[controls="rail"] {
         z-index: 2;
         max-block-size: 50dvh;
         overflow-y: auto;
+        /* A fade at its edge would show the page under it. */
+        --lf-more-fade: 0px;
         --lf-top: 0px;
         --lf-holds-height: 1;
       }

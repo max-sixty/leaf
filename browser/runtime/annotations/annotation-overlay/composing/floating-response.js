@@ -49,7 +49,6 @@ import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
 import { shownBox } from "../../../dom/geometry.js";
-import { runsPast } from "../../../readings/landing-scroll.js";
 import {
   passageBlock,
   passageGeometry,
@@ -689,11 +688,9 @@ export function placeComment(boxElement             ) {
       const found = resolveSubject(anchor);
       return targetRange(found) ?? pointIn(targetAt(anchor)) ?? targetElement(found);
     },
-    // The height the box takes at the window's top, where it stands over its subject, or
-    // will, since the window has no room below an element longer than it.
-    room: (about) => {
-      const over = boxPlacement.capture().side === "top" || runsPast(about);
-      const field = over && boxField();
+    // The height the box takes at the window's top, where it stands over its subject.
+    room: () => {
+      const field = boxPlacement.capture().side === "top" && boxField();
       return field
         ? field.getBoundingClientRect().bottom -
             boxElement.getBoundingClientRect().top +

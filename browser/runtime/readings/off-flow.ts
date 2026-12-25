@@ -78,7 +78,7 @@ type OffFlowSurface = {
   standing: () => Promise<boolean> | null;
   box: () => Element | null;
   subject: () => Range | Element | null;
-  room: (about: Element) => number;
+  room: () => number;
   bringBack: () => unknown;
 };
 const surfaces = new Map<Element, OffFlowSurface>();
@@ -115,8 +115,8 @@ function follow(
       for (const carrier of carriersOf(about)) {
         const clear =
           about.getBoundingClientRect().top - shownWindow({ item: about }).top;
-        if (Math.abs(clear) >= room(about)) break;
-        moveScrollerBy(carrier, clear - room(about));
+        if (Math.abs(clear) >= room()) break;
+        moveScrollerBy(carrier, clear - room());
         lands = true;
       }
     if (lands) return;
@@ -150,7 +150,7 @@ export function declareOffFlowSurface(
     standing?: () => Promise<boolean> | null;
     box?: () => Element | null;
     subject?: () => Range | Element | null;
-    room?: (about: Element) => number;
+    room?: () => number;
   },
 ) {
   const reading = { surface, floats, standing, box, subject, room, bringBack };

@@ -1911,7 +1911,9 @@ test(
           .poll(async () => {
             const box = (await field.boundingBox())!;
             const words = (await head.boundingBox())!;
-            return box.y >= 0 && box.y + box.height <= words.y && words.y < 200;
+            const apart =
+              box.y + box.height <= words.y || words.y + words.height <= box.y;
+            return apart && box.y >= 0 && words.y >= 0 && words.y < 200;
           })
           .toBe(true);
         await rendered(page);

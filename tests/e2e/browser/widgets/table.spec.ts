@@ -14,7 +14,7 @@ import {
   waitForRevision,
   wordPoint,
 } from "../../harness/waits.ts";
-import { boxOf } from "./helpers.ts";
+import { boxOf, nextControl } from "./helpers.ts";
 
 type RowSpec = readonly [name: string, proposal: string | null];
 
@@ -60,9 +60,6 @@ const answer = (page: Page, row: string, value: string) =>
 
 const expectQuestions = (page: Page, count: number) =>
   expect(page.locator(".lf-fp-badge")).toHaveText(count ? String(count) : "");
-
-const nextControl = (browserName: string) =>
-  browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
 
 test("Done sends the rows answered and closes the question", async ({
   page,

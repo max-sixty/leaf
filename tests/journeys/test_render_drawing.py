@@ -4,16 +4,17 @@ import json
 import re
 
 import pytest
-from browser.test_render_drawing import BAND_STROKE, SWATCH_PAGE
 from click.testing import CliRunner
 from interact_support import append_carried_log_record
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
+from render_cases_interaction import draw_over, stroke_over
 from render_cases_navigation import (
     TARGETS_PAGE,
     UNDO_PAGE,
 )
 from render_harness import (
+    leaf_page,
     nudge,
     open_page,
     panel_settled,
@@ -30,14 +31,66 @@ from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-from browser.test_render_drawing import (
-    MAP_CHOICE_PAGE,
-    draw_over,
-    mark_box,
-    mark_relation,
-    stroke_over,
-)
 from browser.threads import open_panel_thread
+
+FILLER = "\n".join(
+    f"<p id='filler-{i}'>Paragraph {i}. " + "Filler. " * 20 + "</p>" for i in range(12)
+)
+MAP_CHOICE_PAGE = leaf_page(
+    "map choice",
+    """
+<h1 id="title">Field day</h1>
+"""
+    + FILLER.replace("filler-", "before-")
+    + """
+<lf-group id="map-ask" label="Which map should the sample team carry?">
+  <h3 id="map-ask-h">Which map should the sample team carry?</h3>
+  <lf-options id="map">
+    <lf-option id="map-street">Street map</lf-option>
+    <lf-option id="map-trail">Trail map</lf-option>
+  </lf-options>
+</lf-group>
+"""
+    + FILLER.replace("filler-", "after-"),
+)
+
+SWATCH_PAGE = leaf_page(
+    "drawn swatch",
+    '<h1 id="t">Swatch</h1><p id="lede">The swatch below is half the window wide.</p>'
+    '<div id="pane"><div id="filler"></div><div id="swatch"></div></div>',
+    head="<style>#pane { height: 320px; overflow: auto }"
+    " #filler { height: 600px }"
+    " #swatch { width: 50vw; height: 600px;"
+    " background: linear-gradient(rgb(0, 200, 0) 84%, rgb(0, 0, 220) 84%) }</style>",
+)
+BAND_STROKE = ((0.22, 0.95), (0.5, 0.88), (0.78, 0.95))
+
+READ_BOX = """selector => {
+  const box = document.querySelector(selector).getBoundingClientRect();
+  return {x: box.x, y: box.y, width: box.width, height: box.height, scrollY};
+}"""
+
+
+def mark_box(page, selector):
+    """Read a drawing mark's box, resolving and measuring it in one page-side call."""
+    return page.evaluate(READ_BOX, selector)
+
+
+def mark_relation(page, mark, target):
+    """Read the mark's offset from its anchor and its size, in one page-side call."""
+    return page.evaluate(
+        """([mark, target]) => {
+          const drawn = document.querySelector(mark).getBoundingClientRect();
+          const anchored = document.querySelector(target).getBoundingClientRect();
+          return [
+            drawn.x - anchored.x,
+            drawn.y - anchored.y,
+            drawn.width,
+            drawn.height,
+          ];
+        }""",
+        [mark, target],
+    )
 
 
 def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):

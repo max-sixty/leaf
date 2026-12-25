@@ -165,8 +165,10 @@ def append_user_reply(page_dir, parent, text):
     )
 
 
-def append_agent_reply(page_dir, parent, text, markup=None):
-    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply` reads it."""
+def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
+    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply`
+    reads it. The agent still owes the thread an answer unless `responds` names the
+    message this one answers."""
     event = {
         "kind": "reply",
         "author": "agent",
@@ -176,6 +178,8 @@ def append_agent_reply(page_dir, parent, text, markup=None):
         "revision": 1,
         "text": text if markup is None else f"{text}\n\n{markup}",
     }
+    if responds is not None:
+        event["responds"] = responds
     return append_carried_log_record(page_dir, event)
 
 
@@ -349,28 +353,6 @@ LANDING_WORDS = (
     "This message has enough words in it to wrap over several lines in the panel, "
     "so that a thread of a dozen of them is taller than the list's scrollport. "
 )
-
-
-def seed_panel_threads(page_dir, threads, long_index=None, messages=12):
-    """`threads` panel threads of two turns each, the one at `long_index` with
-    `messages` turns, so it stands taller than the list's scrollport."""
-    roots = []
-    for i in range(threads):
-        root = panel_comment(page_dir, f"Thread {i} opening. " + LANDING_WORDS)
-        roots.append(root)
-        for turn in range(1, messages if i == long_index else 2):
-            agent = turn % 2 == 1
-            append_carried_log_record(
-                page_dir,
-                {
-                    "kind": "reply",
-                    "author": "agent" if agent else "user",
-                    **({"agent": "Codex"} if agent else {}),
-                    "parent": root,
-                    "text": f"Turn {turn} of thread {i}. " + LANDING_WORDS,
-                },
-            )
-    return roots
 
 
 def reply_by_keyboard(page, root):

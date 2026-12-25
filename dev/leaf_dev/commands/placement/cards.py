@@ -83,7 +83,6 @@ from tempfile import TemporaryDirectory
 import click
 from playwright.sync_api import Page
 
-from leaf.base.event_reader import read_events
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory
@@ -98,6 +97,7 @@ from leaf_dev.browser import (
 )
 from leaf_dev.in_page import card_placement
 from leaf_dev.page_css import KEPT_IN_VIEW
+from leaf_dev.page_io import read_events
 from leaf_dev.serving import PageClient, served_page
 from leaf_dev.states import OPEN_THREAD, State, open_card
 from leaf_dev.visits import said, visits

@@ -8,9 +8,10 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
-import { openPage, refuse, rendered } from "../../harness/waits.ts";
+import { openPage, refuse } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { pageAtRest } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -26,19 +27,6 @@ type WatchedBox = Watch["boxes"][number];
 
 function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
-}
-
-async function pageAtRest(page: Page): Promise<void> {
-  await rendered(page);
-  const settled = await page.waitForFunction(
-    () =>
-      globalThis.__leafRenderDriver.load("/probes/index.js") &&
-      Boolean(globalThis.__leafRenderDriver.call({ name: "pageSettled", args: [] })),
-    undefined,
-    { polling: PROBE_POLL_MS },
-  );
-  await settled.dispose();
-  await rendered(page);
 }
 
 function formatTenths(delta: number): string {

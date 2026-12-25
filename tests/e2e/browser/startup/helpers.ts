@@ -8,6 +8,9 @@ import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
 
+export const askedAgain = (url: string) =>
+  `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
+
 export const widgetFixture = (name: string) =>
   fs.readFileSync(path.join(WIDGET_FIXTURES, name), "utf8");
 
@@ -22,14 +25,22 @@ export const readiness = (target: Page | Frame): Promise<string | null> =>
       : "started";
   });
 
-export const setVisibility = (page: Page, visibility: "hidden" | "visible") =>
-  page.evaluate((value) => {
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      get: () => value,
-    });
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, visibility);
+export const setVisibility = (
+  page: Page,
+  ...states: readonly ("hidden" | "visible")[]
+) =>
+  page.evaluate((values) => {
+    for (const value of values) {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => value,
+      });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }
+  }, states);
+
+export const blurActive = (page: Page) =>
+  page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
 export async function expectPreviewWords(
   target: Locator,

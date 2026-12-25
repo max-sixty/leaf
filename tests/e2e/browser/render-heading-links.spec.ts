@@ -12,7 +12,7 @@ import {
   resized,
   told,
 } from "../harness/waits.ts";
-import { selectWords } from "../harness/actions.ts";
+import { dispatchTouch, openDevtools, selectWords } from "../harness/actions.ts";
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const LINK = ".lf-chrome .lf-heading-link";
@@ -145,6 +145,39 @@ test("a tap shows a heading's link and a second tap copies it", async ({
   const control = page.locator(LINK);
   const expected = `${page.url().split("#")[0]}#rates%252Flimits`;
   expect(await copiedText(control, () => control.tap())).toBe(expected);
+});
+
+test("a finger that lands on a heading to scroll the page leaves the heading as it was", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chromium takes a finger's drag here");
+
+  const served = await serve(
+    leafPage(
+      "Links",
+      '<section id="a"><h2>First</h2><p>Words.</p></section>' +
+        '<div style="height: 3000px"></div>',
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.baseUrl);
+  const box = (await page.locator("h2").boundingBox())!;
+  const at = (up: number) => [[box.x + 20, box.y + box.height / 2 - up]] as const;
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", at(0));
+  for (const up of [20, 40, 60, 80]) await dispatchTouch(cdp, "touchMove", at(up));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await told(page);
+  await expect(page.locator("h2")).not.toBeFocused();
+  await expect(page.locator(LINK)).toHaveCount(0);
 });
 
 test("each shown link stands by its heading", async ({ page, serve }) => {

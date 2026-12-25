@@ -720,7 +720,7 @@ input[data-lf-voice="leaf"]::placeholder {
   transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
- * role (`offerAction`), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
+ * role (lib/controls.js), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
  * place a role's classes are spelled and says what each role is for. Each face holds
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states

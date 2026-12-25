@@ -74,105 +74,6 @@ BINDING_BADGE_PAGE = leaf_page(
 """,
 )
 
-# The first ancestor that cuts this element, and by how much. `overflow` and `clip-path`
-# cut at the padding box, so the border comes off the ancestor's own box before the
-# comparison; half a pixel of tolerance for subpixel layout. The walk crosses a shadow root
-# to its host, since an option draws its badge in its own root.
-CLIPPED_BY = """el => {
-    const r = el.getBoundingClientRect();
-    const up = (n) => n.parentElement ?? n.getRootNode().host ?? null;
-    for (let p = up(el); p; p = up(p)) {
-      const s = getComputedStyle(p);
-      if (s.overflow === "visible" && s.clipPath === "none") continue;
-      const b = p.getBoundingClientRect();
-      const box = {left: b.left + parseFloat(s.borderLeftWidth),
-                   right: b.right - parseFloat(s.borderRightWidth),
-                   top: b.top + parseFloat(s.borderTopWidth),
-                   bottom: b.bottom - parseFloat(s.borderBottomWidth)};
-      const cut = {left: box.left - r.left, right: r.right - box.right,
-                   top: box.top - r.top, bottom: r.bottom - box.bottom};
-      const worst = Math.max(...Object.values(cut));
-      if (worst > 0.5)
-        return {by: p.tagName.toLowerCase() + (p.id ? "#" + p.id : ""),
-                overflow: s.overflow, px: +worst.toFixed(1)};
-    }
-    return null;
-}"""
-
-
-# Any of the group's own words this element is drawn over, taken a rendered line at a
-# time (a wrapped run's box spans the whole column and would answer for a line the chip
-# is nowhere near). The runtime's own chrome is not the page's words, so it is skipped.
-OVER_WORDS = """(el, id) => {
-    const group = document.getElementById(id).closest("lf-options");
-    const r = el.getBoundingClientRect();
-    const walk = document.createTreeWalker(group, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (!n.textContent.trim() || n.parentElement.closest(".lf-ui")) continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      for (const b of range.getClientRects())
-        if (r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom)
-          return n.textContent.trim().slice(0, 24);
-    }
-    return null;
-}"""
-
-# Where the chip sits in the option holding it: from its corner, against the option's own
-# middle, and whether it reaches past the bottom. Every rect in one pass, because these are
-# differences between boxes and a difference is only a fact if both sides were read at one
-# instant.
-#
-# `level` is the middle of the box the row's words fill, not the middle of the first line,
-# which is what the row's rule actually promises: a label long enough to wrap carries its
-# digit down with it, 13.7px below that first line on a two-line row. Asked of the first
-# line this would fail a perfectly good layout the day a shipped label grew a word. It is
-# the content box and not the border box, so that a row whose padding stopped being
-# symmetric — which is the whole of why centring on the box centres on the words — is a
-# failure and not a pass.
-#
-# Two `bounding_box()` calls are two instants, and the page moves between them: a viewport
-# rect is relative to the scroller, so a scroll landing between the two reads is subtracted
-# straight into the answer. `d` scrolls to the decision it steps to, the root is the scroller,
-# and a page whose content sits on fractional pixels settles that scroll across a frame —
-# so the chip's offset can come back a pixel out, on whichever row the frame happens to
-# fall between. Nothing has moved by then except the root scrollport, which is the one
-# thing this measurement is not about.
-#
-# Every reading is stated from the option's padding box, because that is where the chip is
-# placed from and where the option's own room starts.
-#
-# The option's width and the opening of its prose come back with the chip, because where
-# the chip belongs is a relation rather than a pinned number: inside the option's start
-# edge, before its mark and off the authored words.
-#
-# `first` is the chip's middle against the middle of the first rendered line of the
-# option's own words, which is where a card centres its digit: level with its title.
-INSIDE_ITS_OPTION = """el => {
-    const option = el.closest('lf-option');
-    const chip = el.getBoundingClientRect();
-    const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
-    let text = walk.nextNode();
-    while (text && (!text.textContent.trim() || text.parentElement.closest('.lf-ui')))
-      text = walk.nextNode();
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    const line = range.getClientRects()[0];
-    const opt = option.getBoundingClientRect();
-    const s = getComputedStyle(option);
-    const top = opt.y + parseFloat(s.borderTopWidth);
-    const left = opt.x + parseFloat(s.borderLeftWidth);
-    const bottom = opt.bottom - parseFloat(s.borderBottomWidth);
-    const above = parseFloat(s.paddingTop), below = parseFloat(s.paddingBottom);
-    const words = top + above + (bottom - top - above - below) / 2;
-    return {x: chip.x - left, ends: chip.right - left,
-            width: opt.right - parseFloat(s.borderRightWidth) - left,
-            y: chip.y - top, past: chip.bottom - bottom,
-            level: (chip.y + chip.height / 2) - words,
-            first: (chip.y + chip.height / 2) - (line.y + line.height / 2),
-            opens: parseFloat(s.paddingInlineStart)};
-}"""
-
 
 def painted(page, name):
     """What the page is painting under a highlight name, whitespace-flattened. Marks are
@@ -757,7 +658,6 @@ THIN_V2 = THIN_V1.replace(
 # location. The draft's source lines are indented like any other child content;
 # the widget owes the user the text without them.
 SENTENCE = "The version stamp never lands, so migration 0041 replays on every deploy."
-DRAFT_TEXT = "Run the migration before deploying.\nIt is online."
 JOURNEY_SCAFFOLD = leaf_page(
     "journey",
     """

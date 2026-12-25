@@ -1,35 +1,60 @@
 /** Shared page fixtures, draft/panel readers, and gesture helpers for `drafts/` specs. */
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
 import type { Browser, BrowserContext, Locator, Page } from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
-import { storedDrafts, writeField } from "../../harness/actions.ts";
+import {
+  pageComment,
+  selectWords,
+  storedDrafts,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, type ServedPage } from "../../harness/serve.ts";
+import { type ServedPage } from "../../harness/serve.ts";
 import {
   closePanelMenu,
   compose,
   openPage,
   panelControl,
+  panelMenu,
   panelSettled,
   panelView,
+  pressDraftControl,
+  pressVisible,
+  refuse,
+  rendered,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { appendComment, LANDING_WORDS } from "../threads/support.ts";
+
+export { pageComment, selectWords };
 
 const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 export const BOX = ".lf-response-control";
-export const NOTED_PAGE = leafPage(
-  "noted",
-  '<h1 id="t">Noted</h1>' +
-    '<p id="p1">The first passage under discussion, with words enough for two separate remarks to land in it.</p>' +
-    '<p id="p2">A short second passage.</p>' +
-    '<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample">' +
-    '<rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg>' +
-    "<figcaption>A figure, for element anchors.</figcaption></figure>",
-);
+export const FIELD_SEND = ".lf-fp-field .lf-compose-submit";
+
+export const MARGIN_EDITOR_ROOTS = `
+window.marginEditorRoots = new WeakMap();
+const attach = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(options) {
+  const root = attach.call(this, options);
+  if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
+  return root;
+};`;
+
+export interface DraftRecord {
+  readonly text?: string;
+  readonly attempt?: string;
+  readonly held?: string;
+  readonly [key: string]: unknown;
+}
 
 export async function withPage(
   browser: Browser,
@@ -67,6 +92,31 @@ export const anchoredEvents = (items: readonly (readonly [string | null, string]
     anchor: section ? { element: section, quote } : { quote },
   }));
 
+export function seedPanelThreads(
+  served: ServedPage,
+  threads: number,
+  longIndex: number | null = null,
+  messages = 12,
+): string[] {
+  const roots: string[] = [];
+  for (let i = 0; i < threads; i += 1) {
+    const root = appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
+    roots.push(root);
+    const turns = i === longIndex ? messages : 2;
+    for (let turn = 1; turn < turns; turn += 1) {
+      const agent = turn % 2 === 1;
+      served.appendEvent({
+        kind: "reply",
+        author: agent ? "agent" : "user",
+        ...(agent ? { agent: "Codex" } : {}),
+        parent: root,
+        text: `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`,
+      });
+    }
+  }
+  return roots;
+}
+
 export const postDraftEdit = (
   served: ServedPage,
   widget: string,
@@ -95,23 +145,22 @@ export async function chooseCommentTarget(page: Page, selector: string) {
   await expect(page.locator(BOX)).toBeFocused();
 }
 
-export async function selectWords(page: Page, passage: string) {
-  const loc = page.locator(passage);
-  await loc.scrollIntoViewIfNeeded();
-  const [x, y] = await loc.evaluate((el) => {
-    const r = el.ownerDocument.createRange();
-    r.selectNodeContents(el);
-    const [line] = r.getClientRects();
-    const b = el.getBoundingClientRect();
-    return line
-      ? ([
-          line.left + Math.min(24, line.width / 2) - b.left,
-          line.top + line.height / 2 - b.top,
-        ] as const)
-      : ([b.width / 2, b.height / 2] as const);
-  });
-  await loc.click({ clickCount: 3, position: { x, y } });
+export async function openSeatBox(
+  page: Page,
+  host: string,
+): Promise<{ readonly seat: Locator; readonly box: Locator }> {
+  const seat = page.locator(`${host} .lf-test-threads`);
+  await page.locator(`${host} .lf-test-comment`).click();
+  const box = seat.locator(BOX);
+  await expect(box).toBeFocused();
+  return { seat, box };
 }
+
+export const seatedReply = (thread: string) =>
+  `${thread} > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply`;
+
+export const cancelDraft = (page: Page) =>
+  pressDraftControl(page, "cancel", "draft-ops");
 
 export const blurActive = (page: Page) =>
   page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
@@ -120,39 +169,128 @@ export async function press(page: Page, ...keys: string[]) {
   for (const key of keys) await page.keyboard.press(key);
 }
 
+/** One-shot read of a `leaf-text` or textarea selection range `[start, end]`. */
+export const readCaret = (field: Locator) =>
+  field.evaluate((el) => {
+    const ta = el as HTMLTextAreaElement;
+    return [ta.selectionStart, ta.selectionEnd] as const;
+  });
+
+export const setCaret = (field: Locator, start: number, end = start) =>
+  field.evaluate(
+    (el, [s, e]: readonly [number, number]) => {
+      (el as HTMLTextAreaElement).setSelectionRange(s, e);
+    },
+    [start, end] as const,
+  );
+
+/** Read `/api/drafts` directly from the server without waiting for this tab's pending
+ *  writes to drain (use `storedDraft` / `storedDrafts` for settled reads). */
+export async function draftsOnServer(
+  page: Page,
+): Promise<Readonly<Record<string, DraftRecord | undefined>>> {
+  const origin = new URL(page.url()).origin;
+  const response = await page.request.get(`${origin}/api/drafts`);
+  try {
+    if (!response.ok()) {
+      throw new Error(
+        `the server would not say what drafts it holds: ${response.status()}`,
+      );
+    }
+    const body = (await response.json()) as {
+      drafts: Readonly<Record<string, DraftRecord | undefined>>;
+    };
+    return body.drafts;
+  } finally {
+    await response.dispose();
+  }
+}
+
+export async function storedDraft(
+  page: Page,
+  context: string,
+): Promise<DraftRecord | null> {
+  await tabDrafts.waitFor("allSent", page);
+  return (await draftsOnServer(page))[context] ?? null;
+}
+
 export const storedDraftText = async (page: Page, context: string) =>
-  (await storedDrafts(page))[context]?.text ?? null;
+  (await storedDraft(page, context))?.text ?? null;
+
+export const draftTexts = async (page: Page) =>
+  Object.values(await storedDrafts(page)).map((draft) => draft?.text ?? "");
+
+export async function untilDraftSettled(page: Page, context: string): Promise<void> {
+  await expect
+    .poll(() => storedDraft(page, context), {
+      message: `the server still holds the draft ${context}`,
+    })
+    .toBeNull();
+}
+
+export async function writeDraftElsewhere(
+  page: Page,
+  context: string,
+  text: string,
+  payload?: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  const current = await storedDraft(page, context);
+  const attempt = crypto.randomBytes(16).toString("hex");
+  const origin = new URL(page.url()).origin;
+  const response = await page.request.post(`${origin}/api/draft`, {
+    data: {
+      context,
+      expect: current?.attempt ? [current.attempt] : [],
+      record: {
+        attempt,
+        text,
+        ...(payload ? { payload } : {}),
+      },
+    },
+  });
+  const body = (await response.json()) as { written?: boolean };
+  if (!response.ok() || !body.written) {
+    throw new Error(
+      `writeDraftElsewhere(${context}) failed (${response.status()}): ${JSON.stringify(body)}`,
+    );
+  }
+}
+
 export const heardDraft = (page: Page, context: string, text: string | null) =>
   tabDrafts.waitFor("holdsWords", page, [context, text]);
 export const heardDraftSettled = (page: Page, context: string) =>
   tabDrafts.waitFor("settled", page, [context]);
+export const panelSays = (page: Page) => panelSeat.call("panelSays", page);
 export const expectPanelSays = (page: Page, words: string, says = true) =>
   panelSeat.waitFor("says", page, [words, says]);
+export const fieldPress = (page: Page) =>
+  page.locator(".lf-fp-field .lf-compose-press");
 
-export async function expectErrorWaitsInMenu(page: Page, message: string) {
+export async function openNavigateMenu(page: Page): Promise<Locator> {
+  const menu = await panelMenu(page);
+  await pressVisible(page, menu.locator('.lf-fp-item[data-lf-row="group:navigate"]'));
+  await panelSettled(page, true, "group");
+  return page.locator(panelView("group"));
+}
+
+export async function expectErrorWaitsInMenu(
+  page: Page,
+  message: string,
+  runPress?: string,
+) {
   await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
   await (await panelControl(page, "errors")).click();
   const newest = page.locator(panelView("errors")).locator(".lf-fp-error").first();
   await expect(newest.locator(".lf-fp-error-words b")).toHaveText(message);
-  await expect(newest.locator(".lf-fp-error-press")).toHaveCount(0);
-  await closePanelMenu(page);
-}
-
-export async function pageComment(page: Page): Promise<Locator> {
-  const host = page.locator(".lf-floating-panel");
-  if ((await host.getAttribute("data-lf-open")) !== null) {
-    await page.locator(".lf-fp-close").click();
-    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+  const offered = newest.locator(".lf-fp-error-press");
+  if (runPress === undefined) {
+    await expect(offered).toHaveCount(0);
+    await closePanelMenu(page);
+  } else {
+    await expect(offered).toHaveText(runPress);
+    await offered.click();
+    await panelSettled(page, false);
   }
-  if ((await host.getAttribute("data-lf-rest")) === "mark") {
-    await page.locator("body").press(".");
-    await expect(host).toHaveAttribute("data-lf-rest", "row");
-  }
-  await panelSettled(page, false);
-  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
-  await box.click();
-  await expect(box).toBeFocused();
-  return box;
 }
 
 export async function painted(page: Page, name: string): Promise<string> {
@@ -173,9 +311,132 @@ export async function painted(page: Page, name: string): Promise<string> {
   return raw.split(/\s+/).filter(Boolean).join(" ");
 }
 
+export const pendingText = (page: Page) => painted(page, "lf-pending");
+
+export async function anchoredCommentBoxQuote(page: Page): Promise<string> {
+  return (await page.locator("#lf-anchored-comment-box-quote").textContent()) ?? "";
+}
+
 export async function restarting(page: Page, action: () => Promise<unknown>) {
   expect(takeBrowserErrors(page), "unexpected problems before restart").toEqual([]);
   await action();
   await waitUntilReady(page);
   takeBrowserErrors(page);
+}
+
+function pngChunk(tag: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const body = Buffer.concat([Buffer.from(tag, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(zlib.crc32(body), 0);
+  return Buffer.concat([length, body, crc]);
+}
+
+export function solidPng(
+  width: number,
+  height: number,
+  rgb: readonly [number, number, number],
+): Buffer {
+  const row = Buffer.alloc(1 + width * 3);
+  row[0] = 0;
+  for (let x = 0; x < width; x += 1) {
+    row[1 + x * 3] = rgb[0];
+    row[2 + x * 3] = rgb[1];
+    row[3 + x * 3] = rgb[2];
+  }
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", zlib.deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+export const SAMPLE_PNG = solidPng(40, 30, [255, 128, 64]);
+
+export async function dispatchPaste(field: Locator, png: Buffer): Promise<void> {
+  await field.evaluate((target, encoded: string) => {
+    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "pasted-0.png", { type: "image/png" }));
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: transfer });
+    target.dispatchEvent(paste);
+  }, png.toString("base64"));
+}
+
+export async function pasteImage(field: Locator, png: Buffer): Promise<void> {
+  const done = field
+    .page()
+    .waitForResponse((response) => response.url().endsWith("/api/media"));
+  await dispatchPaste(field, png);
+  await done;
+  await expect(field).not.toHaveAttribute("aria-busy", "true");
+}
+
+/** Block `/api/state*` and `/api/drafts` on `page` before navigation until `restore()`. */
+export async function cutOff(page: Page): Promise<{ restore(): void }> {
+  let live = false;
+  await page.route("**/api/state*", (route) =>
+    live ? route.continue() : refuse(route),
+  );
+  await page.route("**/api/drafts", (route) =>
+    live ? route.continue() : refuse(route),
+  );
+  return {
+    restore() {
+      live = true;
+    },
+  };
+}
+
+export function hideAndShow(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const showAs = (state: "hidden" | "visible") => {
+      Object.defineProperty(document, "visibilityState", {
+        value: state,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    };
+    showAs("hidden");
+    showAs("visible");
+  });
+}
+
+export function unlinkDrafts(pageDir: string): void {
+  const matching = fs
+    .readdirSync(pageDir)
+    .filter((name) => /^drafts(?:@\d+)?\.json$/.test(name));
+  expect(
+    matching.length,
+    `expected at least one drafts*.json file to delete in ${pageDir}`,
+  ).toBeGreaterThan(0);
+  for (const name of matching) {
+    fs.unlinkSync(path.join(pageDir, name));
+  }
+}
+
+export function lineKey(filePath: string, side: "old" | "new", words: string): string {
+  return JSON.stringify([filePath, side, words]);
+}
+
+export async function clearOfThePanel(page: Page, locator: Locator): Promise<boolean> {
+  await rendered(page);
+  return locator.evaluate((el) => {
+    const panel = document.querySelector(".lf-fp-card");
+    if (!panel) return false;
+    const box = el.getBoundingClientRect();
+    const b = panel.getBoundingClientRect();
+    const covers = b.height > 0 && b.left < box.right && box.left < b.right;
+    const foot = covers ? b.top : innerHeight;
+    return box.height > 0 && box.top >= 0 && box.bottom <= foot + 0.5;
+  });
 }

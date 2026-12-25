@@ -7,7 +7,7 @@
  * - Accepts `{ type: "leaf-embed", kind: "return" }` only from a pooled iframe's
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
  * - Reloads an existing frame when its origin changes (such as a server restart on a new
- *   port), and otherwise delegates same-origin updates to the caller.
+ *   port), and otherwise posts a changed `focus` to the page it holds.
  * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`) and bounds
  *   warm frames at `MAX_WARM_FRAMES` via LRU eviction.
  * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
@@ -56,7 +56,6 @@ export type EmbedStagePoolOptions = Readonly<{
   readonly container: HTMLElement;
   readonly frameClass: string;
   readonly signal: AbortSignal;
-  readonly maxFrames?: number;
   readonly onLoad?: (entry: PooledFrame) => void;
   readonly onReturn: () => void;
   readonly focusFrame: (iframe: HTMLIFrameElement) => unknown;
@@ -67,14 +66,13 @@ export type EnsureFrameSpec = Readonly<{
   readonly title: string;
   readonly url: string;
   readonly evictFirst?: boolean;
-  readonly onCreate?: (entry: PooledFrame) => void;
-  readonly onSameOrigin?: (entry: PooledFrame) => void;
-  readonly onOriginChanged?: (entry: PooledFrame) => void;
+  /** What a page framed by `?focus=` shows, posted where it differs from what the
+   *  loaded page was last told. */
+  readonly focus?: Omit<EmbedFocusPayload, "land">;
 }>;
 
 export function createEmbedStagePool(options: EmbedStagePoolOptions) {
   const { container, frameClass, signal, onLoad, onReturn, focusFrame } = options;
-  const maxFrames = options.maxFrames ?? MAX_WARM_FRAMES;
   const entries = new Map<string, PooledFrame>();
   let activeKey: string | null = null;
   let useTick = 0;
@@ -97,6 +95,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
     useTick += 1;
     const nextOrigin = originOf(spec.url);
     const existing = entries.get(spec.key);
+    const focus = spec.focus ? { ...spec.focus, land: false } : null;
     if (!existing) {
       const iframe = document.createElement("iframe");
       iframe.className = frameClass;
@@ -110,9 +109,8 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         loaded: false,
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
-        focus: null,
+        focus,
       };
-      spec.onCreate?.(created);
       iframe.addEventListener(
         "load",
         () => {
@@ -130,6 +128,11 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
       );
       iframe.src = spec.url;
       container.append(iframe);
+      // WebKit paints a frame white until its page arrives, unless the empty document it
+      // holds meanwhile has the host's color scheme.
+      if (iframe.contentDocument)
+        iframe.contentDocument.documentElement.style.colorScheme =
+          getComputedStyle(iframe).colorScheme;
       entries.set(spec.key, created);
       return created;
     }
@@ -143,10 +146,14 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
       existing.loaded = false;
       existing.origin = nextOrigin;
       existing.url = spec.url;
-      spec.onOriginChanged?.(existing);
+      existing.focus = focus;
       existing.iframe.src = spec.url;
-    } else {
-      spec.onSameOrigin?.(existing);
+    } else if (
+      focus &&
+      (existing.focus?.target !== focus.target ||
+        existing.focus.expanded !== focus.expanded)
+    ) {
+      postFocus(existing, focus);
     }
     return existing;
   };
@@ -160,7 +167,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
       keeps(item.iframe, "aria-hidden", isActive ? null : "true");
     }
 
-    if (entries.size > maxFrames) {
+    if (entries.size > MAX_WARM_FRAMES) {
       const victims = [...entries.entries()]
         .filter(
           ([entryKey]) =>
@@ -170,7 +177,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
           if (a[1].evictFirst !== b[1].evictFirst) return a[1].evictFirst ? -1 : 1;
           return a[1].lastUsed - b[1].lastUsed;
         });
-      while (entries.size > maxFrames && victims.length > 0) {
+      while (entries.size > MAX_WARM_FRAMES && victims.length > 0) {
         const victim = victims.shift();
         if (!victim) break;
         victim[1].iframe.remove();
@@ -218,7 +225,6 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
 
   return {
     get: (key: string) => entries.get(key),
-    has: (key: string) => entries.has(key),
     activeKey: () => activeKey,
     ensure,
     activate,

@@ -271,6 +271,19 @@ _NAMING_TYPES = {"text/html", "text/css", "image/svg+xml", "application/javascri
 _NAME = re.compile(r"""[^\s"'`(),;=<>?#&\\]+""")
 
 
+# What an element or a stylesheet draws from a file, so its new bytes reach an open page
+# by its address (`RevisionArtifact.marks`). Only a script reads any other type.
+_DRAWN_TYPES = (
+    "text/html",
+    "text/css",
+    "image/",
+    "audio/",
+    "video/",
+    "font/",
+    "application/pdf",
+)
+
+
 def document_drops(document: SourceDocument) -> list[Finding]:
     """`css_drops` for every sheet delivery rewrites in `document`
     (`structure.delivered_sheets`), less those the capture refuses for a syntax error,
@@ -649,9 +662,11 @@ def _capture_artifact(
 def executable_identity(document: SourceDocument, manifest: dict) -> str:
     """Which of a revision's inputs an open document cannot take on in place, as one
     digest. A module graph is evaluated once per document and a custom element is
-    defined once, so new bytes behind either need a new document. Stylesheets, media,
-    prose, and markup are absent because an open document can be given all of
-    them, and a revision that only edits those should keep the user's document.
+    defined once, so new bytes behind either need a new document. So do new bytes in a
+    file a page's script reads, such as JSON or CSV, since nothing tells the script to
+    read it again. Stylesheets, media, prose, and markup are absent because an open
+    document can be given all of them, and a revision that only edits those should keep
+    the user's document.
 
     A script counts with its patch region: head scripts stay installed while authored
     body content is patched. Moving one between head and body reloads, so a retained
@@ -663,16 +678,29 @@ def executable_identity(document: SourceDocument, manifest: dict) -> str:
     (`runtime_selection`), and a package installed or copied anew as a server that
     answers in another layer identity (`layer.layer_identity`), which a tab compares
     with its own (`runtime/transport/server-client.js`)."""
+    resources = manifest["resources"]
+    scripted = any(
+        script_kind(script["attrs"]) in {"module", "classic"}
+        for script in [
+            *document.authoring.inline_scripts,
+            *document.authoring.external_scripts,
+        ]
+    )
     return _digest(
         _canonical_json(
             {
                 "packages": manifest["layer"].get("packages"),
                 "annotations": annotation_mode(document),
-                "page_declarations": manifest["resources"].get(PAGE_DECLARATIONS),
+                "page_declarations": resources.get(PAGE_DECLARATIONS),
                 "modules": {
                     path: digest
-                    for path, digest in manifest["resources"].items()
+                    for path, digest in resources.items()
                     if resource_type(path) == "application/javascript"
+                    or (
+                        scripted
+                        and path.startswith("/page/")
+                        and not resource_type(path).startswith(_DRAWN_TYPES)
+                    )
                 },
                 # Every script element, whole and in document order: its attributes
                 # and place decide whether and when it runs, a data block's body is

@@ -70,7 +70,7 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
     document and which need a new one. Words and styling can be given to it. The
     vocabulary that binds elements to modules, the module bytes, and the inline
     module bodies cannot. A new layer selection reaches the digest through its
-    packages.
+    packages. A data file is new to a script only once it runs again.
     """
     authored = page_dir / "page"
     (authored / "widgets").mkdir(parents=True)
@@ -120,9 +120,20 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
     assert restyled.digest != reworded.digest
     assert restyled.executable == base.executable
 
+    (authored / "plan.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    illustrated = activate()
+    assert illustrated.digest != restyled.digest
+    assert illustrated.executable == base.executable
+
+    (authored / "rows.json").write_text("[1]")
+    filled = activate()
+    (authored / "rows.json").write_text("[1, 2]")
+    refilled = activate()
+    assert refilled.executable != filled.executable
+
     (authored / "app.js").write_text("window.result = 2;")
     remoduled = activate()
-    assert remoduled.executable != restyled.executable
+    assert remoduled.executable != refilled.executable
 
     (authored / "widgets" / "lf-options.js").write_text(
         "export function upgrade() { return true; }"

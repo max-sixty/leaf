@@ -21,12 +21,13 @@ starts over, without what the reader typed in it, and any other keeps its words 
 file whose name a preview's script puts together, as in `` `row-${n}.svg` ``, stays old there
 until the preview's own HTML changes. A picture or preview your page's script put there stays
 old until the script asks for it by another URL, such as one with a new query, so name it in
-the markup where you can. Data it fetched stays old until it fetches again.
-A change to the registry or to any JavaScript file under `page/`, a preview's included,
-reloads the page, which clears script variables but keeps reading position, drafts, focus,
-and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, and each control the
-reader set then sends `input`, so draw from them.
+the markup where you can.
+A change to the registry, to any JavaScript file under `page/`, a preview's included, or
+to a data file on a page with a script reloads the page, which clears script variables
+but keeps reading position, drafts, focus, and the state of each `<details>` and form
+control, hidden inputs included, that keeps its `id` in your markup. That state is back
+before your script runs, and each control the reader set then sends `input`, so draw from
+them.
 
 ## A page script
 

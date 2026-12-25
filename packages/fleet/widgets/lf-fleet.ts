@@ -981,6 +981,7 @@ function rowLines(
       h.span.class("lf-fleet-row-title").children(title),
       unread > 0
         ? h.span
+            .key("unread")
             .class("lf-fleet-unread")
             .attr("role", "img")
             .attr("aria-label", `${unread} unread`)

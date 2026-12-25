@@ -206,5 +206,4 @@ where a package answers with the browser's own call instead.
 | Which element a heading titles                                                                             | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and the last heading before a node in a container                                    | `readings/passages.js` `documentOutline`, `headingBefore`, `headed`                    |
 | Whether a framed page may notify its embedding host, and sending it a message                              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`            |
-| Whether the embedding host shows the framed page, and stopping its sheen while it doesn't                  | `base/embed-host.js`, which writes `data-lf-unshown` on the root                       |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them        | `readings/passages.js` `PageWalk`                                                      |

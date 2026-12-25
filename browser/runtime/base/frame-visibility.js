@@ -25,13 +25,19 @@
    - Any other framed Leaf document watches its own `frameElement` and every frame
      element above it that it can reach, and shows when all of them do. A live page
      admits same-origin parents and other Leaf servers under its key (validation.md,
-     "Delivery policy"); a Leaf parent at another port hides its frame element, so a
-     page it frames reads as shown whenever its tab is. Firefox reports a frame inside
+     "Delivery policy"); a Leaf parent at another port keeps its frame element from the
+     page, and says whether it shows it (`hearHostShows`), as Fleet does for each page it
+     keeps loaded. Until it has said, the page reads as shown whenever its tab is.
+     Firefox reports a frame inside
      an outer iframe under `content-visibility: hidden` as intersecting, and tells the
      inner frame nothing when that changes.
    - A top-level document has no frame to read, and `frameVisibility` is null.
 
    The tab's own visibility is the reader's to add (`document.hidden`).
+
+   A document out of sight wears `data-lf-unshown` on its root, where the sheen stops
+   (styles/components/surfaces.css): neither browser stops an animation in a hidden
+   frame.
 
    The shift watch (tests/shift_watch.js) keeps an observer of a box fixed over each
    frame's viewport instead: it runs in every frame, Leaf's or not, before the runtime
@@ -39,6 +45,7 @@
 
 import { inSample, sendToHost } from "./sample-port.js";
 let admitted = false;
+let hostShows                 = null;
 const observers                                                                   =
   new Set();
 
@@ -112,8 +119,8 @@ if (!inSample)
 /** Null in a top-level document; otherwise whether its frame shows. */
 export function frameVisibility() {
   if (inSample) return { visible: admitted };
-  if (owners.length) return { visible: owners.every((owner) => owner.shown()) };
-  return null;
+  if (!owners.length && hostShows === null) return null;
+  return { visible: hostShows !== false && owners.every((owner) => owner.shown()) };
 }
 export function onFrameVisibility(
   callback                                                   ,
@@ -135,7 +142,16 @@ export function readSampleVisibility() {
 }
 function publish() {
   const visibility = frameVisibility();
+  document.documentElement.toggleAttribute(
+    "data-lf-unshown",
+    visibility?.visible === false,
+  );
   for (const callback of observers) callback(visibility);
+}
+/** Whether the Leaf page at another port that frames this one shows it (embed-host.js). */
+export function hearHostShows(shown         ) {
+  hostShows = shown;
+  publish();
 }
 /** What a sample's host said of its frame (host/sample-child.js, `hearHost`): whether
  *  it admits the frame as shown, or the band it answered a reading with. */

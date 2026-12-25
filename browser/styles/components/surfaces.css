@@ -1138,9 +1138,8 @@ summary {
     mask-position: 0% 0;
   }
 }
-/* Without a length the sheen is over as it starts. Neither browser stops it for a page
-   whose frame is hidden (base/embed-host.js), and it would redraw that page at every
-   refresh. */
+/* Without a length the sheen is over as it starts. In a page out of sight
+   (base/frame-visibility.js) it would redraw the page at every refresh. */
 :root[data-lf-unshown] {
   --lf-motion-sheen: 0s;
 }

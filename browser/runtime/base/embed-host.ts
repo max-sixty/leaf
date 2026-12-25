@@ -8,10 +8,9 @@
    The bridge carries only what can't reach the host another way: Escape returning focus
    (`return`), focused-slice control (`focus`) for switching decisions or toggling
    full-page view without reloading the frame, and whether the host shows the frame
-   (`shown`), which a frame can't tell from inside (base/frame-visibility.js). A page
-   its host keeps loaded out of sight wears `data-lf-unshown` on its root, where the
-   sheen stops (styles/components/surfaces.css). */
+   (`shown`, base/frame-visibility.js). */
 import { createStateAtom, type AtomRead } from "./state-atom.js";
+import { hearHostShows } from "./frame-visibility.js";
 import { inSample } from "./sample-port.js";
 
 /** The names a machine has for itself. */
@@ -77,7 +76,7 @@ if (!inSample) {
     }
     if (embedParentOrigin() !== trusted) return;
     if (event.data.kind === "shown") {
-      document.documentElement.toggleAttribute("data-lf-unshown", !event.data.shown);
+      hearHostShows(event.data.shown);
       return;
     }
     parentFocus.set({ ...event.data });

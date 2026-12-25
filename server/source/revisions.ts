@@ -898,10 +898,6 @@ export const sheetDrops = (
   return found;
 };
 
-/** `css-dropped` advice for every sheet delivery rewrites in `document`. */
-export const documentDrops = (document: SourceDocument): Array<StructuredFinding> =>
-  sheetDrops(document.deliveredSheets());
-
 const storedPath = (
   pathService: Path.Path,
   pageDir: string,

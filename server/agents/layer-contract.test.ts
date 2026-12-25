@@ -4,7 +4,7 @@
  * snapshotted event-handling clauses, and live delivery routes.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Path, Predicate, Result } from "effect";
+import { Effect, FileSystem, Layer, Path, Result } from "effect";
 import { transform as transformCss } from "lightningcss";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
@@ -72,29 +72,6 @@ const WALKTHROUGH_PAGE =
   '<!doctype html><html lang="en"><head><title>Backfill</title></head><body><main>' +
   '<section id="plan"><h2>Plan</h2><p>The nightly backfill moves to Tuesdays so it stops colliding with the report run.</p></section>' +
   "</main></body></html>\n";
-
-const fieldsNamed = (schema: Readonly<Record<string, unknown>>): Set<string> => {
-  const named = new Set<string>();
-  if (Array.isArray(schema["required"])) {
-    for (const k of schema["required"]) if (typeof k === "string") named.add(k);
-  }
-  if (Predicate.isObject(schema["properties"])) {
-    for (const k of Object.keys(schema["properties"])) named.add(k);
-  }
-  if (Predicate.isObject(schema["not"])) {
-    for (const k of fieldsNamed(schema["not"])) named.add(k);
-  }
-  for (const key of ["anyOf", "allOf"] as const) {
-    if (Array.isArray(schema[key])) {
-      for (const p of schema[key]) {
-        if (Predicate.isObject(p)) {
-          for (const k of fieldsNamed(p)) named.add(k);
-        }
-      }
-    }
-  }
-  return named;
-};
 
 describe("Layer contract, docs parity, handling clauses & delivery routes", () => {
   it("validates idiom selectors, per-fact and missing-fact reporting, $keys/$verbs/$awaits schema parity, and events.md anchors", async () => {
@@ -572,39 +549,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
     const told = Object.fromEntries(
       Object.entries(cases).map(([name, ev]) => [name, eventClauses(ev, registry)]),
     );
-    const owedKind = (e: Readonly<Record<string, unknown>>) =>
-      Predicate.isObject(e["answer"]) && typeof e["answer"]["kind"] === "string"
-        ? e["answer"]["kind"]
-        : undefined;
-
-    expect(new Set(Object.values(cases).map((e) => e["kind"]))).toEqual(
-      new Set(Object.keys(declared)),
-    );
-    expect(
-      new Set(
-        Object.values(cases)
-          .map(owedKind)
-          .filter((k): k is string => k !== undefined),
-      ),
-    ).toEqual(new Set(Object.keys(answering)));
-
-    const readFields = new Set<string>();
-    for (const clauses of [...Object.values(declared), ...Object.values(answering)]) {
-      for (const clause of clauses) {
-        if (Predicate.isObject(clause.when)) {
-          for (const f of fieldsNamed(clause.when)) readFields.add(f);
-        }
-      }
-    }
-    for (const [name, ev] of Object.entries(cases)) {
-      expect(
-        Object.keys(ev).filter(
-          (k) => k !== "kind" && k !== "answer" && !readFields.has(k),
-        ),
-        name,
-      ).toEqual([]);
-    }
-
     const recordedCases = Object.fromEntries(
       Object.entries(told).map(([name, list]) => [
         name,

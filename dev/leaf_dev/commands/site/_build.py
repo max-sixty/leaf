@@ -91,6 +91,8 @@ STORE_FORMAT = ROOT / "worker" / "src" / "store-format.json"
 # by `leaf_dev.commands.site._demo`, relative to the asset tree. An example names its own
 # catalog preview instead.
 SOCIAL_CARD = "demo/session-card.png"
+# A session filmed uncut, which the site has at `/uncut.mp4` and no page links.
+FILM = "film/uncut.mp4"
 
 
 class Links(HTMLParser):
@@ -429,7 +431,16 @@ def publish_live_shells(
 
 def build(out: Path, run: Callable, *, assets: Path | None = None) -> None:
     """Build one site from the pinned assets, or from a draft asset tree."""
-    publish_pages(out, run, assets or pinned_assets(), include_products=True)
+    assets = assets or pinned_assets()
+    publish_pages(out, run, assets, include_products=True)
+    film = Path(shutil.copy(assets / FILM, asset_site(out)))
+    # The Worker sends the film in parts and can't ask the asset server for its size.
+    # Firefox opens a film without asking for a part, and unless the answer offers parts
+    # it goes no further into the film than it has loaded.
+    (asset_site(out) / "_headers").write_text(
+        f"/{film.name}\n  Leaf-File-Size: {film.stat().st_size}\n  Accept-Ranges: bytes\n",
+        encoding="utf-8",
+    )
     check_links(out)
 
 

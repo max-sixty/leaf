@@ -113,6 +113,52 @@ describe("server/serving/page-inputs", () => {
     );
   });
 
+  it("looks every second again when dropping a watch leaves the remaining ones silent", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-drop-",
+          });
+          const pageA = pathService.join(dir, "page-a");
+          const pageB = pathService.join(dir, "page-b");
+          yield* realFs.makeDirectory(pageA, { recursive: true });
+          yield* realFs.makeDirectory(pageB, { recursive: true });
+
+          const told = yield* Queue.unbounded<FileSystem.WatchEvent>();
+          const drafts = yield* Queue.unbounded<void>();
+          // Models macOS silencing remaining watches after a watch closes:
+          // `pageA` delivers before `pageB` is dropped, then stays open and silent.
+          const silentAfterDropFs = FileSystem.FileSystem.of({
+            ...realFs,
+            watch: (watched, options) =>
+              Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
+                Stream.flatMap(() =>
+                  watched === pageA ? Stream.fromQueue(told) : Stream.never,
+                ),
+              ),
+          });
+
+          const feed = yield* openWatchFeed({
+            pageDirs: [pageA, pageB],
+            onDrafts: Queue.offer(drafts, undefined),
+          }).pipe(Effect.provideService(FileSystem.FileSystem, silentAfterDropFs));
+
+          yield* Queue.offer(told, { _tag: "Update", path: "drafts.json" });
+          yield* Queue.take(drafts);
+
+          yield* feed.sync({ pageDirs: [pageA] });
+          yield* feed.reset;
+
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          expect(yield* realFs.readDirectory(pageA)).toEqual([]);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("tells the last of two writes a moment apart", async () => {
     await Effect.runPromise(
       Effect.scoped(

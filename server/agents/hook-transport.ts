@@ -35,6 +35,7 @@ import {
   inlineContext,
   pointerContext,
   reminded,
+  type DeliveryInfraError,
 } from "./delivery";
 import { Harnesses, type HarnessInstance, fitsHookContext } from "./harnesses/index";
 import {
@@ -132,7 +133,7 @@ export interface HookTransportService {
       readonly unserved: ReadonlyArray<SourceFinding>;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<boolean>;
+  ) => Effect.Effect<boolean, DeliveryInfraError>;
 }
 
 const sameTurn = (a: SessionLifecycle | null, b: SessionLifecycle | null): boolean => {
@@ -706,20 +707,15 @@ export class HookTransport extends Context.Service<
 
         let message: string | null = null;
         if (batches.length > 0 && expected !== null) {
-          const recordedPayload = yield* delivery
-            .recordDelivery(batches)
-            .pipe(Effect.orElseSucceed(() => undefined));
-          if (recordedPayload !== undefined) {
-            message = yield* buildDeliveryMessage(
-              harness,
-              event,
-              sessionId,
-              recordedPayload,
-              attention,
-              expected,
-              deadlineMs,
-            );
-          }
+          message = yield* buildDeliveryMessage(
+            harness,
+            event,
+            sessionId,
+            yield* delivery.recordDelivery(batches),
+            attention,
+            expected,
+            deadlineMs,
+          );
         } else if (attention.length > 0) {
           message = attention.join("\n");
         }

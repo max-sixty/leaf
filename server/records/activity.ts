@@ -200,7 +200,7 @@ export const handover = (
 const replyCommand = (
   answer: AnswerAddress & { readonly kind: "reply" },
   pageDir: string,
-  mayReceive = true,
+  mayReceive: boolean,
 ): string => {
   if (answer.ref !== undefined) return `\`leaf thread reply ${answer.ref}\``;
   const claim = mayReceive
@@ -215,7 +215,7 @@ const replyCommand = (
 export const answerCommand = (
   answer: AnswerAddress,
   pageDir: string,
-  mayReceive = true,
+  mayReceive: boolean,
 ): string =>
   answer.kind === "reply"
     ? replyCommand(answer, pageDir, mayReceive)

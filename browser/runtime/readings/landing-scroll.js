@@ -58,10 +58,10 @@
  * nearest, and ask the question of that landing (`block`): a box taller than its room
  * is shown there only where that landing would move nothing, so travel to a section the
  * user is reading inside, or to a file of a diff they have read down, still lands its
- * opening. Its edges are compared at layout precision (lib/keeps.js,
- * `atLayoutPrecision`): a box a landing put flush at an edge reads back a float's
- * rounding past it in Firefox, and a reading that counted it unseen would land it again
- * and enter travel's history. Only a box growing under the user's keystrokes skips the
+ * opening. Lengths and edges are compared to a pixel (`fits`, `seesWhole`), since the
+ * browser gives the room in a box or a window in whole pixels: a message as wide as its
+ * thread, 391.43px in 391, read as too wide to show whole, and a box a landing put flush
+ * at an edge, as unseen. Only a box growing under the user's keystrokes skips the
  * question, keeping its foot in the band as the browser keeps a caret (`keepInBand`).
  * `sideways: false` keeps every box's sideways place, for a landing that aligns what
  * the user is already reading, such as `g z` and a diff's file.
@@ -122,7 +122,6 @@ import {
   shownWindow,
   visibleBand,
 } from "../dom/geometry.js";
-import { atLayoutPrecision } from "../lib/keeps.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
@@ -203,6 +202,9 @@ function scrollMargin(where             , side             = "Top")         {
   );
 }
 
+// Whether `length` fits in `room` (see the header).
+const fits = (length        , room        ) => length <= room + 1;
+
 // The element a landing shows of `where` (see the header): the box wearing its ring
 // where that fits the room a landing has and nothing between them scrolls, and
 // otherwise `where` itself, since the user must still see the control they stand on. A
@@ -218,7 +220,7 @@ function shownFor(where             )              {
     if (scrollContainer(at)) return where;
   const box = placeBox(ring);
   const room = roomAround(ring, where);
-  return box.height <= room.height && box.width <= room.width ? ring : where;
+  return fits(box.height, room.height) && fits(box.width, room.width) ? ring : where;
 }
 // The box a landing has to show of `where` (`shownFor`).
 const destinationBox = (where             ) => placeBox(shownFor(where));
@@ -294,12 +296,12 @@ function roomAround(shown             , where             , until          ) {
 export function fitsWhole(where             ) {
   const box = destinationBox(where);
   const room = landingRoom(where);
-  return box.height <= room.height && box.width <= room.width;
+  return fits(box.height, room.height) && fits(box.width, room.width);
 }
 
 /** Whether `where` is taller than a landing can show at once. */
 export const runsPast = (where             ) =>
-  destinationBox(where).height > landingRoom(where).height;
+  !fits(destinationBox(where).height, landingRoom(where).height);
 
 // Whether landing at `start`'s top keeps the vertical run down to `end`'s foot inside
 // `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
@@ -312,7 +314,7 @@ export function fitsRun(start             , end         ) {
     from.height > 0 &&
     to.height > 0 &&
     from.top <= to.top &&
-    to.bottom - from.top <= landingRoom(start, end).height
+    fits(to.bottom - from.top, landingRoom(start, end).height)
   );
 }
 
@@ -360,9 +362,8 @@ function seesWhole(
     length        ,
     size        ,
   ) =>
-    atLayoutPrecision(length) > atLayoutPrecision(size) ||
-    (atLayoutPrecision(seen[start]) <= atLayoutPrecision(want[start]) &&
-      atLayoutPrecision(seen[end]) >= atLayoutPrecision(want[end]));
+    !fits(length, size) ||
+    (seen[start] <= want[start] + 1 && seen[end] >= want[end] - 1);
   return (
     along("top", "bottom", box.height, room.height) &&
     along("left", "right", box.width, room.width)
@@ -439,8 +440,9 @@ function shownHere(
     for (const { box, by } of innerMoves(target, null, null, true))
       if (scrollMoves(box, { top: box.scrollTop, left: box.scrollLeft + by.left }))
         return false;
-  if (box.width > room.width && seen.right - seen.left < room.width) return false;
-  const tall = box.height > room.height;
+  if (!fits(box.width, room.width) && !fits(room.width, seen.right - seen.left))
+    return false;
+  const tall = !fits(box.height, room.height);
   if (!tall && (out === box || sees(landable(shown, out)))) return true;
   // A box longer than its room is shown where the landing would bring no more of it in,
   // by its own moves: a nearest landing filling its boxes, or as far as they can scroll,

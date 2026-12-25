@@ -67,8 +67,9 @@
  * while the reader is in the sidebar, those in Needs attention are the ones that stood
  * there as they entered, so a request they make then stays where it was drawn. A
  * request about a page or session listed in the rail (`about`) shows where the user
- * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
- * than push down the list they are working through. */
+ * pressed for it, and so does its answer (`lf-fleet.ts`), so its row joins once they
+ * leave the sidebar rather than push down the list they are working through
+ * (`requestJoins`). */
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -686,6 +687,13 @@ const compareEntries = (a: RailEntry, b: RailEntry) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
+/** Whether a request's own row stands in the rail: at once, unless it is about a listed
+ *  page or session and came after the reader entered the sidebar (`held`). */
+export const requestJoins = (
+  { id, about }: FleetRequest,
+  held: Readonly<Record<string, boolean>> | null,
+) => !held || about === null || Object.hasOwn(held, id);
+
 export function buildRailSections(
   entries: readonly RailEntry[],
   options: {
@@ -711,9 +719,8 @@ export function buildRailSections(
 ): readonly RailSection[] {
   const { heldRequests } = options;
   const filtered = filterEntries(entries, options.search);
-  const requests = filterRequests(options.requests, options.search).filter(
-    ({ id, about }) =>
-      !heldRequests || about === null || Object.hasOwn(heldRequests, id),
+  const requests = filterRequests(options.requests, options.search).filter((request) =>
+    requestJoins(request, heldRequests),
   );
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));

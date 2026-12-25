@@ -285,7 +285,7 @@ if (inSample) {
   // does, is a leaving: the parent's hold moves focus into this frame before it asks
   // for the control back, so only a click tells the two apart. The click is read a
   // task later, once the readers have heard where it left the user: a leaving for
-  // nowhere reaches them a task after the blur (dom/focus.js, `readDeparture`), and a
+  // nowhere reaches them a task after the blur (dom/focus.js, `onCurrentLocation`), and a
   // tap, or a click whose release beats that task, blurs in the click's own task.
   let currentLocation                 = null;
   let onNothing = true;

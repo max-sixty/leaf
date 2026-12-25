@@ -33,8 +33,8 @@ import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { letGo } from "../../dom/focus-layers.js";
-import { documentHoldsKeysAtom, takesLetters } from "../../dom/focus-targets.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { takesLetters } from "../../dom/focus-targets.js";
+import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import {
   GO_TO_OPEN,

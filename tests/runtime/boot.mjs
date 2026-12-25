@@ -4,7 +4,7 @@
    projection's hearing of the walk and anchor placement over it, the mounted application
    routes (`ThreadActions`), the surfaces that give way to page modes
    (`PageModeSurfaces`), and the root's readers of the user's inputs
-   (`pageInputsLayer`). A test that first declares its document, such as the canonical
+   (page-inputs.mjs). A test that first declares its document, such as the canonical
    link a page's server adds, imports them only after. */
 import { Layer } from "/vendor/effect-ui.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -17,7 +17,8 @@ import { refuseData } from "/runtime/host/widget-seat.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { readThreads } from "/runtime/records/thread/placement.js";
-import { coreServicesLayer, pageInputsLayer } from "/runtime/document-root.js";
+import { coreServicesLayer } from "/runtime/document-root.js";
+import "./page-inputs.mjs";
 
 provideDocumentLayer(
   document,
@@ -36,7 +37,6 @@ provideDocumentLayer(
       putViewsAway: () => {},
       standDownCommentBoxes: () => {},
     }),
-    pageInputsLayer,
   ).pipe(Layer.provideMerge(coreServicesLayer)),
 );
 

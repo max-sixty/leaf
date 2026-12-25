@@ -1461,7 +1461,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
   );
 });
 
-test("news answers only what the agent owes the thread, while it stands", async () => {
+test("news answers what the agent owes the thread or the user's last words", async () => {
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
   const root = {
     id: "question",
@@ -1488,7 +1488,8 @@ test("news answers only what the agent owes the thread, while it stands", async 
   });
   const before = reading([root, turn], "Working");
   assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
-  // Work the agent put on its own list is no answer the user waits for.
+  // Work the agent put on its own list is no answer the user waits for, and a reply is
+  // where the user spoke last.
   const own = { id: "own", source: { kind: "task" } };
   const answers = (before, after, ended = {}) =>
     threadChange(
@@ -1496,7 +1497,10 @@ test("news answers only what the agent owes the thread, while it stands", async 
       reading(after, "More work", { ...own, ...ended }),
     ).answers;
   const reply = { id: "reply", key: "reply", author: "agent", body: "It's built." };
-  assert.equal(answers([root, turn], [root, turn, reply]), false);
+  assert.equal(answers([root, turn], [root, turn]), false);
+  assert.equal(answers([root, turn], [root, turn, reply]), true);
+  const told = { id: "told", key: "told", author: "agent", body: "Done." };
+  assert.equal(answers([root, turn, told], [root, turn, told, reply]), false);
   // Work a reply in the thread promised is, once a reply or the task's end answers it.
   const promise = { id: "own", key: "own", author: "agent", body: "I'll build it." };
   const said = [root, turn, promise];

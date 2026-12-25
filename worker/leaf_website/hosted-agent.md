@@ -28,7 +28,7 @@ takes its words like this, from no file:
 
 ```sh
 leaf thread reply <the event's answer.ref> --done <<'EOF'
-The answer.
+<what you found and what you changed>
 
 This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
 EOF
@@ -60,9 +60,9 @@ session downloads packages, and a page runs whatever scripts the agent wrote or 
 [What leaves the machine](/how-it-works/#machine-network) says the rest.
 
 For any other comment, a question too, do the three steps below in order. With your first
-command, write one short line in `commentary` that says what you will change. The visitor
-sees it there, so don't send its words with `leaf thread reply` too, which would show them
-as your finished answer. That command waits for step 3.
+command, write one short line in `commentary` that says what you will change, which the
+visitor sees at once. `leaf thread reply` waits for step 3: whatever it sends, a stand-in
+included, shows as your finished answer.
 
 1. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search for whatever else your
@@ -139,7 +139,8 @@ On the page and in the reply:
   ```
 
   If an attribute there makes the change, set it on that element in `index.html`, and
-  edit nothing else.
+  edit nothing else. Where they leave open what to change, as in “a different chart”, pick
+  a value it doesn't have now. Only you can set an attribute, so don't tell them to.
 
 - If none does, change the colors, sizes or words that the chart already has, with
   `apply_patch` in the script or stylesheet under `page/` that sets them. Search first

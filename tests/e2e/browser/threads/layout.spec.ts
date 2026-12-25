@@ -36,6 +36,7 @@ import {
 } from "../../harness/waits.ts";
 import { MARGIN_EDITOR_ROOTS, pasteImage } from "../drafts/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -1364,7 +1365,6 @@ test("Save takes the press where a thread's jump stood before the edit", async (
     });
   }
   const page = await browser.newPage({
-    hasTouch: true,
     viewport: { width: 390, height: 844 },
   });
   await openPage(page, served.url);
@@ -1377,6 +1377,7 @@ test("Save takes the press where a thread's jump stood before the edit", async (
   await expect(jump).toBeVisible();
   const at = await middle(jump);
   const message = thread.locator(".lf-msg").nth(6);
+  await message.hover();
   await message.getByRole("button", { name: "Edit message", exact: true }).click();
   const field = message.locator(".lf-msg-editor leaf-text");
   await expect(field).toBeFocused();
@@ -1389,12 +1390,166 @@ test("Save takes the press where a thread's jump stood before the edit", async (
     (await middle(save)).y - at.y,
   );
   await rendered(page);
-  expect(Math.abs((await middle(save)).y - at.y)).toBeLessThan(2);
-  await sending(page, "the rewrite", () => page.touchscreen.tap(at.x, at.y));
+  const saveAt = await middle(save);
+  expect(Math.abs(saveAt.y - at.y)).toBeLessThan(2);
+  expect(Math.abs(saveAt.x - at.x)).toBeLessThan(4);
+  await sending(page, "the rewrite", () => page.mouse.click(at.x, at.y));
   await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
   await expect(message).toContainText("Corrected.");
   await expect(jump).toBeVisible();
 });
+
+test(
+  "a phone's thread jumps clear Copy link and message controls in LTR, RTL, and touch margin cards",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, serve }) => {
+    const seedThread = (served: ServedPage, rtl: boolean, anchored: boolean) => {
+      const words = rtl
+        ? "يتحقق ربان الميناء من جدول المد والجزر قبل مغادرة العبارة الصباحية من الرصيف الجنوبي."
+        : LANDING_WORDS;
+      const root = appendComment(
+        served,
+        rtl ? `الرسالة الأولى. ${words}` : `Opening turn. ${words}`,
+        anchored ? { anchor: { element: "how-store" } } : {},
+      );
+      for (let turn = 1; turn < 25; turn += 1) {
+        served.appendEvent({
+          kind: "reply",
+          author: turn % 2 ? "agent" : "user",
+          parent: root,
+          text: rtl ? `الرد ${turn}. ${words}` : `Turn ${turn}. ${words}`,
+        });
+      }
+      return root;
+    };
+
+    const alignAndCheck = async (
+      page: Page,
+      container: Locator,
+      scroller: Locator,
+      jumpKind: "start" | "end",
+      messageIndex: number,
+    ) => {
+      const jump = container.locator(`.lf-thread-jump[data-lf-jump="${jumpKind}"]`);
+      const msg = scroller.locator(".lf-msg").nth(messageIndex);
+      const link = msg.locator(".lf-msg-link");
+      await expect(jump).toBeVisible();
+      await expect(link).toBeVisible();
+
+      // Scroll so this reply's Copy link lines up vertically with the jump button.
+      const jumpBox = (await jump.boundingBox())!;
+      const linkBox = (await link.boundingBox())!;
+      const dy = linkBox.y + linkBox.height / 2 - (jumpBox.y + jumpBox.height / 2);
+      await scroller.evaluate((el, delta) => {
+        el.scrollTop += delta;
+      }, dy);
+      await rendered(page);
+      await expect(jump).toBeVisible();
+
+      const check = await container.evaluate(
+        (scope, { kind, idx }) => {
+          const j = scope
+            .querySelector(`.lf-thread-jump[data-lf-jump="${kind}"]`)!
+            .getBoundingClientRect();
+          const m = scope.querySelectorAll(".lf-msg")[idx]!;
+          const l = m.querySelector(".lf-msg-link")!.getBoundingClientRect();
+          const controls = [...m.querySelectorAll(".lf-msg-control")].map((el) => {
+            const r = el.getBoundingClientRect();
+            return { cls: el.className, left: r.left, right: r.right };
+          });
+          const s = scope.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            l.left + l.width / 2,
+            l.top + l.height / 2,
+          );
+          return {
+            scopeCenter: s.left + s.width / 2,
+            jumpCenter: j.left + j.width / 2,
+            jumpReachLeft: j.left + j.width / 2 - 22,
+            jumpReachRight: j.left + j.width / 2 + 22,
+            controls,
+            alignedDy: Math.abs(l.top + l.height / 2 - (j.top + j.height / 2)),
+            hitIsLink: Boolean(hit?.closest(".lf-msg-link")),
+            hitClass: hit?.className ?? null,
+          };
+        },
+        { kind: jumpKind, idx: messageIndex },
+      );
+
+      expect(check.alignedDy).toBeLessThan(3);
+      expect(Math.abs(check.jumpCenter - check.scopeCenter)).toBeLessThan(4);
+      for (const ctrl of check.controls) {
+        const overlaps =
+          check.jumpReachLeft < ctrl.right && check.jumpReachRight > ctrl.left;
+        expect(overlaps, `${jumpKind} jump overlaps ${ctrl.cls}`).toBe(false);
+      }
+      expect(check.hitIsLink, `${jumpKind} hit ${check.hitClass}`).toBe(true);
+    };
+
+    const ltrServed = await serve(PANEL_PAGE);
+    const ltrRoot = seedThread(ltrServed, false, false);
+    const rtlServed = await serve(
+      PANEL_PAGE.replace('<html lang="en">', '<html lang="ar" dir="rtl">'),
+    );
+    const rtlRoot = seedThread(rtlServed, true, false);
+    const marginServed = await serve(PANEL_PAGE);
+    const marginRoot = seedThread(marginServed, false, true);
+
+    // 1. Phone (402×714 touch) in LTR, open and while replying with keyboard up.
+    const phoneCtx = await browser.newContext({
+      viewport: { width: 402, height: 714 },
+      hasTouch: true,
+      ...(browserName === "firefox" ? {} : { isMobile: true }),
+    });
+    try {
+      const page = await phoneCtx.newPage();
+      await page.addInitScript(OVERLAID_KEYBOARD);
+      await openPage(page, ltrServed.url);
+      const view = await openPanelThread(page, ltrRoot);
+      await alignAndCheck(page, view, view, "start", 10);
+      await alignAndCheck(page, view, view, "end", 12);
+
+      // While replying with the keyboard covering the lower half of the viewport.
+      const field = page.locator('.lf-fp-field leaf-text[name="reply"]');
+      await field.tap();
+      await page.evaluate(() =>
+        (window as Window & { __cover?: (h: number) => void }).__cover!(347),
+      );
+      await rendered(page);
+      await alignAndCheck(page, view, view, "start", 8);
+
+      // 2. Phone (402×714 touch) in Arabic (dir="rtl").
+      const rtlPage = await phoneCtx.newPage();
+      await openPage(rtlPage, rtlServed.url);
+      const rtlView = await openPanelThread(rtlPage, rtlRoot);
+      await alignAndCheck(rtlPage, rtlView, rtlView, "start", 10);
+      await alignAndCheck(rtlPage, rtlView, rtlView, "end", 12);
+    } finally {
+      await phoneCtx.close();
+    }
+
+    // 3. Touch margin card (1440×900 touch) also centres its jumps off Copy link.
+    const tabletCtx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      hasTouch: true,
+    });
+    try {
+      const page = await tabletCtx.newPage();
+      await openPage(page, marginServed.url);
+      await markerFor(page, "how-store").tap();
+      const card = page.locator(
+        `.lf-margin-preview .lf-page-thread[data-lf-thread="${marginRoot}"]`,
+      );
+      const transcript = card.locator("> .lf-thread-view > .lf-thread-transcript");
+      await expect(transcript).toBeVisible();
+      await rendered(page);
+      await alignAndCheck(page, card, transcript, "start", 10);
+      await alignAndCheck(page, card, transcript, "end", 12);
+    } finally {
+      await tabletCtx.close();
+    }
+  },
+);
 
 for (const scaled of [false, true] as const) {
   test(`a short window keeps media, choices, and send around the scrolling draft (${scaled ? "scaled" : "unscaled"})`, async ({

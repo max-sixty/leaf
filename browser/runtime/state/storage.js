@@ -8,6 +8,7 @@
  * store is acquired: memory where the browser refuses the store, so a refusal costs the
  * user the keeping and never the page, and in a live sample, whose state stays in its
  * disposable realm and apart from the reader's even in a tab of its own. */
+import { randomId, tabId } from "../base/ids.js";
 import {
   AsyncResult,
   Atom,
@@ -94,6 +95,17 @@ export const unsentStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent:`)
 /** The page's own part of this browser's store, for a write that must be in it at once, as
  *  one a closing page makes (records/undo.js): an entry's reaches the store a little later. */
 export const browserStore = scoped(() => localStorage, PAGE_SCOPE);
+const browserId = (own        )         => {
+  try {
+    return (localStorage[`${PAGE_SCOPE}lf-browser`] ||= own);
+  } catch {
+    return "";
+  }
+};
+const loadedId = browserId(tabId);
+/** This browser's id for the page, if it keeps one, then the gesture's own. Read each
+ *  time, so tabs open across a clearing of the store agree. */
+export const newAttempt = () => browserId(loadedId) + randomId();
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a

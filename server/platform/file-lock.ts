@@ -30,6 +30,7 @@ import {
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { errorMessage } from "./refusals";
 import {
   closeFdQuiet,
   errorCode,
@@ -484,7 +485,7 @@ export class FileLock extends Context.Service<
             path: filePath,
             operation: "supersede",
             errno: errorErrno(cause),
-            message: `Failed to supersede lease ${filePath}: ${String(cause)}`,
+            message: `Failed to supersede lease ${filePath}: ${errorMessage(cause)}`,
             cause,
           });
         const fd = yield* Effect.gen(function* () {

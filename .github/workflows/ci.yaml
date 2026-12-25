@@ -407,10 +407,29 @@ jobs:
       - name: Set when the browser tests must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
+      # The runner's DHCP server answers a new client but not a renewal, so the runner
+      # drops its address when each one-hour lease ends and takes the same one back a
+      # few seconds later. Chromium answers the change by failing every loopback load
+      # still waiting for a socket with net::ERR_NETWORK_CHANGED, and the test that was
+      # loading fails. Setting the leased address, router and DNS server by hand keeps
+      # the interface unchanged for the rest of the job. Every value is read from the
+      # lease before any is set, since setting the address ends the lease and
+      # `ipconfig getoption` answers nothing for it afterwards.
+      - &hold-address
+        name: Hold the runner's network address
+        run: |
+          interface=$(route -n get default | awk '/interface:/ {print $2}')
+          service=$(networksetup -listnetworkserviceorder | awk -v device="$interface" '/^\([0-9]+\) / {sub(/^\([0-9]+\) /, ""); name=$0} index($0, "Device: " device ")") {print name}')
+          address=$(ipconfig getifaddr "$interface")
+          mask=$(ipconfig getoption "$interface" subnet_mask)
+          router=$(ipconfig getoption "$interface" router)
+          dns=$(ipconfig getoption "$interface" domain_name_server)
+          sudo networksetup -setmanual "$service" "$address" "$mask" "$router"
+          sudo networksetup -setdnsservers "$service" "$dns"
+          until [ "$(ipconfig getifaddr "$interface")" = "$address" ]; do sleep 1; done
+
       - name: 📂 Checkout code
         uses: actions/checkout@v7
-
-      - uses: ./.github/actions/hold-macos-address
 
       - uses: ./.github/actions/setup
 
@@ -423,6 +442,18 @@ jobs:
           pnpm run test:e2e --workers=3 --global-timeout="$(((SUITE_ENDS - $(date +%s)) * 1000))" \
             --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
+      # Each failing Playwright test leaves its trace, screenshot and served pages' logs
+      # under `.tmp/test-results/playwright/`. The name keeps `pytest-results-` so one
+      # download pattern fetches every job's results.
+      - name: Upload Playwright results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-results-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tmp/test-results/
+          if-no-files-found: ignore
+          retention-days: 30
+
   test-macos:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
@@ -434,10 +465,10 @@ jobs:
       - name: Set when the Python suite must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
+      - *hold-address
+
       - name: 📂 Checkout code
         uses: actions/checkout@v7
-
-      - uses: ./.github/actions/hold-macos-address
 
       - uses: ./.github/actions/setup
 

@@ -15,10 +15,11 @@ A red `ci` run on `main` affects whoever pulls next, so treat it as live
   `runner_id` 0, which is not a failure. A `test` job that held a runner and still
   ended cancelled hit its timeout and is a failure.
 - **Push vs schedule ownership.** Scheduled `ci` runs execute every push test plus
-  `journeys`, `nightly`, `test-macos`, `test-firefox`, and `dev-tests`. When both
-  reports need diagnosis, the push report owns failures pushes also show; the schedule
-  report diagnoses only those five, linking the push report and its causes for the
-  rest. A `test-firefox` failure reproduces with `--browser firefox` on its node id.
+  `journeys`, `nightly`, `test-macos`, `test-macos-e2e`, `test-firefox`, and
+  `dev-tests`. When both reports need diagnosis, the push report owns failures pushes
+  also show; the schedule report diagnoses only those six, linking the push report and
+  its causes for the rest. A `test-firefox` failure reproduces with `--browser firefox`
+  on its node id.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
   browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
   them under each artifact's `screens/`). A failing Playwright test has a folder of its
@@ -60,15 +61,17 @@ Fix the durable cause rather than patching one occurrence.
 
 - **Website verification.** The sandbox lacks Docker; dispatch the non-deploying
   `verify-website` workflow per `worker/README.md`, **Local development**.
-- **`test-macos`-only failures.** The scheduled `test-macos` job takes four to five
-  hours, so reproduce a macOS-only failure by dispatching that test alone via `ci`'s
+- **macOS-only failures.** The scheduled `test-macos` job takes about three hours, so
+  reproduce a Python test's macOS-only failure by dispatching that test alone via `ci`'s
   `flake` input (`dev/leaf_dev/commands/suite/flake.py`'s header). A red dispatch on
-  `main` files a CI failure report, so push the fix's base to its own branch and run
-  the "before" dispatch there rather than on `main`. Before/after evidence is the base
+  `main` files a CI failure report, so push the fix's base to its own branch and run the
+  "before" dispatch there rather than on `main`. Before/after evidence is the base
   branch failing and the fix branch passing every copy in enough copies that the base's
   failure rate would expect three failures (for example, 54 copies for 1 of 18). If
   dispatch cannot reproduce it, use the failing scheduled run as "before" and the next
-  scheduled run on `main` after merge as "after".
+  scheduled run on `main` after merge as "after". `flake` runs no Playwright test, so a
+  `test-macos-e2e` failure takes this path too, with the trace in its
+  `pytest-results-test-macos-e2e-*` artifact.
 
 - **A new user's first run.** The last step of `dev-tests` (`leaf-dev journey
   first-run`) needs Docker too. Its log ends with the command that failed and all it

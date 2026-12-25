@@ -14,9 +14,10 @@ from render_harness import (
     expect_panel_says,
     open_page,
     panel_field,
+    rendered,
+    wait_until_ready,
 )
 
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed

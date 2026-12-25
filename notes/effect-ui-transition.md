@@ -22,23 +22,22 @@ refuses a change that raises their total.
 
 One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
 and the separate chrome roots are gone. The floating panel, the comment box, thread
-opening and navigation, the margin's cards and layout, and Versions have each been
-rebuilt whole.
+opening and navigation, the margin's cards and layout, Versions, page search and the page
+modes have each been rebuilt whole.
 
 ## What's left
 
 In order.
 
-1. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
-   state (including the comment box's deferred gesture and resource variables, `unfollow`
-   and `waiting`), unscoped registrations, `getService()` lookups, and imperative
-   `atom-read` sites. A read that something drawn or kept depends on becomes a derived
-   Atom, a view's read or a Subscription, and the copy it kept in step goes. A read taken
-   once, as the user acts, becomes `registry.get` in the service that does the act.
-   Renaming a read without taking out what it kept in step doesn't count. The census
-   misses two reads of the floating box's `data-lf-placement` attribute in
-   `floating-response.ts`, the size observer's guard and the `ready` that `box-acts.ts`
-   calls. Both should read `placed`.
+1. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
+   `let` state left (the comment box's is `unfollow` and `waiting`, and Design mode's
+   tags are `tags` and `queueTags` in `annotations/design.ts`), unscoped registrations, `getService()` lookups, and imperative `atom-read` sites. A read that
+   something drawn or kept depends on becomes a derived Atom, a view's read or a
+   Subscription, and the copy it kept in step goes. A read taken once, as the user acts,
+   becomes `registry.get` in the service that does the act. Renaming a read without
+   taking out what it kept in step doesn't count. The census misses two reads of the
+   floating box's `data-lf-placement` attribute in `floating-response.ts`, the size
+   observer's guard and the `ready` that `box-acts.ts` calls. Both should read `placed`.
 2. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
    synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
    have a widget seat's reading refuse a comment box before the box moves there

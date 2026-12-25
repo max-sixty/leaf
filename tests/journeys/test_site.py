@@ -36,6 +36,17 @@ from interact_support import (
     stored_file,
     wait_for,
 )
+from leaf_support import (
+    LAYER_FILE,
+    kernel_protocol,
+    latest_revision,
+    layer_packages,
+    layer_record,
+    list_revisions,
+    read_events,
+    revision_name,
+    version_revisions,
+)
 from PIL import Image
 from playwright.sync_api import expect
 from render_harness import (
@@ -56,31 +67,28 @@ from render_harness import (
     page_comment,
     panel_menu,
     render_revision,
+    rendered,
     resized,
     root_overflow,
     select,
     sending,
+    start_near_work,
     take_browser_errors,
+    wait_until_ready,
     write,
 )
 
 from journeys import expect_showing
-from leaf.base import files as files_model
 from leaf.base import schema as schema_model
-from leaf.base.event_reader import read_events
-from leaf.base.state import kernel_protocol
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.source import data as data_model
 from leaf.source import file_bindings
-from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
-from leaf.source.registry.storage import layer_packages, layer_record
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
@@ -244,9 +252,9 @@ media_url = site_build.media_url
 
 
 def active_revision_directory(page_dir):
-    revision = files_model.latest_revision(page_dir)
+    revision = latest_revision(page_dir)
     assert revision is not None, f"{page_dir} has no published revision"
-    return Path("revisions") / files_model.revision_name(page_dir, revision)
+    return Path("revisions") / revision_name(page_dir, revision)
 
 
 def opened(page, url):
@@ -321,8 +329,8 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
 
 
 def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
-    """On a phone the site's first two routes stand above it, and it moves down by their
-    height."""
+    """The site's first two routes stand above it on a phone, where it moves down by their
+    height, and take no room in a wider window."""
     source = named_source("wt-merge")
     normal = open_page(browser, serve(source))
     published = open_page(browser, f"{hosted}/examples/wt-merge/")
@@ -332,7 +340,7 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
           const node = document.querySelector(selector);
           const box = node.getBoundingClientRect();
           const routes = document.querySelector('body > .example-nav');
-          const above = node.closest('main') && routes
+          const above = innerWidth < 704 && node.closest('main') && routes
             ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
@@ -350,21 +358,29 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             rendered(page)
         assert published.evaluate(layout) == normal.evaluate(layout)
         routes = published.locator("body > .example-nav a:visible")
-        expect(routes).to_have_text(["leaf", "Examples"] if width == 390 else [])
+        expect(routes).to_have_text(["leaf", "Examples"])
 
 
-def test_an_example_on_a_phone_leads_back_to_its_own_card(hosted, browser):
-    """The front page and the gallery are long, and an app's own browser has no Back."""
-    page = browser.new_page(viewport={"width": 390, "height": 664})
+@pytest.mark.parametrize("width", (390, 1280))
+def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser, width):
+    """The gallery is long, and an app's own browser has no Back."""
+    page = browser.new_page(viewport={"width": width, "height": 664})
     example = "/examples/notification-playground/"
-    for name, route in (("leaf", "/"), ("Examples", "/examples/")):
+    for name, route, arrives_at in (
+        ("leaf", "/", "h1"),
+        (
+            "Examples",
+            "/examples/#example-notification-playground",
+            f'a[href="{example}"]',
+        ),
+    ):
         page.goto(f"{hosted}{example}")
         wait_until_ready(page)
         routes = page.locator("body > .example-nav")
         routes.get_by_role("link", name=name, exact=True).click()
-        page.wait_for_url(f"{hosted}{route}#example-notification-playground")
+        page.wait_for_url(f"{hosted}{route}")
         wait_until_ready(page)
-        expect(page.locator(f'a[href="{example}"]')).to_be_in_viewport()
+        expect(page.locator(arrives_at)).to_be_in_viewport()
 
 
 def test_product_pages_are_published_as_complete_page_records(site):
@@ -375,13 +391,13 @@ def test_product_pages_are_published_as_complete_page_records(site):
         page = site_build.product_page(site, source.name)
         expected = authored_markup(source)
         assert (page / "index.html").read_text() == expected, source.name
-        for name in (schema_model.LAYER_FILE, "events.jsonl"):
+        for name in (LAYER_FILE, "events.jsonl"):
             assert (page / name).is_file(), f"{source.name}: no {name}"
         # The layer and runtime are the serving Leaf's, which the release publishes
         # beside each revision rather than the page holding them
         # (`runtime_selection`).
         assert list((page / "revisions").iterdir()), f"{source.name}: no revisions"
-        revision_2 = files_model.latest_revision(page)
+        revision_2 = latest_revision(page)
         assert revision_2 is not None
         artifact = read_artifact(page, revision_2)
         for path, resource in artifact.resources.items():
@@ -470,23 +486,20 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     gallery_page = site / "examples" / "feature-gallery"
     gallery = manifest["pages"]["/examples/feature-gallery"]
-    revisions = files_model.list_revisions(gallery_page)
+    revisions = list_revisions(gallery_page)
     assert set(gallery["states"]) == {str(revision) for revision in revisions}
     # The revision files the release publishes, beside which a visitor's record saved
     # under an earlier release may hold others (`worker/server/storage.ts`), the protocol
     # that keys the record (`worker/src/index.ts`) and the drafts format that keys its
     # drafts stores (`worker/src/storage.ts`).
     assert gallery["revisions"] == [
-        files_model.revision_name(gallery_page, revision) for revision in revisions
+        revision_name(gallery_page, revision) for revision in revisions
     ]
     for name in gallery["revisions"]:
         assert (assets / "examples" / "feature-gallery" / "revisions" / name).is_dir()
     assert manifest["scope"].startswith(f"{kernel_protocol()}.")
     assert manifest["drafts_format"] == DRAFTS.format
-    assert (
-        gallery["state"]
-        == gallery["states"][str(files_model.latest_revision(gallery_page))]
-    )
+    assert gallery["state"] == gallery["states"][str(latest_revision(gallery_page))]
     for revision, state_path in gallery["states"].items():
         state = json.loads((assets / state_path.lstrip("/")).read_text())
         assert revision in state["browser"]["views"]
@@ -605,7 +618,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         page_dir = site / "examples" / source.stem
         versions = example_versions(source)
         events = read_events(page_dir)
-        mappings = files_model.version_revisions(events)
+        mappings = version_revisions(events)
         operations = data_operations(source)
         contracts = data_model.read_contracts(page_dir)
 
@@ -647,7 +660,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
             )
             assert json.loads(stored.read_text())["value"] == operation["value"]
 
-        for name in ("events.jsonl", schema_model.LAYER_FILE):
+        for name in ("events.jsonl", LAYER_FILE):
             assert (page_dir / name).is_file(), f"{source.name}: no {name}"
         assert (layer_packages(page_dir) or [])[-1:] == [
             f"./{schema_model.PACKAGES_DIR}/{Path(HOSTED_PACKAGE).name}"
@@ -669,7 +682,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     name = "live-progress"
     page_dir, url = served_example(name)
     events = read_events(page_dir)
-    mappings = files_model.version_revisions(events)
+    mappings = version_revisions(events)
     versions = [
         {
             "version": version,
@@ -1072,7 +1085,7 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
 
         for page in pages:
             stack.enter_context(hold_routes(page))
-        revision = files_model.latest_revision(page_dir)
+        revision = latest_revision(page_dir)
         assert revision is not None
         version_url = f"{url}versions/v{revision}.html"
         for page, address in zip(
@@ -1344,7 +1357,7 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
             expect(samples).to_have_count(3)
             # A sample starts its page as it nears the window, and these stand in a
             # shut tab.
-            render_probes_model.start_near_work(page)
+            start_near_work(page)
             for sample in samples.all():
                 expect(sample).to_have_attribute("data-lf-load-state", "ready")
         if source.stem in framed:

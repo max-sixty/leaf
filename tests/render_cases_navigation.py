@@ -3,8 +3,8 @@
 import hashlib
 import json
 
-from click.testing import CliRunner
 from interact_support import WIDGET_FIXTURES
+from leaf_support import read_events, run_leaf, set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -12,14 +12,11 @@ from render_cases_interaction import (
 )
 from render_harness import (
     leaf_page,
+    rendered,
     write,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
-from leaf.source.render_probes import rendered
 from leaf.source.vocabulary import read_page_registry
 
 
@@ -301,7 +298,7 @@ Second paragraph of the note.
 
 
 def actions(page_dir):
-    return [e for e in events_model.read_events(page_dir) if e["kind"] == "action"]
+    return [e for e in read_events(page_dir) if e["kind"] == "action"]
 
 
 NESTED_SUGGESTION = (
@@ -447,19 +444,8 @@ def _publish(page_dir, version, html, note):
     """Save a revision and stamp it, asserting the expected public number."""
     source = html.replace("</body>", f"<!-- test revision {version} -->\n</body>")
     (page_dir / "index.html").write_text(source)
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "stamp",
-            str(page_dir),
-            "--text",
-            note,
-        ],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    assert json.loads(result.output)["version"] == version
+    result = run_leaf("page", "stamp", page_dir, "--text", note)
+    assert json.loads(result.stdout)["version"] == version
 
 
 def compose(page, passage, text=None):
@@ -558,7 +544,7 @@ def data_projection_page(serve):
         layer_widgets={"lf-feed.js": DATA_PROJECTION_MODULE},
     )
     d = serve.page_dir
-    page_data_model.cmd_data_set(
+    set_data(
         d,
         "deployments",
         [

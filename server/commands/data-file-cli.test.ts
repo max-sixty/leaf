@@ -525,6 +525,19 @@ describe("commands/data and commands/file CLI", () => {
             text: "# Updated\n",
           });
           assert.strictEqual(saved.text, "# Updated\n");
+
+          const locks = pathService.join(stateHome, "leaf", "path-locks");
+          yield* fs.remove(locks, { recursive: true });
+          yield* fs.writeFileString(locks, "");
+          const refused = yield* saveFile(pageDir, "values", {
+            revision: saved.revision,
+            text: "# Again\n",
+          }).pipe(Effect.flip);
+          assert.strictEqual(
+            refused.message,
+            "Could not access the bound file: File already exists.",
+          );
+          yield* fs.remove(locks);
         }).pipe(Effect.provide(testLayer));
 
         // Refusal cases: invalid id, missing file, directory, self-grant, binary/UTF-8/mixed/oversize.
@@ -540,7 +553,10 @@ describe("commands/data and commands/file CLI", () => {
           { env },
         );
         assert.strictEqual(missingFile.exitCode, 1);
-        assert.include(JSON.parse(missingFile.stdout).error, "nope.txt");
+        assert.strictEqual(
+          JSON.parse(missingFile.stdout).error,
+          `${pathService.join(dir, "nope.txt")}: No such file or directory`,
+        );
 
         const dirBind = yield* runMainCli(
           ["file", "bind", pageDir, "folder", docsDir],

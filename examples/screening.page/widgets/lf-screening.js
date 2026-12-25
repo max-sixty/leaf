@@ -302,11 +302,15 @@ const Fresh = Mount.makeStream(
     let follows = false;
     const start = () => {
       const back = left.get(lies.of);
+      const lead = host.querySelector("[data-start]");
       if (phone.matches) {
         const top = page.scrollTop + host.closest(".sheet").getBoundingClientRect().top;
         // The next paper of a pile takes the window; a pile just pressed keeps its name.
         const next = follows && lies.trips === trips;
-        const to = back ?? (next ? top : Math.min(page.scrollTop, top));
+        // So does a box to type in, or the phone's keyboard would cover it.
+        const to = lead?.matches("input")
+          ? top
+          : (back ?? (next ? top : Math.min(page.scrollTop, top)));
         if (scrollMoves(page, { top: to }))
           page.scrollTo({ top: to, behavior: "instant" });
         trips = lies.trips;
@@ -314,7 +318,6 @@ const Fresh = Mount.makeStream(
       } else if (scrollMoves(host, { top: back ?? 0 }))
         host.scrollTo({ top: back ?? 0, behavior: "instant" });
       const now = host.ownerDocument.activeElement;
-      const lead = host.querySelector("[data-start]");
       if (lead && (now === host.ownerDocument.body || widget.contains(now)))
         // A paper arrives with the keys already on it, which needs no ring.
         if (lead.matches("input")) focusDestination(lead, "move");

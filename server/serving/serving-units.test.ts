@@ -4,6 +4,8 @@
 import { BunServices } from "@effect/platform-bun";
 import {
   ConfigProvider,
+  DateTime,
+  Deferred,
   Effect,
   Fiber,
   FileSystem,
@@ -11,6 +13,7 @@ import {
   Path,
   Queue,
   Ref,
+  Stream,
 } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it, vi } from "vitest";
@@ -18,16 +21,20 @@ import { ChildProcessSpawner } from "effect/process";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
+import { PAGE_CLAIM } from "../agents/schemas";
+import { Wake } from "../agents/wake";
 import { handoverOutcomeFromExitStatus } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
+import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { parseSourceDocument } from "../source/html";
 import { bindConnection, fetchConnection } from "./connections";
 import { readDrafts, writeDraft } from "./drafts";
@@ -40,6 +47,8 @@ import {
   pagesReading,
   startListingPublisher,
 } from "./listing-publisher";
+import { makeLivePageSource } from "./page-source";
+import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { HandoverRunner, WakeNotifier } from "./services";
@@ -221,6 +230,25 @@ describe("server/serving/drafts", () => {
             record: { attempt: "given_up", text: "Will s" },
           });
           expect(late).toMatchObject({ written: false, settled: true, record: null });
+
+          // So is one that carried the reply a refusal gave back with its comment
+          const withReply = (attempt: string, unanswered: string[] = []) =>
+            writeDraft(pageDir, {
+              context: "comment:p1",
+              expect: [],
+              unanswered,
+              record: { attempt, text: attempt, held: "A reply", heldAttempt: "reply" },
+            });
+          yield* withReply("replacement", ["given_up_with_reply"]);
+          yield* writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: ["replacement"],
+            record: { attempt: "replacement", settled: true, heldAttempt: "reply" },
+          });
+          expect(yield* withReply("given_up_with_reply")).toMatchObject({
+            written: false,
+            record: null,
+          });
 
           // Words sent and still unanswered, which later saves only replace, can come back
           const save = (
@@ -550,6 +578,156 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(keyPage).toContain("const icon = button.firstElementChild;");
           expect(keyPage).toContain('say("copy", "Copy code");');
           expect(keyPage).not.toContain("showAction");
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("names a page's threads once its session can, though no file of the page changed", async () => {
+    const named = Deferred.makeUnsafe<void>();
+    let asked = 0;
+    const wakeLayer = Layer.succeed(WakeNotifier, {
+      wakePage: () => Effect.void,
+      wakeInterrupted: () => Effect.void,
+      wakeRetryAt: () => Effect.succeed(null),
+      nameAdmittedThread: () => Effect.void,
+      titleUntitledThreads: () =>
+        Effect.suspend(() => {
+          asked += 1;
+          return asked < 3
+            ? Effect.succeed(false)
+            : Deferred.succeed(named, undefined).pipe(Effect.as(true));
+        }),
+    });
+    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const home = yield* StateHome;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-naming-" });
+          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "naming",
+            generation: "g1",
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: temp,
+          });
+          const source = yield* makeLivePageSource(pageDir);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: Effect.succeed(Stream.never),
+          });
+          yield* Deferred.await(named);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("sends a failed wake again once its retry is due, though no file of the page changed", async () => {
+    const sentAgain = Deferred.makeUnsafe<void>();
+    let asked = 0;
+    let sent = 0;
+    const wakeLayer = Layer.succeed(WakeNotifier, {
+      wakePage: () => Effect.void,
+      wakeInterrupted: () =>
+        Effect.suspend(() => {
+          sent += 1;
+          return sent === 2
+            ? Deferred.succeed(sentAgain, undefined).pipe(Effect.asVoid)
+            : Effect.void;
+        }),
+      // The harness tells of the failure once the look that sent the wake is over.
+      wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
+      nameAdmittedThread: () => Effect.void,
+      titleUntitledThreads: () => Effect.succeed(true),
+    });
+    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-retry-" });
+          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+          const source = yield* makeLivePageSource(pageDir);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: Effect.succeed(Stream.never),
+          });
+          yield* Deferred.await(sentAgain);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("records why a wake failed once while the cause stays, whatever finds nothing to do between", async () => {
+    const unread = Effect.fail(new RefusedError({ reason: "the log can't be read" }));
+    let looks = 0;
+    const broken = Layer.effect(
+      Wake,
+      Effect.map(Wake, (wake) =>
+        Wake.of({
+          ...wake,
+          wakePage: () => unread,
+          wakeInterrupted: () =>
+            Effect.suspend(() => ((looks += 1) === 1 ? unread : Effect.succeed(false))),
+        }),
+      ),
+    );
+    const layer = WakeNotifier.liveLayer.pipe(
+      Layer.provide(broken),
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-untold-" });
+          const pageDir = pathService.join(temp, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Untold</title></head><body><main><p>Hello</p></main></body></html>",
+          );
+          yield* activateSource(pageDir);
+          const notifier = yield* WakeNotifier;
+          const live = yield* (yield* Presence).liveFacts(pageDir, null);
+          const { record } = yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Still there?",
+            }),
+          );
+          for (let look = 0; look < 2; look += 1) {
+            yield* notifier.wakeInterrupted(pageDir, live);
+            yield* notifier.wakePage(pageDir, record);
+          }
+          const failures = (yield* readObservations(pageDir)).filter(
+            (each) => each["type"] === "wake_failed",
+          );
+          expect(failures).toHaveLength(1);
+          expect(failures[0]!["detail"]).toContain("the log can't be read");
         }),
       ).pipe(Effect.provide(layer)),
     );

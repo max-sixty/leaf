@@ -10,16 +10,17 @@ from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    OUTSTANDING,
     allow_clipboard,
     consume_browser_errors,
     holding,
     leaf_page,
     open_page,
+    rendered,
+    start_near_work,
+    wait_until_ready,
     watched,
 )
-
-from leaf.source import render_probes as render_probes_model
-from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -44,9 +45,7 @@ NESTED = (
 
 
 def readiness(frame):
-    stage = frame.evaluate(
-        render_probes_model.OUTSTANDING, {"held": None, "through": None}
-    )
+    stage = frame.evaluate(OUTSTANDING, {"held": None, "through": None})
     return None if stage == "ready" else stage
 
 

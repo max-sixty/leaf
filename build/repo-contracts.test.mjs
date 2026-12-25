@@ -46,14 +46,21 @@ function shippedPayloadFiles() {
   return payload;
 }
 
+// A citation names a Markdown file, as a path or a file name, and the section's words in
+// double quotes after a comma: `tests/AGENTS.md`, "Races".
 const CITATION =
   /(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.md)`?(?:'s)?,\s*\\?"([^"\n]{2,160}?)\\?"/g;
 const CITED = /\.md`?(?:'s)?,/;
+// A citation wraps where its sentence does, in prose or behind a comment's marker, and in
+// Python across two adjacent string literals. A path wraps after one of its slashes.
 const LITERALS_JOINED = /(['"])[ \t]*\n[ \t]*\1/g;
 const WRAP = String.raw`[ \t]*\n[ \t]*(?:#+|\/\/+|\*|--|;+|>)?[ \t]*`;
 const PATH_WRAP = new RegExp(`/${WRAP}`, "g");
 const LINE_WRAP = new RegExp(WRAP, "g");
+// A section's name: a heading, or the bold words that open a rule, as
+// `- **Controls stay where the user aims.**` does.
 const SECTION = /^(?:#{1,6}[ \t]+(.+?)[ \t#]*|[ \t]*(?:[-*][ \t]+)?\*\*(.+?)\*\*.*)$/gm;
+// A quotation this long cites a sentence it quotes, wherever the sentence stands.
 const SENTENCE_WORDS = 6;
 
 function words(text) {

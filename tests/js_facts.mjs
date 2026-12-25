@@ -8,8 +8,7 @@
 //   node tests/js_facts.mjs marks FILE...     {file: [mark]} classes and data attributes written
 //
 // Every module is read with oxc, which parses JavaScript and TypeScript, the language
-// chosen by the file's extension, into one ESTree, so a TypeScript module's exported
-// types and interfaces are exports like its values.
+// chosen by the file's extension, into one ESTree.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseSync } from "oxc-parser";

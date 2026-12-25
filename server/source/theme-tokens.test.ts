@@ -3,10 +3,9 @@ import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { pluginRoot, statIfExists } from "../storage/files";
+import { pluginRoot } from "../storage/files";
 import { cssDeclarations, parseStylesheet, serializeComponentValues } from "./css";
 import { leafIdioms } from "./registry";
-import { isVendorPath } from "./urls";
 
 const NAME_RE = /(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])/g;
 const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
@@ -26,16 +25,13 @@ const globFiles = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const exclude = options?.excludeVendorAndDts ?? false;
+  const patterns = options?.excludeVendorAndDts
+    ? [pattern, "!**/vendor/**", "!**/*.d.ts"]
+    : pattern;
   const out: Array<string> = [];
   for (const root of roots) {
-    for (const rel of (yield* fs.glob(pattern, { root })).sort()) {
-      const normalized = rel.replaceAll("\\", "/");
-      if (exclude && (isVendorPath(normalized) || normalized.endsWith(".d.ts"))) {
-        continue;
-      }
-      const full = pathService.join(root, rel);
-      if ((yield* statIfExists(full))?.type === "File") out.push(full);
+    for (const rel of (yield* fs.glob(patterns, { root })).sort()) {
+      out.push(pathService.join(root, rel));
     }
   }
   return out;

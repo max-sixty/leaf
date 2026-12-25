@@ -30,7 +30,10 @@ const bundleKernel = Effect.fnUntraced(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const script = pathService.join(repoRoot, "build", "runtime-bundle.mjs");
   const code = yield* spawner.exitCode(
-    ChildProcess.make("node", [script, assetsDir, kernelDir]),
+    ChildProcess.make("node", [script, assetsDir, kernelDir], {
+      stdout: "inherit",
+      stderr: "inherit",
+    }),
   );
   expect(code).toBe(0);
 });

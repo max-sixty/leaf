@@ -2,7 +2,7 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Effect, type Layer, Path, Result, Schema } from "effect";
+import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -549,9 +549,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             "Leaf-Layer": wholeState.layer.identity,
           });
         }).pipe(
-          Effect.catch((error) => {
+          Effect.catchCause((cause) => {
+            if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
+            const error = Cause.squash(cause);
             const [status, body] = eventFault(posted, errorMessage(error));
-            return Effect.succeed(jsonOk(body, status));
+            return Effect.as(ctx.onFault?.(error) ?? Effect.void, jsonOk(body, status));
           }),
         );
       }),

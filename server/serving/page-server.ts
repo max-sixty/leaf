@@ -179,28 +179,37 @@ const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
   );
 };
 
+interface FaultedRequest {
+  readonly pageDir: string;
+  readonly writable: boolean;
+  readonly method: string;
+  readonly path: string;
+  readonly routeContext: Context.Context<PageRouteServices>;
+}
+
+const recordRequestFault = (
+  error: unknown,
+  info: FaultedRequest,
+): Effect.Effect<void> =>
+  Effect.logError(error).pipe(
+    Effect.andThen(
+      info.writable
+        ? noteServerFault(info.pageDir, "server_fault", error, null, {
+            method: info.method,
+            path: info.path,
+          }).pipe(Effect.provideContext(info.routeContext), Effect.asVoid)
+        : Effect.void,
+    ),
+  );
+
 const handleServerCause = (
   cause: Cause.Cause<unknown>,
-  info: {
-    readonly pageDir: string;
-    readonly writable: boolean;
-    readonly method: string;
-    readonly path: string;
-    readonly routeContext: Context.Context<PageRouteServices>;
-  },
+  info: FaultedRequest,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
   if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
   const error = Cause.squash(cause);
-  const detail = errorMessage(error);
-  const recordFault = info.writable
-    ? noteServerFault(info.pageDir, "server_fault", error, null, {
-        method: info.method,
-        path: info.path,
-      }).pipe(Effect.provideContext(info.routeContext), Effect.asVoid)
-    : Effect.void;
-  return Effect.logError(cause).pipe(
-    Effect.andThen(recordFault),
-    Effect.andThen(jsonError(detail, 500)),
+  return recordRequestFault(error, info).pipe(
+    Effect.andThen(jsonError(errorMessage(error), 500)),
   );
 };
 
@@ -444,6 +453,13 @@ const pageMiddleware =
         }),
       );
 
+      const faulted: FaultedRequest = {
+        pageDir: options.source.pageDir,
+        writable: options.source.writable,
+        method,
+        path: decodedPagePath,
+        routeContext: options.routeContext,
+      };
       const produceResponse = Effect.gen(function* () {
         if (!authorized) {
           const closeConn = method === "POST";
@@ -521,21 +537,12 @@ const pageMiddleware =
           noteEventFindings: (codes) => {
             if (codes.length > 0) eventFindingCodes = codes;
           },
+          onFault: (error) => recordRequestFault(error, faulted),
           dispatch,
         };
 
         return yield* dispatch(ctx, routedRequest);
-      }).pipe(
-        Effect.catchCause((cause) =>
-          handleServerCause(cause, {
-            pageDir: options.source.pageDir,
-            writable: options.source.writable,
-            method,
-            path: decodedPagePath,
-            routeContext: options.routeContext,
-          }),
-        ),
-      );
+      }).pipe(Effect.catchCause((cause) => handleServerCause(cause, faulted)));
 
       if (!effective.peerIsLoopback) {
         return yield* compressNonLoopback(produceResponse);

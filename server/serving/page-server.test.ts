@@ -7,12 +7,22 @@
  * timing-based pass/fail assertions.
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
+import {
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  PlatformError,
+  Ref,
+} from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
+import * as fsOps from "../platform/fs-ops";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -1775,6 +1785,44 @@ describe("what a live page's server answers", () => {
         expect(yield* json(refused)).toEqual({
           error: "image exceeds the 10 MiB limit",
         });
+      }),
+    ));
+
+  it("names what failed when an event can't be written", () =>
+    onLivePage(({ pageDir, post }) =>
+      Effect.gen(function* () {
+        const comment = {
+          kind: "comment",
+          revision: 1,
+          text: "Hi",
+          attempt: "full_disk_000001",
+        };
+        const full = new Error("ENOSPC: no space left on device, write");
+        const writes = vi.spyOn(fsOps, "appendFdAtomic").mockImplementationOnce((fd) =>
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "append",
+              pathOrDescriptor: `fd:${fd}`,
+              cause: full,
+            }),
+          ),
+        );
+        const failed = yield* post("/api/event", comment).pipe(
+          Effect.ensuring(Effect.sync(() => writes.mockRestore())),
+        );
+        expect(failed.status).toBe(500);
+        expect(yield* json(failed)).toEqual({
+          ok: false,
+          error: expect.stringContaining(full.message),
+          attempt: comment.attempt,
+        });
+        const [fault] = yield* readObservations(pageDir, { types: ["server_fault"] });
+        expect(fault?.["detail"]).toContain(full.message);
+        expect(fault?.["path"]).toBe("/api/event");
+
+        expect((yield* post("/api/event", comment)).status).toBe(200);
       }),
     ));
 });

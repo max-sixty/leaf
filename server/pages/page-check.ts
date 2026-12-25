@@ -19,6 +19,7 @@ import {
   Schema,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { revisionAdvice } from "../agents/advice";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/index";
 import { Inference } from "../agents/inference/index";
 import { Presence } from "../agents/presence";
@@ -75,7 +76,11 @@ import {
   readPackageBytes,
   readPublicModules,
 } from "../source/layer-sheets";
-import { captureCandidateArtifact, RevisionCache } from "../source/revisions";
+import {
+  captureCandidateArtifact,
+  latestRevision,
+  RevisionCache,
+} from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { canonicalPath, expandHome, pluginRoot, statIfExists } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -102,7 +107,7 @@ const isPinnedViewport: Effect.Effect<boolean> = Config.option(
   Effect.map((opt) => Option.isSome(opt) && opt.value === "fixed"),
 );
 
-const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
+export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   DesktopReading,
@@ -133,7 +138,7 @@ const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
   };
 });
 
-const userEngine = Effect.fn("pageCheck.userEngine")(function* (
+export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   "chromium" | "firefox",
@@ -257,7 +262,7 @@ const summarizeBrowserCheck = (
   };
 };
 
-const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")(
+export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")(
   function* (
     pageDir: string,
     snapshot: CapturedPageSnapshot,
@@ -444,8 +449,19 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
             ? (yield* cmdLintPagePackages(canonicalDir)).findings
             : [];
         const otherDrafts = yield* otherVersionDrafts(canonicalDir);
+        const activation = yield* prospectiveActivation(
+          canonicalDir,
+          events,
+          result,
+        ).pipe(Effect.orElseSucceed(() => null));
+        const advice = yield* revisionAdvice(canonicalDir, result, {
+          events,
+          activation,
+          after: (latestRevision(events) ?? 0) - 1,
+        });
         const staticFindings: Array<SourceFinding> = [
           ...result.errors.map(toSourceFinding),
+          ...advice.map(toSourceFinding),
           ...linted,
           ...otherDrafts,
         ];
@@ -463,11 +479,6 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           } as const;
         }
 
-        const activation = yield* prospectiveActivation(
-          canonicalDir,
-          events,
-          result,
-        ).pipe(Effect.orElseSucceed(() => null));
         const log = activation !== null ? [...events, activation] : events;
         const snapshot = yield* capturePageSnapshot(
           canonicalDir,

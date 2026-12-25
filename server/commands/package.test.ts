@@ -497,7 +497,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         "styles/part.css": '@import "./deeper.css";\n',
         "styles/deeper.css": "main { outline: 3px solid teal; }\n",
         "instructions/author.md": "Use the kit.\n",
-        "widgets/lf-kit.js": "export default 1;\n",
+        "widgets/kit.js": "export default 1;\n",
         "vendor/kit/one.js": "export const one = 1;\n",
       };
       const write = Effect.fnUntraced(function* (rel: string, text: string) {

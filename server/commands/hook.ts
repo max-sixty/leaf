@@ -46,6 +46,12 @@ const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError>
 };
 
 /**
+ * What starts a page's server, loaded as a process that may outlive its copy of Leaf
+ * begins, so that it runs one copy throughout.
+ */
+const loadHosting = Effect.promise(() => import("../pages/hosting"));
+
+/**
  * `leaf hook --harness <name> [--if-claimed] [--watch] [--pages] [--fork]`
  */
 export const hookCommand = Command.make(
@@ -87,6 +93,7 @@ export const hookCommand = Command.make(
       const stdinText = yield* readStdin;
       const payload = yield* parseHookPayload(stdinText);
       const hooks = yield* Hooks;
+      if (watch) yield* loadHosting;
       yield* hooks
         .dispatchHook(harness, payload, { ifClaimed, watch, pages, fork })
         .pipe(
@@ -172,13 +179,14 @@ const codexRunCommand = Command.make(
           exitCode: 2,
         });
       }
+      yield* loadHosting;
       const exitCode = yield* withAnswering(answerFd, lockFd, (ready) =>
         runAdapter(parsed, codexPath, { onReady: () => ready({}) }),
       );
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });
       }
-    }).pipe(Effect.provide(LiveAgentsLayer)),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   printsItself,
   multiValueFlags({ "--starter": 2 }),

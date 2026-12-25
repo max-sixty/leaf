@@ -68,6 +68,40 @@ interface FixtureValues {
   readonly findings?: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
+export const PLACEMENTS =
+  "--quote with the words that now show the change, such as those that replaced the " +
+  "thread's words or, after a cut, carry their point, --element with the element that " +
+  "shows it, or --detach where nothing on the page does";
+
+interface AuthoredBlock {
+  readonly tag: string;
+  readonly line: number;
+  readonly enclosing?: string;
+}
+
+const authoredBlocks = (elements: ReadonlyArray<AuthoredBlock>): string => {
+  const runs: Array<Array<AuthoredBlock>> = [];
+  for (const element of elements) {
+    const run = runs.at(-1);
+    if (run?.[0]!.tag === element.tag && run[0]!.enclosing === element.enclosing) {
+      run.push(element);
+    } else {
+      runs.push([element]);
+    }
+  }
+  return runs
+    .map((run) => {
+      const { tag, line, enclosing } = run[0]!;
+      const last = run.at(-1)!.line;
+      return (
+        `${run.length > 1 ? `${run.length} ` : ""}<${tag}> ` +
+        (line === last ? `(line ${line})` : `(lines ${line}\u2013${last})`) +
+        (enclosing !== undefined ? ` in #${enclosing}` : "")
+      );
+    })
+    .join(", ");
+};
+
 const jsonValue = (value: unknown): string => JSON.stringify(value);
 const jsonInline = (value: unknown): string => canonicalJsonString(value);
 
@@ -819,6 +853,91 @@ const CHECK_TEMPLATES = {
       (v.element
         ? `on #${v.element} as a whole, with the quote above its messages`
         : "in Threads, on no passage"),
+  ),
+  "inert-allocation": defineTemplate(
+    (
+      at,
+      v: {
+        readonly line: number;
+        readonly attr: string;
+        readonly value: string;
+        readonly holds: "flow" | "content";
+      },
+    ) =>
+      `${bearing(at, v.attr, v.line, jsonInline(v.value))} has no effect: ` +
+      (v.holds === "flow"
+        ? "the element takes no width of its own, so put it on the block inside that needs the room"
+        : "only a block inside body, other than main, takes it, so put it on the block that needs it"),
+  ),
+  "literal-markdown": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
+  ),
+  "unpointable-section": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `unpointable \u2014 a reader cannot point at a whole section with no id: ${authoredBlocks(v.elements)}; give each an id`,
+  ),
+  unpointable: defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `unpointable \u2014 these blocks have no id, nor does anything enclosing them, so element selection has no target: ${authoredBlocks(v.elements)}; give the page's sections ids, or each block a reader may point at alone`,
+  ),
+  "unpointable-wide": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `unpointable \u2014 a comment aimed at a block with no id lands on the whole of the element named: ${authoredBlocks(v.elements)}; give each block its own id`,
+  ),
+  "unreadable-data": defineTemplate(
+    (_at, v: { readonly source: string; readonly error: string }) =>
+      `data source unreadable: ${v.error}`,
+  ),
+  "relocated-anchor": defineTemplate(
+    (_at, v: { readonly thread: string; readonly element: string | null }) =>
+      `open thread ${v.thread} anchor no longer resolves; its revision moves it ` +
+      (v.element !== null
+        ? `to element ${formatQuoted(v.element)}; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+        : "to a detached thread; a reply in it with --quote or --element places it again"),
+  ),
+  "dropped-quote": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly thread: string;
+        readonly element: string;
+        readonly quote: string;
+      },
+    ) =>
+      `Leaf's reading of the data #${v.element} draws doesn't find ${formatQuoted(v.quote)}, which open thread ${v.thread} quotes; if a change rewrote or cut those words, place the thread with a reply in it: ${PLACEMENTS}`,
+  ),
+  "covered-rewrite": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly marked: boolean;
+        readonly page: string;
+      },
+    ) =>
+      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, write them into the user's text and ` +
+      (v.marked
+        ? `mark it \`restated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
+        : "mark it `restated`"),
+  ),
+  "another-leaf-serving": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly page: string;
+        readonly path: unknown;
+        readonly commit?: unknown;
+        readonly installed?: unknown;
+      },
+    ) =>
+      `${v.page}'s server runs the Leaf at ${v.path}` +
+      (v.commit !== undefined
+        ? ` (${v.commit})`
+        : v.installed !== undefined
+          ? ` (installed ${v.installed})`
+          : "") +
+      `, not this one, so the user's tab may not draw what this Leaf checked; restart it with \`leaf server start ${v.page}\``,
   ),
 } as const;
 

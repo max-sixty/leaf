@@ -56,7 +56,7 @@ const JOINS: ReadonlySet<string> = new Set(SPEC.phrasing);
 const BLOCKS: ReadonlySet<string> = new Set(SPEC.blocks);
 const CLOSING: ReadonlySet<string> = new Set(SPEC.closing);
 const OPENING: ReadonlySet<string> = new Set(SPEC.opening);
-const COLLAPSE_RE = new RegExp(
+export const COLLAPSE_RE = new RegExp(
   `[${[...COLLAPSE]
     .sort()
     .join("")

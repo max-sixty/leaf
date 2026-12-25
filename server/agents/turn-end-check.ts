@@ -766,10 +766,9 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                   const stale = current && item.kind === "stale";
                   const fixed =
                     stale && item.edit
-                      ? yield* fixPage(pageDir, item.edit, {
-                          alreadyLocked: true,
-                          txn,
-                        }).pipe(Effect.orElseSucceed(() => null))
+                      ? yield* fixPage(pageDir, txn, item.edit).pipe(
+                          Effect.orElseSucceed(() => null),
+                        )
                       : null;
                   if (fixed !== null) {
                     changed.push({ page: pageDir, ...fixed });

@@ -19,7 +19,7 @@ import { Delivery } from "./delivery";
 import { lineAsk, lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { lightFork, readAnswer, WORDS_SCHEMA } from "./instructions";
-import { activatedLine, diffChanges, fixPage, fixedSource } from "./page-repair";
+import { activatedLine, diffChanges, fixPage } from "./page-repair";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
@@ -76,7 +76,7 @@ const makeForkLayer = (env: Record<string, string | undefined>) => {
 };
 
 describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check", () => {
-  it("computes word diffs, safe single-occurrence fixedSource swaps, and pageText caps", () => {
+  it("computes word diffs and pageText caps", () => {
     const changes = diffChanges(
       "Status is draft right now\nSecond paragraph unchanged",
       "Status is shipped right now\nSecond paragraph unchanged",
@@ -85,40 +85,6 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
     const line = activatedLine("/tmp/p", changes, [{ summary: "Updated status." }]);
     assert.include(line, '"draft" to "shipped"');
     assert.include(line, "Updated status");
-
-    // Safe single-occurrence replacement preserving whitespace.
-    const html = "<html><body><p>Build status:\n  pending\nnow.</p></body></html>";
-    const ok = fixedSource(html, {
-      words: "Build status: pending now.",
-      replacement: "Build status: green now.",
-    });
-    assert.isDefined(ok);
-    assert.deepStrictEqual(ok![1], { old: "pending", new: "green" });
-    assert.include(ok![0], "Build status:\n  green\nnow.");
-
-    // Refuses HTML tags in replacement.
-    assert.isUndefined(
-      fixedSource(html, {
-        words: "pending",
-        replacement: "<b>green</b>",
-      }),
-    );
-
-    // Refuses ambiguous multi-occurrence words.
-    assert.isUndefined(
-      fixedSource("<html><body><p>pending</p><p>pending</p></body></html>", {
-        words: "pending",
-        replacement: "green",
-      }),
-    );
-
-    // Refuses <pre> word-count change across line breaks.
-    assert.isUndefined(
-      fixedSource("<html><body><pre>alpha\nbeta</pre></body></html>", {
-        words: "alpha beta",
-        replacement: "one two three",
-      }),
-    );
 
     // Truncates pageText past PAGE_TEXT_CHARS on a line boundary.
     const big = `${"a".repeat(1000)}\n`.repeat(350);
@@ -449,7 +415,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
   );
 
   it.live(
-    "formats block-per-line pageFacts (Hold N), fires multi-round lineLook after settled 2-msg round (Hold O), locks fixPage (Rarer #4), and records failed transaction errors (Rarer #5)",
+    "formats block-per-line pageFacts (Hold N), fires multi-round lineLook after settled 2-msg round (Hold O), fixes a page's words (Rarer #4), and records failed transaction errors (Rarer #5)",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -629,11 +595,13 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
             [msg3.id],
           );
 
-          // Rarer #4: standalone fixPage acquires directory lock and cleanly updates index.html!
-          const fixed = yield* fixPage(pageDir, {
-            words: "First 🎉 block paragraph.",
-            replacement: "Updated 🎉 block paragraph.",
-          });
+          // Rarer #4: fixPage cleanly updates index.html inside a page transaction!
+          const fixed = yield* withPageTransaction(pageDir, {}, (txn) =>
+            fixPage(pageDir, txn, {
+              words: "First 🎉 block paragraph.",
+              replacement: "Updated 🎉 block paragraph.",
+            }),
+          );
           assert.deepStrictEqual(fixed, {
             old: "First",
             new: "Updated",

@@ -324,6 +324,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const tailStore = yield* makeTailStore();
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const dataTurn = yield* Semaphore.make(1);
+  let last = 0; // when the last answer was taken, in ms
 
   // Shared single-reading SSE broadcaster (zero disk I/O while `newsSubs === 0`).
   const newsBus = yield* PubSub.sliding<NewsPushEvent>(8);
@@ -727,26 +728,24 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
                   .registry
             : EMPTY_COMPOSED_REGISTRY;
         // A tab orders its data by `taken` (`acceptData`), so readings of it take turns.
-        const { data, filesMap, taken } = yield* dataTurn.withPermits(1)(
+        const taking = yield* dataTurn.withPermits(1)(
           Effect.gen(function* () {
             return {
               data: yield* readData(canonicalDir, activeRegistry),
-              filesMap: yield* grantedFiles(canonicalDir),
-              taken: (yield* Clock.currentTimeMillis) / 1000,
+              files: yield* grantedFiles(canonicalDir),
+              taken: (last = Math.max(last + 1, yield* Clock.currentTimeMillis)) / 1000,
             };
           }),
         );
 
         const reading = buildServedReading({
+          ...taking,
           now: base.now,
-          taken,
           activeRevision: base.activeRev,
           events: base.events,
           allRevisions: base.allRevs,
           revisions: base.loadedRevs,
           work: base.work,
-          data,
-          files: filesMap,
           presence: base.present,
           preview,
           publication: options.publication,

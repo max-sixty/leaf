@@ -1,9 +1,8 @@
-/* Compiled from copy-control.ts by build/typescript.mjs; edit that file. */ /* Leaf's copy control: a native `<button>` that copies its `value` (or a referenced
- * element's text) to the clipboard and shows the result on its own face, swapping its
- * symbol to a check or a cross for a moment, while Leaf says the same words in its
- * status line and live region, since focus need not be on the control to have pressed
- * it. Every copy Leaf offers is this one control, so a code block and the floating
- * panel's About rows look and answer alike.
+/* Compiled from copy-control.ts by build/typescript.mjs; edit that file. */ /* Leaf's copy control: a native `<button>` that copies its `value` to the clipboard and
+ * shows the result on its own face, swapping its symbol to a check or a cross for a
+ * moment, while Leaf says the same words in its status line and live region, since focus
+ * need not be on the control to have pressed it. Every copy Leaf offers is
+ * this one control, so a code block and About this page look and answer alike.
  * A control wired onto a button an Effect UI view drew keeps that press's face.
  * A failed copy loses nothing and the press can be made again, so its words pass as a
  * notice rather than standing as an error. */
@@ -12,7 +11,6 @@ import { keeps } from "../lib/keeps.js";
 import { Notifications } from "./notifications.js";
 import { getService } from "../base/document-context.js";
 import { focused, focusDestination } from "../dom/focus.js";
-import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -92,19 +90,6 @@ async function writeClipboard(value        , trigger         )                  
 
 
 
-
-function textFrom(button             , from        ) {
-  const message = button.closest(MESSAGE_BODY);
-  const scoped = message?.querySelector(`[id="${CSS.escape(from)}"]`) ?? null;
-  if (scoped) return scoped.textContent ?? "";
-  const root = button.getRootNode();
-  const target =
-    (root instanceof Document || root instanceof ShadowRoot
-      ? root.getElementById(from)
-      : null) ?? document.getElementById(from);
-  return target?.textContent ?? "";
-}
-
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
  *  Returns the teardown that removes the listener and cancels any pending icon reset. */
@@ -144,19 +129,12 @@ function wireCopy(
     }, FEEDBACK_MS);
   };
   const copy = async () => {
-    const {
-      value: explicit,
-      success,
-      error,
-      action = "copy",
-      from,
-      beforeCopy,
-    } = current();
+    const { value: explicit, success, error, action = "copy", beforeCopy } = current();
     const value = beforeCopy
       ? beforeCopy(button)
       : explicit !== undefined
         ? explicit
-        : button.value || (from ? textFrom(button, from) : "");
+        : button.value;
     const copied = await writeClipboard(value, button);
     if (!active) return;
     showFeedback(copied, action, copied ? success : error);
@@ -190,13 +168,12 @@ const CopyMountArgs = {
   success: Schema.String,
   error: Schema.String,
   action: Schema.optional(Schema.String),
-  from: Schema.optional(Schema.String),
   beforeCopy: Schema.optional(BeforeCopy),
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
- *  `pressAttributes`): its value (or `from` element id, or `beforeCopy`, which reads it
- *  from the pressed button), outcome messages, and optional `action` symbol to restore
+ *  `pressAttributes`): its value (or `beforeCopy`, which reads it from the
+ *  pressed button), outcome messages, and optional `action` symbol to restore
  *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
  *  `Press`). Wire it before commit because a command chosen from the reference can
  *  press a newly drawn button as the view commits. */
@@ -216,7 +193,7 @@ export const PresentCopy = Mount.make(
 
 /** Stream Mount wiring Leaf's copy behavior on a `<button>` and emitting `"copied"` or
  *  `"error"` on each press, for views that update their own state after a copy (such as
- *  closing the floating panel's menu or showing inline diagnostics copy status). */
+ *  closing the floating panel's menu). */
 export const WatchCopy = Mount.makeStream(
   "WatchCopy",
   { args: CopyMountArgs },

@@ -352,11 +352,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
     `Schema`s with typed findings and `Result` instead of thrown errors. Deleted Python
     `cmd_reference` / `require_candidate` (`src/leaf/source/vocabulary.py`),
     `composed_instructions` / `LayerVocabulary.instructions`
-    (`src/leaf/source/layer.py`), `cmd_inspect` (`src/leaf/serving/page_inspection.py`,
-    keeping `inspect_artifact` for `http_routes.py`), and
-    `tests/model/test_page_inspection.py` (keeping
-    `tests/process/test_page_inspection.py` for `/api/inspect` and thin Click handoff
-    stubs in `cli.py`).
+    (`src/leaf/source/layer.py`), `cmd_inspect` (`src/leaf/serving/page_inspection.py`), and
+    `tests/model/test_page_inspection.py` (keeping thin Click handoff stubs in
+    `cli.py`).
   - **Stage 2G+2H (`#11398` — package CLI and static linters):** ported `package list`,
     `package init`, `package install`, `package run`, static `package check`, unlisted
     `page _lint-packages`, `leaf-dev lint`, and canonical pure-JS CSS, JS, and package
@@ -432,9 +430,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 - Complete any remaining `#10097` TypeScript Playwright migration for `tests/browser/`,
   `tests/journeys/`, `tests/smoke/`, and `tests/process/` files, retiring
   `tests/conftest.py`'s `sys.executable -m leaf` wiring, `tests/render_harness.py`,
-  `tests/interact_support.py`, in-page Python caller codegen, and
-  `tests/served_records.py` (keeping `tests/js_facts.mjs` only where browser AST checks
-  still have callers). Move each CI tier as its tests land.
+  `tests/interact_support.py`, and in-page Python caller codegen (keeping
+  `tests/js_facts.mjs` only where browser AST checks still have callers). Move each CI
+  tier as its tests land.
 - Apply the maintainer's Stage 4 decision on `dev/leaf_dev/` and `dev/tests/` (either
   port all of `dev/leaf_dev/` to TypeScript to remove Python from the repository, or
   keep standalone analysis and eval scripts in Python calling `bin/leaf`).

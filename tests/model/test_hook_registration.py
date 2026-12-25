@@ -250,7 +250,10 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (woke.returncode, woke.stdout) == (2, ""), woke.stderr
     assert woke.stderr.startswith(f"{claimed} has new input")
 
-    # The wake quotes the user whole, past what a pipe holds at once.
+    # The turn that wake opened ends. The next quotes the user whole, past what a pipe
+    # holds at once.
+    sessions_model.open_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     pasted = "seed " * 40_000 + "but not on Sunday"
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": pasted}

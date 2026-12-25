@@ -466,8 +466,12 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           ...otherDrafts,
         ];
 
+        const undrawable = result.errors.some(
+          ({ code }) => code === "head-count" || code === "body-count",
+        );
         if (
           result.artifact === null ||
+          undrawable ||
           (result.errors.length > 0 && !options.screens)
         ) {
           return {

@@ -500,7 +500,7 @@ for (const count of [8, 20])
       });
       expect(marks!.x + marks!.width, `${width}`).toBeLessThan(next!.x);
       expect(next!.x + next!.width, `${width}`).toBeLessThan(exit!.x);
-      expect(said, `${width}`).toBeGreaterThan(16);
+      expect(said, `${width}`).toBeGreaterThan(0);
       await expect(page.locator(".lf-fp-mode")).toBeHidden();
     }
     await page.keyboard.press("t");

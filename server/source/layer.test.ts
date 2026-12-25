@@ -709,6 +709,36 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("restamps a selected name when a package is installed under it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-" });
+      const state = pathService.join(pageDir, "state");
+      const names = pathService.join(state, "leaf", "packages", "names");
+      const snapshot = pathService.join(pageDir, "snapshot");
+      yield* fs.makeDirectory(snapshot);
+      yield* fs.makeDirectory(names, { recursive: true });
+      const stamp = packageStamp(["diff", "table"], pageDir).pipe(
+        Effect.provide(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: state })),
+        ),
+      );
+
+      const shipped = yield* stamp;
+      yield* fs.symlink(snapshot, pathService.join(names, "table"));
+      const installed = yield* stamp;
+      yield* fs.writeFileString(pathService.join(snapshot, "defaults.css"), "p {}");
+      const edited = yield* stamp;
+      yield* fs.remove(snapshot, { recursive: true });
+      const lost = yield* stamp;
+      assert.strictEqual(new Set([shipped, installed, edited, lost]).size, 4);
+
+      yield* fs.remove(pathService.join(names, "table"));
+      assert.strictEqual(yield* stamp, shipped);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   // An agent that keeps its pages in Leaf's checkout commits one while its server runs.
   it.live("takes two commits for one Leaf until its code differs", () =>
     Effect.gen(function* () {

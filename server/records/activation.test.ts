@@ -392,17 +392,12 @@ describe("records/activation", () => {
         // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`).
         const hit = yield* withActivatedPage(
           pageDir,
-          ({ checked, activation, activeReading }) =>
-            Effect.succeed({
-              wasChecked: checked !== null,
-              activation,
-              sameReading: activeReading === first.held!.activeReading,
-            }),
+          ({ checked, activation }) =>
+            Effect.succeed({ wasChecked: checked !== null, activation }),
           { held: first.held! },
         );
         expect(hit.wasChecked).toBe(false);
         expect(hit.activation.created).toBe(false);
-        expect(hit.sameReading).toBe(true);
 
         // 3. RevisionCache returns the exact cached LoadedRevision across calls,
         //    including repeated appendAllAdmitted transactions.

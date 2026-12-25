@@ -31,8 +31,14 @@ import {
 } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
+import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
-import { readLayerPackages, readLayerRecord } from "../source/layer";
+import {
+  orLayerUnavailable,
+  readLayerPackages,
+  readLayerRecord,
+} from "../source/layer";
+import { checkLayer } from "../source/layer-sheets";
 import { RevisionCache, latestRevision, revisionEvents } from "../source/revisions";
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath } from "../storage/files";
@@ -590,6 +596,19 @@ export interface PageServerHandle {
   readonly awaitShutdown: Effect.Effect<void>;
 }
 
+/** Refuse a page whose layer or log this Leaf can't serve, naming the repair. */
+export const judgePage = Effect.fn("pageServer.judgePage")(function* (pageDir: string) {
+  const record = yield* readLayerRecord(pageDir);
+  if (record === null) {
+    return yield* new RefusedError({
+      reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+    });
+  }
+  const packages = yield* readLayerPackages(record, pageDir);
+  yield* checkLayer(packages, []).pipe(orLayerUnavailable);
+  yield* readEvents(pageDir);
+});
+
 /**
  * Start Leaf's ONE Effect-scoped `PageServer` in `"live"` or `"preview"` mode.
  */
@@ -642,13 +661,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
       });
     }
     canonicalDir = yield* canonicalPath(options.pageDir);
-    const layerRec = yield* readLayerRecord(canonicalDir);
-    if (layerRec === null) {
-      return yield* new RefusedError({
-        reason: `no layer.json in ${canonicalDir}; run \`leaf page init\` first`,
-      });
-    }
-    yield* readLayerPackages(layerRec, canonicalDir);
+    yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
     });

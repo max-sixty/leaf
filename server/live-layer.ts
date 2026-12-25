@@ -46,9 +46,9 @@ const LazyServerControlLayer: Layer.Layer<
             provide(hosting.revivePage(pageDir, harness ?? null, options)),
           ),
         ),
-      moveServer: (pageDir, held) =>
+      moveServer: (pageDir, lock) =>
         Effect.promise(() => import("./pages/hosting")).pipe(
-          Effect.flatMap((hosting) => provide(hosting.movePageServer(pageDir, held))),
+          Effect.flatMap((hosting) => provide(hosting.movePageServer(pageDir, lock))),
         ),
     });
   }),

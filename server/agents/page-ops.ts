@@ -462,6 +462,13 @@ export const agentFindings = {
       `${page}: server was down and did not start again: ${error}`,
       { page, error },
     ),
+  moveRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "move-refused",
+      "advice",
+      `${page}: this Leaf can't serve the page, which the server it has goes on serving: ${error}`,
+      { page, error },
+    ),
   unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "unready-reinit",

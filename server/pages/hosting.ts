@@ -63,7 +63,11 @@ import { refusingWrites, withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
-import { type PageServerHandle, startPageServer } from "../serving/page-server";
+import {
+  type PageServerHandle,
+  judgePage,
+  startPageServer,
+} from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import {
   PageServices,
@@ -694,6 +698,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const token = yield* pageServices.hostKey;
     const runtimeInfo = yield* payloadProvenance({ includePath: true });
 
+    yield* judgePage(canonicalDir);
     const requestedPort = serviceOptions.port ?? 0;
     const before = yield* pageServices.readService(canonicalDir);
     if (before === undefined || before.port === requestedPort) {
@@ -1111,52 +1116,36 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
 
 /**
  * Have this copy of Leaf replace `pageDir`'s running server at its recorded
- * address without blocking on startup completion.
+ * address without blocking on startup completion. A page this copy can't serve is
+ * refused, and stays with the server it has.
  */
 export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   pageDir: string,
-  held?: StartLock,
+  lock: StartLock,
 ): Effect.fn.Return<
   void,
-  never,
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
-  | Leases
   | PageServices
   | ChildProcessSpawner.ChildProcessSpawner
 > {
-  const leases = yield* Leases;
   const pageServices = yield* PageServices;
-
-  const runWithLock = (lock: StartLock) =>
-    Effect.gen(function* () {
-      const canonicalDir = yield* canonicalPath(pageDir);
-      const running = yield* pageServices.runningServer(canonicalDir);
-      if (running === undefined) return;
-      yield* spawnDetachedServer(
-        canonicalDir,
-        {
-          host: running.host,
-          bind: running.bind,
-          port: running.port,
-          lifetime: running.lifetime,
-        },
-        lock,
-        Duration.zero,
-      ).pipe(Effect.asVoid, Effect.ignore);
-    });
-
-  yield* (
-    held !== undefined
-      ? runWithLock(held)
-      : Effect.scoped(
-          Effect.gen(function* () {
-            const canonicalDir = yield* canonicalPath(pageDir);
-            const lock = yield* leases.acquireServing(canonicalDir);
-            yield* runWithLock(lock);
-          }),
-        )
-  ).pipe(Effect.ignore);
+  const canonicalDir = yield* canonicalPath(pageDir);
+  const running = yield* pageServices.runningServer(canonicalDir);
+  if (running === undefined) return;
+  yield* judgePage(canonicalDir);
+  yield* spawnDetachedServer(
+    canonicalDir,
+    {
+      host: running.host,
+      bind: running.bind,
+      port: running.port,
+      lifetime: running.lifetime,
+    },
+    lock,
+    Duration.zero,
+  ).pipe(Effect.catchTag("StillStartingError", () => Effect.void));
 });
 
 /**

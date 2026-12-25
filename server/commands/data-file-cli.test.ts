@@ -178,6 +178,31 @@ describe("commands/data and commands/file CLI", () => {
         const storedFrontmatter = yield* readData(pageDir, candidate!.registry);
         assert.strictEqual(storedFrontmatter.sources["notes"]?.value, frontmatter);
 
+        // Bytes that aren't UTF-8 are refused, and the last good value stays.
+        const notUtf8 = Uint8Array.of(0xff, 0xfe, 0x20, 0x6e, 0x6f, 0x74);
+        const notUtf8Path = pathService.join(dir, "latin.txt");
+        yield* fs.writeFile(notUtf8Path, notUtf8);
+        const rawArgs = ["data", "set", pageDir, "notes", "--raw"];
+        for (const [refused, named] of [
+          [
+            yield* runMainCli([...rawArgs, "--file", notUtf8Path], { env }),
+            notUtf8Path,
+          ],
+          [yield* runMainCliWithStdin(rawArgs, notUtf8, { env }), "stdin"],
+          [
+            yield* runMainCliWithStdin([...rawArgs, "--file", "-"], notUtf8, { env }),
+            "stdin",
+          ],
+        ] as const) {
+          assert.strictEqual(refused.exitCode, 1, refused.stdout);
+          assert.strictEqual(
+            JSON.parse(refused.stdout).error,
+            `${named} must be UTF-8`,
+          );
+        }
+        const kept = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(kept.sources["notes"]?.value, frontmatter);
+
         // 4. `--contract` publishes an unbound source and refuses mismatch on bound source.
         const unboundOk = yield* runMainCli(
           ["data", "set", pageDir, "builds", "--contract", "rows", "--text", '["ok"]'],

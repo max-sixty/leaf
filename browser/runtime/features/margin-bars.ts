@@ -107,7 +107,7 @@ import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
-import { stepping } from "../records/current-target.js";
+import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";

@@ -12,7 +12,7 @@ import {
   wordsText,
 } from "/runtime/base/voice.js";
 import { statusNodes } from "/runtime/panel/panel-helpers.js";
-import { StopPips } from "/runtime/records/walk-position.js";
+import { StopPips } from "/runtime/records/walk-pips.js";
 
 // A seat draws each word in its speaker's face, and one that holds a single face, such
 // as the field's native placeholder, takes the run's one voice or none.

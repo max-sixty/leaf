@@ -31,12 +31,7 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
-import {
-  stepTo,
-  SCROLL_SLACK,
-  scrollLimit,
-  watchHeld,
-} from "../../dom/scrolling.js";
+import { stepTo, SCROLL_SLACK, scrollLimit, watchHeld } from "../../dom/scrolling.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";

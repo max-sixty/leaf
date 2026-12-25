@@ -7,3 +7,5 @@ threads 7: mended in e4fd17a2e5
 threads 8: mended in b5d4bf099d
 threads 9: taken
 threads 11: taken
+own A (a comment on a chart's point fails `page check --render`): taken
+own B (a message may reuse an id that an earlier version of the page held): taken

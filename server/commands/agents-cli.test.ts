@@ -857,6 +857,21 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a comment on a chart's point doesn't fail the page's render check", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage(
+        '<h1 id="top">Plan</h1><lf-chart id="ch"><pre>\n{ariaLabel: "Bar", marks: [Plot.barY([{x: "a", y: 1}], {x: "x", y: "y"})]}\n</pre></lf-chart>',
+      );
+      const { exitCode } = yield* leaf(
+        ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
+        ...["--title=T", "--text=x"],
+      );
+      assert.strictEqual(exitCode, 0);
+      const report = yield* leaf("page", "check", "--render", pageDir);
+      assert.notInclude(codes(report), "undrawn-part");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");

@@ -4,13 +4,17 @@ The agent supplies the words, which take judgment: what the visitor chose, and w
 agent would do next in the visitor's own project. Where they go follows from the page
 and its log, so this decides that. It writes them where the visitor pressed, in place of
 the control's earlier answer, and then ends the press's task, where it opened one: a
-press that only asks the agent to act (`workflows.requests`) owes nothing. So no press
-ends with nothing on the page.
+press that only asks the agent to act (`workflows.requests`) owes nothing.
+
+A turn can also end a press's task with `leaf task status`, or end with no word on a press
+that owes nothing. The site then writes the answer itself, in words that fit any press
+(`answer_wordless`), so no press ends with nothing on the page.
 """
 
 import html
 import subprocess
 import sys
+from collections.abc import Collection
 from operator import itemgetter
 from pathlib import Path
 
@@ -27,27 +31,33 @@ LONGEST = 110
 its button on screen on a phone (`packages/playground/defaults.css`), and the words
 around the arguments fill about half of them."""
 
+SITES_WORDS = (
+    "Your choice is saved on this page. In your own project, an agent would act on it "
+    "there. To ask the demo agent about it, comment here."
+)
+"""What the site says to a press its agent gave no words for. They are true whether the
+turn failed, did nothing, or changed the page."""
 
-def written(press: dict, chose: str, would: str, *, after: bool) -> str:
-    """The answer's markup: a paragraph, or `after` a control, a box the visitor can
+
+def written(press: dict, said: str, *, after: bool) -> str:
+    """The markup of an answer that says `said`: a paragraph, or `after` a control, a box the visitor can
     close. The box is named for its press, so the next press's answer is another box,
     open again. A `<form method="dialog">` wouldn't close it, since Leaf's root cancels
     that submission in every form it draws."""
     control = press["widget"]
-    chose, would = (
-        html.escape(words.strip().rstrip("."), quote=False) for words in (chose, would)
-    )
     words = (
-        f"You chose {chose}. In your own project, the agent would {would}. This is a "
-        'demo, so nothing else changes here. <a href="https://leaf.page/#install">Get '
-        "Leaf for your own agent</a>."
+        f"{html.escape(said, quote=False)} "
+        '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.'
     )
     if not after:
-        return f'<p class="demo-choice" data-control="{control}">{words}</p>'
+        return (
+            f'<p class="demo-choice" data-control="{control}" '
+            f'data-press="{press["id"]}">{words}</p>'
+        )
     name = f"answer-{press['id']}"
     return (
         f'<dialog open id="{name}" class="demo-choice demo-choice-after" '
-        f'data-control="{control}"><p>{words}</p>'
+        f'data-control="{control}" data-press="{press["id"]}"><p>{words}</p>'
         f'<button command="close" commandfor="{name}">Close</button></dialog>'
     )
 
@@ -61,8 +71,8 @@ def _tags(
     return location.start_tag, location.end_tag
 
 
-def with_answer(source: str, press: dict, chose: str, would: str) -> str:
-    """`source` with the answer after the last button of the form `press` sent, as the
+def with_answer(source: str, press: dict, said: str) -> str:
+    """`source` with an answer that says `said` after the last button of the form `press` sent, as the
     last thing inside the option it picked, or else right after its control. A deck turns
     to its next card once one is answered, and is often as tall as the window, so a
     control in a deck has its answer above the deck. A control may fill the window too, so
@@ -89,12 +99,51 @@ def with_answer(source: str, press: dict, chose: str, would: str) -> str:
         after = True
     answered = [control] if deck is None else deck.select("[id]")
     replaced = {element.attrs["id"] for element in answered}
-    edits = [(at, at, f"\n{written(press, chose, would, after=after)}")]
+    edits = [(at, at, f"\n{written(press, said, after=after)}")]
     for element in page.select(".demo-choice"):
         if element.attrs.get("data-control") in replaced:
             start, end = _tags(element)
             edits.append((start.start_offset, end.end_offset, ""))
     return splice(source, edits)
+
+
+def answer_wordless(page_dir: Path, since: int, waiting: Collection[str]) -> list[dict]:
+    """Answer each control's latest press from `since` on, a turn's first input, that the
+    turn left with no words on the page, and return those presses. `waiting` names the
+    input the next turn is to take."""
+    log = read_events(page_dir)
+    events = {event["id"]: event for event in log}
+    ended = [
+        events[event["item"]]
+        for event in log
+        if event["kind"] == "task_status"
+        and event["state"] == "done"
+        and event["item"] in events
+    ]
+    asking = requests(read_work(page_dir, log).durable)
+    presses = {
+        press["widget"]: press
+        for press in sorted([*asking, *ended], key=itemgetter("seq"))
+        if press["kind"] == "action"
+        and press["verb"] != "decide"
+        and press["meaning"]["scope"] == "page"
+        and press["seq"] >= since
+        and press["id"] not in waiting
+    }
+    index = page_dir / "index.html"
+    source = index.read_text(encoding="utf-8")
+    page = turbohtml.parse(source, scripting=True)
+    wordless = [
+        press
+        for control, press in presses.items()
+        if page.select_one(f'[id="{control}"]') is not None
+        and page.select_one(f'[data-press="{press["id"]}"]') is None
+    ]
+    for press in wordless:
+        source = with_answer(source, press, SITES_WORDS)
+    if wordless:
+        index.write_text(source, encoding="utf-8")
+    return wordless
 
 
 @click.command()
@@ -132,9 +181,13 @@ def main(control: str, chose: str, would: str) -> None:
         )
     press = presses[control]
     index = page_dir / "index.html"
+    chose, would = (words.strip().rstrip(".") for words in (chose, would))
+    said = (
+        f"You chose {chose}. In your own project, the agent would {would}. This is a "
+        "demo, so nothing else changes here."
+    )
     index.write_text(
-        with_answer(index.read_text(encoding="utf-8"), press, chose, would),
-        encoding="utf-8",
+        with_answer(index.read_text(encoding="utf-8"), press, said), encoding="utf-8"
     )
     if control in owed:
         sys.exit(

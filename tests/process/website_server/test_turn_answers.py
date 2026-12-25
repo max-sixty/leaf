@@ -32,10 +32,12 @@ from leaf.agents.codex import delivery_owed_updates, record_taken
 from leaf.agents.presence import read_work
 from leaf.agents.thread import post_answer
 from leaf.base.event_reader import read_events
+from leaf.base.files import latest_revision
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.schema import kernel_registry
 from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
+from leaf.commands.tasks import cmd_status
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records import revisioning
 from leaf.records.transaction import PageTransaction
@@ -114,9 +116,9 @@ def test_a_turn_that_completes_without_an_answer_still_gets_a_failure_answer(
     assert owed_answers(page_dir) == []
 
 
-def _page_pick(page_dir: Path) -> dict:
+def _page_pick(page_dir: Path, source: str = PAGE) -> dict:
     (page_dir / "index.html").write_text(
-        PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
+        source.replace(PAGE_GROUP, '<lf-options id="choice">')
     )
     stamp_version(page_dir)
     return append_command(
@@ -124,7 +126,7 @@ def _page_pick(page_dir: Path) -> dict:
         {
             "kind": "action",
             "author": "user",
-            "revision": 1,
+            "revision": latest_revision(page_dir),
             "widget": "choice",
             "verb": "choose",
             "detail": {"value": ["backfill-first"]},
@@ -492,7 +494,9 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
 def test_the_site_changes_only_how_a_visitor_is_answered():
     """A package restates an input's clauses as one list, so the site's lists repeat
     Leaf's and replace only what every answer is told, and what a press that hands work
-    over is. Each sends the agent to a section of its own instructions."""
+    over is. Each sends the agent to a section of its own instructions. The site leaves
+    out Leaf's two clauses on asking about a press and changing the form it came from,
+    since its agent answers every press in one way."""
     leaf = kernel_registry()["$events"]
     package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
     assert package.keys() == {"$events"}
@@ -504,11 +508,11 @@ def test_the_site_changes_only_how_a_visitor_is_answered():
         kept = [clause for clause in leaf["answering"][shape] if "when" in clause]
         assert clauses[-len(kept) :] == kept
         replaced += clauses[: -len(kept)]
-    for own, clause in zip(
-        package["$events"]["handling"]["action"],
-        leaf["handling"]["action"],
-        strict=True,
-    ):
+    asks = "If you need clarification, ask in a thread on the affected element."
+    pressed = leaf["handling"]["action"]
+    told = [clause for clause in pressed if not clause["text"].startswith(asks)]
+    assert len(told) == len(pressed) - 2
+    for own, clause in zip(package["$events"]["handling"]["action"], told, strict=True):
         assert own.get("when") == clause.get("when")
         if own != clause:
             assert clause["when"]["required"] == ["command"]
@@ -664,6 +668,37 @@ def test_a_press_that_asks_for_the_agent_starts_one_turn(page_dir, provider, tmp
         assert website_server.next_unaccepted_agent_event(page) is None
     assert [turn[-1] for turn in turns()] == [first, second]
     assert failures(page) == []
+
+
+def test_a_press_a_turn_ends_without_words_gets_the_sites(page_dir, provider, capsys):
+    """An agent that ends a press's task with `leaf task status`, or says nothing about a
+    press that owes no answer, leaves the visitor nothing to see. The site writes the
+    words itself, once, so a later turn can take them off the page."""
+    page_with_a_request(page_dir)
+    index = page_dir / "index.html"
+
+    def words():
+        said = r'data-press="(.+?)">(?:<p>)?Your choice is saved on this page\.'
+        return sorted(re.findall(said, index.read_text()))
+
+    turn = provider.first_turn(page_dir)
+    pick = _page_pick(page_dir, index.read_text())
+    press = press_row(page_dir)
+    provider.rollout.hooked(provider.tool_step(capsys))
+    cmd_status(page_dir, pick["id"], "done")
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+    assert words() == sorted([pick["id"], press["id"]])
+    assert owed_answers(page_dir) == []
+
+    index.write_text(
+        re.sub(r"<(p|dialog)\b[^>]*demo-choice.*?</\1>", "", index.read_text())
+    )
+    later = _message(page_dir)
+    assert provider.harness.attach(page_dir, later["id"]) is not None
+    provider.settle()
+    assert failures(page_dir) == [later["id"]]
+    assert words() == []
 
 
 def test_a_press_no_turn_read_waits_for_the_next(page_dir, provider, capsys):

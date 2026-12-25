@@ -97,7 +97,7 @@ refused, so show them on the page what would come of it. One command writes it w
 pressed and ends the event's task:
 
 ```sh
-answer-choice <the event's widget> '<what they chose>' '<the agent would do next>'
+answer-choice <the event's widget> '<the first>' '<the second>'
 ```
 
 The page then says “You chose <the first>. In your own project, the agent would <the
@@ -109,8 +109,8 @@ finish those sentences, about eight words each:
 - The agent's own next step, going by what this page says the agent will do.
 
 Edit nothing for a saved choice: the page already keeps their settings. The visitor sees
-these words only on the page, never in `final`, and `leaf task status` ends the event with
-nothing shown. If Leaf says that one is still unanswered, run `answer-choice` for it.
+these words only on the page, never in `final`, and `leaf task status` ends the event
+without them. If Leaf says that one is still unanswered, run `answer-choice` for it.
 
 A suggested rewording that they accepted or rejected gets no such answer: do to the page
 only what `handling` says, and end its task with `leaf task status . <the event's id>

@@ -33,14 +33,14 @@ PAGE = """<main>
 def test_an_answer_goes_where_the_visitor_pressed(widget, detail, around):
     """And the next one to the same control takes its place, wherever that puts it."""
     page = with_answer(
-        PAGE, {"id": "p1", "widget": widget, "detail": detail}, "this", "do that"
+        PAGE, {"id": "p1", "widget": widget, "detail": detail}, "You chose this."
     )
     before, _, rest = re.split(r"<(p|dialog)\b[^>]*demo-choice.*?</\1>", page)
     assert before.rstrip().endswith(around[0])
     assert rest.lstrip().startswith(around[1])
 
     press = {"id": "p2", "widget": widget, "detail": {"value": ["later"]}}
-    again = with_answer(page, press, "it", "stop")
+    again = with_answer(page, press, "You chose it.")
     assert again.count("demo-choice") == 1
     assert "You chose it" in again
 
@@ -49,7 +49,7 @@ def test_controls_side_by_side_keep_their_own_answers():
     page = PAGE
     for widget in ("when", "card"):
         press = {"id": "p1", "widget": widget, "detail": {"value": []}}
-        page = with_answer(page, press, "this", "do that")
+        page = with_answer(page, press, "You chose this.")
     assert page.count("You chose this") == 2
 
 
@@ -102,9 +102,9 @@ def test_a_press_that_only_asks_for_the_agent_is_answered_after_its_control(
         assert source.count("You chose") == 1
         assert (
             f'</lf-archive>\n<dialog open id="answer-{press["id"]}" '
-            'class="demo-choice demo-choice-after" data-control="row">'
-            f"<p>You chose {chose}. In your own project, the agent would file it."
-            in source
+            'class="demo-choice demo-choice-after" data-control="row" '
+            f'data-press="{press["id"]}"><p>You chose {chose}. In your own project, '
+            "the agent would file it." in source
         )
         assert (
             f'<button command="close" commandfor="answer-{press["id"]}">Close</button>'

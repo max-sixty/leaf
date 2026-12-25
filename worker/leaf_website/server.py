@@ -107,7 +107,7 @@ from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
-from leaf.records.revisioning import activated_page
+from leaf.records.revisioning import activate_source, activated_page
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.records.workflows import requests
 from leaf.serving import drafts
@@ -122,6 +122,7 @@ from leaf.source.passages import collapse
 from leaf.source.registry.storage import layer_record, require_layer
 from leaf.source.revision_artifact import read_revision
 from leaf_website import SITE_MANIFEST
+from leaf_website.saved_choice import answer_wordless
 
 if TYPE_CHECKING:
     from websockets.sync.client import ClientConnection
@@ -791,8 +792,8 @@ class HostedTurn:
         }
 
     def commit(self, terminal: dict) -> None:
-        """Account for the turn on the page: its claim, and a failure answer for each move
-        it leaves unanswered.
+        """Account for the turn on the page: its claim, a failure answer for each move it
+        leaves unanswered, and words for each press it ended without any.
 
         Under the harness's lock, because a turn ending and a turn starting read and
         write the same page, and whichever takes the lock second reads what the
@@ -816,6 +817,27 @@ class HostedTurn:
                 )
             finally:
                 self._fail_unanswered()
+            self._answer_wordless()
+
+    def _answer_wordless(self) -> None:
+        """Have each press this turn took end with words on the page (`saved_choice`)."""
+        with PageTransaction(self.page_dir) as page:
+            holders = input_holders(self.page_dir, page)
+        answered = answer_wordless(
+            self.page_dir,
+            since=min(
+                event["seq"]
+                for batch in self.delivery["batches"]
+                for event in batch["events"]
+            ),
+            waiting={move for move, holder in holders.items() if holder is None},
+        )
+        if answered:
+            activate_source(self.page_dir)
+        for press in answered:
+            self.record(
+                "turn_press_answered", page=self.page_dir.name, control=press["widget"]
+            )
 
     def _fail_unanswered(self) -> None:
         fail_unanswered(

@@ -529,6 +529,21 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("`package check --render` draws a package's own examples", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-render-" });
+      const kit = pathService.join(tmp, "kit");
+      const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
+      yield* runMainCli(["package", "init", kit, "--widget", "lf-chip"], { env });
+      const checked = yield* runMainCli(["package", "check", "--render", kit], { env });
+      const report = JSON.parse(checked.stdout);
+      assert.strictEqual(report.status, 0, checked.stdout);
+      assert.deepStrictEqual(report.browser.asked, ["widget quality"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "macOS sandbox-exec denials on `package init` and `package install` return clean sandbox refusal JSON",
     () =>

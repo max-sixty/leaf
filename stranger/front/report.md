@@ -14,7 +14,7 @@ They used Claude Code's default, now auto mode, which asks nothing else. A third
 
 **What they expected** (README): Claude writes a page they comment on in the browser, all on their machine; one command, then a tab with three choices. That is what they got, except that they open the link themselves.
 
-**Faults, in the order they'd meet them.** All of 1, 2, 3 and 5 are older than the move to Bun (`1469adb6`), 3 judged from its text. No commit on `origin/main` (`fdb3c07a`) mends any.
+**Faults, in the order they'd meet them.** All of 1, 2, 3 and 5 are older than the move to Bun (`1469adb6`), 5 judged from its text. No commit on `origin/main` (`fdb3c07a`) mends any.
 1. **Every Leaf command asks in manual mode**, though the site says most don't. They can't judge a command with 51 lines hidden. 7 of 7 calls, 2 homes. `f5-long-approval.jpg`. Mend before launch, or correct the sentence: `SKILL.md`'s allowed patterns miss `P=~/…; leaf …`.
 2. **The page doesn't say the terminal is waiting for an approval.** "It's stuck": the thread said "working out…" for 87 s. 3 of 3, 2 homes, manual mode only. `f1-waiting-not-said.jpg`. Mend before launch: pages with their own layout start folded to the leaf icon, whose colour is all that changes (`browser/runtime/panel/panel.ts`, header).
 3. **After quitting, such a page looks live**; only the leaf turns grey. 2 of 2, 2 homes. `f2-offline-not-said.jpg`. Same cause and mend. The first home's page had room for the bar and said "Page offline — ask Claude for it".

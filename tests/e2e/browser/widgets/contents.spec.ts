@@ -705,6 +705,43 @@ test(
   },
 );
 
+test(
+  "the map's lens follows a scroll and leaves the page at rest after it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      contents("lens", `<h1>Plan</h1>${sections(["One", "Two", "Three", "Four"])}`),
+    );
+    await openPage(page, served.baseUrl);
+    await resized(page, 1400, 900);
+    const lens = page.locator("#contents .lf-toc-window");
+    // Firefox draws every frame while an animation follows a scroller, even one that
+    // stands still.
+    const following = () =>
+      page.evaluate(
+        () =>
+          document.getAnimations().filter((a) => a.timeline instanceof ScrollTimeline)
+            .length,
+      );
+    const stood = await boxOf(lens);
+    await expect.poll(following).toBe(0);
+
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const map = await boxOf(page.locator("#contents .lf-toc-rows"));
+    await expect
+      .poll(async () => {
+        const { y, height } = await boxOf(lens);
+        return Math.abs(y + height - map.y - map.height);
+      })
+      .toBeLessThan(2);
+    await expect.poll(following).toBe(0);
+    expect((await boxOf(lens)).y).toBeGreaterThan(stood.y);
+    await scrolled(page, 0);
+    await expect.poll(following).toBe(0);
+    expect(await boxOf(lens)).toEqual(stood);
+  },
+);
+
 test("a widget reaching round a wide block leaves the map its presses", async ({
   page,
   serve,

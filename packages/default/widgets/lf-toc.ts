@@ -361,7 +361,20 @@ function follow(
   let current = -1;
   let fitted = "";
   let frame: number | undefined;
-  let motion: Animation | undefined;
+  // Firefox composites every frame while a scroll-driven animation runs, scrolled or not,
+  // so the lens rides the scroll only from its first event to its `scrollend`, and rests
+  // on the same frames held where the scroll stopped.
+  let ride: Animation | undefined;
+  let rest: Animation | undefined;
+  const scrolling = () => {
+    if (ride?.playState === "idle") ride.play();
+  };
+  const scrolled = () => {
+    if (!rest) return;
+    const reach = scroller.scrollHeight - scroller.clientHeight;
+    rest.currentTime = Math.min(1, Math.max(0, scroller.scrollTop / reach));
+    ride?.cancel();
+  };
 
   const read = () => {
     const from = scroller.scrollTop;
@@ -377,8 +390,9 @@ function follow(
   };
 
   const standLens = (kept: Stand[], end: number) => {
-    motion?.cancel();
-    motion = undefined;
+    ride?.cancel();
+    rest?.cancel();
+    ride = rest = undefined;
     const reach = scroller.scrollHeight - scroller.clientHeight;
     if (!kept.length || reach > 0) lens.style.removeProperty("--lf-toc-lens");
     if (!kept.length) return;
@@ -405,11 +419,15 @@ function follow(
     const frames = stops
       .sort((a, b) => a - b)
       .map((at) => ({ offset: at / reach, transform: pose(at) }));
-    motion = new Animation(
+    rest = new Animation(
+      new KeyframeEffect(lens, frames, { fill: "both", duration: 1 }),
+    );
+    rest.pause();
+    ride = new Animation(
       new KeyframeEffect(lens, frames, { fill: "both" }),
       new ScrollTimeline({ source: scroller, axis: "block" }),
     );
-    motion.play();
+    scrolled();
   };
 
   const measure = () => {
@@ -457,10 +475,10 @@ function follow(
   // the page is presented is made again on the page as its record leaves it.
   for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
   void afterPresentation(() => signal.aborted || !fitted || measure());
-  (root ? document : scroller).addEventListener("scroll", read, {
-    passive: true,
-    signal,
-  });
+  const heardOn = root ? document : scroller;
+  for (const on of [read, scrolling])
+    heardOn.addEventListener("scroll", on, { passive: true, signal });
+  heardOn.addEventListener("scrollend", scrolled, { signal });
   for (const change of ["toggle", "lf-layout"])
     main.addEventListener(change, soon, { capture: true, signal });
   addEventListener("resize", soon, { signal });
@@ -468,7 +486,8 @@ function follow(
     heard.abort();
     cancelRender(frame);
     sizes.disconnect();
-    motion?.cancel();
+    ride?.cancel();
+    rest?.cancel();
   };
 }
 

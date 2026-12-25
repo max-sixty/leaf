@@ -1,0 +1,508 @@
+/* Compiled from walks.ts by build/typescript.mjs; edit that file. */ /* The page's walks: `t` through the threads and drafts, `q` through what waits on the
+   user, `h` through a comparison's changes. A walk is a value (`Walk`): its stops as an
+   atom, how to tell which one the user is on, and how to arrive at one. `Walks` steps
+   any of them.
+
+   A press starts from one origin, whichever walk it is (`walkOrigin`): the user's current
+   location, which is focus, then the caret, then the page place the floating panel holds
+   while the user is in it (`pagePlace`); else what they let go of while they still see it
+   (`parked`); else what the window shows. Only a current location can be on a stop, and
+   the press then steps to that stop's neighbour, round either end. From anywhere else
+   the press arrives at the stop at the user's place, else at the nearest one in its
+   direction (`stepFrom`).
+
+   Focus can't say two things, and each is an atom that only `Walks` writes:
+   - `flight`: the stop an arrival is on its way to, and those its chain of steps has
+     left. A repeat of the walk's keys goes on from it, and any other input ends the
+     arrival, as it ends the intent the arrival lands under, except for a walk a control
+     steps, whose press is an input like any other. A newer step of any walk takes the
+     arrival's place.
+   - `parked`: what the user last let go of. It stands until they arrive somewhere, or
+     press, wheel or touch the page, so Escape and the walk again return to the stop
+     they left. A thread with no place on the page is kept until the user scrolls. */
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Exit,
+  FiberHandle,
+  Layer,
+  ListNavigation,
+  Scheduler,
+} from "/vendor/effect-ui.js";
+import { syncScheduler } from "../base/effect-runtime.js";
+import { pressOf } from "../base/field-keys.js";
+
+import { eventSource } from "../base/pointer.js";
+import {
+  createStateAtom,
+  eventInvalidation,
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
+import { inChrome } from "../base/ui-marks.js";
+import { watchScrollEnds } from "../dom/arrivals.js";
+import { MODIFIER_KEYS } from "../dom/control-selectors.js";
+import { onLetGo } from "../dom/focus-layers.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { seenAtRest } from "../dom/geometry.js";
+import { answers,           } from "../dom/keyboard/bindings.js";
+import { selectionAtom, userCaret } from "../dom/native-selection.js";
+import { scrollChoices } from "../dom/scrolling.js";
+import { onUserInput } from "../dom/user-inputs.js";
+import { selectedPanel } from "../lib/controls.js";
+import { registered } from "../lib/effect-helpers.js";
+import { inlineText,             } from "../lib/inline.js";
+import {
+  closestAcross,
+  excludedByInert,
+  renderedOrder,
+  renderedUnder,
+} from "../lib/shadow-tree.js";
+import { excerptWords } from "../lib/words.js";
+import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
+import { Notifications,                 } from "../transport/notifications.js";
+import { placeOf, questionIn } from "./current-target.js";
+import { QUESTION_CARD } from "./questions/view-elements.js";
+import { LISTED_NAME } from "./thread/messages.js";
+import { drawnThreadId, THREAD } from "./thread/selectors.js";
+import { CLICKABLE_PIPS_AT_MOST,               } from "./walk-pips.js";
+import {
+  beginWalk,
+  restWalk,
+  walkPositionLabel,
+
+} from "./walk-position.js";
+
+// ---------- where a walk starts ----------
+
+/** Where a walk starts: the node the user's place was read from, the page place it
+ *  stands for, and what kind of place that is. "current-location" can be on a stop;
+ *  "at" is a place let go of; "view" is what the window shows; and "enter" is a region
+ *  the walk starts inside, from either end, as a selected tab's panel is. `thread` names
+ *  the thread there, and `question` the question a place let go of was at. */
+
+
+
+
+
+
+
+
+/** The page place the floating panel holds while the user stands in it, with whether
+ *  they do. panel/page-place.ts alone writes it. */
+export const pagePlace = createStateAtom
+
+
+          (null);
+const heldPlace = (get          ) => {
+  const place = get(pagePlace.atom);
+  return place?.stands(get) ? place.held : null;
+};
+export const heldPagePlace = (get          ) => heldPlace(get)?.focus?.deref() ?? null;
+
+// The panel's views of one thread or one question, where a user stands even when the
+// thread or question has no place on the page.
+const PLACELESS = `${THREAD}, ${QUESTION_CARD}`;
+const threadOf = (node                ) => drawnThreadId(closestAcross(node, THREAD));
+
+/** A current location at `node`, standing for `place`, in the thread drawn around it. */
+export const locationAt = (
+  node         ,
+  place                 = node,
+)             => ({
+  node,
+  place,
+  kind: "current-location",
+  thread: threadOf(node),
+});
+
+// Each node the user's place can be read from, nearest first. A caret in Leaf's chrome
+// or in inert content is one the user has left: a send leaves the caret in a card's
+// reply for a moment after Escape has moved focus out. The panel's hold keeps its node
+// weakly, so the thread comes from the id read with it once a card put away is gone.
+function* locations(get          )
+
+
+
+  {
+  const at = focused(get);
+  get(selectionAtom);
+  const caret = userCaret()?.element;
+  for (const node of [
+    at === document.body ? null : at,
+    caret && !inChrome(caret) && !excludedByInert(caret) ? caret : null,
+  ])
+    if (node) yield { node, place: placeOf(get, node), thread: threadOf(node) };
+  const held = heldPlace(get);
+  if (!held) return;
+  const node = held.focus?.deref() ?? null;
+  yield {
+    node,
+    place: held.place?.deref() ?? null,
+    thread: threadOf(node) ?? held.thread?.id ?? null,
+  };
+}
+
+/** The user's current location, or null where nothing names one on the page. */
+function currentLocationOrigin(get           = readAtom)                    {
+  for (const { node, place, thread } of locations(get)) {
+    if (!place?.isConnected && !closestAcross(node, PLACELESS)) continue;
+    const panel = selectedPanel(place);
+    return panel
+      ? { node, place: panel, kind: "enter" }
+      : { node, place, kind: "current-location", thread };
+  }
+  return null;
+}
+
+
+
+
+
+
+
+
+
+
+
+const parked = createStateAtom               (null);
+const flight = createStateAtom               (null);
+
+// What letting go of `node` parks the user at, null where that is nowhere, or undefined
+// from the chrome around the page, which leaves them parked where they were. A
+// question drawn in a thread is kept by its id with the thread's place, since closing
+// the thread's view can take the question away.
+function parkingAt(get          , node         )                            {
+  const view = closestAcross(node, THREAD);
+  const thread = drawnThreadId(view);
+  const asked = thread && questionIn(get, node);
+  const question = asked && asked.thread === thread ? asked.id : null;
+  const place = placeOf(get, question ? view : node);
+  if (place ? !seenAtRest(place) : !thread)
+    return !place && inChrome(node) ? undefined : null;
+  return {
+    node: new WeakRef(node),
+    place: place && new WeakRef(place),
+    scrolls: scrollChoices(),
+    thread,
+    question,
+  };
+}
+
+const scrollSettled = invalidation();
+const resized = eventInvalidation(window, "resize");
+
+// What the user is parked at, while they still see it.
+function parkedOrigin(get          )                    {
+  const at = get(parked.atom);
+  if (!at) return null;
+  get(scrollSettled);
+  get(resized);
+  const { thread, question } = at;
+  if (at.place) {
+    const place = at.place.deref();
+    if (!place?.isConnected || !seenAtRest(place)) return null;
+    const node = at.node.deref();
+    return {
+      node: node?.isConnected ? node : place,
+      place,
+      kind: "at",
+      thread,
+      question,
+    };
+  }
+  if (at.scrolls !== scrollChoices()) return null;
+  const block = pageReadingBlock();
+  return { node: block, place: block, kind: "at", thread, question };
+}
+
+/** Where a walk pressed now starts. */
+export function walkOrigin()             {
+  const at = currentLocationOrigin() ?? parkedOrigin(readAtom);
+  if (at) return at;
+  const block = pageReadingBlock();
+  return { node: block, place: block, kind: "view" };
+}
+
+/** Whether a walk's arrival is on its way. */
+export const stepping = () => flight.peek() !== null;
+
+/** The item of `list`, which is in page order with its unplaced items last, that a step
+ *  in direction `dir` reaches from a place that is on none of them. An item whose place
+ *  holds the user's is where they are, so it is the nearest either way; an unplaced one
+ *  is ahead of every place; and past the last the step comes round. `at` is an item the
+ *  caller finds the user at by a reading of its own.
+ *
+ *  From what the window shows, the first item the user sees ahead of the block they read
+ *  is where they are, since a stop needn't hold words: a figure, or a question of
+ *  options alone. */
+export function stepFrom   (
+  list              ,
+  { place: here, kind }                                    ,
+  dir      ,
+  placeOfItem                             ,
+  at           = null,
+) {
+  const enter = (rows              ) =>
+    rows[ListNavigation.step(-1, rows.length - 1, dir)];
+  if (kind === "view" && here) {
+    const seen = seenWhereRead(here);
+    let first                      = null;
+    for (const item of list) {
+      const place = placeOfItem(item);
+      if (
+        place &&
+        renderedOrder(place, here) < 0 &&
+        (!first || renderedOrder(place, first[1]) < 0) &&
+        seen(place)
+      )
+        first = [item, place];
+    }
+    if (first) return first[0];
+  }
+  if (at !== null) return at;
+  if (!here) return enter(list);
+  if (kind === "enter") {
+    const inside = list.filter((item) => {
+      const place = placeOfItem(item);
+      return place && renderedUnder(place, here);
+    });
+    if (inside.length) return enter(inside);
+  }
+  const reach = list.filter((item) => {
+    const place = placeOfItem(item);
+    if (!place) return dir > 0;
+    return renderedUnder(here, place) || Math.sign(renderedOrder(here, place)) === -dir;
+  });
+  return enter(reach) ?? enter(list);
+}
+
+// ---------- a walk ----------
+
+/** A stop of a walk: the key that names it as the page changes, its place on the page if
+ *  it has one, its mark, and what it is called. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Whether the walk's pips stay while the user is on no stop: its arrival is on the way,
+// or they let go of a stop and are at nothing else.
+function holds(walk      , get          ) {
+  if (get(flight.atom)?.walk === walk) return true;
+  const here = focused(get);
+  return (!here || here === document.body) && parkedOrigin(get) !== null;
+}
+
+/** Where `walk` stands, or null where it doesn't. */
+export function positionOf(walk      , get          )                      {
+  const stops = get(walk.stops);
+  if (!stops.length) return null;
+  const at = currentLocationOrigin(get);
+  const on = walk.on(get, at);
+  if (on === null && !walk.stands?.(get, at) && !holds(walk, get)) return null;
+  const labelled = stops.length <= CLICKABLE_PIPS_AT_MOST;
+  return {
+    target: on,
+    position: stops.findIndex((stop) => stop.key === on) + 1,
+    total: stops.length,
+    ...walk.names(get),
+    marks: stops.map(({ mark, name }) => {
+      const label = labelled && name(get);
+      return label ? { ...mark, label } : mark;
+    }),
+    destination: (index) => stops[index] .key,
+  };
+}
+
+/** Whether a press of `walk` takes the user anywhere: to a stop where they are on none,
+ *  else to another. */
+export function walkLeads(walk                            , get          ) {
+  const stops = get(walk.stops);
+  return stops.length === 1
+    ? walk.on(get, currentLocationOrigin(get)) === null
+    : stops.length > 1;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export class Walks extends Context.Service                     ()("leaf/Walks") {
+  static          layer = Layer.effect(
+    Walks,
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const read           = (atom) => registry.get(atom);
+      const notifications = yield* Notifications;
+      const arrival = yield* FiberHandle.make         ();
+      const run = yield* FiberHandle.runtime(arrival)();
+
+      yield* registered(() => watchScrollEnds(() => invalidate(scrollSettled)));
+      yield* registered(() =>
+        onLetGo((node) => {
+          const at = parkingAt(read, node);
+          if (at !== undefined) parked.set(at);
+        }),
+      );
+      yield* registered(() =>
+        onCurrentLocation((node) => {
+          if (
+            !read(flight.atom) &&
+            node &&
+            (placeOf(read, node) || closestAcross(node, PLACELESS))
+          )
+            parked.set(null);
+        }),
+      );
+      yield* registered(() =>
+        onUserInput((event) => {
+          if (
+            ["pointerdown", "wheel", "touchstart"].includes(event.type) &&
+            !inChrome(eventSource(event))
+          )
+            parked.set(null);
+          const walking = read(flight.atom);
+          if (!walking?.walk.keys.length) return;
+          const goesOn =
+            event instanceof KeyboardEvent &&
+            event.type === "keydown" &&
+            (MODIFIER_KEYS.includes(event.key) ||
+              walking.walk.keys.some((key) => answers(key, pressOf(event))));
+          if (!goesOn) run(Effect.succeed(false));
+        }),
+      );
+
+      const facts = (walk      ) => ({
+        press: walk.press,
+        jump: (index        ) => {
+          const stop = read(walk.stops)[index];
+          return stop ? go(walk, stop) : Promise.resolve(false);
+        },
+      });
+      const begin = (walk      ) =>
+        beginWalk(walk.id, (get) => positionOf(walk, get), facts(walk));
+
+      // The words name the stop, which the pips show only to a user who sees them.
+      function report(walk      , stop      ) {
+        const stops = read(walk.stops);
+        const { noun, qualifier } = walk.names(read);
+        const index = stops.findIndex(({ key }) => key === stop.key);
+        const at =
+          begin(walk) ?? walkPositionLabel(noun, index + 1, stops.length, qualifier);
+        const name = excerptWords(inlineText(stop.name(read)), LISTED_NAME);
+        // A stop that left the walk as the user reached it has no place to say.
+        if (index < 0) notifications.announce(name);
+        else notifications.announce(name && name !== noun ? `${at}, ${name}` : at);
+      }
+      function land(walk      , stop      , left                 = []) {
+        parked.set(null);
+        walk.landed?.(stop, left);
+        report(walk, stop);
+      }
+
+      // An arrival starts in the press's own task, and takes the place of the one under
+      // way, whose end leaves the newer flight standing.
+      function go(walk      , stop      )                   {
+        const under = read(flight.atom);
+        const left =
+          under?.walk === walk
+            ? [...under.left, under.key]
+            : [walk.on(read, currentLocationOrigin(read))];
+        const own         = { walk, key: stop.key, left };
+        flight.set(own);
+        return new Promise((resolve) => {
+          run(
+            walk.arrive(stop).pipe(
+              Effect.onExit((exit) =>
+                Effect.sync(() => {
+                  if (read(flight.atom) === own) flight.set(null);
+                  if (Exit.isSuccess(exit) && exit.value) land(walk, stop, left);
+                }),
+              ),
+              Effect.tapCause((cause) =>
+                Effect.logError(`The ${walk.id} walk couldn't arrive`, cause),
+              ),
+            ),
+          ).addObserver((exit) => resolve(Exit.isSuccess(exit) && exit.value));
+        });
+      }
+
+      return Walks.of({
+        step(walk, dir, from) {
+          const stops = read(walk.stops);
+          const neighbour = (key                           ) => {
+            const index = stops.findIndex((stop) => stop.key === key);
+            return index < 0
+              ? null
+              : stops[ListNavigation.step(index, stops.length - 1, dir)] ;
+          };
+          const pending = read(flight.atom);
+          const ahead = pending?.walk === walk ? neighbour(pending.key) : null;
+          if (ahead) return go(walk, ahead);
+          if (from && "stop" in from) {
+            const next = neighbour(from.stop);
+            return next ? go(walk, next) : Promise.resolve(false);
+          }
+          const at = from ?? walkOrigin();
+          const near = () => {
+            const key = walk.near?.(at);
+            return stops.find((stop) => stop.key === key) ?? null;
+          };
+          const next =
+            neighbour(walk.on(read, at)) ??
+            stepFrom(stops, at, dir, (stop) => stop.place, near());
+          return next ? go(walk, next) : Promise.resolve(false);
+        },
+        join(walk, key) {
+          const stop = read(walk.stops).find((one) => one.key === key);
+          if (!stop || positionOf(walk, read)?.target !== key) return false;
+          land(walk, stop);
+          return true;
+        },
+        rest: (walk) => restWalk(walk.id, (get) => positionOf(walk, get), facts(walk)),
+      });
+    }),
+    // An arrival ends in the task its wait does, as travel's does
+    // (features/anchor-travel.ts, `anchorTravelLayer`).
+  ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+}

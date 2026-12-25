@@ -240,11 +240,14 @@
   .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment) {
     --lf-diff-head-h: var(--lf-diff-head-pressed);
   }
-  /* On screen the file's head rises beside its bar of presses; paper drops the bar. */
+  /* On screen the file and its bar of presses share one grid area. Paper drops the bar. */
   @media screen {
-    .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
-      > :is(.lf-diff-fold, .lf-diff-metadata) {
-      margin-top: calc(-1 * (var(--lf-diff-action-h) + var(--lf-diff-action-top)));
+    .lf-diff-file {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lf-diff-file > :not(.lf-diff-file-thread-outlet) {
+      grid-area: 1 / 1;
     }
   }
   .lf-diff-file-actions {
@@ -253,11 +256,9 @@
     z-index: 4;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    width: fit-content;
+    place-self: start end;
     height: var(--lf-diff-action-h);
-    margin: var(--lf-diff-action-top) 11px 0 auto;
+    margin: var(--lf-diff-action-top) 11px 0 0;
     font: var(--lf-font-ui);
   }
   /* An inline patch without comment controls has no action row to pull over. */
@@ -382,7 +383,7 @@
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :scope > .lf-diff-body .lf-diff-line > [data-line]:focus:not(:focus-visible) {
-    background: var(--lf-hi-tint);
+    background: var(--lf-code-at-fill);
   }
   /* The file header pins at the top of what scrolls it while its own rows go past: the name
      of the part you are reading has to be on screen for the whole of it, not only at its
@@ -631,13 +632,20 @@
       )
       var(--lf-sp-2);
   }
+  /* The file's bar of presses stays pinned past the file's last line (4, above), and the
+     conversation passes over it. */
   .lf-diff-file-thread-outlet {
     margin-top: var(--lf-diff-gap);
+    position: relative;
+    z-index: 5;
   }
   @media screen {
     :scope > .lf-diff-body[data-lf-pinned] .lf-diff-answering:focus-within {
+      grid-area: 1 / 1;
       position: sticky;
-      bottom: var(--lf-foot-room);
+      top: calc(var(--lf-top, 0px) + var(--lf-diff-head-h));
+      block-size: 0;
+      margin-top: var(--lf-diff-head-h);
       z-index: 2;
       > [data-lf-thread-surface] > .lf-ui:not(:focus-within) {
         display: none;

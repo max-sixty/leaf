@@ -49,6 +49,19 @@ class Desk(ClaudeCode):
     def tmux(self, *args: str) -> str:
         """A tmux server of its own: one shared by several runs ends with the first of
         them, and takes every other run's sessions with it."""
+        if args[0] == "new-session":
+            # Artifacts off, on the line that starts `claude`, since `environment` keeps
+            # none of this process's own CLAUDE variables.
+            script = self.home.parent / "claude.sh"
+            before = script.read_text()
+            after = before.replace(
+                "\nclaude ", "\nCLAUDE_CODE_DISABLE_ARTIFACT=1 claude ", 1
+            )
+            if after == before:
+                raise RuntimeError(
+                    "claude.sh no longer starts `claude` on its own line"
+                )
+            script.write_text(after)
         return super().tmux("-L", self.pane, *args)
 
     def gone(self) -> bool:
@@ -91,7 +104,7 @@ def main(kind: str, root: Path, evidence: Path, plugin: Path) -> None:
     env["PLAYWRIGHT_BROWSERS_PATH"] = BROWSERS
     # An eval's pin on Leaf's own check, which no install has.
     env.pop("LEAF_RENDER_VIEWPORT", None)
-    if kind == "plain":
+    if kind != "leaf":
         env["PATH"] = ":".join(p for p in env["PATH"].split(":") if "leaf" not in p)
         env = {k: v for k, v in env.items() if "leaf" not in f"{k}={v}".lower()}
     # The claim and Claude Code's record of its turns are read in this process.

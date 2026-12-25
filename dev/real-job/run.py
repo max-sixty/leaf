@@ -9,6 +9,7 @@ says what each part is and what a run leaves.
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -35,7 +36,20 @@ REQUESTS = "origin/hc/form-first"
 ASKS = {
     "leaf": "Make it a Leaf page.",
     "plain": "Make it an HTML page I can open in my browser.",
+    # Nobody asks this side for a page, and its person does everything in the chat.
+    "nopage": "",
 }
+# Beside a `nopage` side, both sides' request loses every mention of a page.
+NO_PAGE = {
+    "patch-review": {
+        "Make me a review page for this proposed change to our artifact uploader.":
+            "Review this proposed change to our artifact uploader for me.",
+        "This page records\nour review;": "This records\nour review;",
+        "+Approval on this review page records a decision;":
+            "+Approval in this review records a decision;",
+        "when I return to this page.": "when I return to this.",
+    },
+}  # fmt: skip
 # What the person is told of how to work. `chat` is a person who lives in the terminal, so
 # whatever a page asks them gets its answer there.
 WAYS = {
@@ -68,6 +82,16 @@ def request(job: str) -> str:
         capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
     return yaml.safe_load(source)["variants"][job]["vars"]["prompt"]
+
+
+def without_page(job: str, asked: str) -> str:
+    for old, new in NO_PAGE[job].items():
+        if asked.count(old) != 1:
+            raise SystemExit(f"{job}'s request no longer says {old!r} once")
+        asked = asked.replace(old, new)
+    if re.search(r"\bpages?\b", asked, re.I):
+        raise SystemExit(f"{job}'s request still mentions a page")
+    return asked
 
 
 def schema() -> dict:
@@ -189,7 +213,17 @@ class Side:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("job", choices=json.loads((HERE / "jobs.json").read_text()))
-    parser.add_argument("order", choices=("leaf-plain", "plain-leaf", "leaf", "plain"))
+    parser.add_argument(
+        "order",
+        choices=(
+            "leaf-plain",
+            "plain-leaf",
+            "leaf-nopage",
+            "nopage-leaf",
+            "leaf",
+            "plain",
+        ),
+    )
     parser.add_argument("--run", default="1")
     parser.add_argument("--way", default="either", choices=WAYS)
     parser.add_argument("--leaf", default="HEAD", help="the commit of Leaf to run")
@@ -204,12 +238,15 @@ def main() -> int:
     (out / "leaf.txt").write_text(leaf.name)
     job = json.loads((HERE / "jobs.json").read_text())[args.job]
     asked = request(args.job)
+    kinds = args.order.split("-")
+    if no_page := "nopage" in kinds:
+        asked = without_page(args.job, asked)
     root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
     person = root / "me" / "desk"
     sides: list[Side] = []
     used = {}
     try:
-        for label, kind in zip("AB", args.order.split("-"), strict=False):
+        for label, kind in zip("AB", kinds, strict=False):
             (root / label).mkdir()
             sides.append(Side(label, kind, root / label, out, leaf))
         person.mkdir(parents=True)
@@ -243,7 +280,7 @@ def main() -> int:
             command = [*browser, f"-s={side.label}"]
             desks[side.label] = {
                 "desk": str(side.desk),
-                "request": f"{asked.strip()}\n\n{ASKS[side.kind]}",
+                "request": f"{asked.strip()}\n\n{ASKS[side.kind]}".strip(),
                 "browser": command,
             }
             subprocess.run(
@@ -256,12 +293,28 @@ def main() -> int:
         for name in ("chat", "wait", "away", "browser"):
             shutil.copy(HERE / "tools.py", person / name)
             (person / name).chmod(0o755)
-        prompt = (HERE / "person.md").read_text().format(
+        told, way = "person.md", WAYS[args.way]
+        names = {}
+        if no_page:
+            told = "person-no-page.md"
+            names = {
+                k: "AB"[kinds.index(v)]
+                for k, v in {"page": "leaf", "chat": "nopage"}.items()
+            }
+            names["ask_chat"] = job["ask"].replace("on the page", "in its answer")
+            way = (
+                f"With agent {names['page']}, work however is quickest for you: through "
+                "the page, or by writing in the chat, or both, in as many messages or as "
+                f"few as you like. With agent {names['chat']}, write in its chat, in as "
+                "many messages or as few as you like."
+            )
+        prompt = (HERE / told).read_text().format(
             request=asked.strip(),
             decide="\n".join(f"- {each}" for each in job["decide"]),
             ask=job["ask"],
             change=job["change"],
-            way=WAYS[args.way],
+            way=way,
+            **names,
         )  # fmt: skip
         if len(sides) == 1:
             prompt += ONE_SIDE

@@ -1101,6 +1101,85 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   it.live(
+    "a Claude Code turn that picks up an earlier turn's delivery is told so",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-again-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "again");
+        const { page } = yield* servedPage(env, pathService.join(dir, "page"));
+        const prompt = Effect.fnUntraced(function* (turn: string) {
+          const ran = yield* runMainCliWithStdin(
+            ["hook", "--harness", "claude-code"],
+            JSON.stringify({
+              hook_event_name: "UserPromptSubmit",
+              session_id: "again",
+              prompt_id: turn,
+            }),
+            { env },
+          );
+          assert.strictEqual(ran.exitCode, 0, ran.stderr);
+          return ran.stdout;
+        });
+
+        yield* comment(page, "Please look at this. ".repeat(500));
+        const pointer = /leaf delivery read (\w+)/.exec(yield* prompt("first"));
+        const id = String(pointer?.[1]);
+        const read = yield* leafJson(env, "delivery", "read", id);
+        assert.isUndefined(read.findings);
+
+        yield* prompt("second");
+        for (const verb of ["read", "ack"]) {
+          const again = yield* leafJson(env, "delivery", verb, id);
+          assert.deepStrictEqual(codes(again), ["delivery-repeated"]);
+          assert.strictEqual(
+            again.findings[0].text,
+            `an earlier turn already picked up delivery ${id}, so don't redo the work that turn did. ` +
+              `Still unanswered: \`leaf thread reply ${read.batches[0].events[0].answer.ref}\`.`,
+          );
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a reply under a choice with no name comes with the words of the message that asks it",
+    () =>
+      Effect.gen(function* () {
+        const { env, leaf, pageDir } = yield* madePage("<p>Some words.</p>");
+        yield* leaf("page", "stamp", pageDir, "--text", "First");
+        yield* leaf("page", "claim", pageDir);
+        const text =
+          'Which feeder first?\n\n<lf-options id="feeder"><lf-option id="north" label="North">North</lf-option><lf-option id="south" label="South">South</lf-option></lf-options>';
+        const asked = yield* leaf(
+          "thread",
+          "create",
+          pageDir,
+          "--title",
+          "Feeders",
+          "--text",
+          text,
+        );
+        assert.strictEqual(asked.exitCode, 0, asked.error);
+        yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "reply",
+            author: "user",
+            parent: asked.id,
+            revision: 1,
+            text: "What does each cost?",
+          }),
+        ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
+
+        const delivered = yield* leafJson(env, "wait", pageDir);
+        const [reply] = delivered.batches[0].events;
+        const question = { id: "widget:feeder", text };
+        assert.deepStrictEqual(reply.waiting, [question]);
+        assert.deepStrictEqual(reply.discussed, [question]);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
     "a session that lost the page is told to claim it before it answers late",
     () =>
       Effect.gen(function* () {

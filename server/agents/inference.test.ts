@@ -495,4 +495,41 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("gives what `agy` wrote to stderr where its answer's error is empty", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-error-" });
+      yield* fs.writeFileString(
+        pathService.join(dir, "agy"),
+        `#!/bin/sh
+[ "$1" = --version ] && { echo 9.0.0; exit; }
+cat > /dev/null
+echo '{"status":"ERROR","error":""}'
+echo "the model is overloaded" >&2
+`,
+        { mode: 0o755 },
+      );
+      const layer = makeInferenceLayer({
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        PATH: dir,
+      });
+      const failed = yield* Inference.use((inference) =>
+        inference.infer(
+          { name: "antigravity", session: "agy-1", agent: "Antigravity" },
+          {
+            pageDir: dir,
+            input: "Name it",
+            instructions: "",
+            schema: { type: "object" },
+          },
+        ),
+      ).pipe(Effect.flip, Effect.provide(layer));
+      assert.strictEqual(
+        failed.reason,
+        "Antigravity inference failed: the model is overloaded",
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

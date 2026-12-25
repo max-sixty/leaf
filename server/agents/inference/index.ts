@@ -572,7 +572,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         }
         const envObj = envelope.value;
         if (completed.exitCode !== 0 || envObj["status"] !== "SUCCESS") {
-          const detail = String(envObj["error"] ?? clipStderr(completed.stderr));
+          const detail = String(envObj["error"] || clipStderr(completed.stderr));
           if (
             detail.includes("429") ||
             detail.includes("RESOURCE_EXHAUSTED") ||

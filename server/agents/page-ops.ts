@@ -491,12 +491,33 @@ export const agentFindings = {
       `delivery ${delivery} acknowledged except on a page that refused it: ${refusal}`,
       { delivery, refusal },
     ),
+  deliveryRepeated: (
+    delivery: string,
+    turns: ReadonlyArray<string | null>,
+    answers: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-repeated",
+      "advice",
+      `an earlier turn already picked up delivery ${delivery}, so don't redo the work that turn did. ` +
+        (answers.length > 0
+          ? `Still unanswered: ${answers.join("; ")}.`
+          : "None of its updates still owes an answer."),
+      { delivery, turns, answers },
+    ),
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "delivery-page-unread",
       "advice",
       `${page}: could not read delivery page (${error})`,
       { page, error },
+    ),
+  layerImportRemote: (file: string, specifier: string): StructuredFinding =>
+    makeStructuredFinding(
+      "layer-import-remote",
+      "advice",
+      `${file}: ${JSON.stringify(specifier)}: a layer module imports from another server, which the export leaves to load from there, so the file needs the network to draw`,
+      { file, specifier },
     ),
   newWords: (lines: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(

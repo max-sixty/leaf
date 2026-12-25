@@ -1143,7 +1143,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
       Effect.map((obj) => (typeof obj["undone"] === "string" ? obj["undone"] : null)),
       Effect.orElseSucceed(() => answer),
     );
-    const account = parsedUndone ?? "it said nothing was left undone";
+    const account = parsedUndone || "it said nothing was left undone";
     why = `The repair fork changed none of the page's words: ${account}`;
     left = parsedUndone ? `\nThe repair left this undone: ${parsedUndone}` : "";
   }

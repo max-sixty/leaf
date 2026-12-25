@@ -723,7 +723,7 @@ const waitingInThread = (
       {
         id: record.id,
         text:
-          record.prompt.text ??
+          record.prompt.text ||
           (typeof message.text === "string" ? message.text : null),
       },
     ]);
@@ -1076,14 +1076,6 @@ export interface DeliveryService {
       readonly confirm?: boolean | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<DeliveryBatch>>;
-  readonly earlierPickup: (
-    txn: PageTransactionHandle,
-    named: ReadonlyArray<EventRecord>,
-    sessionId: string,
-  ) => Effect.Effect<
-    readonly [ReadonlySet<string | null>, ReadonlyArray<string>],
-    RecordCorruptError | PlatformError.PlatformError
-  >;
   readonly receiveDelivery: (
     payload: DeliveryRecord | DeliveryPayload,
     options?: { readonly reads?: boolean | undefined },
@@ -1857,9 +1849,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         return resultBatch;
       });
 
-      const earlierPickup: DeliveryService["earlierPickup"] = Effect.fn(
-        "Delivery.earlierPickup",
-      )(function* (txn, named, sessionId) {
+      const earlierPickup = Effect.fn("Delivery.earlierPickup")(function* (
+        txn: PageTransactionHandle,
+        named: ReadonlyArray<EventRecord>,
+        sessionId: string,
+      ) {
         const lifecycle = yield* sessions.readLifecycle(sessionId);
         if (lifecycle === null) return [new Set<string | null>(), []] as const;
         const currentTurn =
@@ -1890,14 +1884,29 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         function* (payload, sessionId, options) {
           const batches: Array<DeliveryBatch | DeliveryBatchRecord> = [];
           const refusals: Array<string> = [];
+          const turns = new Set<string | null>();
+          const answers: Array<string> = [];
 
           for (const batch of payload.batches) {
             if (options?.reads) yield* presence.readAhead(batch.page);
             const outcome = yield* withFsPathLock(
               withPageTransaction(batch.page, {}, (txn) =>
-                receiveOne(txn, batch, sessionId, {
-                  unseen: options?.unseen,
-                  reads: options?.reads,
+                Effect.gen(function* () {
+                  const received = yield* receiveOne(txn, batch, sessionId, {
+                    unseen: options?.unseen,
+                    reads: options?.reads,
+                  });
+                  if (sessionId !== null) {
+                    const ids = new Set(batch.events.map((e) => e["id"]));
+                    const [earlier, owed] = yield* earlierPickup(
+                      txn,
+                      txn.events.filter((e) => ids.has(e.id)),
+                      sessionId,
+                    );
+                    for (const turn of earlier) turns.add(turn);
+                    answers.push(...owed);
+                  }
+                  return received;
                 }),
               ),
             ).pipe(
@@ -1923,6 +1932,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
 
+          if (turns.size > 0) {
+            yield* noteFindings(
+              agentFindings.deliveryRepeated(payload.id, [...turns], answers),
+            );
+          }
           if (refusals.length > 0) {
             if (batches.length > 0) {
               return yield* new PartlyReceivedError({
@@ -2035,7 +2049,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         receiveOne,
         receive,
         receiveHeld,
-        earlierPickup,
         receiveDelivery,
         cmdDeliveryRead,
         cmdDeliveryAck,

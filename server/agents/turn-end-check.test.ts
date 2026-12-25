@@ -338,7 +338,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           assert.isAtLeast(queuedLines.length, 2);
 
           // Repaired step handles unchanged report cleanly (revision is now 2 after written() activated the edited index.html).
-          const repairResult = yield* repaired(harness.session, {
+          const repair = {
             done: "ok",
             basis: {
               kind: "repair",
@@ -355,6 +355,9 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
               ],
               revision: 2,
             },
+          };
+          const repairResult = yield* repaired(harness.session, {
+            ...repair,
             answer: JSON.stringify({ undone: "already fixed" }),
           });
           assert.strictEqual(
@@ -364,6 +367,15 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           assert.strictEqual(
             (repairResult["told"] as ReadonlyArray<unknown>).length,
             1,
+          );
+
+          const saidNothing = yield* repaired(harness.session, {
+            ...repair,
+            answer: "",
+          });
+          assert.include(
+            String(saidNothing["told"]),
+            "The repair fork changed none of the page's words: it said nothing was left undone\n",
           );
 
           // Verify successfulReplies (applying edits) and registry-driven threadQuestions

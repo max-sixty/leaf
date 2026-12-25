@@ -9,6 +9,7 @@ const workspace = Effect.gen(function* () {
   const made = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-cli-" });
   const root = yield* fs.realPath(made);
   const env = {
+    HOME: root,
     XDG_STATE_HOME: pathService.join(root, "state"),
     LEAF_STDERR_APART: "0",
   };
@@ -100,6 +101,42 @@ describe("commands/page-export (page init, media and export)", () => {
           findings: [],
         },
       });
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page export --runtime` names what the file still loads from a server", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      const far = "https://cdn.example/far.js";
+      const kit = at("kit");
+      const widget = `${kit}/widgets/lf-far.js`;
+      yield* leaf("package", "init", kit, "--widget", "lf-far");
+      yield* fs.writeFileString(
+        widget,
+        `import "${far}";\n${yield* fs.readFileString(widget)}`,
+      );
+      yield* leaf("page", "init", at("p"), "--package", "~/kit");
+      yield* fs.writeFileString(
+        at("p/index.html"),
+        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-far id="far"></lf-far></main></body></html>',
+      );
+      const { answer, exitCode } = yield* leaf(
+        "page",
+        "export",
+        at("p"),
+        "--draft",
+        "--runtime",
+        "--out",
+        at("p.html"),
+      );
+      assert.strictEqual(exitCode, 0, answer.error);
+      assert.deepStrictEqual(
+        answer.findings.map(({ code, values }: Record<string, unknown>) => [
+          code,
+          values,
+        ]),
+        [["layer-import-remote", { file: "/widgets/lf-far.js", specifier: far }]],
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

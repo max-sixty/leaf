@@ -51,13 +51,7 @@ import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import {
-  type Passages,
-  collapse,
-  drawnMarkup,
-  pagePassages,
-  valueCopies,
-} from "../source/passages";
+import { type Passages, collapse, drawnMarkup, valueCopies } from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -1108,15 +1102,8 @@ export const passagesLines = (passages: Passages): string => {
 
 /** Render the active revision's readable page passages one block per line (empty when unactivated). */
 export const pagePassagesText = (reading: PageWorkReading): string => {
-  if (reading.active === null) return "";
   const page = reading.work.durable.page;
-  const passages =
-    page !== null
-      ? page.passages()
-      : pagePassages(reading.active.reading.document, reading.active.reading.registry, {
-          popoversOpen: true,
-        });
-  return passagesLines(passages);
+  return page === null ? "" : passagesLines(page.passages());
 };
 
 /**

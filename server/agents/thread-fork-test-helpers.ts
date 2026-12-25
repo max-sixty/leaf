@@ -1,7 +1,6 @@
 /**
  * Shared Effect layers, temp-page fixtures, and CLI helpers for server agent
- * contract tests (`thread-reading`, `responses`, `forks-contracts`,
- * `turn-end-check-contracts`).
+ * contract tests (`thread-reading`, `responses`, `forks`, `turn-end-check`).
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
@@ -16,24 +15,18 @@ import {
 } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { runMainCli } from "../commands/cli-test-helpers";
-import {
-  cmdPageState,
-  type ThreadPageState,
-  type WholePageState,
-} from "../commands/page-state";
+import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
-import type { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
-import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { buildServedReading } from "../serving/served-page";
 import { PageServices } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
 import { readData } from "../source/data";
-import { RevisionCache, latestRevision } from "../source/revisions";
+import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
@@ -64,9 +57,6 @@ export const DEFAULT_PAGE_HTML =
   '<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Run backfill.</lf-option>\n' +
   "</lf-options>\n</lf-group>\n</section></lf-group>\n</main>\n</body>\n</html>\n";
 
-export const QUESTION_WIDGET =
-  '<lf-options id="question"><lf-option id="question-a" label="A"><strong>A</strong> </lf-option></lf-options>';
-
 const DeadHttpLayer = Layer.succeed(
   HttpClient.HttpClient,
   HttpClient.make((request) =>
@@ -86,13 +76,14 @@ const NoopServerControlLayer = Layer.succeed(
   ServerControl.of({ revive: () => Effect.undefined, moveServer: () => Effect.void }),
 );
 
-export interface AgentsLayerOptions {
+interface AgentsLayerOptions {
   readonly onNudge?: (
     harness: HarnessInstance,
     line: () => string,
     options: NudgeOptions,
   ) => boolean;
   readonly wrapFs?: (base: FileSystem.FileSystem) => FileSystem.FileSystem;
+  readonly wrapLock?: (base: FileLock["Service"]) => FileLock["Service"];
 }
 
 export const makeAgentsTestLayer = (
@@ -108,10 +99,15 @@ export const makeAgentsTestLayer = (
         ).pipe(Layer.provide(BunServices.layer)),
       )
     : BunServices.layer;
+  const fileLockLayer = options?.wrapLock
+    ? Layer.effect(FileLock, Effect.map(FileLock, options.wrapLock)).pipe(
+        Layer.provide(Layer.orDie(FileLock.layer)),
+      )
+    : Layer.orDie(FileLock.layer);
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
+    fileLockLayer,
     ProcessInfo.layer,
     RevisionCache.layer,
     DeadHttpLayer,
@@ -174,7 +170,7 @@ export const makeAgentsTestLayer = (
   );
 };
 
-export type AgentsTestEnv = Layer.Success<ReturnType<typeof makeAgentsTestLayer>>;
+type AgentsTestEnv = Layer.Success<ReturnType<typeof makeAgentsTestLayer>>;
 
 export const sessionEnv = (
   stateHome: string,
@@ -195,6 +191,7 @@ export interface AgentsEnvCtx {
   readonly dir: string;
   readonly stateHome: string;
   readonly env: Record<string, string | undefined>;
+  readonly nudged: Array<string>;
 }
 
 export const withAgentsEnv = <A, E>(
@@ -208,19 +205,21 @@ export const withAgentsEnv = <A, E>(
     const dir = yield* fs.makeTempDirectoryScoped({ prefix });
     const stateHome = pathService.join(dir, "state");
     const env = sessionEnv(stateHome, options.session);
-    return yield* fn({ dir, stateHome, env }).pipe(
-      Effect.provide(makeAgentsTestLayer(env, options.layer)),
-    );
+    const nudged: Array<string> = [];
+    const layer = makeAgentsTestLayer(env, {
+      onNudge: (_h, line) => {
+        nudged.push(line());
+        return true;
+      },
+      ...options.layer,
+    });
+    return yield* fn({ dir, stateHome, env, nudged }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
 export const initTestPage = Effect.fnUntraced(function* (
   parentDir: string,
   name = "page",
-  options?: {
-    readonly html?: string;
-    readonly packages?: ReadonlyArray<string>;
-    readonly activate?: boolean;
-  },
+  options?: { readonly html?: string; readonly activate?: boolean },
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -230,10 +229,7 @@ export const initTestPage = Effect.fnUntraced(function* (
   yield* fs.writeFileString(pathService.join(canonical, EVENTS_FILE), "");
   yield* fs.writeFileString(
     pathService.join(canonical, "layer.json"),
-    JSON.stringify({
-      format: `leaf-layer/${KERNEL_PROTOCOL}`,
-      packages: options?.packages ?? ["default"],
-    }),
+    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: ["default"] }),
   );
   yield* fs.writeFileString(
     pathService.join(canonical, "index.html"),
@@ -253,13 +249,16 @@ export const claimForSession = Effect.fnUntraced(function* (
   options?: {
     readonly harness?: "claude-code" | "embedded";
     readonly agent?: string;
-    readonly hookSeen?: boolean;
+    readonly pid?: number;
   },
 ) {
   const claims = yield* Claims;
   const sessions = yield* Sessions;
-  const lc = yield* sessions.ensure(sessionId, { kind: "pid", pid: process.pid });
-  if (options?.hookSeen ?? true) yield* sessions.recordHookSeen(sessionId);
+  const lc = yield* sessions.ensure(sessionId, {
+    kind: "pid",
+    pid: options?.pid ?? process.pid,
+  });
+  yield* sessions.recordHookSeen(sessionId);
   yield* claims.publish(pageDir, {
     page: pageDir,
     ts: yield* DateTime.now,
@@ -293,9 +292,6 @@ export const pageState = (
     Effect.map((s) => s as WholePageState),
   );
 
-export const threadState = (pageDir: string, threadId: string) =>
-  cmdPageState(pageDir, threadId).pipe(Effect.map((s) => s as ThreadPageState));
-
 export const appendEvent = (
   pageDir: string,
   event: Readonly<Record<string, unknown>>,
@@ -328,7 +324,6 @@ export const act = (
   widget: string,
   verb: string,
   detail: Readonly<Record<string, unknown>>,
-  extra?: Readonly<Record<string, unknown>>,
 ) =>
   appendEvent(pageDir, {
     kind: "action",
@@ -338,47 +333,7 @@ export const act = (
     verb,
     detail,
     answered: true,
-    ...extra,
   });
-
-export const refFor = (pageDir: string, inputId: string) =>
-  Effect.gen(function* () {
-    const claims = yield* Claims;
-    const holder = yield* claims.read(pageDir);
-    return answerRef(pageDir, inputId, holder?.claim.id ?? null);
-  });
-
-export const assertRefused = (err: { readonly _tag: string }): RefusedError => {
-  assert.strictEqual(err._tag, "RefusedError");
-  return err as RefusedError;
-};
-
-export const activeRev = (pageDir: string) =>
-  readEvents(pageDir).pipe(Effect.map(latestRevision));
-
-export const runHookContext = Effect.fnUntraced(function* (
-  sessionId: string,
-  event: string,
-  promptId = "p1",
-) {
-  const hooks = yield* Hooks;
-  const out: Array<string> = [];
-  yield* hooks.cmdHook(
-    "claude-code",
-    { hook_event_name: event, session_id: sessionId, prompt_id: promptId },
-    {
-      emit: (line) =>
-        Effect.sync(() => {
-          out.push(line);
-        }),
-    },
-  );
-  if (out.length === 0) return "";
-  const parsed = JSON.parse(out.join("\n")) as {
-    readonly hookSpecificOutput?: { readonly additionalContext?: string };
-  };
-  return parsed.hookSpecificOutput?.additionalContext ?? "";
-});
 
 export const cli = (
   args: ReadonlyArray<string>,

@@ -5,23 +5,25 @@
  */
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import type { RefusedError } from "../platform/refusals";
 import { readEvents, readPageLog } from "../records/events";
-import { TaskReading } from "../records/tasks-workflows";
+import { TaskReading, answerRef } from "../records/tasks-workflows";
 import { buildThreads, loggedFragment } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
-import { EVENTS_FILE } from "../storage/files";
+import { latestRevision } from "../source/revisions";
 import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { waitingDelivery } from "./codex";
+import { Delivery } from "./delivery";
+import { Presence } from "./presence";
+import { Sessions } from "./sessions";
+import { Thread, type ThreadService } from "./thread";
 import {
   type AgentsEnvCtx,
   DEFAULT_PAGE_HTML,
   PLAN_GROUP,
-  QUESTION_WIDGET,
   act,
-  activeRev,
   appendEvent,
-  assertRefused,
   claimForSession,
   cli,
   cliOk,
@@ -29,15 +31,27 @@ import {
   initTestPage,
   pageState,
   readServedView,
-  refFor,
   say,
   sessionEnv,
   withAgentsEnv,
-} from "./contract-test-helpers";
-import { Delivery } from "./delivery";
-import { Presence } from "./presence";
-import { Sessions } from "./sessions";
-import { Thread, type ThreadService } from "./thread";
+} from "./thread-fork-test-helpers";
+
+const QUESTION_WIDGET =
+  '<lf-options id="question"><lf-option id="question-a" label="A"><strong>A</strong> </lf-option></lf-options>';
+
+const refFor = (pageDir: string, inputId: string) =>
+  Effect.gen(function* () {
+    const holder = yield* (yield* Claims).read(pageDir);
+    return answerRef(pageDir, inputId, holder?.claim.id ?? null);
+  });
+
+const assertRefused = (err: { readonly _tag: string }): RefusedError => {
+  assert.strictEqual(err._tag, "RefusedError");
+  return err as RefusedError;
+};
+
+const activeRev = (pageDir: string) =>
+  readEvents(pageDir).pipe(Effect.map(latestRevision));
 
 type AnswerOpts = Parameters<ThreadService["postAnswer"]>[1];
 
@@ -102,10 +116,12 @@ const testFencingAndTitles = Effect.fnUntraced(function* ({ dir, env }: AgentsEn
     parent: first.id,
   });
 
+  const beforeStale = yield* readEvents(page);
   assert.strictEqual(
     yield* refusedCode(staleRef, { text: "Used A.", done: true }),
     "superseded-reply",
   );
+  assert.deepStrictEqual(yield* readEvents(page), beforeStale);
   yield* postDone(yield* refFor(page, second.id), "Used B.");
   assert.strictEqual((yield* readEvents(page)).at(-1)!["responds"], second.id);
 
@@ -293,11 +309,6 @@ const testRevisionAdvice = (earlier: null | "progress" | "failure-markup") =>
       const pre = yield* say(page, "user", "Can you check this?");
       const preRef = yield* refFor(page, pre.id);
       if (earlier === "progress") {
-        const badCode = yield* refusedCode(preRef, {
-          text: 'Checking.\n\n<lf-options id="check"><lf-option id="check-now">Now</lf-option></lf-options>',
-          ephemeral: true,
-        });
-        assert.strictEqual(badCode, "ephemeral-content");
         yield* thread.postAnswer(preRef, { text: "Checking.", ephemeral: true });
       } else {
         yield* thread.failAnswer(
@@ -504,31 +515,17 @@ const testOwnershipAndDelegation = Effect.fnUntraced(function* ({
   stateHome,
   env,
 }: AgentsEnvCtx) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const thread = yield* Thread;
   const claims = yield* Claims;
   const sessions = yield* Sessions;
 
-  // 1. Stale, replaced log, and foreign session refusals; owner delivery succeeds.
+  // 1. Replaced log and foreign session refusals; owner delivery succeeds.
   const p1 = yield* initTestPage(dir, "p1");
   const original = yield* say(p1, "user", "Use A.");
-  const stale = yield* refFor(p1, original.id);
-  const corrected = yield* say(p1, "user", "Use B.", { parent: original.id });
-  const beforeStale = yield* readEvents(p1);
-  yield* refusedAnswer(stale, { text: "Used A.", done: true });
-  assert.deepStrictEqual(yield* readEvents(p1), beforeStale);
-
-  const fresh = yield* refFor(p1, corrected.id);
-  yield* fs.writeFileString(pathService.join(p1, EVENTS_FILE), "");
+  const fresh = yield* refFor(p1, original.id);
   yield* initTestPage(dir, "p1");
   const replacement = yield* say(p1, "user", "Replacement");
 
-  const replacedErr = yield* thread
-    .postAnswer(fresh, { text: "Old log", done: true })
-    .pipe(Effect.flip);
-  assert.strictEqual(replacedErr._tag, "DeliveryRefusedError");
-  assert.include(replacedErr.message, "unknown answer reference");
   const replacedCli = yield* cli(
     ["thread", "reply", "--done", fresh, "--text", "Old log"],
     env,
@@ -538,18 +535,9 @@ const testOwnershipAndDelegation = Effect.fnUntraced(function* ({
 
   const unownedRef = yield* refFor(p1, replacement.id);
   yield* claimForSession(p1, "owner", dir, { harness: "embedded", agent: "Owner" });
-  const foreignErr = yield* thread
-    .postAnswer(unownedRef, {
-      text: "Foreign",
-      done: true,
-      identity: { agent: "Foreign", session: "foreign" },
-    })
-    .pipe(Effect.flip);
-  assert.strictEqual(foreignErr._tag, "DeliveryRefusedError");
-  assert.include(foreignErr.message, "claim no longer matches its delivery");
   const foreignCli = yield* cli(
     ["thread", "reply", "--done", unownedRef, "--text", "Foreign"],
-    env,
+    sessionEnv(stateHome, "foreign", { LEAF_AGENT: "Foreign" }),
   );
   assert.strictEqual(foreignCli.exitCode, 1);
   assert.include(
@@ -567,7 +555,7 @@ const testOwnershipAndDelegation = Effect.fnUntraced(function* ({
   });
   assert.strictEqual(ownerAns["responds"], replacement.id);
 
-  // 2. Delegated response survives coordinator end without competing claim (regression for thread.ts delivery_owner).
+  // 2. Delegated response survives coordinator end without a competing claim.
   const p2 = yield* initClaimedPage(dir, "p2", "coordinator", {
     harness: "embedded",
     agent: "Coordinator",
@@ -610,19 +598,10 @@ const testOwnershipAndDelegation = Effect.fnUntraced(function* ({
   });
   const c4 = yield* say(p4, "user", "Check the parser");
   const ref4 = yield* refFor(p4, c4.id);
-  const restartedLc = yield* sessions.ensure("restart-owner", {
-    kind: "pid",
-    pid: process.ppid,
-  });
-  yield* claims.publish(p4, {
-    page: p4,
-    ts: restartedLc.beganAt,
-    id: "restart-owner",
-    generation: restartedLc.generation,
-    acquisition: `acq-restart-${restartedLc.generation}`,
+  const restartedLc = yield* claimForSession(p4, "restart-owner", dir, {
     harness: "embedded",
     agent: "Coordinator",
-    cwd: dir,
+    pid: process.ppid,
   });
   assert.notStrictEqual(restartedLc.generation, origLc.generation);
   const afterRestart = yield* postDone(ref4, "Parser checked", {

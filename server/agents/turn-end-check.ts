@@ -60,12 +60,12 @@ const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
 
-const GUIDANCE = [
+export const GUIDANCE = [
   ["conversation-loop.md", "The user's **Questions** list holds"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
 ] as const;
 
-const WRITING = [
+export const WRITING = [
   ["threads.md", "Threads lists each thread by its title"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
   ["authoring-questions.md", "Each option is a result the user can pick"],
@@ -1166,20 +1166,17 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
             if (activation.error !== null) {
               why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
             } else {
-              const { reading: before } = yield* loadRevision(pageDir, startRevision);
-              const beforeText = passagesLines(
-                pageReading(before, tx.events, startRevision).passages(),
-              );
-              const afterText =
-                activeReading !== null
-                  ? passagesLines(
-                      pageReading(
-                        activeReading.reading,
-                        tx.events,
-                        activeReading.revision,
-                      ).passages(),
-                    )
-                  : "";
+              const before = yield* loadRevision(pageDir, startRevision);
+              const textAt = (r: {
+                readonly reading: typeof before.reading;
+                readonly revision: number;
+              }) =>
+                passagesLines(pageReading(r.reading, tx.events, r.revision).passages());
+              const beforeText = textAt({
+                reading: before.reading,
+                revision: startRevision,
+              });
+              const afterText = activeReading !== null ? textAt(activeReading) : "";
               changes = diffChanges(beforeText, afterText);
             }
             if (changes.length > 0) {

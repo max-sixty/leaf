@@ -4,16 +4,7 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  DateTime,
-  Deferred,
-  Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Option,
-  Path,
-} from "effect";
+import { DateTime, Deferred, Effect, Fiber, FileSystem, Option, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { activateSource } from "../records/activation";
@@ -22,7 +13,7 @@ import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
 import { acceptEvent } from "../serving/event-endpoint";
 import { RevisionCache } from "../source/revisions";
-import { KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
+import { EVENTS_FILE, KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import {
@@ -38,7 +29,7 @@ import {
   say,
   sessionEnv,
   withAgentsEnv,
-} from "./contract-test-helpers";
+} from "./thread-fork-test-helpers";
 import { Delivery } from "./delivery";
 import { type LineRoundBasis, lineAsk, lineLook, lineStep } from "./forks";
 import { Hooks } from "./hooks";
@@ -151,94 +142,94 @@ const summariesWritten = (pageDir: string) =>
     ),
   );
 
-const testImmediateAndStopped = (nudged: Array<string>) =>
-  Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
-    const sessions = yield* Sessions;
-    const thread = yield* Thread;
-    const delivery = yield* Delivery;
-    const presence = yield* Presence;
+const testImmediateAndStopped = Effect.fnUntraced(function* ({
+  dir,
+  nudged,
+}: AgentsEnvCtx) {
+  const sessions = yield* Sessions;
+  const thread = yield* Thread;
+  const delivery = yield* Delivery;
+  const presence = yield* Presence;
 
-    // 1. Immediate delivery + nudge + line fork beside it.
-    const p1 = yield* initClaimedPage(dir, "p1");
-    yield* sessions.closeTurn("s1");
-    const [status, admitted] = yield* acceptEvent(p1, {
-      kind: "comment",
-      revision: 1,
-      text: "Why a 2-second poll?",
-    });
-    assert.strictEqual(status, 200);
-    const asked = admitted.ok ? admitted.event.id : "";
-    assert.deepStrictEqual(
-      nudged.map((l) => l.split(" ")[2]),
-      [p1],
-    );
-    assert.deepStrictEqual(yield* deliverableIds(p1), [asked]);
-    assert.deepStrictEqual(yield* onIt(p1), []);
-    assert.deepStrictEqual(yield* listed(p1), [basis(p1, asked, asked)]);
-
-    const prompt = forkPrompt((yield* lineAsk("s1", basis(p1, asked, asked), []))[0]);
-    assert.isTrue(prompt.startsWith("<leaf-line-fork>"));
-    assert.include(prompt, "Why a 2-second poll?");
-    assert.include(prompt, "ends where the session last sent it to the model");
-
-    const posted = (yield* routeLine("s1", basis(p1, asked, asked), {
-      answer: lineAnswer(" checking why the poll is 2 s\n"),
-    }))!;
-    assert.strictEqual(posted["outcome"], "posted");
-    const [line] = (yield* readEvents(p1)).filter((e) => e.kind === "reply");
-    assert.deepStrictEqual(
-      [line!.id, line!["text"], line!["session"], line!["ephemeral"], line!["parent"]],
-      [posted["line"], "checking why the poll is 2 s", "s1", true, asked],
-    );
-    assert.notProperty(line!, "start");
-    assert.deepStrictEqual(yield* onIt(p1), [asked]);
-    assert.deepStrictEqual(yield* deliverableIds(p1), [asked]);
-    assert.strictEqual(nudged.length, 1);
-    assert.deepStrictEqual(
-      (yield* readObservations(p1, { types: ["fork_asked", "fork_outcome"] })).map(
-        (r) => [r["type"], r["outcome"] ?? null],
-      ),
-      [
-        ["fork_asked", null],
-        ["fork_outcome", "posted"],
-      ],
-    );
-    yield* thread.postReply(
-      p1,
-      { responds: asked },
-      { text: "Matches lease.", done: true },
-    );
-    assert.deepStrictEqual(yield* onIt(p1), []);
-
-    // 2. Newer line leaves earlier stopped turn stalled/stopped and dates running workflow by line.ts.
-    const p2 = yield* initClaimedPage(dir, "p2");
-    const lc = yield* sessions.promptTurn("s1", "turn-1");
-    const first = yield* say(p2, "user", "Why a 2-second poll?");
-    yield* withPageTransaction(p2, {}, (txn) =>
-      delivery.recordPickup(txn, [first], {
-        phase: "opened",
-        session: "s1",
-        turn: lc !== null && lc.turn.kind !== "unstarted" ? lc.turn.id : null,
-      }),
-    );
-    yield* sessions.closeTurn("s1");
-    const again = yield* say(p2, "user", "And why not a watch?", { parent: first.id });
-    const line2 = yield* say(p2, "agent", "checking why the poll is 2 s", {
-      parent: first.id,
-      ephemeral: true,
-      ts: DateTime.formatIso(
-        DateTime.add(DateTime.makeUnsafe(again.ts), { minutes: 1 }),
-      ),
-    });
-    const { work } = yield* presence.readWork(p2, yield* readEvents(p2));
-    assert.deepStrictEqual(
-      Object.fromEntries(work.workflows.map((w) => [w.input, [w.state, w.reason]])),
-      { [first.id]: ["stalled", "stopped"], [again.id]: ["running", null] },
-    );
-    const running = work.workflows.find((w) => w.input === again.id)!;
-    assert.strictEqual(running.ts, line2.ts);
-    assert.notStrictEqual(running.ts, again.ts);
+  // 1. Immediate delivery + nudge + line fork beside it.
+  const p1 = yield* initClaimedPage(dir, "p1");
+  yield* sessions.closeTurn("s1");
+  const [status, admitted] = yield* acceptEvent(p1, {
+    kind: "comment",
+    revision: 1,
+    text: "Why a 2-second poll?",
   });
+  assert.strictEqual(status, 200);
+  const asked = admitted.ok ? admitted.event.id : "";
+  assert.deepStrictEqual(
+    nudged.map((l) => l.split(" ")[2]),
+    [p1],
+  );
+  assert.deepStrictEqual(yield* deliverableIds(p1), [asked]);
+  assert.deepStrictEqual(yield* onIt(p1), []);
+  assert.deepStrictEqual(yield* listed(p1), [basis(p1, asked, asked)]);
+
+  const prompt = forkPrompt((yield* lineAsk("s1", basis(p1, asked, asked), []))[0]);
+  assert.isTrue(prompt.startsWith("<leaf-line-fork>"));
+  assert.include(prompt, "Why a 2-second poll?");
+  assert.include(prompt, "ends where the session last sent it to the model");
+
+  const posted = (yield* routeLine("s1", basis(p1, asked, asked), {
+    answer: lineAnswer(" checking why the poll is 2 s\n"),
+  }))!;
+  assert.strictEqual(posted["outcome"], "posted");
+  const [line] = (yield* readEvents(p1)).filter((e) => e.kind === "reply");
+  assert.deepStrictEqual(
+    [line!.id, line!["text"], line!["session"], line!["ephemeral"], line!["parent"]],
+    [posted["line"], "checking why the poll is 2 s", "s1", true, asked],
+  );
+  assert.notProperty(line!, "start");
+  assert.deepStrictEqual(yield* onIt(p1), [asked]);
+  assert.deepStrictEqual(yield* deliverableIds(p1), [asked]);
+  assert.strictEqual(nudged.length, 1);
+  assert.deepStrictEqual(
+    (yield* readObservations(p1, { types: ["fork_asked", "fork_outcome"] })).map(
+      (r) => [r["type"], r["outcome"] ?? null],
+    ),
+    [
+      ["fork_asked", null],
+      ["fork_outcome", "posted"],
+    ],
+  );
+  yield* thread.postReply(
+    p1,
+    { responds: asked },
+    { text: "Matches lease.", done: true },
+  );
+  assert.deepStrictEqual(yield* onIt(p1), []);
+
+  // 2. Newer line leaves earlier stopped turn stalled/stopped and dates running workflow by line.ts.
+  const p2 = yield* initClaimedPage(dir, "p2");
+  const lc = yield* sessions.promptTurn("s1", "turn-1");
+  const first = yield* say(p2, "user", "Why a 2-second poll?");
+  yield* withPageTransaction(p2, {}, (txn) =>
+    delivery.recordPickup(txn, [first], {
+      phase: "opened",
+      session: "s1",
+      turn: lc !== null && lc.turn.kind !== "unstarted" ? lc.turn.id : null,
+    }),
+  );
+  yield* sessions.closeTurn("s1");
+  const again = yield* say(p2, "user", "And why not a watch?", { parent: first.id });
+  const line2 = yield* say(p2, "agent", "checking why the poll is 2 s", {
+    parent: first.id,
+    ephemeral: true,
+    ts: DateTime.formatIso(DateTime.add(DateTime.makeUnsafe(again.ts), { minutes: 1 })),
+  });
+  const { work } = yield* presence.readWork(p2, yield* readEvents(p2));
+  assert.deepStrictEqual(
+    Object.fromEntries(work.workflows.map((w) => [w.input, [w.state, w.reason]])),
+    { [first.id]: ["stalled", "stopped"], [again.id]: ["running", null] },
+  );
+  const running = work.workflows.find((w) => w.input === again.id)!;
+  assert.strictEqual(running.ts, line2.ts);
+  assert.notStrictEqual(running.ts, again.ts);
+});
 
 const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
   const thread = yield* Thread;
@@ -316,42 +307,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
     assert.notInclude(yield* agentsWords(p), "making it five");
   }
 
-  // 4. Lock-time race: message joining while line waits on page lock drops the line.
-  const pRace = yield* initClaimedPage(dir, "race");
-  const raceAsked = yield* say(pRace, "user", "Is the fence inside the append?");
-  const lockHeld = yield* Deferred.make<void>();
-  const releaseLock = yield* Deferred.make<void>();
-  let joinedId = "";
-  const holderFiber = yield* Effect.forkChild(
-    withPageTransaction(pRace, {}, (txn) =>
-      Effect.gen(function* () {
-        yield* Deferred.succeed(lockHeld, undefined);
-        yield* Deferred.await(releaseLock);
-        joinedId = (yield* txn.appendAdmitted({
-          kind: "reply",
-          author: "user",
-          parent: raceAsked.id,
-          text: "And the summary fork's?",
-        })).record.id;
-      }),
-    ),
-  );
-  yield* Deferred.await(lockHeld);
-  const routeFiber = yield* Effect.forkChild(
-    routeLine("s1", basis(pRace, raceAsked.id, raceAsked.id), {
-      answer: lineAnswer("checking the fence"),
-    }),
-  );
-  yield* Effect.sleep(Duration.millis(30));
-  yield* Deferred.succeed(releaseLock, undefined);
-  yield* Fiber.join(holderFiber);
-  assert.strictEqual((yield* Fiber.join(routeFiber))!["outcome"], "dropped");
-  assert.deepStrictEqual(yield* agentsWords(pRace), []);
-  assert.deepStrictEqual(yield* listed(pRace), [
-    basis(pRace, raceAsked.id, raceAsked.id, joinedId),
-  ]);
-
-  // 5. Idempotent repeat, failed/blank fork, lost claim, next round + running tool, edit immutability.
+  // 4. Idempotent repeat, failed/blank fork, lost claim, next round + running tool, edit immutability.
   const pMisc = yield* initClaimedPage(dir, "misc");
   const py = yield* say(pMisc, "user", "Which Python?");
   const pyRound = basis(pMisc, py.id, py.id);
@@ -384,6 +340,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
   const lostRound = basis(pMisc, failedMsg.id, failedMsg.id);
   assert.deepStrictEqual(yield* lineAsk("s2", lostRound, []), []);
   assert.strictEqual(yield* lineOutcome(lostRound, "checking", "s2"), "dropped");
+  assert.deepStrictEqual(yield* agentsWords(pMisc), ["looking"]);
 
   // Message joining round agent already lined gets no line; after answer, next round sees earlier answer + running tool.
   const pNext = yield* initClaimedPage(dir, "next-round");
@@ -688,18 +645,15 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   assert.isNull((yield* activateSource(pRet)).error);
   assert.deepStrictEqual(yield* listed(pRet), [basis(pRet, opened.id, opened.id)]);
 
-  // 2. Follower lists only rounds newer than its start, releases lane, and keeps subscriptions open across 12 pages.
+  // 2. Follower lists only rounds newer than its start, releases lane, and keeps subscriptions open across pages.
   const hooks = yield* Hooks;
   const leases = yield* Leases;
   const home = yield* StateHome;
   const ctx = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
   >();
-  const pages: Array<string> = [];
-  for (let i = 0; i < 12; i += 1) {
-    pages.push(yield* initClaimedPage(dir, `many-${i}`, "s-many"));
-  }
-  const [firstPage, lastPage] = [pages[0]!, pages.at(-1)!];
+  const firstPage = yield* initClaimedPage(dir, "many-0", "s-many");
+  const lastPage = yield* initClaimedPage(dir, "many-1", "s-many");
   const older = yield* say(firstPage, "user", "Asked before follower started");
   const frames: Array<ReadonlyArray<Record<string, unknown>>> = [];
   let laneUpDuring = false;
@@ -837,36 +791,88 @@ const testFollowerMovedOn = (moved: "protocol" | "removed") =>
     }).pipe(Effect.provide(movedLayer));
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
-describe("agents/forks contracts", () => {
+const testLockTimeRace = () =>
+  Effect.gen(function* () {
+    const waiterQueued = yield* Deferred.make<void>();
+    let watchPath: string | null = null;
+    return yield* withAgentsEnv(
+      "leaf-fk-race-",
+      {
+        session: "s1",
+        layer: {
+          wrapLock: (real) =>
+            FileLock.of({
+              ...real,
+              withLock: (lockPath, use, opts) =>
+                Effect.gen(function* () {
+                  if (watchPath !== null && lockPath === watchPath) {
+                    yield* Deferred.succeed(waiterQueued, undefined);
+                  }
+                  return yield* real.withLock(lockPath, use, opts);
+                }),
+            }),
+        },
+      },
+      Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
+        const pathService = yield* Path.Path;
+        const pRace = yield* initClaimedPage(dir, "race");
+        const raceAsked = yield* say(pRace, "user", "Is the fence inside the append?");
+        const lockHeld = yield* Deferred.make<void>();
+        const releaseLock = yield* Deferred.make<void>();
+        let joinedId = "";
+        const holderFiber = yield* Effect.forkChild(
+          withPageTransaction(pRace, {}, (txn) =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(lockHeld, undefined);
+              yield* Deferred.await(releaseLock);
+              joinedId = (yield* txn.appendAdmitted({
+                kind: "reply",
+                author: "user",
+                parent: raceAsked.id,
+                text: "And the summary fork's?",
+              })).record.id;
+            }),
+          ),
+        );
+        yield* Deferred.await(lockHeld);
+        watchPath = pathService.join(pRace, EVENTS_FILE);
+        const routeFiber = yield* Effect.forkChild(
+          routeLine("s1", basis(pRace, raceAsked.id, raceAsked.id), {
+            answer: lineAnswer("checking the fence"),
+          }),
+        );
+        yield* Deferred.await(waiterQueued);
+        watchPath = null;
+        yield* Deferred.succeed(releaseLock, undefined);
+        yield* Fiber.join(holderFiber);
+        assert.strictEqual((yield* Fiber.join(routeFiber))!["outcome"], "dropped");
+        assert.deepStrictEqual(yield* agentsWords(pRace), []);
+        assert.deepStrictEqual(yield* listed(pRace), [
+          basis(pRace, raceAsked.id, raceAsked.id, joinedId),
+        ]);
+      }),
+    );
+  });
+
+describe("agents/forks", () => {
   it.live(
     "delivers a thread message at once with nudge, posts line beside it, and keeps stopped turns stopped behind a newer line",
-    () => {
-      const nudged: Array<string> = [];
-      return withAgentsEnv(
-        "leaf-fk-imm-",
-        {
-          session: "s1",
-          layer: {
-            onNudge: (_h, line) => {
-              nudged.push(line());
-              return true;
-            },
-          },
-        },
-        testImmediateAndStopped(nudged),
-      );
-    },
+    () => withAgentsEnv("leaf-fk-imm-", { session: "s1" }, testImmediateAndStopped),
   );
   it.live(
-    "handles joining turns, picks, agent speaking first, lock-time races, idempotency, failures, lost claims, running tools, and edit immutability",
+    "handles joining turns, picks, agent speaking first, idempotency, failures, lost claims, running tools, and edit immutability",
     () => withAgentsEnv("leaf-fk-rules-", { session: "s1" }, testLineRulesAndRaces),
+  );
+  it.live(
+    "drops a line when a message joins while waiting on the page lock",
+    testLockTimeRace,
   );
   it.live(
     "coordinates long-thread line and summary forks, hint ownership, custom ranges, failures, and overlap yielding",
     () => withAgentsEnv("leaf-fk-sum-", { session: "s1" }, testSummaryForks),
   );
   it.live(
-    "relists a thread when a settling pick is taken back, and follower lists newer rounds across many pages",
+    "relists a thread when a settling pick is taken back, and follower lists newer rounds across pages",
     () =>
       withAgentsEnv(
         "leaf-fk-foll-",

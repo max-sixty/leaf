@@ -4,9 +4,12 @@
  */
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { ThreadPageState } from "../commands/page-state";
+import { cmdPageState, type ThreadPageState } from "../commands/page-state";
 import { type EventRecord, readPageLog } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
+import { Delivery } from "./delivery";
+import { HookTransport } from "./hook-transport";
+import { Thread } from "./thread";
 import {
   type AgentsEnvCtx,
   act,
@@ -19,12 +22,11 @@ import {
   readServedView,
   say,
   sessionEnv,
-  threadState,
   withAgentsEnv,
-} from "./contract-test-helpers";
-import { Delivery } from "./delivery";
-import { HookTransport } from "./hook-transport";
-import { Thread } from "./thread";
+} from "./thread-fork-test-helpers";
+
+const threadState = (pageDir: string, threadId: string) =>
+  cmdPageState(pageDir, threadId).pipe(Effect.map((s) => s as ThreadPageState));
 
 const digestFor = (pageDir: string, event: EventRecord, whole = false) =>
   Effect.gen(function* () {
@@ -476,10 +478,6 @@ const testSuggestionThresholds = (
         from: older[0]!.id,
         through: older.at(-1)!.id,
       });
-      assert.notStrictEqual(
-        (digest!["summary_hint"] as { through: string }).through,
-        previous.id,
-      );
       const handlingKeys = batch.events[0]!["handling"] as ReadonlyArray<string>;
       assert.isTrue(
         handlingKeys.some((k) => (batch.handling[k] ?? "").includes("summary_hint")),

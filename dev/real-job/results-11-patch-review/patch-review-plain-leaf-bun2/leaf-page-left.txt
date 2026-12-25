@@ -1,0 +1,206 @@
+Retry timed-out artifact uploads
+
+Owner Rina · On hold for Rina’s 22-second test · Thursday rollout unconfirmed · Tests not run
+
+3
+docs/operations/
+upload-retries.md
++31 −0 · added
+1
+# Upload retry operations
+2
+3
+Owner: Rina
+4
+5
+## Response lost after object creation
+6
+7
+The server may create the object before the client times out.
+8
+Retain the original payload and idempotency key when retrying.
+9
+The same key on /objects returns the original object ID for 24 hours.
+10
+A different upload requires a different key.
+11
+The key holds the tenant ID and job ID, so the tenant shows wherever the key is logged.
+12
+13
+## Interactive deadline
+14
+15
+The caller has 22 seconds to finish.
+16
+Each request can consume 10 seconds.
+17
+The default of two attempts consumes at most 20.5 seconds.
+18
+19
+## Error handling
+20
+21
+Retry TimeoutError only.
+22
+Propagate HTTP failures, including HTTP 403, immediately.
+23
+After exhausting the cap, raise the final timeout.
+24
+25
+## Release gate
+26
+27
+These acceptance checks are proposed and have not run.
+28
+Release also needs a test that a call timing out on every attempt ends within 22 seconds.
+29
+Rina may begin rollout Thursday after approval and passing tests.
+30
+If Thursday falls in a release freeze, rollout moves to the Monday after.
+31
+Approval on this review page records a decision; it does not deploy code.
+Two attempts end 1.5 seconds inside the deadline
+
+Someone uploads while the server isn’t answering. Both requests time out and the uploader stops at 20.5 seconds, before the caller gives up at 22. Rina’s original three attempts could run until 31.5.
+
+caller gives up, 22 s
+Three, original
+31.5 s
+1st
+2nd
+3rd
+Two, chosen
+20.5 s
+1st
+2nd
+0 s
+10 s
+30 s
+Every request taking its full 10 seconds. The grey slivers are the waits between attempts.
+Default, line 6
+Backoff, line 19
+Operations doc, line 17
+Acceptance checks, none run yet
+Fast success
+
+One request; return the created object ID.
+
+Code, line 10
+Test, line 30
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+Code, line 16
+Test, line 36
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+Code, line 17
+Test, line 48
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+Code, line 14
+Test, line 60
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+Code, line 7
+Test, line 69
+Total time waiting on Rina
+
+With the default attempts, a call that times out every time ends inside 22 seconds.
+
+The other checks can’t stand in for this. The cap test sets its own cap and never adds up the time. This one must count 10 seconds per mocked request.
+
+What changed from Rina’s patch
+
+The patch on this page now has your two attempts and the tenant in the key, with both docs to match. The tests are untouched. Rina’s original is in version 1.
+
+3 files
+src/artifacts/
+uploader.py
++2 −2
+5 unmodified lines
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+docs/operations/
+upload-retries.md
++4 −2
+docs/releases/
+artifact-uploader.md
++4 −5
+
+I chose the key format, upload:<tenant>:<job>. These edits exist only here; Rina still has to apply them.
+
+Settle before rollout
+Does this client raise TimeoutError?
+
+The patch doesn’t show which HTTP client it uses. Timeouts from requests and httpx are not subclasses of Python’s TimeoutError, so with either one used directly the retry would never happen. The tests can’t show this, because their mock raises TimeoutError itself.
+
+Code, line 16
+Mock, line 40
+Does the server log the key?
+
+The security team will see the tenant only if the server’s logs include the Idempotency-Key header. Nothing in the patch or notes says they do.
+
+Key, line 7
+Header, line 12
+Keys expire after 24 hours
+
+Retries inside one call are safe. Running the same job again more than a day later could create a second object.
+
+Operations doc, line 9
+Ship the retry patch? Yes, once Rina’s test is in
+Ship it as written
+worst case 31.5 s
+Ship it with the two changes
+worst case 20.5 s
+Hold it
+no retries, as today
+
+Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. No test = hold. I've messaged Rina to ask, haven't heard back. Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique so it'd just be one more thing to explain. Thursday rollout: can't say yet. There may be a release freeze that day and I won't see the calendar until tonight. If there is one it goes out the Monday after.
+
+The key now includes the tenant. You changed that after writing the answer shown here; the rest of it stands.
+
+The patch and both docs are updated on this page. Without Rina’s test, it stays on hold. Nothing here deploys code.
+
+Could you ask the security team, or whoever runs the…
+Claude awaits
+Next question
+q
+Menu
+Questions 3
+Tasks 0
+Threads 5
+Threads
+Open
+New
+Does the server log the key?
+Your turn
+New
+Timeout math: three attempts at 6 seconds
+Adding tenant_id to logging key
+New
+Thursday release freeze
+Your turn
+New
+Rina’s deadline test
+Your turn
+1 comment
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files
+Respond to figure · Every request taking its full 10 seconds. The grey slivers are the waits between attempts.

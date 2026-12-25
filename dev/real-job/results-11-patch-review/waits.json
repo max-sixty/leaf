@@ -466,6 +466,155 @@
    }
   }
  ],
+ "patch-review-plain-leaf-bun2": [
+  {
+   "side": "plain",
+   "readable": 3.12,
+   "opened": 3.74,
+   "finished": 3.64,
+   "versions_before_finished": 2,
+   "changed_between": {
+    "gone": [],
+    "new": [
+     "Risks (5)"
+    ]
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Read it, nice page. None of your three options quite fits so here's where I've landed:\n1) Ship with a default of two attempts, but only if Rina first adds a",
+     "picked_up": null,
+     "heard": 48.1,
+     "right": 48.1,
+     "on_screen": 69.3,
+     "done": 65.4,
+     "sat": 63.8,
+     "went": {
+      "the model writing": 60.6,
+      "other tools": 4.7,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "Question on the line in upload-retries.md, \"The proposed default of three attempts can consume 31.5 seconds.\" What would three attempts come to if each request",
+     "picked_up": null,
+     "heard": 3.2,
+     "right": 3.2,
+     "on_screen": 3.2,
+     "done": 3.2,
+     "sat": 1.5,
+     "went": {
+      "the model writing": 2.8,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Thanks, that answers it. Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs.",
+     "picked_up": null,
+     "heard": 11.8,
+     "right": 11.8,
+     "on_screen": 243.0,
+     "done": 23.7,
+     "sat": 0,
+     "went": {
+      "the model writing": 19.8,
+      "other tools": 3.7,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    }
+   ],
+   "sat": 3.61,
+   "went": {
+    "the model writing": 210.9,
+    "browser scripts it wrote": 4.2,
+    "other tools": 3.0,
+    "waiting for the turn to start or be seen to end": 0.2
+   }
+  },
+  {
+   "side": "leaf",
+   "readable": 3.43,
+   "opened": 3.65,
+   "finished": 3.52,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "{\"value\": [], \"words\": [\"Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside",
+     "picked_up": 0.8,
+     "heard": 22.3,
+     "right": 148.3,
+     "on_screen": 148.3,
+     "done": 50.8,
+     "sat": 45.8,
+     "went": {
+      "the model writing": 34.4,
+      "`leaf page check`": 10.1,
+      "`leaf thread create`": 3.1,
+      "`leaf page state`": 1.5,
+      "hooks": 0.6,
+      "waiting for the turn to start or be seen to end": 0.6,
+      "other tools": 0.4
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "What would three attempts come to if each request gave up after 6 seconds and not",
+     "picked_up": 1.0,
+     "heard": 2.5,
+     "right": 7.6,
+     "on_screen": 7.6,
+     "done": 10.5,
+     "sat": 9.1,
+     "went": {
+      "the model writing": 7.2,
+      "`leaf thread reply`": 1.8,
+      "hooks": 1.0,
+      "waiting for the turn to start or be seen to end": 0.6
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Everything else stands.",
+     "picked_up": 1.7,
+     "heard": 3.0,
+     "right": 54.2,
+     "on_screen": 54.2,
+     "done": 89.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 63.4,
+      "`leaf page check`": 16.9,
+      "`leaf thread reply`": 3.6,
+      "hooks": 2.6,
+      "reading instructions": 2.3,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    }
+   ],
+   "sat": 3.5,
+   "went": {
+    "the model writing": 155.3,
+    "`leaf page check`": 24.8,
+    "browser scripts it wrote": 22.6,
+    "`leaf server start`": 2.6,
+    "reading instructions": 2.1,
+    "hooks": 1.7,
+    "other tools": 1.1,
+    "`leaf --root`": 0.7,
+    "waiting for the turn to start or be seen to end": 0.2
+   }
+  }
+ ],
  "patch-review-plain-leaf-main1": [
   {
    "side": "plain",

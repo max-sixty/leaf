@@ -185,6 +185,68 @@
    "dollars": 1.32
   }
  },
+ "patch-review-plain-leaf-bun2": {
+  "plain": {
+   "seconds": {
+    "instructions": 2.6,
+    "writing": 209.2,
+    "checks": 6.4,
+    "later": 91.6,
+    "hooks": 0.0
+   },
+   "dollars": {
+    "instructions": 0.05,
+    "writing": 1.024,
+    "checks": 0.025,
+    "later": 0.495,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 11,
+    "carried": 127
+   }
+  },
+  "leaf": {
+   "seconds": {
+    "instructions": 8.4,
+    "writing": 145.4,
+    "checks": 57.9,
+    "later": 142.5,
+    "hooks": 5.9
+   },
+   "dollars": {
+    "instructions": 0.576,
+    "writing": 0.694,
+    "checks": 0.14,
+    "later": 0.623,
+    "hooks": 0.25
+   },
+   "instruction_tokens": {
+    "added": 44800,
+    "carried": 754952
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 5.8,
+    "writing": -63.8,
+    "checks": 51.5,
+    "later": 50.9,
+    "hooks": 5.9
+   },
+   "dollars": {
+    "instructions": 0.526,
+    "writing": -0.33,
+    "checks": 0.115,
+    "later": 0.128,
+    "hooks": 0.25
+   }
+  },
+  "measured": {
+   "seconds": 48,
+   "dollars": 0.69
+  }
+ },
  "patch-review-plain-leaf-main1": {
   "plain": {
    "seconds": {

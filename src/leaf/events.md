@@ -217,22 +217,24 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - The user's other input has it when its verb declares `attention: true`, or when it
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`workflows.attention_reading`).
-- An `undo` has it whenever the event it withdraws did, since the agent was told of that
-  event. It also has it when it withdraws an action the user sent on a widget whose data
-  was written after the action (`admission.writtenSince`). That data may hold what the
-  action said, and then only the agent can take it back.
+- An `undo` has it whenever the event it withdraws did, since the agent may have been
+  told of that event. The withdrawn event itself is no longer input
+  (`events.unacknowledged`). It also has it when it withdraws an action the user sent on
+  a widget whose data was written after the action (`admission.writtenSince`). That data
+  may hold what the action said, and then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 
 Two things without it still reach the agent, in the next delivery that something else
 causes (`delivery.deliverable`): what a render reading advises, and what the user has
 changed through a widget, such as a saved draft or a moved card. The delivery carries
-each change as it then stands, so it leaves out one the user replaced or took back before
-the agent heard of it, and it leaves out what they haven't sent
-(`delivery.changes_since`). Its pickup names them with the input they go with, so the
-page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
-goes in no delivery, since it changes nothing the agent has to do, and the next delivery
-from its thread says whether the thread is closed.
+each change as it then stands, so it leaves out one the user replaced or took back
+before the agent heard of it. It also leaves out what they haven't sent: an act whose
+verb declares `unsent`, or one at the verb `awaits.value` names while that question is
+open (`page-ops.actionsInForce`). Its pickup names them with the input they go with,
+so the page marks an edit it carried as delivered. A `resolve` or `reopen` without
+`attention` goes in no delivery, since it changes nothing the agent has to do, and the
+next delivery from its thread says whether the thread is closed.
 
 ## Admission
 
@@ -250,9 +252,12 @@ since the append may have happened, and the browser sends the same attempt again
 
 An event is checked against the vocabulary of the revision it was made on, which is the
 widgets and verbs that revision's layer declares (`layer-registry.md`). So changing the
-page's layer can't reinterpret a document the user already acted on. What a later reader
-couldn't recover without that vocabulary, admission records in the `meaning` of each
-`action` and `report`:
+page's layer can't reinterpret a document the user already acted on. An action is
+refused if another browser's, whose id starts its `attempt`, set the same `unit`, or any
+part of what this one sets whole, after the last `seq` its tab says it had read
+(`through_seq`). Unsent work on a whole widget, as a form's settings, is exempt. What a
+later reader couldn't recover without that vocabulary, admission records in the
+`meaning` of each `action` and `report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is
@@ -399,7 +404,9 @@ While the agent owes an answer in a thread, the widget questions that thread is 
 are the agent's to move, so they leave Questions: the question of a page widget the
 thread is anchored on, and those of widgets in its earlier messages. They return once
 the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate.
+`discussed`, so the agent can choose which to gate. A thread on one `datum` or `part`
+that the asking widget draws takes no question off the list, since the widget's other
+items still wait on the user (`questions.heldBy`).
 
 A `resolve` by either side ends every question asked in the thread before it, and a
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the

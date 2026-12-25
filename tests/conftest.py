@@ -49,10 +49,12 @@ from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
-# The canonical subprocess command: this checkout, on this environment's
-# interpreter. A subprocess test invokes leaf through it, and `bin/leaf` only where
-# the launcher itself is the subject, as a test of a particular installed harness
-# invokes that payload's own.
+# The Python-interpreter command for subprocess tests that target this checkout's
+# Python entry point directly (process tests and the remaining lifecycle/hook/adapter
+# journey tests not yet moved onto `leaf_support.run_leaf`). Migrated browser and
+# journey tests call `leaf_support.run_leaf` (`bin/leaf`) so they cross to Bun
+# automatically; launcher and installed-harness tests invoke their target payload's
+# own `bin/leaf`.
 LEAF_COMMAND = list(SOURCE_LEAF_COMMAND)
 
 # A `claude`, a `codex`, a `pi` and an `agy` that fail at once. Page servers ask the claimant's
@@ -237,7 +239,7 @@ def pytest_addoption(parser):
         "--run-main",
         action="store_true",
         default=False,
-        help="Also run the `main` tier, as a push to main does",
+        help="Also run the `main` tier, as `main-suite` does every three hours",
     )
     parser.addoption(
         "--run-nightly",
@@ -328,8 +330,8 @@ def pytest_runtest_call(item):
 
 # A test's directory under `tests/` is its tier, which says when CI runs it. The
 # first tier, None, runs in every selection: a pull request, `wt merge`, and broad
-# discovery. A `main` test can land without running and runs on each push to main
-# (`--run-main`); a `nightly` one runs only in the daily schedule and a manual
+# discovery. A `main` test can land without running and runs every three hours on
+# main (`--run-main`); a `nightly` one runs only in the daily schedule and a manual
 # dispatch (`--run-nightly`), which run every tier. `leaf_dev.commands.suite.profile.BUDGETS`
 # holds what a test in each directory may cost.
 TESTS = Path(__file__).parent
@@ -386,7 +388,7 @@ def pytest_collection_modifyitems(config, items):
     Accounting for these precisely would need dependency tracking (fixture graphs, call
     graphs, data references). A coarser rule, such as running every test in a changed
     module, would catch some of them at the price of selecting far more, and every miss
-    still runs once the change lands, in the push run or the daily one. The user judged
+    still runs once the change lands, in main's next run or the daily one. The user judged
     that catching these before landing is not worth that complication."""
     if config.getoption("--browser") == "firefox":
         _deselect(config, items, _firefox_adds(items))

@@ -2159,6 +2159,39 @@ def test_a_log_s_long_line_scrolls_inside_it_on_a_phone(browser, serve):
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_payment_retry_unpins_result_card_in_short_viewports(request, serve, engine):
+    """In a landscape phone window, the result card scrolls with the page so the code
+    listing stays tappable; upright, it stays sticky."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("payment-retry"))
+
+    page = open_page(
+        eng, url, context=eng.new_context(viewport={"width": 839, "height": 316})
+    )
+    page.locator("#retry-pr-28").scroll_into_view_if_needed()
+    rendered(page)
+    assert page.evaluate(
+        """() => {
+          const line = document.querySelector('#retry-pr-28');
+          const r = line.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && line.contains(hit);
+        }"""
+    )
+
+    # Control: an upright phone still keeps the compact result card pinned at the top.
+    upright = open_page(
+        eng, url, context=eng.new_context(viewport={"width": 411, "height": 806})
+    )
+    upright.locator("#retry-pr-28").scroll_into_view_if_needed()
+    rendered(upright)
+    assert (
+        upright.locator(".retry-result").evaluate("el => getComputedStyle(el).position")
+        == "sticky"
+    )
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells

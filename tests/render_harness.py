@@ -239,23 +239,6 @@ def wait_for_revision(page, revision: int) -> None:
     told(page)
 
 
-def with_deck_keys(source: str) -> str:
-    """`source` with a slide deck's shortcut code on the document, as a page's inline
-    script adds it. Leaf runs a page's scripts once it has drawn the page
-    (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
-    asks nothing of the key does."""
-    script = """<script>
-window.deckHeard = [];
-document.addEventListener('keydown', (event) => {
-  window.deckHeard.push(event.key);
-  event.preventDefault();
-});
-</script>
-"""
-    return source.replace("</head>", f"{script}</head>", 1)
-
-
 # A widget whose module the page's presentation waits for. A page that holds it stands
 # drawn from the state answer its document carries, but not yet presented, for as long
 # as a test holds the module's route (`hold_routes(page, HELD_WIDGET_MODULE)`): the
@@ -3835,20 +3818,6 @@ def select_words(page, passage):
         }"""
     )
     locator.click(click_count=3, position={"x": x, "y": y})
-
-
-# The browser's speech recognizer, replaced at its boundary as tests/runtime's
-# dictation tests replace it: each instance records whether it was aborted, and a
-# test hears words through its `onresult`.
-FAKE_RECOGNITION = """
-window.lfRecognizers = [];
-window.SpeechRecognition = class {
-  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
-  start() { setTimeout(() => this.onstart?.()); }
-  stop() { setTimeout(() => this.onend?.()); }
-  abort() { this.aborted = true; }
-};
-"""
 
 
 def word_point(locator, word):

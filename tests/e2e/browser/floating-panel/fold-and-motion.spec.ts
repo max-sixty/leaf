@@ -17,11 +17,6 @@ import {
 import { pasteImage, solidPng } from "../drafts/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
-
-// Disable trace DOM snapshots in this motion spec so Playwright does not pause
-// between a key press and a held-animation seek (`Animation.setPlaybackRate(0)`),
-// which otherwise paints a frozen `t = 0` frame before the seek jumps `currentTime`.
-test.use({ trace: { mode: "retain-on-failure", snapshots: false } });
 import {
   agentSaid,
   commandsRan,
@@ -52,6 +47,11 @@ import {
   viewOf,
   waitTwoFrames,
 } from "./helpers.ts";
+
+// Disable trace DOM snapshots in this motion spec so Playwright does not pause
+// between a key press and a held-animation seek (`Animation.setPlaybackRate(0)`),
+// which otherwise paints a frozen `t = 0` frame before the seek jumps `currentTime`.
+test.use({ trace: { mode: "retain-on-failure", snapshots: false } });
 
 type Rgb = readonly [number, number, number];
 type Box4 = readonly [number, number, number, number];
@@ -373,7 +373,7 @@ for (const scheme of ["light", "dark"] as const) {
     ) => {
       expectClose(got.x, want.x, 1);
       expectClose(got.y, want.y, 1);
-      expectClose(got.opacity, want.opacity, 1);
+      expectClose(got.opacity, want.opacity, 0.01);
     };
 
     const cdp = await holdPageMotion(page);

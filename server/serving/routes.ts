@@ -545,7 +545,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }
           const told = answer.ok
             ? answer
-            : { ...answer, error: browserWords(answer.error, ctx.source.pageDir) };
+            : (JSON.parse(
+                browserWords(JSON.stringify(answer), ctx.source.pageDir),
+              ) as typeof answer);
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
             heldBasis: request.headers["leaf-held-basis"],

@@ -23,6 +23,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
+import { KERNEL_PROTOCOL } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -1856,6 +1857,13 @@ describe("what a live page's server answers", () => {
         const failing = yield* words(yield* ask("/api/state"));
         expect(failing).toContain("layer.json is not a JSON record");
         expect(failing).not.toContain(tempRoot);
+        const older = `leaf-layer/${KERNEL_PROTOCOL - 1}`;
+        yield* fs.writeFileString(layer, authored.replace(/leaf-layer\/\d+/, older));
+        const refused = yield* words(
+          yield* post("/api/event", { kind: "comment", revision: 1, text: "Hi" }),
+        );
+        expect(refused).toContain(`leaf page init ${pathService.basename(pageDir)}\``);
+        expect(refused).not.toContain(tempRoot);
         yield* fs.writeFileString(layer, authored);
 
         const log = pathService.join(pageDir, "events.jsonl");

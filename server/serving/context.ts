@@ -112,11 +112,11 @@ export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> = js
   404,
 );
 
-/** An error's words as a browser reads them, which name no folder of the machine's. */
+/** An error's words as a browser reads them, naming the page by its folder's own name. */
 export const browserWords = (text: string, pageDir: string): string =>
   text
     .replaceAll(`${pageDir}/`, "")
-    .replaceAll(pageDir, "this page")
+    .replaceAll(pageDir, pageDir.slice(pageDir.lastIndexOf("/") + 1))
     .replaceAll(`${homeDir()}/`, "~/");
 
 /** What failed, as a browser reads it. */

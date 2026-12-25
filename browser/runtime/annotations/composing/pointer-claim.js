@@ -5,7 +5,7 @@
  * What takes a press takes all of it, whatever mode ends meanwhile, so the page under the
  * pointer never acts on part of one: its pointer events, the mouse events its release
  * brings, and the second press of a double click, whose first may have ended the mode that
- * claimed it, and which does nothing. The claim ends with its press, and a press the
+ * claimed it, and which does nothing but let what the first began finish. The claim ends with its press, and a press the
  * browser takes away, as when the window loses focus, ends the stroke or the area drawn
  * with it. A keyboard's activation of a control is no part of a press and always passes:
  * eating one once lost a Ctrl+Enter on the box a stroke had just opened.
@@ -37,6 +37,7 @@ import { elementFromPointAcross, leafSurface } from "../../readings/passages.js"
 import { offlineInteractive } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
 import { Aim, pointerMoved } from "./aim.js";
+import { resumeLanding } from "./box-acts.js";
 import { Draw } from "./drawing.js";
 import { onMarkedMatch, PageFinder } from "./page-search.js";
 
@@ -174,8 +175,10 @@ export const pointerClaimLayer = Layer.effect(
           event.detail > 1
         ) {
           claim = claims.keep(press.start, SPENT);
-          // It is no press away from the box its first press opened.
+          // It is no press away from the box its first press opened, and no newer input
+          // than the one taking the user there.
           claimReleaseClick();
+          resumeLanding();
         }
       }
       // A click with no press of its own, as Safari gives a link for a tap beside it, is no

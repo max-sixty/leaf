@@ -248,3 +248,36 @@ test("dragging a capture past the window's edge keeps the corner it began at", a
   await page.mouse.up();
   expect(box).toEqual({ x: 0, y: 0, width: 200, height: 150 });
 });
+
+for (const by of ["Select mode", "Alt"] as const) {
+  test(`a double click by ${by} puts the user in the box when it stands late`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(WORDS);
+    await openPage(page, served.url);
+    const box = (await page.locator("#two").boundingBox())!;
+    const at = [box.x + 40, box.y + box.height / 2] as const;
+    await page.mouse.move(...at);
+    if (by === "Alt") await page.keyboard.down("Alt");
+    else {
+      await page.keyboard.press("s");
+      await expect(page.locator(".lf-select-mode-hint").first()).toBeVisible();
+    }
+    // The box can't stand until both presses are over.
+    const hides = await page.addStyleTag({
+      content: ".lf-anchored-comment-box { display: none !important }",
+    });
+    await page.mouse.click(...at);
+    if (by === "Alt") await page.keyboard.up("Alt");
+    const field = page.locator(".lf-response-control");
+    await expect(field).toHaveCount(1);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(field).not.toBeFocused();
+    await hides.evaluate((style) => (style as HTMLElement).remove());
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Kept");
+    await expect(field).toHaveJSProperty("value", "Kept");
+  });
+}

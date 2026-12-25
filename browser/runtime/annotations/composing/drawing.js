@@ -458,8 +458,6 @@ export class Draw extends Context.Service                   ()("leaf/Draw") {
             const held = draftDrawing(anchor);
             const strokes = [...(held?.strokes ?? []), points];
             latest.set({ anchor, left: false });
-            // The box opens before the stroke goes, so a version waiting for the user to
-            // finish (engagement.js) finds one or the other.
             openBox(anchor, { drawing: captured(strokes, frame, anchor, reference) });
             live.set(null);
             announce(held ? "Stroke added to the drawing." : "Drawing captured.");

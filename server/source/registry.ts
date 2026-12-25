@@ -301,7 +301,7 @@ const VerbDetailSpecSchema = Schema.Struct({
 });
 type VerbDetailSpec = typeof VerbDetailSpecSchema.Type;
 
-const VerbSpecSchema = Schema.Struct({
+export const VerbSpecSchema = Schema.Struct({
   unit: Schema.NonEmptyString,
   detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
@@ -383,7 +383,7 @@ const AttributesSchemaDef = Schema.StructWithRest(
 );
 type AttributesSchema = typeof AttributesSchemaDef.Type;
 
-const ElementDeclarationSchema = Schema.Struct({
+export const ElementDeclarationSchema = Schema.Struct({
   description: NonBlank,
   attributes: AttributesSchemaDef,
   content: Schema.optionalKey(

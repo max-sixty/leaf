@@ -51,10 +51,10 @@ revision settles the widget as its instructions describe. If work follows, save 
 revision by itself before you start, and say beside the answer that the work is still to
 come.
 
-An answer's `handling` says what else to change on the page and when to settle its widget.
-Fold a decided suggestion into prose. Keep the ids of the content you retain, and the
-meaning of what the user decided.
-To ask again about a decision, follow the registry's `$restated`.
+The `handling` of an answer pressed on a widget says what to change on the page and when
+to settle the widget. Fold a decided suggestion into prose. Keep the ids of the content
+you retain, and the meaning of what the user decided. To ask again about a decision,
+follow the registry's `$restated`.
 
 ## Make changes easy to find
 

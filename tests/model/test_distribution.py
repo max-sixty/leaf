@@ -1,5 +1,4 @@
-"""The runtime a Leaf serves, and package admission, preserve the public kernel
-boundary."""
+"""The runtime a Leaf serves: which kernel it runs, and what its identity covers."""
 
 import shutil
 

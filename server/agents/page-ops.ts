@@ -13,6 +13,7 @@ import {
   Result,
 } from "effect";
 import { type CommandObservationSummary } from "../platform/cli-presenter";
+import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import {
@@ -769,6 +770,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
   if (errors.length > 0) {
     return yield* refusedFromFindings(errors);
   }
+  yield* noteFindings(...allFindings);
 
   return {
     hasAskingWidget: widgetAsks(frag, registry),

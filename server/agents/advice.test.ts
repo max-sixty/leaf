@@ -270,4 +270,20 @@ describe("agents/advice", () => {
       ),
     60_000,
   );
+
+  it.live("advises on a message's HTML as it posts", () =>
+    scoped(
+      Effect.gen(function* () {
+        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const posted = yield* run(
+          ...["thread", "create", page, "--title", "T"],
+          ...["--text", "<p>Set `test` first.</p>"],
+        );
+        assert.deepStrictEqual(
+          posted.findings?.map(({ code }) => code),
+          ["literal-markdown"],
+        );
+      }),
+    ),
+  );
 });

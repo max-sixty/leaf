@@ -714,7 +714,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     );
   });
 
-  it("deduplicates draft pushes, tears down on last unsubscribe, and re-acquires cleanly", async () => {
+  it("tears down the news broadcaster on last unsubscribe and re-acquires cleanly", async () => {
     const pages = ServingRuntime.layer.pipe(Layer.provideMerge(BaseDeps));
     await Effect.runPromise(
       Effect.scoped(
@@ -731,9 +731,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
           yield* activateSource(pageDir);
 
           const source = yield* makeLivePageSource(pageDir);
-          // Warm file watches once so initial `keepFiles` sync does not race synthetic draft pushes.
-          yield* source.newsToken;
-
           const draftsOf = (frame: NewsFrame) =>
             (
               JSON.parse(frame.data) as {
@@ -741,59 +738,52 @@ describe("server/serving/listing-publisher & lifetime", () => {
               }
             ).drafts;
 
-          // Subscriber 1: duplicate notifyDrafts collapses to one frame; version 2 arrives next.
+          const waitForDrafts = (
+            received: Queue.Dequeue<NewsFrame>,
+            expected: { readonly store: string; readonly version: number },
+          ) =>
+            Effect.gen(function* () {
+              while (true) {
+                const drafts = draftsOf(yield* Queue.take(received));
+                if (
+                  drafts.store === expected.store &&
+                  drafts.version === expected.version
+                ) {
+                  return;
+                }
+              }
+            });
+
+          // Subscriber 1 connects, sees initial news + pushed draft, then closes.
           yield* Effect.scoped(
             Effect.gen(function* () {
-              const sub = yield* source.subscribeNews({
-                includePages: false,
-                isSample: false,
-              });
               const received = yield* Queue.unbounded<NewsFrame>();
-              yield* sub.updates.pipe(
-                Stream.runForEach((frame) => Queue.offer(received, frame)),
-                Effect.forkScoped,
-              );
+              yield* source
+                .subscribeNews({ includePages: false, isSample: false })
+                .pipe(
+                  Stream.runForEach((frame) => Queue.offer(received, frame)),
+                  Effect.forkScoped,
+                );
+              expect((yield* Queue.take(received)).event).toBe("news");
               yield* source.notifyDrafts({ store: "s1", version: 1 });
-              expect(draftsOf(yield* Queue.take(received))).toEqual({
-                store: "s1",
-                version: 1,
-              });
-
-              yield* source.notifyDrafts({ store: "s1", version: 1 });
-              yield* source.notifyDrafts({ store: "s1", version: 2 });
-              expect(draftsOf(yield* Queue.take(received))).toEqual({
-                store: "s1",
-                version: 2,
-              });
+              yield* waitForDrafts(received, { store: "s1", version: 1 });
             }),
           );
 
-          // Last subscriber closed -> RcRef tore down cleanly; notifyDrafts while idle is a no-op
-          // and a later subscriber re-acquires a fresh broadcaster cleanly.
+          // While idle, notifyDrafts is a no-op; reconnecting starts from disk and receives pushes.
           yield* source.notifyDrafts({ store: "s1", version: 99 });
           yield* Effect.scoped(
             Effect.gen(function* () {
-              const sub = yield* source.subscribeNews({
-                includePages: false,
-                isSample: false,
-              });
-              const initialDrafts = (
-                JSON.parse(sub.initial["news"]!) as {
-                  readonly drafts: { readonly store: string; readonly version: number };
-                }
-              ).drafts;
-              expect(initialDrafts.store).not.toBe("s1");
-
               const received = yield* Queue.unbounded<NewsFrame>();
-              yield* sub.updates.pipe(
-                Stream.runForEach((frame) => Queue.offer(received, frame)),
-                Effect.forkScoped,
-              );
+              yield* source
+                .subscribeNews({ includePages: false, isSample: false })
+                .pipe(
+                  Stream.runForEach((frame) => Queue.offer(received, frame)),
+                  Effect.forkScoped,
+                );
+              expect(draftsOf(yield* Queue.take(received)).store).not.toBe("s1");
               yield* source.notifyDrafts({ store: "s2", version: 5 });
-              expect(draftsOf(yield* Queue.take(received))).toEqual({
-                store: "s2",
-                version: 5,
-              });
+              yield* waitForDrafts(received, { store: "s2", version: 5 });
             }),
           );
         }),

@@ -1,8 +1,9 @@
 /** The room a box that scrolls sideways keeps under its last line for its scrollbar. An
  *  overlay scrollbar widens to a 15px track over the box's block end under the pointer. */
+import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
 import {
   expectDiagramClearOfTrack,
@@ -258,5 +259,138 @@ test.describe("the clearance reading", () => {
       clip.append(svg);
     });
     expect(await scrollbarClearance(page)).toEqual([]);
+  });
+});
+
+test("the reading takes in controls, wrapped text and words in an open shadow tree", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const pkg = path.join(isolatedSession.dir, "shadow-package");
+  addTestWidgetPackage(pkg, "lf-callout", {
+    moduleFixture: "shadow-text-callout.js",
+    declaration: { shadow: true },
+  });
+  const wide = "sideways words ".repeat(30);
+  const served = await serve(
+    leafPage(
+      "Scrollbar room",
+      `<h1 id="t">Reading a scrolling box</h1>
+<div id="strip"><button>First choice</button><button>Middle choice</button><button>Last choice</button></div>
+<div id="flow"><span>${wide}</span><span>${wide}</span><span>${wide}</span></div>
+<div id="shadow"><lf-callout id="words">${wide}</lf-callout></div>
+<div id="raw-words">${wide}</div>
+<div id="slotted"><div id="slot-host" style="display: block; width: 600px"><button style="display: block; width: 600px; height: 40px; margin: 0">Slotted choice</button><p style="height: 100px; margin: 0">Hidden words below the clip</p></div></div>
+<div id="fits">Short words</div>
+<div id="hidden">${wide}</div>`,
+      {
+        head: `<style>
+          #strip, #flow, #shadow, #raw-words, #slotted, #fits, #hidden {
+            box-sizing: content-box; width: 240px; overflow: auto;
+            padding: 0; border: 0; margin-block: 20px; line-height: 20px;
+            white-space: nowrap;
+          }
+          #strip { display: flex; }
+          #strip button { flex: 0 0 180px; height: 40px; margin: 0; }
+          #flow { height: 40px; }
+          #flow span { display: block; }
+          #hidden { scrollbar-width: none; }
+          #shadow lf-callout { display: inline; padding: 0; border: 0; margin: 0; }
+        </style>`,
+      },
+    ),
+    { packages: [pkg] },
+  );
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    const raw = document.getElementById("raw-words")!;
+    raw.attachShadow({ mode: "open" }).append(raw.textContent!);
+    raw.textContent = "";
+    document
+      .getElementById("slot-host")!
+      .attachShadow({ mode: "open" }).innerHTML =
+      '<div style="height: 40px; overflow: hidden; line-height: 20px"><slot></slot></div>';
+  });
+  const short = ["strip", "flow", "shadow", "raw-words", "slotted"];
+  const boxes = () =>
+    page.evaluate(
+      (ids) =>
+        ids.map((id) => {
+          const box = document.getElementById(id)!;
+          return {
+            id,
+            width: box.scrollWidth,
+            scrolls: box.scrollWidth > box.clientWidth,
+          };
+        }),
+      [...short, "hidden", "fits"],
+    );
+  const before = await boxes();
+  expect(before.filter((b) => !b.scrolls).map((b) => b.id)).toEqual(["fits"]);
+  expect(
+    await page.locator("#flow").evaluate((box) => box.scrollHeight > box.clientHeight),
+  ).toBe(true);
+  expect(
+    await page.locator("#words").evaluate((el) => el.textContent),
+    "the widget's words must stand in its shadow tree",
+  ).toBe("");
+
+  const strip = page.locator("#strip");
+  const found = async () => (await scrollbarClearance(page)).map((f) => f.at).sort();
+  const expected = short.map((id) => `<div id=${id}>`).sort();
+  const findings = await scrollbarClearance(page);
+  expect(findings.map((f) => f.at).sort()).toEqual(expected);
+  for (const { clear, required } of findings) {
+    expect(required).toBe(15);
+    expect(clear).toBeLessThan(15);
+  }
+  await strip.evaluate((box) => (box.style.visibility = "hidden"));
+  expect(await found()).not.toContain("<div id=strip>");
+  await strip.evaluate((box) => (box.style.visibility = ""));
+  await strip.evaluate((box) => {
+    box.style.transform = "scale(.5)";
+    box.style.transformOrigin = "top left";
+  });
+  expect(await found()).toContain("<div id=strip>");
+
+  await test.step("room under each box clears it, and costs no reach", async () => {
+    await page.addStyleTag({
+      content: `${short.map((id) => `#${id}`).join()} { padding-bottom: 15px; }`,
+    });
+    await page.locator("#flow").evaluate((box) => {
+      box.scrollTop = box.scrollHeight;
+    });
+    for (const transform of ["scale(.5)", "scale(2)", "none"]) {
+      await strip.evaluate((box, transform) => {
+        box.style.transform = transform;
+      }, transform);
+      expect(await scrollbarClearance(page), transform).toEqual([]);
+    }
+    const choice = (name: string) => page.getByRole("button", { name });
+    await choice("Middle choice").press("Shift+Tab");
+    await expect(choice("First choice")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const last = choice("Last choice");
+    await expect(last).toBeFocused();
+    expect(await last.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    // Native focus scrolling can finish after focus arrives, notably on macOS.
+    const reached = () =>
+      last.evaluate((el) => {
+        const box = el.parentElement!.getBoundingClientRect();
+        const control = el.getBoundingClientRect();
+        return {
+          left: el.parentElement!.scrollLeft,
+          past: control.right - box.right,
+          clear: box.bottom - control.bottom,
+        };
+      });
+    await expect.poll(async () => (await reached()).past).toBeLessThanOrEqual(1);
+    const { left, clear } = await reached();
+    expect(left).toBeGreaterThan(0);
+    expect(clear).toBeGreaterThanOrEqual(15);
+    expect(await scrollbarClearance(page)).toEqual([]);
+    expect(await boxes()).toEqual(before);
   });
 });

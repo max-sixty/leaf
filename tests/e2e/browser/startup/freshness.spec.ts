@@ -1,10 +1,6 @@
 /** How a page keeps its state current: its news stream, hidden pages, coalesced
  *  state reads and what ends one, offline authored state and recovery, and reloads. */
-import { spawn } from "node:child_process";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import readline from "node:readline";
 import type { Page, Route } from "playwright/test";
 import type * as StartupFreshness from "../../../in_page/startup_freshness.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
@@ -15,7 +11,6 @@ import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
   HANDOVER_DEADLINE_MS,
   PROBE_POLL_MS,
-  REPO_ROOT,
 } from "../../harness/session.ts";
 import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
@@ -24,6 +19,7 @@ import {
   pagePath,
   readFirstNews,
   setVisibility,
+  takeWaitLease,
   widgetFixture,
 } from "./helpers.ts";
 
@@ -48,16 +44,6 @@ const startupFreshness = inPage<typeof StartupFreshness>(
 const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 const OFFLINE = /^(Lost the connection|Page offline)/;
 const TICK_MS = 2_000;
-const KERNEL_PROTOCOL = (
-  JSON.parse(
-    fs.readFileSync(
-      path.join(REPO_ROOT, "browser", "runtime", "kernel-registry.json"),
-      "utf8",
-    ),
-  ) as {
-    $events: { protocol: number };
-  }
-).$events.protocol;
 
 const COUNT_ASKS = `
 window.__lfAsked = {news: 0, state: 0, streams: [], heard: []};
@@ -133,43 +119,6 @@ async function heard(page: Page, baseUrl: string): Promise<void> {
     reading,
   );
   await ranItsClock(page);
-}
-
-async function takeWaitLease(pageDir: string): Promise<() => Promise<void>> {
-  const script =
-    'import fs from "node:fs"; import { Effect, Option } from "effect";' +
-    'import { FileLock, writeAllSync } from "./server/platform/file-lock.ts";' +
-    "await Effect.runPromise(Effect.scoped(Effect.gen(function* () {" +
-    "const lock = yield* (yield* FileLock).takeLease(process.argv[1], { prepare: (fd) => Effect.sync(() => {" +
-    "fs.ftruncateSync(fd, 0); writeAllSync(fd, new TextEncoder().encode(process.argv[2])); fs.fsyncSync(fd);" +
-    "}) }); if (Option.isNone(lock)) process.exit(2);" +
-    'process.stdout.write("locked\\n");' +
-    'yield* Effect.promise(() => new Promise<void>((r) => { process.stdin.resume(); process.stdin.once("end", r); }));' +
-    "})).pipe(Effect.provide(FileLock.layer)));";
-  const child = spawn(
-    "bun",
-    ["-e", script, path.join(pageDir, "waiter.lock"), String(KERNEL_PROTOCOL)],
-    { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "inherit"] },
-  );
-  const exited = new Promise<number | null>((r) =>
-    child.once("exit", (code) => r(code)),
-  );
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (l) =>
-      l.trim() === "locked" ? resolve() : reject(new Error(l)),
-    );
-    child.once("error", reject);
-    void exited.then((c) => reject(new Error(`lease helper exited (${String(c)})`)));
-  });
-  lines.close();
-  let released = false;
-  return async () => {
-    if (released) return;
-    released = true;
-    child.stdin.end();
-    await exited;
-  };
 }
 
 test("a quiet page hears changes on its news and pauses its stream while hidden", async ({

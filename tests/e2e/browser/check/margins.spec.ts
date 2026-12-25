@@ -1,8 +1,10 @@
 /** Block margins at a frame's edge, and what the check's margin readings say of them. */
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { openPanelThread } from "../../harness/actions.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
+import { CODE_PAGE } from "../anchors/helpers.ts";
 import { expectNear } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
@@ -12,6 +14,8 @@ interface TrappedMargin {
   readonly at: string;
   readonly child: string;
   readonly frameDeclared: boolean;
+  readonly tag: string;
+  readonly chrome: boolean;
 }
 
 const trappedMargins = (page: Page) =>
@@ -298,4 +302,36 @@ test("a row at a frame's edge stops the trim that splits it by holding the edge"
       expect(await split(`row-${name}`)).toEqual([]);
     });
   }
+});
+
+test("the panel's own chrome traps no margin", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  const { id } = await served.postEvent({
+    kind: "comment",
+    text: "Is this still so?",
+    anchor: { element: "p0" },
+    revision: 1,
+  });
+  await openPage(page, served.url);
+  await openPanelThread(page, id);
+  const inChrome = async () => (await trappedMargins(page)).filter((f) => f.chrome);
+  // Planted first: a clean result means nothing unless the reading reaches the panel.
+  // `!important`, since `@scope` proximity settles a tie an equal selector would lose.
+  const trap = await page.addStyleTag({
+    content: `.lf-floating-panel .lf-msg-body { padding-top: 8px !important }
+.lf-floating-panel .lf-msg-body > :first-child { margin-block-start: 9px !important }`,
+  });
+  expect(await inChrome()).not.toHaveLength(0);
+  await trap.evaluate((style) => (style as Element).remove());
+  expect(await inChrome()).toEqual([]);
+});
+
+// A line note may be the framed pre's last child, and its bottom margin then belongs
+// inside the code frame just as it does between lines.
+test("a code frame trims the note on its last line", async ({ page, serve }) => {
+  const served = await serve(CODE_PAGE.replace('at="2"', 'at="4"'));
+  await openPage(page, served.url);
+  expect(
+    (await trappedMargins(page)).filter((f) => f.tag === "pre" && !f.chrome),
+  ).toEqual([]);
 });

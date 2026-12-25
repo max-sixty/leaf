@@ -362,7 +362,6 @@ describe("render/check end-to-end (real Chromium)", () => {
                 hooks: {
                   onPage: (p) =>
                     tryPlaywright(async () => {
-                      p.setDefaultTimeout(2_500);
                       await p.route(
                         resource === "module" ? "**/runtime/*.js" : "**/theme.css",
                         (route) => {

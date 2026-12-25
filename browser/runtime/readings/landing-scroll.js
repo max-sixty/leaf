@@ -191,13 +191,16 @@ function scrollMargin(where             , side             = "Top")         {
         getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
       ) || 0
     );
-  const edges = [
-    where.startContainer.childNodes[where.startOffset] ??
-      where.startContainer.parentElement,
-    where.endContainer.childNodes[where.endOffset - 1] ??
-      where.endContainer.parentElement,
-  ].filter((edge) => edge instanceof Element);
-  return edges.length ? Math.max(...edges.map((edge) => scrollMargin(edge, side))) : 0;
+  const edge = (node      , at        ) => {
+    const element = [node.childNodes[at], node, node.parentElement].find(
+      (part) => part instanceof Element,
+    );
+    return element ? scrollMargin(element, side) : 0;
+  };
+  return Math.max(
+    edge(where.startContainer, where.startOffset),
+    edge(where.endContainer, where.endOffset - 1),
+  );
 }
 
 // The element a landing shows of `where` (see the header): the box wearing its ring
@@ -670,16 +673,13 @@ function* innerMoves(
     const band = scrollContainer(box) && landingBand(box, destination);
     if (band) {
       const { left, right } = band;
+      const near = destination.left - scrollMargin(where, "Left");
+      const far = destination.right + scrollMargin(where, "Right");
       const byX = !sideways
         ? 0
-        : where instanceof Range && destination.width > right - left
-          ? destination.left - scrollMargin(where, "Left") - left
-          : nearestScrollBy(
-              destination.left - scrollMargin(where, "Left"),
-              destination.right + scrollMargin(where, "Right"),
-              left,
-              right,
-            );
+        : where instanceof Range && far - near > right - left
+          ? near - left
+          : nearestScrollBy(near, far, left, right);
       const byY = inside
         ? placementBy(
             where,

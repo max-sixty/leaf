@@ -580,7 +580,7 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
  */
 export const expireObservations = Effect.fn("observations.expireObservations")(
   function* (
-    knownPageDirs: ReadonlyArray<string>,
+    knownPageDirs: Iterable<string>,
   ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;

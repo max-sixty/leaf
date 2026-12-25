@@ -10,7 +10,6 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { bunMeetsFloor } from "./fast-entry";
 import { LOCK_EX, LOCK_NB, openFlock } from "./flock";
 
 // Every write goes to this folder, even once an update has put another in its place.
@@ -22,7 +21,7 @@ const { flock } = openFlock(process.platform as "darwin" | "linux");
 // process ends.
 const first = flock(fs.openSync(".", "r"), LOCK_EX | LOCK_NB) === 0;
 
-if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {
+if (first && !fs.existsSync("start.js.jsc")) {
   try {
     // Fails before the work where this copy can't be written.
     fs.writeFileSync("start.js.tmp", "");

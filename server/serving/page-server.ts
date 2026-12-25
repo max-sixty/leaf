@@ -277,6 +277,8 @@ export const bindBunServer = (hostname: string, port: number) =>
     port,
     // Bun would refuse a body past 128 MiB without a word; `readBoundedBody` says why.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+    // A request its sender never finished holds the page's address until this ends.
+    gracefulShutdownTimeout: "2 seconds",
   }).pipe(
     Effect.catchDefect((cause) =>
       Effect.fail(new HttpServerError.ServeError({ cause })),

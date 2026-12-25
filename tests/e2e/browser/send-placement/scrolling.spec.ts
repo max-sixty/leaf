@@ -1,6 +1,6 @@
 /** The comment box and its card follow what they are about as it scrolls: in every frame
  *  Chrome draws, through scaled and nested scrollers, and during a placement's solve. */
-import { firefox, type Locator, type Page } from "playwright/test";
+import { firefox, type Locator } from "playwright/test";
 import { textField, writeField } from "../../harness/actions.ts";
 import {
   assertFollowsInEveryFrame,
@@ -20,7 +20,6 @@ import {
   resized,
   scrollSettled,
   sending,
-  told,
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
@@ -41,32 +40,19 @@ import {
   commentOnWords,
   dragWords,
   FIELD,
-  FINDINGS,
   firstSlot,
   placement,
   reopenCard,
+  wheelBy,
 } from "./helpers.ts";
 
 const boundsOf = async (locator: Locator) => (await locator.boundingBox())!;
 
-/** Wheel by `dy` under the pointer and wait until `scroller`, the document where null,
- *  has left where it stood and settled: the wheel's scroll can start late. */
-async function wheelBy(page: Page, scroller: string | null, dy: number): Promise<void> {
-  const from = await page.evaluate(
-    (selector) =>
-      (selector ? document.querySelector(selector) : document.scrollingElement)!
-        .scrollTop,
-    scroller,
-  );
-  await page.mouse.wheel(0, dy);
-  await page.waitForFunction(
-    ([selector, was]) =>
-      (selector ? document.querySelector(selector) : document.scrollingElement)!
-        .scrollTop !== was,
-    [scroller, from] as const,
-  );
-  await scrollSettled(page, scroller);
-}
+/** Rows enough to scroll any pane. */
+const FINDINGS = Array.from(
+  { length: 60 },
+  (_, n) => `<p>Finding ${n}: the export wrote tenant ${n} to its archive.</p>`,
+).join("");
 
 const PASSAGE = '<p id="paint-target">The export keeps each tenant in an archive.</p>';
 const MARKS = `<style>
@@ -277,7 +263,7 @@ for (const [region, given] of Object.entries(RETURNS)) {
       ]);
       expect(outgoing!.subject).toBeNull();
       if (region === "code") {
-        const { y } = await boundsOf(page.locator("#paint-code .lf-code-source"));
+        const { y } = await boundsOf(page.locator("#paint-code"));
         expectNear(outgoing!.follower!, y + offset, 1, { y, outgoing });
       } else expect(outgoing!.follower).toBeNull();
       if (region === "combined") {
@@ -380,6 +366,7 @@ for (const [consumer, posture, transform] of [
     await page.keyboard.insertText("Words about this quote");
     await rendered(page);
     const editing = consumer === "editor";
+    const editor = editing ? await field.elementHandle() : null;
     if (!editing) {
       await page.keyboard.press("Enter");
       await rendered(page);
@@ -468,7 +455,6 @@ for (const [consumer, posture, transform] of [
     // Resizes keep the one native editor, its words and its caret.
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowLeft");
-    const editor = await field.elementHandle();
     const draft = async () => ({
       value: await field.evaluate((el) => (el as HTMLTextAreaElement).value),
       caret: await readCaret(field),
@@ -597,7 +583,6 @@ test("a card on a log row stands beside the log and leaves with its row", async 
   const page = await openNewPage(browser, served.url, {
     viewport: { width: 1440, height: 900 },
   });
-  await told(page);
   const log = page.locator("#log");
   const row = page.locator("#row-1");
   const card = page.locator(CARD);

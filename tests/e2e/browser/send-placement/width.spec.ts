@@ -1,34 +1,27 @@
 /** How wide the comment box and the card its comment becomes stand: slim until a message
  *  stands taller than it is wide, widening away from the edge they stand by, and keeping
  *  one width through Send. */
-import type { Locator } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import { writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   paneScrollBehavior,
   rendered,
   resized,
-  scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
-import { expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
+import { type Edges, expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import {
   BOX,
   boxEdges,
   CARD,
-  cardEdges,
-  commentOnLong,
-  EDGE_PAGE,
-  expectSameSides,
+  commentOnWords,
   FIELD,
   linesOf,
-  LONG_ANSWER,
-  measureOf,
-  newestComment,
   openSized,
   PAGE,
   placement,
@@ -36,9 +29,54 @@ import {
   reopenCard,
   sendFromBox,
   typeInBox,
-  WIDENING,
+  wheelBy,
   widthOf,
 } from "./helpers.ts";
+
+/** An answer that stands taller than it is wide in a card at its least width. */
+const LONG_ANSWER =
+  "The plan pins the runner to one image so every step builds alike. ".repeat(9);
+
+/** One line, wider than the box's least width and narrower than the measure. */
+const WIDENING = "Pin the runner to one image so every step builds alike.";
+
+/** A paragraph at the window's right edge, with room for the box only left of it. */
+const EDGE_PAGE = leafPage(
+  "At the edge",
+  '<p id="first" style="position: fixed; top: 160px; right: 24px; width: 360px">' +
+    "A short paragraph at the window's edge, with room to comment only left of it.</p>",
+);
+
+/** Open the comment box on words in PAGE's long paragraph. */
+async function commentOnLong(page: Page): Promise<void> {
+  await commentOnWords(page.locator("#long"), "replace the Actions");
+  await expect(page.locator(BOX)).toHaveAttribute("data-lf-placement", /./);
+}
+
+const cardEdges = (page: Page): Promise<Edges> => readEdges(page.locator(CARD));
+
+/** The widest a box or card stands (`--lf-thread-card`), in pixels. */
+const measureOf = (page: Page): Promise<number> =>
+  page.evaluate(() =>
+    parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--lf-thread-card"),
+    ),
+  );
+
+/** Require `a` and `b` to stand between the same left and right edges. */
+function expectSameSides(a: Edges, b: Edges): void {
+  expectNear(a.left, b.left, 0.5, { a, b });
+  expectNear(a.right, b.right, 0.5, { a, b });
+}
+
+/** The id of the newest comment on the log. */
+async function newestComment(served: ServedPage): Promise<string> {
+  const comment = (await served.readEvents()).findLast(
+    ({ kind }) => kind === "comment",
+  );
+  if (!comment) throw new Error("the log holds no comment");
+  return String(comment["id"]);
+}
 
 test("a box and its card stay slim until a message stands taller than wide", async ({
   browser,
@@ -143,6 +181,11 @@ test("a long answer waits to widen a card while its reply is written", async ({
       scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.85),
     );
   await rendered(page);
+  expect(
+    await page
+      .locator("#long")
+      .evaluate((el) => el.getBoundingClientRect().top > innerHeight * 0.8),
+  ).toBe(true);
   await commentOnLong(page);
   await expect(page.locator(BOX)).toHaveAttribute("data-lf-placement", "top-start");
   await page.keyboard.insertText("Keep the runner fixed.");
@@ -409,18 +452,15 @@ test("a comment keeps its measure when its passage scrolls away", async ({
   await expect(box).toHaveAttribute("data-lf-plane", "page");
   const { width } = (await box.boundingBox())!;
   const from = await page.evaluate(() => scrollY);
-  const wheelTo = async (dy: number, there: (y: number) => boolean) => {
-    await page.mouse.wheel(0, dy);
-    await expect.poll(async () => there(await page.evaluate(() => scrollY))).toBe(true);
-    await scrollSettled(page);
-    await expect(box).toHaveAttribute("data-lf-plane", "page");
-    return (await box.boundingBox())!;
-  };
-  const away = await wheelTo(1500, (y) => y > from);
+  await wheelBy(page, null, 1500);
+  await expect(box).toHaveAttribute("data-lf-plane", "page");
+  const away = (await box.boundingBox())!;
   expect(away.y + away.height).toBeLessThan(0);
   expectNear(away.width, width, 1);
-  const back = await wheelTo(-1500, (y) => y === from);
-  expectNear(back.width, width, 1);
+  await wheelBy(page, null, -1500);
+  expectNear(await page.evaluate(() => scrollY), from, 2);
+  await expect(box).toHaveAttribute("data-lf-plane", "page");
+  expectNear((await box.boundingBox())!.width, width, 1);
 });
 
 test("a multiline comment box near a window edge anchors one edge", async ({
@@ -471,10 +511,7 @@ test("a multiline comment box near a window edge anchors one edge", async ({
 
   // Scrolling up returns room above the subject: the box uncovers the block, and the next
   // line grows upward again.
-  const from = await page.evaluate(() => scrollY);
-  await page.mouse.wheel(0, -250);
-  await page.waitForFunction((y) => scrollY < y, from);
-  await scrollSettled(page);
+  await wheelBy(page, null, -250);
   await expect(box).toHaveAttribute("data-lf-plane", "page");
   await rendered(page);
   expect((await boxEdges(page)).bottom).toBeLessThan((await readEdges(subject)).top);

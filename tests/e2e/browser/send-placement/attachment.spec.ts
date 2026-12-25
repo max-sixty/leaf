@@ -18,7 +18,6 @@ import {
   boxEdges,
   CARD,
   dragWords,
-  expectClearOf,
   FIELD,
   firstSlot,
   openSized,
@@ -29,6 +28,14 @@ import {
   typeInBox,
   widthOf,
 } from "./helpers.ts";
+
+/** Require `rect` to stand wholly over or wholly under `block`. */
+function expectClearOf(rect: Edges, block: Edges): void {
+  expect(
+    rect.bottom <= block.top || rect.top >= block.bottom,
+    JSON.stringify({ rect, block }),
+  ).toBe(true);
+}
 
 /** Search the page for `words`, which offers the comment box on them. */
 async function findWords(page: Page, words: string): Promise<void> {

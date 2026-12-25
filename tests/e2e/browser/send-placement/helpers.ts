@@ -5,9 +5,15 @@ import type * as SendPlacement from "../../../in_page/render_send_placement.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { openPage, rendered, select, wordBox } from "../../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  scrollSettled,
+  select,
+  wordBox,
+} from "../../harness/waits.ts";
 import { MARGIN_EDITOR_ROOTS } from "../drafts/helpers.ts";
-import { type Edges, expectNear, readEdges } from "../margin/helpers.ts";
+import { type Edges, readEdges } from "../margin/helpers.ts";
 
 export const placement = inPage<typeof SendPlacement>(
   "tests/in_page/render_send_placement.js",
@@ -16,13 +22,6 @@ export const placement = inPage<typeof SendPlacement>(
 export const BOX = ".lf-anchored-comment-box";
 export const FIELD = ".lf-response-control";
 export const CARD = ".lf-margin-preview";
-
-/** An answer that stands taller than it is wide in a card at its least width. */
-export const LONG_ANSWER =
-  "The plan pins the runner to one image so every step builds alike. ".repeat(9);
-
-/** One line, wider than the box's least width and narrower than the measure. */
-export const WIDENING = "Pin the runner to one image so every step builds alike.";
 
 const LONG = [
   "The workflows currently replace the Actions working tree with PR code after",
@@ -56,19 +55,6 @@ for the next.</li>
 ${"<p>A paragraph that gives the page its length.</p>\n".repeat(6)}`,
 );
 
-/** A paragraph at the window's right edge, with room for the box only left of it. */
-export const EDGE_PAGE = leafPage(
-  "At the edge",
-  '<p id="first" style="position: fixed; top: 160px; right: 24px; width: 360px">' +
-    "A short paragraph at the window's edge, with room to comment only left of it.</p>",
-);
-
-/** Rows enough to scroll any pane. */
-export const FINDINGS = Array.from(
-  { length: 60 },
-  (_, n) => `<p>Finding ${n}: the export wrote tenant ${n} to its archive.</p>`,
-).join("");
-
 /** Open `served` in a window of its own size with motion reduced, keeping the editors'
  *  closed roots for `linesOf`. */
 export async function openSized(
@@ -100,18 +86,11 @@ export async function commentOnWords(block: Locator, words: string): Promise<voi
   await block.page().locator(FIELD).click();
 }
 
-/** Open the comment box on words in PAGE's long paragraph. */
-export async function commentOnLong(page: Page): Promise<void> {
-  await commentOnWords(page.locator("#long"), "replace the Actions");
-  await expect(page.locator(BOX)).toHaveAttribute("data-lf-placement", /./);
-}
-
 /** ⌥-click `target`, which opens the comment box on it whole. */
 export const pointAt = (target: Locator): Promise<void> =>
   target.click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
 
 export const boxEdges = (page: Page): Promise<Edges> => readEdges(page.locator(BOX));
-export const cardEdges = (page: Page): Promise<Edges> => readEdges(page.locator(CARD));
 
 /** Type `words` and read where the box stands once they are drawn. */
 export async function typeInBox(page: Page, words: string): Promise<Edges> {
@@ -124,7 +103,7 @@ export async function typeInBox(page: Page, words: string): Promise<Edges> {
 export async function shownCard(page: Page): Promise<Edges> {
   await expect(page.locator(CARD)).toHaveCSS("opacity", "1");
   await rendered(page);
-  return cardEdges(page);
+  return readEdges(page.locator(CARD));
 }
 
 /** Send with Enter and read where the card opens. */
@@ -144,35 +123,27 @@ export async function reopenCard(page: Page): Promise<Edges> {
 
 export const widthOf = ({ left, right }: Edges): number => right - left;
 
-/** The widest a box or card stands (`--lf-thread-card`), in pixels. */
-export const measureOf = (page: Page): Promise<number> =>
-  page.evaluate(() =>
-    parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--lf-thread-card"),
-    ),
+/** Wheel by `dy` under the pointer and wait until `scroller`, the document where null,
+ *  has left where it stood and settled: the wheel's scroll can start late. */
+export async function wheelBy(
+  page: Page,
+  scroller: string | null,
+  dy: number,
+): Promise<void> {
+  const from = await page.evaluate(
+    (selector) =>
+      (selector ? document.querySelector(selector) : document.scrollingElement)!
+        .scrollTop,
+    scroller,
   );
-
-/** Require `a` and `b` to stand between the same left and right edges. */
-export function expectSameSides(a: Edges, b: Edges): void {
-  expectNear(a.left, b.left, 0.5, { a, b });
-  expectNear(a.right, b.right, 0.5, { a, b });
-}
-
-/** Require `rect` to stand wholly over or wholly under `block`. */
-export function expectClearOf(rect: Edges, block: Edges): void {
-  expect(
-    rect.bottom <= block.top || rect.top >= block.bottom,
-    JSON.stringify({ rect, block }),
-  ).toBe(true);
-}
-
-/** The id of the newest comment on the log. */
-export async function newestComment(served: ServedPage): Promise<string> {
-  const comment = (await served.readEvents()).findLast(
-    ({ kind }) => kind === "comment",
+  await page.mouse.wheel(0, dy);
+  await page.waitForFunction(
+    ([selector, was]) =>
+      (selector ? document.querySelector(selector) : document.scrollingElement)!
+        .scrollTop !== was,
+    [scroller, from] as const,
   );
-  if (!comment) throw new Error("the log holds no comment");
-  return String(comment["id"]);
+  await scrollSettled(page, scroller);
 }
 
 /** Where a comment box's card will stand its first message: the box's frame reserves the
@@ -186,7 +157,7 @@ export const firstSlot = (page: Page): Promise<number> =>
         parseFloat(getComputedStyle(box).getPropertyValue("--lf-card-line")),
     );
 
-export interface DrawnLine {
+interface DrawnLine {
   readonly words: string;
   readonly width: number;
   readonly height: number;

@@ -516,13 +516,14 @@ test("a shot in a reply opens again in the view the reader chose", async ({
   appendAgentReply(served, root, "This panel.", { markup: shotOf("reply-shot") });
   const page = await openPage(await browser.newPage(), served.baseUrl);
   const shot = (await openPanelThread(page, root)).locator("lf-shot");
-  await view(shot, "Pair").click();
   await expect(shot).toHaveAttribute("data-lf-shot-mode", "pair");
+  await view(shot, "Slider").click();
+  await expect(shot).toHaveAttribute("data-lf-shot-mode", "slider");
   await page.getByRole("button", { name: "Back to Threads" }).click();
   await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
   const again = (await openPanelThread(page, root)).locator("lf-shot");
-  await expect(again).toHaveAttribute("data-lf-shot-mode", "pair");
-  await expect(view(again, "Pair")).toHaveAttribute("aria-checked", "true");
+  await expect(again).toHaveAttribute("data-lf-shot-mode", "slider");
+  await expect(view(again, "Slider")).toHaveAttribute("aria-checked", "true");
 });
 
 test("a shot shows its author's labels verbatim in every view", async ({

@@ -4,63 +4,57 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import {
-  execLeaf,
-  leafPage,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import { LEAF_COMMAND, REPO_ROOT } from "../../harness/session.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
 import { INLINE_PAGE } from "../anchors/helpers.ts";
 
 test.use({ watchShifts: false });
 
-test.skip(
-  ({ browserName }) => browserName !== "chromium",
-  "page check --render launches its own Chromium via LEAF_BROWSER_EXECUTABLE",
-);
-
-/** The pairs of words the check reports drawn over each other at any width it draws. */
-async function coveredPairs(
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  html: string,
-): Promise<readonly string[]> {
-  const { pageDir } = await serve(html);
-  const { stdout } = await execLeaf(["page", "check", pageDir, "--render"], env);
-  const { findings } = JSON.parse(stdout) as {
-    findings: readonly { code: string; values: { words: string; covered: string } }[];
-  };
-  const pairs = findings
-    .filter(({ code }) => code === "covered-words")
-    .map(({ values }) => [values.words, values.covered].sort().join(" / "));
-  return [...new Set(pairs)].sort();
+interface CoveredWords {
+  readonly words: string;
+  readonly covered: string;
 }
 
+const coveredWords = (
+  page: Page,
+  options?: Readonly<Record<string, boolean>>,
+): Promise<CoveredWords[]> =>
+  evaluateProbe<CoveredWords[]>(page, "coveredWords", options);
+
+const pairsOf = (found: readonly CoveredWords[]): string[] =>
+  found.map(({ words, covered }) => [words, covered].sort().join(" / ")).sort();
+
 test("the render check passes collapsed words that overlap when visible", async ({
-  isolatedSession,
+  page,
   serve,
 }) => {
-  const lines = (hidden: string) =>
+  const served = await serve(
     leafPage(
       "Collapsed words",
-      `<h1>Collapsed words</h1><div id="collapsed" ${hidden}>` +
+      '<h1>Collapsed words</h1><div id="collapsed" hidden="until-found">' +
         '<p style="position:absolute;top:100px;left:100px;margin:0">First hidden line</p>' +
         '<p style="position:absolute;top:100px;left:100px;margin:0">Second hidden line</p>' +
         "</div>",
-    );
-  expect(await coveredPairs(serve, isolatedSession.env, lines(""))).toEqual([
-    "First hidden line / Second hidden line",
-  ]);
+    ),
+  );
+  await openPage(page, served.url);
+  const collapsed = page.locator("#collapsed");
+  await collapsed.evaluate((node) => node.removeAttribute("hidden"));
+  await expect(collapsed.locator("p").first()).toBeVisible();
   expect(
-    await coveredPairs(serve, isolatedSession.env, lines('hidden="until-found"')),
-  ).toEqual([]);
+    pairsOf(await coveredWords(page)),
+    "the visible lines fell on nobody, so a gate that never looked would pass this too",
+  ).toContain("First hidden line / Second hidden line");
+  await collapsed.evaluate((node) => node.setAttribute("hidden", "until-found"));
+  await expect(collapsed.locator("p").first()).toBeHidden();
+  expect(await coveredWords(page)).toEqual([]);
 });
 
 test("the render check passes words set close or drawn as generated content", async ({
-  isolatedSession,
+  page,
   serve,
 }) => {
   // Display type set solid overlaps its neighbour's line box with no letter near another,
@@ -93,7 +87,13 @@ test("the render check passes words set close or drawn as generated content", as
       "</svg></div>",
     { head: "<style>.numeral::before { content: '7' }</style>" },
   );
-  expect(await coveredPairs(serve, isolatedSession.env, html)).toEqual([
+  await openPage(page, (await serve(html)).url);
+  expect(
+    await page
+      .locator(".numeral")
+      .evaluate((el) => getComputedStyle(el, "::before").content),
+  ).toBe('"7"');
+  expect(pairsOf(await coveredWords(page))).toEqual([
     "11111P / Under the descender",
     "Another label / One label",
     "Cannot proceed / Decoration",
@@ -107,7 +107,7 @@ test("the covered-words reading holds out the controls Leaf hangs over a page", 
   page,
   serve,
 }) => {
-  const served: ServedPage = await serve(INLINE_PAGE, {
+  const served = await serve(INLINE_PAGE, {
     events: [
       {
         kind: "comment",
@@ -137,10 +137,8 @@ test("the covered-words reading holds out the controls Leaf hangs over a page", 
     });
     document.body.append(float);
   });
-  const covered = (options?: Readonly<Record<string, boolean>>) =>
-    evaluateProbe<{ words: string; covered: string }[]>(page, "coveredWords", options);
-  expect(await covered()).toEqual([]);
-  const reported = await covered({ holdFloating: false });
+  expect(await coveredWords(page)).toEqual([]);
+  const reported = await coveredWords(page, { holdFloating: false });
   expect(reported.flatMap(({ words, covered }) => [words, covered])).toContain(
     "planted float",
   );
@@ -151,51 +149,84 @@ test("the covered-words reading holds out the controls Leaf hangs over a page", 
 const THROWS = "<script>throw new Error('the page failed')</script>";
 // An export copies the page it drew with `getHTML`, so this makes that reading raise.
 const UNCOPYABLE = "<script>Element.prototype.getHTML = null</script>";
-for (const { command, verb, page, exits } of [
-  { command: "check", verb: "passes", page: "", exits: 0 },
-  { command: "check", verb: "fails", page: THROWS, exits: 1 },
-  { command: "export", verb: "writes", page: "", exits: 0 },
-  { command: "export", verb: "fails", page: UNCOPYABLE, exits: 1 },
-] as const) {
-  test(`page ${command} leaves nothing of its browser once it ${verb} a page`, async ({
-    isolatedSession,
-    serve,
-  }) => {
-    const { pageDir } = await serve(leafPage("Check", `<h1>Check</h1>${page}`));
-    const options =
-      command === "check"
-        ? ["--render"]
-        : ["--out", path.join(isolatedSession.dir, "export.html")];
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lf-check-"));
-    const named = () =>
-      spawnSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" })
-        .stdout.split("\n")
-        .filter((line) => line.includes(scratch));
-    const [leaf, ...prefix] = LEAF_COMMAND;
-    const child = spawn(leaf, [...prefix, "page", command, pageDir, ...options], {
-      cwd: REPO_ROOT,
-      env: {
-        ...isolatedSession.env,
-        TMPDIR: scratch,
-        LEAF_BROWSER_EXECUTABLE: "",
-        CHROME_PATH: "",
-        CHROME_BIN: "",
-      },
-      stdio: ["ignore", "ignore", "pipe"],
+
+test.describe("browser cleanup", () => {
+  test.skip(
+    ({ browserName }) => browserName !== "chromium",
+    "page check --render and page export launch their own Chromium",
+  );
+
+  for (const { command, verb, page, exits } of [
+    { command: "check", verb: "passes", page: "", exits: 0 },
+    { command: "check", verb: "fails", page: THROWS, exits: 1 },
+    { command: "export", verb: "writes", page: "", exits: 0 },
+    { command: "export", verb: "fails", page: UNCOPYABLE, exits: 1 },
+  ] as const) {
+    test(`page ${command} leaves nothing of its browser once it ${verb} a page`, async ({
+      isolatedSession,
+      serve,
+    }) => {
+      const { pageDir } = await serve(leafPage("Check", `<h1>Check</h1>${page}`));
+      const options =
+        command === "check"
+          ? ["--render"]
+          : ["--out", path.join(isolatedSession.dir, "export.html")];
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lf-check-"));
+      const named = () =>
+        spawnSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" })
+          .stdout.split("\n")
+          .filter((line) => line.includes(scratch));
+      const [leaf, ...prefix] = LEAF_COMMAND;
+      const child = spawn(leaf, [...prefix, "page", command, pageDir, ...options], {
+        cwd: REPO_ROOT,
+        env: {
+          ...isolatedSession.env,
+          TMPDIR: scratch,
+          LEAF_BROWSER_EXECUTABLE: "",
+          CHROME_PATH: "",
+          CHROME_BIN: "",
+        },
+        stdio: ["ignore", "ignore", "pipe"],
+      });
+      let done = false;
+      let said = "";
+      child.stderr.on("data", (chunk) => (said += chunk));
+      const exited = new Promise<number | null>((resolve) => {
+        child.once("close", (code) => {
+          done = true;
+          resolve(code);
+        });
+        child.once("error", (err) => {
+          said += String(err);
+          done = true;
+          resolve(null);
+        });
+      });
+      try {
+        let status: "starting" | "running" | "exited" = "starting";
+        await expect
+          .poll(
+            () => {
+              if (named().length > 0 && fs.readdirSync(scratch).length > 0) {
+                status = "running";
+              } else if (done) {
+                status = "exited";
+              }
+              return status;
+            },
+            { intervals: [25] },
+          )
+          .not.toBe("starting");
+        expect(status, said).toBe("running");
+        expect(await exited, said).toBe(exits);
+        // Each helper goes once it finds its browser gone.
+        await expect.poll(named).toEqual([]);
+        expect(fs.readdirSync(scratch)).toEqual([]);
+      } finally {
+        if (!done) child.kill();
+        await exited;
+        fs.rmSync(scratch, { recursive: true, force: true });
+      }
     });
-    const exited = new Promise((resolve) => child.once("close", resolve));
-    let said = "";
-    child.stderr.on("data", (chunk) => (said += chunk));
-    try {
-      await expect.poll(() => named().length).toBeGreaterThan(0);
-      expect(fs.readdirSync(scratch)).not.toEqual([]);
-      expect(await exited, said).toBe(exits);
-      // Each helper goes once it finds its browser gone.
-      await expect.poll(named).toEqual([]);
-      expect(fs.readdirSync(scratch)).toEqual([]);
-    } finally {
-      child.kill();
-      fs.rmSync(scratch, { recursive: true, force: true });
-    }
-  });
-}
+  }
+});

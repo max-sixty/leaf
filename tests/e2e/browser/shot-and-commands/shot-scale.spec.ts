@@ -7,8 +7,6 @@ import { leafPage } from "../../harness/serve.ts";
 import { resized, scrollSettled } from "../../harness/waits.ts";
 import { expectNear } from "../margin/helpers.ts";
 import {
-  actualSize,
-  type Box,
   boxesOf,
   boxOf,
   capture,
@@ -17,7 +15,6 @@ import {
   openShots,
   PALE,
   railPage,
-  scrollTopOf,
   shotOf,
   shotPage,
   view,
@@ -25,6 +22,15 @@ import {
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+type Box = Awaited<ReturnType<typeof boxOf>>;
+
+/** The control that draws captures at the size they were taken, hidden or not. */
+const actualSize = (shot: Locator): Locator =>
+  shot.getByRole("button", { name: "100%", exact: true, includeHidden: true });
+
+const scrollTopOf = (locator: Locator): Promise<number> =>
+  locator.evaluate((node) => node.scrollTop);
 
 async function drawAtActualSize(shot: Locator): Promise<void> {
   await imageOptions(shot).click();
@@ -142,8 +148,10 @@ for (const holder of ["tabs", "pane"] as const) {
       await stage.hover();
       await page.mouse.wheel(0, 150);
       await expect.poll(() => scrollTopOf(stage)).toBeGreaterThan(0);
-      await scrollSettled(page, "#tall .lf-shotviewport");
-      await scrollSettled(page, "#tall .lf-shotstage");
+      await scrollSettled(
+        page,
+        name === "Pair" ? "#tall .lf-shotviewport" : "#tall .lf-shotstage",
+      );
       expectNear(await scrollTopOf(outer), outerStood, 1);
       const stands = await boxOf(rail);
       expectNear(stands.x, stood.x, 1, { stood, stands });

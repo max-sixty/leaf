@@ -109,70 +109,76 @@ test("a shot keeps its reserved frame while images load", async ({
     );
     await release.promise;
   });
-  await page.goto(served.url, { waitUntil: "domcontentloaded" });
-  const shots = page.locator("lf-shot");
-  await expect(shots.locator(".lf-shotframe img")).toHaveCount(4);
-  await expect.poll(() => routes.size).toBe(4);
+  try {
+    await page.goto(served.url, { waitUntil: "domcontentloaded" });
+    const shots = page.locator("lf-shot");
+    await expect(shots.locator(".lf-shotframe img")).toHaveCount(4);
+    await expect.poll(() => routes.size).toBe(4);
 
-  // One capture of the pair loads while the other is held: the pair shows neither.
-  await routes.get(peer.src)!.continue();
-  await imageLoaded(page, peer.src);
-  await rendered(page, ["updatesSettled"]);
-  const places = () =>
-    shots.evaluateAll((all) =>
-      all.map((shot) =>
-        [shot, ...shot.querySelectorAll(".lf-shotframe")].map((node) => {
-          const { x, y, width, height } = node.getBoundingClientRect();
-          return [x + scrollX, y + scrollY, width, height] as const;
-        }),
-      ),
+    // One capture of the pair loads while the other is held: the pair shows neither.
+    await routes.get(peer.src)!.continue();
+    await imageLoaded(page, peer.src);
+    await rendered(page, ["updatesSettled"]);
+    const places = () =>
+      shots.evaluateAll((all) =>
+        all.map((shot) =>
+          [shot, ...shot.querySelectorAll(".lf-shotframe")].map((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [x + scrollX, y + scrollY, width, height] as const;
+          }),
+        ),
+      );
+    const reserved = await places();
+    // The 600 × 300 captures at 2×: each frame takes the focus's 80 px and its edges, not
+    // the captures' 150, and the pair's frames stand side by side.
+    for (const [, before, after] of reserved) {
+      expectNear(before![3], 82, 1, reserved);
+      for (const side of [1, 2, 3] as const)
+        expectNear(after![side], before![side], 1, reserved);
+    }
+    expect(
+      await shots
+        .locator("img")
+        .evaluateAll((images) =>
+          images.every((image) => (image as HTMLImageElement).naturalWidth === 0),
+        ),
+    ).toBe(true);
+    await expect(shots.locator(".lf-error")).toHaveCount(0);
+
+    // The held capture fails: the shot says so, its views still usable and its focus kept.
+    const failed = page.locator("#failed");
+    const failedView = failed.getByRole("radio").first();
+    await failedView.focus();
+    await refuse(routes.get(failing.src)!);
+    const refusal = failed.locator(".lf-error");
+    await expect(refusal).toContainText("a screenshot didn't load");
+    await consumeBrowserErrors(page, "a screenshot didn't load");
+    await expect(failedView).toBeFocused();
+    await view(failed, "Pair").click();
+    await expect(failed).toHaveAttribute("data-lf-shot-mode", "pair");
+    await expect(refusal).toContainText("a screenshot didn't load");
+
+    const held = page.locator("#held");
+    const heldView = held.getByRole("radio").first();
+    await heldView.focus();
+    for (const { src } of heldPair) await routes.get(src)!.continue();
+    release.resolve();
+    await page.unroute("**/media/*.png");
+    await waitUntilReady(page);
+    await expect(heldView).toBeFocused();
+    await expect(held.locator(".lf-shotframe").first()).toBeVisible();
+    await expect(held.locator(".lf-shotframe img").first()).toHaveJSProperty(
+      "naturalWidth",
+      600,
     );
-  const reserved = await places();
-  // The 600 × 300 captures at 2×: each frame takes the focus's 80 px and its edges, not
-  // the captures' 150, and the pair's frames stand side by side.
-  for (const [, before, after] of reserved) {
-    expectNear(before![3], 82, 1, reserved);
-    for (const side of [1, 2, 3] as const)
-      expectNear(after![side], before![side], 1, reserved);
+    const complete = await places();
+    for (const [i, drawn] of complete[0]!.entries())
+      for (const [side, at] of drawn.entries())
+        expectNear(at, reserved[0]![i]![side]!, 1, { reserved, complete });
+  } finally {
+    release.resolve();
+    await page.unroute("**/media/*.png").catch(() => undefined);
   }
-  expect(
-    await shots
-      .locator("img")
-      .evaluateAll((images) =>
-        images.every((image) => (image as HTMLImageElement).naturalWidth === 0),
-      ),
-  ).toBe(true);
-  await expect(shots.locator(".lf-error")).toHaveCount(0);
-
-  // The held capture fails: the shot says so, its views still usable and its focus kept.
-  const failed = page.locator("#failed");
-  const failedView = failed.getByRole("radio").first();
-  await failedView.focus();
-  await refuse(routes.get(failing.src)!);
-  const refusal = failed.locator(".lf-error");
-  await expect(refusal).toContainText("a screenshot didn't load");
-  await consumeBrowserErrors(page, "a screenshot didn't load");
-  await expect(failedView).toBeFocused();
-  await view(failed, "Pair").click();
-  await expect(failed).toHaveAttribute("data-lf-shot-mode", "pair");
-  await expect(refusal).toContainText("a screenshot didn't load");
-
-  const held = page.locator("#held");
-  const heldView = held.getByRole("radio").first();
-  await heldView.focus();
-  for (const { src } of heldPair) await routes.get(src)!.continue();
-  release.resolve();
-  await waitUntilReady(page);
-  await expect(heldView).toBeFocused();
-  await expect(held.locator(".lf-shotframe").first()).toBeVisible();
-  await expect(held.locator(".lf-shotframe img").first()).toHaveJSProperty(
-    "naturalWidth",
-    600,
-  );
-  const complete = await places();
-  for (const [i, drawn] of complete[0]!.entries())
-    for (const [side, at] of drawn.entries())
-      expectNear(at, reserved[0]![i]![side]!, 1, { reserved, complete });
 });
 
 test("a shot takes a view pressed as the page shows and keeps its divider", async ({
@@ -272,22 +278,25 @@ test("a shot shows its images until a new pair loads and ignores a superseded on
     [expect.stringContaining(AFTER.src), 600],
   ]);
   const images = await holdMatching(page, () => true, `**${stale[1].src}`);
-  save(served, shotPage("Replace a pair", shotOf("replaced", stale)));
-  const late = await images.next();
-  await imageLoaded(page, stale[0].src);
-  await rendered(page, ["updatesSettled"]);
-  expect(await shown()).toEqual(first);
-  // Replaced again before the held image loads.
-  save(served, source);
-  await told(page);
-  await rendered(page, ["updatesSettled"]);
-  const box = await boxOf(shot);
-  await late.continue();
-  await imageLoaded(page, stale[1].src);
-  await rendered(page);
-  expect(await shown()).toEqual(first);
-  expect(await boxOf(shot)).toEqual(box);
-  await images.release();
+  try {
+    save(served, shotPage("Replace a pair", shotOf("replaced", stale)));
+    const late = await images.next();
+    await imageLoaded(page, stale[0].src);
+    await rendered(page, ["updatesSettled"]);
+    expect(await shown()).toEqual(first);
+    // Replaced again before the held image loads.
+    save(served, source);
+    await told(page);
+    await rendered(page, ["updatesSettled"]);
+    const box = await boxOf(shot);
+    await late.continue();
+    await imageLoaded(page, stale[1].src);
+    await rendered(page);
+    expect(await shown()).toEqual(first);
+    expect(await boxOf(shot)).toEqual(box);
+  } finally {
+    await images.release();
+  }
 });
 
 test("a shot opens outlined where its author asks until the reader turns it off", async ({
@@ -314,9 +323,10 @@ test("a shot opens outlined where its author asks until the reader turns it off"
     await release.promise;
     await route.continue();
   });
-  const page = await context.newPage();
-  // When both pairs were first drawn, and when and over what each capture was read.
-  await page.addInitScript(`(() => {
+  try {
+    const page = await context.newPage();
+    // When both pairs were first drawn, and when and over what each capture was read.
+    await page.addInitScript(`(() => {
     const seen = window.lfReadings = {drawn: null, reads: []};
     const boxes = () => [...document.querySelectorAll('lf-shot')].map(shot => {
       const {x, y, width, height} = shot.getBoundingClientRect();
@@ -335,50 +345,54 @@ test("a shot opens outlined where its author asks until the reader turns it off"
       return read.apply(this, args);
     };
   })()`);
-  interface Readings {
-    readonly drawn: number;
-    readonly reads: readonly { at: number; boxes: readonly number[][] }[];
-  }
-  const readings = () =>
-    page.evaluate(
-      () => (window as unknown as Window & { lfReadings: Readings }).lfReadings,
+    interface Readings {
+      readonly drawn: number;
+      readonly reads: readonly { at: number; boxes: readonly number[][] }[];
+    }
+    const readings = () =>
+      page.evaluate(
+        () => (window as unknown as Window & { lfReadings: Readings }).lfReadings,
+      );
+    await page.goto(served.url, { waitUntil: "commit" });
+    const [asked, plain] = [page.locator("#asked"), page.locator("#plain")];
+    await expect(asked.locator(".lf-shotframe img[src]")).toHaveCount(2);
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 5; frame += 1)
+        await new Promise(requestAnimationFrame);
+    });
+    expect((await readings()).reads).toEqual([]);
+    release.resolve();
+    await expect(asked.locator(".lf-shotdiff > span").first()).toBeVisible();
+    await expect(plain.locator(".lf-shotdiff")).toHaveCount(0);
+    const seen = await readings();
+    // Only the pair that asks is read, after a frame drew both, and nothing moves as its
+    // outlines arrive.
+    expect(seen.reads).toHaveLength(2);
+    const settled = [await boxOf(asked), await boxOf(plain)].map(
+      ({ x, y, width, height }) => [x, y, width, height],
     );
-  await page.goto(served.url, { waitUntil: "commit" });
-  const [asked, plain] = [page.locator("#asked"), page.locator("#plain")];
-  await expect(asked.locator(".lf-shotframe img[src]")).toHaveCount(2);
-  await page.evaluate(async () => {
-    for (let frame = 0; frame < 5; frame += 1) await new Promise(requestAnimationFrame);
-  });
-  expect((await readings()).reads).toEqual([]);
-  release.resolve();
-  await expect(asked.locator(".lf-shotdiff > span").first()).toBeVisible();
-  await expect(plain.locator(".lf-shotdiff")).toHaveCount(0);
-  const seen = await readings();
-  // Only the pair that asks is read, after a frame drew both, and nothing moves as its
-  // outlines arrive.
-  expect(seen.reads).toHaveLength(2);
-  const settled = [await boxOf(asked), await boxOf(plain)].map(
-    ({ x, y, width, height }) => [x, y, width, height],
-  );
-  for (const { at, boxes } of seen.reads) {
-    expect(at).toBeGreaterThan(seen.drawn);
-    for (const [i, box] of boxes.entries())
-      for (const [side, value] of box.entries())
-        expectNear(value, settled[i]![side]!, 0.5, { seen, settled });
-  }
+    for (const { at, boxes } of seen.reads) {
+      expect(at).toBeGreaterThan(seen.drawn);
+      for (const [i, box] of boxes.entries())
+        for (const [side, value] of box.entries())
+          expectNear(value, settled[i]![side]!, 0.5, { seen, settled });
+    }
 
-  // The reader's own choice stands over a reload.
-  await waitUntilReady(page);
-  await imageOptions(asked).click();
-  const outlines = asked.getByRole("checkbox", {
-    name: "Outline changes",
-    exact: true,
-  });
-  await expect(outlines).toBeChecked();
-  await outlines.uncheck();
-  await expect(asked.locator(".lf-shotdiff")).toHaveCount(0);
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(asked.locator(".lf-shotframe img").first()).toBeVisible();
-  await expect(asked.locator(".lf-shotdiff")).toHaveCount(0);
+    // The reader's own choice stands over a reload.
+    await waitUntilReady(page);
+    await imageOptions(asked).click();
+    const outlines = asked.getByRole("checkbox", {
+      name: "Outline changes",
+      exact: true,
+    });
+    await expect(outlines).toBeChecked();
+    await outlines.uncheck();
+    await expect(asked.locator(".lf-shotdiff")).toHaveCount(0);
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(asked.locator(".lf-shotframe img").first()).toBeVisible();
+    await expect(asked.locator(".lf-shotdiff")).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
 });

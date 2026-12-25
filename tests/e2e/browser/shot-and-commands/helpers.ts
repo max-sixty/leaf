@@ -15,7 +15,7 @@ export const PALE: Rgb = [210, 220, 235];
 export const WARM: Rgb = [235, 215, 205];
 export const INK: Rgb = [30, 30, 30];
 
-export interface Capture {
+interface Capture {
   readonly src: string;
   readonly data: Buffer;
 }
@@ -79,11 +79,7 @@ export const view = (shot: Locator, name: View): Locator =>
 export const imageOptions = (shot: Locator): Locator =>
   shot.getByRole("button", { name: "Image options" });
 
-/** The control that draws captures at the size they were taken, hidden or not. */
-export const actualSize = (shot: Locator): Locator =>
-  shot.getByRole("button", { name: "100%", exact: true, includeHidden: true });
-
-export interface Box {
+interface Box {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -93,5 +89,3 @@ export const boxOf = async (locator: Locator): Promise<Box> =>
   (await locator.boundingBox())!;
 export const boxesOf = async (locators: Locator): Promise<Box[]> =>
   Promise.all((await locators.all()).map(boxOf));
-export const scrollTopOf = (locator: Locator): Promise<number> =>
-  locator.evaluate((node) => node.scrollTop);

@@ -8,13 +8,6 @@ lf-group {
 lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   anchor-name: --lf-group-head;
 }
-/* Where every block fills its region, as in a workspace, the heading does too, so the
- * button stands in the group's own corner rather than at the end of a line of prose. */
-@container not style(--lf-allocates-space: 1) {
-  lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
-    max-inline-size: none;
-  }
-}
 .lf-group-controls {
   position: absolute;
   position-anchor: --lf-group-head;
@@ -26,6 +19,13 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
     anchor(start, 0px) + var(--lf-block-control-inset)
   );
   inset-inline-end: calc(anchor(end, 0px) + var(--lf-block-control-inset));
+}
+/* Where every block fills its region, as in a workspace, a group is wider than the line of
+ * prose its heading stops at, and the button stands in the group's own corner. */
+@container not style(--lf-allocates-space: 1) {
+  .lf-group-controls {
+    inset-inline-end: var(--lf-block-control-inset);
+  }
 }
 /* The opening heading's room for the button stands from before the widget draws, so
  * nothing moves when it does; a group whose button draws nothing (`:empty`) gives it

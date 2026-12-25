@@ -1626,7 +1626,7 @@ export const Playground = Html.component({
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")
-                .children("With the value of every setting."),
+                .children("With the value of every choice."),
             ),
         );
     };

@@ -4637,7 +4637,7 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await more.click();
   await expect(words).toHaveText("Round it by 9 px.");
   await expect(words).toBeVisible();
-  await expect(page.getByText("With the value of every setting.")).toBeVisible();
+  await expect(page.getByText("With the value of every choice.")).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   expect([await bar.boundingBox(), await more.boundingBox()]).toEqual([bounds, button]);
   await allowClipboard(page.context());

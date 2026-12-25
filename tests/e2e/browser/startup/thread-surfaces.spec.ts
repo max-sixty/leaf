@@ -482,7 +482,9 @@ test("over a group that fills a workspace, its comment button stands in the grou
   await openPage(page, served.url);
   const group = (await page.locator("#ask").boundingBox())!;
   const button = (await page.locator("#ask .lf-group-comment").boundingBox())!;
+  const width = async (text: string) => (await page.locator(text).boundingBox())!.width;
   expect(group.width).toBeGreaterThan(1000);
+  expect(await width("#ask h2")).toBe(await width("#ask p"));
   expect(group.x + group.width - button.x - button.width).toBeLessThan(10);
 });
 

@@ -1698,12 +1698,13 @@ test("a comment on a line of a narrow diff says what became of it, clear of any 
   await expect(receipt).toHaveText(/^Queued for /);
   expect(await receipt.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 
-  await thread.focus();
   served.appendEvent({
-    kind: "resolve",
+    kind: "reply",
     author: "agent",
     agent: "Codex",
-    thread: root,
+    parent: root,
+    revision: 1,
+    text: "Yes, I will change it.",
   });
   await told(page);
   const notice = thread.getByRole("button", { name: "1 new", exact: true });

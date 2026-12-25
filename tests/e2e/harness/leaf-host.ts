@@ -6,8 +6,7 @@ import type { HostAnswer, HostOperation } from "../leaf-host/messages.ts";
 import { LEAF, REPO_ROOT } from "./session.ts";
 
 export interface LeafHost {
-  /** Run a `leaf page` or `leaf data` command that prints one result, and return it.
-   *  `page events` prints lines instead: read the log with `events`. */
+  /** Run a `leaf page` or `leaf data` command and return what it prints. */
   run(args: readonly string[], env: NodeJS.ProcessEnv): Promise<string>;
   /** The page's log, as `leaf page events` reads it, in JSON. */
   events(pageDir: string, env: NodeJS.ProcessEnv): Promise<string>;

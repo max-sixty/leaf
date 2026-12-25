@@ -60,9 +60,7 @@ lf-playground {
 @supports (inline-size: calc(attr(cols type(<number>), 20) * 1ch)) {
   :where(lf-playground textarea) {
     field-sizing: content;
-    inline-size: calc(
-      attr(cols type(<number>), 20) * 1ch + 2 * var(--lf-control-pad) + 2px
-    );
+    inline-size: calc(attr(cols type(<number>), 20) * 1ch + 2em + 2px);
     min-block-size: calc(attr(rows type(<number>), 2) * 1lh + 2 * var(--lf-sp-2) + 2px);
   }
 }

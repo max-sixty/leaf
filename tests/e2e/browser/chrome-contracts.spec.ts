@@ -12,7 +12,6 @@ import {
   openPanelThread,
   openQuestions,
   openThreads,
-  OVERLAID_KEYBOARD,
   pageComment,
   saveSource,
   selectionField,
@@ -41,6 +40,7 @@ import {
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { lineKey, press, solidPng } from "./drafts/helpers.ts";
 import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
+import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
@@ -2439,6 +2439,39 @@ test(
     // The tap takes focus from the box before its click, in WebKit for the page's body.
     await panel.locator(".lf-fp-back").tap();
     await expect(thread).toBeHidden();
+  },
+);
+
+test(
+  "a phone turned on its side and back keeps the box above the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"))).url,
+    );
+    const panel = page.locator(PANEL);
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    await panel.locator("leaf-text").filter({ visible: true }).tap();
+    await cover(330);
+    await rendered(page);
+    const stood = await panel.boundingBox();
+    // On its side, Safari's bars and the keyboard can leave no window at all, and Safari
+    // goes on giving that height for a second once the phone is upright.
+    await page.setViewportSize({ width: 750, height: 292 });
+    await cover(324);
+    await rendered(page);
+    await page.setViewportSize({ width: 402, height: 714 });
+    await cover(746);
+    await rendered(page);
+    await cover(330);
+    await rendered(page);
+    expect(await panel.boundingBox()).toEqual(stood);
+    // The taller height it gives a moment later still counts for nothing.
+    await cover(244);
+    await rendered(page);
+    expect(await panel.boundingBox()).toEqual(stood);
   },
 );
 

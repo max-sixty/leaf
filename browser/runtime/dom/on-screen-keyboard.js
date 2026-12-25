@@ -57,13 +57,12 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
     };
     let least = Infinity;
-    let across = 0;
     // Safari can move the window behind the keyboard after the last event it sends, so while
     // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
     // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
     // `scroll` on the visible viewport can take this loop's place.
     const follow = () => {
-      const { right, bottom } = layoutWindow();
+      const { bottom } = layoutWindow();
       const height = windowHeight();
       up = height < bottom;
       // A tap on a control moves focus to it before its click, which has to find it where
@@ -74,9 +73,10 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       if (stands) frame = nextAnimation(follow);
       // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
       // if the bar Safari draws over the page there covered nothing. So the least height
-      // since the keyboard came up holds until it goes or the window turns.
-      least = up && right === across ? Math.min(least, height) : height;
-      across = right;
+      // since the keyboard came up holds. A rise past a quarter of the window is more than
+      // that bar, as a phone turned upright gives it: for its first second it still gives
+      // the height it had on its side.
+      least = up && height < least + bottom / 4 ? Math.min(least, height) : height;
       setAboveKeyboard(stands ? least : Infinity, up && !stands);
       state(
         "--lf-keyboard",

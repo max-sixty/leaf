@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import {
-  OVERLAID_KEYBOARD,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -22,6 +21,7 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
 const FLEET_LAUNCH_HTML = leafPage(
   "Fleet",

@@ -112,9 +112,9 @@ it, since the project's own checks take minutes. First put the change itself on 
 page: what it sets out to do, its diff with the parts that matter first, and which checks
 your verdict waits for. Say that you have no verdict yet. Open a task for the checks, run
 `leaf page check`, serve the page and send its URL. Then, in the same turn, read and
-test as you would have anyway. Add each finding once you've confirmed it; a check that
-you stopped early confirms nothing. Give your verdict, and ask for the user's decision,
-once the last result is in.
+test as you would have anyway. When a check ends or you've confirmed a finding, put it on
+the page before you start on the next; a check that you stopped early confirms nothing.
+Give your verdict, and ask for the user's decision, once the last result is in.
 
 Keep the page's directory where it lasts, since it holds the user's comments and
 decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at

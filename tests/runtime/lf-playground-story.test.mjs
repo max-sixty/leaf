@@ -125,7 +125,7 @@ test("what the user set is recorded once they pause, and the rest is left to the
     assert.deepEqual(record(s), {
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
-      says: "Changed the playground's settings",
+      says: "Changed “Which card?”",
     });
     s.props((current) => ({
       ...current,
@@ -207,9 +207,9 @@ test("a preset and a reset each give back what they replaced", () =>
 
 test("the presets tried one after another give back what stood before them all", () =>
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {
-    s.send(Message.PressedPreset({ query: "title=One&tone=loud" }));
+    s.send(Message.PressedPreset({ query: "title=One&tone=loud", time: 1000 }));
     s.send(read({ title: "One", tone: "loud" }));
-    s.send(Message.PressedPreset({ query: "title=Two" }));
+    s.send(Message.PressedPreset({ query: "title=Two", time: 2000 }));
     s.send(read({ title: "Two", tone: "loud" }));
     // The scene is the other form's, and changing it leaves the way back standing.
     s.send(read({ title: "Two", tone: "loud", width: "narrow" }));

@@ -6,7 +6,6 @@ from itertools import combinations
 
 import pytest
 import turbohtml
-from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
 from in_page import reading_regions
 from interact_support import (
@@ -42,7 +41,7 @@ from render_harness import (
 )
 
 from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
-from journeys import first_thread_head
+from journeys import _field_values, first_thread_head
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model

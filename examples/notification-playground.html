@@ -200,10 +200,18 @@
       }
 
       @container (width <= 32rem) {
-        /* Stacked, the formats are no longer lanes, and each keeps its own height. */
-        .notification-demo-candidates {
-          grid-template-columns: minmax(0, 1fr);
-          height: auto;
+        /* The lanes stay side by side, so a phone's half window shows both formats, and a
+           strip's title takes a line of its own. */
+        .notification-demo-card-status-strip {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        .notification-demo-card-status-strip .notification-demo-title {
+          grid-area: 2 / 1 / auto / -1;
+        }
+
+        .notification-demo-strip-owner {
+          grid-column: 1 / -1;
         }
       }
     </style>
@@ -371,6 +379,7 @@
                 browser with <output for="events"></output> releases at once, then show
                 me the source here.
               </output>
+              <p class="demo-choice" hidden></p>
             </footer>
           </form>
 

@@ -981,6 +981,7 @@ function rowLines(
       h.span.class("lf-fleet-row-title").children(title),
       unread > 0
         ? h.span
+            .key("unread")
             .class("lf-fleet-unread")
             .attr("role", "img")
             .attr("aria-label", `${unread} unread`)
@@ -1274,7 +1275,7 @@ function renderPageRow(
     : closing
       ? requestedLine("Close requested")
       : null;
-  const meta = rowTooltipDetail(page);
+  const meta = rowTooltipDetail(page, lead);
   const age = liveAge(h, page.activity.ts);
   const button = h.button
     .ref(RowRef.at(page.page_key))

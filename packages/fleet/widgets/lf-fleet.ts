@@ -1415,9 +1415,7 @@ function renderSession(
     key: `row:${entry.key}`,
     side: "inline-end",
     name: entry.title,
-    detail: [
-      place && age ? h.span.children(place, " · ", age) : place || age,
-    ],
+    detail: [place && age ? h.span.children(place, " · ", age) : place || age],
     disabled: exhibit || popoverOpen,
   });
   const menu = rowMenu(h, entry.key, entry.title, { open: popoverOpen, exhibit });

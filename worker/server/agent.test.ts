@@ -26,8 +26,10 @@ import { Presence } from "../../server/agents/presence";
 import { Sessions, isTurnOpen } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
 import { Leases } from "../../server/platform/leases";
-import { parseEvents, readEvents } from "../../server/records/events";
+import { activateSource } from "../../server/records/activation";
+import { type EventRecord, parseEvents, readEvents } from "../../server/records/events";
 import { readObservations } from "../../server/records/observations";
+import { withPageTransaction } from "../../server/records/transaction";
 import { EVENTS_FILE } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import {
@@ -1098,51 +1100,69 @@ describe("worker/server/agent", () => {
     );
   });
 
-  it("starts the next turn, and no other, for a press handed to a turn that died before reading it", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-web-unread-press-",
-          });
-          const pageDir = pathService.join(root, "page");
-          const rollout = pathService.join(root, "rollout.jsonl");
-          yield* fs.writeFileString(
-            rollout,
-            ["session_meta", "event_msg"]
-              .map(
-                (type) =>
-                  `${JSON.stringify({
-                    timestamp: "2026-01-01T00:00:00.000Z",
-                    type,
-                    payload:
-                      type === "session_meta"
-                        ? { id: "hosted-thread" }
-                        : { type: "task_started", turn_id: "turn-1" },
-                  })}\n`,
-              )
-              .join(""),
-          );
-          const bound = Promise.withResolvers<void>();
-          const firstDies = Promise.withResolvers<void>();
-          const layer = makeIsolatedWebsiteLayer({
-            stateRoot: pathService.join(root, "state"),
-            onLog: ({ event }) => {
-              if (event === "turn_delivery_bound") bound.resolve();
-            },
-          });
-          yield* Effect.gen(function* () {
-            yield* initPageWithARequest(pageDir);
-            const { harness, handed } = yield* failingTurns(root, (turn) =>
-              turn === 1 ? firstDies.promise : Promise.resolve(),
-            );
-            const comment = yield* appendUserComment(pageDir, "Edit the page");
-            yield* harness.attach(pageDir, comment.id);
-            yield* Effect.promise(() => bound.promise);
+  interface OpenTurn {
+    readonly pageDir: string;
+    readonly index: string;
+    readonly harness: Effect.Success<ReturnType<typeof makeWebsiteCodexHarness>>;
+    readonly handed: ReadonlyArray<ReadonlyArray<string>>;
+    readonly comment: EventRecord;
+    /** The controls the site's own words answered, in order. */
+    readonly answered: ReadonlyArray<unknown>;
+    /** What Leaf's tool hook prints between two steps of the turn. */
+    readonly toolStep: Effect.Effect<string, unknown, WebsiteServices>;
+    /** Puts what the hook printed in the model's context. */
+    readonly read: (printed: string) => Effect.Effect<void, unknown, WebsiteServices>;
+    /** Fails the turn, and waits for every turn that leads to. */
+    readonly end: Effect.Effect<void>;
+  }
+  type WebsiteServices = Layer.Success<ReturnType<typeof makeIsolatedWebsiteLayer>>;
 
-            const press = yield* pressRow(pageDir);
+  /** Runs `use` while a turn that a comment started on a page with a request is open. */
+  const inOpenTurn = (
+    use: (turn: OpenTurn) => Effect.Effect<void, unknown, WebsiteServices>,
+    duringNext: (index: string) => Promise<void> = () => Promise.resolve(),
+  ) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-open-turn-" });
+      const pageDir = pathService.join(root, "page");
+      const index = pathService.join(pageDir, "index.html");
+      const rollout = pathService.join(root, "rollout.jsonl");
+      const record = (type: string, payload: Readonly<Record<string, unknown>>) =>
+        fs.writeFileString(
+          rollout,
+          `${JSON.stringify({ timestamp: "2026-01-01T00:00:00.000Z", type, payload })}\n`,
+          { flag: "a" },
+        );
+      yield* record("session_meta", { id: "hosted-thread" });
+      yield* record("event_msg", { type: "task_started", turn_id: "turn-1" });
+      const bound = Promise.withResolvers<void>();
+      const ends = Promise.withResolvers<void>();
+      const answered: Array<unknown> = [];
+      const layer = makeIsolatedWebsiteLayer({
+        stateRoot: pathService.join(root, "state"),
+        onLog: ({ event, page, control }) => {
+          if (event === "turn_delivery_bound") bound.resolve();
+          if (event === "press_answered_by_site") answered.push({ page, control });
+        },
+      });
+      yield* Effect.gen(function* () {
+        yield* initPageWithARequest(pageDir);
+        const { harness, handed } = yield* failingTurns(root, (turn) =>
+          turn === 1 ? ends.promise : duringNext(index),
+        );
+        const comment = yield* appendUserComment(pageDir, "Edit the page");
+        yield* harness.attach(pageDir, comment.id);
+        yield* Effect.promise(() => bound.promise);
+        yield* use({
+          pageDir,
+          index,
+          harness,
+          handed,
+          comment,
+          answered,
+          toolStep: Effect.gen(function* () {
             const printed: Array<string> = [];
             yield* (yield* Hooks).dispatchHook(
               "codex",
@@ -1154,16 +1174,125 @@ describe("worker/server/agent", () => {
               },
               { emitStdout: (line) => Effect.sync(() => void printed.push(line)) },
             );
-            expect(printed.join("")).toContain(press.id);
-            expect(yield* harness.attach(pageDir, press.id)).toBeNull();
+            return printed.join("");
+          }),
+          read: (printed) =>
+            record("response_item", {
+              type: "message",
+              role: "developer",
+              content: [
+                {
+                  type: "input_text",
+                  text: JSON.parse(printed).hookSpecificOutput.additionalContext,
+                },
+              ],
+            }),
+          end: Effect.sync(() => ends.resolve()).pipe(
+            Effect.andThen(harness.awaitFollowers),
+          ),
+        });
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer), Effect.runPromise);
 
-            firstDies.resolve();
-            yield* harness.awaitFollowers;
-            expect(handed).toEqual([[comment.id], [press.id]]);
-            expect(yield* harness.attach(pageDir, press.id)).toBeNull();
-          }).pipe(Effect.provide(layer));
+  it("starts the next turn, and no other, for a press handed to a turn that died before reading it, and writes its words once that turn is over", async () => {
+    const worded: Array<boolean> = [];
+    const hasWords = async (index: string) =>
+      (await Bun.file(index).text()).includes("demo-choice");
+    await inOpenTurn(
+      ({ pageDir, index, harness, handed, comment, toolStep, end }) =>
+        Effect.gen(function* () {
+          const press = yield* pressRow(pageDir);
+          expect(yield* toolStep).toContain(press.id);
+          expect(yield* harness.attach(pageDir, press.id)).toBeNull();
+
+          yield* end;
+          expect(handed).toEqual([[comment.id], [press.id]]);
+          expect(yield* harness.attach(pageDir, press.id)).toBeNull();
+          expect(worded).toEqual([false]);
+          expect(yield* Effect.promise(() => hasWords(index))).toBe(true);
         }),
-      ).pipe(Effect.provide(BunServices.layer)),
+      async (index) => void worded.push(await hasWords(index)),
+    );
+  });
+
+  it("answers a press that is over without words in the site's own, once", async () => {
+    await inOpenTurn(({ pageDir, index, harness, answered, toolStep, read, end }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const words = fs
+          .readFileString(index)
+          .pipe(
+            Effect.map((source) =>
+              [
+                ...source.matchAll(
+                  /data-press="(.+?)">(?:<p>)?Your choice is saved on this page\./g,
+                ),
+              ].map(([, press]) => press),
+            ),
+          );
+        yield* fs.writeFileString(
+          index,
+          (yield* fs.readFileString(index)).replace(
+            "<lf-archive",
+            '<lf-group id="ask" label="Which?"><lf-options id="choice">' +
+              '<lf-option id="one">One</lf-option></lf-options></lf-group><lf-archive',
+          ),
+        );
+        const { revision } = yield* activateSource(pageDir);
+        const append = (event: Readonly<Record<string, unknown>>) =>
+          withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
+            Effect.map(({ record }) => record.id),
+          );
+        const pickOne = append({
+          kind: "action",
+          author: "user",
+          revision,
+          widget: "choice",
+          verb: "choose",
+          detail: { value: ["one"] },
+          answered: true,
+        });
+
+        const pick = yield* pickOne;
+        const press = yield* pressRow(pageDir);
+        yield* read(yield* toolStep);
+        yield* append({
+          kind: "task_status",
+          author: "agent",
+          item: pick,
+          state: "done",
+        });
+        yield* end;
+        expect(yield* words).toEqual([pick, press.id]);
+        expect(answered).toEqual([
+          { page: "page", control: "choice" },
+          { page: "page", control: "row" },
+        ]);
+
+        yield* fs.writeFileString(
+          index,
+          (yield* fs.readFileString(index)).replace(
+            /<(p|dialog)\b[^>]*demo-choice.*?<\/\1>/g,
+            "",
+          ),
+        );
+        const later = yield* appendUserComment(pageDir, "Add the camera");
+        expect(yield* harness.attach(pageDir, later.id)).not.toBeNull();
+        yield* harness.awaitFollowers;
+        expect(yield* readEvents(pageDir)).toContainEqual(
+          expect.objectContaining({ responds: later.id, failure: "turn_failed" }),
+        );
+        expect(yield* words).toEqual([]);
+
+        const failed = yield* pickOne;
+        expect(yield* harness.attach(pageDir, failed)).not.toBeNull();
+        yield* harness.awaitFollowers;
+        expect(yield* words).toEqual([failed]);
+
+        const unstarted = yield* pressRow(pageDir);
+        yield* harness.failureAnswer(pageDir, unstarted.id, "rate_limited");
+        expect(yield* words).toEqual([failed, unstarted.id]);
+      }),
     );
   });
 

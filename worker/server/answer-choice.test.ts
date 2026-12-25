@@ -224,7 +224,7 @@ describe("answer-choice", () => {
             expect(source.match(/You chose/g)).toHaveLength(1);
             expect(source).toContain(
               `</lf-archive>\n<dialog open id="answer-${press}" ` +
-                'class="demo-choice demo-choice-after" data-control="row">' +
+                `class="demo-choice demo-choice-after" data-control="row" data-press="${press}">` +
                 `<p>You chose ${chose}. In your own project, the agent would file it.`,
             );
             expect(source).toContain(

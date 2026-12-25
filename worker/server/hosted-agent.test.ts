@@ -12,6 +12,8 @@ type Clauses = Readonly<Record<string, ReadonlyArray<Clause>>>;
 /**
  * A package restates an input's clauses as one list, so the site's lists repeat Leaf's
  * and replace only what every answer is told, and what a press that hands work over is.
+ * They leave out Leaf's two clauses on asking about a press and changing the form it came
+ * from, since the site's agent answers every press in one way.
  */
 test("the site changes only how a visitor is answered", async () => {
   const leaf = {
@@ -29,13 +31,13 @@ test("the site changes only how a visitor is answered", async () => {
     expect(clauses.slice(-kept.length)).toEqual(kept);
     replaced.push(...clauses.slice(0, -kept.length).map(({ text }) => text));
   }
+  const asks = "If you need clarification, ask in a thread on the affected element.";
+  const pressed = leaf.handling["action"]!;
+  const told = pressed.filter(({ text }) => !text.startsWith(asks));
+  expect(told).toHaveLength(pressed.length - 2);
   const action: ReadonlyArray<Clause> = handling.action;
-  expect(action.map(({ when }) => when)).toEqual(
-    leaf.handling["action"]!.map(({ when }) => when),
-  );
-  const handedOver = action.filter(
-    ({ text }, index) => text !== leaf.handling["action"]![index]!.text,
-  );
+  expect(action.map(({ when }) => when)).toEqual(told.map(({ when }) => when));
+  const handedOver = action.filter(({ text }, index) => text !== told[index]!.text);
   expect(handedOver.map(({ when }) => when?.required)).toEqual([["command"]]);
   replaced.push(...handedOver.map(({ text }) => text));
   expect(replaced).toHaveLength(4);

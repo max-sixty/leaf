@@ -30,25 +30,29 @@ import { atomicReplaceFiles, resolvePageDir } from "../../server/storage/files";
  */
 const LONGEST = 110;
 
+/**
+ * What the site says to a press its agent gave no words for. They are true whether the
+ * turn failed, did nothing, or changed the page.
+ */
+const SITES_WORDS =
+  "Your choice is saved on this page. In your own project, an agent would act on it " +
+  "there. To ask the demo agent about it, comment here.";
+
 const written = (
   control: string,
   press: EventRecord,
-  chose: string,
-  would: string,
+  said: string,
   after: boolean,
 ): string => {
-  const [choice, step] = [chose, would].map((words) =>
-    escapeHtml(words.trim().replace(/\.+$/, ""), false),
-  );
   const words =
-    `You chose ${choice}. In your own project, the agent would ${step}. ` +
-    "This is a demo, so nothing else changes here. " +
+    `${escapeHtml(said, false)} ` +
     '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.';
-  if (!after) return `<p class="demo-choice" data-control="${control}">${words}</p>`;
+  const answers = `data-control="${control}" data-press="${press.id}"`;
+  if (!after) return `<p class="demo-choice" ${answers}>${words}</p>`;
   const name = `answer-${press.id}`;
   return (
     `<dialog open id="${name}" class="demo-choice demo-choice-after" ` +
-    `data-control="${control}"><p>${words}</p>` +
+    `${answers}><p>${words}</p>` +
     `<button command="close" commandfor="${name}">Close</button></dialog>`
   );
 };
@@ -71,8 +75,7 @@ const withAnswer = (
   source: string,
   control: string,
   press: EventRecord,
-  chose: string,
-  would: string,
+  said: string,
 ): string => {
   const page = elementsIn(parseSourceDocument(source).tree);
   const pressed = page.find((element) => elementAttrs(element)["id"] === control)!;
@@ -105,13 +108,67 @@ const withAnswer = (
     );
   });
   return spliceText(source, [
-    [at, at, `\n${written(control, press, chose, would, inPlace === undefined)}`],
+    [at, at, `\n${written(control, press, said, inPlace === undefined)}`],
     ...earlier.map(({ sourceCodeLocation }) => {
       const { startOffset, endOffset } = sourceCodeLocation!;
       return [startOffset, endOffset, ""] as const;
     }),
   ]);
 };
+
+const writeIndex = (index: string, source: string) =>
+  atomicReplaceFiles([{ path: index, data: new TextEncoder().encode(source) }]);
+
+/**
+ * Answer each control's latest press among `inputs` that is over with no words on the
+ * page: its task was ended, its turn failed or never started, or it owed no answer.
+ * Return those controls.
+ */
+export const answerWordless = Effect.fn("answerChoice.answerWordless")(function* (
+  pageDir: string,
+  inputs: ReadonlySet<string>,
+) {
+  const events = yield* readEvents(pageDir);
+  const { work } = yield* (yield* Presence).readWork(pageDir, events);
+  const over = new Set(requests(work.durable).map(({ id }) => id));
+  for (const event of events) {
+    if (event.kind === "task_status" && event.state === "done") over.add(event.item);
+    if (event.kind === "pickup" && event.phase === "failed") {
+      for (const id of event.events) over.add(id);
+    }
+  }
+  const presses = new Map(
+    events
+      .filter((event) => event.kind === "action")
+      .filter(
+        ({ id, verb, meaning }) =>
+          over.has(id) &&
+          inputs.has(id) &&
+          verb !== "decide" &&
+          meaning.scope === "page",
+      )
+      .map((press) => [press.widget, press]),
+  );
+  const index = (yield* Path.Path).join(pageDir, "index.html");
+  const source = yield* (yield* FileSystem.FileSystem).readFileString(index);
+  const page = elementsIn(parseSourceDocument(source).tree).map(elementAttrs);
+  const wordless = [...presses].filter(
+    ([control, { id }]) =>
+      page.some((attrs) => attrs["id"] === control) &&
+      !page.some((attrs) => attrs["data-press"] === id),
+  );
+  if (wordless.length > 0) {
+    yield* writeIndex(
+      index,
+      wordless.reduce(
+        (answered, [control, press]) =>
+          withAnswer(answered, control, press, SITES_WORDS),
+        source,
+      ),
+    );
+  }
+  return wordless.map(([control]) => control);
+});
 
 const answerChoice = Command.make(
   "answer-choice",
@@ -154,16 +211,16 @@ const answerChoice = Command.make(
       }
       const fs = yield* FileSystem.FileSystem;
       const index = (yield* Path.Path).join(pageDir, "index.html");
-      const answered = withAnswer(
-        yield* fs.readFileString(index),
-        control,
-        press,
-        chose,
-        would,
+      const [choice, step] = [chose, would].map((words) =>
+        words.trim().replace(/\.+$/, ""),
       );
-      yield* atomicReplaceFiles([
-        { path: index, data: new TextEncoder().encode(answered) },
-      ]);
+      const said =
+        `You chose ${choice}. In your own project, the agent would ${step}. ` +
+        "This is a demo, so nothing else changes here.";
+      yield* writeIndex(
+        index,
+        withAnswer(yield* fs.readFileString(index), control, press, said),
+      );
       if (!owed.has(control)) return;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const exitCode = yield* spawner.exitCode(
@@ -182,4 +239,6 @@ const answerChoice = Command.make(
   ),
 );
 
-runLeafCliMain(answerChoice, process.argv.slice(2), { version: "leaf-website" });
+if (import.meta.main) {
+  runLeafCliMain(answerChoice, process.argv.slice(2), { version: "leaf-website" });
+}

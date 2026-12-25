@@ -59,7 +59,7 @@ import { Leases } from "../../server/platform/leases";
 import { RefusedError } from "../../server/platform/refusals";
 import { findExecutable, readEnv } from "../../server/platform/util";
 import type { WebSocketConnection } from "../../server/platform/websocket";
-import { withActivatedPage } from "../../server/records/activation";
+import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
 import { requests } from "../../server/records/tasks-workflows";
@@ -71,6 +71,7 @@ import { collapse } from "../../server/source/passages";
 import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
+import { answerWordless } from "./answer-choice.ts";
 import {
   WEBSITE_AGENT,
   WEBSITE_AGENT_SESSION,
@@ -275,6 +276,37 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   if (failures.length > 0) {
     return yield* Effect.fail(failures[0]);
   }
+});
+
+/** Have each press among `inputs` that is over end with words on the page. */
+const answerPresses = Effect.fn("agent.answerPresses")(function* (
+  pageDir: string,
+  inputs: ReadonlySet<string>,
+  record: (
+    event: string,
+    fields: Readonly<Record<string, unknown>>,
+  ) => Effect.Effect<void>,
+) {
+  const page = (yield* Path.Path).basename(pageDir);
+  for (const control of yield* answerWordless(pageDir, inputs)) {
+    yield* record("press_answered_by_site", { page, control });
+  }
+  yield* activateSource(pageDir);
+});
+
+/** Every input from the first of `eventIds` on that no later turn is to take. */
+const inputsTaken = Effect.fn("agent.inputsTaken")(function* (
+  pageDir: string,
+  eventIds: ReadonlyArray<string>,
+) {
+  return yield* withPageTransaction(pageDir, {}, (tx) =>
+    Effect.gen(function* () {
+      const holders = yield* inputHolders(pageDir, tx);
+      const first = tx.events.findIndex(({ id }) => eventIds.includes(id));
+      const taken = tx.events.slice(first).map(({ id }) => id);
+      return new Set(taken.filter((id) => holders.get(id) !== null));
+    }),
+  );
 });
 
 const pendingAgentInputs = Effect.fn("agent.pendingAgentInputs")(function* (
@@ -928,6 +960,10 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             if (finishRes._tag === "Failure")
               return yield* Effect.fail(finishRes.failure);
             if (failRes._tag === "Failure") return yield* Effect.fail(failRes.failure);
+            yield* inputsTaken(pageDir, eventIds).pipe(
+              Effect.flatMap((taken) => answerPresses(pageDir, taken, record)),
+              withDeps,
+            );
           }),
         );
         completed = true;
@@ -1291,7 +1327,19 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       "WebsiteCodexHarness.failureAnswer",
     )(function* (pageDir, eventId, failure) {
       return yield* harnessLock.withPermit(
-        writeFailureAnswer(pageDir, eventId, failure).pipe(withDeps),
+        Effect.gen(function* () {
+          const answer = yield* writeFailureAnswer(pageDir, eventId, failure);
+          const holders = yield* withPageTransaction(pageDir, {}, (tx) =>
+            inputHolders(pageDir, tx),
+          );
+          // A turn that has the move is the one to answer it.
+          if (answer !== null || holders.get(eventId) === null) {
+            yield* answerPresses(pageDir, new Set([eventId]), (event, fields) =>
+              logAgent(event, { eventId, ...fields }),
+            );
+          }
+          return answer;
+        }).pipe(withDeps),
       );
     });
 

@@ -53,55 +53,6 @@
             "not": {
               "anyOf": [
                 {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": {
-                        "scope": {
-                          "const": "thread"
-                        }
-                      }
-                    }
-                  }
-                },
-                {
-                  "required": ["detail"],
-                  "properties": {
-                    "detail": {
-                      "required": ["values", "changed"]
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later revision, mark it `restated` and tell the user why."
-        },
-        {
-          "when": {
-            "required": ["meaning", "detail"],
-            "properties": {
-              "meaning": {
-                "required": ["scope"],
-                "properties": {
-                  "scope": {
-                    "const": "page"
-                  }
-                }
-              },
-              "detail": {
-                "required": ["values", "changed"]
-              }
-            }
-          },
-          "text": "If you need clarification, ask in a thread on the affected element. Where their words overrule a setting in the form, mark the form `restated` and write every value in `detail.values` into it, with that one as their words ask, and have the page's opening and totals follow. What they have changed since they sent it stays."
-        },
-        {
-          "when": {
-            "not": {
-              "anyOf": [
-                {
                   "required": ["answer"]
                 },
                 {

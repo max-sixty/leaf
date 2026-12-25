@@ -19,7 +19,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import type { Leases } from "../platform/leases";
-import type { SourceFinding } from "../platform/refusals";
+import { type SourceFinding, errorMessage } from "../platform/refusals";
 import {
   type CanonicalActivity,
   type ServedAnswer,
@@ -356,7 +356,7 @@ export class HookTransport extends Context.Service<
                 const detail =
                   cause !== null
                     ? (unready ?? cause).text
-                    : `${pageDir}: ${err instanceof Error ? err.message : String(err)}`;
+                    : `${pageDir}: ${errorMessage(err)}`;
                 return { ok: false as const, error: detail };
               }),
             ),

@@ -17,7 +17,7 @@ import {
   Schema,
 } from "effect";
 import type { ServedRevision } from "../../browser/types/contract";
-import { fsyncDirectories } from "../platform/fs-ops";
+import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
   type StructuredFinding,
@@ -411,13 +411,7 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
 
     const readResult = yield* fs.readFile(source).pipe(
       Effect.map(Result.succeed),
-      Effect.catch((err) =>
-        Effect.succeed(
-          Result.fail(
-            err.reason._tag === "NotFound" ? "No such file or directory" : err.message,
-          ),
-        ),
-      ),
+      Effect.catch((err) => Effect.succeed(Result.fail(systemErrorMessage(err)))),
     );
     if (Result.isFailure(readResult)) {
       return Result.fail([

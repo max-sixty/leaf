@@ -20,6 +20,7 @@ import {
   Ref,
 } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as os from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { capturePageSnapshot } from "../pages/snapshot";
@@ -2090,15 +2091,17 @@ describe("what a live page's server answers", () => {
           text: "Hi",
           attempt: "full_disk_000001",
         };
-        const full = new Error("ENOSPC: no space left on device, write");
+        const full = "No space left on device";
         const writes = vi.spyOn(fsOps, "appendFdAtomic").mockImplementationOnce((fd) =>
           Effect.fail(
             PlatformError.systemError({
               _tag: "Unknown",
               module: "FileSystem",
               method: "append",
-              pathOrDescriptor: `fd:${fd}`,
-              cause: full,
+              pathOrDescriptor: fd,
+              cause: Object.assign(new Error("ENOSPC"), {
+                errno: -os.constants.errno.ENOSPC,
+              }),
             }),
           ),
         );
@@ -2108,11 +2111,11 @@ describe("what a live page's server answers", () => {
         expect(failed.status).toBe(500);
         expect(yield* json(failed)).toEqual({
           ok: false,
-          error: expect.stringContaining(full.message),
+          error: full,
           attempt: comment.attempt,
         });
         const [fault] = yield* readObservations(pageDir, { types: ["server_fault"] });
-        expect(fault?.["detail"]).toContain(full.message);
+        expect(fault?.["detail"]).toContain(full);
         expect(fault?.["path"]).toBe("/api/event");
 
         expect((yield* post("/api/event", comment)).status).toBe(200);

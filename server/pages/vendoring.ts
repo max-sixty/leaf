@@ -32,6 +32,7 @@ import {
   RefusedError,
   type StructuredFinding,
   toStructuredFinding,
+  errorMessage,
 } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -428,7 +429,7 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
     }),
   ).pipe(
     Effect.catch((error) =>
-      Effect.succeed(agentFindings.renewalRefused(pageDir, error.message)),
+      Effect.succeed(agentFindings.renewalRefused(pageDir, errorMessage(error))),
     ),
   );
 });

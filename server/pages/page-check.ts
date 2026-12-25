@@ -31,6 +31,7 @@ import {
   type SourceFinding,
   SourceFindingSchema,
   type StructuredFinding,
+  errorMessage,
 } from "../platform/refusals";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -411,7 +412,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
                         code: "layer-unavailable",
                         severity: "error",
                         values: {},
-                        text: layerRec.failure.message,
+                        text: errorMessage(layerRec.failure),
                       },
                     ],
                     browser: null,
@@ -435,7 +436,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
                           code: "layer-unavailable",
                           severity: "error",
                           values: {},
-                          text: pkgCheck.failure.message,
+                          text: errorMessage(pkgCheck.failure),
                         },
                       ],
                       browser: null,

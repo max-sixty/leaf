@@ -36,7 +36,7 @@ export const errorCode = (cause: unknown): string | undefined =>
 
 const toPlatformError = (
   method: string,
-  pathOrDescriptor: string,
+  pathOrDescriptor: string | number,
   cause: unknown,
 ): PlatformError.PlatformError => {
   const code = errorCode(cause);
@@ -63,7 +63,7 @@ const fdSystemError = (
   method: string,
   fd: number,
   cause: unknown,
-): PlatformError.PlatformError => toPlatformError(method, `fd:${fd}`, cause);
+): PlatformError.PlatformError => toPlatformError(method, fd, cause);
 
 const errorErrno = (cause: unknown): number | undefined => {
   if (!Predicate.isObject(cause)) return undefined;
@@ -101,7 +101,7 @@ export const systemErrorMessage = (cause: unknown): string => {
   return (
     (tag !== undefined ? PLATFORM_REASON_MESSAGES[tag] : undefined) ??
     errorCode(cause) ??
-    "filesystem operation failed"
+    (cause instanceof Error ? cause.message : "filesystem operation failed")
   );
 };
 

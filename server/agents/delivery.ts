@@ -28,7 +28,7 @@ import {
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -1421,7 +1421,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(batch.page, err.message),
+                agentFindings.deliveryPageUnread(batch.page, errorMessage(err)),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1928,7 +1928,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: e.message }),
+                Effect.succeed({ ok: false as const, error: errorMessage(e) }),
               ),
             );
             if (outcome.ok) {

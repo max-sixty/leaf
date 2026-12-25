@@ -16,7 +16,7 @@ import {
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { RefusedError, type SourceFinding } from "../platform/refusals";
+import { RefusedError, type SourceFinding, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -318,7 +318,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               },
             }),
             Effect.catch((err) => {
-              addRefused(pageDir, String(err));
+              addRefused(pageDir, errorMessage(err));
               return Effect.succeed(false as const);
             }),
           );

@@ -428,8 +428,6 @@ export interface PageInitResult {
   readonly page: string;
   readonly packages?: ReadonlyArray<string>;
   readonly changed?: boolean;
-  readonly dropped?: ReadonlyArray<string>;
-  readonly errors?: ReadonlyArray<string>;
   readonly findings?: ReadonlyArray<Record<string, unknown>>;
 }
 
@@ -571,9 +569,11 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
     }),
   );
 
-  return {
-    ...(yield* finish(plan)),
-    ...(plan.dropped.length > 0 ? { dropped: plan.dropped } : {}),
-    ...(errors.length > 0 ? { errors } : {}),
-  };
+  if (plan.dropped.length > 0) {
+    yield* noteFindings(agentFindings.droppedPackages(plan.dropped));
+  }
+  if (errors.length > 0) {
+    yield* noteFindings(agentFindings.unreadyReinit(canonicalDir, errors));
+  }
+  return yield* finish(plan);
 });

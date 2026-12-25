@@ -53,7 +53,7 @@ export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
 
 const serverRestartedFinding = (page: string, url: string): StructuredFinding => {
-  const said = `${page}: server restarted at ${url}`;
+  const said = `${page}: server had died; restarted at ${url}`;
   return {
     code: "server-restarted",
     severity: "advice",

@@ -166,15 +166,16 @@ export const taskFields = (
 // Canonical agent/command findings (`src/leaf/base/findings.py`)
 // ============================================================================
 
-const KEEPS_NAMES =
-  "every event names a message, element or widget that stands on the page";
-const KEEPS_ACTIVATES = "every reply or anchor rests on a valid page revision";
-const KEEPS_PASSAGE = "the user sees each thread on the passage it names";
-const KEEPS_SHOWN = "each answer settles only what the agent has read";
-const KEEPS_IN_THREAD = "each thread event carries only what its kind allows";
-const KEEPS_HELD = "a thread opened from a widget stays on the widget it was sent from";
-const KEEPS_OWED = "a resolved thread holds no unanswered question";
-const KEEPS_PLACED = "a thread moved by a rewrite lands on the passage the agent names";
+const KEEPS_NAMES = "each write acts on the item its id names";
+const KEEPS_ACTIVATES = "a reply reaches the user with the page edits saved before it";
+const KEEPS_PASSAGE = "each comment anchors to the one passage its quote or id names";
+const KEEPS_SHOWN = "an answer settles only the input the agent was shown";
+const KEEPS_IN_THREAD =
+  "the questions, tasks and changes a message carries stay shown in its thread";
+const KEEPS_HELD = "a thread sent from a widget stays shown in that widget";
+const KEEPS_OWED = "what an answer leaves owed stays on the user's or agent's list";
+const KEEPS_PLACED =
+  "a thread the agent answers in words after a revision moved it to its element stands where the agent placed it";
 
 const makeStructuredFinding = (
   code: string,
@@ -318,7 +319,7 @@ export const agentFindings = {
         (element
           ? `on #${element} as a whole, with the quote above its messages`
           : "in Threads, on no passage"),
-      { quote, found, ...(element ? { element } : {}) },
+      { quote, found, element },
     ),
   supersededReply: (event: string, held: string): StructuredFinding =>
     makeStructuredFinding(
@@ -470,6 +471,13 @@ export const agentFindings = {
       `${page}: this Leaf can't serve the page, which the server it has goes on serving: ${error}`,
       { page, error },
     ),
+  droppedPackages: (packages: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "dropped-packages",
+      "advice",
+      `page no longer selects ${packages.join(" or ")}`,
+      { packages },
+    ),
   unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "unready-reinit",
@@ -517,7 +525,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "delivery-page-unread",
       "advice",
-      `${page}: could not read delivery page (${error})`,
+      `left out and not acknowledged, ${page}: ${error}`,
       { page, error },
     ),
   layerImportRemote: (file: string, specifier: string): StructuredFinding =>

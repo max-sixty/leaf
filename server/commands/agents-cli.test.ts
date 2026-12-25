@@ -1601,6 +1601,37 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("says what a change of packages leaves out and leaves broken", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { page, run } = yield* heldPage("cli-dropped-package");
+      yield* run("page", "init", page, "--package", "diagram");
+      yield* fs.writeFileString(
+        `${page}/index.html`,
+        '<!doctype html><html lang="en"><head><title>T</title></head><body><main>' +
+          '<lf-diagram id="flow"><pre>graph TD; a-->b</pre></lf-diagram></main></body></html>',
+      );
+      const { stdout } = yield* run("page", "init", page, "--no-packages");
+      const { findings } = JSON.parse(stdout);
+      assert.deepStrictEqual(
+        findings.map(({ code }: { readonly code: string }) => code),
+        ["dropped-packages", "unready-reinit"],
+      );
+      assert.include(findings[1].text, "will not activate until `leaf page check`");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("says whose message an edit can't change", () =>
+    Effect.gen(function* () {
+      const { comment, env, page } = yield* heldPage("cli-foreign-edit");
+      const edit = ["thread", "edit", page, comment, "--text", "Mine now"];
+      const refused = yield* runMainCli(edit, { env });
+      const { error, findings } = JSON.parse(refused.stdout);
+      assert.strictEqual(findings[0].code, "foreign-message");
+      assert.include(error, `message '${comment}' is not agent-authored`);
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   /** The report of a repair fork that began at `page`'s first revision. */
   const repairReport = (page: string) => ({
     done: "repair:1",

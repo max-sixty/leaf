@@ -74,8 +74,6 @@ const PageInitResultSchema = Schema.Struct({
   page: Schema.String,
   packages: Schema.optionalKey(Schema.Array(Schema.String)),
   changed: Schema.optionalKey(Schema.Boolean),
-  dropped: Schema.optionalKey(Schema.Array(Schema.String)),
-  errors: Schema.optionalKey(Schema.Array(Schema.String)),
   findings: Schema.optionalKey(
     Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
   ),

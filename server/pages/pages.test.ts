@@ -145,10 +145,9 @@ describe("server/pages/vendoring", () => {
           const layerBefore = yield* readLayerRecord(pageDir);
           expect(layerBefore?.packages).toEqual([`./${PACKAGES_DIR}/my-look`]);
 
-          // Actual re-init drops the package and reports it
+          // Actual re-init drops the package
           const reinit = yield* cmdInit(pageDir, { selected: [] });
           expect(reinit.packages).toEqual([]);
-          expect(reinit.dropped).toEqual([`./${PACKAGES_DIR}/my-look`]);
 
           // Refuses initializing a page inside its own package directory
           const insidePkg = yield* cmdInit(pathService.join(pkgDir, "nested-page"), {

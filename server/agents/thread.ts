@@ -482,7 +482,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           );
         }
 
-        if (reading.active !== null && !event["ephemeral"]) {
+        const said = event["text"];
+        if (
+          reading.active !== null &&
+          typeof said === "string" &&
+          drawnMarkup(said) !== ""
+        ) {
           event["revision"] = reading.active.revision;
         }
 
@@ -1084,11 +1089,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                         messageIdsOf(txn.events),
                       ),
                     ]);
-                  }
-                  if (target.author !== "agent") {
-                    return yield* new RefusedError({
-                      reason: `cannot edit non-agent message ${JSON.stringify(message)}`,
-                    });
                   }
                   const checked = yield* provide(
                     checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {

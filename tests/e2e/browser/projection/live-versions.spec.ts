@@ -968,12 +968,23 @@ test("Leaf's own reload counts changes only for a user who was away", async ({
       (await served.readEvents()).filter(({ kind }) => kind === "seen").at(-1),
     )
     .toMatchObject({ revision: 2 });
-  await saveSource(served, page, executableRevision(LIVE_V3, "three"));
+  // The page they left takes a revision in place before the one it reloads for, and both
+  // changes are new to them.
+  await saveSource(served, page, executableRevision(LIVE_V3, "two"));
   await expect(page).toHaveTitle("Live third");
   await waitForRevision(page, 3);
+  expect(await opened()).toBe(second);
+  await saveSource(
+    served,
+    page,
+    executableRevision(LIVE_V3.replace("Tail 17.", "Tail 17, rewritten."), "three"),
+  );
+  await waitForRevision(page, 4);
   expect(await opened()).not.toBe(second);
   expect(counts()).toEqual([]);
 
   await comeBack();
-  await expect.poll(counts).toEqual([expect.stringContaining("since your last visit")]);
+  await expect
+    .poll(counts)
+    .toEqual([expect.stringContaining("2 changes since your last visit")]);
 });

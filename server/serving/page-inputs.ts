@@ -3,7 +3,7 @@
  *
  * Declares every path inside and outside a page directory that moves its
  * reading token (`isPageInput`, `unleasedPageReading`, `pageReading`,
- * `sourceReadings`), joins file stamps with presence fingerprints
+ * `sourceReading`), joins file stamps with presence fingerprints
  * (`joinReading`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
  * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and falls back to
@@ -94,14 +94,12 @@ const WATCH_BURST_SETTLE: Duration.Duration = Duration.millis(5);
 /**
  * Whether an absolute path under (or enclosing) `pageDir` is a relevant page
  * input (`UNWATCHED` files, staged temp files, and deep non-tree subpaths are
- * ignored). Pass `{ includeDrafts: true }` for browser watchers that also track
- * `drafts@*.json`.
+ * ignored).
  */
 export const isPageInput = (
   pageDir: string,
   changedPath: string,
   pathService: Path.Path,
-  options?: { readonly includeDrafts?: boolean | undefined },
 ): boolean => {
   if (changedPath === pageDir || isWithinDir(pageDir, changedPath)) return true;
   const rel = pathService.relative(pageDir, changedPath);
@@ -111,7 +109,6 @@ export const isPageInput = (
   const leaf = parts[parts.length - 1]!;
   if (STAGED_NAME_RE.test(leaf)) return false;
   const logicalTop = recordName(top);
-  if (options?.includeDrafts === true && logicalTop === DRAFTS_FILE) return true;
   if (UNWATCHED.has(logicalTop) || top.startsWith(`${OBSERVATIONS_FILE}.`)) {
     return false;
   }
@@ -144,7 +141,6 @@ interface WatchFeedSpec {
 }
 
 export interface WatchFeedOptions extends WatchFeedSpec {
-  readonly includeDrafts?: boolean | undefined;
   /**
    * Optional separate callback fired on `drafts@*.json` changes using the same
    * OS directory watch without waking the main page feed queue.
@@ -256,7 +252,6 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const parentScope = yield* Scope.Scope;
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const includeDrafts = options.includeDrafts === true;
   const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
@@ -298,9 +293,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
         if (pageDir === null) {
           return !STAGED_NAME_RE.test(pathService.basename(changedPath));
         }
-        return isPageInput(pageDir, resolveChanged(changedPath), pathService, {
-          includeDrafts,
-        });
+        return isPageInput(pageDir, resolveChanged(changedPath), pathService);
       };
 
       const watcherLoop = Effect.gen(function* () {
@@ -639,20 +632,17 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
 });
 
 /**
- * Split page reading into `(sourceToken, historyToken)` excluding session lock
- * files.
+ * A token for the page's files, leaving out its log and session lock files.
  */
-export const sourceReadings = Effect.fn("pageInputs.sourceReadings")(function* (
+export const sourceReading = Effect.fn("pageInputs.sourceReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
-  readonly [sourceToken: string, historyToken: string],
+  string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const stamps = (yield* pageStamps(pageDir)).filter(
-    ([name]) => !SESSION_FILES.has(name),
+  const stamps = yield* pageStamps(pageDir);
+  return hashStamps(
+    stamps.filter(([name]) => !SESSION_FILES.has(name) && name !== EVENTS_FILE),
   );
-  const sourceOnly = stamps.filter(([name]) => name !== EVENTS_FILE);
-  const historyOnly = stamps.filter(([name]) => name === EVENTS_FILE);
-  return [hashStamps(sourceOnly), hashStamps(historyOnly)] as const;
 });

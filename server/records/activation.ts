@@ -435,9 +435,7 @@ const preCheckSource = Effect.fnUntraced(function* (
     return { stamp, events: null, checked: null } as const;
   }
   const events = yield* readEvents(pageDir);
-  const checked = heldMatches(held, stamp, events)
-    ? null
-    : yield* checkSource(pageDir, events);
+  const checked = yield* checkSource(pageDir, events);
   return { stamp, events, checked } as const;
 });
 

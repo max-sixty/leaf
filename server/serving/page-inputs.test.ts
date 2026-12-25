@@ -2,7 +2,7 @@
  * Unit tests for `server/serving/page-inputs.ts`:
  * - `isPageInput` classification across watched inputs vs `UNWATCHED` noise
  * - `openWatchFeed`: subscribe-before-read (zero missed writes), filtered noise
- *   (zero spurious wakes), `includeDrafts`, dynamic `sync`, and EMFILE defect
+ *   (zero spurious wakes), dynamic `sync`, and EMFILE defect
  *   fallback without hanging.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -50,18 +50,6 @@ describe("server/serving/page-inputs", () => {
         );
         expect(
           isPageInput(pageDir, at("package-copies/pkg/sub/file.js"), pathService),
-        ).toBe(false);
-
-        // Browser feed opts in to drafts while still ignoring drafts.lock
-        expect(
-          isPageInput(pageDir, at("drafts@73.json"), pathService, {
-            includeDrafts: true,
-          }),
-        ).toBe(true);
-        expect(
-          isPageInput(pageDir, at("drafts.lock"), pathService, {
-            includeDrafts: true,
-          }),
         ).toBe(false);
       }).pipe(Effect.provide(BunServices.layer)),
     );
@@ -268,8 +256,9 @@ describe("server/serving/page-inputs", () => {
           const wokeAfterWrite = yield* feed.awaitChange(Duration.millis(500));
           expect(wokeAfterWrite).toBe(true);
 
-          // 2. Unwatched writes (observations, drafts, reader, staged tmp) produce 0 spurious wakes!
-          yield* feed.reset;
+          // 2. Unwatched writes (observations, drafts, reader, staged tmp) produce 0 spurious
+          //    wakes, once the write above has said all it will
+          while (yield* feed.awaitChange(Duration.millis(150))) yield* feed.reset;
           yield* fs.writeFileString(
             pathService.join(pageA, "observations.jsonl"),
             '{"type":"request"}\n',
@@ -313,18 +302,17 @@ describe("server/serving/page-inputs", () => {
           const wokeDataFile = yield* feed.awaitChange(Duration.millis(500));
           expect(wokeDataFile).toBe(true);
 
-          // 5. Browser feed with includeDrafts: true wakes on drafts@73.json
-          const browserFeed = yield* openWatchFeed({
+          // 5. A browser's feed hears a saved draft
+          const drafts = yield* Queue.unbounded<void>();
+          yield* openWatchFeed({
             pageDirs: [pageA],
-            includeDrafts: true,
+            onDrafts: Queue.offer(drafts, undefined),
           });
-          yield* browserFeed.reset;
           yield* fs.writeFileString(
             pathService.join(pageA, "drafts@73.json"),
             '{"version":2}\n',
           );
-          const wokeOnDraft = yield* browserFeed.awaitChange(Duration.millis(500));
-          expect(wokeOnDraft).toBe(true);
+          yield* Queue.take(drafts);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

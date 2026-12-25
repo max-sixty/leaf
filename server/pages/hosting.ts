@@ -1046,7 +1046,6 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
   harness: HarnessInstance | null = null,
   options?: {
     readonly deadline?: Duration.Input | undefined;
-    readonly held?: StartLock | undefined;
   },
 ): Effect.fn.Return<
   string | undefined,
@@ -1062,9 +1061,12 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
   const pageServices = yield* PageServices;
   const claims = yield* Claims;
 
-  const runWithLock = (lock: StartLock) =>
+  const effect = Effect.scoped(
     Effect.gen(function* () {
       const canonicalDir = yield* canonicalPath(pageDir);
+      const lock = yield* leases.acquireServing(canonicalDir, {
+        deadline: options?.deadline,
+      });
       if ((yield* pageServices.runningServer(canonicalDir)) !== undefined) {
         return undefined;
       }
@@ -1086,20 +1088,8 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
         lock,
         options?.deadline,
       ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
-    });
-
-  const effect =
-    options?.held !== undefined
-      ? runWithLock(options.held)
-      : Effect.scoped(
-          Effect.gen(function* () {
-            const canonicalDir = yield* canonicalPath(pageDir);
-            const lock = yield* leases.acquireServing(canonicalDir, {
-              deadline: options?.deadline,
-            });
-            return yield* runWithLock(lock);
-          }),
-        );
+    }),
+  );
 
   return yield* effect.pipe(
     Effect.catchIf(

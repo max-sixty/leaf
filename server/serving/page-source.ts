@@ -464,7 +464,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const pageFeed = yield* openWatchFeed({
     ...watched,
-    includeDrafts: false,
     onDrafts: Queue.offer(draftsTriggerQueue, undefined).pipe(Effect.asVoid),
   });
   yield* Effect.forever(

@@ -631,11 +631,9 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
 > {
   const scope = yield* Scope.Scope;
   const runtime = yield* ServingRuntime;
-  const fullContext = yield* Effect.context<
-    SourceServices | PageRouteServices | Scope.Scope
-  >();
-  const sourceContext = Context.omit(Scope.Scope)(fullContext);
-  const routeContext = Context.omit(Scope.Scope)(fullContext);
+  const services = Context.omit(Scope.Scope)(
+    yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>(),
+  );
 
   const mode: LocalPageServerMode =
     options.mode ?? (options.snapshot !== undefined ? "preview" : "live");
@@ -678,7 +676,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   const shutdownSignal = yield* Deferred.make<void>();
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir, { producer: source.producer }).pipe(
-      Effect.provideContext(sourceContext),
+      Effect.provideContext(services),
     ),
   );
 
@@ -707,7 +705,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     pageScope: scopeName,
     fallbackHost: `${advertisedHost}:${port}`,
     shutdownSignal,
-    routeContext,
+    routeContext: services,
   })(routerEffect);
 
   yield* server.serve(httpApp).pipe(Effect.provide(BunHttpPlatform.layer));

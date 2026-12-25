@@ -3,7 +3,7 @@
  * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`).
  *
  * Uses `COMPLETION` (`@43`, mode `0o600`), `FileLock` on `completions.lock`,
- * and `FileSystem.watch` + `Schedule.spaced("50 millis")`.
+ * and `Schedule.spaced("50 millis")`.
  */
 import {
   Context,
@@ -15,8 +15,6 @@ import {
   Path,
   type PlatformError,
   Schema,
-  type Scope,
-  Stream,
 } from "effect";
 import {
   FileLock,
@@ -24,7 +22,6 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import { recordName } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
@@ -72,18 +69,6 @@ export interface CompletionsService {
     | PlatformError.PlatformError
     | FileLockError
     | LockTimeoutError
-  >;
-  /**
-   * Return a change stream firing whenever a completion file for `sessionId` is
-   * created, updated, or removed, or a later follower takes the session's
-   * `fork-lane` lease.
-   */
-  readonly watch: (
-    sessionId: string,
-  ) => Effect.Effect<
-    Stream.Stream<void, never>,
-    PlatformError.PlatformError,
-    Scope.Scope
   >;
   readonly pending: (
     sessionId: string,
@@ -182,29 +167,6 @@ export class Completions extends Context.Service<Completions, CompletionsService
         );
       });
 
-      const watch = Effect.fn("Completions.watch")(function* (
-        sessionId: string,
-      ): Effect.fn.Return<
-        Stream.Stream<void, never>,
-        PlatformError.PlatformError,
-        Scope.Scope
-      > {
-        yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
-        const prefix = `${sessionKey(sessionId)}.completion.`;
-        const laneName = pathService.basename(
-          home.sessionLeasePath(sessionId, "fork-lane"),
-        );
-        const watchStream = fs.watch(home.sessionsDir).pipe(
-          Stream.filter((event) => {
-            const base = pathService.basename(event.path);
-            return base === laneName || recordName(base).startsWith(prefix);
-          }),
-          Stream.as(undefined as void),
-          Stream.catchCause(() => Stream.empty),
-        );
-        return watchStream;
-      });
-
       const pending = Effect.fn("Completions.pending")(function* (
         sessionId: string,
       ): Effect.fn.Return<
@@ -290,7 +252,6 @@ export class Completions extends Context.Service<Completions, CompletionsService
 
       return Completions.of({
         ask,
-        watch,
         pending,
         listed,
         replied,

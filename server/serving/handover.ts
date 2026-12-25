@@ -47,7 +47,7 @@ import {
 } from "../records/render-reading";
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
-import { sourceReadings } from "./page-inputs";
+import { sourceReading } from "./page-inputs";
 import { HandoverRunner, WakeNotifier } from "./services";
 
 const HANDOVER_PASS_ENV = "LEAF_RENDER_PASS";
@@ -299,7 +299,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     let settledSource: string | null = null;
 
     const look: Effect.Effect<number | null, unknown> = Effect.gen(function* () {
-      const [sourceToken] = yield* sourceReadings(options.pageDir);
+      const sourceToken = yield* sourceReading(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);
       const [present, turn] = yield* presence.claimantReading(options.pageDir, events);

@@ -14,7 +14,6 @@ export interface ServerControlService {
     harness?: HarnessInstance | null,
     options?: {
       readonly deadline?: Duration.Input | undefined;
-      readonly held?: StartLock | undefined;
     },
   ) => Effect.Effect<string | undefined, RefusedError>;
   readonly moveServer: (

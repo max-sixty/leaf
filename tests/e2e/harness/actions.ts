@@ -34,7 +34,8 @@ const PANEL = ".lf-floating-panel";
 export const PANEL_THREAD = panelView("thread");
 
 /** A keyboard drawn over the window, as Safari draws one: once a page starts with this,
- *  `__cover(height)` raises it that far. */
+ *  `__cover(height)` raises it that far. While it is up, a tap's click comes with no
+ *  `pointerup` before it where `__releaseLate` is set, as Safari on iOS 27 can send it. */
 export const OVERLAID_KEYBOARD = `(() => {
   const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
   let covered = 0;
@@ -45,6 +46,11 @@ export const OVERLAID_KEYBOARD = `(() => {
     covered = height;
     visualViewport.dispatchEvent(new Event("resize"));
   };
+  addEventListener(
+    "pointerup",
+    (event) => window.__releaseLate && event.stopImmediatePropagation(),
+    true,
+  );
 })()`;
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");

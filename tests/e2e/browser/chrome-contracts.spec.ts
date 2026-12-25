@@ -162,6 +162,7 @@ interface ChromeTestWindow extends Window {
   __lfFavicon?: Element | null;
   __lfRoots?: WeakMap<Element, ShadowRoot>;
   __cover?: (height: number) => void;
+  __releaseLate?: boolean;
   __laterRan?: boolean;
   __awaitedDefinition?: boolean;
   pageRuns?: number;
@@ -2300,6 +2301,13 @@ test(
     await view.locator(".lf-msg-edit").first().tap();
     expect(await atClick).toBe("");
     await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
+
+    await writeField(view.locator(".lf-msg-editor leaf-text"), "Is this one wrong?");
+    await rendered(page);
+    await page.evaluate(() => ((window as ChromeTestWindow).__releaseLate = true));
+    await view.locator(".lf-msg-edit-save").tap();
+    await expect(view.locator(".lf-msg-editor")).toHaveCount(0);
+    await expect(view.locator(".lf-msg").first()).toContainText("Is this one wrong?");
   },
 );
 

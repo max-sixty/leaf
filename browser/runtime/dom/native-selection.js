@@ -234,9 +234,7 @@ function letterAt(node      , offset        ) {
 const selectionChanges = Atom.make((get) => {
   const ends = () => {
     const held = getSelection();
-    return held
-      ? [held.anchorNode, held.anchorOffset, held.focusNode, held.focusOffset]
-      : [];
+    return held ? selectionEnds(held) : [];
   };
   const weakly = (now                         ) =>
     now.map((end) => (end instanceof Node ? new WeakRef(end) : end));

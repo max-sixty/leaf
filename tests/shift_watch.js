@@ -2500,7 +2500,12 @@ export function watchShifts({
     if (open?.typing?.until === Infinity) open.typing.until = before;
     begin(nativePerformance.now());
   };
-  listen(window, "resize", presentationChanged);
+  // WebKit gives `innerWidth` its new value frames before it lays the page out at that
+  // width, so its resize event is a change even where the numbers were read already.
+  listen(window, "resize", (event) => {
+    if (event.isTrusted && presentation) presentation = [];
+    presentationChanged();
+  });
   // An on-screen keyboard drawn over the page resizes this alone.
   if (window.visualViewport)
     listen(window.visualViewport, "resize", presentationChanged);

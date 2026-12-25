@@ -526,6 +526,32 @@ test("Chrome 5-source layout-shift cap cannot hide an omitted control or closed-
   }
 });
 
+test(
+  "a resize owns its layout where the window's width was read before it",
+  { tag: "@webkit" },
+  async ({ browser }) => {
+    await stepPage(browser, "innerWidth ahead of layout", async (page) => {
+      await page.setViewportSize({ width: 393, height: 700 });
+      await openDoc(
+        page,
+        `<!doctype html><body style="margin:0"><div style="display:flex;justify-content:flex-end"><b id="words">Auto-saves</b></div></body>`,
+      );
+      await page.evaluate(
+        "Object.defineProperty(window,'innerWidth',{configurable:true,get:()=>402})",
+      );
+      await paint(page);
+      await waitClosed(page);
+      await page.setViewportSize({ width: 402, height: 700 });
+      await page.waitForFunction("document.documentElement.clientWidth===402");
+      await paint(page);
+      await waitClosed(page);
+      await expectClean(page);
+      await page.evaluate("words.style.marginRight='20px'");
+      await expectMoved(page, "b#words");
+    });
+  },
+);
+
 // ============================================================================
 // 2. Typing protection (carrier rebase, same-frame edits, scroll/slide, EditContext)
 // ============================================================================

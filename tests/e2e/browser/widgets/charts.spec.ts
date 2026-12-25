@@ -1461,21 +1461,21 @@ test("a finger moves the view across a chart zoomed into, and reads no point on 
     }).observe(ring, { attributes: true, attributeFilter: ["display"] });
     return seen;
   });
-  const left = () => page.evaluate(() => visualViewport!.offsetLeft);
-  const [before, middle] = [
-    await left(),
-    await page.evaluate(() => {
-      const { offsetTop, height } = visualViewport!;
-      const chart = document.querySelector("#hours svg")!.getBoundingClientRect();
-      const top = Math.max(chart.top - offsetTop, 0);
-      return (top + Math.min(chart.bottom - offsetTop, height)) / 2;
-    }),
-  ];
-  await dispatchTouch(cdp, "touchStart", [[300, middle]]);
+  // A finger's place counts from the zoomed window's own corner.
+  const { left, width, middle } = await page.evaluate(() => {
+    const { offsetLeft, offsetTop, width, height } = visualViewport!;
+    const drawing = document.querySelector("#hours svg[role=img]")!;
+    const { top, bottom } = drawing.getBoundingClientRect();
+    const seen = [Math.max(top - offsetTop, 0), Math.min(bottom - offsetTop, height)];
+    return { left: offsetLeft, width, middle: (seen[0]! + seen[1]!) / 2 };
+  });
+  await dispatchTouch(cdp, "touchStart", [[width * 0.8, middle]]);
   for (let step = 1; step <= 10; step += 1)
-    await dispatchTouch(cdp, "touchMove", [[300 - 20 * step, middle]]);
+    await dispatchTouch(cdp, "touchMove", [[width * (0.8 - 0.06 * step), middle]]);
   await dispatchTouch(cdp, "touchEnd", []);
-  await expect.poll(left).toBeGreaterThan(before + 20);
+  await expect
+    .poll(() => page.evaluate(() => visualViewport!.offsetLeft))
+    .toBeGreaterThan(left + 20);
   expect(await read.evaluate(({ shown }) => shown)).toBe(false);
 });
 

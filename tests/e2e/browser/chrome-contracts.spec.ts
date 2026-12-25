@@ -41,13 +41,7 @@ import {
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { lineKey, press, solidPng } from "./drafts/helpers.ts";
 import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  expectClose,
-  SEAT_DIFF,
-  SEAT_FILLER,
-} from "./threads/support.ts";
+import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
   "tests/in_page/chrome_contracts.js",
@@ -269,8 +263,6 @@ async function openIphoneWithKeyboard(
   await page.addInitScript(OVERLAID_KEYBOARD);
   await openPage(page, url);
   await page.setViewportSize(size);
-  // A phone's `outerHeight` is its screen's, whatever its keyboard takes.
-  await page.evaluate(() => (window.outerHeight = 874));
   return page;
 }
 
@@ -1728,8 +1720,7 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
       await expect(metas).toHaveCount(1);
       await expect(metas).toHaveAttribute(
         "content",
-        viewport ??
-          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+        viewport ?? "width=device-width, initial-scale=1, viewport-fit=cover",
       );
       await page.locator("#p1").evaluate((paragraph) => {
         const text = paragraph.firstChild!;
@@ -2430,99 +2421,6 @@ test(
     await message.locator(".lf-msg-edit-save").tap();
     await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
     await expect(message).toContainText("Another run.");
-  },
-);
-
-test(
-  "a keyboard that shortens the window covers the panel only while the page is typed in",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const page = await openIphoneWithKeyboard(
-      browser,
-      (await serve(leafPage("Phone", '<h1>Phone</h1><textarea id="own"></textarea>')))
-        .url,
-    );
-    const panel = page.locator(PANEL);
-    const top = async () => (await panel.boundingBox())!.y;
-    const stood = await top();
-    const shows = async (width: number, height: number, screen = 874) => {
-      await page.evaluate((value) => (window.outerHeight = value), screen);
-      await page.setViewportSize({ width, height });
-      await rendered(page);
-    };
-    const keyboard = (up: boolean) => shows(402, up ? 384 : 714);
-    // With nothing typed in, no keyboard shortened the window, as in a split screen.
-    await keyboard(true);
-    expect(await top()).toBeLessThan(384 - 40);
-    await keyboard(false);
-    await page.locator("#own").tap();
-    await keyboard(true);
-    expect(await top()).toBeGreaterThanOrEqual(384);
-    await shows(750, 78, 402);
-    expect(await top()).toBeGreaterThanOrEqual(78);
-    await keyboard(true);
-    expect(await top()).toBeGreaterThanOrEqual(384);
-    await page.locator("h1").tap();
-    await rendered(page);
-    expect(await top()).toBeGreaterThanOrEqual(384);
-    // A window that stays short once the user has left the box was split, so the panel
-    // comes back as they go on.
-    await page.locator("h1").tap();
-    await rendered(page);
-    expect(await top()).toBeLessThan(384 - 40);
-    await keyboard(false);
-    expect(await top()).toBe(stood);
-
-    const field = panel.locator("leaf-text").filter({ visible: true });
-    await field.tap();
-    await expect(field).toBeFocused();
-    await keyboard(true);
-    expect(await top()).toBeLessThan(384 - 40);
-    // The box still takes half the window as the user types in it.
-    await writeField(field, "One more line of words. ".repeat(12));
-    await rendered(page);
-    expect((await field.boundingBox())!.height).toBeGreaterThan(384 / 3);
-  },
-);
-
-test(
-  "a keyboard that shortens the window brings up a comment box seated in the page once",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Phone",
-        `<h1>Phone</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-      ),
-    );
-    await served.setData("review-patch", SEAT_DIFF);
-    const page = await openIphoneWithKeyboard(browser, served.url);
-    const button = page.getByRole("button", { name: "Comment on app.py · new line 1" });
-    const box = page.locator(".lf-diff-thread-outlet leaf-text");
-    const foot = async () => {
-      const { y, height } = (await box.boundingBox())!;
-      return y + height;
-    };
-    await button.evaluate((node) =>
-      scrollBy(0, node.getBoundingClientRect().top - 480),
-    );
-    await rendered(page);
-    await button.tap();
-    await expect(box).toBeFocused();
-    await rendered(page);
-    expect(await foot()).toBeGreaterThan(384);
-    await page.setViewportSize({ width: 402, height: 384 });
-    await expect.poll(foot).toBeLessThanOrEqual(384);
-    expect(await foot()).toBeGreaterThan(384 - 60);
-
-    // The user's own scroll is theirs, however the window changes after it.
-    await page.evaluate(() => scrollBy(0, -200));
-    await scrollSettled(page);
-    const left = await foot();
-    expect(left).toBeGreaterThan(384);
-    await page.setViewportSize({ width: 402, height: 364 });
-    await rendered(page);
-    expect(await foot()).toBe(left);
   },
 );
 

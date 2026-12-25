@@ -1,15 +1,15 @@
-/* Compiled from on-screen-keyboard.ts by build/typescript.mjs; edit that file. */ /* The room an on-screen keyboard takes at the window's foot where the browser draws it
- * over the page and leaves the window its height, as Safari does before iOS 27.3
- * (browser-support.md). `--lf-keyboard` states it on the root, and `--lf-safe-bottom`
- * (tokens.css) counts it, so what Leaf fixes at the window's foot stands above the
- * keyboard, and a comment box keeps to the room that leaves (dom/geometry.js,
- * `shownWindow`). A browser that shortens the window instead has it stand there already.
+/* Compiled from on-screen-keyboard.ts by build/typescript.mjs; edit that file. */ /* The room an on-screen keyboard takes at the window's foot. A phone's browser draws the
+ * keyboard over the page and leaves the window its height, unless the page's viewport
+ * asks it to shorten the window (`interactive-widget`). Leaf doesn't ask, since a
+ * shortened window doesn't say that a keyboard is up. `--lf-keyboard` states the room on
+ * the root, and `--lf-safe-bottom` (tokens.css) counts it, so what Leaf fixes at the
+ * window's foot stands above the keyboard, and a comment box keeps to the room that
+ * leaves (dom/geometry.js, `shownWindow`).
  *
  * Safari can also pan the window up behind the keyboard, as when the user scrolls, which
  * brings that much of the window's foot back into view. `--lf-keyboard-height` states the
  * keyboard's height wherever the window is panned, by which the panel stays behind it
- * while the user types on the page (floating-panel.css). In a window the browser
- * shortened, the panel stays past the foot by `--lf-panel-below` instead.
+ * (floating-panel.css).
  *
  * Once nothing that takes typing holds focus the keyboard goes, and the window grows back
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
@@ -58,7 +58,6 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
     };
     let least = Infinity;
     let across = 0;
-    let shortened = false;
     // Safari can move the window behind the keyboard after the last event it sends, so while
     // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
     // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
@@ -66,11 +65,11 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
     const follow = () => {
       const { right, bottom } = layoutWindow();
       const height = windowHeight();
-      const typing = registry.get(typingAtom);
       up = height < bottom;
       // A tap on a control moves focus to it before its click, which has to find it where
       // it was. A press as the keyboard goes brings nothing back.
-      stands = up && (typing || (stands && registry.get(clickOwedAtom)));
+      stands =
+        up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
       cancelAnimation(frame);
       if (stands) frame = nextAnimation(follow);
       // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
@@ -84,25 +83,12 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
         stands ? Math.round(least + visualViewport.offsetTop) : null,
       );
       state("--lf-keyboard-height", stands ? Math.round(least) : null);
-      // A phone's keyboard leaves at most half the screen, and Safari's own bars take a
-      // quarter of it with the phone on its side. The window stays short for a moment
-      // after the typing ends, as the keyboard goes.
-      shortened =
-        coarsePointer.matches &&
-        bottom < 0.6 * window.outerHeight &&
-        (typing || shortened);
-      state("--lf-panel-below", shortened ? 0 : null);
     };
     yield* registered(() => {
       visualViewport.addEventListener("resize", follow);
       const stops = [
         registry.subscribe(typingAtom, () => up && follow()),
-        registry.subscribe(clickOwedAtom, (owed) => {
-          // A window still short at a press with nothing typed in has no keyboard.
-          const split = shortened && owed && !registry.get(typingAtom);
-          if (split) shortened = false;
-          if (stands || split) follow();
-        }),
+        registry.subscribe(clickOwedAtom, () => stands && follow()),
       ];
       follow();
       return () => {

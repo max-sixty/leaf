@@ -414,7 +414,7 @@ lf-option > [part~="delivered"] {
     inline-size: var(--lf-option-mark);
     block-size: var(--lf-option-mark);
   }
-  lf-options:has(> lf-option[selected]) .lf-done::before {
+  lf-options:has(> lf-option[selected]) > [part~="done"] .lf-done::before {
     content: none;
   }
 }

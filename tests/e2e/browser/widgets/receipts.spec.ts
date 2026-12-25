@@ -20,14 +20,20 @@ const asks = (verb: string, attribute: string) => ({
   awaits: { receipt: true, value: verb },
   verbs: { [verb]: { record: { attr: attribute } } },
 });
+const { awaits: _, ...records } = asks("rate", "rating");
 const FILES = {
   ...pageWidgets(
     {
+      "lf-note-rating": records,
       "lf-rating": asks("rate", "rating"),
       "lf-vote": { ...asks("vote", "vote"), shadow: true },
     },
     {
       "lf-rating.js": widgetFixture("design-rating.js"),
+      "lf-note-rating.js": widgetFixture("design-rating.js").replace(
+        '"lf-rating"',
+        '"lf-note-rating"',
+      ),
       "lf-vote.js": widgetFixture("shadow-vote.js"),
     },
   ),
@@ -48,7 +54,9 @@ const PAGE = leafPage(
     ask(
       "outer",
       '<lf-options id="outer"><lf-option id="lease" label="Lease"><p>Lease it.</p>' +
-        '<lf-rating id="inner"></lf-rating></lf-option>' +
+        '<lf-rating id="inner"></lf-rating><lf-note-rating id="aside"></lf-note-rating>' +
+        '<lf-options id="crew" multiple><lf-option id="ann" label="Ann">Ann</lf-option>' +
+        "</lf-options></lf-option>" +
         '<lf-option id="queue" label="Queue">Queue it.</lf-option></lf-options>',
     ),
   { head: '<style>@import url("/page/theme.css");</style>' },
@@ -116,6 +124,18 @@ test(
     expect(await ticksOn(rate(inner, "2"))).toBe(false);
 
     await takeIn(page, served);
+    // A widget that asks nothing has no answer for the agent to have.
+    const aside = rate(page.locator("#aside"), "3");
+    await sending(page, "a rating nobody asked for", () => aside.click());
+    expect(await ticksOn(aside)).toBe(false);
+
+    // Done with nothing picked keeps its ticks inside an option that is picked.
+    const done = page.locator("#crew .lf-done");
+    await sending(page, "none of the crew", () => done.click());
+    expect(await ticksOn(done)).toBe(false);
+    await takeIn(page, served);
+    expect(await ticksOn(done)).toBe(true);
+
     await sending(page, "a new outer pick", () => pick("queue").click());
     expect(await ticksOn(pick("queue"))).toBe(false);
     expect(await ticksOn(rate(inner, "2"))).toBe(true);

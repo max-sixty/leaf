@@ -87,21 +87,25 @@ lf-playground {
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
 }
-/* The page's own button has no role of Leaf's to show the ticks by, so it takes them here.
- * An `<input>` draws no pseudo-element, so the playground draws them on its corner. */
+/* That button is the page's, with a `::before` and a clip of its own, or an `<input>` with
+ * no `::before` at all, so the playground draws the ticks, held to the button's corner. */
+lf-playground {
+  anchor-scope: --lf-playground-sent;
+}
+[data-lf-playground-submit] {
+  --lf-receipt: 0;
+}
+[data-lf-playground-submit="chosen"] {
+  anchor-name: --lf-playground-sent;
+}
 @container style(--lf-receipt: 1) {
-  [data-lf-playground-submit="chosen"] {
-    position: relative;
-  }
-  input[data-lf-playground-submit="chosen"] {
-    anchor-name: --lf-playground-sent;
-  }
-  button[data-lf-playground-submit="chosen"]::before,
-  lf-playground:has(input[data-lf-playground-submit="chosen"])::after {
+  lf-playground[data-lf-playground-chosen]::after {
     content: "" / "Delivered";
     position: absolute;
-    z-index: 1;
-    inset: -9px -9px auto auto;
+    position-anchor: --lf-playground-sent;
+    /* Over the form, which Leaf's layout stands at 2. */
+    z-index: 2;
+    inset: calc(anchor(top) - 9px) calc(anchor(right) - 9px) auto auto;
     inline-size: 17px;
     block-size: 17px;
     border-radius: 50%;
@@ -112,15 +116,6 @@ lf-playground {
       linear-gradient(#000 0 0);
     mask-composite: exclude;
   }
-  lf-playground:has(input[data-lf-playground-submit="chosen"])::after {
-    position-anchor: --lf-playground-sent;
-    /* Over the form, which Leaf's layout stands at 2. */
-    z-index: 2;
-    inset: calc(anchor(top) - 9px) calc(anchor(right) - 9px) auto auto;
-  }
-}
-lf-playground {
-  anchor-scope: --lf-playground-sent;
 }
 
 lf-playground-preset {

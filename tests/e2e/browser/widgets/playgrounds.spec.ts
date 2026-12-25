@@ -4545,25 +4545,30 @@ for (const [name, [playground, press]] of Object.entries(SENDS)) {
         `<h1>Sends</h1><lf-playground id="own" label="Own"><form>${field}${sends}</form></lf-playground>` +
           `<lf-playground id="laid" label="Laid out" controls="top"><form>${field}<footer>${sends}</footer></form>` +
           `<div><p>Preview</p></div></lf-playground>`,
+        {
+          // A page's button may draw its own `::before` and clip what it holds.
+          head: '<style>button { overflow: hidden } button::before { content: "→ " }</style>',
+        },
       );
       await claimPage(served.pageDir, isolatedSession.env);
       const root = page.locator(playground);
       const sent = root.locator(press === "input" ? "input[type=submit]" : press);
-      // An `<input>` has no pseudo-element, so its playground draws the ticks on its corner.
-      const shown = () =>
-        press === "input" ? ticksOn(root, "::after") : ticksOn(sent);
+      const shown = () => ticksOn(root, "::after");
 
       await sending(page, "the form", () => sent.click());
       expect(await shown()).toBe(false);
+      const size = await boxOf(sent);
       await takeIn(page, served);
       expect(await shown()).toBe(true);
-      if (press === "input")
-        expect(
-          await sent.evaluate((el) => {
-            const { right, top } = el.getBoundingClientRect();
-            return document.elementFromPoint(right + 3, top - 3)?.localName;
-          }),
-        ).toBe("lf-playground");
+      expect(await boxOf(sent)).toEqual(size);
+      expect(await ticksOn(sent)).toBe(false);
+      // Drawn on top, at the button's corner.
+      expect(
+        await sent.evaluate((el) => {
+          const { right, top } = el.getBoundingClientRect();
+          return document.elementFromPoint(right + 3, top - 3)?.localName;
+        }),
+      ).toBe("lf-playground");
 
       await sending(page, "a setting", async () => {
         await root.getByLabel("Seats").fill("4");

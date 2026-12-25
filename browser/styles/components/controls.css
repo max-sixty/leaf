@@ -1287,10 +1287,11 @@ input[data-lf-voice="leaf"]::placeholder {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
-/* The agent has the answer that stands on the nearest widget that asks (`data-lf-receipt`,
-   host/widget-seat.js), which Leaf says to every sheet as `--lf-receipt`. An answer's tick
-   becomes two where it stands. A commit shows none of its own, so the two take its corner. */
-[data-lf-awaits] {
+/* The agent has the answer that stands on this widget (`data-lf-receipt`,
+   host/widget-seat.js), which Leaf says to every sheet as `--lf-receipt`. Each widget says
+   its own, so one inside an answered widget starts at 0. An answer's tick becomes two where
+   it stands. A commit shows none of its own, so the two take its corner. */
+[data-lf-rendered] {
   --lf-receipt: 0;
 }
 [data-lf-receipt] {

@@ -2866,8 +2866,8 @@ flowchart TD
                   out.</lf-note
                 >
                 <lf-note at="16"
-                  >The widget shows on the pick whether the agent has it, with one tick
-                  or two, so the margin adds no Queued or Delivered mark.</lf-note
+                  >The widget shows two ticks on the pick once the agent has it, so the
+                  margin adds no Queued or Delivered mark.</lf-note
                 >
               </lf-code>
               <p id="coordinate">
@@ -3430,9 +3430,12 @@ flowchart TD
                 A label beside each comment or widget update records its delivery and
                 handling from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations. A pick in
-                <code>lf-options</code> shows one tick in place of
-                <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
+                line that said it; italic labels are Leaf’s observations. An answer has
+                neither <em>Queued for Claude</em> nor <em>Delivered</em> where its
+                widget declares <code>receipt</code>, as <code>lf-options</code>,
+                <code>lf-draft</code>, <code>lf-playground</code> and
+                <code>lf-table</code> do. The control that gave it shows two ticks in
+                place of <em>Delivered</em>.
               </p>
               <table id="stages-table" class="site-compact gist">
                 <thead>

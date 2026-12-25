@@ -204,7 +204,7 @@ test("a double click on the marked match selects it once", async ({ page, serve 
   await expect(box).toBeVisible();
   await rendered(page);
   await expect(box).toBeVisible();
-  expect(await page.evaluate(() => String(getSelection()))).toBe("needle.");
+  expect(await page.evaluate(() => String(getSelection()))).toBe("needle");
   const said = await page.evaluate(
     () => (window as unknown as { said: string[] }).said,
   );

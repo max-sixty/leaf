@@ -115,17 +115,36 @@ const raising = createStateAtom<{
   intent: UserIntent;
 } | null>(null);
 
+// The words selected as the open box opened, such as a stroke's, for as long as both stand.
+const passedOver = Atom.make(
+  (get): { readonly draft: string | null; readonly words: Quoted | null } => {
+    const draft = get(box.atom).on?.draft ?? null;
+    const words = draft === null ? null : selectedWords(get);
+    const last = Option.getOrNull(
+      get.self<{ draft: string | null; words: Quoted | null }>(),
+    );
+    const stays = draft !== last?.draft || sameAnchor(words, last.words);
+    return { draft, words: stays ? words : null };
+  },
+);
+
 /** The words selected on the page that a press on the floating panel's field comments on
- *  (panel/field.js), or null: those selected while no box stands open and the user isn't
- *  writing elsewhere. They stay one object while the same words stay selected, and stand
+ *  (panel/field.js), or null: those with no box of their own that no box has
+ *  opened beside, while the user isn't writing elsewhere. They stay one object while the same words stay selected, and stand
  *  through a press on Leaf's own controls, whose focus can drop the page's selection. */
 export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
   (get): Quoted | null => {
-    if (get(box.atom).on) return null;
+    // Followed whatever else holds, since it reads what stood as a box opened.
+    const passed = get(passedOver).words;
+    // The box the user is on their way to, as a press on the offer opens one, ends it.
+    if (get(takingFocus)) return null;
     if (get(onControls.atom) || get(raising.atom))
       return Option.getOrNull(get.self<Quoted | null>());
     if (pressSelecting(get) || takesLetters(focused(get))) return null;
-    return selectedWords(get);
+    const words = selectedWords(get);
+    return sameAnchor(words, boxAnchor(get)) || sameAnchor(words, passed)
+      ? null
+      : words;
   },
 ).pipe(Atom.withEquality(sameAnchor));
 /** Whether the panel's field offers words to a finger, which has no other way to comment

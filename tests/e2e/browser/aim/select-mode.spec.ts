@@ -4,7 +4,7 @@ import type { Page } from "playwright/test";
 import { PANEL_THREAD, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { rendered, sending } from "../../harness/waits.ts";
+import { openPage, rendered, sending } from "../../harness/waits.ts";
 import { rep } from "../widgets/helpers.ts";
 import {
   chooseByKeyboard,
@@ -12,6 +12,7 @@ import {
   expectDesignMode,
   lastComment,
   legendFor,
+  modeExit,
   openSource,
   SELECT_HINT,
   walkTargets,
@@ -189,4 +190,34 @@ test("Select mode offers a control whose label scrolls into view", async ({
     heard.filter((said) => said.includes("control: Receive updates.")),
     JSON.stringify(heard),
   ).not.toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("Select mode opened by a finger draws no letters, and one opened by a key does", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage("Shapes", '<h1>Shapes</h1><p id="subject">Pick this passage.</p>'),
+    );
+    await openPage(page, served.url);
+    const hints = page.locator(SELECT_HINT);
+    await page.keyboard.press("s");
+    await expect(hints.first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(hints).toHaveCount(0);
+
+    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
+    await page.locator(".lf-fp-item", { hasText: "Annotations" }).tap();
+    await page.locator(".lf-fp-item", { hasText: "Select mode" }).tap();
+    await expect(modeExit(page)).toBeVisible();
+    await rendered(page);
+    await expect(hints).toHaveCount(0);
+    await page.locator("#subject").tap();
+    await writeField(page.locator(COMMENT_FIELD), "Shorter.");
+    await expect(page.locator(COMMENT_FIELD)).toHaveJSProperty("value", "Shorter.");
+  });
 });

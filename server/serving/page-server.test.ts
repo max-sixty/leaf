@@ -1328,3 +1328,94 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 });
+
+interface LivePage {
+  readonly pageDir: string;
+  readonly tempRoot: string;
+  /** Ask the page's server for `path` below the page root, as its opened tab does. */
+  readonly ask: (path: string, init?: RequestInit) => Effect.Effect<Response>;
+  readonly post: (path: string, body: unknown) => Effect.Effect<Response>;
+}
+
+const onLivePage = <E>(
+  run: (page: LivePage) => Effect.Effect<void, E, FileSystem.FileSystem | Path.Path>,
+  prepare: (
+    pageDir: string,
+    tempRoot: string,
+  ) => Effect.Effect<void, E, FileSystem.FileSystem | Path.Path> = () => Effect.void,
+): Promise<void> =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { tempRoot, pageDir } = yield* setupLivePage;
+        yield* prepare(pageDir, tempRoot);
+        yield* activateSource(pageDir);
+        const server = yield* startPageServer({ mode: "live", pageDir });
+        const ask: LivePage["ask"] = (path, init) =>
+          Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}${path}`, {
+              ...init,
+              headers: {
+                Cookie: `${server.cookieName}=${server.token}`,
+                ...(init?.headers as Record<string, string> | undefined),
+              },
+            }),
+          );
+        yield* run({
+          pageDir,
+          tempRoot,
+          ask,
+          post: (path, body) =>
+            ask(path, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+        });
+      }),
+    ).pipe(Effect.provide(makeTestLayer())),
+  );
+
+const json = <A>(response: Response): Effect.Effect<A> =>
+  Effect.promise(() => response.json() as Promise<A>);
+
+describe("what a live page's server answers", () => {
+  it("tells the person whose act it refuses in words meant for them", () =>
+    onLivePage(({ post }) =>
+      Effect.gen(function* () {
+        interface Answer {
+          readonly error: string;
+          readonly findings: ReadonlyArray<Record<string, unknown>>;
+          readonly event: { readonly id: string };
+        }
+        const say = (event: unknown) =>
+          post("/api/event", event).pipe(Effect.flatMap(json<Answer>));
+
+        const gone = yield* say({ kind: "resolve", thread: "ffffffff" });
+        expect(gone.error).toBe("The comment that started this thread was deleted");
+        expect(gone.findings).toEqual([
+          {
+            code: "missing-thread",
+            severity: "error",
+            values: { kind: "resolve", thread: "ffffffff" },
+          },
+        ]);
+
+        const comment = yield* say({ kind: "comment", revision: 1, text: "Hi" });
+        const undo = { kind: "undo", undoes: comment.event.id };
+        yield* say(undo);
+        expect((yield* say(undo)).error).toBe("This has already been undone");
+        const reply = {
+          kind: "reply",
+          parent: comment.event.id,
+          revision: 1,
+          text: "Yes",
+        };
+        expect((yield* say(reply)).error).toBe("The message this answers was deleted");
+
+        expect((yield* say({ kind: "undo", undoes: "none" })).error).toBe(
+          "unknown undoes 'none'",
+        );
+      }),
+    ));
+});

@@ -120,6 +120,11 @@ const formatSeat = (seat: DataBindingConflictSeat): string => {
 
 interface AdmissionTemplate {
   readonly keeps: string;
+  /**
+   * What the browser shows the person whose act this refuses, where `say` names
+   * internals they never see. It ends in no full stop, since the page may go on after it.
+   */
+  readonly person?: string;
   readonly say: (at: string, v: Readonly<Record<string, unknown>>) => string;
 }
 
@@ -222,16 +227,19 @@ const ADMISSION_TEMPLATES = {
   },
   "stale-move": {
     keeps: GUARANTEES.asSeen,
+    person: "The page changed while I moved this; move it again",
     say: (_at, v) =>
       `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} authors ${formatQuoted(String(v["container"]))} differently`,
   },
   "stale-decision": {
     keeps: GUARANTEES.asSeen,
+    person: "The agent has rewritten this; try again on the latest version",
     say: (_at, v) =>
       `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since restated ${(v["restated"] as ReadonlyArray<string>).join(", ")}`,
   },
   "left-out-widget": {
     keeps: GUARANTEES.asSeen,
+    person: "No longer on the page",
     say: (_at, v) =>
       `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} holds no such widget`,
   },
@@ -271,6 +279,7 @@ const ADMISSION_TEMPLATES = {
   },
   "withdrawn-parent": {
     keeps: GUARANTEES.withdrawn,
+    person: "The message this answers was deleted",
     say: (_at, v) => `parent ${formatQuoted(String(v["parent"]))} has been withdrawn`,
   },
   "unknown-message": {
@@ -289,10 +298,12 @@ const ADMISSION_TEMPLATES = {
   },
   "withdrawn-message": {
     keeps: GUARANTEES.withdrawn,
+    person: "The message was deleted",
     say: (_at, v) => `message ${formatQuoted(String(v["message"]))} has been withdrawn`,
   },
   "stale-edit": {
     keeps: GUARANTEES.asSeen,
+    person: "The message changed while I edited it; edit it again",
     say: (_at, v) =>
       `edit of ${formatQuoted(String(v["message"]))} was written over ${formatQuoted(String(v["base"]))}, and ${formatQuoted(String(v["latest"]))} has since revised it`,
   },
@@ -303,6 +314,7 @@ const ADMISSION_TEMPLATES = {
   },
   "missing-thread": {
     keeps: GUARANTEES.admits,
+    person: "The comment that started this thread was deleted",
     say: (_at, v) => `unknown thread ${formatQuoted(String(v["thread"]))}`,
   },
   "summary-endpoints": {
@@ -330,6 +342,7 @@ const ADMISSION_TEMPLATES = {
   },
   "withdrawn-event": {
     keeps: GUARANTEES.once,
+    person: "This has already been undone",
     say: (_at, v) => `${String(v["undoes"])} has already been withdrawn`,
   },
   unundoable: {
@@ -402,6 +415,12 @@ export const makeFinding = (
     keeps: template.keeps,
     text: formatFindingText(said, template.keeps),
   };
+};
+
+/** The words for the person whose act `finding` refused, without the agent's guarantee. */
+export const personWords = (finding: StructuredFinding): string => {
+  const templates: Readonly<Record<string, AdmissionTemplate>> = ADMISSION_TEMPLATES;
+  return templates[finding.code]?.person ?? finding.said;
 };
 
 export const withFindingValues = (

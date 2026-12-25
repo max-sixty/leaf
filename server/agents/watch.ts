@@ -306,49 +306,53 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         let unreadable: RefusedError | undefined;
 
         for (const candidate of pages) {
-          const readPage = withPageTransaction(
-            candidate,
-            {},
-            (txn: PageTransactionHandle) =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                const owned =
-                  harness !== null
-                    ? claimantMatches(holder?.claim, harness)
-                    : holder === null;
-                if (!owned) {
-                  return { kind: "unowned" as const, holder };
-                }
-                const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
-                if (srv.revive) return { kind: "revive" as const };
-                const reading = yield* presence.readWork(txn.pageDir, txn.events);
-                const batch = yield* delivery.deliverable(txn, { reading });
-                if (batch.length > 0) {
-                  const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
-                    reading,
-                  });
-                  const recorded = yield* delivery.recordDelivery([data]);
-                  const ackMsg = waitAcknowledgement(
-                    harness,
+          const readPage = presence.readAhead(candidate).pipe(
+            Effect.andThen(
+              withPageTransaction(candidate, {}, (txn: PageTransactionHandle) =>
+                Effect.gen(function* () {
+                  const holder = yield* claims.holder(txn.pageDir);
+                  const owned =
+                    harness !== null
+                      ? claimantMatches(holder?.claim, harness)
+                      : holder === null;
+                  if (!owned) {
+                    return { kind: "unowned" as const, holder };
+                  }
+                  const srv = yield* checkServerState(
                     txn.pageDir,
-                    recorded.id,
-                    (cmd) => harnesses.runAck(harness?.name ?? null, cmd),
+                    servers,
+                    pageServices,
                   );
-                  return {
-                    kind: "deliver" as const,
-                    presented: presented(
-                      {
-                        id: recorded.id,
-                        batches: recorded.batches.map((b) => ({ ...b })),
-                      },
-                      ackMsg,
-                      { printed: true },
-                    ),
-                  };
-                }
-                return { kind: "idle" as const, lost: srv.lost };
-              }),
-          ).pipe(
+                  if (srv.revive) return { kind: "revive" as const };
+                  const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                  const batch = yield* delivery.deliverable(txn, { reading });
+                  if (batch.length > 0) {
+                    const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
+                      reading,
+                    });
+                    const recorded = yield* delivery.recordDelivery([data]);
+                    const ackMsg = waitAcknowledgement(
+                      harness,
+                      txn.pageDir,
+                      recorded.id,
+                      (cmd) => harnesses.runAck(harness?.name ?? null, cmd),
+                    );
+                    return {
+                      kind: "deliver" as const,
+                      presented: presented(
+                        {
+                          id: recorded.id,
+                          batches: recorded.batches.map((b) => ({ ...b })),
+                        },
+                        ackMsg,
+                        { printed: true },
+                      ),
+                    };
+                  }
+                  return { kind: "idle" as const, lost: srv.lost };
+                }),
+              ),
+            ),
             Effect.catchIf(isAbsentError, () =>
               Effect.succeed({ kind: "missing" as const }),
             ),
@@ -572,6 +576,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
         const livePages: Array<string> = [];
         for (const pageDir of watchedPages) {
+          yield* presence.readAhead(pageDir);
           const outcome = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);

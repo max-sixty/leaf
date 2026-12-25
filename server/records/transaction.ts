@@ -32,7 +32,14 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
-import { type EventRecord, acknowledged, loggedIds, readLockedEvents } from "./events";
+import {
+  type EventRecord,
+  type PageLog,
+  acknowledged,
+  loggedIds,
+  readEvents,
+  readLockedEvents,
+} from "./events";
 import { EventRefusedError, eventRefused } from "./findings";
 
 export class DuplicateEventIdError extends Schema.TaggedError<
@@ -77,10 +84,7 @@ interface AppendAdmittedOptions {
   readonly voice?: AgentVoice;
 }
 
-export interface PageTransactionHandle {
-  readonly pageDir: string;
-  readonly events: ReadonlyArray<EventRecord>;
-  readonly cursor: number;
+export interface PageTransactionHandle extends PageLog {
   /** Write already-admitted records atomically under the held log lock. */
   readonly appendRecords: (
     records: ReadonlyArray<EventRecord>,
@@ -149,6 +153,8 @@ export const withPageTransaction = <A, E, R>(
     }
 
     const fileLock = yield* FileLock;
+    // Parses the log before taking it, which leaves only what was added since.
+    yield* readEvents(resolvedPageDir).pipe(Effect.ignore);
     return yield* fileLock.withLock(
       eventsPath,
       (lock) =>

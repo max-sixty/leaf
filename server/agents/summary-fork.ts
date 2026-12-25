@@ -5,6 +5,7 @@
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
+import type { PageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { activeSummaries, spokenMessages } from "../records/threads";
 import type { PageTransactionHandle } from "../records/transaction";
@@ -54,7 +55,7 @@ export interface SummaryBasis {
 
 /** Build the summary fork basis when `thread` has a summarizable range. */
 export const summaryDue = Effect.fn("summaryFork.due")(function* (
-  txn: PageTransactionHandle,
+  log: PageLog,
   basis: {
     readonly page: string;
     readonly thread: string;
@@ -63,16 +64,16 @@ export const summaryDue = Effect.fn("summaryFork.due")(function* (
 ): Effect.fn.Return<SummaryBasis | null, never, Presence> {
   const presence = yield* Presence;
   const reading = yield* presence
-    .readWork(txn.pageDir, txn.events)
+    .readWork(log.pageDir, log.events)
     .pipe(Effect.orElseSucceed(() => undefined));
   if (reading === undefined) return null;
   const thread = reading.work.durable.threads.get(basis.thread);
   if (thread === undefined) return null;
   const summaries =
-    activeSummaries(txn.events, reading.work.durable.threads).get(basis.thread) ?? [];
+    activeSummaries(log.events, reading.work.durable.threads).get(basis.thread) ?? [];
   const hint = summaryHint(thread, summaries);
   if (hint === undefined) return null;
-  const lastSeq = txn.events[txn.events.length - 1]?.seq ?? 0;
+  const lastSeq = log.events[log.events.length - 1]?.seq ?? 0;
   return {
     kind: "summary",
     page: basis.page,

@@ -110,6 +110,15 @@ interface PageLayerInfo {
   readonly identity: string;
 }
 
+/** What one reading of the page starts from (`withMoment`). */
+interface PageMoment extends Pick<
+  ActivatedPageContext,
+  "activation" | "activeReading"
+> {
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly files: string;
+}
+
 export interface DraftsSummary {
   readonly store: string;
   readonly version: number;
@@ -335,10 +344,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
   };
 
-  /** The page's file token. A newly bound file is read again once it is watched. */
-  const readFilesToken: Effect.Effect<string, PageSourceError> = provideAll(
+  const filesMeta = unleasedPageReadingMeta(canonicalDir, { canonical: true });
+
+  /** Keep a reading's file token. A newly bound file is read again once it is watched. */
+  const keepFiles = (meta: Effect.Success<typeof filesMeta>) =>
     Effect.gen(function* () {
-      const meta = yield* unleasedPageReadingMeta(canonicalDir, { canonical: true });
       if (!Equal.equals(meta.boundFiles, watchedFiles)) {
         watchedFiles = meta.boundFiles;
         yield* pageFeed.sync({ ...watched, files: watchedFiles });
@@ -346,12 +356,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       }
       lastFilesToken = meta.reading;
       return meta.reading;
-    }),
-  );
+    });
 
   const newsToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
-      const files = yield* readFilesToken;
+      const files = yield* keepFiles(yield* filesMeta);
       const pres = yield* presence.presenceReading(canonicalDir, files);
       return joinReading(files, pres);
     }),
@@ -586,15 +595,20 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       }),
     );
 
-  const withHeld = <A, E extends PageSourceError>(
+  /**
+   * Activate the saved source, then take the reading's token and the log together under
+   * the log's lock, and read the rest of the page once it is free, so that a send never
+   * waits on a reading. What moves after the token was taken moves the next one, and the
+   * tab reads the page again.
+   */
+  const withMoment = <A, E extends PageSourceError>(
     use: (
-      ctx: ActivatedPageContext,
+      moment: PageMoment,
     ) => Effect.Effect<
       A,
       E,
       | FileSystem.FileSystem
       | Path.Path
-      | FileLock
       | StateHome
       | PageServices
       | ServingRuntime
@@ -605,27 +619,33 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     provideAll(
       Effect.gen(function* () {
         const held = yield* Ref.get(heldRef);
-        const { value, nextHeld } = yield* withActivatedPage(
+        const { nextHeld, files, moment } = yield* withActivatedPage(
           canonicalDir,
           (ctx) =>
-            use(ctx).pipe(Effect.map((value) => ({ value, nextHeld: ctx.held }))),
+            Effect.map(filesMeta, (files) => ({
+              nextHeld: ctx.held,
+              files,
+              moment: {
+                events: ctx.tx.events,
+                activation: ctx.activation,
+                activeReading: ctx.activeReading,
+              },
+            })),
           { held: held ?? undefined },
         );
         yield* Ref.set(heldRef, nextHeld);
-        return value;
+        return yield* use({ ...moment, files: yield* keepFiles(files) });
       }),
     );
 
   /** Shared base reading assembly reused by `stateFor` and `pageListing`. */
   const readBaseReading = (
-    ctx: ActivatedPageContext,
+    { events, activation, activeReading, files }: PageMoment,
     viewRevision: number | undefined,
   ) =>
     Effect.gen(function* () {
-      const files = yield* readFilesToken;
-      const events = ctx.tx.events;
       const allRevs = new Set(listRevisions(events));
-      const activeRev = ctx.activation.revision;
+      const activeRev = activation.revision;
       const shown =
         activeRev === null
           ? null
@@ -641,7 +661,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         revisionCache,
         events,
         wanted,
-        ctx.activeReading,
+        activeReading,
       );
       const activeLoaded =
         activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
@@ -672,14 +692,14 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const stateFor = (
     viewRevision: number | undefined,
   ): Effect.Effect<ServedState, PageSourceError> =>
-    withHeld((ctx) =>
+    withMoment((moment) =>
       Effect.gen(function* () {
-        const base = yield* readBaseReading(ctx, viewRevision);
+        const base = yield* readBaseReading(moment, viewRevision);
         let sourceError: string | null = null;
-        if (ctx.activation.error !== null) {
+        if (moment.activation.error !== null) {
           const savedNs = yield* revisionWritten(canonicalDir);
           if (sourceHandedOver(base.present, base.work.turn, savedNs)) {
-            sourceError = ctx.activation.error;
+            sourceError = moment.activation.error;
           }
         }
         const shownExec =
@@ -738,11 +758,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     revision: number,
     throughSeq: number,
   ): Effect.Effect<ServedViewResponse, PageSourceError> =>
-    withHeld((ctx) =>
+    withMoment(({ events, activation }) =>
       Effect.gen(function* () {
-        const events = ctx.tx.events;
         const allRevs = new Set(listRevisions(events));
-        if (ctx.activation.revision === null) {
+        if (activation.revision === null) {
           return yield* new RefusedError({
             reason: `no active revision in ${canonicalDir}`,
           });
@@ -757,9 +776,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       }),
     );
 
-  const pageListing = withHeld((ctx) =>
+  const pageListing = withMoment((moment) =>
     Effect.gen(function* () {
-      const base = yield* readBaseReading(ctx, undefined);
+      const base = yield* readBaseReading(moment, undefined);
       const served = buildServedReading({
         now: base.now,
         taken: 0,

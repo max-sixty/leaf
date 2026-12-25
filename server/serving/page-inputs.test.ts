@@ -98,6 +98,33 @@ describe("server/serving/page-inputs", () => {
     );
   });
 
+  it("looks every second while a watch the system refused says nothing", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const dir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-silent-",
+          });
+          const silentFs = FileSystem.FileSystem.of({
+            ...realFs,
+            watch: (_path, options) =>
+              Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
+                Stream.flatMap(() => Stream.never),
+              ),
+          });
+
+          const feed = yield* openWatchFeed({ pageDirs: [dir] }).pipe(
+            Effect.provideService(FileSystem.FileSystem, silentFs),
+          );
+          expect(yield* feed.awaitChange()).toBe(true);
+          expect(yield* feed.awaitChange()).toBe(true);
+          expect(yield* realFs.readDirectory(dir)).toEqual([]);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("arms watchers before reading so concurrent writes never miss, while ignoring drafts and observations", async () => {
     await Effect.runPromise(
       Effect.scoped(

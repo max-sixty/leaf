@@ -290,18 +290,14 @@ export const reportSettlements = (
 
 export const contents = (
   within: ReadonlyMap<string, ReadonlyArray<string>>,
-): Map<string, ReadonlyArray<string>> => {
+): Map<string, Set<string>> => {
   const inside = new Map<string, Set<string>>();
   for (const [identity, around] of within) {
     for (const holder of around) {
       getOrInsert(inside, holder, () => new Set()).add(identity);
     }
   }
-  const out = new Map<string, ReadonlyArray<string>>();
-  for (const [holder, ids] of inside) {
-    out.set(holder, [...ids]);
-  }
-  return out;
+  return inside;
 };
 
 export const unsent = (action: EventRecord): boolean => action.facts?.sent === false;
@@ -317,28 +313,19 @@ const sends = (action: EventMap["action"]): boolean => {
 
 const actionRestsOn = (
   event: EventMap["action"],
-  inside: ReadonlyMap<string, ReadonlyArray<string>>,
+  inside: ReadonlyMap<string, ReadonlySet<string>>,
 ): Array<string> => {
-  const held = inside.get(event.widget) ?? [];
-  const heldSet = new Set(held);
-  const seen = new Set<string>([event.widget]);
-  const out = [event.widget];
+  const held = inside.get(event.widget) ?? new Set<string>();
   const named = sends(event)
     ? held
-    : event.meaning.depends.filter((id) => heldSet.has(id));
-  for (const id of named) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      out.push(id);
-    }
-  }
-  return out;
+    : event.meaning.depends.filter((id) => held.has(id));
+  return [...new Set([event.widget, ...named])];
 };
 
 export const restatedUnder = (
   event: EventMap["action"],
   floors: ReadonlyMap<string, number>,
-  inside: ReadonlyMap<string, ReadonlyArray<string>>,
+  inside: ReadonlyMap<string, ReadonlySet<string>>,
 ): Array<string> =>
   actionRestsOn(event, inside).filter((id) => (floors.get(id) ?? 0) > event.revision);
 
@@ -441,7 +428,7 @@ const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
  * `(widget, unit, verb)` coordinate (`events.InForce`).
  */
 export class InForce {
-  readonly inside: ReadonlyMap<string, ReadonlyArray<string>>;
+  readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
   private readonly at = new Map<string, Map<string, EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();

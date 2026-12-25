@@ -18,18 +18,17 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
-import { activateCheckedEvent, withActivatedPage } from "../records/activation";
-import { answerCommand } from "../records/activity";
+import {
+  activateCheckedEvent,
+  withActivatedPage,
+  withCheckedSource,
+} from "../records/activation";
+import { type WorkState, answerCommand } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
-import {
-  checkSource,
-  checkedText,
-  loggedId,
-  type SourceCheck,
-} from "../records/source-checks";
+import { type SourceCheck, checkedText, loggedId } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,
@@ -63,6 +62,7 @@ import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import {
+  type PageWorkReading,
   agentFindings,
   capturePageAnchor,
   checkMessageMarkup,
@@ -376,9 +376,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
-      const resolveThreadId = (txn: PageTransactionHandle, name: string) =>
+      const threadNamed = (txn: PageTransactionHandle, work: WorkState, name: string) =>
         Effect.gen(function* () {
-          const { work } = yield* presence.readWork(txn.pageDir, txn.events);
           const subject = pageSubject(work, name);
           if (subject !== undefined && subject.kind === "thread") {
             return subject.id;
@@ -394,21 +393,23 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           ]);
         });
 
+      const resolveThreadId = (txn: PageTransactionHandle, name: string) =>
+        presence
+          .readWork(txn.pageDir, txn.events)
+          .pipe(Effect.flatMap(({ work }) => threadNamed(txn, work, name)));
+
       const appendReplyLocked = Effect.fn("Thread.appendReplyLocked")(function* (
         txn: PageTransactionHandle,
+        reading: PageWorkReading,
         eventFields: Readonly<Record<string, unknown>>,
         options?: {
           readonly question?: boolean | ReadonlyArray<string> | undefined;
           readonly follow?:
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
-          readonly active?: LoadedRevision | null | undefined;
           readonly checked?: SourceCheck | null | undefined;
         },
       ) {
-        const reading = yield* presence.readWork(txn.pageDir, txn.events, {
-          preloaded: options?.active,
-        });
         const work = reading.work;
         const parentId =
           typeof eventFields["parent"] === "string" ? eventFields["parent"] : "";
@@ -579,14 +580,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             ? question.slice("message:".length)
             : question;
           const name = `message:${messageId}`;
-          const threadId = yield* resolveThreadId(txn, messageId).pipe(
+          const reading = yield* presence.readWork(txn.pageDir, txn.events, {
+            preloaded: active,
+          });
+          const threadId = yield* threadNamed(txn, reading.work, messageId).pipe(
             Effect.catchTag("RefusedError", () => Effect.undefined),
           );
           if (threadId === undefined) return null;
 
-          const reading = yield* presence.readWork(txn.pageDir, txn.events, {
-            preloaded: active,
-          });
           const asked = threadQuestions(txn.events, threadId, reading.registry);
           const inWords = asked.get(name);
           if (inWords === undefined) return null;
@@ -614,11 +615,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           );
           return yield* appendReplyLocked(
             txn,
+            reading,
             { ...identity, parent: messageId, text: body },
-            {
-              question: inWords && !checked.hasAskingWidget ? [name] : true,
-              active: reading.active,
-            },
+            { question: inWords && !checked.hasAskingWidget ? [name] : true },
           );
         },
       );
@@ -637,253 +636,253 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           const identity = options?.identity ?? (yield* harnesses.messageIdentity);
 
-          const outcome = yield* provide(
-            withPageTransaction(pageDir, {}, (txn) =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                const owner = holder?.claim.id ?? null;
+          const post = (txn: PageTransactionHandle, checked: SourceCheck | null) =>
+            Effect.gen(function* () {
+              const holder = yield* claims.holder(txn.pageDir);
+              const owner = holder?.claim.id ?? null;
 
-                if (address.ref !== undefined) {
-                  const respondsId = address.responds ?? "";
-                  if (!txn.events.some((e) => e.id === respondsId)) {
-                    return yield* new DeliveryRefusedError({
-                      reason: `unknown answer reference ${JSON.stringify(address.ref)}${REFS_HINT}`,
-                    });
-                  }
-                  if (address.ref !== answerRef(txn.pageDir, respondsId, owner)) {
-                    return yield* new DeliveryRefusedError({
-                      reason: `response page claim no longer matches its delivery${REFS_HINT}`,
-                    });
-                  }
-                }
-
-                const repeated = findAttempted(txn.events, options?.attempt);
-                if (repeated !== undefined) {
-                  return {
-                    record: repeated,
-                    threadId: "",
-                    canonicalDir: txn.pageDir,
-                    findings: [] as ReadonlyArray<StructuredFinding>,
-                    checked: null as SourceCheck | null,
-                    beforeEvents: txn.events,
-                    repeated: true,
-                  };
-                }
-
-                const respondsTarget = address.responds;
-                const rawNamed = respondsTarget ?? address.parent ?? "";
-                const threadId = yield* resolveThreadId(txn, rawNamed);
-                const reading = yield* presence.readWork(txn.pageDir, txn.events);
-                const work = reading.work;
-                const owed = work.replyOwed(threadId);
-                const thread = work.durable.threads.get(threadId);
-
-                let named = rawNamed;
-                let answered = respondsTarget === undefined;
-                let settled = new Set<string>([named]);
-
-                if (respondsTarget !== undefined) {
-                  const source = txn.events.find((e) => e.id === respondsTarget);
-                  if (source !== undefined) named = turnMessage(source);
-                  const { places, newest } =
-                    thread !== undefined
-                      ? newestInputPlace(work, thread)
-                      : { places: new Map<string, number>(), newest: undefined };
-                  const place = places.get(respondsTarget);
-                  if (
-                    thread === undefined ||
-                    place === undefined ||
-                    newest === undefined ||
-                    place !== newest
-                  ) {
-                    const held =
-                      owed !== null
-                        ? `${answerCommand(owed, txn.pageDir, yield* provide(mayAnswer(txn.pageDir)))} answers the thread`
-                        : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
-                    return yield* refusedFromFindings([
-                      agentFindings.supersededReply(respondsTarget, held),
-                    ]);
-                  }
-                  settled = new Set(
-                    thread.turns
-                      .filter(
-                        (turn) =>
-                          isAnswer(turn) &&
-                          turn.seq > place &&
-                          (places.get(turn.responds ?? "") ?? -1) >= place,
-                      )
-                      .map((turn) => turn.id),
-                  );
-                  answered = settled.size > 0;
-                }
-
-                const ownTasks = work.durable.log.openOwnTasks;
-                let inHand: string | undefined;
-                if (ephemeral && answered) {
-                  const opened = ownTasks
-                    .filter((t) => settled.has(t.id))
-                    .map((t) => t.id);
-                  inHand = opened[opened.length - 1];
-                } else if (
-                  ephemeral &&
-                  respondsTarget !== undefined &&
-                  work.answerByInput.has(respondsTarget)
-                ) {
-                  inHand = respondsTarget;
-                }
-
-                const advice: Array<StructuredFinding> = [];
-                for (const task of ownTasks) {
-                  if ((done || noReply) && answered && task.thread === threadId) {
-                    advice.push(
-                      agentFindings.openOwnTask(
-                        txn.pageDir,
-                        task.id,
-                        task.prompt.text ?? task.id,
-                      ),
-                    );
-                  }
-                }
-                if (
-                  owed !== null &&
-                  answered &&
-                  !(ephemeral && respondsTarget !== undefined)
-                ) {
-                  const answerCmd = answerCommand(
-                    owed,
-                    txn.pageDir,
-                    yield* provide(mayAnswer(txn.pageDir)),
-                  );
-                  if (done || noReply) {
-                    return yield* refusedFromFindings([
-                      agentFindings.doneWhileOwed(threadId, answerCmd),
-                    ]);
-                  }
-                  advice.push(agentFindings.owedResponse(threadId, answerCmd));
-                }
-
-                const responds = answered || ephemeral ? undefined : respondsTarget;
-                if (noReply && responds === undefined) {
-                  return yield* refusedFromFindings([
-                    agentFindings.noReplyNothingOwed(threadId),
-                  ]);
-                }
-
-                const parent = threadMessage(txn.events, threadId, named);
-                const eventFields: Record<string, unknown> = {
-                  ...identity,
-                  parent,
-                  ...said,
-                };
-                if (responds !== undefined) eventFields["responds"] = responds;
-                if (ephemeral) eventFields["ephemeral"] = true;
-                if (inHand !== undefined) eventFields["start"] = { item: inHand };
-                if (options?.task !== undefined) eventFields["task"] = options.task;
-                if (options?.parentTask !== undefined) {
-                  eventFields["parent_task"] = options.parentTask;
-                }
-                if (options?.attempt !== undefined) {
-                  eventFields["attempt"] = options.attempt;
-                }
-
-                let checked: SourceCheck | null = null;
-                const placedFindings: Array<StructuredFinding> = [];
-                if (!ephemeral) {
-                  checked = yield* provide(checkSource(txn.pageDir, txn.events));
-                  if (checked.errors.length > 0) {
-                    return yield* refusedFromFindings([
-                      agentFindings.invalidSource(
-                        "reply",
-                        checked.errors.map((e) => e.text).join("; "),
-                      ),
-                    ]);
-                  }
-                  const moving = Boolean(
-                    options?.quote || options?.element || options?.part,
-                  );
-                  const detach = Boolean(options?.detach);
-                  if (thread !== undefined) {
-                    if ((moving || detach) && thread.root.holds) {
-                      return yield* refusedFromFindings([
-                        agentFindings.heldAnchor(threadId),
-                      ]);
-                    }
-                    if (moving) {
-                      const captured = yield* provide(
-                        capturePageAnchor(
-                          txn.pageDir,
-                          txn.events,
-                          {
-                            quote: options?.quote,
-                            element: options?.element,
-                            part: options?.part,
-                          },
-                          {
-                            reading: checked.reading,
-                            revision: checked.revision.candidate,
-                            artifact: checked.artifact!,
-                          },
-                          work,
-                        ),
-                      );
-                      eventFields["anchor"] = captured.anchor;
-                      placedFindings.push(...captured.findings);
-                    } else if (detach) {
-                      if (thread.anchor !== null) {
-                        eventFields["anchor"] = null;
-                      }
-                    } else if ("text" in said) {
-                      const moved = yield* provide(
-                        movedThreadEntries(txn.pageDir, txn.events, 0, checked),
-                      );
-                      const rewritten = moved.filter(
-                        (m) => m.thread === threadId && m.element !== null,
-                      );
-                      if (rewritten.length > 0) {
-                        return yield* refusedFromFindings(
-                          rewritten.map((m) =>
-                            agentFindings.rewrittenAnchor(m.thread, m.element!),
-                          ),
-                        );
-                      }
-                    }
-                  }
-                }
-
-                const follow: Array<Readonly<Record<string, unknown>>> = [];
-                if (options?.running !== undefined) {
-                  const replyId = newEventId(txn.events);
-                  eventFields["id"] = replyId;
-                  const turn = yield* sessions.actingTurn(identity?.session);
-                  follow.push(startEvent(replyId, options.running, identity, turn));
-                }
-                if (options?.resolve) {
-                  follow.push({
-                    kind: "resolve",
-                    author: "agent",
-                    ...identity,
-                    thread: threadId,
+              if (address.ref !== undefined) {
+                const respondsId = address.responds ?? "";
+                if (!txn.events.some((e) => e.id === respondsId)) {
+                  return yield* new DeliveryRefusedError({
+                    reason: `unknown answer reference ${JSON.stringify(address.ref)}${REFS_HINT}`,
                   });
                 }
+                if (address.ref !== answerRef(txn.pageDir, respondsId, owner)) {
+                  return yield* new DeliveryRefusedError({
+                    reason: `response page claim no longer matches its delivery${REFS_HINT}`,
+                  });
+                }
+              }
 
-                const beforeEvents = [...txn.events];
-                const record = yield* appendReplyLocked(txn, eventFields, {
-                  question: options?.question,
-                  follow,
-                  active: reading.active,
-                  checked,
-                });
+              const repeated = findAttempted(txn.events, options?.attempt);
+              if (repeated !== undefined) {
                 return {
-                  record,
-                  threadId,
+                  record: repeated,
+                  threadId: "",
                   canonicalDir: txn.pageDir,
-                  findings: [...placedFindings, ...advice],
-                  checked,
-                  beforeEvents,
-                  repeated: false,
+                  findings: [] as ReadonlyArray<StructuredFinding>,
+                  checked: null as SourceCheck | null,
+                  beforeEvents: txn.events,
+                  repeated: true,
                 };
-              }),
-            ),
+              }
+
+              const respondsTarget = address.responds;
+              const rawNamed = respondsTarget ?? address.parent ?? "";
+              const reading = yield* presence.readWork(txn.pageDir, txn.events);
+              const work = reading.work;
+              const threadId = yield* threadNamed(txn, work, rawNamed);
+              const owed = work.replyOwed(threadId);
+              const thread = work.durable.threads.get(threadId);
+
+              let named = rawNamed;
+              let answered = respondsTarget === undefined;
+              let settled = new Set<string>([named]);
+
+              if (respondsTarget !== undefined) {
+                const source = txn.events.find((e) => e.id === respondsTarget);
+                if (source !== undefined) named = turnMessage(source);
+                const { places, newest } =
+                  thread !== undefined
+                    ? newestInputPlace(work, thread)
+                    : { places: new Map<string, number>(), newest: undefined };
+                const place = places.get(respondsTarget);
+                if (
+                  thread === undefined ||
+                  place === undefined ||
+                  newest === undefined ||
+                  place !== newest
+                ) {
+                  const held =
+                    owed !== null
+                      ? `${answerCommand(owed, txn.pageDir, yield* provide(mayAnswer(txn.pageDir)))} answers the thread`
+                      : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
+                  return yield* refusedFromFindings([
+                    agentFindings.supersededReply(respondsTarget, held),
+                  ]);
+                }
+                settled = new Set(
+                  thread.turns
+                    .filter(
+                      (turn) =>
+                        isAnswer(turn) &&
+                        turn.seq > place &&
+                        (places.get(turn.responds ?? "") ?? -1) >= place,
+                    )
+                    .map((turn) => turn.id),
+                );
+                answered = settled.size > 0;
+              }
+
+              const ownTasks = work.durable.log.openOwnTasks;
+              let inHand: string | undefined;
+              if (ephemeral && answered) {
+                const opened = ownTasks
+                  .filter((t) => settled.has(t.id))
+                  .map((t) => t.id);
+                inHand = opened[opened.length - 1];
+              } else if (
+                ephemeral &&
+                respondsTarget !== undefined &&
+                work.answerByInput.has(respondsTarget)
+              ) {
+                inHand = respondsTarget;
+              }
+
+              const advice: Array<StructuredFinding> = [];
+              for (const task of ownTasks) {
+                if ((done || noReply) && answered && task.thread === threadId) {
+                  advice.push(
+                    agentFindings.openOwnTask(
+                      txn.pageDir,
+                      task.id,
+                      task.prompt.text ?? task.id,
+                    ),
+                  );
+                }
+              }
+              if (
+                owed !== null &&
+                answered &&
+                !(ephemeral && respondsTarget !== undefined)
+              ) {
+                const answerCmd = answerCommand(
+                  owed,
+                  txn.pageDir,
+                  yield* provide(mayAnswer(txn.pageDir)),
+                );
+                if (done || noReply) {
+                  return yield* refusedFromFindings([
+                    agentFindings.doneWhileOwed(threadId, answerCmd),
+                  ]);
+                }
+                advice.push(agentFindings.owedResponse(threadId, answerCmd));
+              }
+
+              const responds = answered || ephemeral ? undefined : respondsTarget;
+              if (noReply && responds === undefined) {
+                return yield* refusedFromFindings([
+                  agentFindings.noReplyNothingOwed(threadId),
+                ]);
+              }
+
+              const parent = threadMessage(txn.events, threadId, named);
+              const eventFields: Record<string, unknown> = {
+                ...identity,
+                parent,
+                ...said,
+              };
+              if (responds !== undefined) eventFields["responds"] = responds;
+              if (ephemeral) eventFields["ephemeral"] = true;
+              if (inHand !== undefined) eventFields["start"] = { item: inHand };
+              if (options?.task !== undefined) eventFields["task"] = options.task;
+              if (options?.parentTask !== undefined) {
+                eventFields["parent_task"] = options.parentTask;
+              }
+              if (options?.attempt !== undefined) {
+                eventFields["attempt"] = options.attempt;
+              }
+
+              const placedFindings: Array<StructuredFinding> = [];
+              if (checked !== null) {
+                if (checked.errors.length > 0) {
+                  return yield* refusedFromFindings([
+                    agentFindings.invalidSource(
+                      "reply",
+                      checked.errors.map((e) => e.text).join("; "),
+                    ),
+                  ]);
+                }
+                const moving = Boolean(
+                  options?.quote || options?.element || options?.part,
+                );
+                const detach = Boolean(options?.detach);
+                if (thread !== undefined) {
+                  if ((moving || detach) && thread.root.holds) {
+                    return yield* refusedFromFindings([
+                      agentFindings.heldAnchor(threadId),
+                    ]);
+                  }
+                  if (moving) {
+                    const captured = yield* provide(
+                      capturePageAnchor(
+                        txn.pageDir,
+                        txn.events,
+                        {
+                          quote: options?.quote,
+                          element: options?.element,
+                          part: options?.part,
+                        },
+                        {
+                          reading: checked.reading,
+                          revision: checked.revision.candidate,
+                          artifact: checked.artifact!,
+                        },
+                        work,
+                      ),
+                    );
+                    eventFields["anchor"] = captured.anchor;
+                    placedFindings.push(...captured.findings);
+                  } else if (detach) {
+                    if (thread.anchor !== null) {
+                      eventFields["anchor"] = null;
+                    }
+                  } else if ("text" in said) {
+                    const moved = yield* provide(
+                      movedThreadEntries(txn.pageDir, txn.events, 0, checked),
+                    );
+                    const rewritten = moved.filter(
+                      (m) => m.thread === threadId && m.element !== null,
+                    );
+                    if (rewritten.length > 0) {
+                      return yield* refusedFromFindings(
+                        rewritten.map((m) =>
+                          agentFindings.rewrittenAnchor(m.thread, m.element!),
+                        ),
+                      );
+                    }
+                  }
+                }
+              }
+
+              const follow: Array<Readonly<Record<string, unknown>>> = [];
+              if (options?.running !== undefined) {
+                const replyId = newEventId(txn.events);
+                eventFields["id"] = replyId;
+                const turn = yield* sessions.actingTurn(identity?.session);
+                follow.push(startEvent(replyId, options.running, identity, turn));
+              }
+              if (options?.resolve) {
+                follow.push({
+                  kind: "resolve",
+                  author: "agent",
+                  ...identity,
+                  thread: threadId,
+                });
+              }
+
+              const beforeEvents = [...txn.events];
+              const record = yield* appendReplyLocked(txn, reading, eventFields, {
+                question: options?.question,
+                follow,
+                checked,
+              });
+              return {
+                record,
+                threadId,
+                canonicalDir: txn.pageDir,
+                findings: [...placedFindings, ...advice],
+                checked,
+                beforeEvents,
+                repeated: false,
+              };
+            });
+          yield* presence.readAhead(pageDir);
+          const outcome = yield* provide(
+            ephemeral
+              ? withPageTransaction(pageDir, {}, (txn) => post(txn, null))
+              : withCheckedSource(pageDir, ({ tx, checked }) => post(tx, checked)),
           );
 
           if (!outcome.repeated) {
@@ -992,6 +991,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const postLine: ThreadService["postLine"] = Effect.fn("Thread.postLine")(
         function* (pageDir, threadId, text, options) {
+          yield* presence.readAhead(pageDir);
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
@@ -1004,11 +1004,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     reason: `page is no longer claimed by session ${JSON.stringify(options.session)}`,
                   });
                 }
-                const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                const owed = work.replyOwed(threadId);
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const owed = reading.work.replyOwed(threadId);
                 if (owed === null || owed.kind !== "reply") return null;
                 if (!(yield* options.fence(txn))) return null;
-                return yield* appendReplyLocked(txn, {
+                return yield* appendReplyLocked(txn, reading, {
                   agent: current.claim.agent,
                   session: current.claim.id,
                   parent: owed.parent,
@@ -1023,13 +1023,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const failAnswer: ThreadService["failAnswer"] = Effect.fn("Thread.failAnswer")(
         function* (pageDir, responds, failure, text, options) {
+          yield* presence.readAhead(pageDir);
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
                 const repeated = findAttempted(txn.events, options.attempt);
                 if (repeated !== undefined) return repeated;
-                const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                const answer = work.answerByInput.get(responds);
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const answer = reading.work.answerByInput.get(responds);
                 if (answer === undefined) return null;
                 if (options.fence !== undefined && !(yield* options.fence(txn))) {
                   return null;
@@ -1042,7 +1043,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     failure,
                   });
                 }
-                return yield* appendReplyLocked(txn, {
+                return yield* appendReplyLocked(txn, reading, {
                   ...(options.identity ?? {}),
                   parent: answer.parent,
                   text,

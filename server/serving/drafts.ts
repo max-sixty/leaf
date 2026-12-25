@@ -322,6 +322,7 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
     Effect.gen(function* () {
       const candidateAttempts = [
         attempt,
+        ...expect,
         ...Object.values(working.drafts).map((rec) => rec.attempt),
       ];
       const admitted = yield* admittedAttempts(pageDir, candidateAttempts);
@@ -363,6 +364,15 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
 
       let written = current === null || expect.has(current.attempt);
       const putAway = effectiveRecord.settled === true && !isAdmitted;
+      const late = new Set<string>();
+      if (written || isAdmitted) {
+        for (const named of expect) {
+          if (named === attempt || named === current?.attempt || admitted.has(named)) {
+            continue;
+          }
+          for (const key of cancelledKeys({ attempt: named })) late.add(key);
+        }
+      }
       let addedCount = 0;
 
       if (putAway) {
@@ -376,11 +386,12 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
         if (written && current !== null) {
           for (const key of cancelledKeys(current)) keys.add(key);
         }
-        for (const key of keys) {
-          if (working.cancelled[key] !== true) {
-            working.cancelled[key] = true;
-            addedCount += 1;
-          }
+        for (const key of keys) late.add(key);
+      }
+      for (const key of late) {
+        if (working.cancelled[key] !== true) {
+          working.cancelled[key] = true;
+          addedCount += 1;
         }
       }
 

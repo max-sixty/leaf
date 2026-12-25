@@ -477,6 +477,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
                   ),
                 );
             }
+            yield* presence.readAhead(claim.page);
             const pageWaits = yield* withPageTransaction(claim.page, {}, (txn) =>
               Effect.gen(function* () {
                 const reading = yield* presence.readWork(txn.pageDir, txn.events);

@@ -1275,7 +1275,7 @@ function renderPageRow(
     : closing
       ? requestedLine("Close requested")
       : null;
-  const meta = rowTooltipDetail(page);
+  const meta = rowTooltipDetail(page, lead);
   const age = liveAge(h, page.activity.ts);
   const button = h.button
     .ref(RowRef.at(page.page_key))

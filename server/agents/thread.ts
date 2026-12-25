@@ -9,6 +9,7 @@ import {
   Layer,
   Path,
   type PlatformError,
+  Predicate,
   Schema,
 } from "effect";
 import { actingOn, noteFindings } from "../platform/command-result";
@@ -793,23 +794,35 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     ]);
                   }
                   if (moving) {
-                    const captured = yield* provide(
+                    const capture = (element: string | undefined) =>
                       capturePageAnchor(
                         txn.pageDir,
                         txn.events,
-                        {
-                          quote: options?.quote,
-                          element: options?.element,
-                          part: options?.part,
-                        },
+                        { quote: options?.quote, element, part: options?.part },
                         {
                           reading: checked.reading,
                           revision: checked.revision.candidate,
                           artifact: checked.artifact!,
                         },
                         work,
-                      ),
-                    );
+                      );
+                    let captured = yield* provide(capture(options?.element));
+                    // Words the files don't hold once, as a patch's lines, are looked for
+                    // where the thread stood, while the page still holds that.
+                    const stood = thread.anchor?.element;
+                    if (
+                      Predicate.isString(stood) &&
+                      captured.findings.length > 0 &&
+                      captured.anchor["element"] === null
+                    ) {
+                      captured = yield* provide(
+                        capture(stood).pipe(
+                          Effect.catchTag("RefusedError", () =>
+                            Effect.succeed(captured),
+                          ),
+                        ),
+                      );
+                    }
                     eventFields["anchor"] = captured.anchor;
                     placedFindings.push(...captured.findings);
                   } else if (detach) {

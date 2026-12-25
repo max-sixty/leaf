@@ -54,6 +54,8 @@ export interface FoldedThread {
   readonly root: FoldedMessage;
   title: string | null;
   anchor: ServedAnchor | null;
+  /** Every anchor the thread has had, with the revision that set it (`anchorAt`). */
+  readonly anchors: Array<readonly [revision: number, anchor: ServedAnchor | null]>;
   readonly msgs: Array<FoldedMessage>;
   readonly edits: Array<FoldedEdit>;
   readonly turns: Array<EventRecord>;
@@ -62,6 +64,19 @@ export interface FoldedThread {
   answered_by: EventRecord | null;
   closed_by_user: boolean;
 }
+
+const placeThread = (
+  thread: FoldedThread,
+  event: EventRecord,
+  anchor: ServedAnchor | null,
+): void => {
+  thread.anchor = anchor;
+  thread.anchors.push([event.revision ?? 0, anchor]);
+};
+
+/** Where a thread stands on `revision`: the last place no later revision set. */
+export const anchorAt = (thread: FoldedThread, revision: number): ServedAnchor | null =>
+  thread.anchors.findLast(([since]) => since <= revision)![1];
 
 export const spokenMessages = (thread: FoldedThread): Array<FoldedMessage> =>
   thread.msgs.filter((m) => m.withdrawn === undefined);
@@ -833,7 +848,7 @@ export const buildThreads = (
       for (const [movedId, anchor] of Object.entries(e.moved)) {
         const thread = threads.get(movedId);
         if (thread !== undefined) {
-          thread.anchor = anchor;
+          placeThread(thread, e, anchor);
         }
       }
     }
@@ -854,6 +869,7 @@ export const buildThreads = (
         root: message,
         title: e.title ?? null,
         anchor: message.anchor ?? null,
+        anchors: [[0, message.anchor ?? null]],
         msgs: [message],
         edits: [],
         turns: [],
@@ -910,7 +926,7 @@ export const buildThreads = (
         thread.title = e.title;
       }
       if (Object.hasOwn(e, "anchor")) {
-        thread.anchor = e.anchor ?? null;
+        placeThread(thread, e, e.anchor ?? null);
       }
     }
   }

@@ -592,7 +592,7 @@ def _place(
         # Words the files don't hold once, as a patch's lines, are looked for where the
         # thread stood, while the page still holds that.
         stood = (before["anchor"] or {}).get("element")
-        if stood and event["anchor"]["element"] is None:
+        if stood and found and event["anchor"]["element"] is None:
             with suppress(Rejected):
                 event["anchor"], found = capture(stood, part)
         return True, found

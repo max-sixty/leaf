@@ -3833,19 +3833,12 @@ const DiffThreads = UiAtom.family(
     return Atom.make((get): DiffThreadInfo => {
       const scoped = readThreads(get, regionId);
       const commentable = Boolean(scoped.commentable);
-      const outdated = scoped.outdated;
       const composing = scoped.composing;
       const seatSet = new Set<string>();
       const unresolvedSet = new Set<string>();
       for (const thread of scoped.threads) {
-        const anchor = thread.anchor;
-        const datum =
-          anchor?.datum ??
-          scoped.places
-            .get(thread.id)
-            ?.closest("[data-lf-datum]")
-            ?.getAttribute("data-lf-datum");
-        if (anchor?.element !== regionId || !datum || outdated.has(thread.id)) continue;
+        const datum = scoped.datums.get(thread.id);
+        if (!datum) continue;
         seatSet.add(datum);
         if (!thread.resolved) unresolvedSet.add(datum);
       }

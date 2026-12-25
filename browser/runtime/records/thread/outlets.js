@@ -241,7 +241,9 @@ function seatable(
   if (placement.datumElement) return true;
   return !anchor.datum && seat === anchor.element && placement.kind === "element";
 }
-const datumOf = (
+/** The datum `anchor` stands on: the one it names, or the one placement found an agent's
+ *  quote in. */
+export const datumOf = (
   anchor        ,
   placement                                            ,
 )                =>

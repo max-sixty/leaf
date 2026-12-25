@@ -21,7 +21,12 @@ import {
 } from "effect";
 import { Command } from "effect/cli";
 import { writeFdLine } from "./fs-ops";
-import { ExitStatusError, findingToJson, type StructuredFinding } from "./refusals";
+import {
+  ExitStatusError,
+  RefusedError,
+  findingToJson,
+  type StructuredFinding,
+} from "./refusals";
 
 const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
 const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
@@ -233,6 +238,22 @@ export const resultCommand = <
       const adviceRef = yield* Ref.make<AdviceCollectorState>({ notes: [] });
       const value = yield* handler(input).pipe(
         Effect.provideService(AdviceCollector, Option.some(adviceRef)),
+        Effect.catch((error) =>
+          Ref.get(adviceRef).pipe(
+            Effect.flatMap(({ notes }) =>
+              Effect.fail(
+                error instanceof RefusedError && notes.length > 0
+                  ? new RefusedError({
+                      reason: error.reason,
+                      exitCode: error.exitCode,
+                      cause: error.cause,
+                      findings: [...(error.findings ?? []), ...notes],
+                    })
+                  : error,
+              ),
+            ),
+          ),
+        ),
       );
       const { deliver, notes } = yield* Ref.get(adviceRef);
       const exitCode = options?.exitCode?.(value) ?? 0;

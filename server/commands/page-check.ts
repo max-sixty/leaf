@@ -6,6 +6,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { LiveServingLayer } from "../serving-layer";
 import { cmdPageCheck, PageCheckCommandResultSchema } from "../pages/page-check";
 import { resultCommand } from "../platform/command-result";
+import { BROWSER_EXECUTABLE_VARS } from "../platform/playwright";
 import { resolvePageDir } from "../storage/files";
 
 export const pageCheckCommand = resultCommand(
@@ -17,7 +18,7 @@ export const pageCheckCommand = resultCommand(
     render: Flag.Boolean("render").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
-        "also run the browser render check across desktop and narrow viewports",
+        "also check the drawn page's layout, from a phone to a wide window, and save more screens, which takes longer",
       ),
     ),
   },
@@ -29,8 +30,11 @@ export const pageCheckCommand = resultCommand(
     }).pipe(Effect.provide(LiveServingLayer)),
   { exitCode: (report) => report.status },
 ).pipe(
-  Command.withShortDescription("Check a page's saved source and browser rendering."),
+  Command.withShortDescription("Check the saved page source."),
   Command.withDescription(
-    "Validate PAGE's saved markup, layer, and captured resources, then draw it in a browser. With --render, also sweep widths and verify widget rendering.",
+    "Check PAGE/index.html without making it live.\n\n" +
+      "Prints `findings`, each an `error`, which exits 1, or `advice`. Reads the markup, then draws the page in a browser, which runs its code and saves a picture of it as the user's window opens it, named in `browser.screens`. " +
+      `The browser is Firefox where the user last viewed the page in it and this host has it, else the executable ${BROWSER_EXECUTABLE_VARS.join(" or ")} names, else the installed Chrome, else the first browser on PATH. ` +
+      "`browser` says what ran there, and is null where an error left nothing to draw.",
   ),
 );

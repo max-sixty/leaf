@@ -62,7 +62,7 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
   const presence = yield* Presence;
   const delivery = yield* Delivery;
 
-  const held = yield* claims.list(sessionId);
+  const held = yield* claims.held(sessionId);
   const batches: Array<DeliveryBatch> = [];
   let wakes = false;
 

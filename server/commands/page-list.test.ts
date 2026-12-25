@@ -554,7 +554,7 @@ describe("commands/page-list", () => {
             kind: "pid",
             pid: 999_999_999,
           });
-          yield* claims.publish(deadPage, {
+          yield* PAGE_CLAIM.write((yield* StateHome).claimPath(deadPage), {
             page: deadPage,
             ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "sub-claude-dead",

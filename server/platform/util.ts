@@ -88,6 +88,16 @@ export const findOnPath = (
 export const findExecutable = (command: string): Effect.Effect<string | undefined> =>
   readEnv("PATH").pipe(Effect.flatMap((pathEnv) => findOnPath(command, pathEnv)));
 
+/** Read every byte of Effect's `Stdio.stdin`. */
+export const readStdinBytes: Effect.Effect<
+  Uint8Array,
+  PlatformError.PlatformError,
+  Stdio.Stdio
+> = Effect.gen(function* () {
+  const stdio = yield* Stdio.Stdio;
+  return Buffer.concat(yield* Stream.runCollect(stdio.stdin));
+});
+
 /** Read all UTF-8 text from Effect's `Stdio.stdin`. */
 export const readStdin: Effect.Effect<
   string,

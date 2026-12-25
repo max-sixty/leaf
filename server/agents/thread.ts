@@ -808,6 +808,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                           {
                             reading: checked.reading,
                             revision: checked.revision.candidate,
+                            artifact: checked.artifact!,
                           },
                           work,
                         ),

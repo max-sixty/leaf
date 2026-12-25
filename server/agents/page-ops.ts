@@ -35,6 +35,7 @@ import {
   loggedIds,
 } from "../records/events";
 import { noteObservation } from "../records/observations";
+import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import {
   type SourceCheck,
@@ -56,6 +57,7 @@ import {
   unsent,
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
+import { readData } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { type Passages, collapse, drawnMarkup, pagePassages } from "../source/passages";
@@ -267,6 +269,24 @@ export const agentFindings = {
       `can't anchor in revision r${revision}: ${error}${held ? `; ${held}, while \`--element\` takes an element id the page's markup declares` : ""}`,
       { revision, error, held },
       { refuses: true, keeps: KEEPS_PASSAGE },
+    ),
+  uncheckedPart: (element: string, part: string): StructuredFinding =>
+    makeStructuredFinding(
+      "unchecked-part",
+      "advice",
+      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
+      { element, part },
+    ),
+  partOnWhole: (
+    element: string,
+    part: string,
+    drew: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "part-on-whole",
+      "advice",
+      `#${element} drew no part ${formatQuoted(part)} when the page was last drawn, so the thread stands on the whole visual until the visual draws that part; it drew ${drew.join(", ")}`,
+      { element, part, drew },
     ),
   unplacedQuote: (
     quote: string,
@@ -787,6 +807,34 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
 });
 
 /**
+ * What the page's last drawing of the visual `element` says of a thread on `part`: a
+ * note to give beside it, or a refusal where the page would show the thread nowhere.
+ */
+const drawnPart = (
+  element: string,
+  part: string,
+  visual: DrawnVisual | undefined,
+): Result.Result<StructuredFinding | null, string> => {
+  if (visual === undefined) {
+    return Result.succeed(agentFindings.uncheckedPart(element, part));
+  }
+  const drew = visual.parts.map(({ id }) => id);
+  if (drew.includes(part) || (visual.whole && drew.length === 0)) {
+    return Result.succeed(null);
+  }
+  if (visual.whole) {
+    return Result.succeed(agentFindings.partOnWhole(element, part, drew));
+  }
+  const named =
+    drew.length > 0
+      ? `it drew ${drew.join(", ")}. Name one of those, or leave`
+      : "it drew no part at all. Leave";
+  return Result.fail(
+    `#${element} drew no part ${formatQuoted(part)} when the page was last drawn; ${named} out --part to put the thread on the whole visual`,
+  );
+};
+
+/**
  * Capture an anchor against the active or candidate revision's `SourceDocument`
  * and `ComposedRegistry` (with retired/rewritten passages applied).
  */
@@ -798,10 +846,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly element?: string | undefined;
     readonly part?: string | undefined;
   },
-  source?:
-    | LoadedRevision
-    | { readonly reading: SourceReading; readonly revision: number }
-    | null,
+  source?: Pick<LoadedRevision, "reading" | "revision" | "artifact"> | null,
   work?: WorkState,
 ): Effect.fn.Return<
   {
@@ -812,14 +857,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const canonical = yield* canonicalPath(pageDir);
-  const active =
-    source !== undefined && source !== null && "reading" in source
-      ? source
-      : yield* loadActiveRevision(
-          canonical,
-          events,
-          source as LoadedRevision | null | undefined,
-        );
+  const active = source ?? (yield* loadActiveRevision(canonical, events, undefined));
   if (active === null) {
     const anchor: Record<string, unknown> = { element: target.element ?? null };
     if (target.quote) anchor["quote"] = collapse(target.quote);
@@ -836,16 +874,26 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     target.element ?? null,
     { decided, rewrites, part: target.part ?? null },
   );
-  if (Result.isFailure(result)) {
-    const held =
-      target.element && work !== undefined
-        ? loggedId(canonical, work, target.element)
-        : null;
-    return yield* refusedFromFindings([
-      agentFindings.unanchorable(active.revision, result.failure.message, held),
+  const unanchorable = (error: string) =>
+    refusedFromFindings([
+      agentFindings.unanchorable(
+        active.revision,
+        error,
+        target.element && work !== undefined
+          ? loggedId(canonical, work, target.element)
+          : null,
+      ),
     ]);
-  }
+  if (Result.isFailure(result)) return yield* unanchorable(result.failure.message);
   const findings: Array<StructuredFinding> = [];
+  const { element, part } = result.success.anchor;
+  if (element !== null && part !== undefined) {
+    const { version } = yield* readData(canonical, active.reading.registry);
+    const drawn = yield* drawnVisuals(canonical, active.artifact.digest, version);
+    const checked = drawnPart(element, part, drawn[element]);
+    if (Result.isFailure(checked)) return yield* unanchorable(checked.failure);
+    if (checked.success !== null) findings.push(checked.success);
+  }
   if (result.success.note !== null) {
     const note = result.success.note;
     const foundCount =

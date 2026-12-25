@@ -47,6 +47,9 @@ const madePage = Effect.fn("test.madePage")(function* (
           ...(JSON.parse(stdout) as {
             readonly id: string;
             readonly error: string;
+            readonly widget?: {
+              readonly parts?: ReadonlyArray<{ readonly id: string }>;
+            };
             readonly findings?: ReadonlyArray<{
               readonly code: string;
               readonly text: string;
@@ -820,6 +823,37 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `the HTML in the ${kind} doesn't draw`,
         ]),
       );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a thread goes on a part only where its picture drew it", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage(
+        '<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  Seed([Seed]) --> Hopper{Full?}\n</pre></lf-diagram>',
+        ["default", "diagram"],
+      );
+      const on = (part: string) =>
+        leaf(
+          ...["thread", "create", pageDir, "--element=flow", `--part=${part}`],
+          ...["--title=T", "--text=x"],
+        );
+      const unchecked = yield* on("node:Seed");
+      assert.deepStrictEqual(
+        [unchecked.exitCode, codes(unchecked)],
+        [0, ["unchecked-part"]],
+      );
+
+      const { widget } = yield* leaf("page", "state", pageDir, "flow");
+      assert.includeMembers(
+        (widget?.parts ?? []).map(({ id }) => id),
+        ["node:Seed", "node:Hopper"],
+      );
+
+      const drawn = yield* on("node:Seed");
+      assert.deepStrictEqual([drawn.exitCode, codes(drawn)], [0, []]);
+      const wrong = yield* on("node:Nope");
+      assert.deepStrictEqual([wrong.exitCode, codes(wrong)], [1, ["unanchorable"]]);
+      assert.include(wrong.error, "it drew node:Seed, node:Hopper");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

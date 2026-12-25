@@ -237,7 +237,7 @@
   "$data": {
     "contracts": {
       "correspondence": {
-        "description": "The letters of one morning. `letters` holds each writer with every message between them and the reader, oldest first and today’s last, and the points an agent drew from them. A point’s `lines` quote messages word for word. `say` holds the paragraph the reply gets for each answer, and `reply` their order, where `@id` stands for a point. `careful` marks the one danger of the morning: it stays in view, with its `warn` under what to look at again, until a letter is handed over that raises it with the answer `safe` names. `{name}` in any words is filled from the letter’s `facts`. `left` lists the mail not shown, by reason, each as sender, subject and words, and `yesterday` what came of the last letters handed over. `diary` holds what was in the reader’s calendar already. A point’s `cal` gives a calendar entry for each answer, whose `own` marks one that stands whether or not a reply is sent.",
+        "description": "The letters of one morning. `letters` holds each writer with every message between them and the reader, oldest first and today’s last, and the points an agent drew from them. A point’s `lines` quote messages word for word. `drafted_reply` is the reader’s answer to that writer as drafted, a paragraph an entry, which the page shows beside the letter. An entry `@id` stands for a point, and gets the paragraph that point’s `say` holds for the answer chosen. `careful` marks the one danger of the morning: it stays in view, with its `warn` under what to look at again, until a letter is handed over that raises it with the answer `safe` names. `{name}` in any words is filled from the letter’s `facts`. `left` lists the mail not shown, by reason, each as sender, subject and words, and `yesterday` what came of the last letters handed over. `diary` holds what was in the reader’s calendar already. A point’s `cal` gives a calendar entry for each answer, whose `own` marks one that stands whether or not a reply is sent.",
         "schema": {
           "type": "object",
           "properties": {
@@ -254,7 +254,7 @@
                   "short",
                   "facts",
                   "points",
-                  "reply",
+                  "drafted_reply",
                   "messages"
                 ]
               }

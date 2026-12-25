@@ -414,7 +414,7 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
        shared Python test helpers, `tests/journeys/`, and `dev/leaf_dev/` off internal
        `leaf.*` imports (onto `bin/leaf` and on-disk files). Triage `tests/model/`
        (~70k lines; 71/77 files import `leaf`) with an explicit ledger before deletion,
-       add CI `LEAF_BIN` coverage running `tests/e2e` against the Bun server, verify
+       add CI coverage running `tests/e2e` against the Bun server, verify
        all harness journeys (Claude Code, Codex, Pi, Antigravity), move non-Python
        assets out of `src/leaf/` (`turn-end-check.md` and `src/leaf/*.md`) to their
        owning `server/` locations, switch `build/browser/contract-types.mjs` off
@@ -456,13 +456,13 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   `server/source/registry.ts` emit Effect's native Schema messages
   (`SchemaIssue.makeFormatterStandardSchemaV1()`) rather than inspecting internal
   Effect AST issue annotations.
-- **Bring `worker/leaf_website/` into Wave 3 and run `tests/e2e` against Bun via
-  `LEAF_BIN`:** Wave 3 flips `PageServer`, hooks/delivery/wake/agents, and remaining
+- **Bring `worker/leaf_website/` into Wave 3 and run `tests/e2e` against
+  Bun:** Wave 3 flips `PageServer`, hooks/delivery/wake/agents, and remaining
   CLI commands together on `@1` records (no temporary Python hook bridge) while early
   standalone deletions (`Stage 2G+2H`, `Stage 3C-1`, `page state`) still land ahead of
   it. Port `worker/leaf_website/` (`worker/server/`, replacing 2,929 Python lines and
   10.5k Python test lines and freeing 78% of `src/leaf/`) alongside Wave 3, and add CI
-  `LEAF_BIN` coverage running `tests/e2e` against the Bun server.
+  coverage running `tests/e2e` against the Bun server.
 - **Decouple surviving Python test support and `dev/leaf_dev/` off internal `leaf.*`
   imports now:** replace the hot `leaf.*` imports in shared Python test helpers and
   `tests/journeys/`, and switch `dev/leaf_dev/` onto `bin/leaf` and on-disk files in

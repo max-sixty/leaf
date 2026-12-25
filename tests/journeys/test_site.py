@@ -329,8 +329,8 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
 
 
 def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
-    """On a phone the site's first two routes stand above it, and it moves down by their
-    height."""
+    """The site's first two routes stand above it on a phone, where it moves down by their
+    height, and take no room in a wider window."""
     source = named_source("wt-merge")
     normal = open_page(browser, serve(source))
     published = open_page(browser, f"{hosted}/examples/wt-merge/")
@@ -340,7 +340,7 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
           const node = document.querySelector(selector);
           const box = node.getBoundingClientRect();
           const routes = document.querySelector('body > .example-nav');
-          const above = node.closest('main') && routes
+          const above = innerWidth < 704 && node.closest('main') && routes
             ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
@@ -358,21 +358,29 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             rendered(page)
         assert published.evaluate(layout) == normal.evaluate(layout)
         routes = published.locator("body > .example-nav a:visible")
-        expect(routes).to_have_text(["leaf", "Examples"] if width == 390 else [])
+        expect(routes).to_have_text(["leaf", "Examples"])
 
 
-def test_an_example_on_a_phone_leads_back_to_its_own_card(hosted, browser):
-    """The front page and the gallery are long, and an app's own browser has no Back."""
-    page = browser.new_page(viewport={"width": 390, "height": 664})
+@pytest.mark.parametrize("width", (390, 1280))
+def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser, width):
+    """The gallery is long, and an app's own browser has no Back."""
+    page = browser.new_page(viewport={"width": width, "height": 664})
     example = "/examples/notification-playground/"
-    for name, route in (("leaf", "/"), ("Examples", "/examples/")):
+    for name, route, arrives_at in (
+        ("leaf", "/", "h1"),
+        (
+            "Examples",
+            "/examples/#example-notification-playground",
+            f'a[href="{example}"]',
+        ),
+    ):
         page.goto(f"{hosted}{example}")
         wait_until_ready(page)
         routes = page.locator("body > .example-nav")
         routes.get_by_role("link", name=name, exact=True).click()
-        page.wait_for_url(f"{hosted}{route}#example-notification-playground")
+        page.wait_for_url(f"{hosted}{route}")
         wait_until_ready(page)
-        expect(page.locator(f'a[href="{example}"]')).to_be_in_viewport()
+        expect(page.locator(arrives_at)).to_be_in_viewport()
 
 
 def test_product_pages_are_published_as_complete_page_records(site):

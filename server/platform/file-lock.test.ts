@@ -649,4 +649,34 @@ describe("FileLock", () => {
       for (const child of takers) assert.isTrue(yield* child.isRunning);
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
+
+  it.live("still gets its turn once its copy of Leaf has been removed", () =>
+    Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-gone-" });
+      const lockPath = path.join(dir, "busy.lock");
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const real = globalThis.Worker;
+          globalThis.Worker = class extends real {
+            constructor() {
+              super(`file://${dir}/gone.ts`);
+            }
+          };
+          return real;
+        }),
+        (real) => Effect.sync(() => (globalThis.Worker = real)),
+      );
+
+      const held = yield* Scope.make();
+      yield* locks.acquire(lockPath).pipe(Scope.provide(held));
+      const waiter = yield* Effect.forkChild(
+        locks.withLock(lockPath, () => Effect.void),
+      );
+      yield* Effect.sleep("100 millis");
+      yield* Scope.close(held, Exit.void);
+      yield* Fiber.join(waiter);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
 });

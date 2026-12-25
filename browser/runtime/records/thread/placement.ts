@@ -177,9 +177,10 @@ export const partLanding = (at: LandingTarget, part: ThreadPart) => {
 // A message or reply in the page's flow, as under a line of a diff, skips the second
 // landing where the place and it don't fit the room together, and so does any part
 // inside a place taller than its room, as in a seat inside its element, since
-// landing the place would scroll the part back out of view. A card stands fixed over the
-// page by its thread's place, so an arrival in it, as `q` reaching a question in an
-// agent's answer, lands here too.
+// landing the place would scroll the part back out of view. The code round such a message
+// or reply still scrolls across to the place, so the reader who scrolls up finds it. A
+// card stands fixed over the page by its thread's place, so an arrival in it, as `q`
+// reaching a question in an agent's answer, lands here too.
 export function threadLanding(
   id: string,
   target: FocusDestination | null,
@@ -196,6 +197,7 @@ export function threadLanding(
   const late =
     !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
   const beside = late ? "nearest" : block;
+  if (late) scroll.push({ at: where, block: null });
   scroll.push({
     at: where,
     block: beside,

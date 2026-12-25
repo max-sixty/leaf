@@ -13,6 +13,7 @@ import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,
+  rendered,
   resized,
   sending,
   waitForRevision,
@@ -194,7 +195,8 @@ async function openVisual(
   serve: ServeFixture,
   part?: string,
   attributes = "",
-): Promise<void> {
+  comments = part === undefined ? [] : [partComment("visual", part)],
+) {
   const served = await serve(
     leafPage(
       "registered visual parts",
@@ -220,19 +222,20 @@ async function openVisual(
         },
         "visual-fixture.js",
       ),
-      events: part === undefined ? [] : [partComment("visual", part)],
+      events: comments,
     },
   );
   await openPage(page, served.url);
+  return served;
 }
 
-const partComment = (element: string, part: string) => ({
+const partComment = (element: string, part?: string) => ({
   kind: "comment",
-  id: `${part}-comment`,
+  id: `${part ?? "whole"}-comment`,
   author: "user" as const,
   revision: 1,
   text: "Why does this branch?",
-  anchor: { element, part },
+  anchor: part === undefined ? { element } : { element, part },
 });
 
 test("a package's visual gets nested hits and can narrow a paint surface", async ({
@@ -276,6 +279,40 @@ test("a part drawn in another state stands on its visual until travel reveals it
   await expect(page.locator("#visual")).not.toHaveAttribute("data-lf-mark", /.*/);
   await expectDrawnIn(diamond);
 });
+
+for (const by of ["user", "agent"] as const)
+  test(`the ${by}'s Resolve opens the comment on an undrawn part, which the visual ${by === "user" ? "then draws" : "leaves undrawn"}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await openVisual(page, serve, undefined, " staged", [
+      partComment("visual"),
+      partComment("visual", "inner"),
+    ]);
+    await resized(page, 1800, 900);
+    await page.locator(".lf-margin-marker").first().click();
+    const card = page.locator(".lf-margin-preview .lf-page-thread");
+    const resolve = card.getByRole("button", { name: "Resolve thread", exact: true });
+    const inner = page.locator("#inner");
+    await expect(card).toHaveAttribute("data-lf-thread", "whole-comment");
+    await expect(inner).toBeHidden();
+    if (by === "user") await resolve.click();
+    else {
+      await resolve.focus();
+      served.appendEvent({
+        kind: "resolve",
+        author: "agent",
+        agent: "Claude",
+        thread: "whole-comment",
+      });
+    }
+    await expect(card).toHaveAttribute("data-lf-thread", "inner-comment");
+    if (by === "user") await expect(inner).toBeVisible();
+    else {
+      await rendered(page);
+      await expect(inner).toBeHidden();
+    }
+  });
 
 test("a visual part replays its comment and takes a new one from a click", async ({
   page,

@@ -254,6 +254,15 @@
     align-items: center;
     gap: 0.35em;
     color: var(--lf-quiet);
+    > .lf-compose-press {
+      flex: none;
+    }
+    &.lf-fp-error-line {
+      color: var(--lf-danger-ink);
+      > [data-lf-voice] {
+        cursor: pointer;
+      }
+    }
   }
   .lf-fp-row:has(> .lf-fp-ready) {
     flex-wrap: wrap;
@@ -1299,6 +1308,14 @@
   .lf-fp-head > .lf-fp-aux {
     flex: none;
     margin-inline-start: auto;
+  }
+  /* When a narrow phone holds both Next unread and the sibling-thread switcher, wrap the
+     thread presses within the card rather than letting them run past its edge. */
+  .lf-fp-head > .lf-fp-thread-controls:has(.lf-margin-preview-nav) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: max(2px, 2 * var(--lf-reach-room));
   }
   /* A list's tabs stand on the row, which their growing view never moves, and read
      with the view they steer, above the row's hairline. Their reach stops short of the

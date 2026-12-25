@@ -42,10 +42,13 @@ import {
 } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
+import { sameFields } from "../base/snapshot.js";
 import { currentLocationIn } from "../dom/focus.js";
 
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { annotationInventory } from "../features/annotation-inventory.js";
+import { findThreadEntry } from "../features/margin-model.js";
 
 
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
@@ -485,14 +488,28 @@ export function createPanelThread({
     };
   }
 
+  // The open thread's sibling row and index when two or more threads share its margin
+  // entry; the head line reads `index/count` from it and stepping takes its neighbour.
+  // Isolated by shallow equality so unrelated inventory updates don't redraw the panel.
+  const siblingRowAtom = Atom.make((get) => {
+    const thread = panelThread(get);
+    if (!thread?.anchor) return null;
+    const found = findThreadEntry(get(annotationInventory.atom).entries, thread.key);
+    return found && found.choice.items.length >= 2
+      ? { key: thread.key, items: found.choice.items, index: found.index }
+      : null;
+  }).pipe(Atom.withEquality(sameFields));
+
   // What the view's head line says of the open thread (panel-view.js, `headView`): the
-  // thread's controls as the view's card draws it, held news included (card.ts), and Show
-  // on page where the page draws it.
+  // thread's controls as the view's card draws it, held news included (card.ts), its
+  // place among sibling threads on the same margin entry, and Show on page where the
+  // page draws it.
   function head(get          ) {
     const thread = panelThread(get);
     if (!thread) return null;
     const shown = get(panelDrawnAtom(thread.key));
     const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
+    const siblings = get(siblingRowAtom);
     return {
       key: thread.key,
       id: thread.id,
@@ -504,6 +521,7 @@ export function createPanelThread({
         resolution: resolutionProps(shown),
         unread: get(panelAtom).unreadSeat ? hasUnread(shown.source) : null,
       },
+      place: siblings ? { index: siblings.index, count: siblings.items.length } : null,
       onPage:
         thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.key))
           ? {
@@ -518,6 +536,20 @@ export function createPanelThread({
   function replySent() {
     visitWith({ landing: { at: "end" } });
     letGoHeight();
+  }
+  // Previous and Next on the head line step between sibling threads sharing this
+  // thread's margin entry without adding a Back step. Keep `placed` threads eligible to
+  // return to a card on widening, and keep non-placed panel threads in the panel.
+  function stepThread(delta        , get          ) {
+    const siblings = get(siblingRowAtom);
+    const item = siblings?.items[siblings.index + delta];
+    if (!item) return;
+    const placed = whereDrawn(get)?.placed;
+    dismissReply(siblings.key);
+    void threadActions.open(item.thread.id, {
+      travel: false,
+      ...(placed ? {} : { reader: "primary" }),
+    });
   }
   // The head line's Show on page, or Show in message where the thread stands for a
   // widget in one.
@@ -534,6 +566,7 @@ export function createPanelThread({
     nextUnread: firstUnread,
     showNews,
     replySent,
+    stepThread,
     showOpenOnPage,
     // The open thread's card's place in the view (records/thread/card.js, `PanelThread`).
     card: { drawn, resolving },

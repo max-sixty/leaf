@@ -30,6 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
+import { coarsePointer } from "../../base/pointer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { sameFields } from "../../base/snapshot.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -648,7 +649,7 @@ export const pickerLayer = Layer.mergeAll(
         switch (command) {
           case "select.mode.open":
             finder.clear();
-            return selectMode.open();
+            return selectMode.open(binding === null && coarsePointer.matches);
           case "page.search.open":
             return finder.open();
           case "page.search.next":

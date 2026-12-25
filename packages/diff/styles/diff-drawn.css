@@ -298,6 +298,11 @@
     min-width: 0;
     min-block-size: 1lh;
     padding-inline: calc(var(--lf-diff-gutter) + 2ch) 8px;
+    /* What a landing brings into view clears the numbers, which stick over the code. */
+    &,
+    & * {
+      scroll-margin-inline-start: var(--lf-diff-code-at);
+    }
   }
   .lf-diff-line > [data-line]::before {
     position: absolute;

@@ -34,6 +34,7 @@ import {
 import { contents, strictRef } from "./lib/effect-helpers.js";
 
 
+import { describeFailure } from "./lib/exception.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText,             } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
@@ -759,6 +760,33 @@ export function HoldReading                                         (
 
 
 
+// The options in which a widget's module names things for Leaf. One that throws says
+// nothing, so the mistake costs the name and not the comment box, thread or list that
+// asked for it, and the agent is told once the drawing that asks is done.
+const saying = (tag        , options               )                => {
+  const guarded                          = { ...options };
+  for (const name of [
+    "word",
+    "says",
+    "datumLabel",
+    "standIn",
+    "answerWords",
+  ]         ) {
+    const says = options[name]                                                  ;
+    if (!says) continue;
+    guarded[name] = (...given           ) => {
+      try {
+        return says(...given);
+      } catch (error) {
+        const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
+        queueMicrotask(() => reportError(new Error(failed, { cause: error })));
+        return name === "answerWords" ? "" : undefined;
+      }
+    };
+  }
+  return guarded;
+};
+
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
@@ -767,7 +795,7 @@ export function HoldReading                                         (
 export function defineWidget
 
  (tag        , component   , options                = {})    {
-  registerWidgetMeta(tag, options);
+  registerWidgetMeta(tag, saying(tag, options));
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,

@@ -357,6 +357,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       head: { backLabel: null, title: "Thread", quiet: false },
       thread: openThread("t-1", {
         heading: { pending: false, name: "Thread title", titled: true },
+        place: { index: 0, count: 2 },
         onPage: { inMessage: false },
       }),
       stage: {
@@ -457,6 +458,13 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "threads", enters: false }],
       ]);
+      s.expect(Locator.attr("class", "lf-margin-preview-position")).toHaveText("1/2");
+      s.expect(HtmlLocator.role("button", { name: "Previous thread" })).toHaveAttribute(
+        "disabled",
+        "",
+      );
+      s.click(HtmlLocator.role("button", { name: "Next thread" }));
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.stepThread", { delta: 1 }]]);
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.showOnPage", {}]]);
       s.click(HtmlLocator.role("button", { name: "Expand" }));

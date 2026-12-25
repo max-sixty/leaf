@@ -24,7 +24,7 @@ import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.j
 import { union } from "../../lib/rect.js";
 import { under } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
-import { type AtomRead, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import type { Box } from "../../base/box.js";
 import { objectIds } from "../../base/ids.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -62,13 +62,17 @@ const letters = hintState<Candidate>({
 class PickerMeasure extends Context.Service<PickerMeasure, HintMeasure>()(
   "leaf/PickerMeasure",
 ) {}
-/** The letters' chips, which page search hides while it stands over them. */
+// Whether a finger opened the mode from the menu, which has no key to type a letter with.
+// A key that opened it types them, on a phone's own keyboard too.
+const openedByFinger = createStateAtom(false);
+/** The letters' chips: none where a finger opened the mode, or while page search stands
+ *  over them. */
 export const PickerHints = hintChips(
   "PickerHints",
   letters,
   "lf-ui lf-key-chips lf-select-mode-hints",
   PickerMeasure,
-  searchStandsOver,
+  (get) => searchStandsOver(get) || get(openedByFinger.atom),
 );
 
 // One reading of the room the user has, shared by every member of a pass: the clips
@@ -240,7 +244,7 @@ export const selectKeys = (get: AtomRead, searchDoor: KeyRow): KeyScope => {
 };
 
 type SelectModeService = Readonly<{
-  open: () => void;
+  open: (byFinger: boolean) => void;
   /** Gives the user back the letters page search stood over. Search may have moved the
    *  page, so they are read again. */
   resume: () => void;
@@ -303,8 +307,9 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
       };
 
       return SelectMode.of({
-        open: () => {
+        open: (byFinger) => {
           if (!anchoringIsReady(readAtom)) return;
+          openedByFinger.set(byFinger);
           modes.enter(mode);
           void hints.arm((found) =>
             say.announce(

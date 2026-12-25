@@ -87,7 +87,13 @@ import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, type WalkStops } from "../records/walk-pips.js";
 import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
 import { walkLeads } from "../records/walks.js";
-import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
+import {
+  errorFace,
+  errorOver,
+  errorsAtom,
+  Errors,
+  lineError,
+} from "../transport/errors.js";
 import { reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
@@ -295,6 +301,7 @@ export function createField({
     return get(errorsAtom).filter(
       (error) =>
         !error.passed &&
+        !error.line &&
         error.subject === null &&
         (error.draft === null || !shownIn(error.draft, get)),
     );
@@ -369,6 +376,17 @@ export function createField({
       hasFieldDraft(get) ||
       writesIn(get, PAGE_DRAFT);
     return taken ? pageWaits(get) : null;
+  }
+  // The error the panel says over its field (transport/errors.js, `lineError`).
+  function errorLine(get: AtomRead) {
+    const error = lineError(get);
+    return (
+      error && {
+        id: error.id,
+        words: error.message,
+        action: error.press?.stands(get) ? error.press.action : null,
+      }
+    );
   }
   function standing(get: AtomRead) {
     return STANDING_PARTS.map(([, words]) => words(get)).filter(
@@ -669,6 +687,7 @@ export function createField({
       // presses as the head line's (`PressedReopen`).
       reopens: isPress(now.end) && "reopens" in now.end,
       ready: covered(get),
+      error: errorLine(get),
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",

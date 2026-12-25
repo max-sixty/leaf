@@ -3017,9 +3017,8 @@ DIFF_PATCH_CASES = json.loads(
     ids=lambda case: case["id"],
 )
 def test_the_manifest_reads_the_diff_patch_table(case):
-    """A patch lf-diff accepts has two readers in two languages: the widget parses a
-    patch text in the browser, and `patch_manifest.ts` builds the file manifest from a
-    Git patch. Both read the paths of each `files` row of `diff_patch_cases.json`
+    """A patch lf-diff accepts has two readers: the widget parses a patch text in the
+    browser, and `patch_manifest.ts` builds the file manifest from a Git patch. Both read the paths of each `files` row of `diff_patch_cases.json`
     alike; `test_render_anchors.py` reads it for the widget, which alone refuses the
     rest."""
     files = patch_manifest(case["patch"])["files"]
@@ -5111,6 +5110,41 @@ def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
         unread = run(patch=piped)
         assert unread.returncode and not unread.stdout, piped
         assert "diff --git" in unread.stderr, piped
+
+
+@pytest.mark.parametrize("git", ["absent", "lost-an-object"])
+def test_a_piped_patch_needs_no_preimage_git_cannot_give(tmp_path, git):
+    """With no `git` to ask, or with one that loses an object between its two answers, a
+    file goes without `before` and the others keep theirs."""
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    bun = shutil.which("bun", path=f"{os.environ['PATH']}:{Path.home()}/.bun/bin")
+    (binaries / "bun").symlink_to(bun)
+    if git == "lost-an-object":
+        (binaries / "git").write_text(
+            "#!/bin/sh\n"
+            'case "$2" in\n'
+            "--batch-check) printf 'aaaaaaa blob 4\\nbbbbbbb blob 4\\n' ;;\n"
+            "--batch) printf 'aaaaaaa missing\\nbbbbbbb blob 4\\nold\\n\\n' ;;\n"
+            "esac\n"
+        )
+        (binaries / "git").chmod(0o755)
+    patch = "".join(
+        f"diff --git a/{name} b/{name}\nindex {oid}..ccccccc 100644\n"
+        f"--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n"
+        for name, oid in (("lost.txt", "aaaaaaa"), ("kept.txt", "bbbbbbb"))
+    )
+    ran = subprocess.run(
+        [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.ts"],
+        cwd=tmp_path,
+        env={**os.environ, "HOME": str(tmp_path), "PATH": str(binaries)},
+        input=patch,
+        text=True,
+        capture_output=True,
+    )
+    assert ran.returncode == 0, ran.stderr
+    before = [file.get("before") for file in json.loads(ran.stdout)["files"]]
+    assert before == [None, None if git == "absent" else "old\n"]
 
 
 def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(

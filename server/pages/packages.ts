@@ -364,8 +364,11 @@ const readScripts = Effect.fn("packages.readScripts")(function* (
   return scripts;
 });
 
-/** The host's `uv`: `$UV`, or else `uv` on `$PATH` or where uv's installer puts it. */
-export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* () {
+/** The host's `uv`, which runs the Python `script`: `$UV`, or else `uv` on `$PATH` or
+ *  where uv's installer puts it. */
+export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
+  script: string,
+) {
   const { path, uv } = yield* Config.all({
     path: Config.String("PATH").pipe(Config.withDefault("")),
     uv: Config.String("UV").pipe(Config.withDefault("")),
@@ -374,8 +377,10 @@ export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
   if (found === null) {
     return yield* new RefusedError({
       reason:
-        `a package's Python script needs uv, and ${uv ? `UV=${quoteSingle(uv)}` : "`uv`"} is no ` +
-        "executable on `$PATH` or in `~/.local/bin`; install uv or set `UV` to its path",
+        `the Python script ${quoteSingle(script)} needs uv, and ` +
+        `${uv ? `UV=${quoteSingle(uv)}` : "`uv`"} is no executable on \`$PATH\` or in ` +
+        "`~/.local/bin`; install uv with " +
+        "`curl -LsSf https://astral.sh/uv/install.sh | sh`, or set `UV` to its path",
     });
   }
   return found;
@@ -768,11 +773,19 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
   }
 
   const path = pathService.join(scriptsDir, script);
-  const [program, ...options] = script.endsWith(".ts")
-    ? [process.execPath, "--no-install", "--no-env-file", "--config=/dev/null"]
-    : [yield* resolveUvBinary(), "run", "--quiet", "--script"];
+  // Bun takes the first `--` after a script for itself, so give it one of its own.
+  const [program, ...command] = script.endsWith(".ts")
+    ? [
+        process.execPath,
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        path,
+        "--",
+      ]
+    : [yield* resolveUvBinary(script), "run", "--quiet", "--script", path];
   const exitCode = yield* spawner.exitCode(
-    ChildProcess.make(program, [...options, path, ...args], {
+    ChildProcess.make(program, [...command, ...args], {
       env: { LEAF_BIN: yield* launcher() },
       extendEnv: true,
       stdin: "inherit",

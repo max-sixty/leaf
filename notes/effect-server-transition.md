@@ -483,7 +483,7 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   by host `bun >= 1.4.5` with generated, tree-shaken `server/vendor/` bundles +
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
   `dist/leaf.mjs` and no compiled binaries). Keep `bin/leaf`'s five specific Bun
-  refusal messages. Stages 1–3 require both `uv` and `bun`; Stage 4 drops `uv`.
+  refusal messages.
 - **Container CLI routing:** `worker/Dockerfile` and `worker/leaf_website/server.py`
   route through `bin/leaf` (landed in `#11366`) so switched Python CLI handlers can be
   deleted per command without waiting for the hosted website port.

@@ -21,18 +21,18 @@
  * Sections sharing a path travel together, including a native delete/add file-type
  * replacement.
  *
- * The patterns spell out where a line starts and ends, `(?<![^\n])` and `(?![^\n])`,
- * because the `m` flag and `.` also break a line at a carriage return, U+2028 and U+2029,
- * which a patched file may hold within one.
+ * The patterns match `\n` itself, because the `m` flag and `.` also break a line at a
+ * carriage return, U+2028 and U+2029, which a patched file may hold within one. Each
+ * header they read follows a section's `diff --git` line.
  */
 const MAX_BEFORE_BYTES = 256 * 1024;
 const MAX_TOTAL_BEFORE_BYTES = 4 * 1024 * 1024;
-const SECTION = /(?=(?<![^\n])diff --git )/;
-const MOVED = /(?<![^\n])(?:rename|copy) to ([^\n]+)/;
-const INDEX = /(?<![^\n])index ([0-9a-f]+)\.\.[0-9a-f]+/;
-const BINARY = /(?<![^\n])(?:Binary files [^\n]+ differ|GIT binary patch)(?![^\n])/;
-const BINARY_PAYLOAD = /(?<=(?<![^\n])GIT binary patch)(?![^\n])[^]*/;
-const ONE_SIDED = /(?<![^\n])(?:new|deleted) file mode /;
+const SECTION = /(?<=\n)(?=diff --git )/;
+const MOVED = /\n(?:rename|copy) to ([^\n]+)/;
+const INDEX = /\nindex ([0-9a-f]+)\.\.[0-9a-f]+/;
+const BINARY = /\n(?:Binary files [^\n]+ differ|GIT binary patch)(?:\n|$)/;
+const BINARY_PAYLOAD = /(?<=\nGIT binary patch)(?:\n|$)[^]*/;
+const ONE_SIDED = /\n(?:new|deleted) file mode /;
 const GIT_DIFF = [
   "git",
   "diff",
@@ -85,11 +85,16 @@ function preimageOid(patch: string): string | undefined {
 
 /** What `git cat-file` answers for `oids`, or nothing where Git can't read them. */
 function catFile(mode: string, oids: readonly string[]): Buffer {
-  const ran = Bun.spawnSync(["git", "cat-file", mode], {
-    stdin: Buffer.from(oids.map((oid) => `${oid}\n`).join("")),
-    stderr: "ignore",
-  });
-  return ran.exitCode === 0 ? ran.stdout : Buffer.alloc(0);
+  try {
+    const ran = Bun.spawnSync(["git", "cat-file", mode], {
+      stdin: Buffer.from(oids.map((oid) => `${oid}\n`).join("")),
+      stderr: "ignore",
+    });
+    if (ran.exitCode === 0) return ran.stdout;
+  } catch {
+    // No `git` on this machine, which a patch made elsewhere needs only for `before`.
+  }
+  return Buffer.alloc(0);
 }
 
 /** Read small UTF-8 text blobs from the current Git repository in two batch calls. */
@@ -116,10 +121,14 @@ function readGitBlobs(oids: ReadonlySet<string>): ReadonlyMap<string, string> {
   const contents = catFile("--batch", wanted);
   let at = 0;
   for (const oid of wanted) {
-    // Each answer is `<oid> blob <size>`, a line feed, the bytes and another line feed.
+    // Each answer is `<oid> blob <size>`, a line feed, the bytes and another line feed,
+    // or the one line `<oid> missing` for an object gone since the check.
     const start = contents.indexOf("\n", at) + 1;
     if (!start) break;
-    const end = start + Number(contents.toString("latin1", at, start).split(" ")[2]);
+    const [, type, bytes] = contents.toString("latin1", at, start).split(" ");
+    at = start;
+    if (type !== "blob") continue;
+    const end = start + Number(bytes);
     at = end + 1;
     try {
       blobs.set(oid, utf8(contents.subarray(start, end)));
@@ -154,10 +163,12 @@ function patchManifest(source: string) {
   }));
   const blobs = readGitBlobs(new Set(entries.flatMap(({ oid }) => oid ?? [])));
   return {
-    files: entries.map(({ path, patch, oid }) => {
-      const before = oid && blobs.get(oid);
-      return before === undefined ? { path, patch } : { path, patch, before };
-    }),
+    // JSON leaves out a `before` that is undefined.
+    files: entries.map(({ path, patch, oid }) => ({
+      path,
+      patch,
+      before: oid && blobs.get(oid),
+    })),
   };
 }
 
@@ -198,5 +209,3 @@ async function main(args: readonly string[]): Promise<number> {
 }
 
 process.exitCode = await main(process.argv.slice(2));
-
-export {};

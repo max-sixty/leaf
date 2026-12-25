@@ -602,8 +602,8 @@
           <pre><code class="language-bash">ps ax | grep 'leaf.*[s]erver/main.ts'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
-            The first command lists Leaf’s processes, apart from the side panel and the
-            browser. The second shows the address that a page’s server listens on.
+            The first command lists Leaf’s server processes. The second shows the
+            address that a page’s server listens on.
             <code>leaf page list</code> prints each page with its address and session,
             and <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
@@ -840,7 +840,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
         <p id="network-leaf">
           Leaf has no account, no API key, no telemetry and no update check. A page
           loads Leaf’s scripts, styles and fonts from its own server. What you install
-          is all Leaf needs besides Bun, so running it downloads nothing more.
+          is all Leaf needs besides Bun, so starting Leaf and serving a page download no
+          more packages.
           <a class="source" href="https://github.com/max-sixty/leaf/blob/main/bin/leaf"
             >bin/leaf</a
           >
@@ -877,7 +878,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             A Leaf package can also ship a Python script, as the one that imports
             Playwright traces does. Running one takes
             <a href="https://docs.astral.sh/uv/"><code>uv</code></a
-            >, which downloads the Python packages that the script names.
+            >, which downloads the Python packages that the script names, and Python
+            itself where the machine has no version that fits.
           </p>
         </details>
 

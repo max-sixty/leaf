@@ -111,7 +111,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       yield* fs.makeDirectory(emptyHome, { recursive: true });
 
       // 1. Explicit $UV path wins over $PATH and $HOME/.local/bin/uv.
-      const fromExplicit = yield* resolveUvBinary().pipe(
+      const fromExplicit = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({
@@ -124,7 +124,7 @@ describe("pages/packages (resolveUvBinary)", () => {
 
       // 2. Explicit non-executable $UV path fails clearly (no silent fallback).
       const nonExec = yield* makeExe(pathService.join(tmp, "bad"), "uv", false);
-      const badExplicit = yield* resolveUvBinary().pipe(
+      const badExplicit = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { UV: nonExec, PATH: pathBin, HOME: home } }),
@@ -138,7 +138,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       }
 
       // 3. Unset $UV resolves from $PATH.
-      const fromPath = yield* resolveUvBinary().pipe(
+      const fromPath = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { PATH: pathBin, HOME: home } }),
@@ -148,7 +148,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       assert.strictEqual(fromPath, pathUv);
 
       // 4. Missing everywhere fails with a clear RefusedError.
-      const missing = yield* resolveUvBinary().pipe(
+      const missing = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { PATH: "/nonexistent", HOME: emptyHome } }),
@@ -160,6 +160,11 @@ describe("pages/packages (resolveUvBinary)", () => {
       if (missing._tag === "RefusedError") {
         assert.include(missing.reason, "$PATH");
         assert.include(missing.reason, "~/.local/bin");
+        assert.include(missing.reason, "'count.py' needs uv");
+        assert.include(
+          missing.reason,
+          "curl -LsSf https://astral.sh/uv/install.sh | sh",
+        );
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

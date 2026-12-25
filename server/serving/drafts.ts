@@ -127,7 +127,11 @@ const SettledDraftInputSchema = Schema.Struct({
 
 const WriteDraftPayloadSchema = Schema.Struct({
   context: Schema.String.check(Schema.isMinLength(1)),
+  /** The generations the write may replace. */
   expect: Schema.Array(AttemptSchema),
+  /** The browser's own earlier writes that it had no answer to, which this one replaces
+   *  and the store refuses from then on. */
+  unanswered: Schema.optionalKey(Schema.Array(AttemptSchema)),
   record: Schema.Union([ActiveDraftInputSchema, SettledDraftInputSchema]),
 });
 
@@ -312,7 +316,8 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
     ),
   );
   const context = decoded.context;
-  const expect = new Set(decoded.expect);
+  const unanswered = decoded.unanswered ?? [];
+  const expect = new Set([...decoded.expect, ...unanswered]);
   const rawRecord = decoded.record;
   const attempt = rawRecord.attempt;
   const rawSettled = "settled" in rawRecord && rawRecord.settled === true;
@@ -322,7 +327,7 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
     Effect.gen(function* () {
       const candidateAttempts = [
         attempt,
-        ...expect,
+        ...unanswered,
         ...Object.values(working.drafts).map((rec) => rec.attempt),
       ];
       const admitted = yield* admittedAttempts(pageDir, candidateAttempts);
@@ -366,10 +371,8 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
       const putAway = effectiveRecord.settled === true && !isAdmitted;
       const late = new Set<string>();
       if (written || isAdmitted) {
-        for (const named of expect) {
-          if (named === attempt || named === current?.attempt || admitted.has(named)) {
-            continue;
-          }
+        for (const named of unanswered) {
+          if (named === attempt || admitted.has(named)) continue;
           for (const key of cancelledKeys({ attempt: named })) late.add(key);
         }
       }

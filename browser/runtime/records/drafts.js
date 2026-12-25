@@ -72,9 +72,10 @@
    settled that generation.
 
    Each write names the generations it replaces: the one this document last knew the
-   server held, or none, and its own writes still unanswered, which the server then
-   refuses if they reach it later, as after its computer slept. The server takes it only
-   over one it names or over none, and answers with what it holds (`drafts.py`), so words
+   server held, or none (`expect`), and its own earlier writes still unanswered
+   (`unanswered`), which the server then refuses if they reach it later, as after its
+   computer slept. The server takes it only over one it names or over none, and answers
+   with what it holds (`drafts.py`), so words
    another tab or device wrote in the meantime come back in its place. Nothing says
    the user no longer wants this document's words since then (SOUL.md, "Leaf drops
    words the user typed only when it knows they no longer want them"), so the draft
@@ -613,10 +614,23 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
 
-      /** @param expect the generations the write may replace, null for none */
+      // This document's unanswered writes of `ctx` whose words are done with: not one it
+      // is sending, nor one a page before it kept and it has yet to take in.
+      const writtenOver = (ctx        , { ours, record }           ) => {
+        const standing = new Set([
+          record.attempt,
+          ...sending.keys(),
+          ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
+        ]);
+        return [...ours].filter((attempt) => !standing.has(attempt));
+      };
+
+      /** @param expect the generations the write may replace, null for none
+       *  @param unanswered those it replaces and the server refuses from then on */
       const postDraft = (
         context        ,
         expect                   ,
+        unanswered          ,
         record             ,
         keepalive          = false,
       )                                                                    =>
@@ -630,6 +644,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
+              unanswered,
               record,
             }),
             keepalive,
@@ -759,11 +774,6 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         return copy?.pending ? { ...copy, pending: copy.pending } : null;
       };
 
-      // A write never names a generation this document is sending. The server would take it
-      // for one put away, and say so of a message that never reached the log.
-      const notSending = (attempts                     ) =>
-        [...attempts].filter((attempt) => !sending.has(attempt));
-
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a
       // keystroke costs this document a map write and the server a request for each answer
@@ -782,10 +792,13 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                 ours: new Set([...copy.ours, sent.attempt]),
               });
               const over = copy.pending.attempt;
-              const late = notSending(copy.ours).filter((own) => own !== sent.attempt);
-              const answer = yield* postDraft(ctx, [over, ...late], sent, false).pipe(
-                Effect.orElseSucceed(() => null),
-              );
+              const answer = yield* postDraft(
+                ctx,
+                [over],
+                writtenOver(ctx, copy),
+                sent,
+                false,
+              ).pipe(Effect.orElseSucceed(() => null));
               if (!answer) return yield* keepUnsent(ctx);
               // Words written over are done with, whichever tab kept them.
               if (answer.written && over && over !== sent.attempt && !sending.has(over))
@@ -843,8 +856,12 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           const { record, pending, ours } = copy;
           if (pending) {
             draftCache.set(ctx, { ...copy, ours: new Set([...ours, record.attempt]) });
-            const expect = [pending.attempt, ...notSending(ours)];
-            runBeside(postDraft(ctx, expect, record, true).pipe(Effect.ignore));
+            const expect = [pending.attempt, ...ours];
+            runBeside(
+              postDraft(ctx, expect, writtenOver(ctx, copy), record, true).pipe(
+                Effect.ignore,
+              ),
+            );
           }
           runBeside(keepUnsent(ctx, true));
         }

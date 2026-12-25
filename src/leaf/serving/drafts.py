@@ -138,6 +138,7 @@ _WRITE = {
     "properties": {
         "context": {"type": "string", "minLength": 1},
         "expect": {"type": "array", "items": _ATTEMPT},
+        "unanswered": {"type": "array", "items": _ATTEMPT},
         "record": {
             "anyOf": [
                 {**_ACTIVE, "additionalProperties": False},
@@ -239,7 +240,8 @@ def write_draft(page_dir: Path, payload: dict) -> dict:
     ValueError for a write of the wrong shape."""
     if error := schema_error(_WRITE, payload):
         raise ValueError(f"invalid draft: {error}")
-    context, expect, record = payload["context"], payload["expect"], payload["record"]
+    context, record = payload["context"], payload["record"]
+    expect = [*payload["expect"], *payload.get("unanswered", [])]
     attempt = record["attempt"]
     admitted = bool(admitted_attempts(page_dir, [attempt]))
     if admitted and not record.get("settled"):

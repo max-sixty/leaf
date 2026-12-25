@@ -380,6 +380,42 @@ test.describe(
         ));
     }
 
+    test("sent words the log never took come back beside those saved after them", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(NOTED_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await user.newPage();
+        await page.addInitScript(ENDED);
+        await openPage(page, served.url);
+        await writeField(await pageComment(page), FIRST);
+        await storedDrafts(page);
+        await page.route("**/api/event", refuse);
+        await page.route("**/api/drafts*", refuse);
+        let saves = 0;
+        await page.route("**/api/draft", async (route) => {
+          await route.fetch();
+          await refuse(route);
+          saves += 1;
+        });
+        await page.keyboard.press(SEND);
+        const box = await pageComment(page);
+        await writeField(box, "Then");
+        await expect.poll(() => saves).toBe(1);
+        await writeField(box, SECOND);
+        await expect.poll(() => saves).toBeGreaterThan(1);
+        takeBrowserErrors(page);
+        await page.close();
+
+        const p = await openPage(await user.newPage(), served.url);
+        await nothingKept(p);
+        const [kept] = await draftTexts(p);
+        expect(kept).toContain(FIRST);
+        expect(kept).toContain(SECOND);
+      });
+    });
+
     test("refused comment says not sent once across reload", async ({
       page,
       serve,

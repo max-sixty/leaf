@@ -208,7 +208,8 @@ describe("server/serving/drafts", () => {
           // though the draft they were for has been sent since
           const settled = yield* writeDraft(pageDir, {
             context: "comment:p1",
-            expect: ["given_up"],
+            expect: [],
+            unanswered: ["given_up"],
             record: { attempt: "sent_attempt_00001", text: "Will send" },
           });
           expect(settled.record).toBeNull();
@@ -218,6 +219,26 @@ describe("server/serving/drafts", () => {
             record: { attempt: "given_up", text: "Will s" },
           });
           expect(late).toMatchObject({ written: false, settled: true, record: null });
+
+          // Words sent and still unanswered, which later saves only replace, can come back
+          const save = (
+            attempt: string,
+            expected: string[],
+            unanswered: string[] = [],
+          ) =>
+            writeDraft(pageDir, {
+              context: "comment:p1",
+              expect: expected,
+              unanswered,
+              record: { attempt, text: attempt },
+            });
+          yield* save("sent", []);
+          yield* save("next", ["sent"]);
+          yield* save("next, longer", ["sent"], ["next"]);
+          expect(yield* save("sent", ["next, longer"])).toMatchObject({
+            written: true,
+            record: { text: "sent" },
+          });
         }),
       ).pipe(Effect.provide(BaseDeps)),
     );

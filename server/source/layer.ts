@@ -460,8 +460,8 @@ export const provenanceLabel = (provenance: PayloadProvenance): string => {
 };
 
 /**
- * Whether `recorded` (a server's stored `runtime` provenance) belongs to the
- * same Leaf checkout/install and commit as this process.
+ * Whether `recorded`, the provenance a server or an adapter stored as it started, is
+ * of the same Leaf checkout/install and commit as this process.
  */
 export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (recorded: {
   readonly path?: unknown;
@@ -473,8 +473,8 @@ export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (recorde
   FileSystem.FileSystem | Path.Path
 > {
   const root = yield* pluginRoot();
-  const current = yield* payloadProvenance();
   if (recorded.path !== root) return false;
+  const current = yield* payloadProvenance();
   if ((recorded.commit ?? undefined) !== (current.commit ?? undefined)) {
     return false;
   }

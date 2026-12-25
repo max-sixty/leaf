@@ -96,7 +96,12 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       visualViewport.addEventListener("resize", follow);
       const stops = [
         registry.subscribe(typingAtom, () => up && follow()),
-        registry.subscribe(clickOwedAtom, () => stands && follow()),
+        registry.subscribe(clickOwedAtom, (owed) => {
+          // A window still short at a press with nothing typed in has no keyboard.
+          const idle = !up && !registry.get(typingAtom);
+          if (stands || (owed && idle && stated.get("--lf-keyboard-height") != null))
+            follow();
+        }),
       ];
       follow();
       return () => {

@@ -192,7 +192,8 @@ function caretIn(box: Element) {
 // What of `box` to keep in view: its caret, else the box itself. Under a keyboard drawn
 // over the page, Safari has scrolled to the box already.
 const typedAt = (box: Element) =>
-  caretIn(box) ?? (windowHeight() < layoutWindow().bottom ? null : box);
+  caretIn(box) ??
+  (!coarsePointer.matches || windowHeight() < layoutWindow().bottom ? null : box);
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside

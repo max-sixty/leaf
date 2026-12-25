@@ -2409,6 +2409,11 @@ test(
     await page.locator("h1").tap();
     await rendered(page);
     expect(await top()).toBeGreaterThanOrEqual(384);
+    // A window that stays short once the user has left the box was split, so the panel
+    // comes back as they go on.
+    await page.locator("h1").tap();
+    await rendered(page);
+    expect(await top()).toBeLessThan(384 - 40);
     await keyboard(false);
     expect(await top()).toBe(stood);
 
@@ -2419,6 +2424,24 @@ test(
     expect(await top()).toBeLessThan(384 - 40);
   },
 );
+
+test("a shorter desktop window leaves the page where a field below it has focus", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Desk", `<h1>Desk</h1>${SEAT_FILLER}<p><input id="own"></p>${SEAT_FILLER}`),
+  );
+  await openPage(page, served.url);
+  const field = page.locator("#own");
+  await field.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 800));
+  await scrollSettled(page);
+  await field.click();
+  const stood = await page.evaluate(() => scrollY);
+  await page.setViewportSize({ width: 1200, height: 560 });
+  await rendered(page);
+  expect(await page.evaluate(() => scrollY)).toBe(stood);
+});
 
 for (const field of ["a comment box seated in the page", "the page's own field"]) {
   test(

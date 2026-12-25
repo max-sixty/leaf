@@ -1033,14 +1033,19 @@ def stamp(d, text="stamped"):
 
 @cache
 def _served_state_validator(against: tuple[str, ...]):
-    """`served_state/state.schema.json`, with the `leaf:` schemas it refers to
+    """`server/serving/state.schema.json`, with the `leaf:` schemas it refers to
     (`registry.schema.leaf_resources`), taking any of `against`: `answer`, a
     complete `/api/state` answer, `null`, or one of its definitions by name."""
     from leaf.source.registry.schema import json_validator, with_leaf_resources
 
     schema = with_leaf_resources(
         json.loads(
-            Path(served_page.__file__).with_name("state.schema.json").read_text()
+            (
+                Path(__file__).resolve().parents[1]
+                / "server"
+                / "serving"
+                / "state.schema.json"
+            ).read_text()
         )
     )
 

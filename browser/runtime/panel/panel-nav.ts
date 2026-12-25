@@ -19,7 +19,8 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import { getService } from "../base/document-context.js";
+import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { earlierEntries, type EntryRecord } from "../records/history.js";
 import { urlThreadId } from "../records/thread/address.js";
@@ -205,7 +206,7 @@ export function openPanel(
     else putPanelAway();
     return Promise.resolve(false);
   }
-  if (!viewOf(route).launcher) leavePageModes();
+  if (!viewOf(route).launcher) getService(PageModes).leaveAll();
   const at = before && listPlace();
   const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
   if (at && next.trail.at(-2) === before) keepPlace(before, at);

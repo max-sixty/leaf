@@ -214,7 +214,9 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`workflows.attention_reading`).
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
-  event.
+  event. It also has it when it withdraws an action the user sent on a widget whose data
+  was written after the action (`admission.writtenSince`). That data may hold what the
+  action said, and then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 

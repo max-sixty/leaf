@@ -37,4 +37,17 @@ describe("commands/page-export (page init, media and export)", () => {
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("`page init PAGE/index.html` makes and keeps PAGE", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      const made = yield* leaf("page", "init", at("p/index.html"));
+      assert.deepStrictEqual(made, {
+        exitCode: 0,
+        answer: { page: at("p"), packages: [] },
+      });
+      yield* fs.writeFileString(at("p/index.html"), "<p>x");
+      assert.deepStrictEqual(yield* leaf("page", "init", at("p/index.html")), made);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

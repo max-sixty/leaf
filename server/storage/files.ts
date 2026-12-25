@@ -413,9 +413,22 @@ export const startLog = Effect.fn("files.startLog")(function* (
 });
 
 /**
- * Resolve a CLI `PAGE` argument (`PAGE` directory or `PAGE/index.html`) to its
- * canonical page directory, refusing stray Leaf-owned symlinks and uninitialized
- * or missing pages.
+ * The canonical directory a CLI `PAGE` argument spells, by its own path or by its
+ * `index.html`'s, whether or not it holds a page yet.
+ */
+export const pagePath = Effect.fn("files.pagePath")(function* (dirArg: string) {
+  const pathService = yield* Path.Path;
+  const expanded = expandHome(dirArg, pathService);
+  return yield* canonicalPath(
+    pathService.basename(expanded) === "index.html"
+      ? pathService.dirname(expanded)
+      : expanded,
+  );
+});
+
+/**
+ * Resolve a CLI `PAGE` argument to its `pagePath`, refusing stray Leaf-owned
+ * symlinks and uninitialized or missing pages.
  */
 export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
   dirArg: string,
@@ -425,12 +438,7 @@ export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const expanded = expandHome(dirArg, pathService);
-  const candidate =
-    pathService.basename(expanded) === "index.html"
-      ? pathService.dirname(expanded)
-      : expanded;
-  const pageDir = yield* canonicalPath(candidate);
+  const pageDir = yield* pagePath(dirArg);
 
   yield* refuseStrayLink(pageDir);
 

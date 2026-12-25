@@ -55,6 +55,9 @@ export const KeyRow = Schema.Struct({
   // Escape's last step, which is Leaf's only where nothing else took the key: letting go
   // of a control of the page's, whose popup may hear Escape on the window (keyboard.ts).
   last: Schema.optional(Schema.Boolean),
+  // Escape takes this step by key alone, leaving a platform close request (Android's
+  // back gesture) to the browser so Back traverses history instead of closing the view.
+  keyOnly: Schema.optional(Schema.Boolean),
   // The browser answers the same press too, as Tab goes on from a list the command closes.
   native: Schema.optional(Schema.Boolean),
   // It takes the user somewhere (key-scopes.ts, `sayRan`).
@@ -293,7 +296,8 @@ export const KeyReading = Schema.Struct({
   waits: Schema.Array(Schema.String),
   // What `?` lists, innermost scope first.
   commands: Schema.Array(KeyCommand),
-  // What Escape and a close request do next, or null where they are the browser's.
+  // What a close request does next, or null where it is the browser's (including an
+  // Escape step marked `keyOnly`).
   closes: Schema.NullOr(KeyAddress),
   // What a key no binding runs asks for, where a scope claims every key (`KeyRow`).
   misses: Schema.NullOr(KeyAddress),
@@ -582,7 +586,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
           },
         ];
       }),
-    closes: closes && addressOf(closes),
+    closes: closes && !closes.row.keyOnly ? addressOf(closes) : null,
     misses: misses && addressOf(misses),
     mode:
       held?.mode && exit

@@ -45,6 +45,7 @@ import { renderedParent } from "../lib/shadow-tree.js";
 
 
 
+
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
@@ -69,6 +70,9 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // widget's listener runs first.
 let press               = null;
 export const pressing = () => press;
+/** Whether the press has let go and its click is still to come, as while a tap's
+ *  `mousedown` moves focus. */
+export const clickOwed = () => press !== null && press.released && !press.clicked;
 const held = createStateAtom(false);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
@@ -255,6 +259,7 @@ export function startPressTracking(hooks                     ) {
       (event) => {
         if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
         if (type === "click") endPress(event, true);
+        press.clicked = true;
         runAtClick(press);
         if (press.released) overSoon(press);
       },
@@ -283,6 +288,7 @@ export function startPressTracking(hooks                     ) {
         overs: [],
         atClick: [],
         released: false,
+        clicked: false,
         clickClaimed: false,
       };
       press = begun;

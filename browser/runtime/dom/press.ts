@@ -31,6 +31,7 @@ type Press = {
   // What waits for the click a finger's tap owes (`onPressAway`).
   atClick: (() => void)[];
   released: boolean;
+  clicked: boolean;
   clickClaimed: boolean;
 };
 
@@ -69,6 +70,9 @@ type PressLifecycleHooks = {
 // widget's listener runs first.
 let press: Press | null = null;
 export const pressing = () => press;
+/** Whether the press has let go and its click is still to come, as while a tap's
+ *  `mousedown` moves focus. */
+export const clickOwed = () => press !== null && press.released && !press.clicked;
 const held = createStateAtom(false);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
@@ -255,6 +259,7 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       (event) => {
         if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
         if (type === "click") endPress(event, true);
+        press.clicked = true;
         runAtClick(press);
         if (press.released) overSoon(press);
       },
@@ -283,6 +288,7 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
         overs: [],
         atClick: [],
         released: false,
+        clicked: false,
         clickClaimed: false,
       };
       press = begun;

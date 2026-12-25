@@ -2289,6 +2289,41 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await rendered(page);
     expect(await at()).toEqual({ scrollY: stood, clear: true });
+
+    // A tap moves focus to the control before its click, and finds it where it was.
+    const reply = page.locator(".lf-fp-field leaf-text");
+    await reply.tap();
+    await expect(reply).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await rendered(page);
+    await view.locator(".lf-msg-edit").first().tap();
+    await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
+  },
+);
+
+test(
+  "a box stays above the keyboard at any Page Zoom",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"))).url,
+    );
+    // Safari's Page Zoom lays the page out in fewer pixels, all of them shown.
+    await page.evaluate(() => {
+      Object.defineProperty(VisualViewport.prototype, "scale", { get: () => 1.25 });
+    });
+    const field = page
+      .locator(".lf-floating-panel leaf-text")
+      .filter({ visible: true });
+    await field.tap();
+    await expect(field).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".lf-floating-panel")!.getBoundingClientRect().bottom <=
+        384,
+    );
   },
 );
 

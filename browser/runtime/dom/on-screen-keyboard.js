@@ -23,6 +23,7 @@ import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { typesText } from "./focus-targets.js";
 import { focused } from "./focus.js";
+import { clickOwed } from "./press.js";
 import {
   layoutWindow,
   setAboveKeyboard,
@@ -56,7 +57,8 @@ export function watchOnScreenKeyboard() {
     const { right, bottom } = layoutWindow();
     const height = windowHeight();
     up = height < bottom;
-    const stands = up && registry.get(typingAtom);
+    // A tap on a control moves focus to it before its click, which has to find it there.
+    const stands = up && (registry.get(typingAtom) || clickOwed());
     cancelAnimation(frame);
     if (stands) frame = nextAnimation(follow);
     // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
@@ -85,13 +87,14 @@ export function watchOnScreenKeyboard() {
  * element stands as the tap ends, before the next frame. So until that frame, which draws
  * the field in its place, the element stands midway down, pressed flat enough to fit
  * there. Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over
- * it, leaves about 44% of the screen's height. Where that is wrong, the page moves by half
- * the error. */
+ * it, leaves about 44% of the screen's height, which Page Zoom makes fewer of the page's
+ * pixels. Where that is wrong, the page moves by half the error. */
 export function holdPage(field             , editable             ) {
   // Focus can leave a field and come back before the frame, and then it is held already.
   if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field))
     return;
-  const middle = Math.min(windowHeight(), Math.floor(window.screen.height * 0.44)) / 2;
+  const left = Math.floor((window.screen.height * 0.44) / visualViewport.scale);
+  const middle = Math.min(windowHeight(), left) / 2;
   const { top, height } = field.getBoundingClientRect();
   const box = editable.getBoundingClientRect();
   const flat = Math.min(1, middle / box.height);

@@ -1,9 +1,9 @@
 /**
- * Served-reading fold contracts (retired `tests/model/test_model_folds.py`):
- * summaries, message/reply/rewrite/reaction withdrawals, ephemeral progress
- * completions, resolve targets, default "Agent" naming, non-holding board
- * moves, multi-revision gesture sequences & draft labels, thread/widget
- * questions, and served-state tail diffing / per-page memory isolation.
+ * Served-reading fold contracts: summaries, message/reply/rewrite/reaction
+ * withdrawals, ephemeral progress completions, resolve targets, default
+ * "Agent" naming, non-holding board moves, multi-revision gesture sequences
+ * & draft labels, thread/widget questions, and served-state tail diffing /
+ * per-page memory isolation.
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Path, Result } from "effect";

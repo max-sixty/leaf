@@ -1,11 +1,9 @@
 /**
- * Atomic revision commit, durability, fault-recovery, and concurrency contracts
- * (retired `tests/model/test_revision_commit.py` + log placement from
- * `tests/model/test_revision_delivery.py`).
+ * Atomic revision commit, durability, fault-recovery, log placement, and
+ * concurrency contracts.
  */
 import { BunServices } from "@effect/platform-bun";
 import {
-  Bytes,
   Cause,
   Deferred,
   Effect,
@@ -16,15 +14,11 @@ import {
   Path,
   PlatformError,
 } from "effect";
-import { Base64 } from "effect/encoding";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Thread } from "../agents/thread";
-import {
-  StaticExportBrowser,
-  StaticExportBrowserError,
-  cmdExport,
-} from "../pages/exporting";
+import { decodeExportBundle } from "../pages/export-test-helpers";
+import { StaticExportBrowser, cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
 import { makeLivePageSource } from "../serving/page-source";
@@ -75,13 +69,6 @@ const enospc = (method: string, target: string | number) =>
     }),
   });
 
-const NoBrowser = Layer.succeed(StaticExportBrowser, {
-  renderStaticDocument: () =>
-    Effect.fail(
-      new StaticExportBrowserError({ kind: "no-browser", message: "no browser" }),
-    ),
-});
-
 let runtimeLayer: Layer.Layer<ServingRuntime>;
 beforeAll(async () => {
   const rt = await Effect.runPromise(
@@ -97,7 +84,11 @@ beforeAll(async () => {
 const makeLayer = (
   fsWrap?: Layer.Layer<FileSystem.FileSystem, never, FileSystem.FileSystem>,
 ) =>
-  Layer.mergeAll(Layer.fresh(LiveAgentsLayer), NoBrowser, runtimeLayer).pipe(
+  Layer.mergeAll(
+    Layer.fresh(LiveAgentsLayer),
+    StaticExportBrowser.liveLayer,
+    runtimeLayer,
+  ).pipe(
     Layer.provideMerge(
       fsWrap ? fsWrap.pipe(Layer.provideMerge(BunServices.layer)) : BunServices.layer,
     ),
@@ -108,8 +99,6 @@ const run = <A, E>(eff: Effect.Effect<A, E, Env | import("effect/Scope").Scope>)
 
 const dec = new TextDecoder();
 const enc = new TextEncoder();
-const expectBytes = (a: Uint8Array, b: Uint8Array) =>
-  expect(Bytes.Equivalence(a, b)).toBe(true);
 
 const initPage = (html = ORIGINAL) =>
   Effect.gen(function* () {
@@ -308,7 +297,7 @@ describe("server/records/revision-commit", () => {
           } finally {
             spy.mockRestore();
           }
-          expectBytes(yield* fs.readFile(eventsPath), logBefore);
+          expect(yield* fs.readFile(eventsPath)).toEqual(logBefore);
 
           yield* addComment(pageDir, "Still here?", {
             anchor: { element: "alpha", quote: "Alpha" },
@@ -358,11 +347,12 @@ describe("server/records/revision-commit", () => {
         yield* fs.writeFileString(path.join(mediaDir, "index.html"), ORIGINAL);
         yield* fs.remove(path.join(mediaDir, "media", name));
         expect((yield* activateSource(mediaDir)).created).toBe(true);
-        expectBytes(
-          (yield* readRevisionArtifact(mediaDir, 1)).resources.get(`/media/${name}`)!
-            .data,
-          svg,
-        );
+        expect(
+          new Uint8Array(
+            (yield* readRevisionArtifact(mediaDir, 1)).resources.get(`/media/${name}`)!
+              .data,
+          ),
+        ).toEqual(svg);
 
         // 3. Moved thread is omitted from export and can be undone.
         const { temp, pageDir, threads } = yield* initCommented;
@@ -374,15 +364,7 @@ describe("server/records/revision-commit", () => {
         const out = path.join(temp, "exported.html");
         yield* cmdExport(pageDir, out, { draft: true, runtime: true });
         const raw = yield* fs.readFileString(out);
-        const b64 = Base64.decode(
-          /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
-            raw,
-          )![1]!,
-        );
-        const bundle =
-          b64._tag === "Success"
-            ? dec.decode(Bun.gunzipSync(b64.success as Uint8Array<ArrayBuffer>))
-            : "";
+        const bundle = JSON.stringify(decodeExportBundle(raw));
         for (const text of [raw, bundle]) {
           expect(text).not.toContain("Why Alpha?");
           expect(text).not.toContain(userComment.id);

@@ -507,24 +507,12 @@ const moduleUrls = (
     }
   };
 
-  const enqueueScriptModule = (logical: string): void => {
-    const resolved = executing.widgetAliases[logical] ?? logical;
-    if (executing.resources.get(resolved)?.mime === "application/javascript") {
-      enqueue(logical);
-    }
-  };
-
-  // Include page-authored script module dependencies (HTML `src` resolves
-  // relative URLs like `page/entry.js`, and aliases resolve before MIME checks).
+  // Include page-authored script module dependencies.
   for (const script of document.externalScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind !== "module" && kind !== "classic") continue;
-    const src = script.attrs["src"];
-    if (src === undefined) continue;
-    const resolved = dependencyReference(src, "/index.html", { module: true });
-    if (Result.isSuccess(resolved) && resolved.success !== null) {
-      enqueueScriptModule(resolved.success);
-    }
+    const resolved = Result.getOrNull(
+      dependencyReference(script.attrs["src"] ?? "", "/index.html", { module: true }),
+    );
+    if (resolved !== null) enqueue(resolved);
   }
   for (const script of document.inlineScripts) {
     const kind = scriptKind(script.attrs);
@@ -534,7 +522,7 @@ const moduleUrls = (
         script.body.slice(start + 1, end - 1),
         "/index.html",
       );
-      if (resolved !== null) enqueueScriptModule(resolved);
+      if (resolved !== null) enqueue(resolved);
     }
   }
 
@@ -678,8 +666,7 @@ const composeOffline = (options: {
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
-      const embedded = inliner.address(quotePath(path));
-      if (embedded !== undefined) embeddedResources[path] = embedded;
+      embeddedResources[path] = inliner.embed(resource);
     }
   }
   const shadowAddr = inliner.address("/shadow.css");

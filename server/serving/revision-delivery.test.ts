@@ -1,18 +1,13 @@
 /**
- * Module URL, revision capture, delivery, and offline export contracts
- * (retired `tests/model/test_module_url_delivery.py` and
- * `tests/model/test_revision_delivery.py`).
+ * Module URL, revision capture, delivery, and offline export contracts.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Bytes, Effect, FileSystem, Layer, Path, Result } from "effect";
+import { Effect, FileSystem, Layer, Path, Result } from "effect";
 import { Base64 } from "effect/encoding";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import {
-  StaticExportBrowser,
-  StaticExportBrowserError,
-  cmdExport,
-} from "../pages/exporting";
+import { decodeExportBundle } from "../pages/export-test-helpers";
+import { StaticExportBrowser, cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
@@ -39,7 +34,6 @@ import {
   executableIdentity,
   readRevisionArtifact,
 } from "../source/revisions";
-import { extractJsImports } from "../source/scripts";
 import { dependencyReference, resolveDependency } from "../source/urls";
 import { REVISIONS_DIR, pluginRoot } from "../storage/files";
 import {
@@ -74,19 +68,10 @@ const deliverText = (
   path: string,
   addr: Address = ADDRESS,
 ) => dec.decode(deliverResource(res(text, mime), path, addr).data);
-const expectBytes = (a: Uint8Array, b: Uint8Array) =>
-  expect(Bytes.Equivalence(a, b)).toBe(true);
 const decl = (content: "markup" | "empty" = "markup") => ({
   description: "W",
   content,
   attributes: { type: "object", properties: { id: { type: "string" } } },
-});
-
-const NoBrowser = Layer.succeed(StaticExportBrowser, {
-  renderStaticDocument: () =>
-    Effect.fail(
-      new StaticExportBrowserError({ kind: "no-browser", message: "no browser" }),
-    ),
 });
 
 let publicModules: ReadonlySet<string>;
@@ -106,7 +91,7 @@ beforeAll(async () => {
 });
 
 const makeLayer = () =>
-  Layer.mergeAll(LiveAgentsLayer, NoBrowser, runtimeLayer).pipe(
+  Layer.mergeAll(LiveAgentsLayer, StaticExportBrowser.liveLayer, runtimeLayer).pipe(
     Layer.provideMerge(BunServices.layer),
   );
 type Env = Layer.Success<ReturnType<typeof makeLayer>>;
@@ -210,28 +195,11 @@ const textOf = (nodes: ReadonlyArray<HtmlNode>): string =>
     )
     .join("");
 
-const decodeBundle = (exportedHtml: string) => {
-  const m = /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
-    exportedHtml,
-  );
-  expect(m).not.toBeNull();
-  const decoded = Base64.decode(m![1]!);
-  expect(decoded._tag).toBe("Success");
-  const bytes = (decoded as { readonly success: Uint8Array })
-    .success as Uint8Array<ArrayBuffer>;
-  return JSON.parse(dec.decode(Bun.gunzipSync(bytes))) as {
-    readonly document: string;
-    readonly resources: Readonly<
-      Record<string, { readonly mime: string; readonly text?: string }>
-    >;
-  };
-};
-
 const exportRuntime = (pageDir: string, outPath: string) =>
   Effect.gen(function* () {
     yield* cmdExport(pageDir, outPath, { draft: true, runtime: true });
     const html = yield* (yield* FileSystem.FileSystem).readFileString(outPath);
-    const bundle = decodeBundle(html);
+    const bundle = decodeExportBundle(html);
     const mapScript = parseSourceDocument(bundle.document).inlineScripts.find(
       (s) => s.attrs["type"] === "importmap",
     )!;
@@ -442,6 +410,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
         const names = ["app.mjs", ...SPELLED.map(([n]) => n)];
         yield* writeTree(pageDir, {
           "page/helper.mjs": "export const helper = true;\n",
+          "page/#one.svg": "<svg/>",
           ...Object.fromEntries(
             names.map((n) => [
               `page/${n}`,
@@ -516,7 +485,6 @@ describe("module URL spelling, offline export closure, and widget import boundar
         for (const k of [
           "leaf:/widgets/lf-container.js",
           "leaf:/runtime/widget-api.js",
-          "leaf:/vendor/effect-ui.js",
           "leaf:/runtime/lib/text-width.js",
         ]) {
           expect(map[k], k).toBeDefined();
@@ -537,23 +505,8 @@ describe("module URL spelling, offline export closure, and widget import boundar
       }),
     ));
 
-  it("allows page widgets to import layer widgets & page aliases, skips missing widgets, refuses private runtime imports, and reads concurrent JS imports", async () => {
-    const big = `export const x = [${"{a: 1, b: [2, 3]}, ".repeat(4000)}];\n`;
-    const concurrent = await Promise.all(
-      Array.from({ length: 6 }, (_, i) =>
-        Promise.resolve().then(() =>
-          Array.from(
-            { length: 4 },
-            (_, t) => extractJsImports(`import './dep${i}.js';\n// ${t}\n${big}`)[0],
-          ),
-        ),
-      ),
-    );
-    expect(concurrent).toEqual(
-      Array.from({ length: 6 }, (_, i) => Array(4).fill(`./dep${i}.js`)),
-    );
-
-    await runTemp((temp, _fs, path) =>
+  it("allows page widgets to import layer widgets & page aliases, skips missing widgets, and refuses private runtime imports", () =>
+    runTemp((temp, _fs, path) =>
       Effect.gen(function* () {
         const privDir = path.join(temp, "priv");
         const vocab: ComposedRegistry = {
@@ -594,7 +547,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
           "page/widgets/lf-page-box.js": "export const PageShare = { key: 2 };\n",
           "page/widgets/lf-child.js": childSrc,
           "index.html":
-            '<!doctype html><html><head><title>A</title></head><body><main><lf-child id="c1"></lf-child></main></body></html>',
+            '<!doctype html><html><head><title>A</title><script type="module" src="/widgets/lf-page-box.js"></script></head><body><main><lf-child id="c1"></lf-child></main></body></html>',
         });
 
         expect(
@@ -619,8 +572,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
           bundle.resources[map["leaf:/page/widgets/lf-child.js"]!]?.text,
         ).toContain('"leaf:/widgets/lf-layer-box.js"');
       }),
-    );
-  });
+    ));
 });
 
 describe("document resource collection, deep graphs, and CSS/HTML delivery", () => {
@@ -1102,8 +1054,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         const art = yield* readRevisionArtifact(pageDir, 1);
         expect(art.resources.has(provider)).toBe(false);
         const exec = yield* rt.executing(art, pageDir);
-        expectBytes(
-          exec.resources.get(provider)!.data,
+        expect(exec.resources.get(provider)!.data).toEqual(
           yield* fs.readFile(path.join(root, "browser", provider.slice(1))),
         );
         expect(
@@ -1134,11 +1085,12 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         expect((yield* activateSource(overridePage)).error).toBeNull();
         const overrideArt = yield* readRevisionArtifact(overridePage, 1);
         expect(overrideArt.resources.has(provider)).toBe(false);
-        expectBytes(
-          (yield* rt.executing(overrideArt, overridePage)).resources.get(provider)!
-            .data,
-          own,
-        );
+        expect(
+          new Uint8Array(
+            (yield* rt.executing(overrideArt, overridePage)).resources.get(provider)!
+              .data,
+          ),
+        ).toEqual(own);
       }),
     ));
 

@@ -3,9 +3,10 @@
  *
  * `server start` and `server stop` run on fast `LiveLayer` (no browser asset
  * hashing), while `server run` and detached `server _serve` run on
- * `LiveServingLayer` (`ServingRuntime` + live `PageServer`).
+ * `LiveServingLayer` (`ServingRuntime` + live `PageServer`) over the files of its
+ * copy of Leaf that `LoadedCopyLayer` holds.
  */
-import { Effect, Option, Schema, Scope } from "effect";
+import { Effect, Layer, Option, Schema, Scope } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
@@ -27,6 +28,9 @@ import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { resolvePageDir } from "../storage/files";
+import { LoadedCopyLayer } from "../storage/loaded-copy";
+
+const ServerLayer = LiveServingLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
@@ -198,7 +202,7 @@ const serverRunCommand = Command.make(
           yield* here.waitUntilEnded;
         }
       }),
-    ).pipe(Effect.provide(LiveServingLayer)),
+    ).pipe(Effect.provide(ServerLayer)),
 ).pipe(
   printsItself,
   Command.withDescription("Serve a page in the foreground until stopped."),
@@ -253,7 +257,7 @@ const serverServeCommand = Command.make(
         );
         yield* handle.waitUntilEnded;
       }),
-    ).pipe(Effect.provide(LiveServingLayer)),
+    ).pipe(Effect.provide(ServerLayer)),
 ).pipe(
   Command.unlisted,
   printsItself,

@@ -1,6 +1,5 @@
 /**
- * Event log JSONL serialization, parsing, and incremental tail reading
- * (`src/leaf/base/event_reader.py`, `src/leaf/log/event_log.py`).
+ * Event log JSONL serialization, parsing, and incremental tail reading.
  *
  * Pure parsing and cursor transitions stay plain TypeScript functions;
  * `readTail` reads incremental chunks through Effect's `FileSystem.File`.
@@ -68,8 +67,7 @@ export const getOrInsert = <K, V>(map: Map<K, V>, key: K, create: () => V): V =>
 export const UNNAMED_AGENT = "Agent";
 
 /**
- * Display name for an agent-authored event, or `null` for non-agent authors
- * (`src/leaf/base/schema.py:agent_name`).
+ * Display name for an agent-authored event, or `null` for non-agent authors.
  */
 export const agentName = (event: Readonly<Record<string, unknown>>): string | null => {
   if (event["author"] !== "agent") return null;
@@ -77,7 +75,7 @@ export const agentName = (event: Readonly<Record<string, unknown>>): string | nu
   return Predicate.isString(agent) && agent.length > 0 ? agent : UNNAMED_AGENT;
 };
 
-/** Every event id recorded in `events` (`event_log.logged_ids`). */
+/** Every event id recorded in `events`. */
 export const loggedIds = (
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): Set<string> => {
@@ -91,8 +89,7 @@ export const loggedIds = (
 };
 
 /**
- * Admission's decision that this event changes work the agent owes
- * (`transaction.requires_agent_attention`).
+ * Admission's decision that this event changes work the agent owes.
  */
 export const requiresAgentAttention = (
   event: Readonly<Record<string, unknown>>,
@@ -100,7 +97,7 @@ export const requiresAgentAttention = (
 
 /**
  * The acknowledgement cursor: the greatest `through` among `ack` events, or `0`
- * before any (`transaction.acknowledged`).
+ * before any.
  */
 export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
   let cursor = 0;
@@ -113,7 +110,7 @@ export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
 };
 
 /**
- * Attention-marked events past `cursor` (`transaction.unacknowledged`).
+ * Attention-marked events past `cursor`.
  */
 export const unacknowledged = (
   events: ReadonlyArray<EventRecord>,
@@ -289,7 +286,7 @@ export type TailAdvanceResult =
     };
 
 /**
- * Pure incremental `Tail` advance (`event_reader.Tail.read_on`):
+ * Pure incremental `Tail` advance:
  * verifies inode identity and the previously read last line bytes, consumes
  * only through the final LF (leaving any mid-flush partial line for the next
  * read), skips lines at or before `after` without parsing them, and updates

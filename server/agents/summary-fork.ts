@@ -1,6 +1,29 @@
 /**
- * The summary fork: summarizes earlier stretches of a long thread in parallel
- * with the line fork.
+ * The summary fork: a fork of a Claude Code session's conversation that summarizes the
+ * earlier part of a long thread, posted as the agent's own summary. `lineAsk` makes it
+ * beside the line fork, when the user writes in a thread with a range worth summarizing
+ * (`summaryHint`).
+ *
+ * The maintainer made these choices:
+ *
+ * - A fork writes the summary, because the turn that answers the user often skips it.
+ * - The fork is made as the user writes, not at the turn's end. The thread is changing
+ *   then anyway, and the summary usually lands before the answer. At the turn's end it
+ *   would land while the user reads that answer, and be dropped if they replied.
+ * - The fork picks the range, by the guidance the agent follows (`SUMMARY_RANGE`), and
+ *   may fold nothing (`skills/leaf/SOUL.md`, "Let the agent decide"). Leaf's range is a
+ *   suggestion. Always taking it would let a cutoff on the thread's length decide what
+ *   the user reads in full, and would fold the opening message of every long thread.
+ *
+ * This fork and the line fork stay separate because a fork's answer arrives whole, so
+ * one fork writing both would hold back the progress message while it wrote the
+ * summary.
+ *
+ * Leaf asks one writer at a time. A delivery to the session leaves the suggestion out
+ * where this fork has it (`Delivery.batchData`), and Leaf hands it to the session if
+ * the fork fails or gives a range Leaf can't accept (`handedSummaryLine`). Sometimes
+ * neither is asked, as where the report that would run `lineAsk` fails. The thread's
+ * next round then carries the suggestion again.
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
@@ -91,7 +114,7 @@ const quoteParagraph = (text: string): string =>
     .map((line) => (line.length > 0 ? `> ${line}` : ">"))
     .join("\n");
 
-/** Build the summary fork prompt (`summary_fork.prompt`). */
+/** Build the summary fork prompt. */
 export const summaryPrompt = Effect.fn("summaryFork.prompt")(function* (
   threadJsonBlock: string,
   hint: Pick<SummaryBasis, "from" | "through">,

@@ -3,11 +3,6 @@
  *
  * Kept free of `bun:*` and `effect` imports so both `server/` and Node
  * Playwright tests (`tests/e2e/`) can import it directly.
- *
- * Parity with `src/leaf/base/harness.py:IDENTITY_VARIABLES`,
- * `src/leaf/base/harnesses/*.py:session_variables`, and
- * `src/leaf/base/machine.py:SANDBOX_REMEDIES` is checked in
- * `server/agents/harnesses.test.ts` while those Python modules remain.
  */
 
 export const SANDBOX_ENV_VARS = [

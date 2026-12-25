@@ -48,9 +48,9 @@ speaker, which its face shows (`base/voice.ts`):
 
 ## Questions and tasks
 
-The page's work is a question on the user (`src/leaf/log/questions.py`) or a task on the
-agent (`src/leaf/records/tasks.py`). No word names both: to speak of them together, say
-questions and tasks, and of the lists that show them, the work lists. `src/leaf/records/goals.py` owns goals.
+The page's work is a question on the user (`server/records/questions.ts`) or a task on the
+agent (`server/records/tasks-workflows.ts`). No word names both: to speak of them together, say
+questions and tasks, and of the lists that show them, the work lists. `server/records/tasks-workflows.ts` owns goals too.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -74,8 +74,8 @@ questions and tasks, and of the lists that show them, the work lists. `src/leaf/
 
 ## Standing and the agent's line
 
-`src/leaf/base/standing.py` owns where work stands and what each value means,
-`src/leaf/records/activity.py` what the claim and the harness add, and
+`server/records/standing.ts` owns where work stands and what each value means,
+`server/records/activity.ts` what the claim and the harness add, and
 `records/thread/workflow.ts` the words on the page.
 
 | Name | What it is | In each layer | Not |
@@ -94,8 +94,8 @@ questions and tasks, and of the lists that show them, the work lists. `src/leaf/
 
 ## Delivery
 
-`src/leaf/agents/delivery.py` owns deliveries, pickups and acks,
-`src/leaf/records/workflows.py` receipts, `server/agents/session-lifetime.md` wakes and
+`server/agents/delivery.ts` owns deliveries, pickups and acks,
+`server/records/tasks-workflows.ts` receipts, `server/agents/session-lifetime.md` wakes and
 nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
@@ -105,9 +105,9 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | | |
-| **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex_adapter.py`, `leaf codex run` | |
-| **Follower** | The process that follows a session's held pages for its hooks module | `hooks.cmd_pages`, `leaf hook --pages` | *carrier* |
-| **Wake** | A line that starts a session's next turn between turns | `agents/wake.py` | |
+| **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` | |
+| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` | *carrier* |
+| **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` | |
 | **Reminder** | A wake about what the ended turn left owed | | *idle wake* |
 | **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` | |
 
@@ -208,7 +208,7 @@ composition and the layer record.
 |---|---|---|---|
 | **Page** | The document the user reads and acts on | `PAGE` | |
 | **Page directory** | The directory holding a page's files | `PAGE` | |
-| **Page listing** | The record a serving page publishes for its neighbours (`agents/page_listings.py`) | `page-listings/`, `LivePage`, `page list` | *row* |
+| **Page listing** | The record a serving page publishes for its neighbours (`serving/listing-publisher.ts`) | `page-listings/`, `LivePage`, `page list` | *row* |
 | **Package** | One composable directory of declarations and their files; a unit of reuse, not a sandbox | `layer.packages`, `leaf package`, `--package` | |
 | **Leaf layer** | One checked composition of the packages a page selects | `layer`, `page reference` | |
 | **Registry entry** | One keyed record of a layer's registry: an element type's, or an idiom's under its CSS selector | | |

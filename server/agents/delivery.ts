@@ -105,10 +105,10 @@ import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
 const BLOCK_OPEN = "```json\n";
 const BLOCK_CLOSE = "\n```";
 
-/** Inline JSON serialization without escaping non-ASCII (`json_block.json_value`). */
+/** Inline JSON serialization without escaping non-ASCII. */
 export const jsonValue = (value: unknown): string => JSON.stringify(value);
 
-/** Fenced JSON block indented 1 space (`json_block.json_block`). */
+/** Fenced JSON block indented 1 space. */
 export const jsonBlock = (value: unknown): string =>
   `${BLOCK_OPEN}${JSON.stringify(value, null, 1)}${BLOCK_CLOSE}`;
 
@@ -195,7 +195,7 @@ export interface PresentedDelivery {
   readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
-/** Fenced `<leaf-delivery>` pointer block (`delivery.delivery_pointer_xml`). */
+/** Fenced `<leaf-delivery>` pointer block. */
 export const deliveryPointerXml = (deliveryId: string): string =>
   `\`\`\`xml\n<leaf-delivery id="${deliveryId}" operation="delivery read" />\n\`\`\``;
 
@@ -205,7 +205,7 @@ export const pointedDeliveryId = (text: string): string | undefined => {
   return match !== null ? match[1] : undefined;
 };
 
-/** Build pointer-mode hook context (`delivery.pointer_context`). */
+/** Build pointer-mode hook context. */
 export const pointerContext = (delivery: {
   readonly id: string;
   readonly batches: ReadonlyArray<{
@@ -222,7 +222,7 @@ export const pointerContext = (delivery: {
   return `${opening}\n\n${deliveryPointerXml(delivery.id)}`;
 };
 
-/** Wrap a delivery payload as an agent-facing object (`delivery.presented`). */
+/** Wrap a delivery payload as an agent-facing object. */
 export const presented = (
   delivery: {
     readonly id: string;
@@ -238,13 +238,13 @@ export const presented = (
   batches: delivery.batches,
 });
 
-/** Build inline hook context (`delivery.inline_context`). */
+/** Build inline hook context. */
 export const inlineContext = (delivery: {
   readonly id: string;
   readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }): string => `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery))}`;
 
-/** Parse an inline delivery back out of model context (`delivery.inline_delivery`). */
+/** Parse an inline delivery back out of model context. */
 export const inlineDelivery = (
   context: string,
 ): readonly [Readonly<Record<string, unknown>>, string] | undefined => {
@@ -314,7 +314,7 @@ const startItemOf = (event: EventRecord): string | undefined => {
 
 /**
  * Whether `session` has been reminded of an item in `items` since the item last
- * moved (`delivery.reminded`).
+ * moved.
  */
 export const reminded = (
   events: ReadonlyArray<EventRecord>,
@@ -360,7 +360,7 @@ const formatQuotedWords = (words: ReadonlyArray<string>): string =>
 
 /**
  * Quote what the user wrote, chose, sent, or took back in standing `inputs`
- * for wake/nudge messages (`delivery.quoted_input`), using canonical
+ * for wake/nudge messages, using canonical
  * `actionSummary`, `rewrite`, and `ownWords` from `server/records/facts.ts`.
  */
 export const quotedInput = (
@@ -462,9 +462,8 @@ export const wakeInputs = (
 };
 
 /**
- * Read what stands in place of `named` events in `events` right now
- * (`delivery.as_they_stand`), keyed by `eventCoordinate` / `InForce` for
- * actions and `turnMessage` for thread messages.
+ * Read what stands in place of `named` events in `events` right now, keyed by
+ * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
  */
 const asTheyStand = (
   events: ReadonlyArray<EventRecord>,
@@ -550,7 +549,7 @@ const goesAlong = (
 };
 
 // ============================================================================
-// Thread digests (`thread_context.batch_threads`) & question cross-references
+// Thread digests & question cross-references
 // ============================================================================
 
 const SHOWN_MESSAGES = 8;

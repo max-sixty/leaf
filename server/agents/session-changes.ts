@@ -177,7 +177,7 @@ export const cmdSessionList: Effect.Effect<
 
 /**
  * Notify a session that declared its worktrees once per move into an undeclared
- * worktree (`session_changes.note_move`).
+ * worktree.
  */
 export const noteSessionMove = Effect.fn("sessionChanges.noteMove")(function* (
   sessionId: string,

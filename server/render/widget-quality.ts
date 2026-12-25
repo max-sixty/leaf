@@ -198,7 +198,7 @@ const evaluateExamples = (
   });
 
 /**
- * Evaluate worked-example controls, collect raw widget outputs for Python
+ * Evaluate worked-example controls, collect raw widget outputs for
  * contract validation, and optionally save example screens.
  */
 export const runWidgetQuality = (

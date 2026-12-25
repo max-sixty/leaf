@@ -592,7 +592,7 @@ export const withActivatedPage = <A, E, R>(
 
 /**
  * Activate any changed authored source in `pageDir` and return the resulting
- * `Activation` (`revisioning.activate_source`).
+ * `Activation`.
  */
 export const activateSource = Effect.fn("activation.activateSource")(function* (
   pageDir: string,

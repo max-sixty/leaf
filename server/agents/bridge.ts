@@ -159,8 +159,7 @@ export interface SandboxBridgeService {
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
   /**
    * Register `sessionId` (with `owner`) and attempt to take the bridge's
-   * close-only `StartLock` lease atomically under `sessions.lock`
-   * (`bridge.ensure`), clearing any stale address before returning `Some(lock)`
+   * close-only `StartLock` lease atomically under `sessions.lock`, clearing any stale address before returning `Some(lock)`
    * for handoff to a detached bridge child via `startDetached`.
    */
   readonly ensureSession: (

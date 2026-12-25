@@ -5,7 +5,7 @@
  * authored files to sit quiet for `QUIET_S` (10s), then runs one render pass
  * via the pluggable `HandoverRunner` service, appends only newly-discovered
  * findings (`untold`) as a `render` event, wakes the agent on failures, and
- * records the reading in `<pageDir>/render-reading@1.json`.
+ * records the reading in the state home (`render-reading.ts`).
  */
 import {
   Clock,

@@ -1,6 +1,6 @@
 /**
  * Page service, machine access-key, and developer-preview records plus URL and
- * network-binding helpers (`src/leaf/base/server.py`, `src/leaf/base/service.py`).
+ * network-binding helpers.
  *
  * `PageServices` owns:
  * - `SERVICE` (`service@15.json`): the page's desired serving host, bind, port,
@@ -113,19 +113,19 @@ const HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
 /** Whether `host` is a loopback IP address (not a hostname like `"localhost"`). */
 export const isLoopback = (host: string): boolean => isLoopbackIp(host);
 
-/** Origin of a page server URL, bracketing IPv6 addresses (`server.page_origin`). */
+/** Origin of a page server URL, bracketing IPv6 addresses. */
 export const pageOrigin = (host: string, port: number): string => {
   const formattedHost = host.includes(":") ? `[${host}]` : host;
   return `http://${formattedHost}:${port}`;
 };
 
-/** Keyed page path derived via HMAC-SHA256 (`server.page_root`). */
+/** Keyed page path derived via HMAC-SHA256. */
 export const pageRoot = (canonicalPageDir: string, token: string): string => {
   const tag = hmacSha256Hex(token, pageKeyOfCanonical(canonicalPageDir));
   return `/${tag.slice(0, 16)}`;
 };
 
-/** Handover URL carrying the machine's access token (`server.page_url`). */
+/** Handover URL carrying the machine's access token. */
 export const pageUrl = (
   canonicalPageDir: string,
   host: string,
@@ -135,8 +135,7 @@ export const pageUrl = (
   `${pageOrigin(host, port)}${pageRoot(canonicalPageDir, token)}/?t=${token}`;
 
 /**
- * Shell command printing a keyed link to `host:port` from `accessFilePath`
- * (`server.link_command`).
+ * Shell command printing a keyed link to `host:port` from `accessFilePath`.
  */
 export const formatLinkCommand = (
   host: string,

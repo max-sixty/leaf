@@ -109,7 +109,7 @@ const isQuiet = (
 };
 
 // ============================================================================
-// Session phase helpers (`src/leaf/base/sessions.py`)
+// Session phase helpers
 // ============================================================================
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
@@ -158,7 +158,7 @@ export const turnOpen = (
   (turnId === null || record["turn"] === turnId);
 
 // ============================================================================
-// Activity (`src/leaf/records/activity.py`)
+// Activity
 // ============================================================================
 
 export interface Turn {
@@ -901,7 +901,7 @@ export const canonicalActivity = (
 };
 
 // ============================================================================
-// WorkState (`src/leaf/records/work_state.py`)
+// WorkState
 // ============================================================================
 
 export const lined = (
@@ -1056,7 +1056,7 @@ export const workState = (
 };
 
 // ============================================================================
-// Work lists (`src/leaf/serving/served_state/work_lists.py`)
+// Work lists
 // ============================================================================
 
 export interface WorkLists {
@@ -1253,7 +1253,7 @@ export const workLists = (
 };
 
 // ============================================================================
-// Thread browser helpers (`served_state/thread.py`, `served_state/browser.py`)
+// Thread browser helpers
 // ============================================================================
 
 export const unreadOpenThreads = <

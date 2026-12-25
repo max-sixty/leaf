@@ -90,7 +90,7 @@ export interface PagePlan {
 const taskItemIds = (task: OwnTaskRecord): ReadonlySet<string> => new Set([task.id]);
 
 /**
- * Whether a Stop hook should continue the turn (`hook_transport.stop_continues`).
+ * Whether a Stop hook should continue the turn.
  */
 export const stopContinues = (
   plans: ReadonlyArray<PagePlan>,

@@ -1,5 +1,5 @@
 /**
- * Pure-JS HTML source reader built on `parse5` (`src/leaf/source/structure.py`).
+ * Pure-JS HTML source reader built on `parse5`.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
  * form-submission ownership (`sendsForm`), exhibit checks (`shownIn`, `quotedIn`),
@@ -612,14 +612,14 @@ const holderChain = (start: LfElementRecord | null): Array<LfElementRecord> => {
   return chain;
 };
 
-/** The `lf-*` elements standing around `rec`, innermost first (`structure.enclosing_widgets`). */
+/** The `lf-*` elements standing around `rec`, innermost first. */
 export const enclosingWidgets = (
   rec: LfElementRecord,
 ): ReadonlyArray<LfElementRecord> => holderChain(rec.holder);
 
 /**
  * Inside an element whose tag declares `exhibit`, a widget is shown rather than
- * asked, whether or not the condition holds (`structure.shown_in`).
+ * asked, whether or not the condition holds.
  */
 export const shownIn = (
   rec: LfElementRecord,
@@ -766,7 +766,7 @@ const scanWrapperStarts = (
 };
 
 /**
- * The document's selected annotation presentation (`structure.annotation_mode`),
+ * The document's selected annotation presentation,
  * defaulting to `"overlay"`.
  */
 export const annotationMode = (document: SourceDocument): string => {

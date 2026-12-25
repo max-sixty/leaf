@@ -1,7 +1,6 @@
 /**
  * Page and thread question folds, task gating, discussion attribution, and
- * `readDocument` (`src/leaf/log/questions.py`,
- * `src/leaf/records/document_reading.py`).
+ * `readDocument`.
  *
  * Pure TypeScript functions with zero I/O or global caches.
  */
@@ -559,7 +558,7 @@ export const threadQuestionReadings = (
   return records.map(toQuestionRecord);
 };
 
-// --- `DocumentReading` (`src/leaf/records/document_reading.py`) ---
+// --- `DocumentReading` ---
 
 export interface DocumentReading {
   readonly document: SourceDocument;

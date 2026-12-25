@@ -1,5 +1,5 @@
 /**
- * Agent-sandbox refusal detection and remedy wording (`src/leaf/base/machine.py`).
+ * Agent-sandbox refusal detection and remedy wording.
  *
  * When a harness sandbox denies an OS operation (`EPERM` on macOS Seatbelt,
  * `EROFS` on Linux read-only bind mounts), the CLI boundary turns the OS error

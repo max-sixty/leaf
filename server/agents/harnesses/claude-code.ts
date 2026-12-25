@@ -53,7 +53,7 @@ const claudeCodePrompt = (turn: string): string => {
 /**
  * Compute Leaf's turn id for a Claude Code hook carrying `prompt`: keeps the
  * open turn under `prompt`, or bumps `#ordinal` once the previous turn under
- * the same `prompt` has closed (`ClaudeCodeHarness.hook_payload`).
+ * the same `prompt` has closed.
  */
 const claudeCodeTurn = (prompt: string, record: SessionLifecycle | null): string => {
   const turn =

@@ -1,6 +1,6 @@
 /**
  * Serialized page transaction (`withPageTransaction`) wrapping `FileLock.withLock`
- * on `events.jsonl` (`src/leaf/records/transaction.py`, `src/leaf/log/event_log.py`).
+ * on `events.jsonl`.
  *
  * Reads the locked descriptor once, repairs a valid trailing JSON line missing
  * its LF, and appends atomically via `pwrite` + `fsync` with `ftruncate`

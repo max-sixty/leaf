@@ -112,7 +112,7 @@ export interface InferenceRequest {
 
 /**
  * System prompt for harnesses without native outputSchema: caller instructions
- * followed by the JSON directive and fenced schema (`inference/base.py:answering`).
+ * followed by the JSON directive and fenced schema.
  */
 export const answering = (instructions: string, schema: JsonSchemaObject): string =>
   [instructions, JSON_ANSWER_DIRECTIVE, jsonBlock(schema)]
@@ -121,7 +121,7 @@ export const answering = (instructions: string, schema: JsonSchemaObject): strin
 
 /**
  * Parse `text` as JSON and validate against `schema` offline using Draft
- * 2020-12 (`inference/base.py:answered`). Returns the decoded value or an error
+ * 2020-12. Returns the decoded value or an error
  * string keeping echoed user prose out of the error.
  */
 export const parseAndValidateAnswer = (

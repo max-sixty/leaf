@@ -63,7 +63,7 @@ export const timingSafeEqualString = (left: string, right: string): boolean => {
   return diff === 0;
 };
 
-/** POSIX single-quote shell escaping matching Python's `shlex.quote`. */
+/** POSIX single-quote shell escaping. */
 export const shellQuote = (value: string): string => {
   if (value.length === 0) return "''";
   if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;

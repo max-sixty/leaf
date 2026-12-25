@@ -223,7 +223,7 @@ export interface PageListingCandidate {
 /**
  * Read one serving page's disposable listing from disk, substituting the
  * schema's default for each field that is missing or carries an unreadable
- * foreign shape (`page_listings.read_page_listing`), while rejecting unreadable
+ * foreign shape, while rejecting unreadable
  * `page`, `server_id`, or `url`.
  */
 export const readPageListing = Effect.fn("presence.readPageListing")(function* (

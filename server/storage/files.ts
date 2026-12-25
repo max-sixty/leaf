@@ -101,7 +101,7 @@ export const recordSince = (name: string): number | undefined => {
 };
 
 /**
- * Filenames in a page directory owned solely by Leaf (`schema.PAGE_WRITTEN`).
+ * Filenames in a page directory owned solely by Leaf.
  * A symbolic link under any of these names (including shaped `@<since>` forms)
  * is refused so Leaf never writes outside the page directory.
  */
@@ -292,8 +292,7 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
 /**
  * Canonicalize `targetPath` via `FileSystem.realPath`, following dangling
  * symlinks and walking upward past missing leaf segments so non-existent paths
- * under symlinked parents (e.g. `/var` -> `/private/var`) resolve consistently
- * with Python's `Path.resolve()`.
+ * under symlinked parents (e.g. `/var` -> `/private/var`) resolve consistently.
  */
 export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
   targetPath: string,
@@ -401,7 +400,7 @@ export const initialized = Effect.fn("files.initialized")(function* (
 
 /**
  * Create `<pageDir>/events.jsonl` durably (with optional initial JSONL lines)
- * and fsync its parent directory (`event_log.start_log`).
+ * and fsync its parent directory.
  */
 export const startLog = Effect.fn("files.startLog")(function* (
   pageDir: string,

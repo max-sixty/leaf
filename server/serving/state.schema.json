@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://leaf.page/schema/served-state.json",
   "title": "Served state",
-  "description": "The response `GET /api/state` serves a page's runtime, which a served document carries as its first answer (`data-lf-first-answer`, `http.PageEndpoint.serve_document`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served_state.page.read_served_page` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead. Leaf alone writes it, so nothing validates it in flight; the tests validate real readings against this schema, and the browser build generates its type from it (`build/browser/contract-types.mjs`). It is not part of the page protocol: the runtime that reads it comes from the Leaf that serves it (`runtime_selection.py`), so a change needs no bump. `leaf:event` refers to any kernel event record, `leaf:event/<kind>` to one kind's and `leaf:verb` to a verb (`verbs`), as `registry.schema.leaf_resources` composes them; an object here adding served fields to an event record closes it again with `unevaluatedProperties`.",
+  "description": "The response `GET /api/state` serves a page's runtime, which a served document carries as its first answer (`data-lf-first-answer`, `assets.serveDocument`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served-page.buildServedReading` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead. Leaf alone writes it, so nothing validates it in flight; the tests validate real readings against this schema, and the browser build generates its type from it (`build/browser/contract-types.mjs`). It is not part of the page protocol: the runtime that reads it comes from the Leaf that serves it (`runtime.ts`), so a change needs no bump. `leaf:event` refers to any kernel event record, `leaf:event/<kind>` to one kind's and `leaf:verb` to a verb (`verbs`), as `schema.ts` composes them; an object here adding served fields to an event record closes it again with `unevaluatedProperties`.",
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
-      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity a tab compares with each answer's, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
+      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity a tab compares with each answer's, and the serving Leaf that composes it, its producer (`page-source.ts`).",
       "type": "object",
       "properties": {
         "identity": { "type": "string" },
@@ -16,7 +16,7 @@
       "required": ["identity"]
     },
     "reading": {
-      "description": "The token of the page's own facts this answer read (`page_inputs.join_reading`), which the `reading` a news answer names is compared with. No other page moves it.",
+      "description": "The token of the page's own facts this answer read (`page-inputs.joinReading`), which the `reading` a news answer names is compared with. No other page moves it.",
       "type": "string"
     },
     "release": {
@@ -28,7 +28,7 @@
   "unevaluatedProperties": false,
   "$defs": {
     "Reading": {
-      "description": "One page's state as `served_state.page.read_served_page` composes it from one transaction, before the serving route adds the layer it serves under and its token. Before the page has an active revision, `active` and `browser` are null.",
+      "description": "One page's state as `served-page.buildServedReading` composes it from one transaction, before the serving route adds the layer it serves under and its token. Before the page has an active revision, `active` and `browser` are null.",
       "type": "object",
       "properties": {
         "now": {
@@ -40,11 +40,11 @@
           "type": "number"
         },
         "active": {
-          "description": "The revision the live root serves (`files.document_descriptor`), or null before the first.",
+          "description": "The revision the live root serves (`revisions.revisionDescriptor`), or null before the first.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
         "versions": {
-          "description": "Each stamped version with its revision and address (`files.version_descriptors`).",
+          "description": "Each stamped version with its revision and address (`revisions.versionDescriptors`).",
           "type": "array",
           "items": {
             "type": "object",
@@ -67,12 +67,12 @@
           }
         },
         "revision_labels": {
-          "description": "Each revision's name, `vN` or a draft's, by revision number (`files.revision_labels`).",
+          "description": "Each revision's name, `vN` or a draft's, by revision number (`revisions.revisionLabels`).",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },
         "seen": {
-          "description": "The newest revision a tab showed the user while they were there, posted as they left (`read_state.seen_revision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
+          "description": "The newest revision a tab showed the user while they were there, posted as they left (`tasks-workflows.seenRevision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
         "last_visit": {
@@ -80,18 +80,18 @@
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
         "source_error": {
-          "description": "Why activating the page's authored source failed once handed over (`activity.source_handed_over`), or null while valid or before a live claimant hands the save over.",
+          "description": "Why activating the page's authored source failed once handed over (`activity.sourceHandedOver`), or null while valid or before a live claimant hands the save over.",
           "type": ["string", "null"]
         },
         "data": {
-          "description": "The page's data sources, each with its value (`data.read_data`). A whole answer to a tab that names this `version` in `Leaf-Data-Version` leaves out `sources`, which the tab restores from the reading it holds; a `Tail` carries only the sources that changed.",
+          "description": "The page's data sources, each with its value (`data.readData`). A whole answer to a tab that names this `version` in `Leaf-Data-Version` leaves out `sources`, which the tab restores from the reading it holds; a `Tail` carries only the sources that changed.",
           "type": "object",
           "properties": {
             "version": { "type": "string" },
             "sources": {
               "type": "object",
               "additionalProperties": {
-                "description": "One published source (`data.read_source`) or bound file (`data.file_sources`), with its metadata and value or error. Sources with neither are omitted by `read_data`.",
+                "description": "One published source (`data.readSource`) or bound file (`data.fileSources`), with its metadata and value or error. Sources with neither are omitted by `read_data`.",
                 "type": "object",
                 "properties": {
                   "contract": { "type": "string" },
@@ -114,7 +114,7 @@
           "additionalProperties": false
         },
         "files": {
-          "description": "Each bound file, by binding (`file_bindings.bound_files`): its label, the name the browser shows for it, an unreadable file's included. The file itself is the source under the binding's id in `data`, whose run moves with each write.",
+          "description": "Each bound file, by binding (`page-inputs.boundFiles`): its label, the name the browser shows for it, an unreadable file's included. The file itself is the source under the binding's id in `data`, whose run moves with each write.",
           "type": "object",
           "additionalProperties": {
             "type": "object",
@@ -126,7 +126,7 @@
           }
         },
         "handover": {
-          "description": "When the agent last handed the page over (`activity.handover`), as `presence.presence` reads it; that module owns the presence fields below.",
+          "description": "When the agent last handed the page over (`activity.handover`), as `presence.ts` reads it; that module owns the presence fields below.",
           "type": "object",
           "properties": {
             "ts": {
@@ -141,7 +141,7 @@
           "type": "boolean"
         },
         "unanswered_wake": {
-          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
+          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unansweredWake`), or null.",
           "type": ["string", "null"]
         },
         "session_alive": {
@@ -172,7 +172,7 @@
           "type": "integer"
         },
         "agent": {
-          "description": "The agent's display name (`presence.page_agent`).",
+          "description": "The agent's display name (`presence.pageAgent`).",
           "type": "string"
         },
         "claim_session": {
@@ -184,7 +184,7 @@
           "type": ["string", "null"]
         },
         "turn": {
-          "description": "The claimant's current turn, which an opened delivery names, or null. It and the two stamps after it are the claim's turn under the session record's names, which `sessions.turn_open` and `sessions.turn_closed` read.",
+          "description": "The claimant's current turn, which an opened delivery names, or null. It and the two stamps after it are the claim's turn under the session record's names, which `sessions.isTurnOpen` and `sessions.isTurnClosed` read.",
           "type": ["string", "null"]
         },
         "turn_closed": {
@@ -196,11 +196,11 @@
           "type": ["string", "null"]
         },
         "session_began": {
-          "description": "When the claimant's session's current generation began (`sessions.SESSION`), from which on a start of its holds, or null where nothing claims the page.",
+          "description": "When the claimant's session's current generation began (`schemas.SESSION_LIFECYCLE`), from which on a start of its holds, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
         "claimed_at": {
-          "description": "When the claimant took the page, which ended every start another session had written by then (`activity._lapse`), or null where nothing claims the page.",
+          "description": "When the claimant took the page, which ended every start another session had written by then (`activity.ts`), or null where nothing claims the page.",
           "type": ["string", "null"]
         },
         "turn_takes_input": {
@@ -216,25 +216,25 @@
           "type": ["string", "null"]
         },
         "activity": {
-          "description": "Where the agent's work on the whole page stands (`activity.py`), which the floating panel reads.",
+          "description": "Where the agent's work on the whole page stands (`activity.ts`), which the floating panel reads.",
           "$ref": "#/$defs/Activity"
         },
         "workflows": {
-          "description": "The page's workflows, strongest first (`work_state.served_workflows`).",
+          "description": "The page's workflows, strongest first (`activity.servedWorkflows`).",
           "type": "array",
           "items": { "$ref": "#/$defs/Workflow" }
         },
         "browser": {
-          "description": "The browser's reading of the shown and active revisions (`served_state.browser.browser_state`), or null before the first revision.",
+          "description": "The browser's reading of the shown and active revisions (`served-page.buildBrowserState`), or null before the first revision.",
           "anyOf": [{ "$ref": "#/$defs/Browser" }, { "type": "null" }]
         },
         "events": {
-          "description": "The events of the log a tab reads, as logged but for the `facts` only the server reads (`served_state.page.tab_events`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the event a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
+          "description": "The events of the log a tab reads, as logged but for the `facts` only the server reads (`served-page.tabEvents`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the event a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
           "type": "array",
           "items": { "$ref": "#/$defs/Event" }
         },
         "preview": {
-          "description": "The identity a developer preview shows in browser chrome, as `leaf-dev preview` wrote it (`server.preview_metadata`); absent on a page that is not a preview.",
+          "description": "The identity a developer preview shows in browser chrome, as `leaf-dev preview` wrote it (`service-record.ts`); absent on a page that is not a preview.",
           "type": "object",
           "properties": {
             "example": {
@@ -321,7 +321,7 @@
       "unevaluatedProperties": false
     },
     "EventReference": {
-      "description": "The admitted event an answer or ending came from (`standing.event_reference`).",
+      "description": "The admitted event an answer or ending came from (`standing.eventReference`).",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -334,7 +334,7 @@
       "additionalProperties": false
     },
     "Provenance": {
-      "description": "Where a Leaf payload came from (`layer.payload_provenance`): its commit and dirty bit, and its age as `committed` or `installed`.",
+      "description": "Where a Leaf payload came from (`layer.payloadProvenance`): its commit and dirty bit, and its age as `committed` or `installed`.",
       "type": "object",
       "properties": {
         "path": { "type": "string" },
@@ -345,7 +345,7 @@
       }
     },
     "Revision": {
-      "description": "One revision's live address, stamp or draft label, and captured identity (`files.document_descriptor`).",
+      "description": "One revision's live address, stamp or draft label, and captured identity (`revisions.revisionDescriptor`).",
       "type": "object",
       "properties": {
         "revision": {
@@ -361,7 +361,7 @@
           "type": "string"
         },
         "label": {
-          "description": "Its name, `vN` or a draft's (`files.revision_labels`).",
+          "description": "Its name, `vN` or a draft's (`revisions.revisionLabels`).",
           "type": "string"
         },
         "executable": {
@@ -397,27 +397,27 @@
       ]
     },
     "WorkState": {
-      "description": "Where the page's agent work stands (`activity.py`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
+      "description": "Where the page's agent work stands (`activity.ts`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
       "enum": ["waiting", "running", "stalled", "idle"]
     },
     "StallReason": {
-      "description": "Why a `stalled` page activity stopped moving (`activity.py`): `stopped`, `quiet`, or `undelivered`.",
+      "description": "Why a `stalled` page activity stopped moving (`activity.ts`): `stopped`, `quiet`, or `undelivered`.",
       "enum": ["stopped", "quiet", "undelivered"]
     },
     "Intervention": {
-      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      "description": "Operational intervention the page asks of the user (`activity.ts`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
       "enum": ["terminal", "nudge", "reclaim", null]
     },
     "WorkflowState": {
-      "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
+      "description": "Where an open workflow stands (`standing.ts`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
       "enum": ["waiting", "running", "stalled"]
     },
     "RecordState": {
-      "description": "Where a question or task stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
+      "description": "Where a question or task stands (`standing.ts`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.ts` is the one producer of `running` and `stalled`.",
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+      "description": "What a state leaves out (`standing.ts`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
       "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {
@@ -425,7 +425,7 @@
       "enum": ["done", "failed", "dropped", null]
     },
     "CompactActivity": {
-      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of Questions and unread threads (`activity.canonical_activity`).",
+      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy agent headline the server owns (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of Questions and unread threads (`activity.canonicalActivity`).",
       "type": "object",
       "properties": {
         "presence": {
@@ -507,7 +507,7 @@
       ]
     },
     "Activity": {
-      "description": "The page's one reading of where the agent's side of its work stands (`activity.canonical_activity`), extending `CompactActivity` with local `detail_source` and `answers`.",
+      "description": "The page's one reading of where the agent's side of its work stands (`activity.canonicalActivity`), extending `CompactActivity` with local `detail_source` and `answers`.",
       "type": "object",
       "$ref": "#/$defs/CompactActivity",
       "properties": {
@@ -526,7 +526,7 @@
           ]
         },
         "answers": {
-          "description": "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonical_activity`).",
+          "description": "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonicalActivity`).",
           "type": "array",
           "items": { "type": "string" }
         }
@@ -539,7 +539,7 @@
       "enum": ["working", "terminal"]
     },
     "WorkflowLine": {
-      "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.workflow`); a failed delivery has neither.",
+      "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`tasks-workflows.ts`); a failed delivery has neither.",
       "type": "object",
       "anyOf": [
         {
@@ -559,7 +559,7 @@
     },
     "Workflow": {
       "$ref": "#/$defs/WorkflowLine",
-      "description": "One update the user handed over that has not settled, as its delivery (`workflows.py`), standing where `activity.py` reads it.",
+      "description": "One update the user handed over that has not settled, as its delivery (`tasks-workflows.ts`), standing where `activity.ts` reads it.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -573,7 +573,7 @@
         "subject": { "$ref": "#/$defs/Subject" },
         "coordinate": { "type": "array", "items": { "type": "string" } },
         "task": {
-          "description": "The id of the task this update serves (`workflows.handed_over`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+          "description": "The id of the task this update serves (`tasks-workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
           "type": ["string", "null"]
         },
         "state": { "$ref": "#/$defs/WorkflowState" },
@@ -587,7 +587,7 @@
         "delivery_session": { "type": ["string", "null"] },
         "delivery_turn": { "type": ["string", "null"] },
         "handed_seq": {
-          "description": "The first pickup that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holding_start`), or null before any.",
+          "description": "The first pickup that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holdingStart`), or null before any.",
           "type": ["integer", "null"]
         },
         "detail": { "type": ["string", "null"] },
@@ -613,7 +613,7 @@
           ]
         },
         "started_by": {
-          "description": "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now (`activity.in_hand`) and what the agent has marked running (`activity.marked_running`).",
+          "description": "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now and what the agent has marked running (`activity.startHolds`).",
           "type": "array",
           "items": {
             "type": "object",
@@ -691,7 +691,7 @@
       ]
     },
     "Start": {
-      "description": "A start in force on an item (`tasks.running`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
+      "description": "A start in force on an item (`tasks-workflows.startReading`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -707,7 +707,7 @@
       "additionalProperties": false
     },
     "ActionWords": {
-      "description": "What an action did, in its record form's terms and its own document's words (`action_words.action`).",
+      "description": "What an action did, in its record form's terms and its own document's words (`facts.ts`).",
       "type": "object",
       "properties": {
         "form": {
@@ -740,7 +740,7 @@
       "additionalProperties": false
     },
     "HistoryRow": {
-      "description": "One logged event as a history feed reads it (`history.history`). Which of the optional fields a row carries follows its kind.",
+      "description": "One logged event as a history feed reads it (`facts.history`). Which of the optional fields a row carries follows its kind.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -830,7 +830,7 @@
       "additionalProperties": false
     },
     "Browser": {
-      "description": "What the browser reads of the page's revisions and the work on them (`served_state.browser.browser_state`).",
+      "description": "What the browser reads of the page's revisions and the work on them (`served-page.buildBrowserState`).",
       "type": "object",
       "properties": {
         "basis": {
@@ -844,7 +844,7 @@
           "additionalProperties": false
         },
         "history": {
-          "description": "The newest rows, newest first (`history.history`).",
+          "description": "The newest rows, newest first (`facts.history`).",
           "type": "array",
           "items": { "$ref": "#/$defs/HistoryRow" }
         },
@@ -854,7 +854,7 @@
           "additionalProperties": { "$ref": "#/$defs/View" }
         },
         "thread_memberships": {
-          "description": "Every thread whose history each logged event changes (`thread_context.thread_memberships`), which the browser reads for the event an unsent undo withdraws or an unsent action replaces.",
+          "description": "Every thread whose history each logged event changes (`threads.threadMemberships`), which the browser reads for the event an unsent undo withdraws or an unsent action replaces.",
           "type": "object",
           "additionalProperties": {
             "type": "array",
@@ -908,7 +908,7 @@
           "items": { "$ref": "#/$defs/Task" }
         },
         "undo": {
-          "description": "The user's undoable events this document can withdraw, newest first (`served_state.document.browser_undo_candidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest undoable event, and `action` says what that one did when it is an action.",
+          "description": "The user's undoable events this document can withdraw, newest first (`served-page.browserUndoCandidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest undoable event, and `action` says what that one did when it is an action.",
           "type": "array",
           "items": {
             "type": "object",
@@ -923,7 +923,7 @@
           }
         },
         "work_lists": {
-          "description": "Questions and Tasks and what each has finished, newest first (`served_state.work_lists`).",
+          "description": "Questions and Tasks and what each has finished, newest first (`activity.workLists`).",
           "type": "object",
           "properties": {
             "questions": {
@@ -952,7 +952,7 @@
       "additionalProperties": false
     },
     "Projection": {
-      "description": "One declared state projection (`served_state.wire.browser_projection`).",
+      "description": "One declared state projection (`served-page.browserProjection`).",
       "type": "object",
       "properties": {
         "entries": {
@@ -993,7 +993,7 @@
               "scope": { "enum": ["page", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
               "rank": {
-                "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",
+                "description": "The rank a revision since this move's own translated it to (`projection.translatedRanks`), which places its unit in place of its detail's rank; null where none did.",
                 "type": ["string", "null"]
               },
               "in_force": {
@@ -1087,7 +1087,7 @@
       "additionalProperties": false
     },
     "Question": {
-      "description": "A question on the user, which a widget or an agent's message asks (`questions.py`). It says where it stands in the fields every record does (`standing.py`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
+      "description": "A question on the user, which a widget or an agent's message asks (`questions.ts`). It says where it stands in the fields every record does (`standing.ts`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -1188,7 +1188,7 @@
       ]
     },
     "Task": {
-      "description": "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks.py`); `source` says which. It says where it stands in the fields every record does (`standing.py`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
+      "description": "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks-workflows.ts`); `source` says which. It says where it stands in the fields every record does (`standing.ts`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -1254,12 +1254,12 @@
           "items": { "type": "string" }
         },
         "steps": {
-          "description": "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`goals.goal_steps`).",
+          "description": "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`tasks-workflows.goalSteps`).",
           "type": "array",
           "items": { "type": "string" }
         },
         "leading": {
-          "description": "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`goals.goal_leads`).",
+          "description": "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`tasks-workflows.goalLeads`).",
           "type": ["string", "null"]
         },
         "start": {
@@ -1326,7 +1326,7 @@
       ]
     },
     "WorkListRow": {
-      "description": "One row of Questions, Tasks or Done (`served_state.work_lists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
+      "description": "One row of Questions, Tasks or Done (`activity.workLists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
       "type": "object",
       "properties": {
         "kind": {
@@ -1372,7 +1372,7 @@
       ]
     },
     "MessageEdited": {
-      "description": "The user's latest rewrite of a message, and the words it replaced (`events.rewritten`).",
+      "description": "The user's latest rewrite of a message, and the words it replaced (`threads.rewritten`).",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -1384,7 +1384,7 @@
       "additionalProperties": false
     },
     "MessageWithdrawn": {
-      "description": "The undo that took a message back while something still stood on it, and what it said; the message keeps its place with no words and no mark (`events.message_reading`).",
+      "description": "The undo that took a message back while something still stood on it, and what it said; the message keeps its place with no words and no mark (`threads.messageReading`).",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -1395,17 +1395,17 @@
       "additionalProperties": false
     },
     "Message": {
-      "description": "A logged comment or reply as a served thread holds it, with its latest edit's words, and its current content version (`read_state.content_version`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`schema.agent_name`).",
+      "description": "A logged comment or reply as a served thread holds it, with its latest edit's words, and its current content version (`threads.contentVersion`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`events.agentName`).",
       "anyOf": [{ "$ref": "leaf:message/comment" }, { "$ref": "leaf:message/reply" }],
       "properties": {
         "agent": { "type": "string" },
         "html": {
-          "description": "An agent's message whose current Markdown holds HTML (`events.thread_structure`), which the browser draws as markup.",
+          "description": "An agent's message whose current Markdown holds HTML (`threads.threadStructure`), which the browser draws as markup.",
           "const": true
         },
         "content_version": { "type": "string" },
         "completed_by": {
-          "description": "What ended this progress message (`served_state.thread.progress_ends`): the agent message that superseded it, which hides it only while that message is presented, or null where its work or session generation ended.",
+          "description": "What ended this progress message (`activity.progressEnds`): the agent message that superseded it, which hides it only while that message is presented, or null where its work or session generation ended.",
           "type": ["string", "null"]
         },
         "edited": { "$ref": "#/$defs/MessageEdited" },
@@ -1415,7 +1415,7 @@
       "unevaluatedProperties": false
     },
     "ContentVersion": {
-      "description": "One version of an agent message's content: the message, and its latest edit's id or else its own (`read_state.content_version`).",
+      "description": "One version of an agent message's content: the message, and its latest edit's id or else its own (`threads.contentVersion`).",
       "type": "object",
       "properties": {
         "message": {
@@ -1431,14 +1431,14 @@
       "additionalProperties": false
     },
     "Thread": {
-      "description": "One thread, keyed by the comment that opened it (`events.build_threads`), as `served_state.thread.browser_thread` serves it.",
+      "description": "One thread, keyed by the comment that opened it (`threads.buildThreads`), as `served-page.browserThreads` serves it.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
         "title": { "type": ["string", "null"] },
         "anchor": { "$ref": "#/$defs/Anchor" },
         "gone_element": {
-          "description": "The element the thread is about, where the active revision doesn't hold it, as the message that placed the thread on it recorded it (`served_state.thread.gone_element`); else null.",
+          "description": "The element the thread is about, where the active revision doesn't hold it, as the message that placed the thread on it recorded it (`activity.goneElement`); else null.",
           "anyOf": [
             {
               "type": "object",
@@ -1461,7 +1461,7 @@
           "minItems": 1
         },
         "resolved": {
-          "description": "What resolved the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
+          "description": "What resolved the thread, an agent's named by `agent` (`events.agentName`), or null while it is open.",
           "anyOf": [
             {
               "anyOf": [
@@ -1475,11 +1475,11 @@
           ]
         },
         "outlet": {
-          "description": "The widget whose outlet holds the thread, where its root names that widget and nothing else (`events.thread_outlet`), or null.",
+          "description": "The widget whose outlet holds the thread, where its root names that widget and nothing else (`threads.threadOutlet`), or null.",
           "type": ["string", "null"]
         },
         "summaries": {
-          "description": "The thread's disjoint summaries in message order (`events.active_summaries`).",
+          "description": "The thread's disjoint summaries in message order (`threads.activeSummaries`).",
           "type": "array",
           "items": {
             "type": "object",
@@ -1497,12 +1497,12 @@
           }
         },
         "unread": {
-          "description": "The content version of each message the user hasn't read, by the message's id, in log order (`read_state.unread_content`).",
+          "description": "The content version of each message the user hasn't read, by the message's id, in log order (`tasks-workflows.unreadContent`).",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },
         "leading": {
-          "description": "Whose turn the thread is and where it stands: the id of the open question or task that speaks for it (`standing.leading`), in the view's `questions` or `tasks`, or null for nobody's (`served_state.browser._view_threads`).",
+          "description": "Whose turn the thread is and where it stands: the id of the open question or task that speaks for it (`standing.leading`), in the view's `questions` or `tasks`, or null for nobody's (`activity.viewThreadLeading`).",
           "type": ["string", "null"]
         }
       },
@@ -1521,7 +1521,7 @@
       "additionalProperties": false
     },
     "ViewDocument": {
-      "description": "A revision's document as a view serves it: its widget state's projection under the registry it captured (`served_state.document.browser_document`).",
+      "description": "A revision's document as a view serves it: its widget state's projection under the registry it captured (`served-page.browserDocument`).",
       "type": "object",
       "properties": {
         "revision": { "type": "integer" },
@@ -1531,7 +1531,7 @@
       "additionalProperties": false
     },
     "ViewResponse": {
-      "description": "The response `GET /api/view` gives (`served_state.service.PageStateService.page_comparison`): what a comparison folds of one revision at an exact log boundary.",
+      "description": "The response `GET /api/view` gives (`page-source.ts`): what a comparison folds of one revision at an exact log boundary.",
       "type": "object",
       "properties": {
         "document": { "$ref": "#/$defs/ViewDocument" }
@@ -1540,7 +1540,7 @@
       "additionalProperties": false
     },
     "Tail": {
-      "description": "What a page server sends a tab in place of a reading when the tab's request names, in `Leaf-Held-Basis`, the `browser.basis.key` of a reading it holds and the server still remembers that reading (`served_state.tail`). The browser applies `patch` to the reading `since` names and completes the whole answer from it (`completeState` in `transport/server-client.js`).",
+      "description": "What a page server sends a tab in place of a reading when the tab's request names, in `Leaf-Held-Basis`, the `browser.basis.key` of a reading it holds and the server still remembers that reading (`tail.ts`). The browser applies `patch` to the reading `since` names and completes the whole answer from it (`completeState` in `transport/server-client.js`).",
       "type": "object",
       "properties": {
         "since": {
@@ -1565,7 +1565,7 @@
       "additionalProperties": false
     },
     "Change": {
-      "description": "One change a `Tail` makes to the reading it starts from, at `at`, a path of keys through its objects from the root of what it changes: the reading, or for a change inside a list's item, that item (`served_state.tail`).",
+      "description": "One change a `Tail` makes to the reading it starts from, at `at`, a path of keys through its objects from the root of what it changes: the reading, or for a change inside a list's item, that item (`tail.ts`).",
       "anyOf": [
         {
           "description": "The value at `at` is now `value`, whole.",
@@ -1623,13 +1623,13 @@
       "description": "The response `POST /api/event` gives once its gates pass (`event_endpoint`).",
       "anyOf": [
         {
-          "description": "Accepted, with the event the log holds for it and the page's state, which holds the event's receipt (`event_endpoint.with_state`).",
+          "description": "Accepted, with the event the log holds for it and the page's state, which holds the event's receipt (`event-endpoint.withState`).",
           "type": "object",
           "properties": {
             "ok": { "const": true },
             "event": { "$ref": "#/$defs/Event" },
             "needs_reply": {
-              "description": "Whether a turn starts for the event: it owes the agent an answer, or its verb asks the agent to act (`event_endpoint.with_state`).",
+              "description": "Whether a turn starts for the event: it owes the agent an answer, or its verb asks the agent to act (`event-endpoint.withState`).",
               "type": "boolean"
             },
             "state": { "anyOf": [{ "$ref": "#" }, { "$ref": "#/$defs/Tail" }] }
@@ -1638,7 +1638,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`http.PageEndpoint.refuse`) carries none.",
+          "description": "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`page-server.ts`) carries none.",
           "type": "object",
           "properties": {
             "ok": { "const": false },
@@ -1657,7 +1657,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A fault that may have landed either side of the append, so the next identical request finds out (`event_endpoint.event_fault`).",
+          "description": "A fault that may have landed either side of the append, so the next identical request finds out (`event-endpoint.eventFault`).",
           "type": "object",
           "properties": {
             "ok": { "const": false },
@@ -1672,7 +1672,7 @@
       ]
     },
     "Finding": {
-      "description": "What a refusal refused on (`findings.Finding.json`, less its words). The browser shows the refusal's `error` instead.",
+      "description": "What a refusal refused on (`refusals.findingToJson`, less its words). The browser shows the refusal's `error` instead.",
       "type": "object",
       "properties": {
         "code": { "type": "string" },
@@ -1684,7 +1684,7 @@
       "additionalProperties": false
     },
     "SampleResponse": {
-      "description": "The response `POST /api/samples` gives: the new live sample's address, and its interaction page (`http_routes.create_sample`).",
+      "description": "The response `POST /api/samples` gives: the new live sample's address, and its interaction page (`samples.ts`).",
       "type": "object",
       "properties": {
         "url": { "type": "string" },
@@ -1694,7 +1694,7 @@
       "additionalProperties": false
     },
     "MediaResponse": {
-      "description": "The response `POST /api/media` gives: the stored image's page-relative path (`media.store_uploaded_media`).",
+      "description": "The response `POST /api/media` gives: the stored image's page-relative path (`media.storeUploadedMedia`).",
       "type": "object",
       "properties": { "path": { "type": "string" } },
       "required": ["path"],
@@ -1722,7 +1722,7 @@
       "additionalProperties": false
     },
     "PageListing": {
-      "description": "What a serving page publishes for its neighbors (`page_listing_publisher.py`). A neighbor shows a field's `default` where the page runs a Leaf whose value for it this one can't read (`page_listings.read_page_listing`).",
+      "description": "What a serving page publishes for its neighbors (`listing-publisher.ts`). A neighbor shows a field's `default` where the page runs a Leaf whose value for it this one can't read (`presence.readPageListing`).",
       "type": "object",
       "properties": {
         "title": { "type": "string", "default": "Untitled page" },
@@ -1742,7 +1742,7 @@
           "default": null
         },
         "agent": {
-          "description": "The agent's display name (`presence.page_agent`).",
+          "description": "The agent's display name (`presence.pageAgent`).",
           "type": "string",
           "default": "Agent"
         },
@@ -1762,7 +1762,7 @@
           }
         },
         "questions": {
-          "description": "Questions' rows in display order (`service._question_rows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
+          "description": "Questions' rows in display order (`listing-publisher.questionRows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
           "type": "array",
           "default": [],
           "items": {
@@ -1788,7 +1788,7 @@
           "required": ["open", "unread"]
         },
         "unread_threads": {
-          "description": "Each open thread the user hasn't read, with its id, collapsed title when titled and the id of its newest unread message (`service._unread_threads`).",
+          "description": "Each open thread the user hasn't read, with its id, collapsed title when titled and the id of its newest unread message (`listing-publisher.unreadThreadHeaders`).",
           "type": "array",
           "default": [],
           "items": {
@@ -1815,7 +1815,7 @@
       ]
     },
     "LivePage": {
-      "description": "One of the machine's other live pages, with its published listing, stable key and current address (`presence.other_pages`).",
+      "description": "One of the machine's other live pages, with its published listing, stable key and current address (`presence.otherPages`).",
       "$ref": "#/$defs/PageListing",
       "type": "object",
       "properties": {
@@ -1825,7 +1825,7 @@
       "required": ["page_key", "url"]
     },
     "NewsEvent": {
-      "description": "The data of a `news` event on the stream `GET /api/news` holds open (`news.py`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
+      "description": "The data of a `news` event on the stream `GET /api/news` holds open (`sse.ts`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.ts`), which a keystroke moves without moving the page's reading.",
       "type": "object",
       "properties": {
         "reading": { "type": "string" },
@@ -1843,7 +1843,7 @@
       "additionalProperties": false
     },
     "Draft": {
-      "description": "One draft the user is writing, the generation its last write made (`drafts.py`): its attempt, words and what its send depends on beside them, with the store's version at that write.",
+      "description": "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words and what its send depends on beside them, with the store's version at that write.",
       "type": "object",
       "properties": {
         "attempt": { "type": "string" },
@@ -1889,7 +1889,7 @@
       "items": { "$ref": "#/$defs/Event" }
     },
     "PagesEvent": {
-      "description": "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`news.py`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`presence.neighbor_reading`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
+      "description": "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesReading`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
       "type": "object",
       "properties": {
         "reading": { "type": "string" },
@@ -1899,7 +1899,7 @@
       "additionalProperties": false
     },
     "Refusal": {
-      "description": "Any route's refusal of a request (`http.PageEndpoint.refuse`): the words the page shows.",
+      "description": "Any route's refusal of a request (`page-server.ts`): the words the page shows.",
       "type": "object",
       "properties": { "error": { "type": "string" } },
       "required": ["error"],

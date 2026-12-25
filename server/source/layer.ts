@@ -208,7 +208,7 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
 
 /**
  * Read `<pageDir>/layer.json`'s `packages` field even when the page is at an
- * older protocol (`registry.storage.layer_packages`), or `null` when absent.
+ * older protocol, or `null` when absent.
  */
 export const readLayerPackagesRaw = Effect.fn("layer.readLayerPackagesRaw")(function* (
   pageDir: string,
@@ -433,7 +433,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
 );
 
 /**
- * Format one-line payload provenance label (`layer.provenance_label`),
+ * Format one-line payload provenance label,
  * e.g. `abc123def456+, committed 2026-...` or `abc123def456, installed 2026-...`.
  */
 export const provenanceLabel = (provenance: PayloadProvenance): string => {
@@ -501,7 +501,7 @@ export interface MachineSettings {
   readonly full_trace?: boolean | undefined;
 }
 
-/** Read and validate `~/.config/leaf/config.toml` (`machine.settings`). */
+/** Read and validate `~/.config/leaf/config.toml`. */
 export const readMachineSettings = Effect.fn("layer.readMachineSettings")(function* (
   explicitPath?: string,
 ): Effect.fn.Return<

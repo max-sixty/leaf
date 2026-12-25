@@ -1,6 +1,5 @@
 /**
- * Detached child process spawning and starter/child FD handoff
- * (`src/leaf/base/detached.py`).
+ * Detached child process spawning and starter/child FD handoff.
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
@@ -198,7 +197,7 @@ export const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
 };
 
 /**
- * Child-side counterpart of `startDetached` (`detached.answering`).
+ * Child-side counterpart of `startDetached`.
  *
  * Supplies `ready(answer)` which writes the JSON answer line to `answerFd`,
  * closes `answerFd`, and closes `lockFd` (releasing the inherited `StartLock`

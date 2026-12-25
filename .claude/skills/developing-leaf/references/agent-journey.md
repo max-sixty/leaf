@@ -10,24 +10,26 @@ The suite only stands in for each harness, and an installed session runs its har
 copy of Leaf rather than this checkout (`server/agents/session-lifetime.md`, "Which Leaf runs
 a session"). So run the journey on the harness a change touches:
 
-- `claude-code` (`commands/journey/_claude_code.py`): after a change to `hooks/hooks.json`,
-  `hooks/claude-code.ts`, `ClaudeCodeHarness`, `hooks.py`, the watch between turns in
-  `session.py`, what wakes it (`delivery.wake_inputs`), `forks.py` or `instructions.py`. Add `--sandbox` after a
-  change to `bridge.py`, the "Sandboxes" settings in
-  `skills/leaf/references/harnesses.md`, or what a `leaf`
-  command needs from outside its page directory.
-- `codex` (`commands/journey/_codex.py`): after a change to
-  `codex.py`, `codex_adapter.py`, `codex_run.py`, `hooks.py`, `hook_transport.py`, or the claim's turn
-  in `service.py`. Add `--sandbox` for a change to `server/agents/mcp.ts`, the MCP server in
-  `.codex-plugin/plugin.json`, or what a `leaf` command needs from outside its page
-  directory.
-- `pi` (`commands/journey/_pi.py`): after a change to `hooks/pi.ts`, `PiHarness`, `hooks.py`, or
-  the watch between turns in `session.py` and what wakes it (`delivery.wake_inputs`).
-- `antigravity` (`commands/journey/_antigravity.py`): after a change to the root
-  `hooks.json`, `AntigravityHarness` (`harnesses/antigravity.py`), `hooks.py`, or
-  `hook_transport.py`. Add `--sandbox` for a change to Antigravity's sandbox guidance
-  in `skills/leaf/references/harnesses.md`, `machine.sandbox_remedy`, or what a
+- `claude-code` (`commands/journey/_claude_code.py`): after a change to
+  `hooks/hooks.json` or `hooks/claude-code.ts`, or in `server/agents/`, to
+  `harnesses/claude-code.ts`, `hooks.ts`, `hook-transport.ts`, the watch between turns
+  (`watch.ts`), what wakes it (`wakeInputs` in `delivery.ts`), `forks.ts` or
+  `instructions.ts`. Add `--sandbox` after a change to `bridge.ts`, the "Sandboxes"
+  settings in `skills/leaf/references/harnesses.md`, or what a `leaf` command needs from
+  outside its page directory.
+- `codex` (`commands/journey/_codex.py`): after a change in `server/agents/` to
+  `harnesses/codex.ts`, `codex.ts`, `codex-adapter.ts`, `codex-dialog.ts`, `hooks.ts`,
+  `hook-transport.ts`, or a session's turn in `sessions.ts`. Add `--sandbox` for a
+  change to `mcp.ts` there, the MCP server in `.codex-plugin/plugin.json`, or what a
   `leaf` command needs from outside its page directory.
+- `pi` (`commands/journey/_pi.py`): after a change to `hooks/pi.ts`, or in
+  `server/agents/`, to `harnesses/pi.ts`, `hooks.ts`, or the watch between turns
+  (`watch.ts`) and what wakes it (`wakeInputs` in `delivery.ts`).
+- `antigravity` (`commands/journey/_antigravity.py`): after a change to the root
+  `hooks.json`, or in `server/agents/`, to `harnesses/antigravity.ts`, `hooks.ts` or
+  `hook-transport.ts`. Add `--sandbox` for a change to Antigravity's sandbox guidance in
+  `skills/leaf/references/harnesses.md`, `sandboxRemedy` (`server/platform/sandbox.ts`),
+  or what a `leaf` command needs from outside its page directory.
 
 For the website, `tests/AGENTS.md`, "Selecting checks", says which delivery
 checks CI runs, and `worker/README.md`, "Local development", how to reproduce a Worker

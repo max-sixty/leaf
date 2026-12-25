@@ -1,7 +1,78 @@
 /**
- * Turn-end check: forks the session at turn end to compare held pages against
- * the conversation, drafts asks via a completion writer, applies safe fixes or
- * spawns repair forks, and queues findings for the agent.
+ * The turn-end check: a fork of the agent's conversation, made as each of its turns
+ * ends, that compares the pages the session holds with the conversation. Late in a long
+ * session an agent leaves decisions for the user only in its chat replies, and its
+ * pages go out of date. Rewording the skill doesn't reliably change that, so Leaf asks
+ * a fork, which has read everything the agent said. The maintainer chose this over a
+ * digest of the final reply and over an advisor that prompts the agent. The check is
+ * experimental and runs only in Claude Code.
+ *
+ * One check runs like this, each step an instruction that Claude Code's hooks module
+ * carries (`instructions.ts`):
+ *
+ * - `turnEnded` asks for the fork. Its question (`forkPrompt`) holds the check's rules
+ *   (`turn-end-check.md`), the agent's own guidance on what goes in Questions
+ *   (`GUIDANCE`) and what each page shows (`pageFacts`).
+ * - `checked` reads the answer. It has asks, which the agent left to the user and no
+ *   item in Questions holds, and findings of the kinds in `FOUND`.
+ * - Where there are asks, a completion writes their threads from the fork's notes
+ *   (`writerInstruction`), and `written` takes them.
+ * - `applyAnswer` posts each ask as the agent's own thread, fixes or repairs each stale
+ *   passage (`page-repair.ts`), and queues a line for the agent about each of these and
+ *   each other finding (`agent-queue.ts`).
+ * - `repaired` takes the end of a repair fork.
+ *
+ * Leaf posts and repairs only while no turn has opened since the fork read the
+ * conversation (`turnBasis`), since whoever opened one has the newer reading. A finding
+ * still reaches the agent then, naming the turn it came from.
+ *
+ * The maintainer set the check's limits:
+ *
+ * - It looks after the agent's records and does none of the user's work. Leaf writes
+ *   only what the fork's answer settles, and passes the rest to the agent. It never
+ *   opens a task on the agent's list, which holds work the user wants done.
+ * - The user never meets it. What it writes is the agent's, with no mark such as "added
+ *   by Leaf", and the agent hears of each record so that it can change or withdraw it.
+ *   The one exception is the repair fork, whose row shows under the prompt. It starts
+ *   only in the permission modes that keep its calls from asking the user
+ *   (`UNASKED_MODES` in `hooks/claude-code.ts`), and in any other the agent gets each
+ *   stale passage as a finding.
+ * - It answers from the conversation and the page facts alone, so ask it only what
+ *   those settle. What the page state settles by itself, such as input not yet
+ *   delivered, is for code to report.
+ *
+ * They also made these choices:
+ *
+ * - The fork judges asks by the guidance the agent follows, rather than by rules of its
+ *   own, so a change to that guidance changes both.
+ * - The fork gives notes, and a completion that sees only the notes writes the thread.
+ *   A fork made late in a session writes as the session's replies do, even with the
+ *   guidance in its prompt. The completion follows the agent's guidance on threads
+ *   (`WRITING`).
+ * - An ask is always a thread, never a task on the user, so that they answer it where
+ *   it is asked.
+ * - An ask that repeats an earlier question goes to that question's thread, under its
+ *   id (`Thread.askAgain`). So the fork is shown the questions that have ended and
+ *   those waiting on the agent, besides the Questions list. Without them it opens a
+ *   second thread on the same subject. An ask whose title matches an old one's is still
+ *   posted, since dropping it could silently lose a new question.
+ * - For a thread the user would misread (`overtaken`), the fork says what is misread,
+ *   and the agent chooses whether to edit, reply or fold. When the fork named the
+ *   remedy instead, the agent folded away the reply that its open question rested on.
+ *   The line quotes the agent's guidance for the choice, which compaction has often
+ *   dropped by then.
+ * - A new kind of finding is kept only if replays show that it catches the turns it is
+ *   for, stays quiet on ordinary ones, and doesn't slow the fork. Left out so far:
+ *   stale status lines, missed page steps, whether the agent followed its instructions
+ *   (mostly noise), and a page section that reports a finding without the evidence
+ *   behind it (which misses the case it is for and fires on others).
+ *
+ * Each page records its part of the check in its diagnostics, as `turn_end_check` and
+ * `page_repair` observations. Claude Code keeps no copy of a fork's exchange, so these
+ * are what a later replay scores.
+ *
+ * `leaf-dev eval run 'turn-end-check*' --harness claude-code --base` scores a change to
+ * what the fork is asked or how Leaf takes its answer (`dev/leaf_dev/fork_eval.py`).
  */
 import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
@@ -164,7 +235,7 @@ export interface CheckAnswer {
 
 const decodeCheckAnswer = Schema.decodeUnknownEffect(CheckAnswerSchema);
 
-/** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary (`turn_end_check.page_text`). */
+/** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary. */
 export const pageText = (text: string): string => {
   if (text.length <= PAGE_TEXT_CHARS) return text;
   const nl = text.lastIndexOf("\n", PAGE_TEXT_CHARS);
@@ -359,7 +430,7 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
   return `${OPENING}\n${reference}\n\n## Leaf's guidance for asking\n\n${rules}\n\n## Page state\n\n${blocks}\n\n${answerForm()}\n</leaf-fork-check>`;
 });
 
-/** Read the session's current turn basis (`turn_end_check.basis`). */
+/** Read the session's current turn basis. */
 const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   sessionId: string,
 ): Effect.fn.Return<TurnBasis | null, never, Sessions> {
@@ -383,7 +454,7 @@ const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
 const sameBasis = (a: TurnBasis | null, b: TurnBasis | null): boolean =>
   a !== null && b !== null && a.turn === b.turn && a.opened === b.opened;
 
-/** Build the completion instruction that drafts thread messages from fork notes (`turn_end_check.writer`). */
+/** Build the completion instruction that drafts thread messages from fork notes. */
 const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
   answer: CheckAnswer,
   asked: TurnBasis | null,
@@ -421,7 +492,7 @@ const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
   );
 });
 
-/** Build the fork instruction to run as a main-loop turn ends (`turn_end_check.turn_ended`). */
+/** Build the fork instruction to run as a main-loop turn ends. */
 export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   sessionId: string,
   pages: ReadonlyArray<PageFacts>,
@@ -443,7 +514,7 @@ export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   };
 });
 
-/** Build a repair fork instruction (`turn_end_check.repair`). */
+/** Build a repair fork instruction. */
 const repairInstruction = (
   pageDir: string,
   items: ReadonlyArray<CheckFindingItem>,
@@ -839,7 +910,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   };
 });
 
-/** Parse and take a turn-end-check fork answer (`turn_end_check.take_answer`). */
+/** Parse and take a turn-end-check fork answer. */
 const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   sessionId: string,
   text: string | null,
@@ -906,7 +977,7 @@ const parseBasisFromPayload = (
       }
     : null;
 
-/** Handle the hooks module's check-fork report (`turn_end_check.checked`). */
+/** Handle the hooks module's check-fork report. */
 export const checked = Effect.fn("turnEndCheck.checked")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,
@@ -1009,7 +1080,7 @@ export const parseWrittenThreads = (
   return unique;
 };
 
-/** Handle the writer completion report (`turn_end_check.written`). */
+/** Handle the writer completion report. */
 export const written = Effect.fn("turnEndCheck.written")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,

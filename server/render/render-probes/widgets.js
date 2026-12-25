@@ -110,7 +110,7 @@ export const invalidVisualProviders = (declarations) =>
     )
     .filter((instance) => instance.problems.length);
 
-// What each visual in the page draws now, by the visual's id (`render_reading.py`):
+// What each visual in the page draws now, by the visual's id (`records/render-reading.ts`):
 // `parts`, the parts it offers a thread, which `leaf page state` lists, and `whole`,
 // whether the page puts a thread on a part the visual didn't draw on the whole visual
 // (`drawsAbsentParts`) rather than nowhere. `leaf thread create --part` reads both to

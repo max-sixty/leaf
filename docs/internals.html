@@ -2081,13 +2081,13 @@ flowchart TD
                 <p id="harness-sources-list">
                   Runtime behavior lives under
                   <a
-                    href="https://github.com/max-sixty/leaf/tree/main/src/leaf/base/harnesses"
-                    ><code>src/leaf/base/harnesses/</code></a
+                    href="https://github.com/max-sixty/leaf/tree/main/server/agents/harnesses"
+                    ><code>server/agents/harnesses/</code></a
                   >
                   and
                   <a
-                    href="https://github.com/max-sixty/leaf/tree/main/src/leaf/agents/inference"
-                    ><code>src/leaf/agents/inference/</code></a
+                    href="https://github.com/max-sixty/leaf/tree/main/server/agents/inference"
+                    ><code>server/agents/inference/</code></a
                   >, with hook and sidecar wiring in
                   <a href="https://github.com/max-sixty/leaf/tree/main/hooks"
                     ><code>hooks/</code></a
@@ -4688,12 +4688,12 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 </p>
                 <lf-text-document
                   id="prompt-title-system"
-                  label="system prompt, src/leaf/agents/thread_titles.py and src/leaf/agents/inference/base.py"
+                  label="system prompt, server/agents/thread-titles.ts and server/agents/inference/types.ts"
                   data-prompt="title-system"
                 ></lf-text-document>
                 <lf-text-document
                   id="prompt-title-request"
-                  label="request: title_text, src/leaf/agents/thread_titles.py"
+                  label="request: titleText, server/agents/thread-titles.ts"
                   data-prompt="title-request"
                 ></lf-text-document>
               </details>
@@ -4884,7 +4884,7 @@ flowchart TD
                 </p>
                 <lf-text-document
                   id="prompt-summary-fork"
-                  label="prompt, src/leaf/agents/summary_fork.py"
+                  label="prompt, server/agents/summary-fork.ts"
                   data-prompt="summary"
                 ></lf-text-document>
               </details>
@@ -5298,7 +5298,7 @@ flowchart TD
                   </p>
                   <lf-text-document
                     id="prompt-line-fork"
-                    label="line_prompt, src/leaf/agents/forks.py"
+                    label="linePrompt, server/agents/forks.ts"
                     data-prompt="line"
                   ></lf-text-document>
                 </details>
@@ -5338,7 +5338,7 @@ flowchart TD
                   </p>
                   <lf-text-document
                     id="prompt-delivery"
-                    label="inline_context, src/leaf/agents/delivery.py"
+                    label="inlineContext, server/agents/delivery.ts"
                     data-prompt="delivery"
                   ></lf-text-document>
                 </details>
@@ -5602,7 +5602,7 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-check"
-                  label="fork_prompt, src/leaf/agents/turn_end_check.py"
+                  label="forkPrompt, server/agents/turn-end-check.ts"
                   preview="markdown"
                   data-prompt="turn-end"
                 ></lf-text-document>
@@ -5646,13 +5646,13 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"
-                  label="system prompt: WRITER and WRITING, src/leaf/agents/turn_end_check.py"
+                  label="system prompt: WRITER and WRITING, server/agents/turn-end-check.ts"
                   preview="markdown"
                   data-prompt="turn-end-writer-system"
                 ></lf-text-document>
                 <lf-text-document
                   id="prompt-turn-end-writer-request"
-                  label="request: writer, src/leaf/agents/turn_end_check.py"
+                  label="request: writerInstruction, server/agents/turn-end-check.ts"
                   preview="markdown"
                   data-prompt="turn-end-writer-request"
                 ></lf-text-document>
@@ -5691,7 +5691,7 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-repair"
-                  label="prompt, src/leaf/agents/page_repair.py"
+                  label="prompt, server/agents/page-repair.ts"
                   preview="markdown"
                   data-prompt="repair"
                 ></lf-text-document>
@@ -5734,14 +5734,14 @@ sequenceDiagram
                 <ul id="forks-sources-list">
                   <li id="source-forks">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/forks.py"
-                      ><code>src/leaf/agents/forks.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
+                      ><code>server/agents/forks.ts</code></a
                     >: its header holds when a thread awaits a line and when the line
                     goes in, the decisions behind the line fork, and the user's choices
                     that the main thread judge every message and spawn the fork that
                     does its work, and that the line fork run beside the message's
                     delivery, each with the alternative and what it would cost;
-                    <code>line_prompt</code> writes the line fork's prompt.
+                    <code>linePrompt</code> writes the line fork's prompt.
                   </li>
                   <li id="source-harness">
                     <a
@@ -5752,14 +5752,14 @@ sequenceDiagram
                   </li>
                   <li id="source-summary-fork">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/summary_fork.py"
-                      ><code>src/leaf/agents/summary_fork.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/summary-fork.ts"
+                      ><code>server/agents/summary-fork.ts</code></a
                     >: the fork beside the line fork that summarizes a long thread.
                   </li>
                   <li id="source-work">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/records/work_state.py"
-                      ><code>src/leaf/records/work_state.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/records/activity.ts"
+                      ><code>server/records/activity.ts</code></a
                     >: the waiting messages a progress message of the agent's, such as
                     the line fork's, came after, which read On it (<code>lined</code>).
                   </li>
@@ -5773,10 +5773,10 @@ sequenceDiagram
                   </li>
                   <li id="source-state">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/sessions.py"
-                      ><code>src/leaf/base/sessions.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/sessions.ts"
+                      ><code>server/agents/sessions.ts</code></a
                     >: the turn a <code>leaf</code> command acts in, the session's
-                    whoever ran it, a fork subagent included (<code>acting_turn</code>);
+                    whoever ran it, a fork subagent included (<code>actingTurn</code>);
                     <a
                       href="https://github.com/max-sixty/leaf/blob/main/hooks/claude-code.ts"
                       ><code>hooks/claude-code.ts</code></a
@@ -5785,24 +5785,24 @@ sequenceDiagram
                   </li>
                   <li id="source-turn-end-check-module">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn_end_check.py"
-                      ><code>src/leaf/agents/turn_end_check.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"
+                      ><code>server/agents/turn-end-check.ts</code></a
                     >: the turn-end check: its header holds what the check writes and
                     why, and the user's choices behind it, the writer among them;
-                    <code>fork_prompt</code> writes the fork's prompt and
-                    <code>writer</code> the writer's.
+                    <code>forkPrompt</code> writes the fork's prompt and
+                    <code>writerInstruction</code> the writer's.
                   </li>
                   <li id="source-page-repair">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/page_repair.py"
-                      ><code>src/leaf/agents/page_repair.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/page-repair.ts"
+                      ><code>server/agents/page-repair.ts</code></a
                     >: how Leaf changes the words of a page the check finds stale, in
                     place or through a repair fork, and tells the agent what changed.
                   </li>
                   <li id="source-agent-queue">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/agent_queue.py"
-                      ><code>src/leaf/agents/agent_queue.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/agent-queue.ts"
+                      ><code>server/agents/agent-queue.ts</code></a
                     >: the lines Leaf queues for the main thread's next step, such as
                     the turn-end check's records and the summary fork's news, and which
                     of them wake an idle session.
@@ -5815,13 +5815,13 @@ sequenceDiagram
                   </li>
                   <li id="source-instructions">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/instructions.py"
-                      ><code>src/leaf/agents/instructions.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/instructions.ts"
+                      ><code>server/agents/instructions.ts</code></a
                     >: the instructions Leaf's server gives the hooks module and what
-                    the module reports back for each, which <code>cmd_fork</code> in
+                    the module reports back for each, which <code>cmdFork</code> in
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-                      ><code>src/leaf/commands/hooks.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
+                      ><code>server/agents/hooks.ts</code></a
                     >
                     hands to the step that takes it.
                   </li>
@@ -5832,8 +5832,8 @@ sequenceDiagram
                     >
                     and
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hook_transport.py"
-                      ><code>src/leaf/commands/hook_transport.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/hook-transport.ts"
+                      ><code>server/agents/hook-transport.ts</code></a
                     >: the module that makes the forks and completions and leaves a
                     subagent's calls alone, and the hooks that hand the main thread its
                     input with the queued lines.

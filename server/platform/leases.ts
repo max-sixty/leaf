@@ -1,5 +1,5 @@
 /**
- * Process-backed lease conventions built on `FileLock` (`src/leaf/base/leases.py`).
+ * Process-backed lease conventions built on `FileLock`.
  *
  * Thin `FileLock` pass-throughs (`probeHeld`, `withLock`, `takeLease`,
  * `supersede`) live on `FileLock` directly. This module owns the Leaf-specific

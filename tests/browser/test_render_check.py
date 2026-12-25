@@ -5101,6 +5101,54 @@ def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
         )
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_two_column_row_headed_table_keeps_its_first_column_wide_on_phones(
+    engine, request, serve
+):
+    """Two-column row-headed tables (like review-a-plan's check list) have only one
+    sibling column, so prose-face.css leaves them unpinned and uncapped instead of
+    squeezing column 1 to a narrow multi-line strip at phone widths."""
+    body = (
+        '<table id="checks"><thead><tr><th>Try</th><th>Expect</th></tr></thead>'
+        "<tbody>"
+        '<tr><th scope="row">Delete an account, then sign in on day 13</th>'
+        "<td>Keep my account brings everything back. The subscription stays cancelled.</td></tr>"
+        '<tr><th scope="row" id="stop-job">Stop the job halfway through 40,000 pages</th>'
+        "<td>The next run finishes the rest.</td></tr>"
+        "</tbody></table>"
+    )
+    for packages, reading in ((("ui",), False), ((), True)):
+        page = open_page(
+            request.getfixturevalue(engine),
+            serve(
+                leaf_page("Checks", f"<h1>Checks</h1>{body}"),
+                packages=packages,
+                reading=reading,
+            ),
+        )
+        resized(page, 402, 714)
+        read = page.evaluate(
+            """() => {
+                const th = document.querySelector('#stop-job');
+                const td = th.nextElementSibling;
+                const cs = getComputedStyle(th);
+                const lh = parseFloat(cs.lineHeight) || 20;
+                const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+                return {
+                    position: cs.position,
+                    maxInlineSize: cs.maxInlineSize,
+                    thW: Math.round(th.getBoundingClientRect().width),
+                    tdW: Math.round(td.getBoundingClientRect().width),
+                    lines: Math.round((th.getBoundingClientRect().height - pad) / lh),
+                };
+            }"""
+        )
+        assert read["position"] == "static", (packages, read)
+        assert read["maxInlineSize"] == "none", (packages, read)
+        assert read["thW"] >= 115, (packages, read)
+        assert read["lines"] <= 4, (packages, read)
+
+
 def test_ui_tables_scroll_inside_themselves_in_column_flow_cards_and_workspaces(
     browser, serve
 ):

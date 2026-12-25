@@ -3020,7 +3020,7 @@ def test_the_manifest_reads_the_diff_patch_table(case):
     """A patch lf-diff accepts has two readers in two languages: the widget parses a
     patch text in the browser, and `patch_manifest.py` builds the file manifest from a
     Git patch. Both read the paths of each `files` row of `diff_patch_cases.json`
-    alike; `test_render_anchors.py` reads it for the widget, which alone refuses the
+    alike; `tests/journeys/test_render_anchors.py` reads it for the widget, which alone refuses the
     rest."""
     files = patch_manifest(case["patch"])["files"]
     assert [file["path"] for file in files] == case["files"]

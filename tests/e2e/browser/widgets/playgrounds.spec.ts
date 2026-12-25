@@ -4570,6 +4570,14 @@ for (const [name, [playground, press]] of Object.entries(SENDS)) {
         }),
       ).toBe("lf-playground");
 
+      // A page may put its form away once it's sent, and the ticks go with it.
+      const top = () =>
+        root.evaluate((el) => parseFloat(getComputedStyle(el, "::after").top));
+      expect(await top()).toBeGreaterThan(-50);
+      await sent.evaluate((el) => (el.style.display = "none"));
+      expect(await top()).toBeLessThan(-9999);
+      await sent.evaluate((el) => (el.style.display = ""));
+
       await sending(page, "a setting", async () => {
         await root.getByLabel("Seats").fill("4");
         await root.getByLabel("Seats").press("Tab");

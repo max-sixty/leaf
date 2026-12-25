@@ -98,23 +98,27 @@ lf-playground {
 [data-lf-playground-submit="chosen"] {
   anchor-name: --lf-playground-sent;
 }
-@container style(--lf-receipt: 1) {
-  lf-playground[data-lf-playground-chosen]::after {
-    content: "" / "Delivered";
-    position: absolute;
-    position-anchor: --lf-playground-sent;
-    /* Over the form, which Leaf's layout stands at 2. */
-    z-index: 2;
-    inset: calc(anchor(top) - 9px) calc(anchor(right) - 9px) auto auto;
-    inline-size: 17px;
-    block-size: 17px;
-    border-radius: 50%;
-    background: var(--lf-ok);
-    forced-color-adjust: none;
-    mask:
-      var(--lf-ticks) center / 88% no-repeat,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
+@media screen {
+  @container style(--lf-receipt: 1) {
+    lf-playground[data-lf-playground-chosen]::after {
+      content: "" / "Delivered";
+      position: absolute;
+      position-anchor: --lf-playground-sent;
+      /* Over the form, which Leaf's layout stands at 2. */
+      z-index: 2;
+      /* A page that hides the button once it's pressed leaves no anchor, and the ticks go
+       * above the page with it. */
+      inset: calc(anchor(top, -99999px) - 9px) calc(anchor(right, 0px) - 9px) auto auto;
+      inline-size: 17px;
+      block-size: 17px;
+      border-radius: 50%;
+      background: var(--lf-ok);
+      forced-color-adjust: none;
+      mask:
+        var(--lf-ticks) center / 88% no-repeat,
+        linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
   }
 }
 

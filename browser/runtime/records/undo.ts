@@ -32,8 +32,9 @@
    user at its place: the thread a resolution, a reaction or a reply is in, the message a
    rewrite changed, the element changed on the page or in a message, or the passage a
    comment was on, since taking a comment back may remove its thread.
-   If that place was out of view when the user pressed, the page shows it once it
-   presents the withdrawal, without adding a Back step. A widget can be hidden even
+   If that place was out of view when the user pressed, or the undo moved it out of view,
+   as a board's card back to its column, the page shows it once it presents the
+   withdrawal, without adding a Back step. A widget can be hidden even
    when its thread is visible or a closed disclosure leaves the widget a layout box.
    Undo reveals the widget itself, opening its message if needed, as Show in message
    does (features/thread-routes.js, `showElement`). Rejected:
@@ -63,8 +64,8 @@
    withdrawal, after the page has gone there if it was out of view (`tint`). It is the
    tint a message arriving and a revision's changed block take (dom/motion.js,
    `backgroundFlash`), so the page marks every change it shows the same way. It tints
-   the widget, message, thread or passage the undo changed, and a message the undo took
-   away tints the thread that held it. The undo's notice stands its time and then until
+   the message, thread, passage, widget or member of a widget the undo changed, and a
+   message the undo took away tints the thread that held it. The undo's notice stands its time and then until
    the user's next input (transport/notifications.js, `showNotice`). Under reduced motion
    there is no tint, and the held notice says it alone. An exact control's withdrawal
    tints nothing, since the user pressed it where the gesture is drawn. The tint and the
@@ -230,7 +231,7 @@ import { readEditorsForContext } from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
-import { aimTargetAt } from "../readings/anchor-resolution.js";
+import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
@@ -304,7 +305,7 @@ type Discard = Omit<Discarded, "at"> & {
 type UserIntent = ReturnType<typeof retainUserIntent>;
 type UndoPlace = { nodes: (Element | null)[] } & (
   | { thread: string | null; message?: string; id?: never }
-  | { id: string; message?: string; thread?: never }
+  | { id: string; unit: string | undefined; message?: string; thread?: never }
 );
 
 const WAIT = "Wait for the current change to finish before undoing";
@@ -412,7 +413,9 @@ function gestureWords(
 
 // Where taking `event` back shows on the page: the thread it resolved, reopened or reacted in, the
 // message a rewrite changed or a reply the user sent, or the element it changed or
-// a comment was on, wherever the page or a message draws that element.
+// a comment was on, wherever the page or a message draws that element. An action on one
+// member of a widget has that member for its place, or the widget where the member isn't
+// drawn.
 // A rewrite changes only its message's words, so the thread's passage or marker in view
 // doesn't show it. Taking a comment back removes its thread unless an answer stands on
 // it, which only the server's reading says, so its place is its passage, never the
@@ -444,14 +447,17 @@ function placeOf(event: UndoEvent): UndoPlace | null {
     };
   const id = event.kind === "action" ? event.widget : event.anchor?.element;
   if (!id) return null;
+  const unit = event.kind === "action" ? unitIn(event) : undefined;
   const held = messageHolding(id);
-  if (held)
-    return {
-      id,
-      message: held.message,
-      nodes: [...document.querySelectorAll(`${MESSAGE_BODY} [id="${CSS.escape(id)}"]`)],
-    };
-  return { id, nodes: [elementById(id)] };
+  const drawn = held
+    ? [...document.querySelectorAll(`${MESSAGE_BODY} [id="${CSS.escape(id)}"]`)]
+    : [elementById(id)];
+  return {
+    id,
+    unit,
+    ...(held && { message: held.message }),
+    nodes: drawn.map((node) => node && memberElement(node, unit)),
+  };
 }
 
 // The draft a message the user wrote was written in, holding what taking it back gives
@@ -1131,8 +1137,10 @@ export function createUndo({
     owed = null;
     shows.set(null);
     if (!landing) return;
-    const { event, travels, away, intent } = landing;
-    if (travels) await show(event, intent, away);
+    const { event, travels, intent } = landing;
+    // An action's undo may move its place, as a board's card goes back to its column.
+    const away = landing.away || (event.kind === "action" && outOfView(event));
+    if (travels || away) await show(event, intent, away);
     tint(event);
   }
   // Take a discard back: its words go back to their draft as a withdrawn message's do

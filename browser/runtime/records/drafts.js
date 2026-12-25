@@ -951,10 +951,12 @@ function tellUnsent(ctx        ) {
   );
 }
 const tellAllUnsent = () => draftCache.forEach((_, ctx) => tellUnsent(ctx));
-// How many drafts hold words the server hasn't taken yet, for a check that reads what
-// another tab or device would find.
+// The words of each draft the server hasn't taken yet, null where the user is done with
+// them, for a check that reads what another tab or device would find.
 export const draftsWaiting = () =>
-  [...draftCache.values()].filter(({ pending }) => pending).length;
+  [...draftCache.values()]
+    .filter(({ pending }) => pending)
+    .map(({ record }) => record.text ?? null);
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send

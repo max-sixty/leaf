@@ -92,7 +92,7 @@ STORE_FORMAT = ROOT / "worker" / "src" / "store-format.json"
 # catalog preview instead.
 SOCIAL_CARD = "demo/session-card.png"
 # A session filmed uncut, which the site has at `/uncut.mp4` and no page links.
-FILM = "demo/uncut.mp4"
+FILM = "film/uncut.mp4"
 
 
 class Links(HTMLParser):

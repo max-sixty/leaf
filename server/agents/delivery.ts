@@ -1915,7 +1915,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         );
         const commands = work.answers
           .filter((a) => standingIds.has(a.input))
-          .map((a) => answerCommand(a.answer, txn.pageDir));
+          .map((a) => answerCommand(a.answer, txn.pageDir, true));
         return [turns, commands] as const;
       });
 

@@ -971,4 +971,43 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.include(read.findings[0].text, `leaf page claim ${moved}`);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "a session that lost the page is told to claim it before it answers late",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-late-" });
+        const stateHome = pathService.join(dir, "state");
+        const late = sessionEnv(stateHome, "late");
+        const page = yield* stampedPage(late, pathService.join(dir, "page"));
+        const asked = yield* comment(page, "Please look at this");
+        const claim = `(\`leaf page claim ${page}\` first, since this session does not hold the page)`;
+        const answerFrom = (env: typeof late, text: string) =>
+          leafJson(env, "thread", "reply", page, asked.id, "--text", text).pipe(
+            Effect.map((posted) => String(posted.findings[0].values.answer)),
+          );
+        yield* leafJson(late, "page", "claim", page);
+        assert.notInclude(yield* answerFrom(late, "In time"), claim);
+
+        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", page);
+        assert.include(yield* answerFrom(late, "Too late"), claim);
+        const named = yield* runMainCli(
+          [
+            "thread",
+            "create",
+            page,
+            "--element",
+            asked.id,
+            "--title",
+            "T",
+            "--text",
+            "Hi",
+          ],
+          { env: late },
+        );
+        assert.include(JSON.parse(named.stdout).error, claim);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

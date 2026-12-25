@@ -12,7 +12,7 @@
  * transform's. Text that reflows moves under a mark and can leave its circle.
  *
  * A sent drawing stands on the element it was drawn on, wherever its thread has moved
- * since, until a version changes that element (`drawn_on`).
+ * since, in each version that writes that element as it was (`drawn_on`).
  *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible

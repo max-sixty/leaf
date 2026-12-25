@@ -29,6 +29,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records.revisioning import activate_source
 from leaf.records.stamping import cmd_stamp
 from leaf.serving.media import media_name
+from leaf.serving.samples import Samples
 from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.revision_artifact import read_artifact, read_revision
@@ -317,8 +318,8 @@ def test_a_reply_that_brings_a_version_serves_each_move_as_its_threads_place(pag
     assert not any("moved" in m for t in served.values() for m in t["msgs"])
 
 
-def _drawn(page_dir, revision=1) -> str:
-    """The user's drawing on the first paragraph, sent from `revision`."""
+def _drawn(page_dir, revision=1, element="alpha") -> str:
+    """The user's drawing on `element`, the first paragraph, sent from `revision`."""
     drawing = {
         "strokes": [[[0, 0], [40, 0]]],
         "box": [200, 20],
@@ -331,7 +332,7 @@ def _drawn(page_dir, revision=1) -> str:
             "kind": "comment",
             "author": "user",
             "revision": revision,
-            "anchor": {"element": "alpha"},
+            "anchor": {"element": element},
             "drawing": drawing,
         },
     )["id"]
@@ -349,40 +350,29 @@ def _drawn_on(page_dir, revision) -> dict | None:
     return thread["drawn_on"]
 
 
-def test_a_drawing_ends_with_the_first_version_that_changes_its_element(page_dir):
+def test_a_drawing_shows_on_each_version_that_writes_its_element_as_it_was(page_dir):
     """A version that changes another element, or moves the drawing's whole, leaves the
-    drawing on the page. The first to change its element ends it there and after, and
-    each view names the version it was drawn on wherever it doesn't show it."""
-    _save(page_dir, ORIGINAL.replace("Gamma", "Delta"))
+    drawing on the page. One that changes its element takes it off, and one that puts
+    the element back shows it again. A view that doesn't show it names the version it
+    was drawn on."""
+    _save(page_dir, REVISED)
     (page_dir / "index.html").write_text(ORIGINAL)
     cmd_stamp(page_dir, "Second")
-    drawing = _drawn(page_dir, 2)
+    _drawn(page_dir, 2)
     alpha = '<p id="alpha">Alpha</p>'
-    moved = ORIGINAL.replace(alpha, "").replace("Gamma</p>", f"Gamma</p>{alpha}")
-    assert "undrawn" not in _save(page_dir, ORIGINAL.replace("Gamma", "Other"))
-    assert "undrawn" not in _save(page_dir, moved)
-    assert _save(page_dir, REVISED)["undrawn"] == [drawing]
-    assert "undrawn" not in _save(page_dir, ORIGINAL)
+    _save(page_dir, ORIGINAL.replace("Gamma", "Other"))
+    _save(
+        page_dir, ORIGINAL.replace(alpha, "").replace("Gamma</p>", f"Gamma</p>{alpha}")
+    )
+    _save(page_dir, REVISED)
+    _save(page_dir, ORIGINAL.replace(alpha, ""))
+    _save(page_dir, ORIGINAL)
     url = f"/revisions/{read_revision(page_dir, 2).name}.html"
     seen = {"url": url, "version": 1}
-    assert [_drawn_on(page_dir, revision) for revision in range(1, 7)] == [
-        *(seen, None, None),
-        *(None, seen, seen),
+    assert [_drawn_on(page_dir, revision) for revision in range(1, 8)] == [
+        *(seen, None, None, None),
+        *(seen, seen, None),
     ]
-
-
-def test_a_reply_that_resolves_a_drawing_ends_it_for_a_reopened_thread(page_dir):
-    _save(page_dir, ORIGINAL)
-    drawing = _drawn(page_dir)
-    (page_dir / "index.html").write_text(REVISED)
-    replied = leaf("thread", "reply", page_dir, drawing, "--text", "Done.", "--resolve")
-    assert replied.exit_code == 0, replied.output
-    [brought] = [event for event in read_events(page_dir) if "undrawn" in event]
-    assert (brought["kind"], brought["undrawn"]) == ("reply", [drawing])
-    state = PageStateService(page_dir, source=LivePage(page_dir)).page_state()
-    [view] = state["browser"]["views"].values()
-    [thread] = view["thread"]["threads"]
-    assert not any("undrawn" in message for message in thread["msgs"])
 
 
 def test_a_drawing_sent_after_its_element_changed_shows_only_where_it_was_drawn(
@@ -391,10 +381,35 @@ def test_a_drawing_sent_after_its_element_changed_shows_only_where_it_was_drawn(
     """The user draws on one version while the agent's next arrives, and sends it from
     the one they drew on."""
     _save(page_dir, ORIGINAL)
-    _save(page_dir, ORIGINAL.replace("Gamma", "Other"))
     _save(page_dir, REVISED)
     _drawn(page_dir)
-    assert [bool(_drawn_on(page_dir, revision)) for revision in (1, 2, 3)] == [
-        *(False, False, True)
-    ]
-    assert "undrawn" not in _save(page_dir, ORIGINAL)
+    assert [bool(_drawn_on(page_dir, revision)) for revision in (1, 2)] == [False, True]
+
+
+def test_a_drawing_on_an_element_the_page_does_not_author_stays(page_dir):
+    _save(page_dir, ORIGINAL)
+    _drawn(page_dir, element="made-by-a-script")
+    _save(page_dir, REVISED)
+    assert _drawn_on(page_dir, 2) is None
+
+
+@pytest.mark.parametrize("words", ["Alpha", "Beta"])
+def test_a_sample_shows_a_copied_drawing_only_on_the_element_it_was_drawn_on(
+    page_dir, words
+):
+    _save(page_dir, ORIGINAL)
+    drawing = _drawn(page_dir)
+    sample = f'<template id="try" data-sample data-sample-threads="{drawing}">'
+    sample += f'<h1>Try</h1><p id="alpha">{words}</p></template>'
+    _save(page_dir, ORIGINAL.replace("</main>", f"{sample}</main>"))
+    samples = Samples()
+    child = samples.create(
+        page_dir,
+        read_artifact(page_dir, 2),
+        read_revision(page_dir, 2).document,
+        read_events(page_dir),
+        {"sources": {}},
+        *("try", None, None),
+    )
+    shown = _drawn_on(samples.pages[child].directory, 1)
+    assert (shown is None) == (words == "Alpha")

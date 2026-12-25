@@ -365,9 +365,8 @@ def _page_log(events: list[dict]) -> list[dict]:
     out with the thread. A stamp's version note is the agent's words to the user, so a
     blank replaces it, since the record's schema requires text. A reply that put a
     revision live keeps only that record, as the `activation` a page read would have
-    appended. The threads a revision moved (`moved`) and the drawings it ended
-    (`undrawn`) go with the conversation. An event's `session` names the agent's
-    session, and the page has no use for it.
+    appended. The threads a revision moved (`moved`) go with the conversation. An
+    event's `session` names the agent's session, and the page has no use for it.
     """
     widget_state = {
         event["id"]
@@ -390,7 +389,7 @@ def _page_log(events: list[dict]) -> list[dict]:
             {
                 key: value
                 for key, value in event.items()
-                if key not in {"session", "moved", "undrawn"}
+                if key not in {"session", "moved"}
             }
         )
     return page_log

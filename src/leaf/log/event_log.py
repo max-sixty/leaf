@@ -93,7 +93,6 @@ def _attempt_payload(event: dict) -> dict:
         "activation",
         "replaced",
         "moved",
-        "undrawn",
     }
     # A message's draft keeps one attempt in every tab and across a reload, so the same
     # words can come again from another revision, with other sections in view. In any

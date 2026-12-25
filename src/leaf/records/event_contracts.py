@@ -859,18 +859,8 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
             page = page_reading(page.reading, [*readings.events, event], page.revision)
         facts["element"] = described(page.reading, page.projection, anchor["element"])
     if "drawing" in event:
-        view, drawn = readings.view, event["revision"]
-        facts["undrawn"] = next(
-            (
-                later
-                for later in view.revisions
-                if later > drawn
-                and view.document(drawn).rewritten_in(
-                    view.document(later), anchor.get("element")
-                )
-            ),
-            None,
-        )
+        document = readings.view.document(event["revision"])
+        facts["markup"] = document.markup(anchor.get("element"))
     if event["author"] == "user" and kind in ("comment", "reply", "edit"):
         facts["unsent"] = unsent_work(event, readings)
     return {key: fact for key, fact in facts.items() if fact}

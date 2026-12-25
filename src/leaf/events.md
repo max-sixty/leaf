@@ -145,9 +145,9 @@ A comment may carry a freehand `drawing`, with or without words. Its strokes are
 coordinates of the anchor's element, or of a picture inside it that `drawing.frame`
 names by structural path. Adding or removing a sibling of that picture detaches the
 drawing rather than moving it to another (`annotations/composing/drawing-record.js`).
-Its ink shows on the revision it was drawn on and those after it, until one changes the
-source of the anchor's element (`undrawn`, below). A drawing sent from a revision already
-replaced by one that changed the element names that one in `facts.undrawn`.
+Its `facts.markup` is a digest of the source of the anchor's element on the revision it
+was drawn on, and its ink shows on each revision that writes the element the same way,
+wherever the element stands there.
 
 ## Revisions
 
@@ -174,9 +174,6 @@ it:
   them, so only a reply places the thread on a new passage, and one that brings the
   revision and places its own thread wins. A change to data makes no revision and moves
   no thread.
-- **`undrawn`**, the comments whose drawing the revision takes off the page, because it
-  changes the source of the element each was drawn on, or drops it. Moving the element
-  whole ends no drawing. A resolved thread's drawing counts, since the user can reopen it.
 
 ## Undo
 

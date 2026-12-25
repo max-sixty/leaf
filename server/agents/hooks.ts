@@ -42,7 +42,7 @@ import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
-import { recordFollower } from "./page-ops";
+import { agentFindings, recordFollower } from "./page-ops";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
@@ -269,7 +269,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (event === "UserPromptSubmit" || event === "TurnStart") {
             if (event === "UserPromptSubmit") {
               const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
-              unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
+              const damaged = yield* claims
+                .damaged(sid)
+                .pipe(Effect.orElseSucceed(() => []));
+              unserved = [
+                ...damaged.map(agentFindings.claimDamaged),
+                ...(yield* reconnect.serveAgain(hooked, startedMs, cwd)),
+              ];
             }
             expected = yield* sessions.promptTurn(sid, turnId);
             if (expected === null || event === "TurnStart") return;
@@ -704,7 +710,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           sid.length > 0
             ? yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []))
             : [];
-        const unclaimed = Boolean(options?.ifClaimed) && held.length === 0;
+        const unclaimed =
+          Boolean(options?.ifClaimed) &&
+          held.length === 0 &&
+          (yield* claims.damaged(sid).pipe(Effect.orElseSucceed(() => []))).length ===
+            0;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
           return;

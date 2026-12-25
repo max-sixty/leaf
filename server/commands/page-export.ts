@@ -12,6 +12,7 @@ import { RefusedError } from "../platform/refusals";
 import { bindConnection, unbindConnection } from "../serving/connections";
 import { cmdMedia } from "../serving/media";
 import { resolvePageDir } from "../storage/files";
+import { writablePageDir } from "../pages/renewal";
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
@@ -135,7 +136,7 @@ export const pageMediaCommand = resultCommand(
   PageMediaResultSchema,
   ({ files, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const copied = yield* cmdMedia(pageDir, files);
       return { files: copied };
     }).pipe(Effect.provide(LiveAgentsLayer)),
@@ -184,7 +185,7 @@ const connectionBindCommand = resultCommand(
   ConnectionBindResultSchema,
   ({ credentialEnv, header, maxRequests, name, origin, page, prefix }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* bindConnection(pageDir, name, origin, {
         credentialEnv,
         header,
@@ -211,7 +212,7 @@ const connectionUnbindCommand = resultCommand(
   ConnectionUnbindResultSchema,
   ({ name, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* unbindConnection(pageDir, name).pipe(
         Effect.catchTag("ConnectionError", (err) =>
           Effect.fail(new RefusedError({ reason: err.reason })),

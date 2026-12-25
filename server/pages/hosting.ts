@@ -55,6 +55,7 @@ import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
+import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
@@ -428,6 +429,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
   | Harnesses
   | Claims
   | Presence
+  | PageServices
   | RevisionCache
   | ChildProcessSpawner.ChildProcessSpawner
 > {
@@ -450,6 +452,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
     yield* refuseOtherOwned(canonicalDir, harness);
   }
   yield* claimForHarness(canonicalDir, harness);
+  yield* renewForCommand(canonicalDir);
   const handoff = yield* handoffPage(canonicalDir);
   return { session: harness.session, ...handoff };
 });

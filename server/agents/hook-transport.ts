@@ -15,15 +15,19 @@ import {
   Layer,
   Path,
 } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
+import type { Leases } from "../platform/leases";
 import type { SourceFinding } from "../platform/refusals";
 import type { CanonicalActivity, ServedAnswer } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import { type OwnTaskRecord, waitsOnStep } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
+import { renewLayer } from "../pages/renewal";
 import { PageServices } from "../serving/service-record";
+import type { RevisionCache } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { markAgentLinesHeard, queuedAgentLines } from "./agent-queue";
@@ -99,6 +103,12 @@ export const stopContinues = (
   return newlyOwed || (needsAttention && !options.repeated);
 };
 
+/** What renewing the session's pages left (`renewal.renewLayer`), each by its page. */
+interface Renewal {
+  readonly unready: ReadonlyMap<string, SourceFinding>;
+  readonly unreadable: ReadonlyMap<string, string>;
+}
+
 export interface HookTransportService {
   readonly newInput: (sessionId: string) => Effect.Effect<boolean>;
   readonly stepWaits: (sessionId: string) => Effect.Effect<boolean>;
@@ -107,6 +117,7 @@ export interface HookTransportService {
     options?: {
       readonly deadline?: Duration.Input | undefined;
       readonly lists?: boolean | undefined;
+      readonly renewal?: Renewal | undefined;
     },
   ) => Effect.Effect<readonly [ReadonlyArray<PagePlan>, ReadonlyArray<string>]>;
   readonly remedies: (
@@ -155,18 +166,31 @@ export class HookTransport extends Context.Service<
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
+    | Leases
     | StateHome
     | Sessions
     | Harnesses
     | Claims
     | PageServices
+    | RevisionCache
+    | ChildProcessSpawner.ChildProcessSpawner
     | Presence
     | Delivery
   > = Layer.effect(
     HookTransport,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | FileLock | Sessions
+        | FileSystem.FileSystem
+        | Path.Path
+        | FileLock
+        | Leases
+        | StateHome
+        | Sessions
+        | Harnesses
+        | Claims
+        | PageServices
+        | RevisionCache
+        | ChildProcessSpawner.ChildProcessSpawner
       >();
       const provide = Effect.provideContext(ctx);
       const fileLock = yield* FileLock;
@@ -208,15 +232,50 @@ export class HookTransport extends Context.Service<
         return yield* newInput(sessionId);
       });
 
+      const renewPages = Effect.fn("HookTransport.renewPages")(function* (
+        sessionId: string,
+        deadline: Duration.Input,
+      ): Effect.fn.Return<Renewal> {
+        const unready = new Map<string, SourceFinding>();
+        const unreadable = new Map<string, string>();
+        const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+        for (const { claim, session } of held) {
+          if (
+            yield* pageServices
+              .isPreview(claim.page)
+              .pipe(Effect.orElseSucceed(() => false))
+          ) {
+            continue;
+          }
+          yield* provide(
+            renewLayer(claim.page, harnesses.fromClaim(claim, session), { deadline }),
+          ).pipe(
+            Effect.tap((finding) =>
+              Effect.sync(() => {
+                if (finding !== null) unready.set(claim.page, finding);
+              }),
+            ),
+            Effect.catchTag("RefusedError", (err) =>
+              Effect.sync(() => {
+                unreadable.set(claim.page, `${claim.page}: ${err.reason}`);
+              }),
+            ),
+            Effect.ignore,
+          );
+        }
+        return { unready, unreadable };
+      });
+
       const readPlans: HookTransportService["readPlans"] = Effect.fn(
         "HookTransport.readPlans",
       )(function* (sessionId, options) {
         const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
         const plans: Array<PagePlan> = [];
-        const unreadable: Array<string> = [];
+        const unreadable = [...(options?.renewal?.unreadable.values() ?? [])];
 
         for (const resolved of held) {
           const pageDir = resolved.claim.page;
+          if (options?.renewal?.unreadable.has(pageDir)) continue;
 
           const planOutcome = yield* provide(
             withPageTransaction(pageDir, { deadline: options?.deadline }, (txn) =>
@@ -299,7 +358,7 @@ export class HookTransport extends Context.Service<
                   watched,
                   preview,
                   unwritable,
-                  unready: null,
+                  unready: options?.renewal?.unready.get(pageDir) ?? null,
                 } satisfies PagePlan;
               }),
             ),
@@ -611,10 +670,14 @@ export class HookTransport extends Context.Service<
 
         const watches =
           event === "Stop" && (yield* harnesses.watchesBetweenTurns(harness));
-        const nowMs = yield* Clock.currentTimeMillis;
+        const remaining = Effect.map(Clock.currentTimeMillis, (nowMs) =>
+          Duration.millis(Math.max(0, deadlineMs - nowMs)),
+        );
+        const renewal = yield* renewPages(sessionId, yield* remaining);
         const [plans, unreadable] = yield* readPlans(sessionId, {
-          deadline: Duration.millis(Math.max(0, deadlineMs - nowMs)),
+          deadline: yield* remaining,
           lists: event === "UserPromptSubmit",
+          renewal,
         });
 
         const observed = yield* sessions

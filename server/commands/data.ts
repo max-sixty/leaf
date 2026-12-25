@@ -4,11 +4,11 @@
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { LiveLayer } from "../live-layer";
+import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { NO_BODY } from "../platform/util";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
-import { resolvePageDir } from "../storage/files";
 import { parseJsonBody, readBodyInput } from "./body-input";
 
 const DataSetResultSchema = Schema.Struct({
@@ -70,7 +70,7 @@ const dataSetCommand = resultCommand(
   DataSetResultSchema,
   ({ contract, file, page, raw, source, text }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       let value: unknown;
       if (raw) {
         const body = yield* readBodyInput(text, file);
@@ -105,7 +105,7 @@ const dataClearCommand = resultCommand(
   DataClearResultSchema,
   ({ page, source }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* cmdDataClear(pageDir, source);
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(

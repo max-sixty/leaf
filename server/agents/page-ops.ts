@@ -428,6 +428,21 @@ export const agentFindings = {
       `${page}: server was down and did not start again: ${error}`,
       { page, error },
     ),
+  unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "unready-reinit",
+      "advice",
+      `re-initialized ${page}, but index.html will not activate until \`leaf page check\` passes:\n` +
+        errors.map((error) => `  - ${error}`).join("\n"),
+      { page, errors },
+    ),
+  renewalRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "renewal-refused",
+      "advice",
+      `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
+      { page, error },
+    ),
   serverStaysDown: (page: string): StructuredFinding =>
     makeStructuredFinding(
       "server-stays-down",

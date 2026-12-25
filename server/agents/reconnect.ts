@@ -3,7 +3,16 @@
  * down servers at prompt/start hooks, and migrating running servers to the
  * active Leaf copy.
  */
-import { Clock, Context, Duration, Effect, FileSystem, Layer, Path } from "effect";
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Result,
+} from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -11,6 +20,7 @@ import { RefusedError, type SourceFinding } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
+import { renewLayer } from "../pages/renewal";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import {
@@ -103,6 +113,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         | Sessions
         | Harnesses
         | Claims
+        | PageServices
         | ChildProcessSpawner.ChildProcessSpawner
       >();
       const provide = Effect.provideContext(ctx);
@@ -322,6 +333,12 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const nowMs = yield* Clock.currentTimeMillis;
           const deadline = remainingFrom(startedMs, nowMs);
           yield* Effect.gen(function* () {
+            const renewal = yield* Effect.result(
+              provide(renewLayer(pageDir, harness, { deadline })),
+            );
+            // The hook names a page this Leaf can't read (`HookTransport.carryTurn`).
+            if (Result.isFailure(renewal)) return;
+            if (renewal.success !== null) found.push(renewal.success);
             yield* provide(readEvents(pageDir));
             yield* serverControl.revive(pageDir, harness, { deadline });
           }).pipe(

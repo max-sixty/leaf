@@ -27,6 +27,7 @@ import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { resolvePageDir } from "../storage/files";
+import { renewForCommand } from "../pages/renewal";
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
@@ -91,6 +92,7 @@ const serverStartCommand = resultCommand(
       const claim = taking
         ? yield* claims.prepare(harness, pageDir, process.cwd())
         : null;
+      yield* renewForCommand(pageDir);
       const started = yield* startPage(pageDir, {
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
@@ -148,6 +150,7 @@ const serverRunCommand = Command.make(
         const portVal = Option.getOrUndefined(port);
 
         if (lifetime === "temporary") {
+          yield* renewForCommand(pageDir);
           const handle = yield* startTemporaryPageServer(pageDir, {
             host: hostVal,
             port: portVal,
@@ -168,6 +171,7 @@ const serverRunCommand = Command.make(
         const claim = taking
           ? yield* claims.prepare(harness, pageDir, process.cwd())
           : null;
+        yield* renewForCommand(pageDir);
 
         let here: ManagedServerHandle | undefined;
         const started = yield* startPage(pageDir, {

@@ -40,7 +40,7 @@ def _view_threads(
     threads: list[dict],
     raw_threads: dict[str, dict],
     workflows: list[dict],
-    events: list[dict],
+    versions: list[dict],
     revision: int,
 ) -> list[dict]:
     """Each served thread as the view of `revision` shows it: with the `anchor` it stands
@@ -93,7 +93,7 @@ def _view_threads(
             **thread,
             "anchor": anchor_at(raw_threads[thread["id"]], revision),
             "leading": speaker(thread),
-            "drawn_on": drawn_on(raw_threads[thread["id"]], events, revision),
+            "drawn_on": drawn_on(raw_threads[thread["id"]], versions, revision),
         }
         for thread in threads
     ]
@@ -146,6 +146,9 @@ def browser_state(
 
     rendered = browser_thread(durable, progress_holds)
     tasks = [{**record, "answered": answered(record)} for record in work.tasks]
+    versions = [
+        event for event in events if "activation" in event or event["kind"] == "version"
+    ]
     views = {}
     documents = {}
     for revision in sorted(view_revisions):
@@ -176,7 +179,7 @@ def browser_state(
                     viewed.thread.projection, scope="thread", within={}, floors={}
                 ),
                 "threads": _view_threads(
-                    records, rendered, threads, workflows, events, revision
+                    records, rendered, threads, workflows, versions, revision
                 ),
             },
             "questions": questions,

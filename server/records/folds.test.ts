@@ -6,7 +6,7 @@
  *   `threadOutlet`, all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
- * - `questions.ts`: `applyTaskGates`
+ * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks-workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
@@ -93,7 +93,9 @@ import {
   threadMarkupReading,
   translatedRanks,
 } from "./projection";
+import { discussedBy, heldBy } from "./questions";
 import {
+  type WorkRecord,
   answered,
   collection,
   ended,
@@ -481,6 +483,90 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(
       sampleEvents(sampleDoc, events, new Set(["c1"])).map((e) => e["id"]),
     ).toEqual(["c1", "p1", "a1"]);
+  });
+});
+
+describe("a comment taken back after the agent posted a progress line", () => {
+  const said = (
+    kind: string,
+    id: string,
+    seq: number,
+    author: string,
+    rest: Record<string, unknown>,
+  ) => ev({ kind, id, seq, ts: NOW, author, revision: 1, ...rest });
+  const comment = said("comment", "c1", 1, "user", {
+    text: "Which one?",
+    attention: true,
+  });
+  const line = said("reply", "p1", 2, "agent", {
+    parent: "c1",
+    text: "Looking",
+    ephemeral: true,
+    session: "s1",
+    turn: "t1",
+  });
+  const undo = said("undo", "u1", 9, "user", { undoes: "c1" });
+  const messages = (events: ReadonlyArray<EventRecord>) =>
+    buildThreads(events, new Map())
+      .get("c1")
+      ?.msgs.map((message) => [message.id, message.withdrawn !== undefined]);
+
+  test("the line doesn't hold the thread, and leaves the agent no work there", () => {
+    expect(messages([comment, line])).toEqual([
+      ["c1", false],
+      ["p1", false],
+    ]);
+    expect(messages([comment, line, undo])).toBeUndefined();
+
+    const present: PresenceReading = {
+      session_alive: true,
+      listening: false,
+      turn_takes_input: true,
+      input_wakes: false,
+      claim_session: "s1",
+      claimed_at: "2026-12-24T11:00:00.000+00:00",
+      session_began: "2026-12-24T11:00:00.000+00:00",
+      turn: "t1",
+      turn_opened: "2026-12-24T11:55:00.000+00:00",
+      turn_closed: null,
+      handover: {},
+      unanswered_wake: null,
+      live_turn: { state: "busy", since: "2026-12-24T11:58:00.000+00:00" },
+      cursor: 10,
+    };
+    const source = createSourceReading(
+      parseSourceDocument("<main><p>Words</p></main>"),
+      BOARD_AND_DRAFT_REG,
+    );
+    const pickup = said("pickup", "k1", 1.5, "page", {
+      phase: "opened",
+      events: ["c1"],
+      session: "s1",
+      turn: "t1",
+    });
+    const work = (events: ReadonlyArray<EventRecord>) =>
+      workState("/tmp/p", events, source, 1, present, NOW);
+    expect(work([comment, pickup, line]).answers.map((item) => item.input)).toEqual([
+      "c1",
+    ]);
+    const after = work([comment, pickup, line, undo]);
+    expect(after.answers).toEqual([]);
+    expect(after.workflows).toEqual([]);
+  });
+
+  test("a real reply holds the thread, and so does the user's reply to the line", () => {
+    const answer = said("reply", "a1", 3, "agent", { parent: "c1", text: "This one." });
+    expect(messages([comment, line, answer, undo])).toEqual([
+      ["c1", true],
+      ["p1", false],
+      ["a1", false],
+    ]);
+    const more = said("reply", "r1", 3, "user", { parent: "p1", text: "The blue one" });
+    expect(messages([comment, line, more, undo])).toEqual([
+      ["c1", true],
+      ["p1", false],
+      ["r1", false],
+    ]);
   });
 });
 
@@ -1388,3 +1474,47 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
 void AuthoredOrders;
 void WorkReading;
+
+describe("questions a thread holds", () => {
+  const within = new Map([
+    ["choice", ["case", "choice"]],
+    ["option", ["case", "choice", "option"]],
+    ["chart", ["case", "chart"]],
+  ]);
+  const choice: WorkRecord = {
+    id: "widget:choice",
+    source: { kind: "widget", id: "choice", tag: "lf-options" },
+    thread: null,
+    message: null,
+    prompt: { text: "Which?", target: "case" },
+    answer: null,
+    end: null,
+    ...on("user"),
+  };
+
+  test.each([
+    {
+      at: "a row the asking widget draws",
+      element: "choice",
+      datum: "1",
+      holds: false,
+    },
+    {
+      at: "a part the asking widget draws",
+      element: "choice",
+      part: "1",
+      holds: false,
+    },
+    { at: "words in the asking widget", element: "choice", quote: "Two", holds: true },
+    { at: "a row in one of its options", element: "option", datum: "1", holds: true },
+    {
+      at: "a row of the evidence beside it",
+      element: "chart",
+      datum: "1",
+      holds: true,
+    },
+  ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
+    expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
+    expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
+  });
+});

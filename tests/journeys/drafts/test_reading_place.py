@@ -128,7 +128,10 @@ def test_a_comment_editor_seated_in_a_widget_stays_in_view_as_the_window_changes
     expect(seated).to_be_focused()
 
     # Native scrolling can leave the same editor focused. The next reflow must
-    # keep that newer reading instead of pulling the draft back into view.
+    # keep that newer reading instead of pulling the draft back into view. The pointer
+    # comes back into the narrowed window first: outside it, Chromium scrolls the page
+    # without sending it the wheel.
+    page.mouse.move(195, 300)
     page.mouse.wheel(0, -10000)
     page.wait_for_function("document.scrollingElement.scrollTop === 0")
     scroll_settled(page)

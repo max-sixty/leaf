@@ -50,7 +50,7 @@ import {
   SERVER_LOCK,
   ServerChangingError,
 } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -647,10 +647,40 @@ export interface ManagedServerHandle extends PageServerHandle {
 }
 
 /**
+ * Every page the state home knows: those in its own `pages/`, those a session claimed,
+ * and those with a listing, whether or not a server runs for them.
+ */
+const knownPages = Effect.fn("hosting.knownPages")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const home = yield* StateHome;
+  const none = Effect.orElseSucceed((): ReadonlyArray<string> => []);
+  const own = yield* fs.readDirectory(home.pagesDir).pipe(none);
+  const claimed = yield* (yield* Claims).list().pipe(
+    Effect.map((claims) => claims.map(({ claim }) => claim.page)),
+    none,
+  );
+  const listed = yield* (yield* Presence).neighborCandidates.pipe(
+    Effect.map((candidates) => candidates.map(({ page }) => page)),
+    none,
+  );
+  const pages = [
+    ...own.map((name) => pathService.join(home.pagesDir, name)),
+    ...claimed,
+    ...listed,
+  ];
+  return new Set(
+    yield* Effect.forEach(pages, (page) =>
+      canonicalPath(page).pipe(Effect.orElseSucceed(() => page)),
+    ),
+  );
+});
+
+/**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
  * acquires `server.lock` writing `serverId`, writes `service@15.json`, starts
  * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
- * expires old observation logs.
+ * expires the old observation logs of every page the state home knows.
  */
 export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer")(
   function* (
@@ -753,7 +783,12 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     });
 
     // Best-effort background housekeeping on startup.
-    yield* Effect.forkIn(expireObservations([canonicalDir]), scope);
+    yield* Effect.forkIn(
+      knownPages().pipe(
+        Effect.flatMap((pages) => expireObservations(pages.add(canonicalDir))),
+      ),
+      scope,
+    );
     yield* Effect.forkIn(
       sessions
         .retireDead((rec) => harnesses.ownerLives(rec.owner, rec, rec.id))
@@ -1089,7 +1124,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
       (err) =>
         Effect.fail(
           new RefusedError({
-            reason: err instanceof Error ? err.message : String(err),
+            reason: errorMessage(err),
           }),
         ),
     ),
@@ -1194,11 +1229,11 @@ export const withRestartingServer = <A, E, R>(
             ).pipe(
               Effect.asVoid,
               Effect.catchTag("StillStartingError", () => Effect.void),
-              Effect.catch((error) => {
-                const detail =
-                  error._tag === "RefusedError" ? error.reason : error.message;
-                return noteFindings(agentFindings.reviveRefused(canonicalDir, detail));
-              }),
+              Effect.catch((error) =>
+                noteFindings(
+                  agentFindings.reviveRefused(canonicalDir, errorMessage(error)),
+                ),
+              ),
             );
           } else if (wasUp) {
             yield* noteFindings(agentFindings.serverStaysDown(canonicalDir));

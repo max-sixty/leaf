@@ -1,15 +1,4 @@
-/** Repository-level manifest, owner-index, and section-citation contracts.
- *
- * - Plugin manifest safety: `package.json` declares no runtime `dependencies`,
- *   since Claude Code and `pi install` install `dependencies` into the copied
- *   plugin tree where `pnpm-lock.yaml` breaks plugin loading.
- * - Question index (`browser/runtime/owners.md`): every owner named under
- *   "One answer for each question" is still exported by the module it names.
- * - Section citations: every Markdown section citation across shipped payload
- *   files (naming a `.md` file and a quoted heading or rule) still resolves to
- *   an existing Markdown file and section (or sentence, for quotations of 6+
- *   words).
- */
+/** Plugin manifest safety, browser owner-index exports, and Markdown section citations. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
@@ -20,39 +9,24 @@ import { parseSync } from "oxc-parser";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const ASSETS = join(ROOT, "browser");
-
 const utf8Strict = new TextDecoder("utf-8", { fatal: true });
 
-/** Read the exported symbol names of one ES/TS module via `oxc-parser`. */
 function exportedNames(filePath) {
-  const source = readFileSync(filePath, "utf8");
-  const parsed = parseSync(filePath, source, { sourceType: "module" });
+  const parsed = parseSync(filePath, readFileSync(filePath, "utf8"), {
+    sourceType: "module",
+  });
   if (parsed.errors.length > 0) {
     throw new Error(`${filePath}: ${parsed.errors[0].message}`);
   }
-  const names = new Set();
-  const nodeName = (node) => node.name ?? node.value;
-  for (const statement of parsed.program.body) {
-    if (statement.type === "ExportAllDeclaration" && statement.exported) {
-      names.add(nodeName(statement.exported));
-    }
-    if (statement.type !== "ExportNamedDeclaration") continue;
-    for (const specifier of statement.specifiers) {
-      names.add(nodeName(specifier.exported));
-    }
-    const decl = statement.declaration;
-    if (decl?.type === "VariableDeclaration") {
-      for (const { id } of decl.declarations) {
-        if (id.type === "Identifier") names.add(id.name);
-      }
-    }
-    if (decl && "id" in decl && decl.id) names.add(nodeName(decl.id));
-  }
-  names.delete("default");
-  return names;
+  return new Set(
+    parsed.module.staticExports.flatMap((exp) =>
+      exp.entries
+        .map((entry) => entry.exportName.name)
+        .filter((name) => name && name !== "default"),
+    ),
+  );
 }
 
-/** Tracked and unignored regular files a completed change would ship. */
 function shippedPayloadFiles() {
   const listed = execFileSync(
     "git",
@@ -72,19 +46,16 @@ function shippedPayloadFiles() {
   return payload;
 }
 
-// A citation names a Markdown file, as a path or a file name, and the section's words in
-// double quotes after a comma: `tests/AGENTS.md`, "Races".
 const CITATION =
   /(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.md)`?(?:'s)?,\s*\\?"([^"\n]{2,160}?)\\?"/g;
 const CITED = /\.md`?(?:'s)?,/;
-// A citation wraps where its sentence does, in prose or behind a comment's marker, and in
-// Python across two adjacent string literals. A path wraps after one of its slashes.
 const LITERALS_JOINED = /(['"])[ \t]*\n[ \t]*\1/g;
 const WRAP = String.raw`[ \t]*\n[ \t]*(?:#+|\/\/+|\*|--|;+|>)?[ \t]*`;
 const PATH_WRAP = new RegExp(`/${WRAP}`, "g");
 const LINE_WRAP = new RegExp(WRAP, "g");
+const SECTION = /^(?:#{1,6}[ \t]+(.+?)[ \t#]*|[ \t]*(?:[-*][ \t]+)?\*\*(.+?)\*\*.*)$/gm;
+const SENTENCE_WORDS = 6;
 
-/** Text as a quotation of it reads: without inline markup, its spacing one space. */
 function words(text) {
   return text
     .replace(/[`*_\\]/g, "")
@@ -93,24 +64,19 @@ function words(text) {
     .toLowerCase();
 }
 
-// A section's name: a heading, or the bold words that open a rule, as
-// `- **Controls stay where the user aims.**` does.
-const SECTION =
-  /^(?:#{1,6}[ \t]+(.+?)[ \t#]*|[ \t]*(?:[-*][ \t]+)?\*\*(.+?)\*\*.*)$/gm;
-// A quotation this long cites a sentence it quotes, wherever the sentence stands.
-const SENTENCE_WORDS = 6;
-
-/** A document's normalized words and the names of its sections. */
 function reading(text) {
   const sections = [];
   for (const match of text.matchAll(SECTION)) {
     const raw = match[1] ?? match[2] ?? "";
-    sections.push(words(raw).trim().replace(/[.:]+$/, ""));
+    sections.push(
+      words(raw)
+        .trim()
+        .replace(/[.:]+$/, ""),
+    );
   }
   return { words: words(text), sections };
 }
 
-/** Whether a document holds the section `quoted` names, or the sentence it quotes. */
 function holds(doc, quoted) {
   const normalized = words(quoted).trim();
   if (normalized.split(" ").filter(Boolean).length >= SENTENCE_WORDS) {
@@ -155,9 +121,8 @@ test("each owner in the question index is exported by its module", () => {
 
   const exportedByModule = new Map();
   for (const [mod] of owned) {
-    const modPath = join(ASSETS, "runtime", mod);
     if (!exportedByModule.has(mod)) {
-      exportedByModule.set(mod, exportedNames(modPath));
+      exportedByModule.set(mod, exportedNames(join(ASSETS, "runtime", mod)));
     }
   }
 

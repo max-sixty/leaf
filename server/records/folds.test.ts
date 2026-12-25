@@ -14,14 +14,8 @@
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
  *   `anchorContext`, `constructedContent`
  */
-import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
+import { Result } from "effect";
 import { describe, expect, test } from "vitest";
-import { LiveAgentsLayer } from "../agents/live-layer";
-import { Presence } from "../agents/presence";
-import { Thread } from "../agents/thread";
-import { cmdPageState, type WholePageState } from "../commands/page-state";
-import { cmdInit } from "../pages/vendoring";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -43,8 +37,6 @@ import {
   versionDescriptors,
   versionRevisions,
 } from "../source/revisions";
-import { cmdStamp } from "./stamping";
-import { withPageTransaction } from "./transaction";
 import {
   BACKGROUND_DETAIL,
   type PresenceReading,
@@ -1391,94 +1383,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(r2Work.questions.all).toHaveLength(1);
     expect(answered(r2Work.questions.all[0]!)).toBe(true);
     expect(r2Work.questions.all[0]?.state).toBe("ended");
-  });
-
-  test("terminal failure workflow names exact reply source and hands back", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const root = yield* fs.realPath(
-            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-failure-wf-" }),
-          );
-          const pageDir = pathService.join(root, "page");
-          const stateHome = pathService.join(root, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
-
-          const layer = LiveAgentsLayer.pipe(
-            Layer.provideMerge(
-              ConfigProvider.layer(
-                ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
-              ),
-            ),
-            Layer.provideMerge(BunServices.layer),
-          );
-
-          yield* Effect.gen(function* () {
-            const thread = yield* Thread;
-            const presence = yield* Presence;
-            yield* cmdInit(pageDir, { selected: ["reading"] });
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "index.html"),
-              '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
-            );
-            yield* cmdStamp(pageDir, "v1");
-
-            const [source] = yield* withPageTransaction(pageDir, {}, (tx) =>
-              tx.appendRecords([
-                toEventRecord({
-                  kind: "comment",
-                  id: "user-input",
-                  seq: 0,
-                  author: "user",
-                  revision: 1,
-                  text: "A",
-                  ts: NOW,
-                  attention: true,
-                }),
-              ]),
-            );
-            expect(source).toBeDefined();
-
-            const failure = yield* thread.failAnswer(
-              pageDir,
-              source!.id,
-              "turn_failed",
-              "The agent turn ended.",
-              { attempt: "response-attempt" },
-            );
-            expect(failure).not.toBeNull();
-
-            const events = yield* withPageTransaction(pageDir, {}, (tx) =>
-              Effect.succeed(tx.events),
-            );
-            const { work } = yield* presence.readWork(pageDir, events);
-            expect(work.workflows).toHaveLength(1);
-            const [workflow] = work.workflows;
-            expect([workflow!.state, workflow!.reason]).toEqual([
-              "waiting",
-              "handed_back",
-            ]);
-            expect(workflow!.failure).toEqual({
-              id: failure!.id,
-              attempt: "response-attempt",
-            });
-
-            const pageState = (yield* cmdPageState(pageDir)) as WholePageState;
-            expect(pageState.workflows).toHaveLength(1);
-            expect([
-              pageState.workflows[0]!.state,
-              pageState.workflows[0]!.reason,
-            ]).toEqual(["waiting", "handed_back"]);
-            expect(pageState.workflows[0]!.failure).toEqual({
-              id: failure!.id,
-              attempt: "response-attempt",
-            });
-          }).pipe(Effect.provide(layer));
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
   });
 });
 

@@ -5,7 +5,10 @@ import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { Thread } from "../agents/thread";
+import { toEventRecord } from "../records/events";
 import { writeVisuals } from "../records/render-reading";
+import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { dataVersion } from "../source/data";
 import { KERNEL_PROTOCOL } from "../source/registry";
@@ -515,6 +518,59 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(r2.title).toBe("Draft v2");
           expect(r2.source.live).toBe(true);
           expect(r2.source.digest).not.toBe(r1.source.digest);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir, stateHome } = yield* makeScopedPage(
+            '<!doctype html><html><head><title>Failure</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
+            { packages: ["default"] },
+          );
+          const layer = makeCmdLayer(stateHome);
+
+          yield* Effect.gen(function* () {
+            const thread = yield* Thread;
+            yield* cmdStamp(pageDir, "v1");
+            const [source] = yield* withPageTransaction(pageDir, {}, (tx) =>
+              tx.appendRecords([
+                toEventRecord({
+                  kind: "comment",
+                  id: "user-input",
+                  seq: 0,
+                  author: "user",
+                  revision: 1,
+                  text: "A",
+                  ts: "2026-06-01T12:00:00+00:00",
+                  attention: true,
+                }),
+              ]),
+            );
+            const failure = yield* thread.failAnswer(
+              pageDir,
+              source!.id,
+              "turn_failed",
+              "The agent turn ended.",
+              { attempt: "response-attempt" },
+            );
+            expect(failure).not.toBeNull();
+
+            const state = (yield* cmdPageState(pageDir)) as WholePageState;
+            expect(state.workflows).toHaveLength(1);
+            const [workflow] = state.workflows;
+            expect([workflow!.state, workflow!.reason]).toEqual([
+              "waiting",
+              "handed_back",
+            ]);
+            expect(workflow!.failure).toEqual({
+              id: failure!.id,
+              attempt: "response-attempt",
+            });
+          }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

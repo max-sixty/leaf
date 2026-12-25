@@ -3,7 +3,6 @@
 // differently or commented out reads as the module means it. One command per reading:
 //
 //   node tests/js_facts.mjs keydown FILE...   `name:line` of every keydown listener
-//   node tests/js_facts.mjs exports FILE...   {file: {names, default}} per module
 //   node tests/js_facts.mjs literals FILE...  {file: {constants, calls}} literal values
 //   node tests/js_facts.mjs dressings FILE... {file: [dressing]} each role's classes
 //   node tests/js_facts.mjs marks FILE...     {file: [mark]} classes and data attributes written
@@ -90,32 +89,6 @@ function keydown() {
         found.push(`${basename(file)}:${line(file, node)}`);
     });
   return found.join("\n");
-}
-
-// The names each module exports, and whether it has a default export. A re-export
-// counts as the re-exporting module's own; `export *` names nothing.
-function exports() {
-  const read = {};
-  const name = (node) => node.name ?? node.value;
-  for (const file of files) {
-    const names = new Set();
-    let hasDefault = false;
-    for (const statement of tree(file).body) {
-      if (statement.type === "ExportDefaultDeclaration") hasDefault = true;
-      if (statement.type === "ExportAllDeclaration" && statement.exported)
-        names.add(name(statement.exported));
-      if (statement.type !== "ExportNamedDeclaration") continue;
-      for (const specifier of statement.specifiers) names.add(name(specifier.exported));
-      const declaration = statement.declaration;
-      if (declaration?.type === "VariableDeclaration")
-        for (const { id } of declaration.declarations)
-          if (id.type === "Identifier") names.add(id.name);
-      if (declaration?.id) names.add(name(declaration.id));
-    }
-    if (names.delete("default")) hasDefault = true;
-    read[file] = { names: [...names].sort(), default: hasDefault };
-  }
-  return JSON.stringify(read);
 }
 
 // Each module's string constants, top-level `const NAME = "…"` and the members of a
@@ -483,7 +456,6 @@ function templateMarks(node, parents, add) {
 
 const commands = {
   keydown,
-  exports,
   literals,
   dressings,
   marks,

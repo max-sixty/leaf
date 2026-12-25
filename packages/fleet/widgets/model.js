@@ -48,9 +48,11 @@
  *
  * A page's row ends in the Questions count and unread blue dot of the page's own Leaf icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
- * row. Either can show without the other. Fleet adds two marks of its own
+ * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
- * terminal, and a soft green tint on the count while the entry's lead page is running.
+ * terminal. That a session is working is said by the turning ring before its name alone,
+ * and the count looks the same either way (the maintainer's pick, 24 Dec 2026, over a
+ * paler count).
  * A number that counted unread threads whenever nothing waited on the user would keep
  * its figure, with a new meaning, after the user answered the page's last question.
  * Unread threads also put a row in the Needs attention band (`urgencyRank`).
@@ -964,10 +966,7 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }              ) => failed || onUser;
 
 /** What waits on the user from a page's row, per the header's mark rules. */
-export function priorityCounters(
-  page           ,
-  lead           ,
-)                             {
+export function priorityCounters(page           )                             {
   const counters                    = [];
   if (isTerminalBlocked(page)) {
     counters.push({
@@ -978,12 +977,10 @@ export function priorityCounters(
   }
   const count = page.questions.length;
   if (count > 0) {
-    const running = lead.standing.mark === "running";
-    const questions = counted(count, "question");
     counters.push({
-      kind: running ? "questions-running" : "questions",
+      kind: "questions",
       text: String(count),
-      title: running ? `${questions} · Working` : questions,
+      title: counted(count, "question"),
     });
   }
   return counters;
@@ -1053,11 +1050,19 @@ export function pageMetaParts(page           )                    {
   return parts;
 }
 
-/** The line a row's tooltip adds to its title: where the page is and what waits on the
- *  user there. The view ends it with the page's live age. */
-export function rowTooltipDetail(page           , lead           )         {
-  const counters = priorityCounters(page, lead);
-  const meta = [...pageMetaParts(page), ...counters.map(({ title }) => title)];
+/** What a row's tooltip says of where its page is, and the word for its turning ring. */
+export const rowPlaceParts = (page           )                    =>
+  page.standing.mark === "running"
+    ? [...pageMetaParts(page), "Working"]
+    : pageMetaParts(page);
+
+/** The line a page's row's tooltip adds to its title: where the page is and what waits on
+ *  the user there. The view ends it with the page's live age. */
+export function rowTooltipDetail(page           )         {
+  const meta = [
+    ...rowPlaceParts(page),
+    ...priorityCounters(page).map(({ title }) => title),
+  ];
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
   return meta.join(" · ");
 }

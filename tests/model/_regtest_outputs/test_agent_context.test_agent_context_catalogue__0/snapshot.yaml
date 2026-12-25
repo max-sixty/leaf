@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14566
+  delivery_clauses_distinct_total_chars: 14727
   typical_event_clause_chars:
     comment_untitled: 3262
     reply_titled: 3370
@@ -189,7 +189,7 @@ delivery_clauses_index:
       - {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
     opening: The log keeps this action across later revisions, so
   c20:
-    chars: 227
+    chars: 388
     applies_to: [handling.action]
     when:
       - {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}

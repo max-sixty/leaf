@@ -28,8 +28,9 @@ import { findExecutable, readEnv, retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
-import { KERNEL_PROTOCOL, launcher } from "../storage/files";
+import { launcher } from "../storage/files";
 import { PageServices } from "../serving/service-record";
+import { isRunningLeaf, payloadProvenance } from "../source/layer";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -334,13 +335,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
     );
 
   const runningLeaf = yield* leases.readAdapterLeaf(adapterLeasePath);
-  const runningProtocol =
-    runningLeaf !== undefined && typeof runningLeaf["protocol"] === "number"
-      ? runningLeaf["protocol"]
-      : undefined;
-  if (runningLeaf !== undefined && runningProtocol === KERNEL_PROTOCOL) {
-    return;
-  }
+  if (runningLeaf !== undefined && (yield* isRunningLeaf(runningLeaf))) return;
 
   const held = yield* claims.held(harness.session);
   if (held.length === 0) {
@@ -398,6 +393,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const pageServices = yield* PageServices;
   const serverControl = yield* ServerControl;
 
+  const provenance = yield* payloadProvenance({ includePath: true });
   yield* checkQueueCommand(codexPath);
 
   return yield* Effect.scoped(
@@ -412,9 +408,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         .pipe(Scope.provide(watch));
       if (Option.isNone(waitLease)) return 0;
 
-      const provenance = { protocol: KERNEL_PROTOCOL };
       const takeAdapterLease = leases
-        .takeLease(adapterPath, { content: provenance })
+        .takeLease(adapterPath, { content: { ...provenance } })
         .pipe(Scope.provide(watch));
       let adapterLease = yield* takeAdapterLease;
       const dialog = yield* makeCodexDialog(harness.session);

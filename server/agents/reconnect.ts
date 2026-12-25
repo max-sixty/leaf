@@ -12,13 +12,9 @@ import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import { isRunningLeaf } from "../source/layer";
 import type { RevisionCache } from "../source/revisions";
-import {
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-  pluginRoot,
-} from "../storage/files";
+import { EVENTS_FILE, canonicalPath, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims, claimantMatches } from "./claims";
 import { preparingAdapter } from "./codex-adapter";
@@ -178,7 +174,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .pipe(Effect.orElseSucceed(() => undefined));
           if (running === undefined) return false;
 
-          const runtimeProto = running.runtime["protocol"];
+          const current = yield* provide(isRunningLeaf(running.runtime)).pipe(
+            Effect.orElseSucceed(() => true),
+          );
+          if (current) return false;
           const runtimePath =
             typeof running.runtime["path"] === "string"
               ? running.runtime["path"]
@@ -186,9 +185,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const root = yield* provide(pluginRoot()).pipe(
             Effect.orElseSucceed(() => ""),
           );
-          if (runtimeProto === KERNEL_PROTOCOL && runtimePath === root) {
-            return false;
-          }
           if (
             runtimePath !== undefined &&
             runtimePath !== root &&

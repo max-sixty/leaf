@@ -114,11 +114,12 @@ const codexTask = Effect.gen(function* () {
     ),
   );
   /** The Leaf the task's running adapter names, or `undefined` where none runs. */
-  const adapter = Effect.gen(function* () {
-    const leases = yield* Leases;
-    const home = yield* StateHome;
-    return yield* leases.readAdapterLeaf(home.sessionLeasePath(session, "adapter"));
-  }).pipe(Effect.provide(context));
+  const adapterLease = yield* StateHome.useSync((home) =>
+    home.sessionLeasePath(session, "adapter"),
+  ).pipe(Effect.provide(context));
+  const adapter = Leases.use((leases) => leases.readAdapterLeaf(adapterLease)).pipe(
+    Effect.provide(context),
+  );
   const noAdapter = adapter.pipe(
     Effect.map((running) => (running === undefined ? true : undefined)),
   );
@@ -161,6 +162,7 @@ const codexTask = Effect.gen(function* () {
 
   return {
     adapter,
+    adapterLease,
     adapterLog,
     at,
     comment,
@@ -233,6 +235,62 @@ describe.concurrent("integration/codex-adapter", () => {
         `${task.session}\n`,
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "gives way with the page's server to an updated Leaf at the next prompt",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const task = yield* codexTask;
+        const prompt = (turn: string) =>
+          task.leaf(
+            ["hook", "--harness", "codex"],
+            JSON.stringify({
+              hook_event_name: "UserPromptSubmit",
+              session_id: task.session,
+              turn_id: turn,
+            }),
+          );
+        const leaf = yield* eventually(task.adapter);
+        const server = yield* eventually(task.server);
+
+        yield* prompt("turn-1");
+        assert.strictEqual((yield* eventually(task.server)).serverId, server.serverId);
+
+        // What the two would have recorded had an update replaced their copy since.
+        const earlier = {
+          commit: "0a0a0a0a0a0a",
+          installed: "2026-01-01T00:00:00+00:00",
+        };
+        yield* fs.writeFileString(
+          task.adapterLease,
+          JSON.stringify({ ...leaf, ...earlier }),
+        );
+        yield* PageServices.use((services) =>
+          services.writeService(task.page, {
+            ...server,
+            runtime: { ...server.runtime, ...earlier },
+          }),
+        ).pipe(Effect.provide(task.context));
+        yield* prompt("turn-2");
+
+        yield* eventually(
+          task.adapter.pipe(
+            Effect.map((running) =>
+              running?.["commit"] === leaf["commit"] ? true : undefined,
+            ),
+          ),
+        );
+        const moved = yield* eventually(
+          task.server.pipe(
+            Effect.map((running) =>
+              running?.serverId === server.serverId ? undefined : running,
+            ),
+          ),
+        );
+        assert.strictEqual(moved.port, server.port);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("says in the task's log why Codex took no input", () =>

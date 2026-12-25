@@ -1921,12 +1921,15 @@ test(
     const draft = page.locator("lf-draft");
     await draft.getByRole("button", { name: "Edit" }).tap();
     await expect(draft.locator("leaf-text")).toBeFocused();
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     const save = draft.getByRole("button", { name: "Save" });
     const foot = async () => {
       const box = (await save.boundingBox())!;
       return box.y + box.height;
     };
+    // Safari's own scroll leaves the line in view above the keyboard, and Save under it.
+    await page.evaluate((by) => scrollBy(0, by), (await foot()) - 390);
+    await expect.poll(foot).toBeGreaterThan(714 - 330);
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await expect.poll(foot).toBeLessThanOrEqual(714 - 330);
     expect(await foot()).toBeGreaterThan(300);
   },

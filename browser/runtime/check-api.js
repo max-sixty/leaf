@@ -199,7 +199,7 @@ export {
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
-export { releaseReachStop } from "./records/media.js";
+export { releaseReachStop } from "./dom/focus-targets.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";

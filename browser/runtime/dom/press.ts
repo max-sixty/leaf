@@ -119,11 +119,9 @@ export function pressRecords<T>(): PressRecords<T> {
 export const pressHolds = (event: PointerEvent) =>
   pressing()?.start.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !pressing()?.released);
-// The panel field hands selected words to the comment box at release. Claiming
-// the click then keeps it from activating whatever the release put under the
-// pointer. Claiming it earlier, as when Back moves out from under a double
-// click, also prevents dismissal at release. Keyboard clicks carry no count
-// and are never claimed.
+// Takes the click of a press that does nothing (annotations/composing/pointer-claim.js),
+// so it activates nothing under the pointer and its release puts no surface away.
+// Keyboard clicks carry no count and are never claimed.
 export const claimReleaseClick = () => {
   const now = pressing();
   if (now) now.clickClaimed = true;

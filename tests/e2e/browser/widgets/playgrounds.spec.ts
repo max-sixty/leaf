@@ -624,6 +624,58 @@ test(
   },
 );
 
+// An iPhone scrolls the page, and undoes the settings' own scroll, to bring a field it
+// reads below the middle of the room over the keyboard there. No other engine does, so
+// this reads what the phone reads: where the field stands as it takes focus.
+test(
+  "a setting tapped on an iPhone stands where the phone moves nothing to show it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const rows = rep(9, (n) => `<label>Setting ${n} <input name="s${n}"></label>`);
+    const served = await serve(
+      leafPage(
+        "Settings",
+        `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
+<form>${rows}<footer><button>Send</button></footer></form>
+<p>The preview. <input id="try" aria-label="Try it"></p></lf-playground>`,
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 402, height: 714 },
+      screen: { width: 402, height: 874 },
+      hasTouch: true,
+      isMobile: browser.browserType().name() !== "firefox",
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { get: () => "iPhone" });
+      addEventListener("focusin", ({ target }) => {
+        const { top, height } = (target as Element).getBoundingClientRect();
+        (window as unknown as { __read: number }).__read = top + height / 2;
+      });
+    });
+    await openPage(page, served.url);
+    const tapped = async (selector: string) => {
+      const field = page.locator(`#many ${selector}`);
+      await field.scrollIntoViewIfNeeded();
+      await rendered(page);
+      const { y, height } = await boxOf(field);
+      await field.tap();
+      const read = await page.evaluate(
+        () => (window as unknown as { __read: number }).__read,
+      );
+      await rendered(page);
+      expect((await boxOf(field)).y).toBeCloseTo(y, 0);
+      return { stands: y + height / 2, read };
+    };
+    const setting = await tapped("[name=s4]");
+    expect(setting.stands).toBeGreaterThan(300);
+    expect(setting.read).toBeCloseTo(Math.floor(874 * 0.44) / 2, 0);
+    // The page can scroll to a field in its own flow.
+    const inPage = await tapped("#try");
+    expect(inPage.read).toBeCloseTo(inPage.stands, 0);
+  },
+);
+
 test("playground select keeps the same working configuration", async ({
   page,
   serve,

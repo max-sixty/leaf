@@ -46,7 +46,10 @@ from process.website_server import (
     answer_as_the_agent,
     get,
     hosted_follower,
+    page_with_a_request,
     post,
+    press_row,
+    row_action,
     write_manifest,
 )
 
@@ -597,6 +600,72 @@ def test_a_comment_handed_to_a_turn_that_died_before_reading_it_gets_the_next_tu
         }[next_turn]
     )
     assert owed_answers(page_dir) == []
+
+
+def test_a_press_that_asks_for_the_agent_starts_one_turn(page_dir, provider, tmp_path):
+    """The door says to start a turn for it as for a pick that owes an answer, and the
+    harness starts one, once, though nothing in the log settles such a press. Taking the
+    press back, or changing what the agent isn't asked about, starts none."""
+    site = tmp_path / "site"
+    page = site / "examples" / "row"
+    page_with_a_request(page_dir)
+    shutil.copytree(page_dir, page)
+    write_manifest(site, {"/examples/row": ("examples/row", "example")})
+    httpd = LeafHTTPServer(
+        ("127.0.0.1", 0), website_server.site_endpoint(site, provider.harness)
+    )
+    root = f"http://127.0.0.1:{httpd.server_address[1]}/examples/row"
+
+    def sent(event):
+        """The logged event, whether the door says to start a turn for it, and whether
+        the harness takes it on when the Worker asks twice."""
+        accepted, _ = post(f"{root}/api/event", event)
+        started = []
+        for _ in range(2):
+            answer, _ = post(
+                f"{root}/_leaf/agent/start", {"event": accepted["event"]["id"]}
+            )
+            started.append(answer["status"])
+            provider.settle()
+        return accepted["event"]["id"], accepted["needs_reply"], started
+
+    def turns():
+        return [
+            [event["id"] for batch in delivery["batches"] for event in batch["events"]]
+            for delivery in provider.started
+        ]
+
+    with running_http_server(httpd):
+        assert sent(row_action("edit"))[1:] == (False, ["settled", "settled"])
+        first, asks, started = sent(row_action("archive"))
+        assert (asks, started) == (True, ["started", "settled"])
+        second, asks, started = sent(row_action("archive"))
+        assert (asks, started) == (True, ["started", "settled"])
+        # The first press stands again, and its turn has been.
+        undo = {"kind": "undo", "undoes": second}
+        assert sent(undo)[1:] == (False, ["settled", "settled"])
+        assert website_server.next_unaccepted_agent_event(page) is None
+    assert [turn[-1] for turn in turns()] == [first, second]
+    assert failures(page) == []
+
+
+def test_a_press_no_turn_read_waits_for_the_next(page_dir, provider, capsys):
+    """A tool hook hands a press to a turn that dies before its model reads it. It starts
+    the next turn, in this container or in one that restores the page, and no other."""
+    page_with_a_request(page_dir)
+    turn = provider.first_turn(page_dir)
+    press = press_row(page_dir)
+    assert press["id"] in provider.tool_step(capsys)
+    assert website_server.next_unaccepted_agent_event(page_dir) is None
+
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+
+    assert [
+        [event["id"] for batch in delivery["batches"] for event in batch["events"]]
+        for delivery in provider.started
+    ] == [[press["id"]]]
+    assert website_server.next_unaccepted_agent_event(page_dir) is None
 
 
 @pytest.mark.parametrize("read", [False, True])

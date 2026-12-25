@@ -109,6 +109,7 @@ from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
 from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction, restore_page_claim
+from leaf.records.workflows import requests
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
 from leaf.serving.http_assets import execution_for_revision
@@ -338,13 +339,22 @@ def agent_attempt(event_id: str) -> str:
 def input_holders(page_dir: Path, page: PageTransaction) -> dict[str, str | None]:
     """Each input the page owes an answer, in log order, with the provider thread whose
     turn has it, or None where the next turn is to take it: no turn was handed it, or
-    the one that was ended before its model read it (`delivery.deliverable`)."""
+    the one that was ended before its model read it (`delivery.deliverable`).
+
+    After them, with None, each press that asks the agent to act and owes no answer
+    (`workflows.requests`), until a turn has it. It then leaves, since nothing in the log
+    settles it and no turn's ending has a failure answer to write for it. One an undo
+    brought back, which a turn had before, is not past the cursor."""
     work = read_work(page_dir, page.events)
     waiting = {event["id"] for event in deliverable(page, work)}
-    return {
+    holders = {
         item["input"]: None if item["input"] in waiting else item["delivery_session"]
         for item in work.answers
     }
+    for press in requests(work.durable):
+        if press["id"] in waiting and press["seq"] > page.cursor:
+            holders.setdefault(press["id"], None)
+    return holders
 
 
 def write_failure_answer(
@@ -460,7 +470,7 @@ def fail_unanswered(
 def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     """Admit a hosted dispatch against the source and one page snapshot.
 
-    Membership says a move still needs an answer. Its value names an existing
+    Membership says a move still needs a turn or its answer. Its value names an existing
     provider delivery, or None where the harness may start one.
     """
     with activated_page(page_dir) as (page, activation):
@@ -474,7 +484,7 @@ def next_unaccepted_agent_event(
     *,
     excluding: tuple[str, ...] = (),
 ) -> str | None:
-    """Return the next update owed an answer that no turn has (`input_holders`).
+    """Return the next update a turn is to take and none has (`input_holders`).
 
     This asks the log what the page still owes, and nothing more. Activating the source
     first and refusing a page whose `index.html` no longer opens would put a start-door

@@ -101,10 +101,10 @@ thread/start:
 
     ## Saved choices
 
-    An event whose `answer.kind` is `status` is something they saved or picked with a control
-    instead of writing. There is no project here to change, and a reply is refused, so show
-    them on the page what would come of it. One command writes it where they pressed and ends
-    the event's task:
+    An event whose `answer.kind` is `status`, or whose `handling` says they pressed a button,
+    is something they saved, picked or handed over with a control instead of writing. There is
+    no project here to change, and a reply is refused, so show them on the page what would
+    come of it. One command writes it where they pressed and ends the event's task:
 
     ```sh
     answer-choice <the event's widget> 'the soft shadow scale' 'write these shadows into the stylesheet'

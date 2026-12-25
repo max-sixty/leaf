@@ -310,7 +310,7 @@ Analytics Engine dataset, without event content, widget ids, IP addresses, or co
 | `blob5`   | Site release id                         |
 | `blob6`   | The session's 12-digit public reference |
 | `double1` | Page revision, or `0` when absent       |
-| `double2` | `1` when the event needs an agent reply |
+| `double2` | `1` when the event starts a turn        |
 
 Send a query to Cloudflare's Analytics Engine SQL API as the request body:
 
@@ -367,7 +367,7 @@ The records to read first:
 
 | Record                                                                   | Says                                                                                                                                                                         |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event_accepted`                                                         | The Worker accepted an event that needs a reply and is dispatching it; carries `eventId`                                                                                     |
+| `event_accepted`                                                         | The Worker accepted an event that starts a turn and is dispatching it; carries `eventId`                                                                                     |
 | `container_request_lost`                                                 | A request to the container got no answer, as when an upload stops it; `action` names it. After the first loss the Worker sends it again                                      |
 | `container_start_failed`                                                 | The turn could not be started; the Worker and the container each write one from their side                                                                                   |
 | `turn_start_acknowledged`                                                | App Server started the turn; carries Codex's `turnId`                                                                                                                        |

@@ -1,11 +1,15 @@
 """The demo agent's answer to a press on a page's own control: where its words go, and
 that the press ends only with them on the page."""
 
+import re
+
 import pytest
 from click.testing import CliRunner
 from interact_support import PLUGIN_ROOT, owed_answers
 
+from leaf_website import saved_choice
 from leaf_website.saved_choice import main, with_answer
+from process.website_server import page_with_a_request, press_row
 from process.website_server.test_turn_answers import _page_pick
 
 PAGE = """<main>
@@ -28,12 +32,14 @@ PAGE = """<main>
 )
 def test_an_answer_goes_where_the_visitor_pressed(widget, detail, around):
     """And the next one to the same control takes its place, wherever that puts it."""
-    page = with_answer(PAGE, {"widget": widget, "detail": detail}, "this", "do that")
-    before, _, rest = page.partition('<p class="demo-choice"')
+    page = with_answer(
+        PAGE, {"id": "p1", "widget": widget, "detail": detail}, "this", "do that"
+    )
+    before, _, rest = re.split(r"<(p|dialog)\b[^>]*demo-choice.*?</\1>", page)
     assert before.rstrip().endswith(around[0])
-    assert rest.partition("</p>")[2].lstrip().startswith(around[1])
+    assert rest.lstrip().startswith(around[1])
 
-    press = {"widget": widget, "detail": {"value": ["later"]}}
+    press = {"id": "p2", "widget": widget, "detail": {"value": ["later"]}}
     again = with_answer(page, press, "it", "stop")
     assert again.count("demo-choice") == 1
     assert "You chose it" in again
@@ -42,7 +48,7 @@ def test_an_answer_goes_where_the_visitor_pressed(widget, detail, around):
 def test_controls_side_by_side_keep_their_own_answers():
     page = PAGE
     for widget in ("when", "card"):
-        press = {"widget": widget, "detail": {"value": []}}
+        press = {"id": "p1", "widget": widget, "detail": {"value": []}}
         page = with_answer(page, press, "this", "do that")
     assert page.count("You chose this") == 2
 
@@ -68,3 +74,42 @@ def test_answering_a_press_writes_the_words_and_ends_it(page_dir, monkeypatch):
         "This is a demo" in (page_dir / "index.html").read_text()
     )
     assert owed_answers(page_dir) == []
+
+
+def test_a_press_that_only_asks_for_the_agent_is_answered_after_its_control(
+    page_dir, monkeypatch
+):
+    """It opens no task, so there is none to end, and its answer stays in view, since its
+    control may fill the window, until the visitor closes it. Each press's answer is a
+    box of its own, so closing one leaves the next open."""
+    monkeypatch.chdir(page_dir)
+    monkeypatch.setattr(
+        saved_choice.subprocess, "run", lambda args: pytest.fail(f"ran {args}")
+    )
+    page_with_a_request(page_dir)
+
+    def answer(chose, control="row"):
+        return CliRunner().invoke(main, [control, chose, "file it"])
+
+    press_row(page_dir, "edit")
+    refused = answer("to archive it")
+    assert (refused.exit_code, "none" in refused.output) == (1, True)
+
+    for chose in ("to archive it", "to archive it again"):
+        press = press_row(page_dir)
+        assert answer(chose).exit_code == 0
+        source = (page_dir / "index.html").read_text()
+        assert source.count("You chose") == 1
+        assert (
+            f'</lf-archive>\n<dialog open id="answer-{press["id"]}" '
+            'class="demo-choice demo-choice-after" data-control="row">'
+            f"<p>You chose {chose}. In your own project, the agent would file it."
+            in source
+        )
+        assert (
+            f'<button command="close" commandfor="answer-{press["id"]}">Close</button>'
+            "</dialog>" in source
+        )
+
+    refused = answer("this", "choice")
+    assert (refused.exit_code, "row" in refused.output) == (1, True)

@@ -8,7 +8,15 @@ from email.message import Message
 from pathlib import Path
 
 import pytest
-from interact_support import answer_refs, route_answer_error
+from interact_support import (
+    PAGE,
+    answer_refs,
+    append_command,
+    declare_on_page,
+    route_answer_error,
+    stamp_version,
+)
+from model.interact_contract import _stateful_page_declaration
 
 from leaf.agents.codex import record_taken
 from leaf.agents.delivery import read_delivery
@@ -153,6 +161,37 @@ def answer_as_the_agent(delivery_id: str, text: str) -> None:
     `leaf thread reply <answer.ref> --done` calls."""
     for ref in answer_refs(read_delivery(delivery_id)):
         post_answer(ref, text)
+
+
+def page_with_a_request(page_dir: Path) -> None:
+    """Give the page a widget of its own, `row`, whose `archive` asks the agent to act and
+    owes no answer, and whose `edit` asks for nothing."""
+    declaration = _stateful_page_declaration(page_dir, "lf-archive")
+    verb = {"unit": "widget", "detail": {}}
+    declaration["verbs"] = {"archive": {**verb, "attention": True}, "edit": verb}
+    declare_on_page(
+        page_dir, lambda registry: registry.__setitem__("lf-archive", declaration)
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>", '<lf-archive id="row">Archive</lf-archive></section>'
+        )
+    )
+    stamp_version(page_dir)
+
+
+def row_action(verb: str) -> dict:
+    return {
+        "kind": "action",
+        "revision": 1,
+        "widget": "row",
+        "verb": verb,
+        "detail": {},
+    }
+
+
+def press_row(page_dir: Path, verb: str = "archive") -> dict:
+    return append_command(page_dir, {"author": "user", **row_action(verb)})
 
 
 class FakeCodexHarness:

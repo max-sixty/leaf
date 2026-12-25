@@ -44,6 +44,27 @@ import {
 
 export type Address = (pathWithSuffix: string) => string | undefined;
 
+/**
+ * Every answer a Leaf server gives, on this machine or on leaf.page, may be stored by
+ * the user's own browser but is asked for again before each reuse, unless its address
+ * names its bytes (`IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
+ * validator, so a load asks again and shows the page as it is now. While Chrome loads a
+ * document from its history, as on restoring tabs or on Back without the back/forward
+ * cache, it reuses stored answers without asking, so the page takes no state from a
+ * stored document and asks for it `no-store` (`browser/runtime/host/state-feed.ts`):
+ * else it would show answers as they stood at an earlier read. A document that may be
+ * stored lets Chrome and WebKit keep the whole page in their back/forward cache, so
+ * Back restores it at once, focus, selection and open disclosures included, and the
+ * runtime catches up from there. Chrome drops a page whose document says `no-store`
+ * once an answer to a fetch also says so or an HttpOnly cookie changes, as acting on a
+ * leaf.page page does.
+ *
+ * The stored copy outlives the visit in the browser's disk cache. Locally it holds what
+ * the page directory already holds in plain files, for the same user. On leaf.page it
+ * holds a visitor's images, drafts and compared versions, and Back shows the page to
+ * whoever next uses that browser profile. Answering `no-store` on leaf.page would keep
+ * them out; the maintainer chose an instant Back over that.
+ */
 export const CACHE_CONTROL = "private, no-cache";
 export const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
 

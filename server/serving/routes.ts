@@ -409,6 +409,15 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       ),
     );
 
+    // A file the bound file names by a path from its folder, as a README names its
+    // pictures. Code the page runs reads any file the user can this way, through the
+    // page's key, so a sample and the website's container answer none. The maintainer
+    // chose to state that reach over bounding it at the repository holding the bound
+    // file, which one more check would do. A file bound from the page's own directory
+    // reaches only that directory, since the page's author writes the page's record of
+    // it (`file-bindings.ts`). Leaf's own state stays unread, since it holds each page's
+    // connection credentials, which a page's scripts never receive. Every answer is
+    // sandboxed, so an SVG a README names, opened on its own, runs no script as the page.
     yield* router.add(
       "GET",
       "/api/files/:name/beside",

@@ -182,6 +182,7 @@ import {
   rowSubtitle,
   rowTooltipDetail,
   nextSweepStop,
+  type Standing,
   type StandingMark,
   type SweepStop,
   sweepStopAnswered,
@@ -1072,12 +1073,16 @@ function rowMenu(
 }
 
 /** The head of a row's menu: its title over where its session works, its agent and its
- *  age. */
+ *  age, then the session's mark with the words for it, since a finger opens no
+ *  tooltip. */
 function menuHead(
   h: Html.H<FleetMessage>,
   title: string,
   meta: readonly string[],
-  ts: string | null,
+  {
+    ts = null,
+    standing = null,
+  }: { readonly ts?: string | null; readonly standing?: Standing | null } = {},
 ) {
   const age = liveAge(h, ts);
   return h.div
@@ -1088,6 +1093,20 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-meta")
             .children(meta.join(" · "), meta.length > 0 && age ? " · " : null, age)
+        : null,
+      standing
+        ? h.div
+            .class("lf-fleet-pop-standing")
+            .children(
+              h.span
+                .class("lf-fleet-mark")
+                .attr("data-lf-mark-kind", standing.mark)
+                .attr("aria-hidden", "true"),
+              h.span.children(
+                standing.text,
+                standing.dated ? [" ", liveAge(h, ts)] : null,
+              ),
+            )
         : null,
     );
 }
@@ -1324,6 +1343,10 @@ function renderPageRow(
       : row,
     menu.trigger,
     menu.box.children(
+      menuHead(h, page.title, pageMetaParts(page), {
+        ts: page.activity.ts,
+        standing: lead.standing,
+      }),
       pageMenuItems(h, page, menu.popId, exhibit),
       menuChanges(h, changes),
       h.div
@@ -1416,7 +1439,10 @@ function renderSession(
         : row,
       menu.trigger,
       menu.box.children(
-        menuHead(h, entry.title, meta, lead.activity.ts),
+        menuHead(h, entry.title, meta, {
+          ts: lead.activity.ts,
+          standing: lead.standing,
+        }),
         menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")
@@ -1466,7 +1492,7 @@ function renderUnpaged(
     ),
     menu.trigger,
     menu.box.children(
-      menuHead(h, name, [place], null),
+      menuHead(h, name, [place]),
       menuChanges(h, session.changes),
       h.div.class("lf-fleet-pop-foot").children(
         menuAct(
@@ -1570,59 +1596,54 @@ function pageMenuItems(
         h.span.class("lf-fleet-pop-text").children(text),
         kind && h.span.class("lf-fleet-pop-kind").children(kind),
       );
-  const hasItems = waitsTerminal || page.questions.length > 0 || unread.length > 0;
-  const emptyText = page.activity.detail || page.standing.text || "No questions.";
+  if (!waitsTerminal && page.questions.length === 0 && unread.length === 0) return null;
 
-  return [
-    menuHead(h, page.title, pageMetaParts(page), page.activity.ts),
-    h.div.class("lf-fleet-pop-body").children(
-      waitsTerminal || page.questions.length > 0
-        ? h.div.class("lf-fleet-pop-section").children(
-            h.div
-              .class("lf-fleet-pop-label")
-              .attr("data-lf-tone", "ok")
-              .children("Questions"),
-            waitsTerminal
-              ? item(
-                  "terminal",
-                  ">_",
-                  page.activity.observed || "Question waiting in the terminal",
-                  "Terminal",
-                  { target: null, thread: null },
-                )
-              : null,
-            page.questions.map(({ id, title, kind, target, thread }) =>
-              item(
-                `questions:${id}`,
-                "↳",
-                title || "Untitled question",
-                kind === "message"
-                  ? "Reply"
-                  : kind === "update"
-                    ? "Send it again"
-                    : "Question",
-                { target, thread },
-              ),
+  return h.div.class("lf-fleet-pop-body").children(
+    waitsTerminal || page.questions.length > 0
+      ? h.div.class("lf-fleet-pop-section").children(
+          h.div
+            .class("lf-fleet-pop-label")
+            .attr("data-lf-tone", "ok")
+            .children("Questions"),
+          waitsTerminal
+            ? item(
+                "terminal",
+                ">_",
+                page.activity.observed || "Question waiting in the terminal",
+                "Terminal",
+                { target: null, thread: null },
+              )
+            : null,
+          page.questions.map(({ id, title, kind, target, thread }) =>
+            item(
+              `questions:${id}`,
+              "↳",
+              title || "Untitled question",
+              kind === "message"
+                ? "Reply"
+                : kind === "update"
+                  ? "Send it again"
+                  : "Question",
+              { target, thread },
             ),
-          )
-        : null,
-      unread.length > 0
-        ? h.div.class("lf-fleet-pop-section").children(
-            h.div
-              .class("lf-fleet-pop-label")
-              .attr("data-lf-tone", "accent")
-              .children("Unread threads"),
-            unread.map(({ id, title }) =>
-              item(`thread:${id}`, "•", title || id, null, {
-                target: null,
-                thread: id,
-              }),
-            ),
-          )
-        : null,
-      hasItems ? null : h.div.class("lf-fleet-pop-empty").children(emptyText),
-    ),
-  ];
+          ),
+        )
+      : null,
+    unread.length > 0
+      ? h.div.class("lf-fleet-pop-section").children(
+          h.div
+            .class("lf-fleet-pop-label")
+            .attr("data-lf-tone", "accent")
+            .children("Unread threads"),
+          unread.map(({ id, title }) =>
+            item(`thread:${id}`, "•", title || id, null, {
+              target: null,
+              thread: id,
+            }),
+          ),
+        )
+      : null,
+  );
 }
 
 // The head of a band the user folds: its caret, its name and its count.

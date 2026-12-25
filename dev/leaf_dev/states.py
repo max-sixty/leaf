@@ -4045,11 +4045,19 @@ def fleet_row(
     }
 
 
+def open_fleet_sidebar(page: Page) -> None:
+    """Shows Fleet's sidebar, which a phone folds behind the shown page's title."""
+    title = page.locator(".lf-fleet-ribbon-trigger")
+    if title.is_visible():
+        title.click()
+
+
 def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
-    """Reloads Fleet reading `pages` as the machine's other live pages: the fixture
-    answers each news stream that asks for the list with that list alone, as one
-    `pages` event (`serving/news.py`). The stream ends there, and the page asks again
-    a tick later and hears the same list, which changes nothing (host/live-pages.js)."""
+    """Reloads Fleet, its sidebar shown, reading `pages` as the machine's other live
+    pages: the fixture answers each news stream that asks for the list with that list
+    alone, as one `pages` event (`serving/news.py`). The stream ends there, and the
+    page asks again a tick later and hears the same list, which changes nothing
+    (host/live-pages.js)."""
     listing = json.dumps({"reading": "fixture", "pages": pages})
 
     def news(route):
@@ -4073,6 +4081,7 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
     sessions = {session for session in held if held.count(session) > 1}
     rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)")
     expect(rows).to_have_count(len(pages) + len(sessions))
+    open_fleet_sidebar(page)
 
 
 def fleet_row_marks(page: Page) -> None:
@@ -4188,11 +4197,8 @@ def fleet_row_tooltip(page: Page) -> None:
 def fleet_composer_picture(page: Page) -> None:
     """Fleet's New session dialog with a screenshot pasted into its prompt, standing
     under the prompt and above the fields the agent may fill in."""
-    new = page.get_by_role("button", name="New session")
-    if not new.is_visible():
-        # A phone folds the sidebar, and New with it, behind Fleet's title.
-        page.get_by_role("button", name=re.compile(r"^Fleet \(\d+\)")).click()
-    new.click()
+    open_fleet_sidebar(page)
+    page.get_by_role("button", name="New session").click()
     field = text_field(
         page.get_by_role("dialog", name="New session"), "Prompt", exact=True
     )

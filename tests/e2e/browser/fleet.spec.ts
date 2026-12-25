@@ -145,6 +145,39 @@ test("a page's row holds its marks still as its menu button shows", async ({
   }
 });
 
+test("a row's menu puts words to its session's mark", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
+    { packages: ["ui", "fleet"], reading: false },
+  );
+  const [asks, idle] = sessionPages(new URL(served.url).origin, {
+    "Cut the film": { questions: 1 },
+    "Fit the baffles": { unread: 1 },
+  });
+  await listPages(page, [
+    {
+      ...asks,
+      claim_session: "film",
+      activity: { ...(asks?.activity as object), state: "running" },
+    },
+    idle,
+  ]);
+  await openPage(page, served.url);
+
+  for (const [title, words, waits] of [
+    ["Cut the film", "Working", "Questions"],
+    ["Fit the baffles", "Idle", "Unread threads"],
+  ] as const) {
+    const name = `Details and actions for ${title}`;
+    await page.locator("lf-fleet .lf-fleet-row", { hasText: title }).hover();
+    await page.getByRole("button", { name }).click();
+    const menu = page.getByRole("dialog", { name });
+    await expect(menu.getByText(words, { exact: true })).toBeVisible();
+    await expect(menu.getByText(waits, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("another page's listing reaches the reader on its news without refetching state", async ({
   page,
   serve,

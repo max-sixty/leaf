@@ -138,59 +138,68 @@ const SPOTS = [
   ["p25", 620, "top", "top"],
 ] as const;
 
-test(
-  "a phone's thread opens at the end its words aren't in, and answers from there",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const { served, roots } = await serveThreads(
-      serve,
-      SPOTS.map(([id]) => id),
-    );
-    const page = await openPhone(browser, served.url);
-    for (const [id, y, opens, types] of SPOTS)
-      await test.step(`${id} at ${y}`, async () => {
-        const about = page.locator(`#${id}`);
-        await about.evaluate(
-          (node, aim) => scrollBy(0, node.getBoundingClientRect().top - aim),
-          y,
-        );
+for (const keyboard of ["covers the page", "shortens the window"] as const)
+  test(
+    `a phone's thread opens at the end its words aren't in, and answers from there as the keyboard ${keyboard}`,
+    { tag: "@webkit" },
+    async ({ browser, serve }) => {
+      const { served, roots } = await serveThreads(
+        serve,
+        SPOTS.map(([id]) => id),
+      );
+      const page = await openPhone(browser, served.url);
+      const raise = async (height: number) => {
+        if (keyboard === "covers the page") return cover(page, height);
+        // As in Fleet, whose frame ends above the keyboard.
+        await page.setViewportSize({ width: 390, height: HEIGHT - height });
         await rendered(page);
-        const scrolled = await page.evaluate(() => Math.round(scrollY));
-        const { x, y: top } = (await about.boundingBox())!;
-        await page.touchscreen.tap(x + 30, top + 12);
-        await threadOpens(page, roots[id]!);
-        expectStands(await standing(about), opens);
-
-        await page.locator(REPLY).tap();
-        await cover(page, KEYBOARD);
-        const left = { top: 0, bottom: HEIGHT - KEYBOARD };
-        for (const reply of ["Yes. ", "A reply long enough to wrap. ".repeat(14)]) {
-          await page.keyboard.insertText(reply);
+      };
+      for (const [id, y, opens, types] of SPOTS)
+        await test.step(`${id} at ${y}`, async () => {
+          const about = page.locator(`#${id}`);
+          await about.evaluate(
+            (node, aim) => scrollBy(0, node.getBoundingClientRect().top - aim),
+            y,
+          );
           await rendered(page);
-          const typing = await standing(about);
-          expectStands(typing, types, left);
-          // The thread has all the room there is once the keyboard hides its words.
-          if (typing.words.top >= left.bottom)
-            expect(typing.card.bottom).toBe(left.bottom - 14);
-        }
-        // Safari can pan the window up behind the keyboard, and Android's Back puts the
-        // keyboard away with the caret still in the reply.
-        await cover(page, KEYBOARD, 100);
-        expectStands(await standing(about), types, {
-          top: 100,
-          bottom: left.bottom + 100,
+          const scrolled = await page.evaluate(() => Math.round(scrollY));
+          const { x, y: top } = (await about.boundingBox())!;
+          await page.touchscreen.tap(x + 30, top + 12);
+          await threadOpens(page, roots[id]!);
+          expectStands(await standing(about), opens);
+
+          await page.locator(REPLY).tap();
+          await raise(KEYBOARD);
+          const left = { top: 0, bottom: HEIGHT - KEYBOARD };
+          for (const reply of ["Yes. ", "A reply long enough to wrap. ".repeat(14)]) {
+            await page.keyboard.insertText(reply);
+            await rendered(page);
+            const typing = await standing(about);
+            expectStands(typing, types, left);
+            // The thread has all the room there is once the keyboard hides its words.
+            if (keyboard === "covers the page" && typing.words.top >= left.bottom)
+              expect(typing.card.bottom).toBe(left.bottom - 14);
+          }
+          // Safari can pan the window up behind the keyboard.
+          if (keyboard === "covers the page") {
+            await cover(page, KEYBOARD, 100);
+            expectStands(await standing(about), types, {
+              top: 100,
+              bottom: left.bottom + 100,
+            });
+          }
+          // Android's Back puts the keyboard away with the caret still in the reply.
+          await raise(0);
+          const after = await standing(about);
+          expectStands(after, opens);
+          expect(after.scrolled).toBe(scrolled);
+          await page.locator(CLOSE).tap();
+          await panelSettled(page, false);
         });
-        await cover(page, 0);
-        const after = await standing(about);
-        expectStands(after, opens);
-        expect(after.scrolled).toBe(scrolled);
-        await page.locator(CLOSE).tap();
-        await panelSettled(page, false);
-      });
-    // The panel goes with the window a keyboard pans, and moves nothing itself.
-    drainBrowserErrors(page, { code: "moved-without-input" });
-  },
-);
+      // The panel goes with the window a keyboard pans, and moves nothing itself.
+      drainBrowserErrors(page, { code: "moved-without-input" });
+    },
+  );
 
 test(
   "a phone's thread opened from afar brings its words in clear of it",

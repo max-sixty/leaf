@@ -140,7 +140,7 @@ documents each thread command.
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
-| **Visual part** | A declared part of a picture that a comment can point at | `anchor.part`, `--part` |
+| **Visual part** | A declared part of a picture that a comment can point at | `anchor.part`, `--part`, which also takes a data item's key |
 | **Resolution** | The closing in force on a thread | `resolve`, `Thread.resolved`, `--resolve`; “Resolve”, “Resolved” |
 | **Reopen** | Ending a thread's resolution | `reopen`; “Reopen”, “Reply to reopen…” |
 | **Page comment** | A thread about the whole page | `anchor: null`; “Comment on the page”, “The page” |

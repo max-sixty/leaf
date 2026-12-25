@@ -443,7 +443,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("reads cached drawn-visuals@74 parts and calls the drawVisuals seam when uncached", async () => {
+  it("lists cached drawn-visuals@75 parts and items and calls the drawVisuals seam when uncached", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -469,12 +469,22 @@ describe("commands/page-state — behavioral contract & CLI", () => {
                 ch1: {
                   parts: [{ id: "bar:A", label: "Bar A" }],
                   whole: false,
+                  items: Array.from({ length: 204 }, (_, line) => ({
+                    id: `a.py:+${line}`,
+                    label: `line ${line}`,
+                    anchor: { element: "ch1", datum: `a.py:+${line}` },
+                  })),
                 },
               });
             },
           }).pipe(Effect.provide(layer))) as WidgetPageState;
           expect(seamCalls).toBe(1);
-          expect(viaSeam.widget.parts).toEqual([{ id: "bar:A", label: "Bar A" }]);
+          expect(viaSeam.widget.parts).toHaveLength(200);
+          expect(viaSeam.widget.parts?.slice(0, 2)).toEqual([
+            { id: "bar:A", label: "Bar A" },
+            { id: "a.py:+0", label: "line 0" },
+          ]);
+          expect(viaSeam.omitted).toEqual({ parts: 5 });
 
           yield* Effect.gen(function* () {
             const events = yield* withPageTransaction(pageDir, {}, (tx) =>

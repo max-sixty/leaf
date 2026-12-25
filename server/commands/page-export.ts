@@ -105,6 +105,12 @@ export const pageInitCommand = resultCommand(
           reason: "--no-packages cannot be used with --package",
         });
       }
+      if (packages.includes("")) {
+        return yield* new RefusedError({
+          reason: "--package selections cannot be empty",
+          exitCode: 2,
+        });
+      }
       const selected = noPackages ? [] : packages.length > 0 ? packages : undefined;
       return yield* cmdInit(yield* pagePath(dir), { selected, dryRun });
     }).pipe(Effect.provide(LiveAgentsLayer)),

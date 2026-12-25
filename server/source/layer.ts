@@ -914,6 +914,16 @@ export const layerWidgets = (
 const wrapLayerUnavailable = (reason: string): RefusedError =>
   findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
 
+/** Whether the package at `root` is one this Leaf ships. */
+export const isShippedPackage = Effect.fnUntraced(function* (root: string) {
+  const pathService = yield* Path.Path;
+  const plugin = yield* pluginRoot();
+  return (
+    root === pathService.join(plugin, "browser") ||
+    pathService.dirname(root) === pathService.join(plugin, "packages")
+  );
+});
+
 /**
  * Metadata-only fingerprint of every file in the selected packages Leaf doesn't
  * ship. A process keeps the shipped `browser/` and bundled `packages/` it started
@@ -928,10 +938,6 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   if (selected.length === 0) return "sel:";
-  const pathService = yield* Path.Path;
-  const root = yield* pluginRoot();
-  const assetsDir = pathService.join(root, "browser");
-  const bundledPackagesDir = pathService.join(root, "packages");
   const extraResult = yield* Effect.result(resolvePackages(selected, pageDir));
   if (Result.isFailure(extraResult)) {
     if (extraResult.failure._tag === "RefusedError") {
@@ -940,9 +946,8 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
     return yield* extraResult.failure;
   }
 
-  const roots = extraResult.success.filter(
-    (pkgRoot) =>
-      pkgRoot !== assetsDir && pathService.dirname(pkgRoot) !== bundledPackagesDir,
+  const roots = yield* Effect.filter(extraResult.success, (root) =>
+    Effect.map(isShippedPackage(root), (shipped) => !shipped),
   );
   if (roots.length === 0) {
     return `sel:${selected.join(",")}`;

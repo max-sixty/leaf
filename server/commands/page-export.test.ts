@@ -139,4 +139,43 @@ describe("commands/page-export (page init, media and export)", () => {
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "`page init` refuses an empty package name, and a package `package check` refuses",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        const empty = yield* leaf("page", "init", at("p"), "--package", "");
+        assert.strictEqual(empty.exitCode, 2);
+        assert.strictEqual(empty.answer.error, "--package selections cannot be empty");
+
+        yield* fs.makeDirectory(at("kit/widgets"), { recursive: true });
+        yield* fs.writeFileString(at("kit/widgets/lf-stray.js"), "export {}");
+        const kit = `./${(yield* Path.Path).relative(process.cwd(), at("kit"))}`;
+        const stray = yield* leaf("page", "init", at("p"), "--package", kit);
+        assert.strictEqual(stray.exitCode, 1);
+        assert.include(stray.answer.error, "nothing loads these modules");
+        assert.include(stray.answer.error, "widgets/lf-stray.js");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page init` names the package's file where a declaration is wrong", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* fs.makeDirectory(at("kit"));
+      yield* fs.writeFileString(at("kit/registry.json"), '{"lf-hello": {"nope": 1}}');
+      const kit = `./${(yield* Path.Path).relative(process.cwd(), at("kit"))}`;
+      const { answer, exitCode } = yield* leaf(
+        "page",
+        "init",
+        at("p"),
+        "--package",
+        kit,
+      );
+      assert.strictEqual(exitCode, 1);
+      assert.include(answer.error, "kit/registry.json");
+      assert.notInclude(answer.error, "layer.json");
+      assert.isFalse(yield* fs.exists(at("p")));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

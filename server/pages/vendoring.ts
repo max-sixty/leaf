@@ -30,7 +30,7 @@ import { PageServices } from "../serving/service-record";
 import { clearBindings } from "../source/file-bindings";
 import {
   type PackageSnapshot,
-  composePageFromSnapshots,
+  isShippedPackage,
   layerRoots,
   readLayerPackages,
   readLayerPackagesRaw,
@@ -38,7 +38,7 @@ import {
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
-import { composeLayerFiles, readPackageBytes } from "../source/layer-sheets";
+import { checkLayer, readPackageBytes } from "../source/layer-sheets";
 import { kernelEventKinds } from "../source/registry";
 import {
   type RevisionCache,
@@ -197,15 +197,13 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     { packages: selected },
     baseDir,
   );
-  // Validate composition (registry + sheets) before committing anything.
-  yield* composePageFromSnapshots({
+  const unshipped = yield* Effect.filter(packages, ({ root }) =>
+    Effect.map(isShippedPackage(root), (shipped) => !shipped),
+  );
+  yield* checkLayer(
     packages,
-    packageNames: selected,
-    pageRegistryPath: "page/registry.json",
-    pageWidgets: [],
-    layerPath: pathService.join(pageDir, "layer.json"),
-  });
-  yield* composeLayerFiles(packages);
+    yield* Effect.forEach(unshipped, ({ root }) => readPackageBytes(root)),
+  );
 
   // Build local copies map for path-selected packages.
   const copiesBySelector = new Map<string, LocalPackageCopy>();

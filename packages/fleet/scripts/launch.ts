@@ -252,25 +252,28 @@ export async function launchSession(request: unknown, page: string) {
  *  and print how that went. */
 export async function main(args: readonly string[]): Promise<number> {
   const words = await Bun.stdin.text();
-  let result;
+  let request: unknown;
   try {
-    const request: unknown = JSON.parse(words);
-    result =
-      args.length === 1
-        ? await launchSession(request, canonical(expandHome(args[0]!)))
-        : {
-            ok: false,
-            harness: null,
-            error: "run it as `launch.ts PAGE`, PAGE Fleet's page directory",
-          };
+    request = JSON.parse(words);
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    result = {
-      ok: false,
-      harness: null,
-      error: `the request is not JSON: ${error.message}`,
-    };
+    console.log(
+      JSON.stringify({
+        ok: false,
+        harness: null,
+        error: `the request is not JSON: ${error.message}`,
+      }),
+    );
+    return 1;
   }
+  const result =
+    args.length === 1
+      ? await launchSession(request, canonical(expandHome(args[0]!)))
+      : {
+          ok: false,
+          harness: null,
+          error: "run it as `launch.ts PAGE`, PAGE Fleet's page directory",
+        };
   console.log(JSON.stringify(result));
   return result.ok ? 0 : 1;
 }

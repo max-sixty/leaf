@@ -245,6 +245,31 @@ def test_worktrunk_makes_the_worktree_where_it_is_installed(tmp_path: Path) -> N
     )
 
 
+def test_non_json_worktree_output_is_not_reported_as_a_bad_request(
+    tmp_path: Path,
+) -> None:
+    bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    fake(bin_dir, "wt", "print('not json')\n")
+    request = {
+        "prompt": PROMPT,
+        "repo": str(repo),
+        "harness": "claude-code",
+        "branch": "fix-flake",
+    }
+    result = subprocess.run(
+        [*BUN, str(SCRIPTS / "launch.ts"), str(tmp_path)],
+        input=json.dumps(request),
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "the request is not JSON" not in result.stderr
+    assert "SyntaxError" in result.stderr
+
+
 def test_a_refused_request_says_why_and_starts_nothing(tmp_path: Path) -> None:
     bin_dir, repo = fakes(tmp_path), repository(tmp_path)
     plain = tmp_path / "plain"

@@ -10,11 +10,14 @@ import {
   FileSystem,
   Path,
 } from "effect";
+import { TestClock } from "effect/testing";
+import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
+import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -38,6 +41,7 @@ import {
   REVIVAL_CHECK_INTERVAL,
   shouldWake,
   SUCCESSOR_SECONDS,
+  watchBetweenTurns,
   type WatchGateConfig,
 } from "./watch";
 
@@ -726,6 +730,79 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.strictEqual(secondDo.length, 1);
           assert.strictEqual(secondDo[0]!["do"], "report");
         }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect.each(["pages follower", "watch between turns"])(
+    "looks again when its own session's records change, and not for another session's: %s",
+    (name) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-heard-" });
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const claims = yield* Claims;
+          const hooks = yield* Hooks;
+          const lifecycle = yield* sessions.ensure("sess-own", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          const pageDir = pathService.join(dir, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* claims.publish(page, {
+            page,
+            ts: yield* DateTime.now,
+            id: "sess-own",
+            generation: lifecycle.generation,
+            acquisition: "acq-own",
+            harness: "antigravity",
+            agent: "Antigravity",
+            cwd: dir,
+          });
+
+          yield* PageServices.use((services) =>
+            services.writeService(page, {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port: 9999,
+              enabled: true,
+              lifetime: "persistent",
+              runtime: {},
+              serverId: "srv",
+            }),
+          );
+
+          // A first look or two may come of the lease each takes, which macOS can tell late.
+          const tenLooks = yield* Effect.forkChild(
+            name === "pages follower"
+              ? hooks.cmdPages({ session_id: "sess-own" }, "antigravity", {
+                  maxPasses: 10,
+                  emit: () => Effect.void,
+                })
+              : watchBetweenTurns(
+                  { name: "antigravity", session: "sess-own", agent: "Antigravity" },
+                  { hook_event_name: "Stop" },
+                  { maxPasses: 10 },
+                ),
+          );
+          // The clock stays short of the look each takes with nothing heard.
+          const promptUntilTheyEnd = (sessionId: string, prompts: number) =>
+            Effect.gen(function* () {
+              for (let prompt = 0; prompt < prompts; prompt += 1) {
+                if (tenLooks.pollUnsafe() !== undefined) return;
+                yield* sessions.promptTurn(sessionId, `p-${prompt}`);
+                yield* TestClock.withLive(Effect.sleep("10 millis"));
+                yield* TestClock.adjust("1 millis");
+              }
+            });
+          yield* promptUntilTheyEnd("sess-other", 100);
+          assert.isUndefined(tenLooks.pollUnsafe());
+          yield* promptUntilTheyEnd("sess-own", 3_000);
+          assert.isDefined(tenLooks.pollUnsafe());
+        }).pipe(Effect.provide(makeHooksLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

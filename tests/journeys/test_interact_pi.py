@@ -11,6 +11,7 @@ from interact_support import (
     page_state,
     wait_for,
 )
+from leaf_support import read_events
 from process.test_interact_pi import (  # noqa: F401 (fixtures)
     pi_fixture,
     start_pi_fixture,
@@ -19,7 +20,6 @@ from process.test_interact_pi import (  # noqa: F401 (fixtures)
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.log import event_log as events_model
 
 
 @pytest.mark.parametrize(("role", "cancelled"), [("custom", False), ("user", True)])
@@ -55,9 +55,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     # Pi starts a run when none is going, and steers the running one.
     assert sent["options"] == {"triggerTurn": True, "deliverAs": "steer"}
     assert page_state(page_dir)["user_unacknowledged"] == 1
-    assert not any(
-        event["kind"] == "pickup" for event in events_model.read_events(page_dir)
-    )
+    assert not any(event["kind"] == "pickup" for event in read_events(page_dir))
     assert pi.emit("before_agent_start") is None
     assert page_state(page_dir)["user_unacknowledged"] == 1
     pi.emit("agent_start")
@@ -282,9 +280,7 @@ def test_an_escape_leaves_input_handed_to_the_run_for_the_next_prompt(page_dir, 
     continued = pi.emit("turn_end")
     [entry] = continued["entries"]
     assert f"`leaf thread reply {ref}`" in entry["content"]
-    *_, pickup = (
-        e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"
-    )
+    *_, pickup = (e for e in read_events(page_dir) if e["kind"] == "pickup")
     turn_record = sessions_model.session_record("pi-s1")
     assert turn_record is not None
     assert (pickup["kind"], pickup["events"], pickup["turn"]) == (

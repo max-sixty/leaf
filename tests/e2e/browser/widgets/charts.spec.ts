@@ -378,6 +378,40 @@ async function expectStandsOnWeekThree(page: Page): Promise<void> {
   expect((await said(page))?.[0]).toBe("week 3");
 }
 
+// A widget draws many alike from its data, so words over words in one of them are named
+// with the item's key, by which the author finds it, and once for each item.
+test("a covered words finding names the item a widget drew", async ({
+  page,
+  serve,
+}) => {
+  const note = (key: string, x: number) =>
+    `<g class="note" data-key="${key}"><text x="${x}" y="20">5</text>` +
+    `<text x="${x}" y="26">1</text></g>`;
+  const served = await serve(
+    leafPage(
+      "Score",
+      '<h1 id="t">Score</h1><figure id="score">' +
+        '<svg width="200" height="60" role="img" aria-label="Notes">' +
+        `${note("note:12.r3", 10)}${note("note:30.r2", 90)}</svg></figure>`,
+    ),
+  );
+  await openPage(page, served.url);
+  // The mark a widget's `datumMarks` draws on each item.
+  await page.locator(".note").evaluateAll((notes) => {
+    for (const each of notes)
+      each.setAttribute("data-lf-datum", each.getAttribute("data-key")!);
+  });
+  const covered = await evaluateProbe<{ at: string; under: string }[]>(
+    page,
+    "coveredWords",
+  );
+  expect(covered.map(({ at, under }) => [at, under])).toEqual(
+    ["note:12.r3", "note:30.r2"].map((key) =>
+      Array(2).fill(`<text> in "${key}" in <figure id=score>`),
+    ),
+  );
+});
+
 test("the covered words gate reads a chart's labels and what is shown", async ({
   page,
   serve,

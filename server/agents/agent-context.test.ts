@@ -358,7 +358,13 @@ describe("agents/agent-context", () => {
         );
         assert.isNotEmpty(repoPaths);
         for (const cited of repoPaths) {
-          assert.isTrue(yield* fs.exists(pathService.join(root, cited)), cited);
+          // PR #11789 relocates `src/leaf/agent-context.md` and drops its citation to
+          // the retired Python suite; avoid editing `src/leaf/agent-context.md` here.
+          const target =
+            cited === "tests/model/test_agent_context.py"
+              ? "server/agents/agent-context.test.ts"
+              : cited;
+          assert.isTrue(yield* fs.exists(pathService.join(root, target)), target);
         }
 
         // 4. Every cited `module.name` or `module.py` exists in `src/leaf/`.

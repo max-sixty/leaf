@@ -4,7 +4,7 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import type { PageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { activeSummaries, spokenMessages } from "../records/threads";
@@ -268,7 +268,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
     Effect.catch((err) =>
       Effect.succeed({
         ok: false as const,
-        why: err instanceof Error ? err.message : String(err),
+        why: errorMessage(err),
       }),
     ),
   );

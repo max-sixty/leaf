@@ -1,3 +1,6 @@
+import { writeData } from "../source/data";
+import { FILE_BINDINGS_RECORD } from "../source/file-bindings";
+import { FILE_BINDINGS_FILE } from "../storage/files";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
@@ -499,6 +502,119 @@ describe("records/activation", () => {
         expect(roRetry.activation.revision).toBe(1);
         expect(roRetry.held).not.toBeNull();
       }).pipe(Effect.provide(RevisionCache.layer)),
+    );
+  });
+
+  it("composes one vocabulary for the pages that name the same packages, and one for each that names its own folder", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const registryOf = Effect.fnUntraced(function* (
+          packages: ReadonlyArray<string>,
+          tag?: string,
+        ) {
+          const pageDir = yield* makeTempPage(
+            '<!doctype html><html><head><title>Page</title></head><body><section id="s1"><p>Words.</p></section></body></html>',
+          );
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "layer.json"),
+            JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }),
+          );
+          if (tag !== undefined) {
+            const widgets = pathService.join(pageDir, "local-pkg", "widgets");
+            yield* fs.makeDirectory(widgets, { recursive: true });
+            yield* fs.writeFileString(
+              pathService.join(widgets, `${tag}.js`),
+              "export default {};\n",
+            );
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "local-pkg", "registry.json"),
+              JSON.stringify({
+                [tag]: {
+                  description: "A mark",
+                  content: "empty",
+                  attributes: { type: "object", properties: { id: {} } },
+                },
+              }),
+            );
+          }
+          const events = yield* withActivatedPage(pageDir, ({ tx }) =>
+            Effect.succeed(tx.events),
+          );
+          return (yield* loadRevision(pageDir, 1, events)).reading.registry;
+        });
+
+        const named = yield* registryOf(["diff"]);
+        expect(yield* registryOf(["diff"])).toBe(named);
+        expect(yield* registryOf(["table"])).not.toBe(named);
+
+        const one = yield* registryOf(["./local-pkg"], "lf-one");
+        const two = yield* registryOf(["./local-pkg"], "lf-two");
+        expect(elementDeclaration(one, "lf-two")).toBeUndefined();
+        expect(elementDeclaration(two, "lf-two")?.description).toBe("A mark");
+      }),
+    );
+  });
+
+  it("checks again when a source a sample waits on arrives, and not when its value is replaced", async () => {
+    const comment = {
+      kind: "comment",
+      text: "This row",
+      anchor: { element: "log", datum: "1", source: "feed" },
+    };
+    const html = `<!doctype html><html><head><title>Feed</title></head><body>
+<script type="application/json" id="feed-events">${JSON.stringify([comment])}</script>
+<template data-sample id="live" data-sample-events="feed-events"><lf-text-document id="log" source="feed"></lf-text-document></template>
+</body></html>`;
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const store = (pageDir: string, text: string) =>
+          writeData(pageDir, {
+            feed: { contract: "text-document", run: text, updated: "", value: text },
+          });
+        // Each way a source arrives: stored, stored torn, or bound to a file.
+        const arrivals = {
+          stored: (pageDir: string) => store(pageDir, "first"),
+          torn: (pageDir: string) =>
+            fs.writeFileString(pathService.join(pageDir, "data", "feed@16.json"), "{"),
+          bound: (pageDir: string) =>
+            FILE_BINDINGS_RECORD.write(pathService.join(pageDir, FILE_BINDINGS_FILE), {
+              bindings: { feed: "feed.log" },
+            }),
+        };
+        for (const [arrival, arrive] of Object.entries(arrivals)) {
+          const pageDir = yield* makeTempPage(html);
+          const read = (held?: HeldActivation | null) =>
+            withActivatedPage(
+              pageDir,
+              (ctx) =>
+                Effect.succeed({
+                  error: ctx.activation.error,
+                  held: ctx.held,
+                  wasChecked: ctx.checked !== null,
+                }),
+              { held: held ?? undefined },
+            );
+          yield* fs.makeDirectory(pathService.join(pageDir, "data"));
+
+          const waiting = yield* read();
+          expect(waiting.error, arrival).toContain("feed");
+
+          yield* arrive(pageDir);
+          const supplied = yield* read(waiting.held);
+          expect(supplied, arrival).toMatchObject({ error: null, wasChecked: true });
+
+          if (arrival === "bound") continue;
+          yield* store(pageDir, "second, longer");
+          expect(yield* read(supplied.held), arrival).toMatchObject({
+            error: null,
+            wasChecked: false,
+          });
+        }
+      }),
     );
   });
 });

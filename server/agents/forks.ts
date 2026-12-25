@@ -3,6 +3,7 @@
  * as soon as the user posts there, alongside any due summary fork.
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
+import { errorMessage } from "../platform/refusals";
 import { FileLock } from "../platform/file-lock";
 import { type EventRecord, type PageLog, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
@@ -298,7 +299,7 @@ const lineRoute = Effect.fn("forks.route")(function* (
             }),
         }),
         Effect.catch((err) =>
-          Effect.succeed({ outcome: "dropped", why: String(err), text }),
+          Effect.succeed({ outcome: "dropped", why: errorMessage(err), text }),
         ),
       );
   }

@@ -200,7 +200,10 @@ describe("agents/hook-registration", () => {
         assert.deepStrictEqual([woke.exitCode, woke.stdout], [2, ""], woke.stderr);
         assert.isTrue(woke.stderr.startsWith(`${page} has new input`), woke.stderr);
 
-        // The wake quotes the user whole, past what a pipe holds at once.
+        // The turn that wake opened ends. The next quotes the user whole, past what a
+        // pipe holds at once.
+        yield* sessions.promptTurn("s1");
+        yield* sessions.closeTurn("s1");
         const pasted = `${"seed ".repeat(40_000)}but not on Sunday`;
         yield* comment(page, pasted);
         const large = yield* watch();

@@ -28,7 +28,7 @@ import {
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -50,6 +50,8 @@ import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
   answeredInWords,
+  discussedBy,
+  heldBy,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
@@ -673,7 +675,7 @@ const waitingAboutWidget = (
     const t = threads.get(r.thread!);
     if (t !== undefined) threadSubset.set(r.thread!, t);
   }
-  const topics = threadTopics(threadSubset, pageQuestions, within);
+  const topics = threadTopics(threadSubset, discussedBy(pageQuestions, within));
   const byWidget = new Map<
     string,
     Array<{ readonly id: string; readonly text: string | null }>
@@ -1187,7 +1189,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
           const pageQuestions = questions.filter((q) => q.thread === null);
-          const topics = threadTopics(speakingThreads, pageQuestions, durable.within);
+          const topics = threadTopics(
+            speakingThreads,
+            heldBy(pageQuestions, durable.within),
+          );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1425,7 +1430,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(batch.page, err.message),
+                agentFindings.deliveryPageUnread(batch.page, errorMessage(err)),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1933,7 +1938,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: e.message }),
+                Effect.succeed({ ok: false as const, error: errorMessage(e) }),
               ),
             );
             if (outcome.ok) {

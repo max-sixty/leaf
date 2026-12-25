@@ -14,12 +14,12 @@ from browser.margin import (
     open_long_thread,
     send_anchored_comment,
 )
-from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     record_claim,
     write_handover,
 )
+from leaf_support import read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -32,15 +32,14 @@ from render_harness import (
     navigate,
     open_page,
     press_draft_control,
+    rendered,
     resized,
     sending,
     told,
+    wait_for_probe,
     write,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import (
     PANEL_THREAD,
     text_field,
@@ -124,19 +123,9 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         return transcript.evaluate(place)
 
     def start_reading() -> None:
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "task",
-                "status",
-                str(serve.page_dir),
-                "c" * 32,
-                "running",
-                "--text",
-                "Reading",
-            ],
+        run_leaf(
+            "task", "status", serve.page_dir, "c" * 32, "running", "--text", "Reading"
         )
-        assert result.exit_code == 0, result.output
 
     def statuses():
         yield "working", measure(start_reading)
@@ -248,7 +237,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     initial = preview.evaluate(
         "node => ({top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height})"
     )
-    root = events_model.read_events(serve.page_dir)[0]
+    root = read_events(serve.page_dir)[0]
     append_carried_log_record(
         serve.page_dir,
         {

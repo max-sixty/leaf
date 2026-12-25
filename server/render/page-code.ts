@@ -21,6 +21,7 @@ import {
   RENDER_VIEWPORT,
   rendered,
   scopedRenderPage,
+  SERVED_TIMEOUT_MS,
   setPageProbeTimeout,
   startNearWork,
   tryPlaywright,
@@ -146,19 +147,20 @@ export const runPageCode = (
     Effect.gen(function* () {
       const scheme = options?.scheme ?? "light";
       const viewport = options?.viewport ?? RENDER_VIEWPORT;
+      const timeoutMs = options?.timeoutMs ?? SERVED_TIMEOUT_MS;
       const reports: Array<RenderFinding> = [];
       return yield* Effect.gen(function* () {
         const page = yield* scopedRenderPage(browser, {
           viewport,
           colorScheme: scheme,
         });
-        if (options?.timeoutMs !== undefined) {
-          setPageProbeTimeout(page, options.timeoutMs);
-        }
+        setPageProbeTimeout(page, timeoutMs);
         const code = attachPageCode(page);
         return yield* Effect.gen(function* () {
           yield* standInOtherPages(page, options?.liveOrigins ?? []);
-          const response = yield* tryPlaywright(() => page.goto(askedAgain(url)));
+          const response = yield* tryPlaywright(() =>
+            page.goto(askedAgain(url), { timeout: timeoutMs }),
+          );
           const refused = unserved(response);
           if (refused !== undefined) return [refused];
 
@@ -168,17 +170,17 @@ export const runPageCode = (
               page,
               url,
               "/api/state",
-              options?.timeoutMs,
+              timeoutMs,
             );
             yield* waitUntilReady(page, state, {
               fixedServer: true,
-              timeoutMs: options?.timeoutMs,
+              timeoutMs,
             });
             yield* startNearWork(page, state, {
               fixedServer: true,
-              timeoutMs: options?.timeoutMs,
+              timeoutMs,
             });
-            yield* rendered(page, { timeoutMs: options?.timeoutMs });
+            yield* rendered(page, { timeoutMs });
           }).pipe(Effect.result);
 
           if (readyOutcome._tag === "Failure") {

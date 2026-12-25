@@ -1,4 +1,4 @@
-/* The Python fold generates these cases from authored markup and current state.
+/* The server fold generates these cases from authored markup and current state.
    The browser must publish the same typed values, including empty answers, custom
    actions withdrawn by undo, member-unit records and complete position maps. */
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { servedQuestionValues } from "../served.mjs";
 const cases = servedQuestionValues();
 
 for (const fixture of cases) {
-  test(`Question value agrees with Python: ${fixture.name}`, () => {
+  test(`Question value agrees with the server: ${fixture.name}`, () => {
     const authored = new Map([
       [
         "owner",

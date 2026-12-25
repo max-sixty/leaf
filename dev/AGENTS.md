@@ -13,9 +13,11 @@ writing code only for the agent and Leaf interactions being measured.
 Each mechanism has one home, so a new tool starts from the one that exists:
 
 - A script agents keep rewriting, and any tooling CI, a hook or an alias runs, is a
-  command. A group gathers the commands a developer reaches for together about one
-  subject; a command used across subjects, such as `probe`, stands at the top (`cli.py`
-  says how a module or package becomes either).
+  command. New commands go in `dev/ts/commands/<name>.ts` (invoked through
+  `dev/leaf-dev` or `uv run leaf-dev`, with shared TypeScript helpers in `dev/ts/lib/`);
+  existing Python commands and groups remain in `dev/leaf_dev/commands/` until migrated
+  (`cli.py` lists both). A group gathers the commands a developer reaches for together
+  about one subject; a command used across subjects, such as `probe`, stands at the top.
 - One tool's mechanism stays in its file or a `_<command>/` package beside it; one
   group's shared code is the group's `_name.py`; code two tools share is a module
   beside `cli.py`, imported normally, never through `sys.path`, `PYTHONPATH` or a file
@@ -48,9 +50,10 @@ since each describes the behavior under test and would prime every arm toward it
 
 ## Tests
 
-Developer-tool tests live in `dev/tests/` and call no model: Python tests run with
-`uv run pytest dev/tests/<file> -n0`, and Node smoke tests under `dev/tests/node/` run
-with `pnpm run test:dev-node`. Only CI's daily scheduled run executes them, so a branch that
-changes a tool runs the relevant ones itself. Live-model evals run separately through
-`leaf-dev eval run` or `pnpm run eval:<name>`. A benchmark needs only a couple of smoke
-tests showing that a task reaches the agent and its result reaches the grader.
+Developer-tool tests live in `dev/tests/` and `dev/ts/**/*.test.ts` and call no model:
+Python tests run with `uv run pytest dev/tests/<file> -n0`, TypeScript tests run with
+`pnpm run test:dev` (and commands via `dev/leaf-dev`), and Node smoke tests under
+`dev/tests/node/` run with `pnpm run test:dev-node`. Only CI's daily scheduled run executes them, so a branch that changes a
+tool runs the relevant ones itself. Live-model evals run separately through `leaf-dev
+eval run` or `pnpm run eval:<name>`. A benchmark needs only a couple of smoke tests
+showing that a task reaches the agent and its result reaches the grader.

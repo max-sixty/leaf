@@ -12,12 +12,11 @@ from render_cases_interaction import (
 from render_harness import (
     open_page,
     panel_field,
+    rendered,
     resized,
     told,
     write,
 )
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

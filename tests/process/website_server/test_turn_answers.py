@@ -121,6 +121,10 @@ def _page_pick(page_dir: Path, source: str = PAGE) -> dict:
         source.replace(PAGE_GROUP, '<lf-options id="choice">')
     )
     stamp_version(page_dir)
+    return _pick(page_dir)
+
+
+def _pick(page_dir: Path) -> dict:
     return append_command(
         page_dir,
         {
@@ -670,10 +674,11 @@ def test_a_press_that_asks_for_the_agent_starts_one_turn(page_dir, provider, tmp
     assert failures(page) == []
 
 
-def test_a_press_a_turn_ends_without_words_gets_the_sites(page_dir, provider, capsys):
+def test_a_press_that_is_over_without_words_gets_the_sites(page_dir, provider, capsys):
     """An agent that ends a press's task with `leaf task status`, or says nothing about a
-    press that owes no answer, leaves the visitor nothing to see. The site writes the
-    words itself, once, so a later turn can take them off the page."""
+    press that owes no answer, leaves the visitor nothing to see. Nor does a turn that
+    fails, or one that never starts. The site writes the words itself, once, so a later
+    turn can take them off the page."""
     page_with_a_request(page_dir)
     index = page_dir / "index.html"
 
@@ -700,11 +705,23 @@ def test_a_press_a_turn_ends_without_words_gets_the_sites(page_dir, provider, ca
     assert failures(page_dir) == [later["id"]]
     assert words() == []
 
+    pick = _pick(page_dir)
+    assert provider.harness.attach(page_dir, pick["id"]) is not None
+    provider.settle()
+    assert words() == [pick["id"]]
+    press = press_row(page_dir)
+    provider.harness.failure_answer(page_dir, press["id"], "rate_limited")
+    assert words() == sorted([pick["id"], press["id"]])
+
 
 def test_a_press_no_turn_read_waits_for_the_next(page_dir, provider, capsys):
     """A tool hook hands a press to a turn that dies before its model reads it. It starts
-    the next turn, in this container or in one that restores the page, and no other."""
+    the next turn, in this container or in one that restores the page, and no other. The
+    site has no words for it until that turn is over."""
     page_with_a_request(page_dir)
+    index = page_dir / "index.html"
+    worded = []
+    provider.during = lambda _: worded.append("demo-choice" in index.read_text())
     turn = provider.first_turn(page_dir)
     press = press_row(page_dir)
     assert press["id"] in provider.tool_step(capsys)
@@ -718,6 +735,7 @@ def test_a_press_no_turn_read_waits_for_the_next(page_dir, provider, capsys):
         for delivery in provider.started
     ] == [[press["id"]]]
     assert website_server.next_unaccepted_agent_event(page_dir) is None
+    assert (worded, "demo-choice" in index.read_text()) == ([False], True)
 
 
 @pytest.mark.parametrize("read", [False, True])

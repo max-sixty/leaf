@@ -51,7 +51,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextlib import ExitStack, suppress
 from dataclasses import replace
 from functools import partial
@@ -468,6 +468,16 @@ def fail_unanswered(
         raise fault
 
 
+def answer_presses(
+    page_dir: Path, inputs: Collection[str], record: Callable[..., None]
+) -> None:
+    """Have each press among `inputs` that is over end with words on the page, and record
+    each one the site had to write (`saved_choice.answer_wordless`)."""
+    for press in answer_wordless(page_dir, inputs):
+        record("press_answered_by_site", page=page_dir.name, control=press["widget"])
+    activate_source(page_dir)
+
+
 def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     """Admit a hosted dispatch against the source and one page snapshot.
 
@@ -821,23 +831,16 @@ class HostedTurn:
 
     def _answer_wordless(self) -> None:
         """Have each press this turn took end with words on the page (`saved_choice`)."""
+        since = min(
+            event["seq"]
+            for batch in self.delivery["batches"]
+            for event in batch["events"]
+        )
         with PageTransaction(self.page_dir) as page:
             holders = input_holders(self.page_dir, page)
-        answered = answer_wordless(
-            self.page_dir,
-            since=min(
-                event["seq"]
-                for batch in self.delivery["batches"]
-                for event in batch["events"]
-            ),
-            waiting={move for move, holder in holders.items() if holder is None},
-        )
-        if answered:
-            activate_source(self.page_dir)
-        for press in answered:
-            self.record(
-                "turn_press_answered", page=self.page_dir.name, control=press["widget"]
-            )
+            taken = {event["id"] for event in page.events if event["seq"] >= since}
+        waiting = {move for move, holder in holders.items() if holder is None}
+        answer_presses(self.page_dir, taken - waiting, self.record)
 
     def _fail_unanswered(self) -> None:
         fail_unanswered(
@@ -1465,14 +1468,22 @@ class WebsiteCodexHarness:
         self, page_dir: Path, event_id: str, failure: str
     ) -> dict | None:
         """Write the failure answer for a move the Worker could not hand to an agent at
-        all.
+        all, and words where the visitor pressed if it was a press.
 
         The lock is what keeps this from racing a turn that is starting: attachment
         holds it too, so whichever arrives second reads a page the first has already
         changed.
         """
         with self.lock:
-            return write_failure_answer(page_dir, event_id, failure)
+            answer = write_failure_answer(page_dir, event_id, failure)
+            with PageTransaction(page_dir) as page:
+                holders = input_holders(page_dir, page)
+            # A turn that has the move is the one to answer it.
+            if answer is not None or holders.get(event_id, event_id) is None:
+                answer_presses(
+                    page_dir, {event_id}, partial(log_agent, eventId=event_id)
+                )
+            return answer
 
 
 # One published page as the router reads it: its URL root ("" for the site root) and

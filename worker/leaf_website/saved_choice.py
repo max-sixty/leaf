@@ -6,9 +6,9 @@ and its log, so this decides that. It writes them where the visitor pressed, in 
 the control's earlier answer, and then ends the press's task, where it opened one: a
 press that only asks the agent to act (`workflows.requests`) owes nothing.
 
-A turn can also end a press's task with `leaf task status`, or end with no word on a press
-that owes nothing. The site then writes the answer itself, in words that fit any press
-(`answer_wordless`), so no press ends with nothing on the page.
+A turn can also end a press's task with `leaf task status`, end with no word on a press
+that owes nothing, or fail. The site then writes the answer itself, in words that fit any
+press (`answer_wordless`), so no press ends with nothing on the page.
 """
 
 import html
@@ -107,28 +107,25 @@ def with_answer(source: str, press: dict, said: str) -> str:
     return splice(source, edits)
 
 
-def answer_wordless(page_dir: Path, since: int, waiting: Collection[str]) -> list[dict]:
-    """Answer each control's latest press from `since` on, a turn's first input, that the
-    turn left with no words on the page, and return those presses. `waiting` names the
-    input the next turn is to take."""
+def answer_wordless(page_dir: Path, inputs: Collection[str]) -> list[dict]:
+    """Answer each control's latest press among `inputs` that is over with no words on the
+    page: its task was ended, its turn failed or never started, or it owed no answer.
+    Return those presses."""
     log = read_events(page_dir)
-    events = {event["id"]: event for event in log}
-    ended = [
-        events[event["item"]]
-        for event in log
-        if event["kind"] == "task_status"
-        and event["state"] == "done"
-        and event["item"] in events
-    ]
-    asking = requests(read_work(page_dir, log).durable)
+    over = {press["id"] for press in requests(read_work(page_dir, log).durable)}
+    for event in log:
+        if event["kind"] == "task_status" and event["state"] == "done":
+            over.add(event["item"])
+        elif event["kind"] == "pickup" and event["phase"] == "failed":
+            over.update(event["events"])
     presses = {
-        press["widget"]: press
-        for press in sorted([*asking, *ended], key=itemgetter("seq"))
-        if press["kind"] == "action"
-        and press["verb"] != "decide"
-        and press["meaning"]["scope"] == "page"
-        and press["seq"] >= since
-        and press["id"] not in waiting
+        event["widget"]: event
+        for event in log
+        if event["kind"] == "action"
+        and event["id"] in over
+        and event["id"] in inputs
+        and event["verb"] != "decide"
+        and event["meaning"]["scope"] == "page"
     }
     index = page_dir / "index.html"
     source = index.read_text(encoding="utf-8")

@@ -612,13 +612,13 @@ const nativeLayersRule = {
 
 // Where the user stands is read through `focused(get)` in dom/focus.js, or
 // `focused(get, tree)` for the node representing it in one tree, as `tree.activeElement` retargets focus. A raw
-// `activeElement`, of the document or of a shadow root, misses a label press that holds
-// the user on the element they stood on, and the document's stops at the host of the
+// `activeElement`, of the document or of a shadow root, is nothing during a press that has
+// focused nothing yet, which leaves the user where they were, and the document's stops at the host of the
 // shadow tree they stand in, so a copy of that reading answers differently from every
 // other at exactly those edges. A frame's `contentDocument.activeElement` is the frame
 // page's own question. The option names the files that may still read it.
 const CURRENT_LOCATION_READ_MESSAGE =
-  "Read the user’s current location with focused(get) (runtime/dom/focus.js), or focused(get, tree) for the node representing it in one document or shadow root: a raw activeElement misses a label press holding them and focus inside shadow trees.";
+  "Read the user’s current location with focused(get) (runtime/dom/focus.js), or focused(get, tree) for the node representing it in one document or shadow root: a raw activeElement misses focus inside shadow trees, and where they stay during a press.";
 export const currentLocationReadsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {

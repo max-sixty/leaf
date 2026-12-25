@@ -892,6 +892,10 @@ diff --git a/README.md b/README.md
     # panel's field shows that choice's notice (records/thread/focus.js, `openingPart`).
     expect(inline.locator(".lf-page-thread")).to_be_focused()
 
+    # The press that selects takes them off the thread, as a pointer's own does and the
+    # events below don't.
+    added.click(position={"x": 120, "y": 8})
+    expect(inline.locator(".lf-page-thread")).not_to_be_focused()
     selected = added.evaluate(
         """line => {
           const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -930,8 +934,8 @@ diff --git a/README.md b/README.md
         "crossesTokens": True,
         "endsAtTokenStart": True,
     }, selected
-    open_selected_comment(page)
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    page.locator(".lf-anchored-comment-box .lf-response-control").click()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "“request.token.id”"
     )

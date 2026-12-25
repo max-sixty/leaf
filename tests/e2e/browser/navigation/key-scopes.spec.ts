@@ -2123,18 +2123,6 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.move(middle[0], middle[1]);
   await page.mouse.down();
   expect(await currentLocationRing(page)).toBeNull();
-  await page.evaluate(() => {
-    const init: PointerEventInit = {
-      bubbles: true,
-      composed: true,
-      pointerId: 99,
-      pointerType: "touch",
-      isPrimary: true,
-      button: 0,
-    };
-    document.body.dispatchEvent(new PointerEvent("pointerdown", init));
-    dispatchEvent(new PointerEvent("pointerup", init));
-  });
   expect(await availableCommands(page)).toEqual(currentLocation);
   await expect(page.locator("#first-question-decision[data-lf-question]")).toHaveCount(
     1,

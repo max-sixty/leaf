@@ -4,25 +4,37 @@
    `KeyScopeRows` beside the element that carries the scope's name (`KEY_SCOPE`), and hears
    a press as an ordinary event, `Pressed`, in the same `update` its controls send to. A
    scope the page may hold many of, such as a thread or an option group, is drawn with
-   `KeyScopeHere`, which reports only while the user is in it.
+   `KeyScopeHere`, whose commands count only while the user is in it.
 
-   Both read two shared keys, which the document's root provides (keyboard.ts), and so does
-   each root a view of Leaf's chrome still has to itself (outside-keys.ts): one collects the
-   reports, the other shares the last press. A press is a fact with a count, so two presses
-   of one key are two, and an owner that mounts after a press never hears it (Effect UI's
-   `reads.onChange` starts from the value as the reader binds). The reading of what each
-   key does is a third, which no owner needs in order to report, so a focus move redraws
-   only the reporters it brings and takes away. */
+   `KeyScopeRows` reads two shared keys, which the document's root provides (keyboard.ts),
+   and so does each root a view of Leaf's chrome still has to itself (outside-keys.ts): one
+   collects the reports, the other shares the last press. A press is a fact with a count,
+   so two presses of one key are two, and an owner that mounts after a press never hears it
+   (Effect UI's `reads.onChange` starts from the value as the reader binds).
+
+   `KeyScopeHere` files its scope under the scope's name instead, one entry for each owner,
+   so the scope an owner gives next replaces its last with no moment between. The keyboard
+   reads the names around the user (`ScopesHere`), so as focus moves no owner is asked
+   anything and nothing is written beside what the user is in: Firefox restyles the whole
+   of a parent's first or last element when any node goes in beside it. */
 import {
+  Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
+  Equal,
   Html,
+  Queue,
   Schema,
+  Stream,
+  Subscription,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
-import { InKeyScope } from "./key-location.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
+import { objectIds } from "../../base/ids.js";
+import { keyLocation } from "./key-location.js";
 import {
   KeyAddress,
   KeyRow,
@@ -104,6 +116,12 @@ const KeyScopeEvents = UiSchema.TaggedEnum({
 const RowsMessage = UiSchema.TaggedEnum({
   HeardPress: { press: KeyPress },
 });
+const heardIn = (scope          , press          ) => {
+  const row = pressedRow(press, scope);
+  return (
+    row && KeyScopeEvents.Pressed({ command: row.command, binding: press.binding })
+  );
+};
 const KeyScopeProps = Schema.Struct({ scope: KeyScope });
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of
@@ -134,34 +152,104 @@ export const KeyScopeRows = Html.component({
   onPropsChange: ({ scope }) => void checkedScope(scope),
   update: {
     HeardPress: ($, { press }) => {
-      const row = pressedRow(press, $.props.scope);
-      if (!row) return $.model;
-      const { command } = row;
-      return $.emit(KeyScopeEvents.Pressed({ command, binding: press.binding }));
+      const heard = heardIn($.props.scope, press);
+      return heard ? $.emit(heard) : $.model;
     },
   },
   view: (h) => contents(h, []),
 });
 
-/** `KeyScopeRows` for a scope the page may hold many of: it reports only while the user is
- *  in the element carrying the scope's name, so a focus move reports the scopes entered
- *  and left and no other. */
+// The place each owner under a name has, by the owner, and the scope it files there, null
+// until it has filed one. A write files in an open place alone, so one that comes before
+// the place opens (`filing`), or after it closes, leaves nothing behind.
+
+const placesUnder = Atom.family((_name        ) => Atom.make        (new Map()));
+const filed = Atom.family((name        ) => {
+  const places = placesUnder(name);
+  return Atom.writable(
+    (get) => get(places),
+    (at, [owner, scope]                             ) => {
+      if (at.get(places).has(owner))
+        at.set(places, new Map(at.get(places)).set(owner, scope));
+    },
+  );
+});
+const Filed = UiAtom.family(filed, { name: "Filed" });
+const pressedIn = Atom.family((_scope        ) => Atom.make                 (null));
+const owners = objectIds();
+const FilingMessage = UiSchema.TaggedEnum({
+  Rescoped: {},
+  HeardPress: { press: KeyPress },
+});
+// Holds a place open under `name` for as long as its owner is drawn, and asks the owner to
+// file what it gives.
+const filing = (owner        , name        ) =>
+  Subscription.make("filing", [owner, name], ([owner, name]) =>
+    Stream.callback                                                             (
+      (queue) =>
+        Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
+          const places = placesUnder(name);
+          yield* registered(() => registry.mount(places));
+          yield* registered(() => {
+            registry.update(places, (open) => new Map(open).set(owner, null));
+            return () =>
+              registry.update(
+                places,
+                (open) => new Map([...open].filter(([one]) => one !== owner)),
+              );
+          });
+          Queue.offerUnsafe(queue, FilingMessage.Rescoped());
+        }),
+    ),
+  );
+
+/** The scopes filed under the names around the user. */
+export const ScopesHere = UiAtom.share(
+  Atom.make((get)                      => {
+    const { on, around } = get(keyLocation);
+    const names = new Set([
+      ...on,
+      ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
+    ]);
+    return [...names].flatMap((name) =>
+      [...get(placesUnder(name)).values()].flatMap((scope) => scope ?? []),
+    );
+  }).pipe(Atom.withEquality(Equal.equals)),
+  { name: "ScopesHere", schema: Schema.Array(KeyScope) },
+);
+/** Tells the owners filed under a press's scope of it. */
+export const FiledPresses = UiAtom.family(pressedIn, { name: "FiledPresses" });
+
+/** `KeyScopeRows` for a scope the page may hold many of: its commands count while the user
+ *  is in the element carrying the scope's name (see the header). */
 export const KeyScopeHere = Html.component({
   name: "KeyScopeHere",
   props: KeyScopeProps,
-  model: Schema.Null,
-  message: KeyScopeEvents,
+  // The owner's number, under which it files its scope.
+  model: Schema.Number,
+  message: FilingMessage,
   events: KeyScopeEvents,
   reads: {
-    here: { provider: InKeyScope, select: (_model, { scope }) => scope.scope },
+    pressed: {
+      provider: FiledPresses,
+      select: (_owner, { scope }) => scope.scope,
+      onChange: (press) => (press ? FilingMessage.HeardPress({ press }) : undefined),
+    },
   },
 }).make({
-  init: () => null,
-  update: ($, pressed) => $.emit(pressed),
-  view: (h) =>
-    contents(h, [
-      h.reads.here
-        ? KeyScopeRows(h, { props: h.props, onEmit: { Pressed: (pressed) => pressed } })
-        : null,
-    ]),
+  init: () => owners({}),
+  onPropsChange: () => FilingMessage.Rescoped(),
+  update: {
+    Rescoped: ($) => {
+      const scope = checkedScope($.props.scope);
+      return $.run(Filed.set(scope.scope, [$.model, scope]));
+    },
+    HeardPress: ($, { press }) => {
+      const heard = heardIn($.props.scope, press);
+      return heard ? $.emit(heard) : $.model;
+    },
+  },
+  subscriptions: ({ model, props: { scope } }) => [filing(model, scope.scope)],
+  view: (h) => contents(h, []),
 });

@@ -394,9 +394,9 @@ lf-low-water .spot {
   height: 100%;
   margin-left: -54px;
   box-sizing: border-box;
-  padding-top: 76px;
+  padding-top: 68px;
   text-align: center;
-  line-height: 1.2;
+  line-height: 1.18;
 }
 lf-low-water .spot::before {
   content: "";
@@ -416,8 +416,15 @@ lf-low-water .spot b {
   white-space: nowrap;
 }
 lf-low-water .spot span {
+  display: block;
   color: var(--quiet);
   font-size: 14px;
+  white-space: nowrap;
+}
+lf-low-water .spot .drive {
+  display: block;
+  font-size: 12px;
+  color: var(--quiet);
 }
 lf-low-water .spot i {
   font-style: normal;
@@ -442,7 +449,7 @@ lf-low-water .spot.on::before {
 
 lf-low-water .strip {
   position: relative;
-  height: clamp(380px, calc(100dvh - 520px), 660px);
+  height: clamp(362px, calc(100dvh - 544px), 630px);
   overflow: clip;
   cursor: grab;
   touch-action: pan-y;
@@ -577,6 +584,7 @@ lf-low-water .mark[data-at="sea"] span {
 }
 lf-low-water .mark[data-at="sea"] span + span {
   margin-top: 20px;
+  font-size: 13px;
 }
 lf-low-water .mark.turn b {
   font-size: 26px;
@@ -701,6 +709,13 @@ lf-low-water .ledge i {
 lf-low-water .ledge.on {
   font-weight: 700;
 }
+lf-low-water .ledge.reading span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+lf-low-water .ledge.talked {
+  padding-right: 52px !important;
+}
 lf-low-water .handle {
   position: absolute;
   left: calc(var(--gutter) + 158px);
@@ -765,6 +780,24 @@ lf-low-water .quote {
 lf-low-water .from {
   color: var(--quiet);
   font-size: 15px;
+}
+lf-low-water .impact {
+  margin: 2px 0 4px 158px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-low-water .thread-cue.asking {
+  font-weight: 700;
+  color: var(--held);
+}
+lf-low-water .asked-by {
+  color: var(--lf-ink);
+  font-weight: 700;
+}
+lf-low-water .skip {
+  color: var(--quiet);
+  font-size: 14px;
+  margin: -4px 0 8px;
 }
 lf-low-water .least {
   padding-left: 158px;
@@ -1011,7 +1044,15 @@ lf-low-water .stale {
   margin-top: 8px;
 }
 lf-low-water .families li {
-  padding-bottom: 14px;
+  padding: 0 34px 14px 0;
+}
+lf-low-water .families li.no {
+  color: var(--quiet);
+}
+lf-low-water .families .meta {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--quiet);
 }
 lf-low-water .who {
   display: flex;
@@ -1059,14 +1100,14 @@ lf-low-water .flag.off.rough {
 }
 
 lf-low-water .flag.talked {
-  width: 92px;
-  margin-left: -46px;
-  padding: 3px 30px 4px 0 !important;
+  width: 112px;
+  margin-left: -56px;
+  padding: 3px 34px 4px 0 !important;
   box-sizing: border-box;
 }
 lf-low-water .flag.talked.on {
-  width: 128px;
-  margin-left: -64px;
+  width: 136px;
+  margin-left: -68px;
 }
 
 /* ---- A narrow window ------------------------------------------------------------------ */
@@ -1083,6 +1124,9 @@ lf-low-water .flag.talked.on {
   }
   lf-low-water .least {
     padding-left: 0;
+  }
+  lf-low-water .impact {
+    margin-left: 0;
   }
   lf-low-water .bench {
     padding-bottom: 28px;
@@ -1187,6 +1231,10 @@ lf-low-water .flag.talked.on {
   }
   lf-low-water .spot span {
     font-size: 16px;
+  }
+  lf-low-water .spot .drive {
+    margin-left: 10px;
+    font-size: 14px;
   }
   lf-low-water .spot.on {
     background: light-dark(#e3dfd1, #1b2832);

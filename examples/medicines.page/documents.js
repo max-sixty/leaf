@@ -1,6 +1,6 @@
 /* The papers as they are written: the hospital's sheet, the doctor's list, the ward's
  * note and the pharmacy labels, drawn whole, or as the lines round one medicine. */
-import { slashDate } from "./meds.js";
+import { dayDate, monthDay, slashDate } from "./meds.js";
 
 /** `text` with the words two papers differ on marked. */
 export function marked(h, text, mark) {
@@ -204,4 +204,112 @@ export function wardNote(h, note, reading, mark) {
         after,
       ),
     );
+}
+
+/** What happened at home, set beside the papers in the same quiet format. */
+export function homePart(h, at) {
+  return h.div
+    .class("paper home-card")
+    .children(
+      h.div
+        .class("paper-head")
+        .children(
+          h.b.children(at.head ?? at.title ?? "At home"),
+          at.sub ? h.span.children(at.sub) : null,
+        ),
+      at.lines?.length ? aboutRows(h, at.lines, at.marks ?? []) : null,
+      at.status ? h.p.class("home-status").children(at.status) : null,
+    );
+}
+
+/** What he takes in one time of day, beside what changed that week. */
+export function slotPart(h, data, medicines, at) {
+  const doctor = data.papers.doctor.lines;
+  const rows = medicines.filter(
+    (m) => !m.apart && !m.beside && m.spots.some((s) => s.time === at.time),
+  );
+  const home = data.patient.home;
+  return h.div.class("paper record slot-card").children(
+    h.table.class("record-rows").children(
+      h.thead.children(
+        h.tr.children(
+          ["Medicine", "Started", "How"].map((c) =>
+            h.th.key(c).attr("scope", "col").children(c),
+          ),
+        ),
+      ),
+      h.tbody.children(
+        rows.map((m) => {
+          const doc = doctor.find((l) => l.id === m.id);
+          const started = m.new
+            ? `New ${monthDay(home)}`
+            : doc?.since
+              ? `Since ${doc.since}`
+              : "Continued";
+          return h.tr
+            .key(m.id)
+            .class(m.new ? "line" : "line near")
+            .children(
+              h.td.children(`${m.name} ${m.strength}`),
+              h.td.children(marked(h, started, m.new ? started : null)),
+              h.td.children(m.how ?? "—"),
+            );
+        }),
+      ),
+    ),
+    at.events?.length
+      ? h.dl
+          .class("slot-events")
+          .children(
+            at.events.flatMap(([when, words]) => [
+              h.dt.key(`et-${when}`).children(when),
+              h.dd.key(`ed-${when}`).children(words),
+            ]),
+          )
+      : null,
+    at.status ? h.p.class("home-status").children(at.status) : null,
+  );
+}
+
+/** Morning weights beside the discharge sheet figure. */
+export function weightsPart(h, weights) {
+  const { entries, baseline } = weights;
+  return h.div.class("paper record weights-card").children(
+    h.div
+      .class("paper-head")
+      .children(h.b.children("Morning weights"), h.span.children("Bathroom scales")),
+    h.table.class("record-rows").children(
+      h.thead.children(
+        h.tr.children(
+          ["Day", "Weight", "Change"].map((c) =>
+            h.th.key(c).attr("scope", "col").children(c),
+          ),
+        ),
+      ),
+      h.tbody.children(
+        entries.map((row, i) => {
+          const diff = baseline ? row.kg - baseline.kg : 0;
+          const isLast = i === entries.length - 1 && i > 0;
+          const delta =
+            i === 0
+              ? (row.note ?? "Baseline")
+              : `${diff >= 0 ? "+" : ""}${diff.toFixed(1)} kg`;
+          return h.tr
+            .key(row.day)
+            .class(isLast ? "line" : "line near")
+            .children(
+              h.td.children(dayDate(row.day)),
+              h.td.children(
+                marked(
+                  h,
+                  `${row.kg.toFixed(1)} kg`,
+                  isLast ? `${row.kg.toFixed(1)} kg` : null,
+                ),
+              ),
+              h.td.children(marked(h, delta, isLast ? delta : null)),
+            );
+        }),
+      ),
+    ),
+  );
 }

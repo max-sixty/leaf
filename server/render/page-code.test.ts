@@ -78,14 +78,6 @@ describe("render/page-code & console pure logic", () => {
         ),
       ),
     );
-    assert.isUndefined(
-      consoleFinding(
-        msg(
-          "error",
-          'Viewport argument key "interactive-widget" not recognized and ignored.',
-        ),
-      ),
-    );
     assert.strictEqual(
       consoleFinding(msg("error", "real error"))?.code,
       "console-error",

@@ -2,7 +2,11 @@
   "lf-screening": {
     "description": "The screening of a systematic review's search: every paper of a `screening-search` source as one mark, on the left while it waits for the reviewer and on the right once they have settled it. The desk between holds what they are working on: one paper, twenty proposed exclusions, the random check, the criteria or the record. A version of the criteria in new words lists under `papers` those to read again, on that criterion or, where `afresh` lists them too, on all four: read each, then set its `code`, `says` and `why`, and `under` to that version, which brings it back to the reviewer. The agent proposes and never settles: only the reviewer's `judge`, `confirm` and `check` do. A comment on a paper names it by its Europe PMC id as its `datum`, and one on a criterion as `criterion-who`, `criterion-what`, `criterion-kind` or `criterion-measured`. A link to `#<id>:<datum>` opens that paper. `page/screening.js` works out every proposal and count (`fold`).",
     "attributes": {
-      "properties": { "source": { "type": "string" } },
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
       "required": ["id", "source"]
     },
     "content": "markup",
@@ -18,14 +22,30 @@
         "unit": "paper",
         "detail": {
           "properties": {
-            "paper": { "type": "string" },
-            "title": { "type": "string" },
-            "to": { "enum": ["in", "out", "later"] },
-            "reason": { "enum": ["", "who", "what", "kind", "measured", "twice"] },
-            "of": { "type": "string" },
-            "version": { "type": "string" },
-            "at": { "type": "string" },
-            "says": { "type": "string" }
+            "paper": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "to": {
+              "enum": ["in", "out", "later"]
+            },
+            "reason": {
+              "enum": ["", "who", "what", "kind", "measured", "twice"]
+            },
+            "of": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["paper", "title", "to", "reason", "version", "at", "says"]
         }
@@ -34,14 +54,39 @@
         "unit": "batch",
         "detail": {
           "properties": {
-            "batch": { "type": "string" },
-            "reason": { "enum": ["who", "what", "kind", "measured", "twice"] },
-            "papers": { "type": "array", "items": { "type": "string" } },
-            "back": { "type": "array", "items": { "type": "string" } },
-            "kept": { "type": "object", "additionalProperties": { "type": "string" } },
-            "version": { "type": "string" },
-            "at": { "type": "string" },
-            "says": { "type": "string" }
+            "batch": {
+              "type": "string"
+            },
+            "reason": {
+              "enum": ["who", "what", "kind", "measured", "twice"]
+            },
+            "papers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "back": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kept": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "version": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["batch", "reason", "papers", "back", "version", "at", "says"]
         }
@@ -50,12 +95,24 @@
         "unit": "paper",
         "detail": {
           "properties": {
-            "paper": { "type": "string" },
-            "title": { "type": "string" },
-            "said": { "enum": ["out", "ask", "in"] },
-            "version": { "type": "string" },
-            "at": { "type": "string" },
-            "says": { "type": "string" }
+            "paper": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "said": {
+              "enum": ["out", "ask", "in"]
+            },
+            "version": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["paper", "title", "said", "version", "at", "says"]
         }
@@ -64,11 +121,22 @@
         "unit": "reading",
         "detail": {
           "properties": {
-            "reading": { "type": "string" },
-            "title": { "type": "string" },
-            "to": { "type": "string", "pattern": "^[a-z]$" },
-            "at": { "type": "string" },
-            "says": { "type": "string" }
+            "reading": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^[a-z]$"
+            },
+            "at": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["reading", "title", "to", "at", "says"]
         }
@@ -78,18 +146,45 @@
         "attention": true,
         "detail": {
           "properties": {
-            "version": { "type": "string" },
+            "version": {
+              "type": "string"
+            },
             "changes": {
               "type": "object",
-              "additionalProperties": { "enum": ["in", "ask", "out"] }
+              "additionalProperties": {
+                "enum": ["in", "ask", "out"]
+              }
             },
-            "moved": { "type": "integer" },
-            "words": { "type": "object", "additionalProperties": { "type": "string" } },
-            "papers": { "type": "array", "items": { "type": "string" } },
-            "afresh": { "type": "array", "items": { "type": "string" } },
-            "order": { "type": "string" },
-            "at": { "type": "string" },
-            "says": { "type": "string" }
+            "moved": {
+              "type": "integer"
+            },
+            "words": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "papers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "afresh": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "order": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["version", "changes", "moved", "at", "says"]
         }
@@ -99,11 +194,25 @@
         "attention": true,
         "detail": {
           "properties": {
-            "what": { "type": "string", "enum": ["texts", "second", "again"] },
-            "order": { "type": "string" },
-            "papers": { "type": "array", "items": { "type": "string" } },
-            "at": { "type": "string" },
-            "says": { "type": "string" }
+            "what": {
+              "type": "string",
+              "enum": ["texts", "second", "again"]
+            },
+            "order": {
+              "type": "string"
+            },
+            "papers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "at": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["what", "order", "papers", "at", "says"]
         }
@@ -118,27 +227,121 @@
         "schema": {
           "type": "object",
           "properties": {
-            "read": { "type": "string", "format": "date" },
-            "query": { "type": "string" },
-            "rerun": { "type": "array", "items": { "type": "string" } },
-            "pool": { "type": "integer" },
-            "sample": { "type": "array", "items": { "type": "string" } },
-            "again": { "type": "object" },
+            "read": {
+              "type": "string",
+              "format": "date"
+            },
+            "query": {
+              "type": "string"
+            },
+            "rerun": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "pool": {
+              "type": "integer"
+            },
+            "sample": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "again": {
+              "type": "object"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "part": {
+                    "enum": ["who", "what", "kind", "measured"]
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "fromLabel": {
+                    "type": "string"
+                  },
+                  "thread": {
+                    "type": "string"
+                  },
+                  "levers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "checked": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "changed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unsure": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "part",
+                  "rule",
+                  "from",
+                  "fromLabel",
+                  "checked",
+                  "changed",
+                  "unsure"
+                ]
+              }
+            },
             "papers": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": { "type": "string" },
-                  "title": { "type": "string" },
-                  "abstract": { "type": "string" },
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "abstract": {
+                    "type": "string"
+                  },
                   "code": {
                     "type": "string",
-                    "pattern": "^[dmcrnu][mxnu][rcsqvpou][aubo]$"
+                    "pattern": "^[dmcrnu][maxnu][rcsqvpou][aubo]$"
                   },
-                  "why": { "type": "object" },
-                  "under": { "type": "integer" },
-                  "says": { "type": "object" }
+                  "was": {
+                    "type": "object"
+                  },
+                  "why": {
+                    "type": "object"
+                  },
+                  "under": {
+                    "type": "integer"
+                  },
+                  "says": {
+                    "type": "object"
+                  }
                 },
                 "required": [
                   "id",

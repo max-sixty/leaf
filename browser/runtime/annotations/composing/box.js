@@ -297,9 +297,9 @@ export const restOn = (target         ) => resting.set(target);
 // What it answers with
 // ---------------------------------------------------------------------------
 
-/** Other responses standing open: the choice they open on, the first that stands or the
- *  first reaction, as `e` opens them, and how the user opened them, which decides whether
- *  that choice wears its focus ring. */
+/** Other responses standing open: what they open on, the first choice that stands or, as
+ *  `e` opens them, the reactions with none chosen, and how the user opened them, which
+ *  decides whether that choice wears its focus ring. */
 
 
 

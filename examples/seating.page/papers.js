@@ -28,6 +28,8 @@ export function kitchen(reading) {
       plates: tally(own),
       guessed: tally(own.filter(guessing)),
       high: own.filter(({ chair }) => chair === "high").length,
+      highWho: own.filter(({ chair }) => chair === "high"),
+      boosterWho: own.filter(({ chair }) => chair === "booster"),
       wheel: own.filter(({ chair }) => chair === "wheelchair").length,
     };
   });
@@ -40,6 +42,8 @@ export function kitchen(reading) {
       plates: tally(loose),
       guessed: tally(loose.filter(guessing)),
       high: loose.filter(({ chair }) => chair === "high").length,
+      highWho: loose.filter(({ chair }) => chair === "high"),
+      boosterWho: loose.filter(({ chair }) => chair === "booster"),
       wheel: 0,
     });
   const total = tally(guests);
@@ -48,6 +52,8 @@ export function kitchen(reading) {
     total,
     plates: guests.length - total.baby,
     high: guests.filter(({ chair }) => chair === "high").length,
+    highWho: guests.filter(({ chair }) => chair === "high"),
+    boosterWho: guests.filter(({ chair }) => chair === "booster"),
     wheel: guests.filter(({ chair }) => chair === "wheelchair").length,
     guessed: tally(guests.filter(guessing)),
     guesses: guests.filter(guessing),
@@ -83,11 +89,18 @@ const inWords = ({ quote, says }) => `“${says ?? quote}”`;
 export function kitchenLetter(reading) {
   const { wedding } = reading.value;
   const { rows, total, plates, grave, guesses, high, wheel } = kitchen(reading);
+  const highCap = wedding.highChairs;
+  const highNote =
+    highCap && high > highCap
+      ? `${capital(count(high, "high chair"))} needed (${wedding.at} has ${highCap}). `
+      : high
+        ? `${capital(count(high, "high chair"))}${highCap ? ` (within ${wedding.at}’s ${highCap})` : ""}. `
+        : "";
   const at = (id) =>
     rows.find(({ own }) => own.some((guest) => guest.id === id)).name.toLowerCase();
   return [
     `Dear ${wedding.kitchen},`,
-    `The plates for ${longDay(wedding.on)} at ${wedding.at}: ${plates} in all, ${plateWords({ ...total, baby: 0 })}. ${guesses.length ? `${capital(count(guesses.length, "of them is", "of them are"))} our guess, marked below. ` : ""}The squash is vegan and has to stay vegan, no butter. ${high ? `${capital(count(high, "high chair"))}. ` : ""}${wheel ? `${capital(count(wheel, "wheelchair"))}, so one chair fewer at each of those places.` : ""}`,
+    `The plates for ${longDay(wedding.on)} at ${wedding.at}: ${plates} in all, ${plateWords({ ...total, baby: 0 })}. ${guesses.length ? `${capital(count(guesses.length, "of them is", "of them are"))} our guess, marked below. ` : ""}The squash is vegan and has to stay vegan, no butter.${wedding.kitchenNote ? ` ${wedding.kitchenNote}` : ""} ${highNote}${wheel ? `${capital(count(wheel, "wheelchair"))}, so one chair fewer at each of those places.` : ""}`,
     grave.length
       ? `These are dangerous:\n${grave.map((guest) => `  ${guest.name}, ${at(guest.id)}, ${needs(guest)}. In their words: ${inWords(guest.care)}`).join("\n")}`
       : "",

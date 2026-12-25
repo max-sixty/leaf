@@ -10,7 +10,7 @@
       "concert": "2026-12-19",
       "concertWhere": "St Aidan’s church",
       "left": ["2026-11-19", "2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17"],
-      "read": "17.40"
+      "read": "17.45"
     },
     "pieces": [
       {
@@ -34,7 +34,8 @@
         "by": "Vicente Lusitano, three voices",
         "tempo": 112,
         "beat": "minim = 56",
-        "runs": 4
+        "runs": 4,
+        "unaccompanied": true
       },
       {
         "id": "wachet",
@@ -491,6 +492,15 @@
         "when": "Fri 6 Nov, 8.20",
         "text": "Hi Bronwen. Is there any chance of doing bar 4 of the Italian one on Thursday? I never know when we come in and I end up waiting for Alun. Thanks, Gethin",
         "reads": "here"
+      },
+      {
+        "id": "msg18",
+        "singer": "ruth",
+        "via": "text",
+        "when": "today, 17.30",
+        "text": "Voice completely gone after Year 6 all afternoon. I’ll come and sit with the altos to turn pages and listen.",
+        "reads": "listens",
+        "why": "voice gone"
       }
     ],
     "memos": [
@@ -988,6 +998,81 @@
           }
         ],
         "gone": "2026-10-22"
+      },
+      {
+        "id": "lift-20",
+        "piece": "lift",
+        "from": 20,
+        "to": 22,
+        "voices": "SATB",
+        "words": "sing it, don’t say it",
+        "same": "lift-16",
+        "came": [
+          {
+            "on": "2026-11-12",
+            "said": "Same low unison phrase as bars 16–19 (“song full of the hope”), a semitone lower."
+          }
+        ]
+      },
+      {
+        "id": "lift-26",
+        "piece": "lift",
+        "from": 26,
+        "to": 26,
+        "voices": "A",
+        "words": "G flat!",
+        "same": "lift-10",
+        "came": [
+          {
+            "on": "2026-11-12",
+            "said": "Exact same alto G flat as bar 10 (“sun of our new”), two bars after the tenors’ climb."
+          }
+        ]
+      },
+      {
+        "id": "dulci-14",
+        "piece": "dulci",
+        "from": 14,
+        "to": 14,
+        "voices": "B",
+        "words": "don’t run",
+        "same": "dulci-22",
+        "came": [
+          {
+            "on": "2026-11-12",
+            "said": "Same six rising bass quavers as bar 22 (“praesepio”)."
+          }
+        ]
+      },
+      {
+        "id": "dulci-27",
+        "piece": "dulci",
+        "from": 27,
+        "to": 27,
+        "voices": "B",
+        "words": "don’t run",
+        "same": "dulci-22",
+        "came": [
+          {
+            "on": "2026-11-12",
+            "said": "Same six bass quavers as bar 22, under the sopranos’ run on “O,”."
+          }
+        ]
+      },
+      {
+        "id": "allor-15",
+        "piece": "allor",
+        "from": 15,
+        "to": 16,
+        "voices": "ATB",
+        "words": "heads up",
+        "same": "allor-11",
+        "came": [
+          {
+            "on": "2026-11-12",
+            "said": "Second “perché da noi”, same six-quaver imitation passing from basses to altos and tenors."
+          }
+        ]
       }
     ],
     "evenings": [
@@ -1304,18 +1389,15 @@
         ]
       },
       {
-        "id": "allor-top",
-        "piece": "allor",
-        "from": 1,
-        "to": 18,
-        "minutes": 15,
+        "id": "put-1",
+        "piece": "lift",
+        "from": 23,
+        "to": 24,
+        "minutes": 6,
+        "piano": "Double the tenors here (no Alun)",
         "why": [
           {
-            "say": "Gethin asked for bar 4.",
-            "mark": "allor-4"
-          },
-          {
-            "say": "Best kept till Kwabena is in.",
+            "say": "Four weeks running; slotted once Kwabena is in.",
             "singer": "kwabena",
             "reads": "late"
           }
@@ -1326,7 +1408,27 @@
         "piece": "dulci",
         "from": 17,
         "to": 32,
-        "minutes": 15
+        "minutes": 9,
+        "why": [
+          {
+            "say": "Moved ahead of Allor so Ingrid sings it before her 8.15 train.",
+            "singer": "ingrid",
+            "reads": "leaves"
+          }
+        ]
+      },
+      {
+        "id": "allor-top",
+        "piece": "allor",
+        "from": 1,
+        "to": 18,
+        "minutes": 15,
+        "why": [
+          {
+            "say": "Gethin asked for bar 4.",
+            "mark": "allor-4"
+          }
+        ]
       },
       {
         "id": "allor-stop",
@@ -1375,6 +1477,105 @@
             "say": "Learnt, you said, and not to be touched till December."
           }
         ]
+      }
+    ],
+    "cover": [
+      {
+        "piece": "allor",
+        "to": "A",
+        "singers": ["sian", "bethan"],
+        "for": "ruth",
+        "note": "Spare alto copies will be on the piano."
+      }
+    ],
+    "earlier": [
+      {
+        "id": "warm",
+        "label": "Warm up",
+        "minutes": 10
+      },
+      {
+        "id": "first",
+        "piece": "lift",
+        "from": 16,
+        "to": 22,
+        "minutes": 10,
+        "why": [
+          {
+            "say": "You said to start with Lift while they’re fresh.",
+            "first": true
+          }
+        ]
+      },
+      {
+        "id": "wachet",
+        "piece": "wachet",
+        "from": 1,
+        "to": 17,
+        "minutes": 13,
+        "why": [
+          {
+            "say": "Once through to the end, to hear that 15 is mended.",
+            "mark": "wachet-15",
+            "rubbed": true
+          }
+        ]
+      },
+      {
+        "id": "dulci-top",
+        "piece": "dulci",
+        "from": 0,
+        "to": 16,
+        "minutes": 12,
+        "why": [
+          {
+            "say": "It has had no time for a month."
+          }
+        ]
+      },
+      {
+        "id": "allor-top",
+        "piece": "allor",
+        "from": 1,
+        "to": 18,
+        "minutes": 15,
+        "why": [
+          {
+            "say": "Gethin asked for bar 4.",
+            "mark": "allor-4"
+          },
+          {
+            "say": "Best kept till Kwabena is in.",
+            "singer": "kwabena",
+            "reads": "late"
+          }
+        ]
+      },
+      {
+        "id": "dulci-end",
+        "piece": "dulci",
+        "from": 17,
+        "to": 32,
+        "minutes": 15
+      },
+      {
+        "id": "allor-stop",
+        "piece": "allor",
+        "from": 26,
+        "to": 36,
+        "minutes": 10,
+        "why": [
+          {
+            "say": "You had to stop here.",
+            "mark": "allor-30"
+          }
+        ]
+      },
+      {
+        "id": "notices",
+        "label": "Notices",
+        "minutes": 5,
+        "note": "Ask Comfort about the raffle."
       }
     ]
   }

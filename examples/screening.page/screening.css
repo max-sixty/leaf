@@ -82,6 +82,13 @@ lf-screening :is(p, h2, h3, ul, ol, dl, dd, fieldset, legend) {
 lf-screening .wait {
   color: var(--soft);
 }
+lf-screening summary {
+  /* Schibsted Grotesk tabular figures add sidebearings around commas and colons. */
+  font-variant-numeric: normal;
+}
+lf-screening summary .n {
+  font-variant-numeric: tabular-nums;
+}
 lf-screening button {
   margin: 0;
   border: 0;
@@ -135,12 +142,60 @@ lf-screening .main {
   font-size: 12.5px;
   font-weight: 500;
 }
+.criterion {
+  /* Room for Leaf's comment pin in the column's right edge. */
+  padding-inline-end: 26px;
+}
+.criterion-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+lf-screening .criterion-ask {
+  color: var(--soft);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.criterion:is(:hover, :focus-within) .criterion-ask {
+  opacity: 1;
+}
+@media (hover: none) {
+  lf-screening .criterion-ask {
+    opacity: 0.8;
+  }
+}
 .criterion p {
-  /* Room for the sign of a comment on it. */
-  max-inline-size: calc(100% - 18px);
   margin-block-start: 2px;
   font: 400 15px/1.38 var(--lf-serif);
   text-wrap: pretty;
+}
+lf-screening .standing-rule {
+  display: block;
+  margin-block-start: 4px;
+  padding: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.standing-rule .rule-say {
+  color: var(--lf-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--out-line);
+  text-underline-offset: 2.5px;
+}
+@media (hover: hover) {
+  lf-screening .standing-rule:hover .rule-say {
+    text-decoration-color: currentColor;
+  }
+}
+lf-screening .standing-rule.on .rule-say {
+  font-weight: 650;
+  text-decoration-color: currentColor;
+}
+.standing-rule .rule-reach {
+  color: var(--soft);
 }
 .version {
   text-align: end;
@@ -266,19 +321,20 @@ lf-screening button.pile.on {
 .narrow .mark.small::before {
   inset: 0.5px 0.5px;
 }
-/* A mark with a comment on it is held by its pile's heading, where Leaf's sign has room,
-   and drawn from there in its own place. */
-.mark.signed {
-  inline-size: 2px;
-  block-size: 21px;
+/* A mark that holds a thread carries a quiet corner dot inside its own bounds. */
+.mark.noted::after {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: var(--lf-ink);
+  content: "";
 }
-.mark.signed::before {
-  box-sizing: border-box;
-  inset: auto;
-  inset-block-start: var(--dy);
-  inset-inline-start: var(--dx);
-  inline-size: var(--dw);
-  block-size: var(--dh);
+.narrow .mark.noted::after {
+  inline-size: 3px;
+  block-size: 3px;
 }
 .mark.in::before {
   border-color: var(--in);
@@ -415,6 +471,11 @@ lf-screening button.pile.on {
 .cite a {
   color: inherit;
 }
+lf-screening .cite-ask {
+  margin-inline-start: auto;
+  color: var(--soft);
+  font-size: 12.5px;
+}
 .card h2 {
   max-inline-size: 34em;
   margin-block: 3px 10px;
@@ -542,6 +603,99 @@ lf-screening button.pile.on {
 }
 .double.turns li span {
   color: inherit;
+}
+.exchange {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 7px 10px 8px;
+  border-block-start: 1px solid var(--rule);
+  margin-inline: -10px;
+  line-height: 1.42;
+}
+.exchange .ex-who {
+  padding-block-start: 1px;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.exchange q {
+  display: block;
+  font: 400 14.5px/1.4 var(--lf-serif);
+  quotes: "“" "”";
+}
+.exchange .ex-reply {
+  margin-block-start: 3px;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.exchange .ex-reply b {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+.exchange .quiet {
+  color: var(--lf-ink);
+}
+
+/* ---- Standing rule sweep ---- */
+.rule-view {
+  padding: 14px var(--pad) 28px;
+}
+.rule-view h2 {
+  max-inline-size: 34em;
+  margin-block-end: 6px;
+  font: 500 22px/1.26 var(--lf-serif);
+  text-wrap: pretty;
+}
+.rule-meta {
+  margin-block-end: 12px;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.rule-meta .quiet {
+  color: var(--lf-ink);
+}
+.rule-ex {
+  margin-inline: 0;
+  margin-block-end: 14px;
+  padding-inline: 0;
+  border-block-end: 1px solid var(--rule);
+}
+.rule-group {
+  margin-block-start: 16px;
+}
+.rule-group h3,
+.rule-group summary {
+  margin-block-end: 4px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.rule-group summary {
+  cursor: pointer;
+}
+.rule-group .n {
+  color: var(--soft);
+  font-weight: 400;
+}
+.rule-view .found {
+  padding: 0;
+}
+.rule-note {
+  flex-basis: 100%;
+  margin-block-start: 2px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.find-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 4px var(--pad) 8px;
+  font-size: 13px;
+}
+lf-screening .find-filters .on {
+  font-weight: 650;
+  text-decoration-color: currentColor;
 }
 
 /* ---- Which paper a duplicate is of ---- */
@@ -824,6 +978,32 @@ lf-screening .pull[aria-pressed="true"] {
 .pair .what > p mark {
   color: var(--lf-ink);
 }
+.pair-compare {
+  margin-block-start: 6px;
+}
+.pair-compare summary {
+  color: var(--soft);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pair-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-block-start: 6px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--rule);
+}
+.pair-cols b {
+  display: block;
+  margin-block-end: 3px;
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pair-cols p {
+  font: 400 13.5px/1.45 var(--lf-serif);
+}
 
 /* ---- Finding a paper ---- */
 .sought {
@@ -1035,9 +1215,19 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   font-size: 13.5px;
   font-weight: 650;
 }
-.moves h3 .n {
+.moves h3 .n,
+.moves-kept summary .n,
+.chosen h2 .n {
   color: var(--soft);
   font-weight: 400;
+}
+.moves-kept {
+  margin-block-start: 14px;
+}
+.moves-kept summary {
+  font-size: 13.5px;
+  font-weight: 650;
+  cursor: pointer;
 }
 .moves li {
   padding-block: 4px;
@@ -1173,6 +1363,13 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   color: var(--soft);
   font-size: 12.5px;
 }
+.chosen li .ongoing-kin {
+  flex-basis: 100%;
+}
+.chosen li .ongoing-kin .quiet {
+  color: var(--lf-ink);
+  font-size: 12.5px;
+}
 .methods p {
   max-inline-size: 41em;
   margin-block-end: 0.7em;
@@ -1267,14 +1464,30 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     padding: 0;
     border: 0;
   }
-  .criterion {
-    display: none;
+  .phone-criteria {
+    margin-block-end: 8px;
+    padding-block: 4px 6px;
+    border-block: 1px solid var(--rule);
+  }
+  .phone-criteria > summary {
+    padding-inline-end: 68px;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .phone-criteria-list {
+    display: grid;
+    gap: 10px;
+    margin-block-start: 8px;
+  }
+  .phone-criteria-list .criterion {
+    padding-inline-end: 24px;
   }
   .version {
     display: flex;
     justify-content: space-between;
     gap: 14px;
-    margin-block-end: 10px;
+    margin-block-end: 6px;
   }
   .version p {
     display: flex;
@@ -1305,8 +1518,7 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   .piles {
     display: flex;
     gap: 4px 18px;
-    margin-inline: -16px;
-    padding: 12px 16px;
+    padding: 12px 0;
     overflow-x: auto;
     scrollbar-width: none;
     white-space: nowrap;
@@ -1335,10 +1547,10 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     }
   }
   .sheet {
-    --pad: 16px;
+    --pad: 0px;
     inline-size: auto;
     max-inline-size: none;
-    margin-inline: -16px;
+    margin-inline: 0;
     justify-self: stretch;
     overflow-x: clip;
     border-inline: 0;
@@ -1349,10 +1561,10 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     overflow: visible;
   }
   .top {
-    padding: 10px 16px 9px;
+    padding: 10px 0 9px;
   }
   .card {
-    padding: 14px 16px 28px;
+    padding: 14px 0 28px;
     background: var(--lf-ground);
     touch-action: pan-y;
     transition: transform 0.18s;
@@ -1370,8 +1582,17 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     font-size: 20px;
   }
   .reading,
-  .double {
+  .double,
+  .exchange {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .exchange {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .rule-view,
+  .find-filters {
+    padding-inline: 16px;
   }
   .sent,
   .rest h3 {
@@ -1385,7 +1606,7 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     inset-block-end: 0;
     z-index: 2;
     flex-wrap: nowrap;
-    padding: 10px 78px 14px 16px;
+    padding: 10px 72px 14px 0;
     background: var(--lf-ground);
   }
   .bar .was {
@@ -1408,11 +1629,11 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     text-align: center;
   }
   .sought {
-    inline-size: calc(100% - 32px);
-    margin: 14px 16px 4px;
+    inline-size: 100%;
+    margin: 14px 0 4px;
   }
   .found {
-    padding-inline: 16px;
+    padding-inline: 0;
   }
   lf-screening .bar .ask-why {
     display: inline-flex;
@@ -1452,10 +1673,6 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     margin: 0;
     border-radius: 4px;
   }
-  lf-screening .many li {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 13px 16px 15px;
-  }
   .many li::before {
     display: none;
   }
@@ -1465,20 +1682,26 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     margin-block-start: 6px;
   }
   .end {
-    padding: 18px 16px 30px;
+    padding: 18px 0 30px;
   }
   .empty {
-    padding: var(--pad) 16px;
+    padding: 16px 0;
   }
-  .gauge {
-    padding: 12px 16px 14px;
-  }
+  .rule-view,
+  .find-filters,
   .levers,
   .moves,
   .versions,
   .lock,
+  .gauge,
+  .sent,
+  .rest h3,
   .on-record .scroll > * {
-    padding-inline: 16px;
+    padding-inline: 0;
+  }
+  lf-screening .many li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 13px 0 15px;
   }
   lf-screening .lever {
     grid-template: "words" auto "choice" auto / minmax(0, 1fr);
@@ -1493,7 +1716,7 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   }
   lf-screening .bar.lock {
     flex-wrap: wrap;
-    padding-inline: 16px 78px;
+    padding-inline: 0 72px;
   }
   .versions li {
     grid-template-columns: auto 1fr;
@@ -1532,7 +1755,8 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   .box:is(.screened, .again)::before {
     display: none;
   }
-  .orders {
+  .orders,
+  .pair-cols {
     grid-template-columns: 1fr;
   }
   #screening-about {

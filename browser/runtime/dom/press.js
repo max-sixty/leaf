@@ -61,13 +61,17 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // since a browser can owe a tap no click: Safari on an iPhone sends none for a tap on
 // plain words.
 
-const IDLE          = { press: null, held: false };
+const IDLE          = { press: null, held: false, owed: false };
 const presses = createStateAtom         (IDLE);
 /** The press under way, the same object until it is over. */
 export const pressAtom = Atom.make((get) => get(presses.atom).press);
 export const pressing = () => readAtom(pressAtom);
 /** Whether the user is pressing, read through `get`. */
 export const pressHeld = (get          ) => get(presses.atom).held;
+/** Whether a press's click can still come, read through `get`, as while a tap's
+ *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
+ *  click before the release, until the click, or until the press is over without one. */
+export const clickOwed = (get          ) => get(presses.atom).owed;
 /** Hears each press begin, until the returned stop. */
 export const onPress = (read             ) =>
   documentRuntime.registry.subscribe(pressAtom, (begun) => {
@@ -217,7 +221,7 @@ export const pressLayer = Layer.effectDiscard(
       }
       if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
         overSoon(ended);
-      else presses.set({ press: ended, held: false });
+      else presses.set({ ...registry.get(presses.atom), held: false });
     };
     const capture = { capture: true, passive: true, signal };
     const clickEvents                                    = ["click", "auxclick"];
@@ -228,6 +232,7 @@ export const pressLayer = Layer.effectDiscard(
           const now = underWay();
           if (!now || !event.isTrusted || pressIsKeyboardActivation(event)) return;
           if (type === "click") endPress(event, true);
+          presses.set({ ...registry.get(presses.atom), owed: false });
           runAtClick(now);
           if (now.released) overSoon(now);
         },
@@ -287,7 +292,7 @@ export const pressLayer = Layer.effectDiscard(
           released: false,
           clickClaimed: false,
         };
-        presses.set({ press: begun, held: true });
+        presses.set({ press: begun, held: true, owed: true });
       },
       capture,
     );

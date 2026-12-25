@@ -1234,22 +1234,27 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
   it("times an answer by when its data was read, so an older one never looks newer", async () => {
     const read = Deferred.makeUnsafe<void>();
     const goOn = Deferred.makeUnsafe<void>();
-    let bindingsReads = 0;
-    let holdAt = 0;
+    let holding = false;
+    let reader = -1;
+    let looks = 0;
     const slow = Layer.effect(
       FileSystem.FileSystem,
       Effect.map(FileSystem.FileSystem, (fs) =>
         FileSystem.make({
           ...fs,
-          readFile: (target) =>
-            Effect.suspend(() => {
-              if (!/\/files@\d+\.json$/.test(target)) return fs.readFile(target);
-              bindingsReads += 1;
-              if (bindingsReads !== holdAt) return fs.readFile(target);
-              return Deferred.succeed(read, undefined).pipe(
-                Effect.andThen(Deferred.await(goOn)),
-                Effect.andThen(fs.readFile(target)),
-              );
+          realPath: (target) =>
+            Effect.withFiber((fiber) => {
+              if (holding && target.endsWith("/notes.md")) {
+                looks = fiber.id === reader ? looks + 1 : 1;
+                reader = fiber.id;
+              } else if (holding && fiber.id === reader && looks === 2) {
+                holding = false;
+                return Deferred.succeed(read, undefined).pipe(
+                  Effect.andThen(Deferred.await(goOn)),
+                  Effect.andThen(fs.realPath(target)),
+                );
+              }
+              return fs.realPath(target);
             }),
         }),
       ),
@@ -1282,12 +1287,10 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             };
           });
 
-          // An answer's last look at its bindings comes after its data.
+          // An answer looks at the file for its reading's name, then for its words, and
+          // resolves the page's folder after each.
           yield* state;
-          bindingsReads = 0;
-          yield* state;
-          holdAt = bindingsReads;
-          bindingsReads = 0;
+          holding = true;
           const first = yield* Effect.forkChild(state);
           yield* Deferred.await(read);
           yield* fs.writeFileString(notes, "After, and longer\n");

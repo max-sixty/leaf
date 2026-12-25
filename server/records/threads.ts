@@ -140,6 +140,11 @@ export const undoError = (
 
 // --- Standing withdrawn messages & thread structure ---
 
+/**
+ * The withdrawn messages that keep their place, because a reply still in force or a task
+ * stands on them. A progress line (`ephemeral`) answers nothing, so it holds its parent
+ * only where something stands on the line itself.
+ */
 const standingWithdrawn = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
@@ -152,7 +157,7 @@ const standingWithdrawn = (
     } else if (
       event.kind === "reply" &&
       !event.no_reply &&
-      (!withdrawn.has(event.id) || standing.has(event.id))
+      (standing.has(event.id) || (!withdrawn.has(event.id) && !event.ephemeral))
     ) {
       standing.add(event.parent);
     }

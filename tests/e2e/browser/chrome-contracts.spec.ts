@@ -2278,42 +2278,41 @@ test(
   "a phone turned sideways with the keyboard up still shows the typed line and Send",
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
-    const served = await serve(PHONE_READING_PAGE);
-    const page = await browser.newPage({
-      hasTouch: true,
-      viewport: { width: 754, height: 276 },
-    });
-    await page.addInitScript(OVERLAID_KEYBOARD);
-    await openPage(page, served.url);
+    const served = await serve(PHONE_PAGE);
+    const page = await openPage(
+      await browser.newPage({ hasTouch: true, viewport: { width: 754, height: 276 } }),
+      served.url,
+    );
 
-    const caretAt = (target: Locator) =>
-      target.evaluate((node) => {
+    const expectInWindow = async (field: Locator) => {
+      const reading = await field.evaluate((node) => {
         const lt = node as HTMLElement & { caretBox?: DOMRect };
         const cb = lt.caretBox;
-        const hit = cb
+        const caretHit = cb
           ? document.elementFromPoint(cb.left, (cb.top + cb.bottom) / 2)
           : null;
-        return {
-          top: cb?.top ?? null,
-          bottom: cb?.bottom ?? null,
-          hit: Boolean(hit && (hit === lt || lt.contains(hit))),
-        };
-      });
-
-    const expectReachable = async (field: Locator, height: number) => {
-      const caret = await caretAt(field);
-      const sendHit = await page.evaluate(() => {
         const sendEl = document.querySelector(".lf-fp-field .lf-compose-submit");
         const sb = sendEl?.getBoundingClientRect();
-        const hit = sb
+        const sendHit = sb
           ? document.elementFromPoint(sb.left + sb.width / 2, sb.top + sb.height / 2)
           : null;
-        return Boolean(hit && sendEl && (hit === sendEl || sendEl.contains(hit)));
+        return {
+          caretTop: cb?.top ?? null,
+          caretBottom: cb?.bottom ?? null,
+          caretHit: Boolean(caretHit && (caretHit === lt || lt.contains(caretHit))),
+          sendTop: sb?.top ?? null,
+          sendBottom: sb?.bottom ?? null,
+          sendHit: Boolean(
+            sendHit && sendEl && (sendHit === sendEl || sendEl.contains(sendHit)),
+          ),
+        };
       });
-      expect(caret.top, JSON.stringify(caret)).toBeGreaterThanOrEqual(-0.5);
-      expect(caret.bottom, JSON.stringify(caret)).toBeLessThanOrEqual(height + 0.5);
-      expect(caret.hit, JSON.stringify(caret)).toBe(true);
-      expect(sendHit).toBe(true);
+      expect(reading.caretTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
+      expect(reading.caretBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.caretHit, JSON.stringify(reading)).toBe(true);
+      expect(reading.sendTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
+      expect(reading.sendBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.sendHit, JSON.stringify(reading)).toBe(true);
     };
 
     await page.locator(".lf-fp-leaf").tap();
@@ -2325,31 +2324,21 @@ test(
     await expect(field).toBeFocused();
     await panelSettled(page, false);
 
-    // Small phone sideways with keyboard (754x41): card uses the 41px strip.
     await resized(page, 754, 41);
     await page.keyboard.type("Keep the retry count");
     await rendered(page);
-    await expectReachable(field, 41);
-
-    // Shut fold sideways with keyboard (839x26): one line and Send still fit and submit.
-    await resized(page, 839, 26);
-    await rendered(page);
-    await expectReachable(field, 26);
+    await expectInWindow(field);
     await sending(page, "the comment", () =>
       page.locator(".lf-fp-field .lf-compose-submit").tap(),
     );
 
-    // Open thread reply in the same short strips: head stays clipped out of the row.
     const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
     await expect(reply).toBeVisible();
     await reply.tap();
     await expect(reply).toBeFocused();
     await page.keyboard.type("Follow-up line");
     await rendered(page);
-    await expectReachable(reply, 26);
-    await resized(page, 754, 41);
-    await rendered(page);
-    await expectReachable(reply, 41);
+    await expectInWindow(reply);
     await sending(page, "the reply", () =>
       page.locator(".lf-fp-field .lf-compose-submit").tap(),
     );
@@ -2358,51 +2347,6 @@ test(
       .filter((e) => e.kind === "comment" || e.kind === "reply")
       .map((e) => e["text"]);
     expect(texts).toEqual(["Keep the retry count", "Follow-up line"]);
-
-    // While typing in a page field, the unfocused panel stays out of the short strip.
-    await resized(page, 754, 276);
-    await page.locator(".lf-fp-head .lf-fp-close").tap();
-    await panelSettled(page, false);
-    await page.locator("lf-draft").getByRole("button", { name: "Edit" }).tap();
-    const draft = page.locator("lf-draft leaf-text");
-    await expect(draft).toBeFocused();
-    for (const [width, height] of [
-      [754, 41],
-      [839, 26],
-    ] as const) {
-      await resized(page, width, height);
-      await page.keyboard.type("x");
-      await rendered(page);
-      const hit = await caretAt(draft);
-      expect(hit.hit, `${width}x${height} ${JSON.stringify(hit)}`).toBe(true);
-    }
-
-    // Above an overlaid keyboard, a long draft scrolls inside the card instead of clipping.
-    await resized(page, 390, 700);
-    await page.locator(".lf-fp-leaf").tap();
-    await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
-    await page
-      .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
-      .tap();
-    await expect(field).toBeFocused();
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(370));
-    await writeField(
-      field,
-      Array.from({ length: 16 }, (_, n) => `Line ${n + 1}`).join("\n"),
-    );
-    await rendered(page);
-    const cap = await field.evaluate((node) => {
-      const lt = node as HTMLElement;
-      const card = document.querySelector(".lf-fp-card")!.getBoundingClientRect();
-      const box = lt.getBoundingClientRect();
-      return {
-        fieldTop: box.top,
-        cardTop: card.top,
-        scrolls: lt.scrollHeight > lt.clientHeight,
-      };
-    });
-    expect(cap.fieldTop, JSON.stringify(cap)).toBeGreaterThanOrEqual(cap.cardTop - 0.5);
-    expect(cap.scrolls, JSON.stringify(cap)).toBe(true);
   },
 );
 

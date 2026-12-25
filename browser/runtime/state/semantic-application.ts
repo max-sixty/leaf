@@ -127,8 +127,6 @@ type LedgerEntry = {
   /** Whether the server had to launch the page's agent before it could take the
    * gesture, as the tab read the server when it sent it. */
   launching: boolean;
-  /** Whether a try at sending it came back with the gesture neither logged nor refused. */
-  missed?: boolean;
   /** The widget whose question the gesture's word speaks for (`awaits`): an action's
    * own, or that of the action an undo takes back. */
   widget: string | null;
@@ -759,6 +757,9 @@ export function createSemanticApplication({
     // words `fault` keeps), or with one the page could not apply (`broken`). It is
     // what the page's status says about the server.
     reach: Reach;
+    // Whether a try at sending has come back with its gesture neither logged nor refused
+    // since the server last took one. Sends go in order, so none behind it gets through.
+    missed: boolean;
     hostAvailable: boolean;
   };
   const inputs: FoldInputs = {
@@ -773,6 +774,7 @@ export function createSemanticApplication({
     settled: [],
     markingRead: [],
     reach: { reach: "unreachable" },
+    missed: false,
     hostAvailable: true,
   };
   const initial = {
@@ -799,6 +801,7 @@ export function createSemanticApplication({
     settled,
     markingRead,
     reach,
+    missed,
     hostAvailable,
   }: FoldInputs) {
     const events = state?.events ?? [];
@@ -942,8 +945,6 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
-    // Sends go in order, so while the first can't get through, none behind it can.
-    const missed = unresolved.find((entry) => SENDING.has(entry.state))?.missed;
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -977,7 +978,7 @@ export function createSemanticApplication({
         unheld,
         unsent:
           SENDING.has(entry.state) &&
-          (reach.reach === "unreachable" || (missed === true && !entry.launching)),
+          (reach.reach !== "reached" || (missed && !entry.launching)),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1405,13 +1406,13 @@ export function createSemanticApplication({
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
       publishFold({
         unresolved,
+        missed: false,
         ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
     },
-    // A POST of `attempt` came back with it neither logged nor refused.
-    miss(attempt: string) {
-      if (!entry(attempt)?.missed)
-        update(attempt, (item) => ({ ...item, missed: true }));
+    // A POST came back with its gesture neither logged nor refused.
+    miss() {
+      publishFold({ missed: true });
     },
     // The POST refused `attempt`, or it can no longer be sent. It and every gesture
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over
@@ -1442,6 +1443,8 @@ export function createSemanticApplication({
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
       publishFold({
         unresolved,
+        // A refusal says nothing of whether the next send gets through.
+        missed: prior.missed && unresolved.some((item) => SENDING.has(item.state)),
         settled: [...prior.settled, ...left],
       });
       return dependents;

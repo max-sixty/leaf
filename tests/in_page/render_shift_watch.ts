@@ -1,6 +1,7 @@
-/* What tests/browser/test_render_shift_watch.py and its journeys namesake run inside
-   the page: the runtime's own work the shift watch judges, as a press or nothing at
-   all sets it off. The watch itself (tests/shift_watch.js) is the harness's. */
+/* What tests/e2e/browser/render-shift-watch.spec.ts and
+   tests/journeys/test_render_shift_watch.py run inside the page: the runtime's own work
+   the shift watch judges, as a press or nothing at all sets it off. The watch itself
+   (tests/shift_watch.js) is the harness's. */
 import {
   floatingPlacement,
   floatingSelections,
@@ -80,19 +81,12 @@ const insideOf = (widget: Element) => {
 };
 
 /** Have the next click of the element `press` say from inside `widget` that the work
- *  `name` is under way (widget_preparation.ts, `prepare`), and with `retire` take the
- *  widget off the page in the same task. */
-export function prepareOnPress(
-  widget: Element,
-  press: string,
-  name: string,
-  retire: boolean,
-): void {
+ *  `name` is under way (widget_preparation.ts, `prepare`). */
+export function prepareOnPress(widget: Element, press: string, name: string): void {
   byId(press).addEventListener(
     "click",
     () => {
       prepare(insideOf(widget), name);
-      if (retire) widget.remove();
     },
     { once: true },
   );
@@ -131,49 +125,38 @@ export function watchPreparation(): void {
   });
 }
 
-/** Let the work `name` land, taking the widget `widget` off the page in the same task,
- *  first with `order` `remove-resolve` or after with `resolve-remove`, so the landing's
- *  promise reaction runs before the removal's mutation record arrives; and once the
- *  preparation `watchPreparation` watches has ended, push `control` 40px down in the
- *  continuation of its end, as a move no input asked for. */
+/** Let the work `name` land, taking the widget `widget` off the page in the same task
+ *  after resolving, so the landing's promise reaction runs before the removal's
+ *  mutation record arrives; and once the preparation `watchPreparation` watches has
+ *  ended, push `control` 40px down in the continuation of its end, as a move no input
+ *  asked for. */
 export async function landThenMove(
   control: HTMLElement,
   widget: string,
   name: string,
-  order: "click" | "remove-resolve" | "resolve-remove",
 ): Promise<void> {
   if (!ended) throw new Error("watch the preparation before it begins");
-  if (order === "remove-resolve") byId(widget).remove();
   finish(name);
-  if (order === "resolve-remove") byId(widget).remove();
+  byId(widget).remove();
   await ended;
   control.style.marginTop = "40px";
 }
 
 /** Have a request the page made before any press open the first file of `diff`, once
- *  the test answers `/held-answer`, and have the next click of the control `inputAt`
- *  names keep counted work running until that file opens: the press `#press` outside
- *  the diff (`outside`), the head of its second file (`same-widget`), or a prevented
- *  press on its first file's head that opens it by setting the attribute node
- *  (`same-disclosure-attr-node`). */
-export function openLateWithWork(diff: Element, inputAt: string): void {
+ *  the test answers `/held-answer`, and have the next click of its second file's head
+ *  keep counted work running until that file opens. */
+export function openLateWithWork(diff: Element): void {
   const details = diff.querySelector("details");
   if (!details) throw new Error("the diff draws no file");
   const opens = () => {
-    if (inputAt === "same-disclosure-attr-node")
-      details.setAttributeNode(document.createAttribute("open"));
-    else details.open = true;
+    details.open = true;
   };
   void fetch("/held-answer").then(opens, opens);
-  const press =
-    inputAt === "outside"
-      ? document.querySelector("#press")
-      : diff.querySelectorAll(".lf-diff-head")[inputAt === "same-widget" ? 1 : 0];
-  if (!press) throw new Error(`no control for ${inputAt}`);
+  const press = diff.querySelectorAll(".lf-diff-head")[1];
+  if (!press) throw new Error("no second diff head");
   press.addEventListener(
     "click",
-    (event) => {
-      if (inputAt.startsWith("same-disclosure")) event.preventDefault();
+    () => {
       let after = 0;
       const work = () => {
         if (!details.open || ++after < 3) nextFrame(work);
@@ -370,14 +353,10 @@ export async function standInPlane(
   return planes.read();
 }
 
-// Move the box or its field by 80px as the plane changes, on the axis `fault` names:
-// the holder (`holder_x`, `holder_y`), the field it holds (`child_x`, `child_y`), or
-// the holder's inset on its block edge (`inset_y`).
+// Move the field (`child_y`) or the holder's block inset (`inset_y`) by 80px as the
+// plane changes.
 function injectFault(fault: string) {
   const holder = byId("holder");
-  if (fault === "holder_x") holder.style.transform = "translateX(80px)";
-  if (fault === "holder_y") holder.style.transform = "translateY(80px)";
-  if (fault === "child_x") byId("field").style.transform = "translateX(80px)";
   if (fault === "child_y") byId("field").style.transform = "translateY(80px)";
   if (fault === "inset_y") {
     const edge = planeControl().read().edge;

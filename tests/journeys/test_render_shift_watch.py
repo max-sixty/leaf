@@ -8,27 +8,20 @@
 
 import re
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 import pytest
-from browser.test_render_shift_watch import (
-    CLIPPING_CASES,
-    FRAMES,
-    RESTYLES,
-    _far_sample,
-    moved_within,
-    names_move,
-    paint,
-    restyle_page,
-)
 from in_page import render_shift_watch
 from interact_support import record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_harness import (
     consume_browser_errors,
+    is_problem,
     judge_watches,
     leaf_page,
     open_page,
+    place_step_matches,
     refuse,
     resized,
     take_browser_errors,
@@ -36,6 +29,195 @@ from render_harness import (
 
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import ticked
+
+PAINTED = """() => new Promise((done) => requestAnimationFrame(() =>
+  requestAnimationFrame(done)))"""
+
+FRAMES = """count => new Promise((done) => {
+  const next = () => (--count ? requestAnimationFrame(next) : done());
+  requestAnimationFrame(next);
+})"""
+
+CLIPPING_CASES = (
+    (
+        "viewport-fixed",
+        "width:100px;height:100px;overflow:hidden",
+        "",
+        "position:fixed;left:200px;top:200px",
+        True,
+        True,
+        20,
+    ),
+    (
+        "transformed",
+        "width:100px;height:100px;overflow:hidden;transform:translateX(0)",
+        "",
+        "position:fixed;left:200px;top:200px",
+        False,
+        False,
+        20,
+    ),
+    (
+        "transparent",
+        "width:100px;height:100px;overflow:hidden;opacity:0",
+        "",
+        "position:fixed;left:200px;top:200px",
+        True,
+        False,
+        20,
+    ),
+    (
+        "absolute-outer",
+        "position:relative;width:500px;height:400px",
+        "width:100px;height:100px;overflow:hidden",
+        "position:absolute;left:200px;top:200px",
+        True,
+        True,
+        20,
+    ),
+    (
+        "absolute-inner",
+        "position:relative;width:500px;height:400px",
+        "position:relative;width:100px;height:100px;overflow:hidden",
+        "position:absolute;left:200px;top:200px",
+        False,
+        False,
+        20,
+    ),
+    (
+        "scaled",
+        "width:100px;height:100px;overflow:hidden;transform:scale(2);transform-origin:0 0",
+        "",
+        "position:fixed;left:75px;top:20px",
+        True,
+        True,
+        3,
+    ),
+    (
+        "paint-contained",
+        "width:100px;height:100px;overflow:visible;contain:paint",
+        "",
+        "position:fixed;left:200px;top:200px",
+        False,
+        False,
+        20,
+    ),
+    (
+        "content-visibility",
+        "width:100px;height:100px;overflow:visible;content-visibility:auto",
+        "",
+        "position:fixed;left:200px;top:200px",
+        False,
+        False,
+        20,
+    ),
+    (
+        "visible-y",
+        "position:relative;width:100px;height:100px;overflow-x:clip;overflow-y:visible",
+        "",
+        "position:absolute;left:20px;top:200px",
+        True,
+        True,
+        20,
+    ),
+    (
+        "zero-height-x",
+        "position:relative;width:100px;height:0;overflow-x:clip;overflow-y:visible",
+        "",
+        "position:absolute;left:20px;top:200px",
+        True,
+        True,
+        20,
+    ),
+)
+
+RESTYLES = {
+    "popover": ("tip.showPopover()", "#tip", ("display", "block")),
+    "custom state": ("custom.internals.states.add('on')", "#custom", None),
+    "sheet text": ("sheet.replaceSync('#replaced{opacity:.5}')", "#replaced", None),
+    "adopted sheet": (
+        "document.adoptedStyleSheets = [sheet, rules, other]",
+        "#adopted",
+        None,
+    ),
+    "checked": ("box.checked = true", "#checked", None),
+    "paused animation": ("fade.currentTime = 500", "#faded", None),
+    "form reset": ("form.reset()", "#named", None),
+    "range text": ("ranged.setRangeText('', 0, 1)", "#ranged", None),
+    "shadow transition": ("inner.style.opacity = '.2'", "#host", ("opacity", "1")),
+    "unannounced": ("rules.cssRules[0].style.opacity = '.5'", "#unheard", None),
+}
+
+
+def paint(page):
+    """Let Chrome paint before sampling native layout shifts."""
+    page.evaluate(PAINTED)
+    page.screenshot()
+
+
+def _within(node, place):
+    return any(place_step_matches(step, place) for step in node)
+
+
+def moved_within(place, by=None):
+    return lambda problem: (
+        problem.code == "moved-without-input"
+        and _within(problem.values["node"], place)
+        and by in (None, problem.values["by"])
+    )
+
+
+def names_move(errors, node, *, typing_in=None):
+    expected = (
+        {"code": "typing-moved", "field": [typing_in], "node": [node]}
+        if typing_in
+        else moved_within(node)
+    )
+    return any(is_problem(error, expected) for error in errors)
+
+
+def restyle_page(browser):
+    """The words RESTYLES changes, once the frames that load announced are read."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote("""<!doctype html><style>
+#box:checked ~ #checked, custom-words:state(on), :placeholder-shown { opacity: .5 }
+</style><input type="checkbox" id="box"><p id="checked">Checked</p>
+<p id="replaced">Replaced</p><p id="adopted">Adopted</p><p id="faded">Faded</p>
+<p id="unheard">Unheard</p><custom-words id="custom">Custom</custom-words>
+<div id="tip" popover>Tip</div><div id="host"></div>
+<form id="form"><input id="named" placeholder="Name"></form>
+<textarea id="ranged" placeholder="Text">x</textarea>
+<script>
+customElements.define("custom-words", class extends HTMLElement {
+  constructor() { super(); this.internals = this.attachInternals(); }
+});
+window.sheet = new CSSStyleSheet();
+window.other = new CSSStyleSheet();
+window.rules = new CSSStyleSheet();
+other.replaceSync("#adopted { opacity: .5 }");
+rules.replaceSync("#unheard { opacity: 1 }");
+document.adoptedStyleSheets = [sheet, rules];
+window.fade = faded.animate([{opacity: 1}, {opacity: 0}], {duration: 1000, fill: "both"});
+fade.pause();
+named.value = "Ada";
+host.attachShadow({ mode: "open" }).innerHTML =
+  '<p id="inner" style="transition: opacity 3s linear">Inner</p>';
+window.inner = host.shadowRoot.getElementById("inner");
+</script>""")
+    )
+    paint(page)
+    page.evaluate(FRAMES, 10)
+    return page
+
+
+def _far_sample(sample_id, after_id):
+    return (
+        f'<lf-sample id="{sample_id}"><template id="{sample_id}-source" data-sample>'
+        f'<p>Practice</p><div style="height: 100px"></div></template></lf-sample>'
+        f'<p><button id="{after_id}">After the sample</button></p>'
+    )
 
 
 def test_native_clipping_preserves_only_painted_carry(chromium_browser, serve):

@@ -23,7 +23,7 @@ import { readPageListing } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
 import { SERVER_LOCK } from "../platform/leases";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { pageOrigin } from "../serving/service-record";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -235,7 +235,7 @@ export const runBrowserPageCheck = (
                     Effect.catchTag("PlatformError", (err) =>
                       Effect.fail(
                         new PlaywrightOpError({
-                          message: err.message,
+                          message: errorMessage(err),
                           isTimeout: false,
                           cause: err,
                         }),

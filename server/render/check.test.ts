@@ -259,6 +259,9 @@ describe("render/check end-to-end (real Chromium)", () => {
 <body>
 <main class="layout-column">
   <h1 id="title">Broken Check</h1>
+  <p id="long" style="width: 200px; overflow: hidden; white-space: nowrap">
+    A line of words that runs on past the width of the paragraph that holds it.
+  </p>
   <script type="module">throw new Error("render-check-boom");</script>
 </main>
 </body>
@@ -278,6 +281,25 @@ describe("render/check end-to-end (real Chromium)", () => {
                 f.code === "page-report" && f.text.includes("render-check-boom"),
             ),
           );
+          assert.include(
+            brokenReport.findings.find(
+              (f: { code: string }) => f.code === "clipped-content",
+            )?.text,
+            'scroll it sideways with class="lf-scroll"',
+          );
+
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            '<!doctype html><html lang="en"><head><title>Two</title></head>' +
+              '<body><main><h1 id="title">Two</h1></main><body class="x"></body></html>',
+          );
+          const twice = yield* runLeaf(root, ["page", "check", pageDir], { env });
+          const { browser, findings } = JSON.parse(twice.stdout);
+          assert.deepStrictEqual(
+            findings.map((f: { code: string }) => f.code),
+            ["body-count"],
+          );
+          assert.isObject(browser.screens);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
   );

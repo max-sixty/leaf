@@ -1,0 +1,79 @@
+/* What Fleet's sidebar and the scripts of the agent that orders it both read from the
+ * list of live pages: which session holds a page, and what waits on the user there. The
+ * sidebar hides an agent's reason, and `scripts/order.ts` wakes the agent, by the one
+ * rule here (`waitingChanged`).
+ *
+ * It imports no module of Leaf's runtime, since the scripts run outside a page, where
+ * `/runtime/` names nothing. */
+import type { ServedLivePage } from "../../../browser/types/contract.js";
+
+/** What waits on the user in a row, sorted: the ids of its questions, and of the
+ *  newest unread message of each thread holding messages they haven't read. */
+export type Waiting = Readonly<{
+  questions: readonly string[];
+  unread: readonly string[];
+}>;
+
+export function waitingOn(page: ServedLivePage): Waiting {
+  return {
+    questions: page.questions.map((item) => item.id).sort(),
+    unread: page.unread_threads.map((thread) => thread.last_unread).sort(),
+  };
+}
+
+export const NOTHING_WAITING: Waiting = { questions: [], unread: [] };
+
+/** Whether what waits on the user in a row changed between two readings: a question
+ *  asked or answered, or a message the user hasn't read arriving in a thread, whether
+ *  they had read the thread or not. Reading, all of a thread or its earlier messages,
+ *  is no change. A row missing from a reading has nothing waiting. */
+export function waitingChanged(
+  before: Waiting = NOTHING_WAITING,
+  after: Waiting = NOTHING_WAITING,
+): boolean {
+  const unreadBefore = new Set(before.unread);
+  return (
+    before.questions.length !== after.questions.length ||
+    before.questions.some((id, index) => id !== after.questions[index]) ||
+    after.unread.some((id) => !unreadBefore.has(id))
+  );
+}
+
+/** What waits on the user across a session's pages, as one reading: each id named with
+ *  its page's key, since two pages may hold items of the same id. */
+export function sessionWaiting(pages: readonly ServedLivePage[]): Waiting {
+  const readings = pages.map((page) => [page.page_key, waitingOn(page)] as const);
+  const named = (pick: (waiting: Waiting) => readonly string[]) =>
+    readings
+      .flatMap(([key, waiting]) => pick(waiting).map((id) => `${key}:${id}`))
+      .sort();
+  return {
+    questions: named((waiting) => waiting.questions),
+    unread: named((waiting) => waiting.unread),
+  };
+}
+
+/** The session holding a page, or null where none does. */
+export const holder = (page: ServedLivePage): string | null =>
+  page.activity.presence === "gone" ? null : page.claim_session;
+
+/** `pages` with those one session holds together, where the first of them stood, and
+ *  each page no session holds alone. */
+export function bySession<Page extends ServedLivePage>(
+  pages: readonly Page[],
+): readonly (readonly [Page, ...Page[]])[] {
+  const groups: [Page, ...Page[]][] = [];
+  const held = new Map<string, [Page, ...Page[]]>();
+  for (const page of pages) {
+    const session = holder(page);
+    const group = session === null ? undefined : held.get(session);
+    if (group) {
+      group.push(page);
+    } else {
+      const started: [Page, ...Page[]] = [page];
+      groups.push(started);
+      if (session !== null) held.set(session, started);
+    }
+  }
+  return groups;
+}

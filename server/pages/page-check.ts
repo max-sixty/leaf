@@ -31,6 +31,7 @@ import {
   type SourceFinding,
   SourceFindingSchema,
   type StructuredFinding,
+  errorMessage,
 } from "../platform/refusals";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -89,7 +90,7 @@ import {
   type PackageCheckResult,
 } from "./packages";
 import { type CapturedPageSnapshot, capturePageSnapshot } from "./snapshot";
-import { cmdInit } from "./vendoring";
+import { cmdInit, refuseAsInit } from "./vendoring";
 
 const PIN_VARIABLE = "LEAF_RENDER_VIEWPORT";
 
@@ -397,7 +398,10 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
     canonicalDir,
     () =>
       Effect.gen(function* () {
-        const layerRec = yield* readLayerRecord(canonicalDir).pipe(Effect.result);
+        const layerRec = yield* readLayerRecord(canonicalDir).pipe(
+          refuseAsInit(canonicalDir),
+          Effect.result,
+        );
         if (layerRec._tag === "Failure") {
           return {
             shortCircuit:
@@ -410,7 +414,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
                         code: "layer-unavailable",
                         severity: "error",
                         values: {},
-                        text: layerRec.failure.message,
+                        text: errorMessage(layerRec.failure),
                       },
                     ],
                     browser: null,
@@ -434,7 +438,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
                           code: "layer-unavailable",
                           severity: "error",
                           values: {},
-                          text: pkgCheck.failure.message,
+                          text: errorMessage(pkgCheck.failure),
                         },
                       ],
                       browser: null,
@@ -467,8 +471,10 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           ...otherDrafts,
         ];
 
+        const { body } = result.reading.document.authoring.wrapperTags;
         const undrawable = result.errors.some(
-          ({ code }) => code === "head-count" || code === "body-count",
+          ({ code }) =>
+            code === "head-count" || (code === "body-count" && body === undefined),
         );
         if (
           result.artifact === null ||

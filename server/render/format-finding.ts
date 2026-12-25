@@ -212,7 +212,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     }
     if (num(v, "across") > 0) {
       cuts.push(
-        `${num(v, "across")}px of it past its width — let it wrap, or scroll it ${scrollMark(v)}`,
+        `${num(v, "across")}px of it past its width — let it wrap, or scroll it sideways ${scrollMark(v)}`,
       );
     }
     return `${at} clips ${cuts.join(" and ")}`;

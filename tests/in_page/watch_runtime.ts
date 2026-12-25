@@ -129,15 +129,9 @@ type Listen = (
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
 // its address beside the page's runtime entry, which the page's import map answers with
-// its own instance. A served page's entry shares the page's origin; an export's is
-// `leaf:/leaf.js`, whose import map holds only what the page itself loads, so there it
-// answers null.
-const checkApi = async (): Promise<typeof Checks | null> => {
-  const base = new URL(entry()?.dataset.lfEntry ?? "", location.href);
-  return base.protocol === "leaf:"
-    ? null
-    : import(new URL("/runtime/check-api.js", base).href);
-};
+// its own instance. A served page's entry shares the page's origin.
+const checkApi = (base: URL): Promise<typeof Checks> =>
+  import(new URL("/runtime/check-api.js", base).href);
 
 // Each name this spells is held to the runtime's own, whose owners it would carry into
 // the page by importing them.
@@ -224,7 +218,10 @@ const readings = {
   async followReading(
     update: Parameters<typeof Checks.watchReadingContinuity>[0],
   ): Promise<typeof Checks.typesText | null> {
-    checks = await checkApi().catch(() => null);
+    const runtime = new URL(entry()?.dataset.lfEntry ?? "", location.href);
+    // An export's import map holds only what the page itself loads.
+    if (runtime.protocol === "leaf:") return null;
+    checks = await checkApi(runtime).catch(() => null);
     if (!checks) return null;
     if (!checks.readingIsContinuous()) update(false);
     checks.watchReadingContinuity(update);

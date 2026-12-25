@@ -14,11 +14,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
-import {
-  addTestWidgetPackage,
-  leafPage,
-  runLeaf,
-} from "../../harness/serve.ts";
+import { addTestWidgetPackage, leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
   openPage,

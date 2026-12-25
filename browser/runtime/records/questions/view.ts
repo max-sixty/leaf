@@ -114,11 +114,10 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as a work-list card, a
-  // margin entry, a thread's view or a control on a widget in its reply does. A widget
-  // host can be the document's retargeted focus without being the question itself;
-  // treating that as an arrival would make an ordinary click on a chosen option steal the
-  // option's own semantics.
+  // question element, or chrome that stands for it from outside it, as a work-list card or
+  // a margin entry does. A widget host can be the document's retargeted focus without
+  // being the question itself; treating that as an arrival would make an ordinary click on
+  // a chosen option steal the option's own semantics.
   const item = questionNode(record, scopeFor(held), get);
   return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
     ? record

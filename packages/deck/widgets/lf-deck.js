@@ -606,6 +606,11 @@ const WatchDeck = Mount.makeStream(
                   (event) => {
                     noteIntent();
                     const { target } = event;
+                    // A second finger zooms the page, unless the first has begun a swipe.
+                    if (!event.isPrimary) {
+                      if (!drag?.moving) drag = null;
+                      return;
+                    }
                     if (
                       event.pointerType !== "touch" ||
                       !(target instanceof Element) ||

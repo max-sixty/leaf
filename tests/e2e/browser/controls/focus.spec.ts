@@ -18,6 +18,7 @@ import {
   heldFrames,
   holdRoutes,
   openPage,
+  panelMenu,
   panelSettled,
   panelView,
   putPreviewAway,
@@ -30,6 +31,7 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { expectPanelSays } from "../drafts/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -563,6 +565,30 @@ test("withdrawing a reaction does not reclaim focus or draft words from a newer 
     const withdrawn = events.at(-1);
     expect([withdrawn?.kind, withdrawn?.["undoes"]]).toEqual(["undo", reaction.id]);
   }
+});
+
+test("a reaction taken back before it is logged leaves no error behind", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Too soon", '<h1>Review</h1><button id="aim">A control</button>'),
+  );
+  await openPage(page, served.url);
+  const wait = "Wait for the current change to finish before undoing";
+  await page.locator("#aim").click();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.keyboard.press("e");
+    await page.keyboard.press("1");
+    await held;
+    await page.keyboard.press("e");
+    await page.keyboard.press("1");
+    await expectPanelSays(page, wait);
+  });
+  await expectPanelSays(page, wait, false);
+  await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
+    0,
+  );
 });
 
 test("a command reference pick completes in one gesture and yields to a newer click", async ({

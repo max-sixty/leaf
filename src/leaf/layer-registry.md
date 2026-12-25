@@ -155,7 +155,8 @@ under another Leaf rejects the new server's state and reloads, rather than read 
 server's state with older code. A page that failed to start can't compare answers, so
 `runtime/bootstrap.js` asks the server once a second and reloads the page when the
 server, its layer or the site's release is a new one. If something the page needs didn't
-load, it also reloads once from the same server.
+load, it also reloads once from the same server; if that reload still can't start, it
+stops asking and leaves reloading to the user.
 
 The server checks an event from a tab running an older layer or runtime as it checks any
 other: against the vocabulary of the event's revision (`events.md`, "Admission"), as the

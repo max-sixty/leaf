@@ -1,42 +1,39 @@
-/* Where the reader stood on the page before stepping into the floating panel, which a
-   row's command that acts on that place gets back (records/history.js, `readPlace`). It is
-   still where they are on the page while they stand in the panel
-   (records/current-target.js, `holdPagePlace`). */
+/* Where the user stood on the page before stepping into the floating panel
+   (records/walks.ts, `pagePlace`). It is still where they are on the page while they
+   stand in the panel, and a row's command that acts on that place gets it back. */
 import { onCurrentLocation } from "../dom/focus.js";
 import { pressRecords } from "../dom/press.js";
-import { holdPagePlace } from "../records/current-target.js";
 import { readPlace } from "../records/history.js";
+import { pagePlace } from "../records/walks.js";
 import { inPanel, underPanel } from "./panel-nodes.js";
 
-let held: ReturnType<typeof readPlace> | null = null;
-export const placeBefore = () => held;
+export const placeBefore = () => pagePlace.peek()?.held ?? null;
+const keep = (at?: Element | null) =>
+  pagePlace.set({ held: readPlace(at ?? undefined), stands: inPanel });
 
-// A press reads it before the press moves focus, which may put away what held it, and
-// the focus that press moves, a finger's included, which lands only after its release,
-// keeps it (dom/press.js, `pressing`).
+// A press is read before it moves focus, which may put away what held the place, and
+// the focus it moves keeps what was read.
 const fromThePage = pressRecords<boolean>();
 /** A press on the panel, or on its Leaf icon in a page's seat, before it moves focus. */
 export function keepPlaceFrom(event: PointerEvent) {
   if (inPanel()) return;
-  held = readPlace();
+  keep();
   fromThePage.keep(event, true);
 }
 
 /** Follows the user stepping into the panel while its box `host` stands. */
 export function followPagePlace(host: HTMLElement) {
   host.addEventListener("pointerdown", keepPlaceFrom, true);
-  holdPagePlace(() => (inPanel() ? held : null));
-  // Stepping in from the page holds where the user was, and from nowhere holds no
-  // place. A row the panel just took away, as a pressed menu row hands the user to the
-  // Leaf icon, is no longer under the panel but came from it, and holds nothing.
+  // Stepping in from nowhere holds no place. A row the panel just took away came from
+  // the panel, though it is no longer under it, and changes nothing.
   const stop = onCurrentLocation((node, _cause, left) => {
     if (!underPanel(node)) return;
-    if (!left && !fromThePage.kept()) held = null;
-    else if (left?.isConnected && !underPanel(left)) held = readPlace(left);
+    if (!left && !fromThePage.kept()) pagePlace.set(null);
+    else if (left?.isConnected && !underPanel(left)) keep(left);
   });
   return () => {
     stop();
     host.removeEventListener("pointerdown", keepPlaceFrom, true);
-    holdPagePlace(() => null);
+    pagePlace.set(null);
   };
 }

@@ -50,5 +50,5 @@
       }
     ]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../tests/e2e/leaf-host/*.ts"]
 }

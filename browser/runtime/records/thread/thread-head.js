@@ -78,7 +78,7 @@ export const Resolution = Html.component({
           .attr("data-lf-disc", "")
           .attr("data-lf-tone", reopen ? "positive" : "ink")
           // The command its press runs, so Go-to's chip on it wears that command's key
-          // (go-to-sequence.ts, `namedKey`) and a click says it ran (keyboard.ts).
+          // (go-to-targets.ts, `namedKey`) and a click says it ran (keyboard.ts).
           .attr("data-lf-command", command)
           .attr("aria-keyshortcuts", ariaKeys([...PRESS, ...keys]))
           .on("click", ResolutionEvents.Pressed()),

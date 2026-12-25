@@ -781,7 +781,6 @@ input[data-lf-voice="leaf"]::placeholder {
   background-color: transparent;
   text-decoration: none;
   cursor: pointer;
-  user-select: none;
 }
 :where(.lf-btn) {
   display: inline-block;
@@ -824,6 +823,13 @@ input[data-lf-voice="leaf"]::placeholder {
   box-shadow: none;
 }
 /* #endregion */
+/* Words on Leaf's own presses stay out of a selection. A page's own button keeps the
+   browser's rule, so this stands outside the region: a finger held on it selects its
+   words, which a comment can then quote, and a mouse pressed on it only presses. */
+:where(.lf-btn),
+:where(.lf-icon-action) {
+  user-select: none;
+}
 /* Leaf seats its words and symbols against edges: on a frame's edge or in its corner,
    a symbol hung into a line's margin by its inset (`--lf-symbol-inset`), or beside the
    next press. So each stands its ring, and every mark on it, one band inside

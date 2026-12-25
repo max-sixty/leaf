@@ -145,21 +145,12 @@ import { hiddenLeafIconLayer } from "./readings/authored-tree.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { panelShows } from "./panel/panel-state.js";
-import {
-  openPageMap,
-  pageMapDialogContains,
-  pageMapRow,
-  pressMapItemLayer,
-} from "./panel/page-map-dialog.js";
+import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
 import { createQuestionWalk } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
 import { createThreadWalk } from "./panel/thread-walk.js";
-import {
-  createGoToSequence,
-  GoToSequence,
-  goToLayer,
-} from "./panel/page-keys/go-to-sequence.js";
+import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
@@ -410,6 +401,7 @@ export function applicationLayer({
       const delivery = yield* Delivery;
       const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
+      const pageMap = yield* PageMapDoor;
       const serverClient = yield* ServerClient;
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
@@ -464,8 +456,8 @@ export function applicationLayer({
         inventory: annotationInventory,
         act: actOn,
         openPageThread,
-        openPageMap,
-        pageMapDialogContains,
+        openPageMap: pageMap.open,
+        pageMapDialogContains: pageMap.contains,
         openInPanel: (id) => moveThread(id, "panel"),
         drawn,
         opening: { record, release, supplyCard },
@@ -569,12 +561,6 @@ export function applicationLayer({
         threadHere: threadDestinations.threadHere,
         threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
       };
-      const goToSequence = createGoToSequence({
-        heldByMode: floatingPanel.heldByMode,
-        openPageMap,
-        margin,
-        commentBox: (get) => commentBox(get, threadsHere),
-      });
 
       // The owners the Layers below reach.
       const services = Layer.mergeAll(
@@ -585,7 +571,6 @@ export function applicationLayer({
           threadDestinations,
         }),
         Layer.succeed(Margin, margin),
-        Layer.succeed(GoToSequence, goToSequence),
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
@@ -696,7 +681,6 @@ export function applicationLayer({
         pressMapItemLayer(actOn),
         visualActionsLayer(commentOnTarget),
         walkKeysLayer(threadWalk, questionWalk.walk),
-        goToLayer,
         pickerLayer,
         searchMarksLayer,
         // The surfaces that give way to page modes, each by its own close.
@@ -727,11 +711,18 @@ export function applicationLayer({
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
               read.watching,
-              goToSequence.layer,
               pageMapRow,
               commandReferenceDoors,
             ]),
-      ).pipe(Layer.provideMerge(services));
+      ).pipe(
+        Layer.provideMerge(
+          GoToSequence.layer({
+            heldByMode: floatingPanel.heldByMode,
+            commentBox: (get) => commentBox(get, threadsHere),
+          }),
+        ),
+        Layer.provideMerge(services),
+      );
 
       // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
       // the page's annotations, which draws threads, and none elsewhere. Each branch of a
@@ -765,6 +756,7 @@ export function applicationLayer({
     Layer.provideMerge(
       Layer.mergeAll(
         anchorTravelLayer(threadDestinations),
+        PageMapDoor.layer,
         Walks.layer,
         stateLayer,
         // What reaches the floating panel's view from outside it, which its tellers and

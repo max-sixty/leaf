@@ -22,9 +22,10 @@ import {
   dataBindings,
   judgeDataReading,
   readDataPublication,
+  suppliedSources,
   sourceReading,
 } from "../source/data";
-import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
+import { boundPaths } from "../source/file-bindings";
 import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -160,7 +161,8 @@ export interface PageView {
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
-  readonly contracts: ReadonlyMap<string, string>;
+  /** The names of the sources the page has, readable now or not. */
+  readonly supplied: ReadonlySet<string>;
   source(source: string, registry: ComposedRegistry): DataSourceReading | null;
 }
 
@@ -178,7 +180,7 @@ export interface MemoryPageViewOptions {
   readonly document?: SourceDocument;
   readonly registry?: ComposedRegistry | null;
   readonly isCandidate?: boolean;
-  readonly contracts?: ReadonlyMap<string, string>;
+  readonly supplied?: ReadonlySet<string>;
   readonly sources?: ReadonlyMap<
     string,
     DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
@@ -187,7 +189,7 @@ export interface MemoryPageViewOptions {
 }
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
-const EMPTY_CONTRACTS: ReadonlyMap<string, string> = new Map();
+const NO_SOURCES: ReadonlySet<string> = new Set();
 const EMPTY_SOURCES: ReadonlyMap<
   string,
   DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
@@ -213,7 +215,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
   const within =
     options.within ??
     (newestRev !== null ? enclosingIds(revMap.get(newestRev)!.document) : EMPTY_WITHIN);
-  const contracts = options.contracts ?? EMPTY_CONTRACTS;
+  const supplied = options.supplied ?? NO_SOURCES;
   const sources = options.sources ?? EMPTY_SOURCES;
 
   return {
@@ -250,7 +252,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       return fallbackRegistry;
     },
     within,
-    contracts,
+    supplied,
     source(sourceName, registry) {
       const entry = sources.get(sourceName);
       if (entry === undefined) return null;
@@ -355,7 +357,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     const dataDir = pathService.join(resolvedPageDir, "data");
     const publicationPaths = yield* DATA_SOURCE_RECORD.glob(dataDir);
-    const contracts = new Map<string, string>();
     const rawSources = new Map<string, DataSourceReading>();
 
     for (const logicalPath of publicationPaths) {
@@ -366,7 +367,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       );
       if (loaded === undefined) continue;
       const { publication: pub, revision } = loaded;
-      contracts.set(sourceName, pub.contract);
       rawSources.set(sourceName, {
         contract: pub.contract,
         revision,
@@ -377,7 +377,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     const bound = yield* boundPaths(resolvedPageDir);
     for (const binding of bound.keys()) {
-      contracts.set(binding, FILE_CONTRACT);
       rawSources.delete(binding);
       if (read.has(binding)) {
         const entry = yield* sourceReading(resolvedPageDir, binding, registry);
@@ -405,7 +404,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
           : revisions,
       registry: fallbackRegistry,
       isCandidate: options?.candidate !== undefined,
-      contracts,
+      supplied: yield* suppliedSources(resolvedPageDir),
       sources,
       ...(options?.candidate !== undefined
         ? { within: options.candidate.reading.within }
@@ -1012,7 +1011,7 @@ const datumAnchorError = (
   if (!bound) return makeFinding("datum-unbound-source", named);
   const reading = view.source(source, registry);
   if (reading === null) {
-    return view.contracts.has(source)
+    return view.supplied.has(source)
       ? null
       : makeFinding("datum-unsupplied-source", named);
   }

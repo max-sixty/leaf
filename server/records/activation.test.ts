@@ -3,6 +3,8 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { FileLock } from "../platform/file-lock";
 import { writeData } from "../source/data";
+import { FILE_BINDINGS_RECORD } from "../source/file-bindings";
+import { FILE_BINDINGS_FILE } from "../storage/files";
 import { KERNEL_PROTOCOL, elementDeclaration } from "../source/registry";
 import {
   RevisionCache,
@@ -457,51 +459,63 @@ describe("records/activation", () => {
     );
   });
 
-  it("leaves the checked source standing while a source's value is replaced, and checks again when a sample's source arrives", async () => {
+  it("checks again when a source a sample waits on arrives, and not when its value is replaced", async () => {
+    const comment = {
+      kind: "comment",
+      text: "This row",
+      anchor: { element: "log", datum: "1", source: "feed" },
+    };
+    const html = `<!doctype html><html><head><title>Feed</title></head><body>
+<script type="application/json" id="feed-events">${JSON.stringify([comment])}</script>
+<template data-sample id="live" data-sample-events="feed-events"><lf-text-document id="log" source="feed"></lf-text-document></template>
+</body></html>`;
     await runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const comment = {
-          kind: "comment",
-          text: "This row",
-          anchor: { element: "log", datum: "1", source: "feed" },
-        };
-        const pageDir = yield* makeTempPage(
-          `<!doctype html><html><head><title>Feed</title></head><body>
-<script type="application/json" id="feed-events">${JSON.stringify([comment])}</script>
-<template data-sample id="live" data-sample-events="feed-events"><lf-text-document id="log" source="feed"></lf-text-document></template>
-</body></html>`,
-        );
-        const read = (held?: HeldActivation | null) =>
-          withActivatedPage(
-            pageDir,
-            (ctx) =>
-              Effect.succeed({
-                error: ctx.activation.error,
-                held: ctx.held,
-                wasChecked: ctx.checked !== null,
-              }),
-            { held: held ?? undefined },
-          );
-        const publish = (text: string) =>
+        const store = (pageDir: string, text: string) =>
           writeData(pageDir, {
             feed: { contract: "text-document", run: text, updated: "", value: text },
           });
-        yield* fs.makeDirectory(pathService.join(pageDir, "data"));
+        // Each way a source arrives: stored, stored torn, or bound to a file.
+        const arrivals = {
+          stored: (pageDir: string) => store(pageDir, "first"),
+          torn: (pageDir: string) =>
+            fs.writeFileString(pathService.join(pageDir, "data", "feed@16.json"), "{"),
+          bound: (pageDir: string) =>
+            FILE_BINDINGS_RECORD.write(pathService.join(pageDir, FILE_BINDINGS_FILE), {
+              bindings: { feed: "feed.log" },
+            }),
+        };
+        for (const [arrival, arrive] of Object.entries(arrivals)) {
+          const pageDir = yield* makeTempPage(html);
+          const read = (held?: HeldActivation | null) =>
+            withActivatedPage(
+              pageDir,
+              (ctx) =>
+                Effect.succeed({
+                  error: ctx.activation.error,
+                  held: ctx.held,
+                  wasChecked: ctx.checked !== null,
+                }),
+              { held: held ?? undefined },
+            );
+          yield* fs.makeDirectory(pathService.join(pageDir, "data"));
 
-        const waiting = yield* read();
-        expect(waiting.error).toContain("feed");
+          const waiting = yield* read();
+          expect(waiting.error, arrival).toContain("feed");
 
-        yield* publish("first");
-        const supplied = yield* read(waiting.held);
-        expect(supplied).toMatchObject({ error: null, wasChecked: true });
+          yield* arrive(pageDir);
+          const supplied = yield* read(waiting.held);
+          expect(supplied, arrival).toMatchObject({ error: null, wasChecked: true });
 
-        yield* publish("second, longer");
-        expect(yield* read(supplied.held)).toMatchObject({
-          error: null,
-          wasChecked: false,
-        });
+          if (arrival === "bound") continue;
+          yield* store(pageDir, "second, longer");
+          expect(yield* read(supplied.held), arrival).toMatchObject({
+            error: null,
+            wasChecked: false,
+          });
+        }
       }),
     );
   });

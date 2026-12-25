@@ -24,7 +24,7 @@ import { refusingWrites } from "../records/transaction";
 import type { EventRecord } from "../records/events";
 import { initialSampleEvents } from "../records/source-checks";
 import { threadStructure } from "../records/threads";
-import { type StoredData, writeData } from "../source/data";
+import { type StoredData, suppliedSources, writeData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { writeLayerRecord } from "../source/layer";
 import type { RevisionCache } from "../source/revisions";
@@ -165,12 +165,6 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
                 : ""),
           });
         }
-        const contracts = new Map<string, string>();
-        for (const [name, entry] of Object.entries(data.sources)) {
-          if (typeof entry.contract === "string") {
-            contracts.set(name, entry.contract);
-          }
-        }
         const seedResult = yield* initialSampleEvents({
           pageDir: parentDir,
           parent: executing.document,
@@ -178,7 +172,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
           holder,
           template: matched,
           registry: executing.registry,
-          contracts,
+          supplied: yield* suppliedSources(parentDir),
         }).pipe(
           Effect.catchTag("CheckRejectedError", (err) =>
             Effect.fail(

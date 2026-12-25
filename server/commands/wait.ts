@@ -3,7 +3,6 @@ import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
 import { cmdWait } from "../agents/watch";
 import { LiveLayer } from "../live-layer";
-import { printsItself } from "../platform/cli-presenter";
 import { writeFdLine } from "../platform/fs-ops";
 import { ExitStatusError, findingToJson } from "../platform/refusals";
 import { resolvePageDir } from "../storage/files";
@@ -47,7 +46,6 @@ export const waitCommand = Command.make(
       }
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
-  printsItself,
   Command.withDescription(
     "Wait for the user's next updates on the pages this session holds, or on PAGE alone. Prints one page's updates, as a delivery.\n\n" +
       "Its `acknowledge` says how to confirm it; `leaf delivery read <id>` prints it again. Exits 2 without a delivery where the wait can't go on, with the reason in `findings`, as for a PAGE this session doesn't hold. `leaf page events PAGE --follow` watches one another session holds.",

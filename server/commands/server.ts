@@ -208,7 +208,6 @@ const serverRunCommand = Command.make(
       }),
     ).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
-  printsItself,
   Command.withShortDescription("Serve a page in the foreground until stopped."),
   Command.withDescription(
     "Serve a page in the foreground, printing its URL and running until stopped.\n\n" +

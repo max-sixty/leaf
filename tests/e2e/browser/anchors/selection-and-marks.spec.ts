@@ -3,7 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { openPanelThread, PANEL_THREAD, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
@@ -1426,6 +1431,143 @@ test("a tap on a quote opens its thread", async ({ browser, browserName, serve }
     await expect(opened).toContainText(`About the line ${seam!.at}.`);
   }
 });
+
+test("a finger held on a page's button takes its words, and a tap or a drag still works it", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "holds a finger through Chromium's DevTools");
+  const served = await serve(
+    leafPage(
+      "Flats",
+      `<h1 id="t">Flats</h1>
+<p><button id="flat" style="touch-action: none">Hampshire St, two rooms</button></p>`,
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  const flat = page.locator("#flat");
+  await flat.evaluate((button) => {
+    button.addEventListener("click", () => {
+      button.dataset["presses"] = String(Number(button.dataset["presses"] ?? 0) + 1);
+    });
+    button.addEventListener("pointermove", (event) => {
+      button.dataset["draggedTo"] = String(Math.round((event as PointerEvent).clientX));
+    });
+  });
+
+  // A touch Chromium is sent (`Input.dispatchTouchEvent`) never becomes a long press, so
+  // the finger is one it makes of the mouse, whose input it never says it has handled.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setEmitTouchEventsForMouse", {
+    enabled: true,
+    configuration: "mobile",
+  });
+  const finger = (
+    type: "mousePressed" | "mouseMoved" | "mouseReleased",
+    [x, y]: readonly [number, number],
+  ) => {
+    const button = "left" as const;
+    cdp
+      .send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button,
+        buttons: 1,
+        clickCount: 1,
+      })
+      .catch(() => {});
+  };
+  const selected = () => page.evaluate(() => String(getSelection()));
+  const box = (await flat.boundingBox())!;
+  const at = [box.x + 40, box.y + box.height / 2] as const;
+
+  finger("mousePressed", at);
+  await expect.poll(selected).toBe("Hampshire");
+  finger("mouseReleased", at);
+  const field = selectionField(page);
+  await expect(field).toHaveAttribute("placeholder", "Comment on “Hampshire”");
+  await expect(flat).not.toHaveAttribute("data-presses");
+
+  finger("mousePressed", at);
+  finger("mouseReleased", at);
+  await expect(flat).toHaveAttribute("data-presses", "1");
+
+  finger("mousePressed", at);
+  for (const step of [20, 40, 60]) {
+    const x = Math.round(at[0]) + step;
+    finger("mouseMoved", [x, at[1]]);
+    await expect(flat).toHaveAttribute("data-dragged-to", String(x));
+  }
+  finger("mouseReleased", [at[0] + 60, at[1]]);
+  await rendered(page);
+  await expect(flat).toHaveAttribute("data-presses", "1");
+  expect(await selected()).toBe("Hampshire");
+
+  await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+  await field.tap();
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+  await page.keyboard.insertText("Is this the one by the bakery?");
+  await sending(page, "a comment on the button's words", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  const sent = (await served.readEvents()).findLast(({ kind }) => kind === "comment");
+  expect(sent).toMatchObject({ anchor: { quote: "Hampshire" } });
+});
+
+test(
+  "a mouse pressed and moved on a page's button only presses it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Flats",
+        `<h1 id="t">Flats</h1><p><button id="flat">Hampshire St, two rooms</button></p>
+<p id="more">See <a id="link" href="#t">every flat on the list</a></p>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const flat = page.locator("#flat");
+    await flat.evaluate((button) => {
+      button.addEventListener("click", () => button.toggleAttribute("data-pressed"));
+    });
+    const box = (await flat.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 20, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 20, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(flat).toHaveAttribute("data-pressed", "");
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+
+    // Words a drag from outside took in the button leave its press working too.
+    const heading = (await page.locator("#t").boundingBox())!;
+    await select(
+      page,
+      [heading.x + 4, heading.y + heading.height / 2],
+      [box.x + 60, y],
+    );
+    await page.mouse.click(box.x + 40, y);
+    await expect(flat).not.toHaveAttribute("data-pressed");
+
+    // A link's too.
+    const link = (await page.locator("#link").boundingBox())!;
+    const more = (await page.locator("#more").boundingBox())!;
+    const line = link.y + link.height / 2;
+    await select(page, [more.x + 2, line], [link.x + link.width - 4, line]);
+    await page.mouse.click(link.x + 30, line);
+    await expect(page).toHaveURL(/#t$/);
+  },
+);
 
 test("taking words inside a mark keeps them and design mode comments on their block", async ({
   page,

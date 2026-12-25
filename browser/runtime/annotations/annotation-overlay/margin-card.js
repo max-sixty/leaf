@@ -206,6 +206,7 @@ import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
+import { afterPress } from "../../dom/press.js";
 import { leaveCommand,              } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
@@ -1391,7 +1392,8 @@ export function createMarginCard({
                       left &&
                       under(left, card) &&
                       closestAcross(left, ".lf-thread-reply");
-                    if (into || (row && !(node && under(node, row)))) schedule();
+                    if (into) schedule();
+                    else if (row && !(node && under(node, row))) afterPress(schedule);
                   });
                   const offFlow = declareOffFlowSurface(card, {
                     standing: () => {

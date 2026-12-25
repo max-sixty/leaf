@@ -1038,7 +1038,7 @@ export function aimTargetAt(
 }
 
 const partTarget = (
-  visual: NonNullable<ReturnType<typeof visualAt>>,
+  visual: NonNullable<ReturnType<typeof visualOwner>>,
   part: VisualPart,
 ): AimTarget => ({
   anchor: { element: visual.id, part: part.id },
@@ -1046,6 +1046,15 @@ const partTarget = (
   label: aimLabel(visual.seat, part.label),
   surface: part.surface ?? null,
 });
+
+// The target a widget names by the key of something it drew: a part of its picture,
+// else its one row for a datum (`addressedElement`).
+export function keyedTarget(widget: Element, key: string): AimTarget | null {
+  const part = visualPart(widget, key);
+  return part
+    ? partTarget({ element: widget, seat: widget, id: widget.id }, part)
+    : datumAimTarget(projectedDatum(widget, key));
+}
 
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press

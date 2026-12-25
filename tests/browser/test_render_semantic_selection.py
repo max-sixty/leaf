@@ -1085,9 +1085,9 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
     with nothing to settle it the chips go on naming the scene the first frame left
     behind.
 
-    A hidden target is dropped from the paint either way; the codes are what say whether
-    the map was read again, because a fresh reading gives the survivors the head of the
-    alphabet.
+    A hidden target is dropped from the paint either way; the targets that came are what
+    say whether the map was read again, because only a fresh reading gives them a letter.
+    The survivors keep the letters the user has read.
 
     Before that, a letter the map does not hold is reported and costs the user nothing
     else: resetting instead would throw away the letters they had already typed right."""
@@ -1108,14 +1108,15 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
 
     page.evaluate(
         """() => {
-          document.querySelector('#t').style.display = 'none';
+          const heading = document.querySelector('#t');
+          heading.style.display = 'none';
+          heading.insertAdjacentHTML('afterend', '<p id="c1">Came.</p><p id="c2">Too.</p>');
           document.dispatchEvent(new Event('scroll'));
         }"""
     )
 
-    expect(hints).to_have_count(2)
-    expect(hints.nth(1)).to_have_attribute("data-lf-hint-code", "s")
-    assert page.evaluate(codes) == ["a", "s"]
+    expect(hints).to_have_count(4)
+    assert page.evaluate(codes)[2:] == ["s", "d"]
 
     page.keyboard.press("Escape")
     expect(hints).to_have_count(0)

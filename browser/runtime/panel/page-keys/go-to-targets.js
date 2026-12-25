@@ -35,7 +35,11 @@ import { overlaps } from "../../lib/rect.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { addressableSays } from "../../readings/addressable-names.js";
-import { codedHints } from "../../readings/key-badges/hints.js";
+import {
+  beginnings,
+  codedHints,
+
+} from "../../readings/key-badges/hints.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -187,7 +191,7 @@ export function targetReading({
 
 
 
- )                        {
+ )                                       {
   const enterField = (field             ) => {
     const id = field.getAttribute("data-lf-command");
     const destination = destinationRows(read).find(({ command }) => command === id);
@@ -338,7 +342,7 @@ export function targetReading({
       : null;
   }
 
-  return () => {
+  return (held) => {
     const own = ownKeys(read);
     const alphabet = goToHintKeys(own);
     const placement = targetBoxes();
@@ -356,12 +360,17 @@ export function targetReading({
       }
     found.sort(screenOrder);
 
-    // One target wears each page key: the first that isn't already spoken for.
+    // One target wears each page key: the first to come to it, while no other target's
+    // code begins with it.
+    const codes = new Set(held.values());
+    const begun = beginnings(codes);
     const worn = new Set        ();
     const named = found.map((one) => {
       const code = one.named?.binding && one.named.code;
       if (!code) return one;
-      if (worn.has(code)) return { ...one, named: null };
+      const mine = held.get(one.member);
+      const spoken = mine ? mine !== code : codes.has(code);
+      if (spoken || begun.has(code) || worn.has(code)) return { ...one, named: null };
       worn.add(code);
       return one;
     });
@@ -380,6 +389,8 @@ export function targetReading({
     return [
       ...codedHints(
         scene.filter((one) => one.named === null),
+        ({ member }) => member,
+        held,
         free(scene).join(""),
       ),
       ...scene.flatMap((one) => (one.named ? [{ ...one, code: one.named.code }] : [])),

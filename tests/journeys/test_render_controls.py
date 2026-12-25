@@ -591,7 +591,7 @@ def seen_stop(page, seen=...):
         seen = focus_rings.seen_stop(page)
     if seen is None:
         return None
-    if any(ring_rules(page, [(pseudo, "outline") for pseudo in seen["carriers"]])):
+    if any(ring_rules(page, seen["carriers"])):
         return None
     return seen["lost"]
 

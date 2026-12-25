@@ -184,8 +184,8 @@ export const strongestWorkflow = (workflows                     ) =>
 // task: On it while a start runs on it, else what it means for the user's request,
 // which the user chose over "Task open": Waiting on what the agent named its work
 // waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
-// stopped, went quiet, or waits on a dialog in the agent's window says so in Leaf's voice, as an
-// update's does.
+// stopped, went quiet, or waits on a dialog in the agent's window says so in Leaf's
+// voice, as an update's does.
 export const ownTaskWord = (
   task
 

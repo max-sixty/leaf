@@ -849,6 +849,30 @@ test(
   },
 );
 
+test(
+  "Enter presses the action again once it has put the reactions away",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(ACTION_PAGE);
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    await marginsLaidOut(page);
+    const accept = rowFor(page, "sug-refill").locator(
+      "[data-lf-margin-entry-key=accept]",
+    );
+    await accept.focus();
+    await page.keyboard.press("e");
+    await expect(accept).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(accept).toBeFocused();
+    await sending(page, "the Accept", () => page.keyboard.press("Enter"));
+    await expect(page.locator("#sug-refill")).toHaveAttribute(
+      "data-lf-state",
+      "accept",
+    );
+  },
+);
+
 test("a contribution registered again keeps its user on its one control", async ({
   page,
   serve,

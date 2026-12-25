@@ -104,7 +104,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(cssState.source.live).toBe(false);
           expect(cssState.source.error).toContain("/page/missing.css");
           expect(cssState.source.error).toContain("cannot capture dependency");
-          expect(cssState.findings?.[0]?.text).toContain("/page/missing.css");
 
           // Missing media
           const mediaCase = yield* makeScopedPage(
@@ -361,9 +360,19 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(broken.active?.revision).toBe(1);
           expect(broken.source.live).toBe(false);
           expect(broken.source.error).toContain("unknown widget");
-          expect(broken.findings).toHaveLength(1);
-          expect(broken.findings?.[0]?.["code"]).toBe("source-not-activated");
-          expect(broken.findings?.[0]?.["severity"]).toBe("advice");
+          // The command's note, which a session's hooks give its agent apart from the
+          // output it may filter
+          expect(broken.findings).toBeUndefined();
+          const printed = yield* runMainCli(["page", "state", pageDir], {
+            env: { XDG_STATE_HOME: stateHome },
+          });
+          expect(JSON.parse(printed.stdout).findings).toMatchObject([
+            {
+              code: "source-not-activated",
+              severity: "advice",
+              text: expect.stringContaining("unknown widget"),
+            },
+          ]);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

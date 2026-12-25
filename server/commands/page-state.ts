@@ -23,18 +23,13 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { loggedHere } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { drawVisuals } from "../pages/drawing";
-import { resultCommand } from "../platform/command-result";
+import { noteFindings, resultCommand } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import {
-  RefusedError,
-  findingToJson,
-  formatQuoted,
-  localNowIso,
-} from "../platform/refusals";
+import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
 import { PageServices, pageUrl } from "../serving/service-record";
 import {
   authoredDigest,
@@ -1208,7 +1203,7 @@ export interface CmdPageStateOptions {
  * Top-level `leaf page state` workflow: validates CLI flag combinations,
  * activates the saved source under one transaction, projects whole-page,
  * widget, or thread state in one pass, invokes the optional `drawVisuals` seam
- * out-of-lock for an uncached visual widget, and attaches a
+ * out-of-lock for an uncached visual widget, and notes a
  * `source-not-activated` finding when activation had an error.
  */
 export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
@@ -1355,14 +1350,9 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   }
 
   if (activationError !== null) {
-    const finding = findingToJson(
+    yield* noteFindings(
       makeCheckFinding("source-not-activated", "", { error: activationError }),
-      { text: true },
-    ) as typeof FindingSchema.Type;
-    result = {
-      ...result,
-      findings: [...(result.findings ?? []), finding],
-    };
+    );
   }
 
   return result;

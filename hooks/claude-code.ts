@@ -194,9 +194,9 @@
  * session's forks lane (`server/agents/forks.ts`), listing a line fork for each thread
  * message as it is admitted. The session takes a page only through a `leaf`
  * command, so the
- * module starts the follower as the session starts, after each Bash call that
- * runs `leaf`, and as a turn starts or a main-loop turn ends, once none is
- * running; a request while one runs starts another once it exits.
+ * module starts the follower as the session starts, after each tool call in
+ * which `leaf` ran (`noticeLeaf`), and as a turn starts or a main-loop turn ends, once
+ * none is running; a request while one runs starts another once it exits.
  *
  * Claude Code generates declarations under .claude-plugin/types/ and a root
  * tsconfig.json when it loads the plugin. Those declarations are absent from
@@ -309,10 +309,42 @@ let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
-// whether the turn has run a `leaf` command since a step's hook last ran, which may have
+// whether a `leaf` command has ended since a step's hook last ran, which may have
 // queued the agent a line or taken a page no follower lists yet.
 let waiting = false;
 let ranLeaf = false;
+
+// The file a `leaf` command on a page adds a byte to as it ends (`LEAF_RAN`,
+// `server/main.ts`), and its size as last read. A shell line can't tell the module that
+// `leaf` ran: `$L server start`, an alias or a script names none. A sandboxed command
+// ends outside the sandbox, which can't write here itself.
+let ranFile = "";
+let ranSize = 0;
+
+/** The bytes `leaf` commands have added, none where the file is missing. */
+const ranBytes = ($: EngineInterface) =>
+  $.fs.stat(ranFile).then(
+    ({ size }) => size,
+    () => 0,
+  );
+
+/** Look, after any tool's call, whether a `leaf` command has ended since the last look.
+ * One in the background, in `Monitor` or in a skill's own shell lines ends with no Bash
+ * call of its own. The session may then hold a page: the follower
+ * starts, and the limit holds from the next call until a listing taken after the
+ * command shows none. */
+async function noticeLeaf($: EngineInterface) {
+  const size = await ranBytes($);
+  if (size === ranSize) return;
+  ranSize = size;
+  // Whoever's call sees it, since a subagent's can end while the main thread's `leaf`
+  // command still runs: the main thread's next call to end hands over what waits.
+  ranLeaf = true;
+  leafCommands += 1;
+  if (!paused) await limitSteps($, true);
+  // Nothing after a call's result may fail it.
+  void sessionOf($).then((session) => follow($, session));
+}
 
 // Whether a launch's failure has paused the module's launches, and how many times a
 // reload or the session's end has started them over, which dates each launch's result.
@@ -341,6 +373,10 @@ async function sessionOf($: EngineInterface) {
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();
     await announce($);
+    ranFile = `${(await $.env.get("TMPDIR")) || "/tmp"}/leaf-ran-${await $.session.id()}`;
+    const set = await $.env.set("LEAF_RAN", ranFile);
+    if (set.deny) $.ui.log(`Leaf: LEAF_RAN was not set: ${set.deny}`, { to: "debug" });
+    ranSize = await ranBytes($);
   })().catch((error) => {
     // A read that failed is read again by the next hook.
     initialized = undefined;
@@ -934,7 +970,10 @@ export const register: Register = (on, options) => {
     return started;
   });
 
-  // A call that runs `leaf`, by name or by path, where a command starts.
+  // A call whose text runs `leaf`, by name or by path, where a command starts: Leaf's
+  // PreToolUse hook, before the command, starts the bridge a sandboxed one needs, and
+  // where the session holds no page opens the turn a claim it makes joins (`server/agents/hooks.ts`).
+  // That `leaf` ran, however it was spelled, `noticeLeaf` hears from `leaf`.
   on(
     "tool.call",
     {
@@ -942,26 +981,20 @@ export const register: Register = (on, options) => {
       command: /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/,
     },
     async ($, e, next) => {
-      // Leaf's PreToolUse hook, before the command: where the session holds no page,
-      // it opens the turn a claim the command makes joins (`server/agents/hooks.ts`).
       const payload = await payloadOf($, "PreToolUse");
       await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
-      ranLeaf ||= e.agentId === undefined;
-      const result = await next(e);
-      // The command may have taken a page on, so the limit holds from the next call,
-      // until a listing the follower takes after it shows none.
-      leafCommands += 1;
-      if (!paused) await limitSteps($, true);
-      // A gate on the tool's own call: nothing after its result may fail it.
-      void sessionOf($).then((session) => follow($, session));
-      return result;
+      return next(e);
     },
   );
 
   // Every call the main thread runs: for the prompt of a fork made meanwhile, and so
   // that the last of those running side by side brings what waits for the next step.
   on("tool.call", async ($, e, next) => {
-    if (e.agentId !== undefined) return next(e);
+    if (e.agentId !== undefined) {
+      const result = await next(e);
+      await noticeLeaf($);
+      return result;
+    }
     const input: Record<string, string> = {};
     for (const name of NAMED) {
       const value = (e as Record<string, unknown>)[name];
@@ -971,6 +1004,7 @@ export const register: Register = (on, options) => {
     let result;
     try {
       result = await next(e);
+      await noticeLeaf($);
     } finally {
       // In one step with the look below, so that of two ending together one is last.
       running.delete(e.tool_use_id);
@@ -1164,11 +1198,13 @@ export const register: Register = (on, options) => {
     generation++;
     begun.clear();
     paused = ranLeaf = false;
+    ranSize = 0;
     show($, []);
     const payload = { hook_event_name: "SessionEnd", session_id: e.sessionId };
     await Promise.all([
       announce($),
       stopFollower(),
+      $.fs.remove(ranFile).catch(() => {}),
       hook($, ["session-end"], payload, next.signal, SESSION_END_TIMEOUT_MS),
     ]);
     return next(e);

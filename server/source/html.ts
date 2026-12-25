@@ -11,6 +11,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { sortJsonValue } from "../platform/util";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
 import {
@@ -179,20 +180,6 @@ const OPENS: ReadonlySet<string> = new Set([
 const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
-
-export const sortJsonValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(sortJsonValue);
-  }
-  if (typeof value === "object" && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      out[key] = sortJsonValue((value as Record<string, unknown>)[key]);
-    }
-    return out;
-  }
-  return value;
-};
 
 /**
  * Canonical compact ASCII JSON bytes with recursively sorted object keys and

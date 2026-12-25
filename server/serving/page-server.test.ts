@@ -1553,4 +1553,49 @@ describe("what a live page's server answers", () => {
           yield* fs.writeFile(`${tempRoot}/clip.mp4`, CLIP);
         }),
     ));
+
+  it("sends each file with its usual type, and text beside a bound file as plain text", () =>
+    onLivePage(
+      ({ ask }) =>
+        Effect.gen(function* () {
+          const typeOf = (path: string) =>
+            Effect.map(ask(path), (response) => response.headers.get("content-type"));
+          expect(yield* typeOf("/page/rows.csv")).toBe("text/csv; charset=utf-8");
+          expect(yield* typeOf("/page/tool.py")).toBe("text/x-python; charset=utf-8");
+          expect(yield* typeOf("/page/icon.ico")).toBe("image/x-icon");
+          expect(yield* typeOf("/page/data.unknown")).toBe("application/octet-stream");
+
+          const beside = (name: string) =>
+            typeOf(`/api/files/note/beside?path=${name}`);
+          const plain = "text/plain; charset=utf-8";
+          for (const name of [
+            "tool.py",
+            "app.ts",
+            "run.log",
+            "fix.patch",
+            "Makefile",
+          ]) {
+            expect(yield* beside(name), name).toBe(plain);
+          }
+          expect(yield* beside("clip.mov")).toBe("video/quicktime");
+          expect(yield* beside("rows.json")).toBe("application/json");
+        }),
+      (pageDir, tempRoot) =>
+        Effect.gen(function* () {
+          yield* bindNote(pageDir, tempRoot);
+          const names = ["rows.csv", "tool.py", "icon.ico", "data.unknown"];
+          for (const name of names) yield* writePageFile(pageDir, name, "a,b\n");
+          const fs = yield* FileSystem.FileSystem;
+          for (const name of [
+            "app.ts",
+            "run.log",
+            "fix.patch",
+            "Makefile",
+            "rows.json",
+          ]) {
+            yield* fs.writeFileString(`${tempRoot}/${name}`, "[]\n");
+          }
+          yield* fs.writeFile(`${tempRoot}/clip.mov`, CLIP);
+        }),
+    ));
 });

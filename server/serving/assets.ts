@@ -4,7 +4,7 @@
  */
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
-import { MEDIA_DIR, MEDIA_TYPES, resourceType } from "../source/urls";
+import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -110,8 +110,21 @@ export const resourceResponse = (
     extraHeaders,
   );
 
+const readDiskRange = (diskPath: string, start: number, end: number) =>
+  Effect.tryPromise({
+    try: () => Bun.file(diskPath).slice(start, end).bytes(),
+    catch: (cause) =>
+      PlatformError.systemError({
+        _tag: "Unknown",
+        module: "FileSystem",
+        method: "readRange",
+        pathOrDescriptor: diskPath,
+        cause,
+      }),
+  });
+
 /** Serve one regular disk file, reading only the range asked for. */
-export const diskFileResponse = Effect.fn("assets.diskFileResponse")(function* (
+const diskFileResponse = Effect.fn("assets.diskFileResponse")(function* (
   diskPath: string,
   mime: string,
   extraHeaders?: Readonly<Record<string, string>>,
@@ -124,20 +137,32 @@ export const diskFileResponse = Effect.fn("assets.diskFileResponse")(function* (
   if (info?.type !== "File") return yield* notFound;
   return yield* bytesResponse(
     Number(info.size),
-    (start, end) =>
-      Effect.tryPromise({
-        try: () => Bun.file(diskPath).slice(start, end).bytes(),
-        catch: (cause) =>
-          PlatformError.systemError({
-            _tag: "Unknown",
-            module: "FileSystem",
-            method: "readRange",
-            pathOrDescriptor: diskPath,
-            cause,
-          }),
-      }),
+    (start, end) => readDiskRange(diskPath, start, end),
     mime,
     extraHeaders,
+  );
+});
+
+/** As much of a file as Git reads to tell text, which holds no NUL, from binary. */
+const TEXT_SAMPLE_BYTES = 8000;
+
+/**
+ * Serve a file beside a bound file. Text whose ending isn't in Leaf's own table shows as
+ * plain text rather than downloading, since type tables give source files such as `.ts`
+ * and `.rs` to video and data formats, and know nothing of many others.
+ */
+export const besideFileResponse = Effect.fn("assets.besideFileResponse")(function* (
+  diskPath: string,
+) {
+  const known = leafType(diskPath);
+  const isText =
+    known === undefined
+      ? !(yield* readDiskRange(diskPath, 0, TEXT_SAMPLE_BYTES)).includes(0)
+      : known.startsWith("text/");
+  return yield* diskFileResponse(
+    diskPath,
+    isText ? "text/plain" : (known ?? resourceType(diskPath)),
+    { "Content-Security-Policy": "sandbox" },
   );
 });
 

@@ -14,19 +14,18 @@ import {
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
 import { inspectArtifact } from "../source/inspect";
+import { MEDIA_DIR, MEDIA_TYPES, quotePath } from "../source/urls";
 import {
-  CONTENT_TYPES,
-  MEDIA_DIR,
-  MEDIA_TYPES,
-  quotePath,
-  resourceType,
-} from "../source/urls";
-import { canonicalPath, isAbsentError, isWithinDir } from "../storage/files";
+  canonicalPath,
+  isAbsentError,
+  isWithinDir,
+  statIfExists,
+} from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   REVISION_DOC_RE,
   VERSION_DOC_RE,
-  diskFileResponse,
+  besideFileResponse,
   resourceResponse,
   serveDocument,
   serveMediaOrDiskPath,
@@ -456,13 +455,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         ) {
           return yield* notFound;
         }
-        const ext = pathService.extname(canonicalCandidate).toLowerCase();
-        const rawMime =
-          CONTENT_TYPES[ext] ?? resourceType(canonicalCandidate) ?? "text/plain";
-        const mime = rawMime.startsWith("text/") ? "text/plain" : rawMime;
-        return yield* diskFileResponse(canonicalCandidate, mime, {
-          "Content-Security-Policy": "sandbox",
-        });
+        const info = yield* statIfExists(canonicalCandidate);
+        if (info?.type !== "File") return yield* notFound;
+        return yield* besideFileResponse(canonicalCandidate);
       }),
     );
 

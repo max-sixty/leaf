@@ -117,6 +117,7 @@ import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit
 import { changeResolution, landResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
+  inUse,
   landAnswer,
   landSend,
   pinnedReply,
@@ -514,6 +515,7 @@ const CardWork = Mount.makeStream(
               end = followEnd(
                 scroller,
                 (before) => !stood || answers.placesEnd(before),
+                () => inUse(scroller),
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.

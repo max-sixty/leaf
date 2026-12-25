@@ -381,6 +381,17 @@ function showRewrite(
     target.getBoundingClientRect().bottom + margin - foot.getBoundingClientRect().top;
   if (over > 0) moveScrollerBy(scrollerFor(foot), over);
 }
+// What the user is using in `box`, which scrolls a thread's messages: its message, where
+// that fits, as one being edited does with its Save, or the control alone, a field too
+// tall to show whole by its caret.
+export const inUse = (box: Element) => {
+  const control = box.querySelector(":focus");
+  const message = control?.closest(".lf-msg");
+  if (message && fitsWhole(message)) return message;
+  return control?.matches("leaf-text") && !fitsWhole(control)
+    ? (control as HTMLElementTagNameMap["leaf-text"]).caret
+    : control;
+};
 export const revealEditor = (message: Element, caretLine: Element) =>
   showRewrite(message, caretLine, (target) =>
     scrollIntoView(target, { block: "nearest" }),

@@ -35,6 +35,7 @@ import {
   type ThreadCardEvents,
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
+import { inUse } from "../records/thread/reply-landing.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Resolution,
@@ -68,7 +69,7 @@ import { latestOffered, type VersionsReading } from "../features/version-picker.
 import { asSearchField } from "../dom/control-labels.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
-import { fitsWhole, scrollIntoView } from "../readings/landing-scroll.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
 import {
   focusDestination,
@@ -740,14 +741,6 @@ const panelPressed =
     }
     return undefined;
   };
-
-// What the user is using in `view`: its message, where that fits, as one being edited
-// does with its Save, or the control alone.
-const inUse = (view: HTMLElement) => {
-  const control = view.querySelector(":focus");
-  const message = control?.closest(".lf-msg");
-  return message && fitsWhole(message) ? message : control;
-};
 
 // The open view standing, from its mount until it goes: it stands for the opening it
 // shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in

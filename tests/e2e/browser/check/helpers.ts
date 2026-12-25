@@ -1,8 +1,6 @@
 /** Leaf's render gate, as `leaf page check --render` runs it, and what these specs
  *  share of tables and scrollbars. */
-import { execFile } from "node:child_process";
 import path from "node:path";
-import { promisify } from "node:util";
 import { NodeServices } from "@effect/platform-node";
 import { Effect } from "effect";
 import { type Browser, expect, type Page } from "playwright/test";
@@ -11,15 +9,8 @@ import {
   leafPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import {
-  type IsolatedSession,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-  VENV_PYTHON,
-} from "../../harness/session.ts";
+import type { IsolatedSession } from "../../harness/session.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
-
-const execFileAsync = promisify(execFile);
 
 interface Finding {
   readonly code: string;
@@ -38,40 +29,26 @@ interface RawFinding {
   readonly values?: Readonly<Record<string, unknown>>;
 }
 
-// A finding's words and severity are written once, in Python.
-const WORD_FINDINGS = `
-import json, sys
-from leaf.base.findings import Finding
-said = {}
-for found in json.loads(sys.argv[1]):
-    f = Finding.loads(found)
-    said[f] = {"code": f.code, "at": f.at, "values": f.values,
-               "severity": f.severity, "unread": f.unread, "text": str(f)}
-print(json.dumps(list(said.values())))
-`;
-
-/** Findings as `leaf page check` words them, each once. */
-export async function worded(
-  found: readonly object[],
-  env: NodeJS.ProcessEnv,
-): Promise<Finding[]> {
-  if (!found.length) return [];
-  const { stdout } = await execFileAsync(
-    VENV_PYTHON,
-    ["-P", "-c", WORD_FINDINGS, JSON.stringify(found)],
-    { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as Finding[];
-}
-
 interface GateOptions {
   readonly desktop?: { readonly width: number; readonly height: number };
   readonly servedTimeoutMs?: number;
 }
 
 // The server compiles without the DOM's types, so its own types don't load here.
+const SERVER_FINDINGS: string = "../../../../server/render/findings.ts";
+const SERVER_FORMAT_FINDING: string = "../../../../server/render/format-finding.ts";
 const SERVER_VERSION: string = "../../../../server/render/version.ts";
 const SERVER_PAGE_CODE: string = "../../../../server/render/page-code.ts";
+
+interface ServerFindings {
+  dedupeFindings(findings: readonly RawFinding[]): RawFinding[];
+}
+
+interface ServerFormatFinding {
+  formatRenderFinding(finding: RawFinding): Omit<Finding, "at"> & {
+    readonly at?: string;
+  };
+}
 
 interface ServerVersion {
   renderRevision(
@@ -92,12 +69,25 @@ interface ServerPageCode {
   ): Effect.Effect<readonly RawFinding[], never, NodeServices.NodeServices>;
 }
 
+/** Findings as `leaf page check` (`server/render/format-finding.ts`) words them, each
+ *  once. */
+export async function worded(found: readonly RawFinding[]): Promise<Finding[]> {
+  if (!found.length) return [];
+  const [{ dedupeFindings }, { formatRenderFinding }] = (await Promise.all([
+    import(SERVER_FINDINGS),
+    import(SERVER_FORMAT_FINDING),
+  ])) as [ServerFindings, ServerFormatFinding];
+  return dedupeFindings(found).map((one) => {
+    const formatted = formatRenderFinding(one);
+    return { ...formatted, at: formatted.at ?? "" };
+  });
+}
+
 /** Every finding of the render gate on the page at `url`, using the test worker's
  *  browser in-process, and whether the gate read the whole page. */
 export async function renderRevision(
   browser: Browser,
   url: string,
-  env: NodeJS.ProcessEnv,
   options: GateOptions = {},
 ): Promise<{ readonly findings: Finding[]; readonly complete: boolean }> {
   const server = (await import(SERVER_VERSION)) as ServerVersion;
@@ -107,7 +97,7 @@ export async function renderRevision(
       .pipe(Effect.provide(NodeServices.layer)),
   );
   return {
-    findings: await worded(reading.findings, env),
+    findings: await worded(reading.findings),
     complete: reading.complete,
   };
 }

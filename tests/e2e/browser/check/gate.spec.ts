@@ -537,7 +537,6 @@ test("preview controls that move under the user are advised about", async ({
   const { findings, complete } = await renderRevision(
     watchedBrowser.unwatched,
     served.url,
-    isolatedSession.env,
     { desktop: WINDOW },
   );
   expect(complete, JSON.stringify(findings)).toBe(true);
@@ -564,7 +563,6 @@ test("preview controls that move under the user are advised about", async ({
 });
 
 test("a preview switch whose handler throws fails the check", async ({
-  isolatedSession,
   serve,
   watchedBrowser,
 }) => {
@@ -587,11 +585,7 @@ test("a preview switch whose handler throws fails the check", async ({
 `,
     ),
   );
-  const { findings } = await renderRevision(
-    watchedBrowser.unwatched,
-    served.url,
-    isolatedSession.env,
-  );
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
   expect(
     findings.filter(
       (f) =>
@@ -604,7 +598,6 @@ test("a preview switch whose handler throws fails the check", async ({
 });
 
 test("an unanswered entry fails the render check", async ({
-  isolatedSession,
   serve,
   watchedBrowser,
 }) => {
@@ -645,7 +638,6 @@ test("an unanswered entry fails the render check", async ({
     const { findings, complete } = await renderRevision(
       watchedBrowser.unwatched,
       dropped.href,
-      isolatedSession.env,
       { servedTimeoutMs: EXPECTED_STALL_MS, desktop: WINDOW },
     );
     expect(asked, "the browser never requested the held entry").toBe(true);
@@ -657,18 +649,13 @@ test("an unanswered entry fails the render check", async ({
   }
 });
 
-test("a refused document reports its status", async ({
-  isolatedSession,
-  serve,
-  watchedBrowser,
-}) => {
+test("a refused document reports its status", async ({ serve, watchedBrowser }) => {
   const served = await serve(leafPage("Refused", "<h1>Refused</h1>"), { packages: [] });
   const refused = new URL(served.url);
   refused.search = "?t=not-the-page-key";
   const { findings, complete } = await renderRevision(
     watchedBrowser.unwatched,
     refused.href,
-    isolatedSession.env,
     { servedTimeoutMs: EXPECTED_STALL_MS, desktop: WINDOW },
   );
   expect(complete).toBe(false);
@@ -702,7 +689,6 @@ for (const [name, turns] of [
   ["a box that never rests", "Infinity"],
 ] as const) {
   test(`${name} raises a resize notice, and the check judges it by what moves`, async ({
-    isolatedSession,
     serve,
     watchedBrowser,
   }) => {
@@ -715,11 +701,7 @@ for (const [name, turns] of [
       await page.close();
     }
 
-    const { findings } = await renderRevision(
-      watchedBrowser.unwatched,
-      url,
-      isolatedSession.env,
-    );
+    const { findings } = await renderRevision(watchedBrowser.unwatched, url);
     if (turns === "1") expect(findings).toEqual([]);
     else expect(findings.filter((f) => f.code === "still-drawing")).toHaveLength(1);
   });
@@ -733,11 +715,7 @@ test("a widget that throws on the replay fails the check", async ({
   const served = await serve(REPLAY_THROWS_PAGE, {
     packages: replayThrowsPackages(isolatedSession),
   });
-  const { findings } = await renderRevision(
-    watchedBrowser.unwatched,
-    served.url,
-    isolatedSession.env,
-  );
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
   expect(
     findings
       .filter((f) => f.severity === "error")
@@ -748,7 +726,6 @@ test("a widget that throws on the replay fails the check", async ({
 
 for (const draws of [false, true]) {
   test(`a page script's frame loop that ${draws ? "rewrites a heading is named" : "changes nothing reads clean"}`, async ({
-    isolatedSession,
     serve,
     watchedBrowser,
   }) => {
@@ -764,7 +741,6 @@ for (const draws of [false, true]) {
     const { findings, complete } = await renderRevision(
       watchedBrowser.unwatched,
       served.url,
-      isolatedSession.env,
       { servedTimeoutMs: 30_000, desktop: WINDOW },
     );
     expect(complete).toBe(true);

@@ -45,11 +45,11 @@ import {
   formatRenderFinding,
   formatScreensJson,
   normalizeDrawnVisuals,
-  outputFindings,
   renderFindingToJson,
   renderFindingToSource,
   undrawnThreadFindings,
 } from "../render/format-finding";
+import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../serving/drafts";

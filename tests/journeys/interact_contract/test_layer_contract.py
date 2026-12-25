@@ -3,10 +3,10 @@
 import json
 
 import pytest
+from leaf_support import kernel_registry
 from model.interact_contract import vocabulary
 from model.interact_contract.test_layer_contract import init_notes
 
-from leaf.base import state as cleanup_model
 from leaf.source import vocabulary as vocabulary_model
 
 
@@ -26,7 +26,7 @@ def test_the_kernel_event_contract_is_not_a_layer_extension(page_dir, tmp_path, 
         # Equal to a protocol of 1 in Python, and still not the kernel's number.
         registry["$events"][key] = True
     (overlay / "registry.json").write_text(json.dumps(registry))
-    shipped = cleanup_model.kernel_registry()["$events"][key]
+    shipped = kernel_registry()["$events"][key]
 
     init_notes(page_dir)
     assert vocabulary_model.load_registry(page_dir)["$events"][key] == shipped

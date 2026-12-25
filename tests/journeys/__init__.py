@@ -1,6 +1,7 @@
 """Whole journeys through a served page, with the helpers several of them share."""
 
 from browser.threads import open_panel_thread
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     PANEL,
@@ -11,8 +12,6 @@ from render_harness import (
     panel_view,
     show_resolved,
 )
-
-from leaf.log import event_log as events_model
 
 
 def listed_threads(page):
@@ -48,9 +47,7 @@ def first_thread_head(page, page_dir):
     """The head of the first thread's view in the panel, opened for it: the words the
     thread quotes and where they stand."""
     first = next(
-        event["id"]
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "comment"
+        event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
     )
     return open_panel_thread(page, first).locator(".lf-thread-quote-head")
 

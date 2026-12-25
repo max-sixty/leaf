@@ -12,35 +12,34 @@ from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     composed_sheet,
 )
+from leaf_support import ASSETS
 from playwright.sync_api import expect
 from render_cases_layout import (
     serious_axe_violations,
 )
 from render_harness import (
     LONG_PAGE,
+    SERVED_TIMEOUT_MS,
     at_rest,
     confirming_resize_notices,
+    evaluate_probe,
     leaf_page,
     left_alone,
     live_counts,
+    one_frame,
     reader_state,
+    rendered,
     resized,
     scroll_followers,
     scroll_settled,
     scroll_writes,
+    start_near_work,
     state_changes,
 )
 
-from leaf.base import schema as schema_model
 from leaf.base.findings import Finding
 from leaf.pages.render_check.preview import own_tags
-from leaf.source import render_probes as render_probes_model
 from leaf.source.package import read_package
-from leaf.source.render_probes import (
-    SERVED_TIMEOUT_MS,
-    one_frame,
-    rendered,
-)
 from leaf_dev.browser import devtools
 
 # The deadline of a wait these tests expect to expire, on a page held or refused on
@@ -147,7 +146,7 @@ def in_each_scheme(page):
         page.emulate_media(color_scheme=scheme)
         # The scheme's colours land through transitions, shadow trees' included, such
         # as a search field's ground; read where they end.
-        render_probes_model.evaluate_probe(page, "finishMoving")
+        evaluate_probe(page, "finishMoving")
         yield scheme
 
 
@@ -157,7 +156,7 @@ def unread_syntax(page):
     return [
         (scheme, Finding.read(u))
         for scheme in in_each_scheme(page)
-        for u in render_probes_model.evaluate_probe(page, "unreadSyntax")
+        for u in evaluate_probe(page, "unreadSyntax")
     ]
 
 
@@ -400,7 +399,7 @@ def resize_findings(page, path):
         ]
 
     left_alone(page)
-    render_probes_model.start_near_work(page)
+    start_near_work(page)
     # A sample can hold its child's growth while the reader sees the frame. Resizing
     # interrupts that reading and releases the held height; take the baseline after
     # that first release, so the return trip compares settled layouts at each width.
@@ -589,9 +588,7 @@ def unshown_key_findings(page, source):
         findings += [
             f"<{command['tag']} id={command['id']!r}> {command['command']} declares "
             f"context keys and draws no key for it{where}"
-            for command in render_probes_model.evaluate_probe(
-                frame, "unshownContextKeys", tags
-            )
+            for command in evaluate_probe(frame, "unshownContextKeys", tags)
         ]
     return findings
 
@@ -614,7 +611,7 @@ def held_scroller_findings(page, source):
         findings += [
             f"<{box['tag']} id={box['id']!r}> {box['at']} holds {box['height']}px and "
             f"scrolls inside it{where}"
-            for box in render_probes_model.evaluate_probe(frame, "heldScrollers", tags)
+            for box in evaluate_probe(frame, "heldScrollers", tags)
         ]
     return findings
 
@@ -706,7 +703,7 @@ AIM_FLOOR_RULE = "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floo
 
 
 def aim_selectors():
-    sheet = composed_sheet(schema_model.ASSETS / "shadow.css", schema_model.ASSETS)
+    sheet = composed_sheet(ASSETS / "shadow.css", ASSETS)
     rules = [
         rule
         for rule in tinycss2.parse_stylesheet(

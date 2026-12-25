@@ -65,7 +65,6 @@ test("a box past the page is reported, and one an authored scroller reaches is n
 // Shared flows, room already allocated, ordinary tables, code listings and workspace
 // cells keep their containment without a word.
 test("declared width names the containers that withhold it, as advice", async ({
-  isolatedSession,
   page,
   serve,
   watchedBrowser,
@@ -118,11 +117,7 @@ test("declared width names the containers that withhold it, as advice", async ({
     "<table id=framed-table>": ["<aside id=framed>"],
     "<table id=nested-table>": ["<div id=wrapper>"],
   });
-  const { findings } = await renderRevision(
-    watchedBrowser.unwatched,
-    served.url,
-    isolatedSession.env,
-  );
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
   const advice = findings.filter((f) => f.code === "contained-space");
   expect(advice.map((f) => f.severity)).toEqual(Array(5).fill("advice"));
   expect(advice[0]!.text).toContain("as a section, article, details or figure");
@@ -132,7 +127,6 @@ test("declared width names the containers that withhold it, as advice", async ({
 // A wide wrapper keeps the prose's start edge, a figure's caption is exempt, and a
 // widget in a figure that declares a width of its own is no words.
 test("a widened wrapper that takes its words off the column is advised about", async ({
-  isolatedSession,
   page,
   serve,
   watchedBrowser,
@@ -168,19 +162,15 @@ test("a widened wrapper that takes its words off the column is advised about", a
     "<section id=inner>",
     "<section id=boxed>",
   ]);
-  const { findings } = await renderRevision(
-    watchedBrowser.unwatched,
-    served.url,
-    isolatedSession.env,
-    { desktop: { width: 1440, height: 900 } },
-  );
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url, {
+    desktop: { width: 1440, height: 900 },
+  });
   const advice = findings.filter((f) => f.code === "words-off-column");
   expect(advice.map((f) => f.severity)).toEqual(Array(4).fill("advice"));
   expect(advice[0]!.text).toContain("move data-width to the block inside");
 });
 
 test("the width sweep reads each width settled, not partway through a transition", async ({
-  isolatedSession,
   serve,
   watchedBrowser,
 }) => {
@@ -201,12 +191,9 @@ test("the width sweep reads each width settled, not partway through a transition
       },
     ),
   );
-  const { findings } = await renderRevision(
-    watchedBrowser.unwatched,
-    served.url,
-    isolatedSession.env,
-    { desktop: { width: 800, height: 720 } },
-  );
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url, {
+    desktop: { width: 800, height: 720 },
+  });
   expect(findings).toEqual([]);
 });
 
@@ -444,7 +431,6 @@ ${question("sized-ask")}
 // Inline elements and an SVG's own shapes carry `kind`, so their remedy is one that
 // applies to them; a root `<svg>` and other replaced elements don't.
 test("an item its content holds past the column is told to drop its minimum", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -506,7 +492,7 @@ test("an item its content holds past the column is told to drop its minimum", as
   });
   expect(past.filter((f) => f["item"] && f["kind"])).toEqual([]);
 
-  const words = await worded(past.map(asFinding), isolatedSession.env);
+  const words = await worded(past.map(asFinding));
   const said = (at: string) => words.find((f) => f.at === at)!.text;
   expect(said("<div id=flexed>")).toMatch(/min-width: 0.*data-width="wide"/s);
   expect(said("<div id=sized>")).not.toContain("min-width: 0");

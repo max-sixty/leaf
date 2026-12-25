@@ -8,3 +8,7 @@ make 4: mended in d2a424ccc
 make 5: left to `claude/bun-mend-advice`
 make 6, 7: left to the agents who have the modes of written files and `leaf_command` rows
 make 8: mended in 69181f433
+make 9: taken
+make 10: taken
+make 11: taken
+make 12: taken

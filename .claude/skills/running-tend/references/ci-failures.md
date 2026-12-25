@@ -21,8 +21,9 @@ A red `ci` run on `main` affects whoever pulls next, so treat it as live
   rest. A `test-firefox` failure reproduces with `--browser firefox` on its node id.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
   browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
-  them under each artifact's `screens/`). `nightly`-tier tests run only on the daily
-  schedule (`gh run list -w ci -e schedule`).
+  them under each artifact's `screens/`). A failing Playwright test has a folder of its
+  own under `playwright/`, with its trace, a screenshot and each served page's log.
+  `nightly`-tier tests run only on the daily schedule (`gh run list -w ci -e schedule`).
 
 ## Choosing the right repair
 

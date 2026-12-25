@@ -104,9 +104,9 @@ eight, `main` then Bun in seconds: hook 0.17, 0.37; `page state` 0.40, 0.62; `pa
 "First page" runs from the request to the closing message that gives the address. The others
 run from Send to the turn's end. Times, seconds and dollars are medians of four, so they
 don't add up; "extra" is the mean of Leaf minus plain, and does, to the measured total. A
-model turn's dollars are its whole call. A step seen in one session of four has a median of
-0. Leaf's own calls run beside the session, so they have no seconds. Steps under a third of
-   a second and a cent are together in "everything else". `steps.json` has each session's.
+model turn's dollars are its whole call. A step seen in one session of four has a zero
+median. Leaf's own calls run beside the session, so they have no seconds. Steps under a third
+of a second and a cent are together in "everything else". `steps.json` has each session's.
 
 #### main, first page
 

@@ -64,359 +64,381 @@ class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
 }> {}
 
 describe("worker/server/agent", () => {
-  it("runs a full hosted turn over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-web-agent-turn-",
-          });
-          const stateRoot = pathService.join(root, "state");
-          const socketPath = pathService.join(root, "app-server.sock");
-          const pageDir = pathService.join(root, "page");
-          const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
-          const deliveryBound = Promise.withResolvers<void>();
-          const commentaryObserved = Promise.withResolvers<void>();
-          const titleGenerated = Promise.withResolvers<CapturedAgentLog>();
-          const layer = makeIsolatedWebsiteLayer({
-            stateRoot,
-            logsRef,
-            onLog: (entry) => {
-              if (entry.event === "turn_delivery_bound") {
-                deliveryBound.resolve();
-              } else if (
-                entry.event === "turn_item_completed" &&
-                entry["itemId"] === "item-c1"
-              ) {
-                commentaryObserved.resolve();
-              } else if (entry.event === "thread_title_generated") {
-                titleGenerated.resolve(entry);
-              }
-            },
-          });
-
-          yield* Effect.gen(function* () {
-            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
-            const comment = yield* appendUserComment(pageDir, "Make the plan clearer");
-
-            const seenThreadStart: Array<Readonly<Record<string, unknown>>> = [];
-            const seenTurnStart: Array<Readonly<Record<string, unknown>>> = [];
-            const sendProgress = Promise.withResolvers<void>();
-            const turnReadyToComplete = Promise.withResolvers<void>();
-            const turnStarted = Promise.withResolvers<void>();
-
-            const mockServer = yield* startMockUnixAppServer(
-              socketPath,
-              (msg, sock) => {
-                const method = msg["method"];
-                const id = msg["id"];
-                const params = Predicate.isObject(msg["params"])
-                  ? (msg["params"] as Readonly<Record<string, unknown>>)
-                  : {};
-                if (method === "initialize") {
-                  sock.send({ id, result: { ok: true } });
-                } else if (method === "config/read") {
-                  sock.send({ id, result: { config: { mcp_servers: {} } } });
-                } else if (method === "thread/start") {
-                  const isTitle =
-                    typeof params["baseInstructions"] === "string" &&
-                    params["baseInstructions"].includes(
-                      "titles for discussion threads",
-                    );
-                  if (isTitle) {
-                    sock.send({ id, result: { thread: { id: "title-thread-1" } } });
-                  } else {
-                    seenThreadStart.push(params);
-                    sock.send({ id, result: { thread: { id: "hosted-thread-1" } } });
-                  }
-                } else if (method === "turn/start") {
-                  if (params["threadId"] === "title-thread-1") {
-                    sock.send({ id, result: { turn: { id: "title-turn-1" } } });
-                    sock.send({
-                      method: "item/completed",
-                      params: {
-                        threadId: "title-thread-1",
-                        item: {
-                          type: "agentMessage",
-                          text: '{"title":"Plan clarity"}',
-                        },
-                      },
-                    });
-                    sock.send({
-                      method: "turn/completed",
-                      params: {
-                        threadId: "title-thread-1",
-                        turn: { id: "title-turn-1", status: "completed" },
-                      },
-                    });
-                    return;
-                  }
-                  seenTurnStart.push(params);
-                  // Interleaved notification BEFORE turn/start response!
-                  sock.send({
-                    method: "item/started",
-                    params: {
-                      threadId: "hosted-thread-1",
-                      turnId: "turn-1",
-                      startedAtMs: 1000,
-                      item: { id: "item-1", type: "commandExecution" },
-                    },
-                  });
-                  sock.send({ id, result: { turn: { id: "turn-1" } } });
-                  turnStarted.resolve();
-                  void sendProgress.promise.then(() => {
-                    // Rate limit warning -> CROWDED progress
-                    sock.send({
-                      method: "error",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        willRetry: true,
-                        error: {
-                          codexErrorInfo: {
-                            responseTooManyFailedAttempts: { httpStatusCode: 429 },
-                          },
-                        },
-                      },
-                    });
-                    // First commentary -> replaces CROWDED progress
-                    sock.send({
-                      method: "item/completed",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        turnId: "turn-1",
-                        completedAtMs: 1250,
-                        item: {
-                          id: "item-c1",
-                          type: "agentMessage",
-                          phase: "commentary",
-                          text: "Updating the plan heading.",
-                        },
-                      },
-                    });
-                  });
-                  void turnReadyToComplete.promise.then(() => {
-                    // Final native message must NEVER become a Leaf reply
-                    sock.send({
-                      method: "item/completed",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        turnId: "turn-1",
-                        completedAtMs: 1300,
-                        item: {
-                          id: "item-final",
-                          type: "agentMessage",
-                          phase: "final",
-                          text: "Done.",
-                        },
-                      },
-                    });
-                    // Command completion, hook completion, token usage, then turn completed.
-                    sock.send({
-                      method: "item/completed",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        turnId: "turn-1",
-                        completedAtMs: 1400,
-                        item: {
-                          id: "item-1",
-                          type: "commandExecution",
-                          status: "completed",
-                          exitCode: 0,
-                        },
-                      },
-                    });
-                    sock.send({
-                      method: "hook/completed",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        turnId: "turn-1",
-                        run: { eventName: "PreToolUse", status: "ok", durationMs: 12 },
-                      },
-                    });
-                    sock.send({
-                      method: "thread/tokenUsage/updated",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        tokenUsage: {
-                          last: {
-                            inputTokens: 200,
-                            cachedInputTokens: 50,
-                            outputTokens: 30,
-                          },
-                        },
-                      },
-                    });
-                    sock.send({
-                      method: "turn/completed",
-                      params: {
-                        threadId: "hosted-thread-1",
-                        turn: { id: "turn-1", status: "completed" },
-                      },
-                    });
-                  });
+  it.each([
+    { ends: "with its Stop hook run", stopHook: true },
+    { ends: "with no Stop hook", stopHook: false },
+  ])(
+    "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly",
+    async ({ stopHook }) => {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const root = yield* fs.makeTempDirectoryScoped({
+              prefix: "leaf-web-agent-turn-",
+            });
+            const stateRoot = pathService.join(root, "state");
+            const socketPath = pathService.join(root, "app-server.sock");
+            const pageDir = pathService.join(root, "page");
+            const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
+            const deliveryBound = Promise.withResolvers<void>();
+            const commentaryObserved = Promise.withResolvers<void>();
+            const titleGenerated = Promise.withResolvers<CapturedAgentLog>();
+            const layer = makeIsolatedWebsiteLayer({
+              stateRoot,
+              logsRef,
+              onLog: (entry) => {
+                if (entry.event === "turn_delivery_bound") {
+                  deliveryBound.resolve();
+                } else if (
+                  entry.event === "turn_item_completed" &&
+                  entry["itemId"] === "item-c1"
+                ) {
+                  commentaryObserved.resolve();
+                } else if (entry.event === "thread_title_generated") {
+                  titleGenerated.resolve(entry);
                 }
               },
-            );
+            });
 
-            const harnessScope = yield* Scope.make();
-            const harness = yield* makeWebsiteCodexHarness({
-              siteRoot: root,
-              spawnServer: () =>
-                Effect.acquireRelease(
-                  Effect.succeed({
-                    endpoint: mockServer.endpoint,
-                    pid: process.pid,
-                    isRunning: Effect.succeed(true),
-                  }),
-                  () => Effect.sync(() => mockServer.closeAllConnections()),
+            yield* Effect.gen(function* () {
+              yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+              const comment = yield* appendUserComment(
+                pageDir,
+                "Make the plan clearer",
+              );
+
+              const seenThreadStart: Array<Readonly<Record<string, unknown>>> = [];
+              const seenTurnStart: Array<Readonly<Record<string, unknown>>> = [];
+              const sendProgress = Promise.withResolvers<void>();
+              const turnReadyToComplete = Promise.withResolvers<void>();
+              const turnStarted = Promise.withResolvers<void>();
+
+              const mockServer = yield* startMockUnixAppServer(
+                socketPath,
+                (msg, sock) => {
+                  const method = msg["method"];
+                  const id = msg["id"];
+                  const params = Predicate.isObject(msg["params"])
+                    ? (msg["params"] as Readonly<Record<string, unknown>>)
+                    : {};
+                  if (method === "initialize") {
+                    sock.send({ id, result: { ok: true } });
+                  } else if (method === "config/read") {
+                    sock.send({ id, result: { config: { mcp_servers: {} } } });
+                  } else if (method === "thread/start") {
+                    const isTitle =
+                      typeof params["baseInstructions"] === "string" &&
+                      params["baseInstructions"].includes(
+                        "titles for discussion threads",
+                      );
+                    if (isTitle) {
+                      sock.send({ id, result: { thread: { id: "title-thread-1" } } });
+                    } else {
+                      seenThreadStart.push(params);
+                      sock.send({ id, result: { thread: { id: "hosted-thread-1" } } });
+                    }
+                  } else if (method === "turn/start") {
+                    if (params["threadId"] === "title-thread-1") {
+                      sock.send({ id, result: { turn: { id: "title-turn-1" } } });
+                      sock.send({
+                        method: "item/completed",
+                        params: {
+                          threadId: "title-thread-1",
+                          item: {
+                            type: "agentMessage",
+                            text: '{"title":"Plan clarity"}',
+                          },
+                        },
+                      });
+                      sock.send({
+                        method: "turn/completed",
+                        params: {
+                          threadId: "title-thread-1",
+                          turn: { id: "title-turn-1", status: "completed" },
+                        },
+                      });
+                      return;
+                    }
+                    seenTurnStart.push(params);
+                    // Interleaved notification BEFORE turn/start response!
+                    sock.send({
+                      method: "item/started",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        turnId: "turn-1",
+                        startedAtMs: 1000,
+                        item: { id: "item-1", type: "commandExecution" },
+                      },
+                    });
+                    sock.send({ id, result: { turn: { id: "turn-1" } } });
+                    turnStarted.resolve();
+                    void sendProgress.promise.then(() => {
+                      // Rate limit warning -> CROWDED progress
+                      sock.send({
+                        method: "error",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          willRetry: true,
+                          error: {
+                            codexErrorInfo: {
+                              responseTooManyFailedAttempts: { httpStatusCode: 429 },
+                            },
+                          },
+                        },
+                      });
+                      // First commentary -> replaces CROWDED progress
+                      sock.send({
+                        method: "item/completed",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          completedAtMs: 1250,
+                          item: {
+                            id: "item-c1",
+                            type: "agentMessage",
+                            phase: "commentary",
+                            text: "Updating the plan heading.",
+                          },
+                        },
+                      });
+                    });
+                    void turnReadyToComplete.promise.then(() => {
+                      // Final native message must NEVER become a Leaf reply
+                      sock.send({
+                        method: "item/completed",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          completedAtMs: 1300,
+                          item: {
+                            id: "item-final",
+                            type: "agentMessage",
+                            phase: "final",
+                            text: "Done.",
+                          },
+                        },
+                      });
+                      // Command completion, hook completion, token usage, then turn completed.
+                      sock.send({
+                        method: "item/completed",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          completedAtMs: 1400,
+                          item: {
+                            id: "item-1",
+                            type: "commandExecution",
+                            status: "completed",
+                            exitCode: 0,
+                          },
+                        },
+                      });
+                      sock.send({
+                        method: "hook/completed",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          run: {
+                            eventName: "PreToolUse",
+                            status: "ok",
+                            durationMs: 12,
+                          },
+                        },
+                      });
+                      sock.send({
+                        method: "thread/tokenUsage/updated",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          tokenUsage: {
+                            last: {
+                              inputTokens: 200,
+                              cachedInputTokens: 50,
+                              outputTokens: 30,
+                            },
+                          },
+                        },
+                      });
+                      sock.send({
+                        method: "turn/completed",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turn: { id: "turn-1", status: "completed" },
+                        },
+                      });
+                    });
+                  }
+                },
+              );
+
+              const harnessScope = yield* Scope.make();
+              const harness = yield* makeWebsiteCodexHarness({
+                siteRoot: root,
+                spawnServer: () =>
+                  Effect.acquireRelease(
+                    Effect.succeed({
+                      endpoint: mockServer.endpoint,
+                      pid: process.pid,
+                      isRunning: Effect.succeed(true),
+                    }),
+                    () => Effect.sync(() => mockServer.closeAllConnections()),
+                  ),
+              }).pipe(Effect.provideService(Scope.Scope, harnessScope));
+
+              const attached = yield* harness.attach(pageDir, comment.id);
+              expect(attached).toBe("hosted-thread-1");
+              yield* Effect.promise(() => turnStarted.promise);
+              yield* Effect.promise(() => deliveryBound.promise);
+
+              // Waiter lease is held while the turn runs.
+              const leases = yield* Leases;
+              const home = yield* StateHome;
+              expect(
+                yield* leases.leaseSpeaksHere(
+                  home.sessionLeasePath("hosted-thread-1", "wait"),
                 ),
-            }).pipe(Effect.provideService(Scope.Scope, harnessScope));
+              ).toBe(true);
 
-            const attached = yield* harness.attach(pageDir, comment.id);
-            expect(attached).toBe("hosted-thread-1");
-            yield* Effect.promise(() => turnStarted.promise);
-            yield* Effect.promise(() => deliveryBound.promise);
+              // Verify thread/start and turn/start wire contract.
+              expect(seenThreadStart).toHaveLength(1);
+              expect(seenThreadStart[0]!["model"]).toBe(HOSTED_MODEL);
+              expect(seenThreadStart[0]!["sandbox"]).toBe("danger-full-access");
+              expect(seenThreadStart[0]!["approvalPolicy"]).toBe("never");
+              expect(seenThreadStart[0]!["config"]).toEqual({
+                ...THREAD_CONFIG,
+                model_reasoning_effort: "low",
+              });
+              expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
+                "leaf thread reply",
+              );
+              expect(seenTurnStart).toHaveLength(1);
+              expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");
+              expect(
+                (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
+              ).toBe("leaf_delivery");
 
-            // Waiter lease is held while the turn runs.
-            const leases = yield* Leases;
-            const home = yield* StateHome;
-            expect(
-              yield* leases.leaseSpeaksHere(
-                home.sessionLeasePath("hosted-thread-1", "wait"),
-              ),
-            ).toBe(true);
-
-            // Verify thread/start and turn/start wire contract.
-            expect(seenThreadStart).toHaveLength(1);
-            expect(seenThreadStart[0]!["model"]).toBe(HOSTED_MODEL);
-            expect(seenThreadStart[0]!["sandbox"]).toBe("danger-full-access");
-            expect(seenThreadStart[0]!["approvalPolicy"]).toBe("never");
-            expect(seenThreadStart[0]!["config"]).toEqual({
-              ...THREAD_CONFIG,
-              model_reasoning_effort: "low",
-            });
-            expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
-              "leaf thread reply",
-            );
-            expect(seenTurnStart).toHaveLength(1);
-            expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");
-            expect(
-              (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
-            ).toBe("leaf_delivery");
-
-            // Emit CROWDED + commentary progress BEFORE the real answer arrives.
-            // Wait until `sayProgress` actually writes the commentary reply to
-            // `events.jsonl` (since `turn_item_completed` logs before `sayProgress`).
-            sendProgress.resolve();
-            yield* Effect.promise(() => commentaryObserved.promise);
-            let commentaryRecorded = false;
-            for (let attempt = 0; attempt < 200; attempt += 1) {
-              const current = yield* readEvents(pageDir);
-              if (
-                current.some(
-                  (e) =>
-                    e.kind === "reply" &&
-                    e.text === "Updating the plan heading." &&
-                    e.ephemeral === true,
-                )
-              ) {
-                commentaryRecorded = true;
-                break;
+              // Emit CROWDED + commentary progress BEFORE the real answer arrives.
+              // Wait until `sayProgress` actually writes the commentary reply to
+              // `events.jsonl` (since `turn_item_completed` logs before `sayProgress`).
+              sendProgress.resolve();
+              yield* Effect.promise(() => commentaryObserved.promise);
+              let commentaryRecorded = false;
+              for (let attempt = 0; attempt < 200; attempt += 1) {
+                const current = yield* readEvents(pageDir);
+                if (
+                  current.some(
+                    (e) =>
+                      e.kind === "reply" &&
+                      e.text === "Updating the plan heading." &&
+                      e.ephemeral === true,
+                  )
+                ) {
+                  commentaryRecorded = true;
+                  break;
+                }
+                yield* Effect.sleep("10 millis");
               }
-              yield* Effect.sleep("10 millis");
-            }
-            expect(commentaryRecorded).toBe(true);
+              expect(commentaryRecorded).toBe(true);
 
-            // Post real agent answer via Thread.postAnswer before turn finishes.
-            const thread = yield* Thread;
-            const presence = yield* Presence;
-            const work = yield* presence.readWork(pageDir, yield* readEvents(pageDir));
-            const answerRef = work.work.answers[0]!.answer.ref!;
-            expect(answerRef).toBeDefined();
-            yield* thread.postAnswer(answerRef, {
-              text: "Clarified the plan.",
-              identity: { agent: "Agent", session: "hosted-thread-1" },
-            });
+              // Post real agent answer via Thread.postAnswer before turn finishes.
+              const thread = yield* Thread;
+              const presence = yield* Presence;
+              const work = yield* presence.readWork(
+                pageDir,
+                yield* readEvents(pageDir),
+              );
+              const answerRef = work.work.answers[0]!.answer.ref!;
+              expect(answerRef).toBeDefined();
+              yield* thread.postAnswer(answerRef, {
+                text: "Clarified the plan.",
+                identity: { agent: "Agent", session: "hosted-thread-1" },
+              });
 
-            turnReadyToComplete.resolve();
-            yield* harness.awaitFollowers;
-            const titleLog = yield* Effect.promise(() => titleGenerated.promise);
+              // Codex runs its Stop hook, which closes the turn, before it reports the end.
+              if (stopHook) {
+                const sessions = yield* Sessions;
+                yield* sessions.closeTurn("hosted-thread-1", { turnId: "turn-1" });
+              }
+              turnReadyToComplete.resolve();
+              yield* harness.awaitFollowers;
+              const titleLog = yield* Effect.promise(() => titleGenerated.promise);
 
-            const events = yield* readEvents(pageDir);
-            const replies = events.filter((e) => e.kind === "reply");
-            // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
-            expect(
-              replies.some((r) => r.text === CROWDED && r.ephemeral === true),
-            ).toBe(true);
-            expect(
-              replies.some(
-                (r) => r.text === "Updating the plan heading." && r.ephemeral === true,
-              ),
-            ).toBe(true);
-            expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
-            expect(replies.some((r) => r.text === "Done.")).toBe(false);
-            expect(replies.some((r) => r.failure !== undefined)).toBe(false);
-            expect(events.some((e) => e.kind === "handover")).toBe(true);
-            expect(
-              titleLog["written"],
-              `thread_title_generated=${JSON.stringify(titleLog)}`,
-            ).toBe(true);
-            expect(
-              events.some(
-                (e) => e.kind === "thread_title" && e.title === "Plan clarity",
-              ),
-              `thread_title_generated=${JSON.stringify(titleLog)}`,
-            ).toBe(true);
+              const events = yield* readEvents(pageDir);
+              const replies = events.filter((e) => e.kind === "reply");
+              // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
+              expect(
+                replies.some((r) => r.text === CROWDED && r.ephemeral === true),
+              ).toBe(true);
+              expect(
+                replies.some(
+                  (r) =>
+                    r.text === "Updating the plan heading." && r.ephemeral === true,
+                ),
+              ).toBe(true);
+              expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
+              expect(replies.some((r) => r.text === "Done.")).toBe(false);
+              expect(replies.some((r) => r.failure !== undefined)).toBe(false);
+              expect(events.some((e) => e.kind === "handover")).toBe(true);
+              expect(
+                titleLog["written"],
+                `thread_title_generated=${JSON.stringify(titleLog)}`,
+              ).toBe(true);
+              expect(
+                events.some(
+                  (e) => e.kind === "thread_title" && e.title === "Plan clarity",
+                ),
+                `thread_title_generated=${JSON.stringify(titleLog)}`,
+              ).toBe(true);
 
-            // Observations recorded items, hook, token usage, and following completion.
-            const obs = yield* readObservations(pageDir);
-            expect(
-              obs.some(
-                (r) => r["type"] === "turn_item_started" && r["itemId"] === "item-1",
-              ),
-            ).toBe(true);
-            expect(
-              obs.some(
-                (r) =>
-                  r["type"] === "turn_item_completed" &&
-                  r["itemId"] === "item-1" &&
-                  r["durationMs"] === 400 &&
-                  r["exitCode"] === 0,
-              ),
-            ).toBe(true);
-            expect(obs.some((r) => r["type"] === "turn_hook_completed")).toBe(true);
-            const terminalObs = obs.find(
-              (r) => r["type"] === HOSTED_TURN_RECORDS.terminal,
-            );
-            expect(terminalObs).toBeDefined();
-            expect(terminalObs!["modelRequests"]).toBe(1);
-            expect(terminalObs!["inputTokens"]).toBe(200);
-            expect(terminalObs!["cachedInputTokens"]).toBe(50);
-            expect(terminalObs!["outputTokens"]).toBe(30);
-            expect(
-              obs.some(
-                (r) =>
-                  r["type"] === HOSTED_TURN_RECORDS.following &&
-                  r["completed"] === true,
-              ),
-            ).toBe(true);
-            // Ephemeral progress saw both CROWDED and commentary (or at least recorded them before answer).
-            expect(CROWDED.length).toBeGreaterThan(0);
+              // Observations recorded items, hook, token usage, and following completion.
+              const obs = yield* readObservations(pageDir);
+              expect(
+                obs.some(
+                  (r) => r["type"] === "turn_item_started" && r["itemId"] === "item-1",
+                ),
+              ).toBe(true);
+              expect(
+                obs.some(
+                  (r) =>
+                    r["type"] === "turn_item_completed" &&
+                    r["itemId"] === "item-1" &&
+                    r["durationMs"] === 400 &&
+                    r["exitCode"] === 0,
+                ),
+              ).toBe(true);
+              expect(obs.some((r) => r["type"] === "turn_hook_completed")).toBe(true);
+              const terminalObs = obs.find(
+                (r) => r["type"] === HOSTED_TURN_RECORDS.terminal,
+              );
+              expect(terminalObs).toBeDefined();
+              expect(terminalObs!["modelRequests"]).toBe(1);
+              expect(terminalObs!["inputTokens"]).toBe(200);
+              expect(terminalObs!["cachedInputTokens"]).toBe(50);
+              expect(terminalObs!["outputTokens"]).toBe(30);
+              expect(
+                obs.some(
+                  (r) =>
+                    r["type"] === HOSTED_TURN_RECORDS.following &&
+                    r["completed"] === true,
+                ),
+              ).toBe(true);
+              // Ephemeral progress saw both CROWDED and commentary (or at least recorded them before answer).
+              expect(CROWDED.length).toBeGreaterThan(0);
 
-            // Closing harness scope releases the waiter lease.
-            yield* Scope.close(harnessScope, Exit.void);
-            expect(
-              yield* leases.leaseSpeaksHere(
-                home.sessionLeasePath("hosted-thread-1", "wait"),
-              ),
-            ).toBe(false);
-          }).pipe(Effect.provide(layer));
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+              // Closing harness scope releases the waiter lease.
+              yield* Scope.close(harnessScope, Exit.void);
+              expect(
+                yield* leases.leaseSpeaksHere(
+                  home.sessionLeasePath("hosted-thread-1", "wait"),
+                ),
+              ).toBe(false);
+            }).pipe(Effect.provide(layer));
+          }),
+        ).pipe(Effect.provide(BunServices.layer)),
+      );
+    },
+  );
 
   it("writes turn_failed on unanswered turn, dropped stream, silence timeout, and harness close", async () => {
     await Effect.runPromise(

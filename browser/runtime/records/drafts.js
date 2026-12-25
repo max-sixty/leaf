@@ -77,10 +77,11 @@
    none, and answers with what it holds (`drafts.py`), so words another tab or device
    wrote in the meantime come back in its place. Nothing says the user no longer
    wants this document's words since then (SOUL.md, "Leaf drops words the user typed
-   only when it knows they no longer want them"), so the draft becomes both, in
-   one generation written over the other's (`adopt`). Words written apart are rare, and
-   the maintainer asked for the simplest rule that loses none: a three-way text merge would need every copy to keep the text it started from, and
-   still leave conflicting edits for the user to sort.
+   only when it knows they no longer want them"), so the draft becomes both, in one
+   generation written over the other's (`adopt`). Words written apart are rare, and the
+   maintainer asked for the simplest rule that loses none: a three-way text merge would
+   need every copy to keep the text it started from, and still leave conflicting edits
+   for the user to sort.
 
    A comment's drawing can change without a word changing. A pending edit remembers
    the drawing it started from so typing beside it neither restores an erased drawing

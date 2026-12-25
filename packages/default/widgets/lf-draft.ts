@@ -16,7 +16,8 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Both save only
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
+ * an iPhone's keyboard is a press away too. All save only
  * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
  * which the agent may have written since, stay in the open editor at a press away, for
  * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
@@ -77,6 +78,7 @@ import {
   draft,
   focusDestination,
   scrollIntoView,
+  onPress,
   onPressAway,
   pageLinks,
   sourceById,
@@ -343,7 +345,10 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
-//   `input` events save its words to the draft store and report them.
+//   `input` events save its words to the draft store and report them. The tick over an
+//   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
+//   press on the draft's own marks also does. Where focus went is read a task later, as
+//   Firefox names a frame that took it only then.
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
@@ -489,6 +494,28 @@ const HostDraft = Mount.makeStream(
           },
           { signal },
         );
+        let pressed = false;
+        const stopPresses = onPress(() => {
+          pressed = true;
+          return () => () => {
+            pressed = false;
+          };
+        });
+        host.addEventListener(
+          "focusout",
+          (event) => {
+            if (pressed || event.relatedTarget || event.target !== editor) return;
+            setTimeout(() => {
+              if (
+                host.isConnected &&
+                document.hasFocus() &&
+                document.activeElement === document.body
+              )
+                send(DraftMessage.PressedAway());
+            });
+          },
+          { signal },
+        );
         const withdrawn = (text: string | null) =>
           text !== null && !unsentEdit(args.id);
         const watch = (input: Editor | null) => {
@@ -599,6 +626,7 @@ const HostDraft = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
+            stopPresses();
             arming.reset();
             standing?.();
             folding?.cancel();

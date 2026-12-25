@@ -304,6 +304,7 @@ export type EventAnswer = Readonly<{
 export type ServerClientService = Readonly<{
   pageUrl: (path: string) => string;
   takeLeafUnload: () => boolean;
+  leafReloads: () => boolean;
   reloadDocument: () => void;
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
@@ -412,6 +413,7 @@ function createServerClient({
   });
 
   let unloadAsked = false;
+  let leafReloading = false;
   let layerReloading = false;
   let agentStopped = false;
   // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
@@ -430,6 +432,7 @@ function createServerClient({
 
   function reloadDocumentFn() {
     unloadAsked = true;
+    leafReloading = true;
     location.reload();
   }
 
@@ -771,6 +774,7 @@ function createServerClient({
         unloadAsked = false;
         return asked;
       },
+      leafReloads: () => leafReloading,
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
       takeReload: () => {

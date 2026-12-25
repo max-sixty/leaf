@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
-from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     declare_work,
@@ -15,6 +14,7 @@ from interact_support import (
     working,
     write_handover,
 )
+from leaf_support import now_iso, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
@@ -28,9 +28,6 @@ from render_harness import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
@@ -103,7 +100,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     durable phase or the interaction seat."""
     url = serve(LONG_PAGE, comments=2)
     d = serve.page_dir
-    comments = [e for e in events_model.read_events(d) if e["kind"] == "comment"]
+    comments = [e for e in read_events(d) if e["kind"] == "comment"]
     held, other = comments[0]["id"], comments[1]["id"]
     unpicked = append_carried_log_record(
         d,
@@ -174,11 +171,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     sessions_model.open_session_turn("s")
 
     def start(item, line):
-        started = CliRunner().invoke(
-            cli_model.cli,
-            ["task", "status", str(d), item, "running", "--text", line],
-        )
-        assert started.exit_code == 0, started.output
+        run_leaf("task", "status", d, item, "running", "--text", line)
         told(page)
 
     start(held, "reading the reconnect traces")
@@ -276,20 +269,16 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Once the answer has settled the input, renewed work opens a task in a new
     # thread reply rather than opened without a message.
-    tasked = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(d),
-            held,
-            "--text",
-            "I'll re-run it against the rolling deploy.",
-            "--task",
-            "Re-run against the rolling deploy",
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        d,
+        held,
+        "--text",
+        "I'll re-run it against the rolling deploy.",
+        "--task",
+        "Re-run against the rolling deploy",
     )
-    assert tasked.exit_code == 0, tasked.output
     working(d, "re-running it against the rolling deploy", subject=held)
     told(page)
     expect(held_workflow).to_have_count(0)
@@ -367,7 +356,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     says otherwise."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p1", "Paragraph 1.")]))
     d = serve.page_dir
-    held = next(e for e in events_model.read_events(d) if e["kind"] == "comment")["id"]
+    held = next(e for e in read_events(d) if e["kind"] == "comment")["id"]
     work_line = workflow_of(open_panel_thread(page, held), held)
     work_button = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     page_work = re.compile(r"^\s*rerunning the failing shard")
@@ -391,7 +380,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     # as it changed hands.
     held_since = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     record_claim(d, id="s", ts=held_since)
-    claim(cleanup_model.now_iso())
+    claim(now_iso())
     # A claim somebody is keeping says nothing about silence.
     expect(work_line).to_have_count(1)
     expect(work_line).to_have_text("On it")
@@ -456,7 +445,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     # And it goes when the claim is kept again, so the word tracks the claim rather
     # than latching on the first time it is late.
     record_claim(d, id="s", ts=held_since)
-    claim(cleanup_model.now_iso())
+    claim(now_iso())
     expect(work_line).to_have_text("On it")
     expect(work_line).to_have_count(1)
     expect(work_button).to_have_attribute("data-lf-agent-workflow", "working")

@@ -165,7 +165,7 @@ export const parseInlineMarkdown = (text: string) =>
   md.parseInline(text, {})[0]?.children ?? [];
 
 /** The words a Markdown file's preview shows, collapsed. */
-export const fileWords = (text: string): string =>
+const fileWords = (text: string): string =>
   collapse(renderedWords(fileMd.render(text, {})));
 
 /** Render an agent message's Markdown with raw HTML kept when it holds raw HTML, else `""`. */

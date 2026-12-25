@@ -22,11 +22,11 @@ import { pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import { buildThreads, threadNames } from "../records/threads";
 import { PageServices } from "../serving/service-record";
-import { holdsWords } from "../source/anchor-capture";
 import { analyzeCss } from "../source/css";
-import { dataBindings, readData, sourceReading } from "../source/data";
+import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
+import { collapse, valueCopies } from "../source/passages";
 import { declarationAdvice } from "../source/registry";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
@@ -132,15 +132,14 @@ const droppedQuotes = Effect.fnUntraced(function* (
     ) {
       continue;
     }
-    const bound = dataBindings(document.lfElements, registry).some(
-      (seat) => seat.record.attrs["id"] === element && seat.source === source,
-    );
-    const reading = bound ? yield* sourceReading(pageDir, source, registry) : null;
+    const widget = document.byId.get(element);
+    if (widget === undefined) continue;
+    const drawn = yield* drawnReadings(pageDir, widget, registry);
+    const reading = drawn.get(source);
     if (
-      reading === null ||
-      reading.error !== undefined ||
+      reading === undefined ||
       reading.revision === source_revision ||
-      holdsWords(reading.value, quote)
+      valueCopies(reading.value, collapse(quote)) > 0
     ) {
       continue;
     }

@@ -168,9 +168,8 @@ else.
 options, or the lists say only "Answered".
 
 **What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in the tab that made it. In another tab, Undo
-says `recorded “ask”`, with the verb's own name, so name a verb in a word the user would
-know.
+Friday"`, and Undo names the press by it in every tab. Without one, Undo says `recorded
+“ask”`, with the verb's own name.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors and Send are

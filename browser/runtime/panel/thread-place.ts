@@ -53,10 +53,9 @@ function placeFor(
   editing: boolean,
 ) {
   const box = placeBox(subject);
-  const { offsetTop, pageTop } = visualViewport;
   // Safari counts boxes from the corner of what shows of that window (dom/geometry.ts,
-  // `visibleWindow`).
-  const corner = offsetTop - Math.max(0, pageTop - scrollY);
+  // `visibleWindow`). As a keyboard goes, the window comes to stand at that corner.
+  const corner = start && start - Math.max(0, visualViewport.pageTop - scrollY);
   const top = box.top + corner;
   const bottom = box.bottom + corner;
   const middle = start + height / 2;

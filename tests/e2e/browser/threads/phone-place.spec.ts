@@ -344,7 +344,8 @@ test(
     await selectionField(page).tap();
     const box = page.locator(".lf-anchored-comment-box");
     await expect(box.locator("leaf-text")).toBeFocused();
-    await cover(page, KEYBOARD);
+    // Safari has the window moved up behind the keyboard until the keyboard has gone.
+    await cover(page, KEYBOARD, KEYBOARD);
     await page.keyboard.insertText("Is this one right?");
     await sending(page, "the comment", () =>
       box.getByRole("button", { name: "Comment", exact: true }).tap(),

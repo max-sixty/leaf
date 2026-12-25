@@ -61,6 +61,7 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
+  scriptKind,
 } from "../source/html";
 import { type ComposedRegistry, verbWriters } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
@@ -506,31 +507,34 @@ const moduleUrls = (
     }
   };
 
-  // Include page-authored script module dependencies.
+  const enqueueScriptModule = (logical: string): void => {
+    const resolved = executing.widgetAliases[logical] ?? logical;
+    if (executing.resources.get(resolved)?.mime === "application/javascript") {
+      enqueue(logical);
+    }
+  };
+
+  // Include page-authored script module dependencies (HTML `src` resolves
+  // relative URLs like `page/entry.js`, and aliases resolve before MIME checks).
   for (const script of document.externalScripts) {
+    const kind = scriptKind(script.attrs);
+    if (kind !== "module" && kind !== "classic") continue;
     const src = script.attrs["src"];
-    if (src !== undefined) {
-      const resolved = resolveModuleSpecifier(src, "/index.html");
-      if (
-        resolved !== null &&
-        executing.resources.get(resolved)?.mime === "application/javascript"
-      ) {
-        enqueue(resolved);
-      }
+    if (src === undefined) continue;
+    const resolved = dependencyReference(src, "/index.html", { module: true });
+    if (Result.isSuccess(resolved) && resolved.success !== null) {
+      enqueueScriptModule(resolved.success);
     }
   }
   for (const script of document.inlineScripts) {
+    const kind = scriptKind(script.attrs);
+    if (kind !== "module" && kind !== "classic") continue;
     for (const [start, end] of extractJsImportSpans(script.body)) {
       const resolved = resolveModuleSpecifier(
         script.body.slice(start + 1, end - 1),
         "/index.html",
       );
-      if (
-        resolved !== null &&
-        executing.resources.get(resolved)?.mime === "application/javascript"
-      ) {
-        enqueue(resolved);
-      }
+      if (resolved !== null) enqueueScriptModule(resolved);
     }
   }
 
@@ -674,7 +678,7 @@ const composeOffline = (options: {
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
-      const embedded = inliner.address(path);
+      const embedded = inliner.address(quotePath(path));
       if (embedded !== undefined) embeddedResources[path] = embedded;
     }
   }

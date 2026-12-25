@@ -30,7 +30,6 @@ reading it returns is caused by the markup and the log the test wrote and by
 nothing else on the machine.
 """
 
-from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -50,7 +49,6 @@ from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.page import read_served_page
 from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.serving.served_state.tail import answer
-from leaf.source.data import data_version, value_revision
 from leaf.source.reading import SourceReading
 from leaf.source.structure import SourceDocument
 
@@ -119,24 +117,6 @@ def leaf_page(
 </body>
 </html>
 """
-
-
-def served_data(sources: Mapping[str, tuple[str, object]], contract: str) -> dict:
-    """The data a page holds whose sources each hold a value under `contract`, keyed
-    by source to the run that wrote it and the value, as `data.read_data` reads them:
-    each source's revision is its value's (`value_revision`), so a rerun of the same
-    value keeps it, and the version is theirs together (`data_version`)."""
-    readings = {
-        source: {
-            "contract": contract,
-            "revision": value_revision(value),
-            "run": run,
-            "updated": NOW,
-            "value": value,
-        }
-        for source, (run, value) in sources.items()
-    }
-    return {"version": data_version(readings), "sources": readings}
 
 
 def served_reading(

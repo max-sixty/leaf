@@ -112,6 +112,9 @@ export class RefusedError extends Schema.TaggedError<
   }
 }
 
+export const asRefusal = (err: Error): RefusedError =>
+  err instanceof RefusedError ? err : new RefusedError({ reason: err.message });
+
 /**
  * Quiet non-zero process exit for a command whose output already carried the
  * result (such as a check report or a package script's own status).

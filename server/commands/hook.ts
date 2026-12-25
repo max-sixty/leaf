@@ -14,7 +14,7 @@ import {
   usageExitCode,
 } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
-import { ExitStatusError, RefusedError } from "../platform/refusals";
+import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
 
 const ENVIRONMENT_HARNESS_NAMES = [
@@ -87,12 +87,13 @@ export const hookCommand = Command.make(
       const stdinText = yield* readStdin;
       const payload = yield* parseHookPayload(stdinText);
       const hooks = yield* Hooks;
-      yield* hooks.dispatchHook(harness, payload, {
-        ifClaimed,
-        watch,
-        pages,
-        fork,
-      });
+      yield* hooks
+        .dispatchHook(harness, payload, { ifClaimed, watch, pages, fork })
+        .pipe(
+          Effect.mapError((err) =>
+            err instanceof ExitStatusError ? err : asRefusal(err),
+          ),
+        );
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   printsItself,
@@ -129,7 +130,7 @@ export const sessionEndCommand = Command.make(
             ? DateTime.makeUnsafe((endedAt.value + 1) * 1000)
             : undefined,
         })
-        .pipe(Effect.ignore);
+        .pipe(Effect.mapError(asRefusal));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   printsItself,

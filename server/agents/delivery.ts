@@ -952,7 +952,7 @@ const applyHandlingClauses = (
 // Delivery Service (`Context.Service`)
 // ============================================================================
 
-type DeliveryInfraError =
+export type DeliveryInfraError =
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError

@@ -1010,4 +1010,32 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.include(JSON.parse(named.stdout).error, claim);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("a prompt hook that can't record its delivery fails, saying why", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unrecorded-" });
+      const stateHome = pathService.join(dir, "state");
+      const env = sessionEnv(stateHome, "unrecorded");
+      const page = yield* stampedPage(env, pathService.join(dir, "page"));
+      yield* leafJson(env, "page", "claim", page);
+      yield* comment(page, "Please look at this");
+      const deliveries = pathService.join(stateHome, "leaf", "deliveries");
+      yield* fs.writeFileString(deliveries, "");
+      const hooked = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "unrecorded",
+          hook_event_name: "UserPromptSubmit",
+          prompt_id: "p1",
+          prompt: "go",
+          cwd: dir,
+        }),
+        { env },
+      );
+      assert.strictEqual(hooked.exitCode, 1, hooked.stdout);
+      assert.include(JSON.parse(hooked.stderr).error, deliveries);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

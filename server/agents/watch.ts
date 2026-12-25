@@ -18,8 +18,9 @@ import { writeFdLine } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import {
-  RefusedError,
+  type RefusedError,
   type StructuredFinding,
+  asRefusal,
   findingToJson,
   formatFindingText,
 } from "../platform/refusals";
@@ -206,9 +207,6 @@ const checkServerState = (
     }
     return { lost: state === "lost", revive };
   });
-
-const asRefusal = (err: Error): RefusedError =>
-  err instanceof RefusedError ? err : new RefusedError({ reason: err.message });
 
 export interface CmdWaitResult {
   readonly exitCode: number;

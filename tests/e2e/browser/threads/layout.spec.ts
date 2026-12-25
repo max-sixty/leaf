@@ -1368,7 +1368,6 @@ test("Save takes the press where a thread's jump stood before the edit", async (
     viewport: { width: 390, height: 844 },
   });
   await openPage(page, served.url);
-  await openThreads(page);
   const thread = await openPanelThread(page, root);
   const jump = thread.locator('.lf-thread-jump[data-lf-jump="start"]');
   const middle = async (press: Locator) => {

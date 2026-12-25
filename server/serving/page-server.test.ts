@@ -1352,6 +1352,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
   it("serves pages with stray text or <p> inside <head> cleanly, and returns a non-empty 500 with server_fault log on unexpected render defects", async () => {
     let savedPageDir = "";
+    let rev1DocName = "";
     const keepRoot = await Effect.runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1420,6 +1421,13 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               '<template id="lf-source"><main class="layout-column"><h1>Still opens</h1><p id="two">Second line.</p></main>',
             );
 
+            const events = yield* readEvents(pageDir);
+            const rev1 = events.find(
+              (ev) => ev.kind === "activation" && ev.revision === 1,
+            );
+            expect(rev1?.activation).toBeDefined();
+            rev1DocName = `${rev1!.activation}.html`;
+
             // Overwrite captured revision HTML files with a defect-triggering doc
             // (no explicit <body>) before starting a fresh server with empty cache.
             const revDir = pathService.join(pageDir, "revisions");
@@ -1448,11 +1456,14 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               pageDir: savedPageDir,
             });
             const brokenRes = yield* Effect.promise(() =>
-              fetch(`${brokenServer.origin}${brokenServer.pageRoot}/?rev=1`, {
-                headers: {
-                  Cookie: `${brokenServer.cookieName}=${brokenServer.token}`,
+              fetch(
+                `${brokenServer.origin}${brokenServer.pageRoot}/revisions/${rev1DocName}`,
+                {
+                  headers: {
+                    Cookie: `${brokenServer.cookieName}=${brokenServer.token}`,
+                  },
                 },
-              }),
+              ),
             );
             expect(brokenRes.status).toBe(500);
             const brokenBody = yield* Effect.promise(() => brokenRes.text());

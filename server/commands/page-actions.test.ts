@@ -1058,13 +1058,19 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         );
         assert.strictEqual(positionalRes.exitCode, 2);
 
-        // `leaf server run` emits refusal JSON on stdout (not stderr).
+        // `leaf server run` and `leaf wait` emit refusal JSON on stdout (not stderr).
         const badServerRun = yield* runMainCli(
           ["server", "run", pathService.join(dir, "nowhere")],
           { env },
         );
         assert.strictEqual(badServerRun.exitCode, 1);
         assert.include(JSON.parse(badServerRun.stdout).error, "no page at");
+
+        const badWait = yield* runMainCli(["wait", pathService.join(dir, "nowhere")], {
+          env,
+        });
+        assert.strictEqual(badWait.exitCode, 1);
+        assert.include(JSON.parse(badWait.stdout).error, "no page at");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,
   );

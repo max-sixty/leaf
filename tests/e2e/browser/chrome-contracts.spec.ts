@@ -1880,6 +1880,7 @@ test(
     await page.setViewportSize({ width: 402, height: 714 });
     await page.addInitScript(OVERLAID_KEYBOARD);
     for (const [id, top] of [
+      ["tall", -6],
       ["tall", 12],
       ["tall", 140],
       ["tall", 600],

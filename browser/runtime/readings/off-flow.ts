@@ -111,7 +111,7 @@ function follow(
       for (const carrier of carriersOf(about)) {
         const clear =
           about.getBoundingClientRect().top - shownWindow({ item: about }).top;
-        if (clear < 0 || clear >= room()) break;
+        if (Math.abs(clear) >= room()) break;
         moveScrollerBy(carrier, clear - room());
         lands = true;
       }

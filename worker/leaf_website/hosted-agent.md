@@ -97,12 +97,12 @@ no project here to change, and a reply is refused, so show them on the page what
 come of it. One command writes it where they pressed and ends the event's task:
 
 ```sh
-answer-choice <the event's widget> 'the soft shadow scale' 'write these shadows into the stylesheet'
+answer-choice <the event's widget> '<what they chose>' '<the agent would do next>'
 ```
 
-The page then says “You chose the soft shadow scale. In your own project, the agent would
-write these shadows into the stylesheet. This is a demo, so nothing else changes here.”
-Give it two short phrases that finish those sentences, at most 110 characters together:
+The page then says “You chose <the first>. In your own project, the agent would <the
+second>. This is a demo, so nothing else changes here.” Give it two short phrases that
+finish those sentences, about eight words each:
 
 - What they chose, in a few words that name it and neither describe nor count what is in
   it. Where it is something to do, start with “to”, as in `'to raise it to 90%'`.

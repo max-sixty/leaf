@@ -6,13 +6,7 @@ import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { type EventRecord, type PageLog, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
-import {
-  type FoldedThread,
-  exchange,
-  isReactionChip,
-  settle,
-  spokenMessages,
-} from "../records/threads";
+import { unansweredUpdates, unlinedTurns } from "../records/threads";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -45,45 +39,6 @@ export interface LineRoundBasis {
 
 const roundId = (basis: LineRoundBasis): string =>
   `${pageKeyOfCanonical(basis.page)}:${basis.inputs[basis.inputs.length - 1] ?? ""}`;
-
-/** User turns in `thread` still owed an answer (`events.unanswered_updates`). */
-const unansweredUpdates = (thread: FoldedThread): ReadonlyArray<EventRecord> => {
-  const waiting = new Set(settle(thread).waiting.map((t) => t.id));
-  return exchange(thread).filter(
-    (message) => message.author !== "agent" && waiting.has(message.id),
-  );
-};
-
-/**
- * Waiting user turns in `thread` while open and before the agent has spoken
- * since the oldest of them (`events.unlined`).
- */
-const unlinedTurns = (
-  thread: FoldedThread,
-  through?: number,
-): ReadonlyArray<EventRecord> => {
-  if (thread.resolved !== null) return [];
-  const waiting = unansweredUpdates(thread).filter(
-    (turn) => through === undefined || turn.seq <= through,
-  );
-  if (waiting.length === 0 || waiting.every((turn) => isReactionChip(turn, thread))) {
-    return [];
-  }
-  const oldestSeq = waiting[0]!.seq;
-  for (const message of spokenMessages(thread)) {
-    if (message.author !== "agent") continue;
-    const moments =
-      through === undefined ? [message.seq, message.edited?.seq ?? 0] : [message.seq];
-    if (
-      moments.some(
-        (said) => oldestSeq < said && (through === undefined || said <= through),
-      )
-    ) {
-      return [];
-    }
-  }
-  return waiting;
-};
 
 /** Instruction the pages follower lists for one round awaiting a line (`forks.listed`). */
 const lineListed = (

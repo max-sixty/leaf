@@ -27,7 +27,7 @@ import {
   readJsonBlock,
   reminded,
 } from "./delivery";
-import { readEvents } from "../records/events";
+import { readEvents, readPageLog } from "../records/events";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
@@ -467,5 +467,59 @@ describe("agents/delivery", () => {
           assert.strictEqual(wakeQuote, "The user chose “Cookie store”");
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("suggests a summary in a long thread's delivery unless a fork makes it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-hint-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(page);
+      yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
+      yield* fs.writeFileString(
+        pathService.join(page, "layer.json"),
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["default"],
+        }),
+      );
+      yield* fs.writeFileString(
+        pathService.join(page, "index.html"),
+        "<!doctype html><html><head><title>Tea</title></head><body><p>Tea</p></body></html>",
+      );
+      yield* Effect.gen(function* () {
+        const delivery = yield* Delivery;
+        yield* withActivatedPage(page, () => Effect.void);
+        const say = (event: Record<string, unknown>) =>
+          withPageTransaction(page, {}, (txn) =>
+            txn.appendAdmitted({ revision: 1, ...event }),
+          ).pipe(Effect.map(({ record }) => record));
+        const hinted = (message: EventRecord) =>
+          Effect.gen(function* () {
+            const log = (yield* readPageLog(page))!;
+            const batch = yield* delivery.batchData(page, log, [message], {
+              besideLine: true,
+            });
+            return batch.threads[0]!["summary_hint"];
+          });
+
+        const root = yield* say({ kind: "comment", author: "user", text: "Tea?" });
+        const reply = { kind: "reply", parent: root.id };
+        let responds = root.id;
+        for (const text of ["Green", "Black", "White"]) {
+          yield* say({ ...reply, author: "agent", text, responds });
+          responds = (yield* say({ ...reply, author: "user", text: "And?" })).id;
+        }
+        yield* say({ ...reply, author: "agent", text: "Mint", responds });
+
+        const first = yield* say({ ...reply, author: "user", text: "Which today?" });
+        assert.isUndefined(yield* hinted(first));
+        const line = { author: "agent", text: "Looking", ephemeral: true };
+        yield* say({ ...reply, ...line });
+        const second = yield* say({ ...reply, author: "user", text: "And tomorrow?" });
+        assert.isDefined(yield* hinted(second));
+      }).pipe(Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

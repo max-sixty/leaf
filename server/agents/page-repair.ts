@@ -392,8 +392,8 @@ const utf8Encoder = new TextEncoder();
 
 /**
  * Make a stale passage's fix (`fixedSource`) and activate it, inside `txn`. Returns
- * `null` where Leaf can't make it or the page's check refuses it, leaving the source as
- * it was.
+ * `null` where Leaf can't make it or the page's check refuses it. The source is left as
+ * it was then, and where activating the fix fails.
  */
 export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   pageDir: string,
@@ -430,9 +430,10 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   if (made === undefined) return null;
   const [fixed, change] = made;
 
+  const putBack = write(reading.document.html).pipe(Effect.ignore);
   yield* write(fixed);
-  if ((yield* activated) === null) {
-    yield* write(reading.document.html).pipe(Effect.ignore);
+  if ((yield* activated.pipe(Effect.onError(() => putBack))) === null) {
+    yield* putBack;
     return null;
   }
   return change;

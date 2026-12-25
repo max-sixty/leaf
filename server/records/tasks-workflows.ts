@@ -547,7 +547,8 @@ export const unreadContent = (
       }
       continue;
     }
-    if (event.author !== "user" || withdrawn.has(event.id)) continue;
+    if (event.author !== "user" || event.kind === "edit" || withdrawn.has(event.id))
+      continue;
     for (const threadId of eventThreads(
       event,
       reading.threadByName,

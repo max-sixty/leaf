@@ -192,6 +192,21 @@ describe("server/serving/drafts", () => {
           );
           const afterSend = yield* readDrafts(pageDir);
           expect(afterSend.drafts["comment:p1"]).toBeUndefined();
+
+          // A write the browser gave up on is refused once a later one has named it,
+          // though the draft they were for has been sent since
+          const settled = yield* writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: ["given_up"],
+            record: { attempt: "sent_attempt_00001", text: "Will send" },
+          });
+          expect(settled.record).toBeNull();
+          const late = yield* writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: [],
+            record: { attempt: "given_up", text: "Will s" },
+          });
+          expect(late).toMatchObject({ written: false, settled: true, record: null });
         }),
       ).pipe(Effect.provide(BaseDeps)),
     );

@@ -5,7 +5,7 @@
 /** The words in the seat: the Leaf icon's peek while it shows one over an open view,
  *  else an error standing over the field's words (records/comment-field.js), else the
  *  empty field's placeholder, after the name of a walk's pips, which stand in for the
- *  walk's position in words (records/walk-position.js, `walkStops`). */
+ *  walk's position in words (records/walk-pips.js, `walkStops`). */
 export function panelSays(): string {
   const peek = document.querySelector(".lf-fp-peek");
   if (peek?.hasAttribute("data-lf-shown")) return peek.textContent.trim();

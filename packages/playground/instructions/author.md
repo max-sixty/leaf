@@ -44,11 +44,11 @@ The example's button sends:
 ```
 
 `values` holds the enabled, named fields of that form, an empty one as `""`, or as
-`null` for a number or a radio group with none picked. A checkbox with no `value` is
-`true` or `false`, and a multiple choice or the boxes of one name, each with its own
-`value`, are a list. `changed` lists the fields that differ from what the page started
-them on. It doesn't say what the reader decided: go ahead with the others and name them
-in your reply. The reader may never have looked at one of those, so give starting values
+`null` for a number, or a radio group or select with none picked. A checkbox with no
+`value` is `true` or `false`, and a multiple choice or the boxes of one name, each with
+its own `value`, are a list. `changed` lists the fields that differ from what the page
+started them on. It doesn't say what the reader decided: go ahead with the others, which
+the reader may never have looked at, and name them in your reply. Give starting values
 only to the settings of one thing, such as a gap and a type size. Where you need a
 decision on each row, write radio buttons with none picked.
 
@@ -72,7 +72,10 @@ Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change: a preview that changes height moves what
 is below it. Show a change to an existing design beside that design. Call the design as
 it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
-preset included. Call the one that follows the choices “Proposed”.
+preset included. Call the one that follows the choices “Proposed”. Offer whole designs as
+`required` radio buttons with none picked, and draw them all at once until one is.
+Picking one shows it at full size to tune, and a “Show all” button with `form=""` clears
+the pick.
 
 Where the page has no layout, `controls="rail"` stands the choices beside the preview,
 for one that is narrow or tall, such as a phone's screen or a card, and `controls="top"`

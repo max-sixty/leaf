@@ -37,6 +37,7 @@ import {
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import {
+  BINDING_BADGE_PAGE,
   expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
@@ -147,25 +148,6 @@ async function seedShipReview(served: ServedPage): Promise<void> {
     );
   }
 }
-
-const BINDING_BADGE_PAGE = leafPage(
-  "binding badges",
-  `
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-`,
-);
 
 const QUESTION_THREAD_PAGE = leafPage(
   "an ask and its thread",
@@ -913,7 +895,9 @@ test("an absent walk destination returns to the caller's fallback", async ({
   await expectWalkPosition(page, null);
 
   await page.keyboard.press("t");
-  await expect(page.locator(".lf-live")).toContainText("Thread 1 of 1");
+  await expect(page.locator(".lf-live")).toContainText(
+    "Thread 1 of 1, A page-level thread.",
+  );
 });
 
 test("questions sharing context keep their source identity", async ({
@@ -1927,6 +1911,39 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   await expect(page.locator("lf-option[selected]")).toHaveCount(2);
   await expect(page.locator("#second-here")).toHaveAttribute("selected", "");
   await expect(page.locator("#third-now")).toHaveAttribute("selected", "");
+});
+
+test("the walk goes on from a widget's question in a thread that asks one in words too", async ({
+  page,
+  serve,
+}) => {
+  const said = { author: "agent" as const, agent: "Claude", revision: 1 };
+  const served = await serve(
+    leafPage("Two asks", '<h1>Two asks</h1><p id="trip">We leave on Friday.</p>'),
+    {
+      events: [
+        {
+          ...said,
+          kind: "comment",
+          id: "ask",
+          anchor: { element: "trip" },
+          question: true,
+          text: "Who is coming?",
+        },
+        {
+          ...said,
+          kind: "reply",
+          parent: "ask",
+          text: 'And how?\n\n<lf-options id="how"><lf-option id="how-train">Train</lf-option><lf-option id="how-car">Car</lf-option></lf-options>',
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  for (const at of [1, 2, 1, 2]) {
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, `Question ${at} of 2`);
+  }
 });
 
 test("a click on an answer in a thread leaves the user on the thread", async ({

@@ -24,7 +24,6 @@ from render_harness import (
     PASTE_PNG,
     allow_clipboard,
     example_media,
-    go_to_versions,
     leaf_page,
     open_page,
     open_threads,
@@ -333,12 +332,6 @@ def seed_reply(d, markup, anchor_id, chatter=0, after=0):
         )
 
 
-LANDING_WORDS = (
-    "This message has enough words in it to wrap over several lines in the panel, "
-    "so that a thread of a dozen of them is taller than the list's scrollport. "
-)
-
-
 def reply_by_keyboard(page, root):
     """Open the thread in the panel, stand on its view and press `c` into its reply,
     the panel's field; return the view."""
@@ -585,16 +578,11 @@ def capture_page(browser, serve, *, touch=False):
     return page
 
 
-def open_capture_area(page, *, touch=False, nested=False):
+def open_capture_area(page, *, touch=False):
     """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
-    the menu to its one row, which a press on the page would otherwise land on. Where it
-    is `nested` in a standing Design mode, which a press on the Leaf icon would end, the
-    menu is the one behind Versions."""
-    if nested:
-        go_to_versions(page)
-        page.keyboard.press("Escape")
+    the menu to its one row, which a press on the page would otherwise land on."""
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,

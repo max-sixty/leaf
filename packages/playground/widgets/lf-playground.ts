@@ -159,10 +159,11 @@ const kindOf = ([first, ...others]: readonly Control[]): Field["kind"] => {
     : "value";
 };
 
-/** Whether an option can be picked in its own right. Chromium matches `:disabled` on every
- *  option of a disabled select, whose value stands all the same. */
+/** Whether an option holds its value when selected: one that can be picked in its own
+ *  right, or an empty one, as a disabled “Choose…” is. Chromium matches `:disabled` on
+ *  every option of a disabled select, whose value stands all the same. */
 const offered = (option: HTMLOptionElement) =>
-  !option.disabled && !option.closest("optgroup")?.disabled;
+  !option.value || (!option.disabled && !option.closest("optgroup")?.disabled);
 
 const chosenIn = (controls: readonly Control[]) =>
   controls.flatMap((control) =>
@@ -192,7 +193,7 @@ function read(all: readonly Control[]): Json {
   const [first] = controls;
   switch (kindOf(all)) {
     case "one":
-      return chosenIn(controls)[0] ?? (isSelect(first) ? "" : null);
+      return chosenIn(controls)[0] ?? null;
     case "box":
       return (first as HTMLInputElement).checked;
     case "boxes":
@@ -215,11 +216,14 @@ const write = (controls: readonly Control[], value: Json) =>
     const on = (option: string) =>
       Array.isArray(value) ? value.includes(option) : value === option;
     if (isSelect(control)) {
-      const picks = control.multiple ? on : (option: string) => option === own;
-      const moved = [...control.options].filter(
-        (each) => each.selected !== picks(each.value),
-      );
-      for (const option of moved) option.selected = picks(option.value);
+      const each = [...control.options];
+      if (!control.multiple) {
+        if ((chosenIn([control])[0] ?? null) === own) return false;
+        control.selectedIndex = each.findIndex(({ value }) => value === own);
+        return true;
+      }
+      const moved = each.filter((option) => option.selected !== on(option.value));
+      for (const option of moved) option.selected = on(option.value);
       return moved.length > 0;
     }
     if (control.type === "radio" || control.type === "checkbox") {

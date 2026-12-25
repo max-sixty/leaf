@@ -562,11 +562,14 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             const currentPath = (yield* readEnv("PATH")) ?? "";
             const currentAgent = (yield* readEnv("LEAF_AGENT")) ?? WEBSITE_AGENT;
             const leafDir = pathService.dirname(leafBin);
+            const install = pathService.dirname(leafDir);
+            const commands = `${leafDir}:${pathService.join(install, "worker/server")}`;
             const siteCwd =
               options.siteRoot ?? (yield* readEnv("LEAF_SITE_ROOT")) ?? "/app/site";
             const started = yield* privateAppServer(codexExecutable, {
               env: {
-                PATH: currentPath.length > 0 ? `${leafDir}:${currentPath}` : leafDir,
+                PATH: currentPath.length > 0 ? `${commands}:${currentPath}` : commands,
+                LEAF_INSTALL: install,
                 LEAF_AGENT: currentAgent,
               },
               cwd: siteCwd,

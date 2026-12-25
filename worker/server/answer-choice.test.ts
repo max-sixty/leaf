@@ -9,6 +9,7 @@ import { Presence } from "../../server/agents/presence";
 import { readEnv } from "../../server/platform/util";
 import { readEvents } from "../../server/records/events";
 import { withPageTransaction } from "../../server/records/transaction";
+import { answerWordless } from "./answer-choice.ts";
 import {
   initPageFixture,
   initPageWithARequest,
@@ -23,7 +24,7 @@ const PAGE = `<!doctype html>
 <lf-playground id="scale" label="Which scale?"><form><fieldset><button type="button">Soft</button></fieldset>
 <footer><button>Save</button><button type="reset">Reset</button></footer></form></lf-playground>
 <lf-group id="when-ask" label="When?"><lf-options id="when"><lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option></lf-options></lf-group>
-<lf-deck id="cards"><lf-group id="card-ask" label="Keep it?"><lf-options id="card"><lf-option id="keep">Keep</lf-option></lf-options></lf-group></lf-deck>
+<lf-deck id="cards"><lf-group id="card-ask" label="Keep it?"><lf-options id="card"><lf-option id="keep">Keep</lf-option></lf-options></lf-group><lf-group id="second-ask" label="Send it?"><lf-options id="second"><lf-option id="send">Send</lf-option></lf-options></lf-group></lf-deck>
 </main></body></html>
 `;
 
@@ -78,6 +79,31 @@ const openPage = Effect.fnUntraced(function* (
       );
       return { exitCode: done.exitCode, output: `${done.stdout}${done.stderr}` };
     },
+    undo: (press: string) =>
+      withPageTransaction(pageDir, {}, (tx) =>
+        tx.appendAdmitted({
+          kind: "undo",
+          author: "user",
+          undoes: press,
+          answered: false,
+        }),
+      ).pipe(Effect.provide(layer)),
+    /** Ends a turn that took `presses` and failed, and returns the controls the site answered. */
+    fail: (...presses: ReadonlyArray<string>) =>
+      withPageTransaction(pageDir, {}, (tx) =>
+        tx.appendAdmitted({
+          kind: "pickup",
+          author: "page",
+          phase: "failed",
+          session: "demo",
+          turn: null,
+          failure: "the model went away",
+          events: presses,
+        }),
+      ).pipe(
+        Effect.andThen(answerWordless(pageDir, new Set(presses))),
+        Effect.provide(layer),
+      ),
     source: fs.readFileString(path.join(pageDir, "index.html")),
     owed: Effect.gen(function* () {
       const { work } = yield* (yield* Presence).readWork(
@@ -175,6 +201,31 @@ describe("answer-choice", () => {
           expect(page.answer(widget, "this", "do that")).toMatchObject({ exitCode: 0 });
         }
         expect((yield* page.source).match(/You chose this/g)).toHaveLength(2);
+      }),
+    ));
+
+  test("the site leaves the agent's answer to a deck's latest press, and answers no press taken back", () =>
+    onPage((page) =>
+      Effect.gen(function* () {
+        const [first, second] = [
+          yield* page.press("card", { value: ["keep"] }),
+          yield* page.press("second", { value: ["send"] }),
+        ];
+        for (const widget of ["card", "second"]) {
+          expect(page.answer(widget, "this", "do that")).toMatchObject({ exitCode: 0 });
+        }
+        const answered = yield* page.source;
+        expect(answered).toContain(`data-press="${second}"`);
+        expect(yield* page.fail(first, second)).toEqual([]);
+        expect(yield* page.source).toBe(answered);
+
+        const withdrawn = yield* page.press("when", { value: ["now"] });
+        yield* page.undo(withdrawn);
+        expect(yield* page.fail(withdrawn)).toEqual([]);
+        expect(yield* page.source).toBe(answered);
+
+        const standing = yield* page.press("when", { value: ["later"] });
+        expect(yield* page.fail(standing)).toEqual(["when"]);
       }),
     ));
 

@@ -63,7 +63,7 @@
 // task after the whole callback and its microtasks: a later listener can cancel it,
 // and another input cannot claim it.
 // The watch keeps its own frame function, so its observation never owns page work.
-export function watchWords({ onBeforeEdit }) {
+export function watchWords({ onBeforeEdit, draftWaits }) {
   const { frame, later: task, listen } = window.lfWatchPlatform;
   const text = (field) =>
     typeof field.value === "string" ? field.value : (field.textContent ?? "");
@@ -370,9 +370,11 @@ export function watchWords({ onBeforeEdit }) {
       },
     );
   };
-  // Words a server holds, or a write of them still out, which it may yet take; a
-  // write it failed or turned away keeps nothing.
+  // Words a server holds, or a write of them still out, which it may yet take, or
+  // words the page writes once the draft's write before them is answered; a write it
+  // failed or turned away keeps nothing.
   const stored = (words) => {
+    if (draftWaits(words)) return true;
     if ([...draftsHeld.values()].some((held) => held?.text === words)) return true;
     if ([...draftsOut.values()].some((out) => [...out.values()].includes(words)))
       return true;

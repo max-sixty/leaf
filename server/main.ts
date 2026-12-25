@@ -96,13 +96,14 @@ const main = async () => {
   } else {
     const [
       { BunServices },
-      { Config, Effect, Layer, Option },
+      { Config, Effect, FileSystem, Layer, Option },
       { Command, Flag, GlobalFlag },
       { runLeafCliMain },
       { HARNESS_SESSION_ENV_VARS },
       { stdoutIsTty, writeFdLine },
       { pluginRoot },
       { subcommandLoaders },
+      { readEnv },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
@@ -112,6 +113,7 @@ const main = async () => {
       import("./platform/fs-ops"),
       import("./storage/files"),
       import("./commands/loaders"),
+      import("./platform/util"),
     ]);
 
     const singleLoader =
@@ -160,6 +162,18 @@ const main = async () => {
       return false;
     });
 
+    // Claude Code's module names this file (`hooks/claude-code.ts`, `noticeLeaf`) and
+    // reads from its growth that the session ran `leaf` on a page, which these that Leaf
+    // starts are not.
+    const OWN_RUNS = new Set(["hook", "session-end", "server _serve", "page _read"]);
+    const noteRan = (command: string) =>
+      Effect.gen(function* () {
+        const ran = yield* readEnv("LEAF_RAN");
+        if (ran === undefined || OWN_RUNS.has(command)) return;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(ran, ".", { flag: "a" });
+      }).pipe(Effect.ignore, Effect.provide(BunServices.layer));
+
     runLeafCliMain(leafCommand, rawArgs, {
       version: `effect-v4/protocol-${protocol}`,
       prettyJson: Effect.gen(function* () {
@@ -179,6 +193,7 @@ const main = async () => {
                 ),
               ),
               Effect.ignore,
+              Effect.andThen(noteRan(summary.command)),
             ),
     });
   }

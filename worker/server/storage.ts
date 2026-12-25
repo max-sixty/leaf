@@ -112,6 +112,8 @@ export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;
 const RETRY_CAP = Duration.seconds(60);
 const STORE_REQUEST_TIMEOUT = Duration.seconds(60);
+/** Cloudflare kills a container 15 minutes after its SIGTERM. */
+const SETTLE_LIMIT = Duration.minutes(10);
 
 const UNRECORDED: ReadonlySet<string> = new Set([
   WAITER_LOCK,
@@ -898,6 +900,7 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
 
   const settleSafely = (pageDir: string, root: string): Effect.Effect<boolean> =>
     settle(pageDir).pipe(
+      Effect.timeout(SETTLE_LIMIT),
       Effect.as(true),
       Effect.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause)
@@ -964,21 +967,21 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
     },
   );
 
-  // Register flush finalizer AFTER `followers` so LIFO teardown halts watchers,
-  // drains in-flight followers, and then settles every tracked page (including
-  // `turn_failed` written by the harness after page sources have closed).
+  // Registered after `followers`, so it runs first: each page's last settle waits for
+  // the one in flight, and saves the `turn_failed` the harness wrote as it stopped.
+  // A signal leaves this fiber interrupted, which ends any interruptible region it
+  // enters, as the page's GET routes are. `settleSafely` runs in the fiber that its
+  // timeout forks, which the signal doesn't reach.
   yield* Scope.addFinalizer(
     scope,
     Effect.gen(function* () {
       yield* Ref.set(closedRef, true);
       yield* Deferred.succeed(closingSignal, undefined).pipe(Effect.ignore);
-      yield* FiberMap.awaitEmpty(followers);
-      for (const pageDir of pages.keys()) {
-        const root = rootsByDir.get(pageDir);
-        if (root !== undefined) {
-          yield* settleSafely(pageDir, root);
-        }
-      }
+      yield* Effect.forEach(
+        pages.keys(),
+        (pageDir) => settleSafely(pageDir, rootsByDir.get(pageDir)!),
+        { concurrency: "unbounded", discard: true },
+      );
     }),
   );
 

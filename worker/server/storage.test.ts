@@ -487,6 +487,76 @@ describe("worker/server/storage", () => {
     );
   });
 
+  it("saves a page's last writes when a signal interrupts the server, and logs an end that could not", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-stop-" });
+          const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot: pathService.join(root, "state"),
+            logsRef,
+          });
+
+          yield* Effect.gen(function* () {
+            const store = yield* startFakePageStore();
+            const site = pathService.join(root, "site");
+            const pageDir = pathService.join(site, "page");
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            yield* writeTestManifest(site, {
+              "/example": { directory: "page", kind: "example" },
+            });
+
+            const stopAfterWriting = Effect.fnUntraced(function* (
+              name: string,
+              breakStore = () => {},
+            ) {
+              const settled = yield* Deferred.make<void>();
+              const server = yield* Effect.gen(function* () {
+                const pubs = yield* makePublications(site, new Set(["/example"]), {
+                  storeUrl: store.url,
+                  requestTimeout: Duration.seconds(2),
+                });
+                yield* pubs.settle(pageDir);
+                yield* Deferred.succeed(settled, undefined);
+                return yield* Effect.never;
+              }).pipe(Effect.scoped, Effect.forkChild);
+              yield* Deferred.await(settled);
+              yield* fs.writeFileString(pathService.join(pageDir, name), name);
+              breakStore();
+              yield* Fiber.interrupt(server);
+            });
+            const saved = () => store.state.committed.get("/example")!.record;
+            const failures = Ref.get(logsRef).pipe(
+              Effect.map((logs) =>
+                logs.filter((l) => l.event === "page_publication_failed"),
+              ),
+            );
+
+            yield* stopAfterWriting("late.txt");
+            expect(saved()["late.txt"]).toBeDefined();
+            expect(yield* failures).toHaveLength(0);
+
+            yield* stopAfterWriting("down.txt", () => {
+              store.state.fail = true;
+            });
+            expect(saved()["down.txt"]).toBeUndefined();
+            expect(yield* failures).toHaveLength(1);
+            store.state.fail = false;
+
+            yield* stopAfterWriting("hung.txt", () => {
+              store.state.stallPrepareBody = true;
+            });
+            expect(saved()["hung.txt"]).toBeUndefined();
+            expect(yield* failures).toHaveLength(2);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("blocks a read showing an unsaved visitor comment until stored and refuses unreadable subdirectories", async () => {
     await Effect.runPromise(
       Effect.scoped(

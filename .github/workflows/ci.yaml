@@ -7,8 +7,9 @@ name: ci
 #   `journeys` tests it edits, and the website gate;
 # - a push to main adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
-#   the tests over their directory's budget; `test-macos` runs them on macOS too, and
-#   `test-firefox` runs those that take the `browser` fixture in Firefox.
+#   the tests over their directory's budget; `test-macos` and `test-macos-e2e` run
+#   them on macOS too, and `test-firefox` runs those that take the `browser` fixture in
+#   Firefox.
 #   The daily schedule also runs the benchmark (`bench`), whose readings gate
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
@@ -389,12 +390,39 @@ jobs:
           summary-always: true
 
   # Every product test on macOS, the platform Leaf's local sessions run on. Only the
-  # daily schedule and a dispatch run it, since it adds a runner for as long as the
+  # daily schedule and a dispatch run it, since it adds runners for as long as the
   # nightly suite takes, and a failure turns the run red for tend like `test`'s. The
   # Linux job's gates, website checks and profiles are platform-independent or
-  # Linux-only, so this job runs the suite alone. A failure only this job shows is
-  # reproduced here too, by a dispatch on a branch that names its tests in `flake`
-  # (dev/leaf_dev/commands/suite/flake.py), so nobody edits this file to probe one.
+  # Linux-only, so these jobs run the suites alone: `test-macos-e2e` the TypeScript
+  # suites and `test-macos` the Python one, each within its own six-hour job limit. A
+  # failure only `test-macos` shows is reproduced there too, by a dispatch on a branch
+  # that names its tests in `flake` (dev/leaf_dev/commands/suite/flake.py), so nobody
+  # edits this file to probe one.
+  test-macos-e2e:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.flake)
+    runs-on: macos-15
+    steps:
+      # Every step's time counts toward the six-hour job limit, which cancels a run and
+      # never summons tend, so Playwright stops at this time instead.
+      - name: Set when the browser tests must end
+        run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
+
+      - name: 📂 Checkout code
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/hold-macos-address
+
+      - uses: ./.github/actions/setup
+
+      - name: Run Effect/Bun server tests
+        run: pnpm run test:server
+
+      - name: Run Playwright E2E tests
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm run test:e2e --workers=3 --global-timeout="$(((SUITE_ENDS - $(date +%s)) * 1000))" \
+            --project=browser --project=firefox-main --project=webkit-main --project=journeys
+
   test-macos:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
@@ -406,41 +434,15 @@ jobs:
       - name: Set when the Python suite must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
-      # The runner's DHCP server answers a new client but not a renewal, so the runner
-      # drops its address when each one-hour lease ends and takes the same one back a
-      # few seconds later. Chromium answers the change by failing every loopback load
-      # still waiting for a socket with net::ERR_NETWORK_CHANGED, and the test that was
-      # loading fails. Setting the leased address, router and DNS server by hand keeps
-      # the interface unchanged for the rest of the job. Every value is read from the
-      # lease before any is set, since setting the address ends the lease and
-      # `ipconfig getoption` answers nothing for it afterwards.
-      - name: Hold the runner's network address
-        run: |
-          interface=$(route -n get default | awk '/interface:/ {print $2}')
-          service=$(networksetup -listnetworkserviceorder | awk -v device="$interface" '/^\([0-9]+\) / {sub(/^\([0-9]+\) /, ""); name=$0} index($0, "Device: " device ")") {print name}')
-          address=$(ipconfig getifaddr "$interface")
-          mask=$(ipconfig getoption "$interface" subnet_mask)
-          router=$(ipconfig getoption "$interface" router)
-          dns=$(ipconfig getoption "$interface" domain_name_server)
-          sudo networksetup -setmanual "$service" "$address" "$mask" "$router"
-          sudo networksetup -setdnsservers "$service" "$dns"
-          until [ "$(ipconfig getifaddr "$interface")" = "$address" ]; do sleep 1; done
-
       - name: 📂 Checkout code
         uses: actions/checkout@v7
+
+      - uses: ./.github/actions/hold-macos-address
 
       - uses: ./.github/actions/setup
 
       - name: Install GNU timeout
         run: brew install coreutils
-
-      - name: Run Effect/Bun server tests
-        if: ${{ !inputs.flake }}
-        run: pnpm run test:server
-
-      - name: Run Playwright E2E tests
-        if: ${{ !cancelled() && !inputs.flake }}
-        run: pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
       # At `SUITE_ENDS`, pytest stops at one interrupt and still writes results.xml for
       # every test that ran, but a second one, arriving while it stops its workers, ends

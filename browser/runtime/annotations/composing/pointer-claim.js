@@ -37,6 +37,7 @@ import { registered } from "../../lib/effect-helpers.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { offlineInteractive } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
+import { designStands } from "../design-mode.js";
 import { Aim, pointerMoved } from "./aim.js";
 import { resumeLanding } from "./box-acts.js";
 import { Draw } from "./drawing.js";
@@ -131,30 +132,31 @@ export const pointerClaimLayer = Layer.effect(
     // Whether the last press was claimed, and the one before it.
     let claimed = false;
     let claimedBefore = false;
-    // Whether the mouse events to come are those of a press already asked about, and what
-    // took a press only they tell of. Safari gives a link the click of a tap beside it, and
-    // while it holds back one finger's release it calls the next no primary pointer.
+    // Whether the press the mouse events tell of has been asked about, and what took one
+    // only they tell of: while Safari holds back one finger's release, it calls the next no
+    // primary pointer.
     let asked = false;
     let late               = null;
-    const begin = (taken              ) => {
-      asked = true;
-      late = null;
+    const ask = (event            , standing                    ) => {
+      const taken = taking(event, standing);
       claimedBefore = claimed;
       claimed = taken !== null;
+      asked = true;
       return taken;
     };
 
     const pointer = (event              ) => {
       const standing = mode();
       if (event.type === "pointerdown") {
+        asked = false;
+        late = null;
         if (!event.isPrimary) {
-          asked = false;
           // It makes the touch a pan or a zoom, which doesn't always cancel the first
           // finger's pointer.
           if (standing === "draw") draw.cancel();
           return;
         }
-        const taken = begin(taking(event, standing));
+        const taken = ask(event, standing);
         if (taken) claims.keep(event, taken);
         // The browser shows the cursor of the element that holds the pointer.
         if (taken?.drags)
@@ -179,9 +181,13 @@ export const pointerClaimLayer = Layer.effect(
     const mouse = (event            ) => {
       if (pressIsKeyboardActivation(event)) return;
       const standing = mode();
-      const begins = !asked && ["mousedown", "click"].includes(event.type);
-      if (begins) late = begin(taking(event, standing));
+      const begins = !asked && (event.type === "mousedown" || event.type === "click");
+      if (begins) late = ask(event, standing);
       let claim = late ?? claims.kept();
+      // Design mode leaves a press on words to the browser, and Safari gives a link the
+      // click of a tap on the words beside it.
+      if (!claim && event.type === "click" && designStands())
+        claim = clicks(aim.press(event));
       if (
         !claim &&
         !standing &&
@@ -198,8 +204,8 @@ export const pointerClaimLayer = Layer.effect(
         resumeLanding();
       }
       if (event.type === "click" || event.type === "auxclick") asked = false;
-      if (claim ? claim.drags : standing === "capture-area" && outside(event))
-        return take(event);
+      const modes = standing === "capture-area" || (standing && event.type === "click");
+      if (claim ? claim.drags : modes && outside(event)) return take(event);
       if (!claim || claim.drags) return;
       if (["mousedown", "click", "auxclick"].includes(event.type))
         event.preventDefault();

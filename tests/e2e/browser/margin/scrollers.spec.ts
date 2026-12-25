@@ -3,11 +3,6 @@
  *  anchor scopes. */
 import type { Locator, Page } from "playwright/test";
 import type * as MarginScrollers from "../../../in_page/margin_scrollers.ts";
-import {
-  assertFollowsInEveryFrame,
-  FOLLOWER_MARK,
-  SUBJECT_MARK,
-} from "../../harness/compositor.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
@@ -23,15 +18,18 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import {
+  assertFollowsInEveryFrame,
   commentOn,
   dispatchResizes,
   expectNear,
+  FOLLOWER_MARK,
   openNewPage,
   readEdges,
   rectsMeet,
   rowFor,
   scrollInstant,
   serveQuestionCommented,
+  SUBJECT_MARK,
   wheelStep,
 } from "./helpers.ts";
 

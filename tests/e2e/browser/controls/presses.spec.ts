@@ -1,0 +1,415 @@
+/** Where a press leaves the user: what the readers of where they are hear, and what the
+ *  next keys act on. */
+import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
+import { openPanelThread } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { leafPage } from "../../harness/serve.ts";
+import { openPage, rendered, scrollSettled, select } from "../../harness/waits.ts";
+
+test.use({ watchShifts: false });
+
+const controlsFocus = inPage<typeof ControlsFocus>("tests/in_page/controls_focus.js");
+const ENGINES = { tag: ["@firefox", "@webkit"] };
+
+// Playwright's WebKit focuses a pressed button, as Safari doesn't, so a button that keeps
+// focus off itself stands for Safari's.
+test(
+  "the readers hear each press once, where the browser's focus ends",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "press",
+        '<h1>Press</h1><p><input id="one" name="n" type="text">' +
+          '<label id="words"><input id="two" type="text"> <span>Two</span></label>' +
+          '</p><p><button id="act" type="button">Act</button>' +
+          '<button id="safari" type="button">Safari</button></p>' +
+          '<p id="prose">Words to press.</p>',
+        {
+          head:
+            "<script>addEventListener('mousedown', (press) => {" +
+            " if (press.target.id !== 'safari') return;" +
+            " press.preventDefault(); document.activeElement.blur(); });</script>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#one").click();
+    await controlsFocus.call("listenToLocation", page);
+    const heard = async () => {
+      // The readers hear a move to nowhere a task after it.
+      await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 0)));
+      return await controlsFocus.call("locationsHeard", page);
+    };
+
+    await page.locator("#words span").click();
+    expect(await heard()).toEqual([["two", "press"]]);
+    await page.locator("#act").click();
+    expect((await heard()).slice(1)).toEqual([["act", "press"]]);
+    await page.locator("#safari").click();
+    expect((await heard()).slice(2)).toEqual([[null, "move"]]);
+    await page.locator("#one").click();
+    const words = (await page.locator("#prose").boundingBox())!;
+    await page.mouse.move(words.x + 5, words.y + 5);
+    await page.mouse.down();
+    expect((await heard()).slice(3)).toEqual([
+      ["one", "press"],
+      [null, "move"],
+    ]);
+    await page.mouse.up();
+    expect(await heard()).toHaveLength(5);
+  },
+);
+
+// A tab panel holds the browser's focus until the key lets go of it, after which WebKit's
+// Tab starts at the top of the page, as after any `blur()`.
+test(
+  "Tab and the scroll keys go on from the words a press was on",
+  ENGINES,
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Words",
+        '<h1>Words</h1><p><button id="top">Top</button></p>' +
+          '<p id="plain">Words in the page.</p><p><button>After plain</button></p>' +
+          '<lf-tabs id="tabs"><lf-tab id="one" label="One">' +
+          '<p><button>First</button></p><p id="panel">Words in the panel.</p>' +
+          "<p><button>After panel</button></p>" +
+          '<div class="pane" id="within"><p id="inner">Words in its pane.</p>' +
+          '<p class="tall"><button>After inner</button></p></div></lf-tab>' +
+          '<lf-tab id="two" label="Two"><p>Other words.</p></lf-tab></lf-tabs>' +
+          '<div class="pane" id="bare"><p id="scrolled">Words in a pane.</p>' +
+          '<p class="tall"><button>After scrolled</button></p></div>' +
+          '<section tabindex="-1"><div class="pane" id="across">' +
+          '<p id="wide">Words in a wide box.</p></div></section>',
+        {
+          head:
+            "<style>.pane { height: 8em; overflow: auto }" +
+            " .tall { padding-bottom: 60em } #wide { width: 300em; max-width: none }</style>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    const stops = () =>
+      page.evaluate(() => document.querySelectorAll("[tabindex]").length);
+    const before = await stops();
+    for (const words of ["plain", "panel", "inner", "scrolled"]) {
+      await page.locator("#top").focus();
+      await page.locator(`#${words}`).click();
+      const boxed = ["inner", "scrolled"].includes(words);
+      expect(await stops()).toBe(before + (boxed ? 1 : 0));
+      await page.keyboard.press("Tab");
+      const restarts = browserName === "webkit" && words === "panel";
+      await expect(
+        page.getByRole("button", {
+          name: restarts ? "Top" : `After ${words}`,
+          exact: true,
+        }),
+      ).toBeFocused();
+    }
+    for (const [words, pane] of [
+      ["inner", "within"],
+      ["scrolled", "bare"],
+    ] as const)
+      for (const pressed of ["Space", "PageDown", "ArrowDown"]) {
+        const box = page.locator(`#${pane}`);
+        await box.evaluate((node) => {
+          node.scrollTop = 0;
+        });
+        await page.locator("#top").focus();
+        await page.locator(`#${words}`).click();
+        await page.keyboard.press(pressed);
+        await expect
+          .poll(() => box.evaluate((node) => node.scrollTop))
+          .toBeGreaterThan(0);
+        await scrollSettled(page);
+      }
+    await page.locator("#wide").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => page.locator("#across").evaluate((node) => node.scrollLeft))
+      .toBeGreaterThan(0);
+    await page.locator("#top").focus();
+    expect(await stops()).toBe(before);
+  },
+);
+
+// A label takes focus to its control, so the box around it lends none, whether or not the
+// press ends in a click or the control takes focus.
+test(
+  "a press on a label leaves the box around it unfocused",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Labels",
+        '<h1>Labels</h1><div id="pane" style="height: 8em; overflow: auto">' +
+          '<p><label id="on"><input type="checkbox"> <span>Words to drag.</span></label></p>' +
+          '<p><label id="off"><input type="checkbox" disabled> <span>Set.</span></label></p>' +
+          '<p style="padding-bottom: 60em">Words.</p></div>',
+      ),
+    );
+    await openPage(page, served.url);
+    const boxed = () => page.evaluate(() => document.activeElement?.id === "pane");
+    for (const [label, dragged] of [
+      ["on", true],
+      ["off", true],
+      ["off", false],
+    ] as const) {
+      const at = (await page.locator(`#${label} span`).boundingBox())!;
+      await page.mouse.move(at.x + 5, at.y + at.height / 2);
+      await page.mouse.down();
+      if (dragged) await page.mouse.move(at.x + 5, at.y + 300, { steps: 4 });
+      await page.mouse.up();
+      await rendered(page);
+      expect(await boxed(), `${label}, dragged ${dragged}`).toBe(false);
+    }
+  },
+);
+
+test(
+  "a digit answers no question after a press on its words",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Desks",
+        '<h1>Desks</h1><lf-group id="which"><h2 id="heading">Which desk goes?</h2>' +
+          '<p id="premise">One has to go before Friday.</p><lf-options id="desk">' +
+          '<lf-option id="window" label="Window">By the window.</lf-option>' +
+          '<lf-option id="door" label="Door">By the door.</lf-option>' +
+          "</lf-options></lf-group>",
+      ),
+    );
+    await openPage(page, served.url);
+    const chosen = page.locator(
+      "lf-option:has(.lf-pick:is([aria-checked=true], [aria-pressed=true], :checked))",
+    );
+    const drag = async () => {
+      const at = (await page.locator("#premise").boundingBox())!;
+      const y = at.y + at.height / 2;
+      await select(page, [at.x + 2, y], [at.x + 90, y]);
+      expect(await page.evaluate(() => String(getSelection()))).not.toBe("");
+    };
+    for (const words of ["#heading", "#premise"]) {
+      await page.locator(words).click();
+      await page.keyboard.press("2");
+      await rendered(page);
+      await expect(chosen).toHaveCount(0);
+    }
+    await drag();
+    await page.keyboard.type("2 days?");
+    await rendered(page);
+    await expect(chosen).toHaveCount(0);
+    for (let open = 0; open < 3; open += 1) await page.keyboard.press("Escape");
+    await page.locator("#window .lf-pick").click();
+    await expect(page.locator("#window").and(chosen)).toHaveCount(1);
+    await page.keyboard.press("2");
+    await expect(page.locator("#door").and(chosen)).toHaveCount(1);
+  },
+);
+
+test(
+  "Tab goes on from a pressed button that hides itself",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Hides",
+        "<h1>Hides</h1><p>Words to read.</p><p><button>Top</button></p>" +
+          "<p>More words.</p>".repeat(8) +
+          '<div><button id="more">Show more</button> ' +
+          "<button>Next</button></div><p>Words.</p>",
+        {
+          head:
+            "<script>addEventListener('click', ({ target }) => {" +
+            " if (target.id === 'more') target.hidden = true; });</script>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#more").click();
+    await expect(page.locator("#more")).toBeHidden();
+    await rendered(page);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Next" })).toBeFocused();
+  },
+);
+
+// WebKit's Tab starts at the top of the page after any `blur()`, which a landing ends with.
+test(
+  "Tab goes on in the window once the words pressed are scrolled out of it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Away",
+        '<h1>Away</h1><p id="words">Words to press.</p><p><button>Beside</button></p>' +
+          '<p class="far">Further words.</p><p><button>Below</button></p>' +
+          '<p class="far">Last words.</p>',
+        { head: "<style>.far { margin-top: 3000px }</style>" },
+      ),
+    );
+    await openPage(page, served.url);
+    const below = page.getByRole("button", { name: "Below" });
+    await page.locator("#words").click();
+    await page.mouse.wheel(0, (await below.boundingBox())!.y - 300);
+    await scrollSettled(page);
+    await page.keyboard.press("Tab");
+    await expect(below).toBeFocused();
+  },
+);
+
+// Firefox shows no ring at a key after a press, by its own rule, and Chromium none at a key
+// after focus a script asked it not to show, so the user sees one there once they move.
+test(
+  "an answer pressed on its words has no ring until a key at the soonest",
+  ENGINES,
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Answer",
+        '<h1>Answer</h1><p id="words">Words.</p><p><button id="act">Act</button></p>' +
+          '<lf-group id="which"><h2>Which desk goes?</h2><lf-options id="desk">' +
+          '<lf-option id="window" label="Window">By the window.</lf-option>' +
+          '<lf-option id="door" label="Door">By the door.</lf-option>' +
+          "</lf-options></lf-group>",
+      ),
+    );
+    const answer = page.locator("#window");
+    const ringed = () => answer.evaluate((node) => node.matches(":focus-visible"));
+    for (const [before, key] of [
+      [[]],
+      [["#words"]],
+      [["#words", "#words"]],
+      [["#act"]],
+      [["#words"], "Enter"],
+      [["#words"], "a"],
+      [[".lf-fp-field leaf-text"], "a"],
+    ] as [string[], string?][]) {
+      await openPage(page, served.url);
+      for (const pressed of before) await page.locator(pressed).click();
+      if (key) await page.keyboard.press(key);
+      await answer.click({ position: { x: 60, y: 12 } });
+      await rendered(page);
+      await expect(answer).toBeFocused();
+      expect(await ringed(), `${key} after ${before}`).toBe(false);
+      await page.keyboard.press("1");
+      await rendered(page);
+      await expect(answer).toBeFocused();
+      if (!key) expect(await ringed()).toBe(browserName === "webkit");
+    }
+  },
+);
+
+test(
+  "a key after a press on a tab panel's words rings nothing",
+  ENGINES,
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Panel",
+        '<h1>Panel</h1><lf-tabs id="tabs"><lf-tab id="one" label="One">' +
+          '<p id="words">Words.</p><p><button id="act">Act</button></p></lf-tab>' +
+          '<lf-tab id="two" label="Two"><p>Other words.</p></lf-tab></lf-tabs>',
+      ),
+    );
+    await openPage(page, served.url);
+    for (const key of ["ArrowDown", "Space", "End", "Enter", "Escape", "Shift"]) {
+      await page.locator("#act").focus();
+      await page.locator("#words").click();
+      await page.keyboard.press(key);
+      await rendered(page);
+      await expect(page.locator(":focus-visible"), key).toHaveCount(0);
+      // WebKit's Tab starts at the top of the page after any `blur()`.
+      if (browserName === "webkit") continue;
+      await page.keyboard.press("Tab");
+      await expect(page.locator("#act"), key).toBeFocused();
+    }
+  },
+);
+
+// WebKit drops a selection as a script takes focus off what holds it, and at any Tab.
+test(
+  "words selected with the mouse stay selected until a key uses them",
+  ENGINES,
+  async ({ browserName, page, serve }) => {
+    const filler = (count: number) => "<p>More words.</p>".repeat(count);
+    const served = await serve(
+      leafPage(
+        "Kept",
+        '<h1>Kept</h1><p id="plain">Several plain words.</p><p><button>After</button></p>' +
+          '<lf-tabs id="tabs"><lf-tab id="one" label="One">' +
+          '<p id="panel">Several panel words.</p><p><button>After</button></p></lf-tab>' +
+          '<lf-tab id="two" label="Two"><p>Other words.</p></lf-tab></lf-tabs>' +
+          '<div style="height: 7em; overflow: auto"><p id="box">Several boxed words.</p>' +
+          `<p><button>After</button></p>${filler(20)}</div>${filler(60)}`,
+      ),
+    );
+    const { id } = served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: "Several message words.",
+    });
+    const selected = () => page.evaluate(() => String(getSelection()));
+    const selectWord = async (place: string, away: boolean) => {
+      await openPage(page, served.url);
+      if (place === "message") await openPanelThread(page, id);
+      const words =
+        place === "message"
+          ? page.locator(".lf-floating-panel .lf-msg p").first()
+          : page.locator(`#${place}`);
+      await words.scrollIntoViewIfNeeded();
+      const { x, y, height } = (await words.boundingBox())!;
+      const line = y + height / 2;
+      await page.mouse.move(x + 1, line);
+      await page.mouse.down();
+      await page.mouse.move(x + 40, line, { steps: 4 });
+      await page.mouse.up();
+      await rendered(page);
+      if (away) {
+        await page.mouse.move(1000, 500);
+        await page.mouse.wheel(0, 1400);
+        await expect(words).not.toBeInViewport();
+        await scrollSettled(page);
+      }
+      const chosen = await selected();
+      expect(chosen).not.toBe("");
+      return chosen;
+    };
+    for (const [place, away] of [
+      ["plain", false],
+      ["panel", false],
+      ["box", false],
+      ["message", false],
+      ["plain", true],
+      ["panel", true],
+    ] as const) {
+      const chosen = await selectWord(place, away);
+      for (const key of ["Control+c", "ArrowDown", "PageDown", "n", "j"]) {
+        await page.keyboard.press(key);
+        await rendered(page);
+        expect(await selected(), `${key} in ${place}`).toBe(chosen);
+      }
+      await page.keyboard.press("Shift+ArrowRight");
+      expect((await selected()).length, place).toBeGreaterThan(chosen.length);
+
+      const quoted = await selectWord(place, away);
+      await page.keyboard.press("c");
+      const field = page.locator("leaf-text:focus");
+      await expect(field).toHaveAttribute(
+        "aria-label",
+        place === "message" ? /^Reply to/ : `Comment on “${quoted.trim()}”`,
+      );
+
+      if (place === "message") continue;
+      const tabbed = await selectWord(place, away);
+      await page.keyboard.press("Tab");
+      await rendered(page);
+      expect(await selected()).toBe(browserName === "webkit" ? "" : tabbed);
+    }
+  },
+);

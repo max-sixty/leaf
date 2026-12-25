@@ -62,7 +62,6 @@ from in_page import (
     question_counts,
     reader,
     rest,
-    scrolling,
     tab_drafts,
     thread_reading,
     version_picker,
@@ -119,14 +118,15 @@ from leaf_dev.browser import (
     on_tab,
     open_menu,
     panel_view,
-    scroll_settled,
     slow_cpu,
     threads_tab,
     unfold_row,
 )
+from leaf_dev.browser import (
+    scroll_settled as scroll_settled,
+)
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.in_page import (
-    InPage,
     layout_passes,
     panel_seat,
     served_route,
@@ -139,7 +139,6 @@ from leaf_dev.page_fixtures import (
     read_fixture,
     record_run_context,
 )
-from leaf_dev.panel_paint import ink_box
 
 ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
@@ -836,22 +835,6 @@ def sending(page, what, *, until=round_trip):
     yield
     _until(page, lambda traffic: traffic.sends > sends, f"sent {what}")
     until(page)
-
-
-def back_gesture(page):
-    """Make the close request Android's back gesture makes, on a page opened with
-    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
-    that script keeps the page's listeners from hearing it. The page makes its watcher in
-    the repaint frame after what it closes opens, which a finger can't beat but a driver
-    can, so the gesture waits out two frames first."""
-    page.evaluate(
-        """() => new Promise((resolve) => requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            window.lfBrowserBack.gesture = true;
-            resolve();
-          })))"""
-    )
-    page.keyboard.press("Escape")
 
 
 # The same arrangement for a test that holds the wire open with `page.route`, and the one
@@ -3474,25 +3457,6 @@ WORDS_RANGE = """(root, words, last = false) => {
   }
   return range;
 }"""
-# The boxes of the words' lines, as a Range over one text node reads them: each text
-# node's own fragments, without the boxes of the elements the words run through.
-WORDS_RECTS = (
-    """(root, words, last = false) => {
-  const range = ("""
-    + WORDS_RANGE
-    + """)(root, words, last);
-  const rects = [];
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!range.intersectsNode(node)) continue;
-    const part = document.createRange();
-    part.setStart(node, node === range.startContainer ? range.startOffset : 0);
-    part.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
-    rects.push(...[...part.getClientRects()].filter((box) => box.width));
-  }
-  return rects;
-}"""
-)
 
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """
@@ -3664,20 +3628,6 @@ def preview_text(target):
     return "".join(preview_parts(target))
 
 
-def wheel_to(page, selector, top):
-    """Wheel the page, as a person scrolls to read, until `selector` stands about `top`
-    pixels down the window. A script's `scrollTo` is nobody's scroll to Leaf."""
-    node = page.locator(selector)
-    page.mouse.wheel(
-        0, node.evaluate("(node, top) => node.getBoundingClientRect().top - top", top)
-    )
-    page.wait_for_function(
-        """([node, top]) => Math.abs(node.getBoundingClientRect().top - top) < 2""",
-        arg=[node.element_handle(), top],
-    )
-    scroll_settled(page)
-
-
 def resized(page, width, height):
     """Resize and wait for the page's listeners and rendering update.
 
@@ -3701,43 +3651,6 @@ def resized(page, width, height):
     one_frame(page)
 
 
-@contextmanager
-def compositor_trace(page, categories=()):
-    """Record the frames Chrome's compositor draws while the block runs.
-
-    Yields the trace's event list, complete once the block exits; its `Screenshot`
-    events are the frames the window showed. Reading rectangles after a scroll forces
-    layout and conceals a frame painted out of step, so a claim about what a scroll
-    paints reads these frames instead. Waiting for the trace pumps CDP delivery
-    without reading the page or forcing its layout."""
-    cdp = devtools(page)
-    events, complete = [], []
-    cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
-    cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))
-    # Only the named categories: Chrome otherwise adds its default ones, whose forced
-    # layout events alone, from the suite's own watchers, can outlast the wait.
-    cdp.send(
-        "Tracing.start",
-        {
-            "traceConfig": {
-                "includedCategories": [
-                    "disabled-by-default-devtools.screenshot",
-                    *categories,
-                ],
-                "excludedCategories": ["*"],
-            },
-            "transferMode": "ReportEvents",
-        },
-    )
-    yield events
-    cdp.send("Tracing.end")
-    wait_for(
-        lambda: (cdp.send("Tracing.getCategories"), bool(complete))[1],
-        bool,
-        failure="Chrome never completed the compositor screenshot trace",
-    )
-
-
 def restyle_counts(page, act) -> list[int]:
     """The elements each style pass restyled while `act` ran (`render_passes`), so a
     test bounds a change's restyle by its reach rather than its time."""
@@ -3754,80 +3667,6 @@ def rgb_pixels(image: Image.Image) -> Iterable[tuple[int, int, int]]:
     """Read an RGB image's pixels with its mode reflected in their channel type."""
     assert image.mode == "RGB"
     return cast(Iterable[tuple[int, int, int]], image.get_flattened_data())
-
-
-def frame_image(event):
-    """A compositor `Screenshot` trace event's frame, as an RGB image."""
-    return Image.open(io.BytesIO(base64.b64decode(event["args"]["snapshot"]))).convert(
-        "RGB"
-    )
-
-
-# A frame test paints its subject in this red and the surface that must follow it in
-# this green, colours nothing else on the page uses.
-SUBJECT_MARK = "#ff0044"
-FOLLOWER_MARK = "#00cc44"
-
-
-def marked_tops(image):
-    """The topmost rows of `image` painted in `SUBJECT_MARK` and in `FOLLOWER_MARK`,
-    each None where the frame shows none. Downsampled frames blend the marks' edges,
-    so each matches a wide window of channels around its colour (`ink_box`)."""
-    windows = (((180, 256), (-1, 60), (-1, 130)), ((-1, 60), (130, 256), (-1, 130)))
-    boxes = [ink_box(image, window) for window in windows]
-    return tuple(None if box is None else box[1] for box in boxes)
-
-
-def assert_follows_in_every_frame(page, scroller):
-    """Wheel `scroller` down and back, under the pointer, and require every frame the
-    compositor draws meanwhile to show the follower (`FOLLOWER_MARK`) at one offset from
-    its subject (`SUBJECT_MARK`).
-
-    A box the browser carries through the scroll paints in step with it. A scroll-driven
-    layer carries the same motion but has painted a frame early or late on Linux under
-    load, and reading rectangles after the scroll forces layout and hides that frame,
-    so this reads the compositor's own frames."""
-    width = page.viewport_size["width"]
-    with compositor_trace(page) as events:
-        for delta in (40, 40, -40, -40):
-            page.mouse.wheel(0, delta)
-            scroll_settled(page, scroller)
-    readings, frames = [], []
-    for event in events:
-        if event["name"] != "Screenshot":
-            continue
-        image = frame_image(event)
-        scale = width / image.width
-        subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, (
-            saved_frame(image, len(frames)),
-            readings,
-        )
-        readings.append((subject * scale, follower * scale, scale))
-        frames.append(image)
-    assert len({subject for subject, _, _ in readings}) >= 3, (
-        "the scroller never scrolled",
-        readings,
-    )
-    offset = readings[0][1] - readings[0][0]
-    # Chrome downsamples trace frames, so two samples allow the blended edges.
-    stray = [
-        n
-        for n, (subject, follower, scale) in enumerate(readings)
-        if abs(follower - subject - offset) > 2 * scale
-    ]
-    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
-
-
-def saved_frame(image, n: int) -> str:
-    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
-    test's pictures (`_picture_pages`), and return where. The picture taken as the test
-    fails shows the window after the trace, not the frame the check read."""
-    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
-    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
-    return f"frame {n}: {path.relative_to(ROOT)}"
 
 
 def root_overflow(page) -> float:
@@ -4033,42 +3872,6 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
     return page.evaluate(
         "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
     )
-
-
-# How many frames a gesture takes, whatever the host's frame rate.
-GESTURE_FRAMES = 24
-
-
-def gesture_writes(
-    page, by, scroller: Locator | None = None, gesture: InPage | None = None
-):
-    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
-    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
-    and return each DOM write it caused, numbered by the frame it came in, with what its
-    settle wrote under its last, and how many frames it took. The pointer is moved off
-    the page's controls first, so the scroll brings nothing new under it.
-
-    With `gesture`, a test module's export that calls `scrollGesture` with a sample of
-    its own and takes the same arguments, it also returns that sample's reading beside
-    how far the scroller had gone, on each frame. Both are read once the frame has
-    rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
-    anchor recalculation, after its frame callbacks, so read in one it stands where the
-    frame before drew it."""
-    box = scroller or page.locator(":root")
-    page.mouse.move(2, 300)
-    rendered(page)
-    start = box.evaluate("box => box.scrollTop")
-    samples = (gesture or scrolling.scroll_gesture)(box, by, GESTURE_FRAMES)
-    rendered(page)
-    assert box.evaluate("box => box.scrollTop") == pytest.approx(start + by, abs=1), (
-        "the scroll did not go where the gesture leads"
-    )
-    writes = page.evaluate(
-        "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
-    )
-    if gesture:
-        return writes, GESTURE_FRAMES, samples
-    return writes, GESTURE_FRAMES
 
 
 def scroll_followers(writes, frames=None):

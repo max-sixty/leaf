@@ -680,6 +680,26 @@ def test_each_tap_through_a_pass_on_a_phone_brings_up_the_next_question(browser,
         expect(page.locator("lf-deck [data-lf-deck-settling]")).to_have_count(0)
 
 
+def test_own_words_sent_by_a_tap_on_a_phone_bring_up_the_next_question(browser, serve):
+    page = open_page(
+        browser,
+        serve(named_source("catch-up")),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 500}, has_touch=True
+        ),
+    )
+    question = page.locator(f"{SHOWN} h2").first
+    asked = question.inner_text()
+    choice = page.locator(f"{SHOWN} .lf-options-write").first
+    write(text_field(choice, name="Something else", exact=True), "By the stairs")
+    expect(question).not_to_be_in_viewport()
+    with sending(page, "the answer"):
+        choice.get_by_role("button", name="Answer", exact=True).tap()
+    page.wait_for_function(LANDED)
+    expect(question).not_to_have_text(asked)
+    expect(question).to_be_in_viewport(ratio=1)
+
+
 def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     """A digit that answers a card brings the user to the next card's question once it
     has settled, so its digits answer it. Once the pass is over, the end frame says what
@@ -1081,6 +1101,37 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
     touch("touchStart", (0, x + 30, y), (1, x + 80, y + 2))
     touch("touchEnd")
     gestures.drag_is_released.wait(page)
+    assert page.evaluate(OPEN) == "store-ask"
+    assert (
+        page.evaluate("() => document.querySelector('#store-ask').style.translate")
+        == ""
+    )
+
+
+def test_two_fingers_zoom_the_open_card(browser, serve):
+    """Two fingers spread on the open card zoom the page, as on any words, and the card
+    stays where it is."""
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    page = open_page(browser, serve(DECK_PAGE), context=context)
+    open_card(page, "store-ask")
+    cdp = devtools(page)
+    box = page.locator("#store-ask-h").bounding_box()
+    x, y = 195, box["y"] + box["height"] / 2
+    for half in (30, 40, 60, 80, 100, 120):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart" if half == 30 else "touchMove",
+                "touchPoints": [
+                    {"x": x - half, "y": y, "id": 0},
+                    {"x": x + half, "y": y, "id": 1},
+                ],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_function("() => visualViewport.scale > 1.5")
     assert page.evaluate(OPEN) == "store-ask"
     assert (
         page.evaluate("() => document.querySelector('#store-ask').style.translate")

@@ -79,7 +79,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // name (annotations/comment-marks.js, `holds`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
-  // rules name (lib/keeps.js, `holdWords`; marks.css).
+  // rules name (lib/keeps.js, `keepsOnEach`; marks.css).
   searchWords: "data-lf-search-words",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
   // draws it, so no transition answers the restore (records/native-content.js,
@@ -88,7 +88,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
   mediaZoom: "data-lf-media-zoom",
   // The keyboard stop a document code block's view draws (readings/block-anchors.js) or a
-  // zoomable image claims (`claimReachStop`, dom/focus.js), so the stop's owner takes back
+  // zoomable image claims (`claimReachStop`, records/media.js), so the stop's owner takes back
   // only what it claimed and a reader of authored working regions passes over it
   // (dom/control-selectors.js).
   lentReachStop: "data-lf-lent-reach-stop",
@@ -123,8 +123,8 @@ export const sidewaysBlock = (
 
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
-// names (features/details-shelf.js), and the keyboard stop focus lends an arrival or a
-// code block or zoomable image claims (dom/focus.js), and the new tab a link that leaves the
+// names (features/details-shelf.js), and the keyboard stop focus lends an arrival
+// (dom/focus.js) or a code block or zoomable image claims (`lentReachStop`), and the new tab a link that leaves the
 // page opens in (readings/authored-tree.js). An author may write each of these too, so
 // unlike the paint above no reading removes them from authored markup.
 export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({

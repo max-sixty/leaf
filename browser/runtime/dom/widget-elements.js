@@ -250,7 +250,10 @@ document.addEventListener(HOLD, (event) => {
 // twelfth widget is covered by its entry and a widget whose gesture lands on its own
 // words rather than on chrome (a press on lf-draft's own box) is covered with the rest.
 // Inert ones go in with them: a diagram is evidence the user studies with the pointer
-// on it, and which evidence happens to carry a control is nothing they can see.
+// on it, and which evidence happens to carry a control is nothing they can see. So does
+// a picture, which one page opens large and the next can't, and a figure's caption, where
+// a finger reaching for a small link misses it. A picture its author marks as decoration
+// is the container's.
 //
 // `data-lf-offer` then catches the controls that belong to no widget — the runtime's own
 // hidden line saying how many comments a block holds, which a screen reader reaches by
@@ -260,6 +263,9 @@ document.addEventListener(HOLD, (event) => {
 // pressing or double-clicking it to select its words casts no gesture on the way through.
 // A titled element is the container's words still, whose author's gesture is the
 // container's.
+const PICTURES =
+  ":is(figure, canvas, video, svg, img:not([alt='']))" +
+  ":not([aria-hidden='true'], [role='presentation'], [role='none'])";
 export function worksInside(node         , container         ) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
@@ -281,9 +287,14 @@ export function worksInside(node         , container         ) {
   // stops below the container. So the container answers nothing, though it may itself
   // be a thing to work, and neither does a widget around it, such as the group an
   // option stands in.
-  if (container.contains(node))
-    for (let at                 = node; at && at !== container; at = at.parentElement)
+  if (container.contains(node)) {
+    let picture                 = null;
+    for (let at                 = node; at && at !== container; at = at.parentElement) {
       if (at.matches(works) || at.matches(SAYS_MORE)) return at;
+      if (at.matches(PICTURES)) picture ??= at;
+    }
+    if (picture) return picture;
+  }
   return closestAcross(container.parentNode, DIRECT_PRESSES);
 }
 
@@ -420,8 +431,17 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // So a selection the press made or moved, as a drag or a double-click does, is always
 // the press's, and one it found is the press's where the release stands over one of
 // its characters.
-const releases                                                           =
-  pressRecords();
+//
+// A press starts no selection in a native button or a link, so Chromium and Firefox can
+// leave words selected there standing through it. So one that left the selection as it
+// found it (`found`) works the control, such as a tap after a held finger selected a word
+// in a button.
+const STARTS_NO_SELECTION = "button, a[href]";
+const releases
+
+
+
+   = pressRecords();
 onPress((start) => {
   const sel = getSelection();
   releases.keep(start, { before: sel ? selectionEnds(sel) : [] });
@@ -434,9 +454,11 @@ addEventListener(
     const focus = selectionFocus();
     if (focus === null) return;
     const sel = getSelection();
+    release.found =
+      sel !== null && selectionEnds(sel).every((end, i) => end === release.before[i]);
     release.focus =
       sel !== null &&
-      selectionEnds(sel).every((end, i) => end === release.before[i]) &&
+      release.found &&
       !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
         ? null
         : focus;
@@ -532,7 +554,9 @@ document.addEventListener(
         (node)                  =>
           node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
       );
-    if (control && reachedForWords(control)) {
+    if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
+      return;
+    if (reachedForWords(control)) {
       ev.stopPropagation();
       ev.preventDefault();
     }

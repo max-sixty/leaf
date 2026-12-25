@@ -297,14 +297,23 @@ for (const file of modules) {
     return !variable?.references.some((ref) => !ref.init);
   };
 
+  const lets = new Set();
   for (const statement of topLevel(program)) {
     const declared = statement.declaration ?? statement;
     if (declared.type === "VariableDeclaration" && declared.kind === "let")
-      for (const declarator of declared.declarations) add("module-state", declarator);
+      for (const declarator of declared.declarations) {
+        add("module-state", declarator);
+        for (const variable of scopeManager.getDeclaredVariables(declarator))
+          lets.add(variable);
+      }
   }
 
   walk(program, (node, above) => {
     const reference = node.type === "Identifier" ? referenceOf(node) : null;
+    if (reference?.isRead() && lets.has(reference.resolved)) {
+      if (!inside(above, MOUNT_MAKE)) add("module-read", node);
+      return;
+    }
     if (
       reference?.isRead() &&
       reference.resolved?.scope === moduleScope &&

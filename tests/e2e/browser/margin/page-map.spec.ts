@@ -22,7 +22,6 @@ import {
   closePanelMenu,
   compareWith,
   draftControl,
-  heldFrames,
   marginsLaidOut,
   openPage,
   panelControl,
@@ -37,7 +36,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { pageAtRest } from "../navigation/helpers.ts";
+import { CHIPS, goToAddress, pageAtRest } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
@@ -59,7 +58,6 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPageMap = inPage<typeof MarginPageMap>("tests/in_page/margin_page_map.js");
 
 const PANEL = ".lf-floating-panel";
-const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
 const MAP_SEARCH_NAME = "Find an action, status or location in Page Map";
 
 const DUPLICATE_REGION_PAGE = leafPage(
@@ -149,16 +147,6 @@ async function runAxeSerious(page: Page): Promise<string[]> {
       .filter((v) => v.impact === "serious" || v.impact === "critical")
       .map((v) => v.id);
   });
-}
-
-async function goToAddress(
-  page: Page,
-  kind: string,
-  target: string,
-  marginEntry?: string,
-): Promise<void> {
-  await page.keyboard.press("g");
-  await page.keyboard.type(await addressCode(page, kind, target, marginEntry));
 }
 
 test("Page Map qualifies only duplicate subjects with their reading region", async ({
@@ -481,9 +469,10 @@ test("Page Map keyed reconciliation preserves user current location", async ({
   await mapSearch(dialog).fill("Action");
   const retained = mapButton(dialog, "Action 12");
   await retained.focus();
-  const scroll = await dialog
-    .locator(".lf-page-map-list")
-    .evaluate((list) => (list.scrollTop = list.scrollHeight - list.clientHeight));
+  const scroll = await dialog.locator(".lf-page-map-list").evaluate((list) => {
+    list.scrollTop = list.scrollHeight;
+    return list.scrollTop;
+  });
 
   expect(await marginPageMap.call("reorderKeyed", retained)).toEqual({
     sameNode: true,
@@ -1179,35 +1168,60 @@ test("a version comparison joins the same map and leaves with it", async ({
   );
 });
 
-test("Page Map disclosure arrival yields to newer search", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(leafPage("Map disclosure", '<p id="target">Review.</p>'));
-  for (const searchAgain of [false, true]) {
-    await test.step(searchAgain ? "newer-search" : "arrival", async () => {
-      const page = await openNewPage(browser, served.url);
-      await marginPageMap.call("offerDisclosure", page);
+for (const later of [false, true]) {
+  const turns = later ? "after its press" : "in its press";
+  test(
+    `a Page Map disclosure that turns ${turns} lands on the row it opens and keeps the user as it closes`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage("Map disclosure", '<p id="target">Review.</p>'),
+      );
+      await openPage(page, served.url);
+      await marginPageMap.call("offerDisclosure", page, later);
       const dialog = await openMapDialog(page);
       const door = mapButton(dialog, "Expand choices");
       const child = mapButton(dialog, "Revealed choice");
-      const search = mapSearch(dialog);
-      await expect(door).toBeVisible();
-      await heldFrames(page, async () => {
-        const doorBox = (await door.boundingBox())!;
-        await page.mouse.click(doorBox.x + 20, doorBox.y + 10);
-        await expect(child).toBeVisible();
-        if (searchAgain) {
-          const searchBox = (await search.boundingBox())!;
-          await page.mouse.click(searchBox.x + 40, searchBox.y + 10);
-          await expect(search).toBeFocused();
-        }
-      });
+      const press = async () => {
+        await door.click();
+        if (!later) return;
+        await rendered(page);
+        await expect(door).toBeFocused();
+        await marginPageMap.call("settleDisclosure", page);
+      };
+
+      await press();
+      await expect(child).toBeFocused();
+      await press();
+      await expect(child).toHaveCount(0);
       await rendered(page);
-      await expect(searchAgain ? search : child).toBeFocused();
-    });
-  }
-});
+      await expect(door).toBeFocused();
+      await press();
+      await expect(child).toBeFocused();
+    },
+  );
+}
+
+test(
+  "a Page Map disclosure's row that arrives after the user goes to the search leaves them there",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Map disclosure", '<p id="target">Review.</p>'),
+    );
+    await openPage(page, served.url);
+    await marginPageMap.call("offerDisclosure", page, true);
+    const dialog = await openMapDialog(page);
+    const search = mapSearch(dialog);
+    await mapButton(dialog, "Expand choices").click();
+    await search.click();
+    await expect(search).toBeFocused();
+    await marginPageMap.call("settleDisclosure", page);
+    await expect(mapButton(dialog, "Revealed choice")).toBeVisible();
+    await rendered(page);
+    await expect(search).toBeFocused();
+  },
+);
 
 test(
   "Page Map keys stand at its own scope",
@@ -1345,3 +1359,29 @@ test("navigation preserves search words for plain reopen while overflow opens cl
     await expect(dialog.locator("button.lf-page-map-action:focus")).toBeVisible();
   });
 });
+
+test(
+  "the words selected on the page come back as Escape closes the Page Map",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    await openPage(page, served.url);
+    const words = page.locator("#lede");
+    await words.dblclick({ position: { x: 45, y: 8 } });
+    const selected = () => page.evaluate(() => String(getSelection()).trim());
+    const word = await selected();
+    expect(word).not.toBe("");
+
+    await openMapDialog(page);
+    await page.keyboard.type("zebra");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-page-map-dialog")).toHaveCount(0);
+    await expect.poll(selected).toBe(word);
+
+    await page.keyboard.press("c");
+    await expect(
+      page.getByRole("group", { name: `Comment on “${word}”` }),
+    ).toBeFocused();
+  },
+);

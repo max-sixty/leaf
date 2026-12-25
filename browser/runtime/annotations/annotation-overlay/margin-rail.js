@@ -31,7 +31,8 @@
      still their latest (`landed`).
    - A draw that takes away the control the user is on (`at`) puts them on what stands
      in its place: the same control where it moved, else the primary, else the first
-     option or entry, or the marker where the row has no options left (`restore`). It
+     option or entry, or the marker where the row has no options left, and the group of
+     options itself where the reactions `e` raised took their place (`restore`). It
      moves no one whose control still stands, nobody focus has left for somewhere else,
      and nobody a posted landing is taking on.
    - A focus a contribution asked for one of its entries (features/contribution-controls.js,
@@ -96,13 +97,14 @@ import {
 
 } from "./margin-layout.js";
 import { THREAD_CARD } from "../../records/thread/outlets.js";
+import { MARGIN_REACTIONS } from "../margin-reactions.js";
 import { ROOT_LANE,               } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -209,6 +211,8 @@ const optionsId = (key        ) => `lf-margin-options-${encodeURIComponent(key)}
 export const MARKER = "marker";
 const MORE = "more";
 const SPILL = "spill";
+// The group itself, which holds the user while the reactions stand in it.
+const OPTIONS = "options";
 export const readingId = (choice                     ) => `reading:${choice.key}`;
 // The id a contributed control's element wears, which a disclosure among its entries
 // names in `aria-controls`.
@@ -254,6 +258,9 @@ export function rowFaces(reading            ) {
     ],
   };
 }
+
+// Whether the row's options are the reactions `e` raised (reactions.js).
+const reacting = ({ expandedOwner }            ) => expandedOwner === MARGIN_REACTIONS;
 
 // The id of the control in an entry's row that the entry's threads open from: the
 // marker, while it shows a thread reading, else the thread reading among the options.
@@ -518,7 +525,7 @@ export function createMarginRail            (host                      ) {
       }),
   );
 
-  // A control of the row by its id, as the commit drew it.
+  // A control of the row by its id, or the group of its options, as the commit drew it.
   const drawnControl = (id        ) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
@@ -527,6 +534,7 @@ export function createMarginRail            (host                      ) {
       if (id === MARKER) return yield* found(MarkerRef);
       if (id === MORE) return yield* found(MoreRef);
       if (id === SPILL) return yield* found(SpillRef);
+      if (id === OPTIONS) return yield* found(OptionsRef);
       if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
       return yield* found(ControlRef.at(id));
     });
@@ -549,7 +557,7 @@ export function createMarginRail            (host                      ) {
           !row ||
           !dropped ||
           host.landing$(entry) ||
-          contributionTakesUserFrom(getLastLocation())
+          contributionTakesUserFrom(lastPlace().node)
         )
           return Component.noop;
         for (const id of to) {
@@ -602,7 +610,8 @@ export function createMarginRail            (host                      ) {
   );
 
   // What a draw that took the user's control away puts them on (header).
-  function restoreTo(at    , faces                             ) {
+  function restoreTo(at    , reading            ) {
+    const faces = rowFaces(reading);
     const stands =
       at.id === MARKER
         ? faces.markerShown
@@ -616,6 +625,8 @@ export function createMarginRail            (host                      ) {
         : at.in;
     // Still standing, though perhaps in the other list, where the draw moved its node.
     if (stands) return now === at.in ? null : [at.id];
+    // The reactions stand with none chosen, as a reply's do (records/thread/reaction-strips.ts).
+    if (reacting(reading)) return [OPTIONS];
     const primary = faces.cluster.hasPrimary ? (faces.direct[0] ?? null) : null;
     const options = at.in === "options" || at.id === SPILL;
     if (!faces.cluster.hasOptions && (at.in === "more" || options))
@@ -655,7 +666,7 @@ export function createMarginRail            (host                      ) {
         const reading = $.reads.row;
         const at = $.model.at;
         if (!reading || !at) return $.model;
-        const to = restoreTo(at, rowFaces(reading));
+        const to = restoreTo(at, reading);
         return to?.length
           ? $.evolve({ at: null }).run(Restore.make({ entry: $.props.key, to }))
           : $.model;
@@ -880,6 +891,7 @@ export function createMarginRail            (host                      ) {
         .attrs({
           id: optionsId(key),
           role: "group",
+          tabindex: reacting(reading) ? "-1" : undefined,
           "aria-label": cluster.options.label,
           hidden: cluster.options.hidden ? "" : undefined,
         })

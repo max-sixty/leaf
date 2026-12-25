@@ -113,7 +113,7 @@ from leaf.source.styles import CssReading
 
 ResourceReader = Callable[[str], Resource]
 
-DRAWING = Path(__file__).with_name("static-export.js")
+DRAWING = Path(__file__).parents[3] / "server" / "pages" / "static-export.js"
 # Where the browser opens the page to draw it. An https origin is a secure context,
 # as a file is, and `.invalid` never resolves, so a request the page makes beyond
 # itself fails as it would offline. The address's path is `/`, so the drawing carries

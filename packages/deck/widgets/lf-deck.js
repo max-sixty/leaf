@@ -593,12 +593,24 @@ const WatchDeck = Mount.makeStream(
                     noteIntent();
                 });
                 signal.addEventListener("abort", stopKeys);
-                host.addEventListener("click", noteIntent, { signal, capture: true });
+                // The window hears a click before the field in a card that sends at it.
+                window.addEventListener(
+                  "click",
+                  (event) => {
+                    if (event.composedPath().includes(host)) noteIntent();
+                  },
+                  { signal, capture: true },
+                );
                 host.addEventListener(
                   "pointerdown",
                   (event) => {
                     noteIntent();
                     const { target } = event;
+                    // A second finger zooms the page, unless the first has begun a swipe.
+                    if (!event.isPrimary) {
+                      if (!drag?.moving) drag = null;
+                      return;
+                    }
                     if (
                       event.pointerType !== "touch" ||
                       !(target instanceof Element) ||

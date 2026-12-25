@@ -162,7 +162,7 @@ function advance(
 
 
 
-/** The state the server serves (`served_state/state.schema.json`), whose type the
+/** The state the server serves (`server/serving/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
  * (`http_routes.handle_get`), so every answer this runtime reads has both. The names below

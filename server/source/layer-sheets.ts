@@ -61,7 +61,7 @@ const PACKAGE_ASSET_FILES = [
   "chrome.css",
 ] as const;
 const PACKAGE_ASSET_DIRS = ["vendor"] as const;
-const KERNEL_ASSET_FILES = [
+export const KERNEL_ASSET_FILES = [
   "shadow.css",
   "base.css",
   "elements.css",
@@ -79,7 +79,7 @@ const KERNEL_ASSET_FILES = [
   "icon.svg",
 ] as const;
 
-const DOCUMENT_LAYER_ORDER =
+export const DOCUMENT_LAYER_ORDER =
   "@layer reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides, lf-state;\n";
 const SHADOW_LAYER_ORDER =
   "@layer lf-reset, lf-base, lf-layouts, lf-shadow, lf-overrides, lf-state;\n";
@@ -186,6 +186,17 @@ const expandPackageSheet = (
     const serialized = out.join("");
     return serialized.endsWith("\n") ? serialized : `${serialized}\n`;
   });
+
+/** Expand one package or runtime stylesheet's `@import` graph relative to `root`. */
+export const expandCssSheet = (
+  root: string,
+  canonicalRoot: string,
+  relPath: string,
+): Effect.Effect<
+  string,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> => expandPackageSheet({ root, canonicalRoot, presentSheets: new Set() }, relPath);
 
 const composeLayerSheets = Effect.fnUntraced(function* (
   inputs: ReadonlyArray<PackageSheetRoot>,
@@ -378,6 +389,76 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
 });
 
 /**
+ * Enumerate the relative asset paths contributed by `pkg`, shared by both
+ * `layerServedPaths` and `composeLayerFiles` so served path discovery and
+ * composition never drift.
+ */
+const packageAssetRels = Effect.fnUntraced(function* (
+  pkg: PackageSnapshot,
+  isKernel: boolean,
+  includeSheets: boolean,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  if (pkg.bytes !== undefined) return [...pkg.bytes.keys()];
+  const files = includeSheets
+    ? isKernel
+      ? KERNEL_ASSET_FILES
+      : PACKAGE_ASSET_FILES
+    : isKernel
+      ? (["icon.svg"] as const)
+      : ([] as const);
+  const dirs = isKernel ? ([] as const) : PACKAGE_ASSET_DIRS;
+  return [...(yield* readPackageFiles(pkg.root, files, dirs)), ...pkg.files];
+});
+
+/**
+ * Classify a package asset path into the served logical path + MIME type (if
+ * served directly rather than composed into stylesheets), shared by both
+ * `layerServedPaths` and `composeLayerFiles` so the two cannot drift.
+ */
+const servedLayerAsset = (
+  rel: string,
+  isKernel: boolean,
+): { readonly logical: string; readonly mime: string } | undefined => {
+  if (rel.startsWith("widgets/") || rel.startsWith("vendor/")) {
+    const logical = `/${rel}`;
+    return { logical, mime: resourceType(logical) };
+  }
+  if (isKernel && rel === "icon.svg") {
+    return { logical: "/icon.svg", mime: "image/svg+xml" };
+  }
+  return undefined;
+};
+
+/**
+ * Logical served paths a composed layer provides (`/theme.css`, `/shadow.css`,
+ * `/chrome.css`, `/icon.svg`, `/widgets/*`, `/vendor/*`) without reading file
+ * contents or parsing stylesheets.
+ */
+export const layerServedPaths = Effect.fn("layerSheets.layerServedPaths")(function* (
+  packages: ReadonlyArray<PackageSnapshot>,
+): Effect.fn.Return<
+  ReadonlySet<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const paths = new Set<string>(["/theme.css", "/shadow.css", "/chrome.css"]);
+  for (let idx = 0; idx < packages.length; idx++) {
+    const pkg = packages[idx]!;
+    const isKernel = idx === 0;
+    const rels = yield* packageAssetRels(pkg, isKernel, false);
+    for (const rel of rels) {
+      const asset = servedLayerAsset(rel, isKernel);
+      if (asset !== undefined) paths.add(asset.logical);
+    }
+  }
+  return paths;
+});
+
+/**
  * Load served layer files (`/theme.css`, `/shadow.css`, `/chrome.css`,
  * `/widgets/*`, `/vendor/*`, `/icon.svg`) from validated `PackageSnapshot`s.
  */
@@ -395,34 +476,17 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
 
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
+    const isKernel = idx === 0;
     const presentSheets = new Set<string>();
-    const rels =
-      pkg.bytes !== undefined
-        ? [...pkg.bytes.keys()]
-        : [
-            ...(yield* readPackageFiles(
-              pkg.root,
-              idx === 0 ? KERNEL_ASSET_FILES : PACKAGE_ASSET_FILES,
-              idx === 0 ? [] : PACKAGE_ASSET_DIRS,
-            )),
-            ...pkg.files,
-          ];
+    const rels = yield* packageAssetRels(pkg, isKernel, true);
 
     for (const rel of rels) {
-      const isWidgetOrVendor = rel.startsWith("widgets/") || rel.startsWith("vendor/");
-      const isSheet = rel.endsWith(".css");
-      const isKernelIcon = idx === 0 && rel === "icon.svg";
-      if (isSheet) presentSheets.add(rel);
-      if (isWidgetOrVendor) {
-        const logical = `/${rel}`;
+      if (rel.endsWith(".css")) presentSheets.add(rel);
+      const asset = servedLayerAsset(rel, isKernel);
+      if (asset !== undefined) {
         const data =
           pkg.bytes?.get(rel) ?? (yield* fs.readFile(pathService.join(pkg.root, rel)));
-        files.set(logical, { data, mime: resourceType(logical) });
-      }
-      if (isKernelIcon) {
-        const data =
-          pkg.bytes?.get(rel) ?? (yield* fs.readFile(pathService.join(pkg.root, rel)));
-        files.set("/icon.svg", { data, mime: "image/svg+xml" });
+        files.set(asset.logical, { data, mime: asset.mime });
       }
     }
 
@@ -593,19 +657,29 @@ export interface PackageLayerComposition {
   readonly files: ReadonlyMap<string, LayerFileResource>;
 }
 
-/** Validate one package on the layer a page selecting it alone composes. */
-export const checkPackageLayer = Effect.fn("layerSheets.checkPackageLayer")(function* (
-  pkg: PackageBytes,
+/** Validate a whole layer, and the modules of the packages of it in `checked`. */
+export const checkLayer = Effect.fn("layerSheets.checkLayer")(function* (
+  layer: ReadonlyArray<PackageSnapshot>,
+  checked: ReadonlyArray<PackageBytes>,
 ): Effect.fn.Return<
   PackageLayerComposition,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const layer = yield* packageLayer(pkg);
   const registry = yield* composeLayerRegistry(layer);
-  yield* checkPackageModules(pkg, layer, registry);
+  for (const pkg of checked) {
+    const upTo = layer.findIndex((each) => each.root === pkg.root) + 1;
+    yield* checkPackageModules(pkg, layer.slice(0, upTo), registry);
+  }
   const files = yield* composeLayerFiles(layer);
   return { registry, files };
+});
+
+/** Validate one package on the layer a page selecting it alone composes. */
+export const checkPackageLayer = Effect.fn("layerSheets.checkPackageLayer")(function* (
+  pkg: PackageBytes,
+) {
+  return yield* checkLayer(yield* packageLayer(pkg), [pkg]);
 });
 
 /** Public module paths declared in `$public-modules`. */

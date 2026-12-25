@@ -75,12 +75,15 @@ import {
 import {
   AGENT_LAYOUTS,
   agentLayout,
-
+  arrivesAtWith,
   groupingLabel,
+  groupingWith,
   layOutAgentList,
+  placeWith,
   QUESTION_GROUPINGS,
+  questionGroupsWith,
   questionStop,
-} from "./question-walk.js";
+} from "./question-groups.js";
 
 
 // The word before the goals' names, which `dir="auto"` passes over, so the names say
@@ -130,7 +133,7 @@ const planFace = ({ outcome, lead }          ) =>
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
 // says so in the word its record says on every other surface, and one waiting on the
 // user says that.
-const planWord = (step          ) => {
+const planWord = (step          , agent        ) => {
   const face = planFace(step);
   if (
     step.outcome === null &&
@@ -139,7 +142,7 @@ const planWord = (step          ) => {
       face === "later" ||
       step.lead.reason !== null)
   )
-    return ownTaskWord(step.lead).text;
+    return ownTaskWord(step.lead, agent).text;
   return face === "waiting" && step.lead.next_actor === "user"
     ? "Waiting on me"
     : PLAN_STATES[face                            ];
@@ -165,7 +168,7 @@ function planStepProps(step          , get          )                {
   return {
     key: record.id,
     face,
-    word: planWord(step),
+    word: planWord(step, get(agentAtom)),
     mark: PLAN_MARKS[face],
     title: workListTitleWith(get, record),
     onUser,
@@ -177,7 +180,7 @@ function planStepProps(step          , get          )                {
       : record.end?.detail
         ? [agentSays(record.end.detail)]
         : record.state === "on_hold"
-          ? runOf(ownTaskWord(record))
+          ? runOf(ownTaskWord(record, get(agentAtom)))
           : null,
     steps: steps.map((child) => planStepProps(child, get)),
   };
@@ -268,10 +271,8 @@ const walkedStop = (get           = readAtom) => {
 export function createWorkLists({
   workListActions,
   withdraw,
-  questions,
   hasPrimaryReader,
 }
-
 
 
 
@@ -280,7 +281,7 @@ export function createWorkLists({
   const tab = (get          ) => get(panelAtom).workListTab;
   const unfolded = (get          ) => get(panelAtom).unfolded;
 
-  // Each list as served: Questions' grouped where it is drawn (`questions.groupsWith`),
+  // Each list as served: Questions' grouped where it is drawn (`questionGroupsWith`),
   // Tasks' strongest workflow first, and Done newest first.
   const listsAtom = Atom.make((get) => {
     const reading = get(workListsAtom);
@@ -423,7 +424,7 @@ export function createWorkLists({
         ? choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
-    const canShow = questions.arrivesAtWith(get, item);
+    const canShow = arrivesAtWith(get, item);
     const commentPlace =
       !offlineInteractive &&
       card &&
@@ -464,7 +465,7 @@ export function createWorkLists({
               : NO_ANSWERS;
     const stop = questionStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
-    const where = says === "place" ? "" : questions.placeWith(get, item);
+    const where = says === "place" ? "" : placeWith(get, item);
     const walked = leads && tab(get) === "user" && walkedStop(get) === stop.key;
     let end                                                               = null;
     let previewAt                = null;
@@ -608,7 +609,7 @@ export function createWorkLists({
     const drawing = new Set        ();
     const listOf = ({ id }                     ) =>
       lists.standing.get(id)?.list ?? "done";
-    const grouping = questions.groupingWith(get);
+    const grouping = groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
     // A record a card carries stays on that card, ended or not, and is not duplicated in
     // Done, whose items open as lines only while it is unfolded.
@@ -616,9 +617,8 @@ export function createWorkLists({
     const shown = new Set([...items.map(({ id }) => id), ...held]);
     const finished = lists.done.filter(({ id }) => !shown.has(id));
     const doneOpen = unfolded(get).has("done:user");
-    const groups          = questions
-      .groupsWith(get, items, grouping, carrying)
-      .map((group) => ({
+    const groups          = questionGroupsWith(get, items, grouping, carrying).map(
+      (group) => ({
         key: group.key,
         title: group.title,
         folds: false,
@@ -630,7 +630,8 @@ export function createWorkLists({
             also: carrying.get(item.id),
           }),
         ),
-      }));
+      }),
+    );
     if (finished.length)
       groups.push({
         key: "done:user",
@@ -781,7 +782,7 @@ export function createWorkLists({
   const arrangement = (get          ) => {
     const agent = get(agentAtom);
     if (tab(get) === "user") {
-      const current = questions.groupingWith(get);
+      const current = groupingWith(get);
       const name = (value                ) => groupingLabel(value, agent);
       return {
         kind: "chooser"         ,

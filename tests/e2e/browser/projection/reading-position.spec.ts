@@ -5,12 +5,17 @@ import path from "node:path";
 import type { Page, Route } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
-import { openDevtools, postUserEvent } from "../../harness/actions.ts";
+import {
+  dispatchTouch,
+  openDevtools,
+  openQuestions,
+  postUserEvent,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -26,6 +31,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { waitUntilPresented } from "../navigation/helpers.ts";
 import {
   LIVE_READING,
   LIVE_V1,
@@ -967,6 +973,49 @@ test("question repaints keep the scrolled Questions view reading across resize",
   expect(await view.evaluate((list) => list.scrollTop)).toBe(reading);
 });
 
+// Safari folds its bar away under a finger that scrolls, so the window grows mid-drag.
+test("a page follows the finger while the browser's bar changes the window's height", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "drags with Chromium's touch events");
+  const served = await serve(
+    leafPage(
+      "Reading by finger",
+      `<lf-pane id="reading" label="Reading"><div>${landmarks(0, 60)}</div></lf-pane>`,
+    ),
+  );
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 600 },
+  });
+  await openPage(page, served.url);
+  const touch = await openDevtools(page);
+  const tops: number[] = [];
+  let y = 500;
+  const drag = async (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      y -= 10;
+      await dispatchTouch(touch, "touchMove", [[200, y]]);
+      tops.push(
+        await page.evaluate(
+          () =>
+            new Promise<number>((drawn) => requestAnimationFrame(() => drawn(scrollY))),
+        ),
+      );
+    }
+  };
+  await dispatchTouch(touch, "touchStart", [[200, y]]);
+  await drag(6);
+  await resized(page, 390, 680);
+  await drag(6);
+  await dispatchTouch(touch, "touchEnd", []);
+  expect(tops[5]).toBeGreaterThan(0);
+  expect(tops.at(-1)).toBeGreaterThan(tops[5]!);
+  expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+});
+
 for (const newerReading of [false, true]) {
   test(`pane scroll-behavior change preserves reading over stale focus (${newerReading ? "yields to newer wheel" : "keeps scrolled passage"})`, async ({
     page,
@@ -1306,19 +1355,7 @@ ${above}
     await holdRoutes(page, routePattern, async (firstHeld) => {
       await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
       await firstHeld;
-      await page.waitForFunction(
-        () => {
-          const entry = document.querySelector<HTMLScriptElement>(
-            "script[data-lf-entry]",
-          );
-          return (
-            Boolean(entry?.lfReadiness) &&
-            entry!.lfReadiness!(null, "presented") === null
-          );
-        },
-        undefined,
-        { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-      );
+      await waitUntilPresented(page);
     });
 
     await waitUntilReady(page);
@@ -1468,6 +1505,36 @@ test(
     await waitForRevision(page, 2);
   },
 );
+
+for (const place of ["page", "Questions"] as const) {
+  test(
+    `an answer stays under a resting pointer as a version adds one above it (${place})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const first = twoQuestions();
+      const served = await serve(first);
+      await openPage(page, served.baseUrl);
+      const answer =
+        place === "page"
+          ? page.locator("#berth-3")
+          : (await openQuestions(page)).getByRole("button", { name: "berth 3" });
+      await answer.hover({ position: { x: 90, y: 20 } });
+      await served.publish(
+        2,
+        first.replace(
+          '<lf-options id="berth">',
+          '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
+        ),
+        "add a berth above",
+      );
+      await waitForRevision(page, 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await roundTrip(page);
+      await expectPicked(served, "berth-3");
+    },
+  );
+}
 
 test(
   "a version keeps the answer under a resting pointer",

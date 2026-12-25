@@ -1,0 +1,1610 @@
+/* A city map that somebody would frame, and the column beside it.
+ *
+ * Two inks stand for two people wherever they show: Yusuf's is a yellow, Annika's a pink,
+ * and what both can reach is where one prints over the other. Everything else is ink on
+ * paper. Words that somebody else wrote, such as an advert, an answer or a letter, are set
+ * in Newsreader; the page's own are in Archivo. */
+
+@font-face {
+  font-family: "Archivo Hunt";
+  src: url("/page/fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader Hunt";
+  src: url("/page/fonts/newsreader.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+/* The map's names for water, and only their letters. */
+@font-face {
+  font-family: "Newsreader Map";
+  src: url("/page/fonts/newsreader-map.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --land: light-dark(#f4f5f2, #171c27);
+  --water: light-dark(#a5c3d2, #0a0e17);
+  --park: light-dark(#dfe8da, #1a2624);
+  --field: light-dark(#e6e8e5, #141822);
+  --road: light-dark(rgb(24 34 48 / 0.17), rgb(170 190 220 / 0.17));
+  --a: light-dark(#ffe58c, #634812);
+  --b: light-dark(#f9c9da, #5e2550);
+  --both: light-dark(#ff8559, #c4532a);
+  /* The same orange, deep enough to read as a figure. */
+  --both-ink: light-dark(#e9511c, #f0713f);
+  --lit: light-dark(#fff0dc, #ffcf94);
+  --rail: light-dark(#1d2b3a, #9fb0c6);
+  --case: light-dark(#fff, #0a0e17);
+  --a-ink: light-dark(#8a6100, #ffd04f);
+  --b-ink: light-dark(#b3195f, #ff8dbb);
+  --ink: light-dark(#16202c, #eef1f6);
+  --name: light-dark(#5a6673, #8290a3);
+  --water-name: light-dark(#3f6b80, #5b7690);
+  --paper: light-dark(#fdfdfb, #10141d);
+  --quiet: light-dark(#59636f, #9aa5b4);
+  --rule: light-dark(#dcdfdd, #293140);
+  --wash: light-dark(#eef0ee, #1c2330);
+  --lf-paper: var(--paper);
+  --lf-ink: var(--ink);
+  --lf-accent: light-dark(#1f5f7d, #8ec5e0);
+  --lf-sans:
+    "Archivo Hunt", "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+  --lf-serif: "Newsreader Hunt", Georgia, "Times New Roman", "Liberation Serif", serif;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+lf-flat-hunt {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 424px;
+  height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 14px/1.4 var(--lf-sans);
+  font-variant-numeric: tabular-nums;
+}
+@media (width >= 100rem) {
+  lf-flat-hunt {
+    grid-template-columns: minmax(0, 1fr) 472px;
+    font-size: 15px;
+  }
+}
+@media screen {
+  lf-flat-hunt[inert][aria-busy] {
+    display: block;
+    padding: 20px;
+  }
+}
+lf-flat-hunt :is(button, input, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+lf-flat-hunt button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+lf-flat-hunt :is(h1, h2, h3, p, ul, ol, blockquote) {
+  margin: 0;
+  padding: 0;
+}
+lf-flat-hunt :is(ul, ol) {
+  list-style: none;
+}
+lf-flat-hunt .quiet {
+  color: var(--quiet);
+}
+lf-flat-hunt :is(.a, .way.a .total, .said .a b) {
+  --who: var(--a-ink);
+  --print: var(--a);
+}
+lf-flat-hunt :is(.b, .way.b .total, .said .b b) {
+  --who: var(--b-ink);
+  --print: var(--b);
+}
+
+/* ---- The map ------------------------------------------------------------------------- */
+
+lf-flat-hunt > .map {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--water);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+lf-flat-hunt > .map[data-moving] {
+  cursor: grabbing;
+}
+lf-flat-hunt > .map:is([data-edge="0"], [data-edge="1"]) {
+  cursor: move;
+}
+.map > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.map > canvas:focus-visible {
+  outline: 3px solid var(--lf-ok);
+  outline-offset: -3px;
+}
+.map .marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.map .mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  transform: translate(
+    calc((var(--x) * var(--k, 0) + var(--tx, 0)) * 1px),
+    calc((var(--y) * var(--k, 0) + var(--ty, 0)) * 1px)
+  );
+  pointer-events: auto;
+}
+.map .mark::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--land);
+}
+.map .mark:is(.off, .out, .gone) {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+}
+.map .mark.off::before {
+  inset: 6px;
+  background: var(--land);
+  box-shadow: inset 0 0 0 1.5px var(--name);
+}
+/* Ruled out: a small cross. */
+.map .mark:is(.out, .gone)::before {
+  inset: 5.5px;
+  background: var(--name);
+  box-shadow: none;
+  clip-path: polygon(
+    20% 0,
+    50% 30%,
+    80% 0,
+    100% 20%,
+    70% 50%,
+    100% 80%,
+    80% 100%,
+    50% 70%,
+    20% 100%,
+    0 80%,
+    30% 50%,
+    0 20%
+  );
+}
+.map .mark.on {
+  z-index: 2;
+}
+.map .mark.fresh {
+  z-index: 3;
+}
+.map .mark.stop {
+  margin-left: calc(-12px + var(--dx, 0) * 1px);
+}
+.map .mark:is(.here, :hover) {
+  z-index: 5;
+}
+.map .mark .rent {
+  position: absolute;
+  top: 3px;
+  left: 20px;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 18px;
+  font-stretch: 85%;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--halo),
+    0 0 2px var(--halo),
+    0 0 3px var(--halo);
+  --halo: light-dark(rgb(255 255 255 / 0.85), rgb(10 14 23 / 0.9));
+}
+.map .mark[data-side="l"] .rent {
+  left: auto;
+  right: 20px;
+}
+.map .mark[data-side="t"] .rent {
+  top: -14px;
+  left: 50%;
+  translate: -50%;
+}
+.map .mark[data-side="b"] .rent {
+  top: 20px;
+  left: 50%;
+  translate: -50%;
+}
+.map .mark[data-side="none"]:not(.here, :hover, .fresh) .rent {
+  visibility: hidden;
+}
+.map .mark:is(.fresh, .here, :hover) .rent {
+  background: var(--ink);
+  color: var(--paper);
+  text-shadow: none;
+}
+/* This morning's are larger. */
+.map .mark.fresh::before {
+  inset: 5px;
+}
+.map .mark.picked::before {
+  inset: 5px;
+  background: var(--land);
+  box-shadow:
+    inset 0 0 0 4px var(--ink),
+    0 0 0 1.5px var(--land);
+}
+.map .mark.stop {
+  z-index: 4;
+}
+.map .mark.stop::before {
+  display: none;
+}
+.map .mark.stop[data-id] .rent {
+  inset: 0;
+  translate: none;
+  padding: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  line-height: 24px;
+  text-align: center;
+  text-shadow: none;
+}
+.map .marks.few .mark:not(.stop, .here) {
+  opacity: 0.45;
+}
+.map .marks.few .mark:not(.stop, .here) .rent {
+  visibility: hidden;
+}
+.map.showing .mark.fresh:not(.here) .rent {
+  background: none;
+  color: inherit;
+}
+/* What a rule being tried would take away. */
+.map .mark.out.would {
+  z-index: 3;
+}
+.map .mark.would::before {
+  inset: 5px;
+  clip-path: none;
+  background: var(--land);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.map .mark.would .rent {
+  text-decoration: line-through 2px;
+}
+.map .pull {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  padding: 3px 8px;
+  background: var(--print);
+  color: var(--ink);
+  font-weight: 650;
+  pointer-events: none;
+}
+.map .zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: grid;
+  background: var(--paper);
+  cursor: default;
+}
+.map .zoom button {
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+  line-height: 36px;
+  text-align: center;
+}
+.map .zoom svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.map .zoom button + button {
+  border-top: 1px solid var(--rule);
+}
+
+/* ---- How far each will go ------------------------------------------------------------ */
+
+lf-flat-hunt > .rulers {
+  display: grid;
+  gap: 2px;
+  padding: 10px 20px 12px;
+  background: var(--paper);
+}
+.ruler {
+  display: grid;
+  grid-template-columns: 142px 68px minmax(0, 1fr) 146px 124px;
+  align-items: center;
+  gap: 0 18px;
+}
+.ruler .who-more {
+  display: none;
+}
+.ruler.money {
+  --who: var(--ink);
+  --print: light-dark(#c9d0d6, #46505f);
+}
+.ruler.money .track {
+  grid-column: 3 / -1;
+}
+.ruler :is(.who, .who-more) b {
+  font-weight: 700;
+  color: var(--who);
+}
+.ruler :is(.who, .who-more) span {
+  color: var(--quiet);
+}
+.ruler :is(.who, .who-more) {
+  overflow: hidden;
+  max-height: 2.8em;
+}
+.ruler .who-more b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side .scroll {
+  overflow-wrap: break-word;
+}
+.ruler .limit {
+  white-space: nowrap;
+  color: var(--quiet);
+}
+.ruler .limit b {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.ruler .track {
+  position: relative;
+  height: 46px;
+}
+.ruler .ticks {
+  position: absolute;
+  inset: 0 11px;
+}
+.ruler .ticks > * {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+}
+.ruler .n {
+  bottom: 0;
+  translate: -50%;
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.ruler .n:last-of-type {
+  translate: calc(-100% + 6px);
+}
+.ruler .run {
+  left: -11px !important;
+  bottom: 15px;
+  height: 12px;
+  width: calc(var(--at) * 100% + 11px);
+  background: var(--print);
+  z-index: -1;
+}
+.ruler .ticks {
+  isolation: isolate;
+}
+.ruler .ticks::before {
+  content: "";
+  position: absolute;
+  inset: auto -11px 15px;
+  height: 12px;
+  background: var(--wash);
+  z-index: -2;
+}
+/* Every place at its minutes: standing tall where it suits both, and showing over the
+   bar where this limit is all that keeps it out. */
+.ruler .tick {
+  bottom: 15px;
+  width: 1.5px;
+  height: 6px;
+  translate: -50%;
+  background: light-dark(rgb(22 32 44 / 0.35), rgb(238 241 246 / 0.35));
+}
+.ruler .tick.next {
+  height: 12px;
+  background: var(--quiet);
+}
+.ruler .tick.on {
+  height: 24px;
+  width: 2px;
+  background: var(--ink);
+}
+.ruler input[type="range"] {
+  position: absolute;
+  inset: 0 0 11px;
+  width: 100%;
+  height: 35px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  cursor: ew-resize;
+}
+.ruler input::-webkit-slider-runnable-track {
+  height: 35px;
+  background: none;
+}
+.ruler input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 35px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--who), var(--who)) 50% 8px / 4px 23px no-repeat,
+    linear-gradient(var(--who), var(--who)) 50% 6px / 14px 9px no-repeat;
+}
+.ruler input::-moz-range-track {
+  height: 35px;
+  background: none;
+}
+.ruler input::-moz-range-thumb {
+  width: 22px;
+  height: 35px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--who), var(--who)) 50% 8px / 4px 23px no-repeat,
+    linear-gradient(var(--who), var(--who)) 50% 6px / 14px 9px no-repeat;
+}
+.ruler :is(.by, .days) {
+  display: flex;
+}
+.ruler :is(.by, .days) button {
+  height: 28px;
+  padding: 0 7px;
+  color: var(--quiet);
+  line-height: 28px;
+}
+.ruler .days button {
+  width: 24px;
+  padding: 0;
+  text-align: center;
+}
+.ruler :is(.by, .days) button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 -3px var(--who);
+}
+
+/* ---- The column ---------------------------------------------------------------------- */
+
+lf-flat-hunt > .side {
+  grid-area: 1 / 2 / 3 / 3;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  background: var(--paper);
+}
+.side .handle {
+  display: none;
+}
+.side .scroll {
+  grid-row: 1;
+  outline: none;
+  overflow-y: auto;
+  --lf-holds-height: 1;
+  padding: 20px 36px 28px 24px;
+  scrollbar-width: thin;
+}
+.side .foot {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 56px;
+  padding: 0 12px 0 24px;
+  border-top: 1px solid var(--rule);
+}
+.foot .tab {
+  height: 44px;
+  font-weight: 650;
+}
+.foot .tab b {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.foot .tab b.none {
+  background: none;
+  color: var(--quiet);
+  font-weight: 400;
+}
+.foot .tab[aria-current] {
+  box-shadow: inset 0 3px var(--ink);
+}
+.foot lf-leaf-icon {
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+}
+
+.top h1 {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.top .when {
+  color: var(--quiet);
+}
+.top .count {
+  margin-top: 14px;
+  font-size: 30px;
+  font-weight: 750;
+  font-stretch: 92%;
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.top .names {
+  display: none;
+}
+.top .count b {
+  color: var(--both-ink);
+  font-weight: inherit;
+}
+.top .of {
+  margin-top: 6px;
+  color: var(--quiet);
+}
+.side .block {
+  margin-top: 22px;
+}
+.side h3 {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* A place in a list: where, his minutes, her minutes, what a month costs. */
+.headings,
+.row .open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px 47px 76px;
+  align-items: baseline;
+}
+.headings {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+  margin: 14px -36px -6px -24px;
+  padding: 6px 36px 4px 24px;
+  background: var(--paper);
+  font-size: 12px;
+}
+.headings button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  height: 24px;
+  color: var(--quiet);
+  text-align: end;
+}
+.headings button:first-child {
+  grid-column: 1;
+  text-align: start;
+}
+.headings .on {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+.headings .min {
+  color: var(--who);
+}
+/* Room beside each row for the sign of a comment on it. */
+.row {
+  margin-inline-end: -36px;
+  padding-inline-end: 36px;
+}
+.row .open {
+  width: 100%;
+  padding: 7px 0 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.row.has-ex .open {
+  border-bottom: 0;
+  padding-bottom: 5px;
+}
+.exchange {
+  display: block;
+  width: 100%;
+  padding: 5px 8px 6px;
+  background: var(--wash);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.exchange:hover {
+  background: light-dark(#e3e6e4, #232c3c);
+}
+.row .exchange {
+  margin-bottom: 7px;
+}
+.row.has-ex::after {
+  content: "";
+  display: block;
+  border-bottom: 1px solid var(--rule);
+}
+.news .news-ex .exchange {
+  margin-top: 4px;
+}
+.exchange .asked {
+  display: block;
+  font: 400 1.07em/1.32 var(--lf-serif);
+  color: var(--ink);
+}
+.exchange .answered {
+  display: block;
+  margin-top: 2px;
+  color: var(--quiet);
+}
+.exchange .answered b {
+  font-weight: 650;
+  color: var(--ink);
+}
+.exchange .ask-wait {
+  color: light-dark(#ab3b14, #f0713f);
+  font-weight: 650;
+}
+.rows {
+  margin-top: 4px;
+}
+.row .at {
+  grid-area: 1 / 1 / 3 / 2;
+}
+.row .at > span {
+  display: block;
+}
+.quieter .row .at {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quieter .row .at > span {
+  display: inline;
+}
+.row .street {
+  font-size: 1.07em;
+  font-weight: 650;
+}
+.row .hood {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.row .more {
+  grid-area: 3 / 1 / 4 / -1;
+  padding-top: 2px;
+}
+.row :is(.min, .cost) {
+  grid-row: 1;
+  text-align: end;
+  font-size: 1.07em;
+}
+.row .min {
+  color: var(--who);
+  font-weight: 650;
+}
+.row :is(.min, .cost).over {
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+.row .cost {
+  position: relative;
+  font-weight: 650;
+}
+.row.picked .street::after {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-inline-start: 7px;
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+/* This morning's stand in the list as they do on the map: the price on ink. */
+.block.new h3 {
+  font-size: 18px;
+}
+.fresh .row .open {
+  padding: 10px 0 11px;
+}
+.fresh .row :is(.street, .min, .cost) {
+  font-size: 18px;
+}
+.fresh .row .cost {
+  justify-self: end;
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 16px;
+  line-height: 24px;
+}
+.row .note {
+  grid-area: 2 / 2 / 3 / -1;
+  text-align: end;
+}
+.row .note .unsaid {
+  text-decoration: underline wavy 1px;
+  text-underline-offset: 4px;
+}
+.fresh .row .note {
+  font-weight: 650;
+}
+.quieter .row :is(.street, .min, .cost) {
+  font-size: 1em;
+  font-weight: 500;
+}
+.dim .row :is(.street, .cost) {
+  font-weight: 500;
+}
+lf-flat-hunt .inline {
+  font-weight: 650;
+  text-decoration: underline 1px;
+  text-decoration-color: var(--quiet);
+  text-underline-offset: 3px;
+}
+.news li,
+.block > .quiet {
+  padding: 5px 0;
+}
+.rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: baseline;
+  padding: 5px 0;
+}
+.rules .n {
+  display: block;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.rules .undo {
+  color: var(--quiet);
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+.folded summary {
+  height: 32px;
+  font-weight: 700;
+  line-height: 32px;
+  cursor: pointer;
+}
+.about {
+  margin-top: 28px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.about a {
+  color: inherit;
+}
+
+/* ---- One place ----------------------------------------------------------------------- */
+
+.side .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  margin: -8px 0 6px -4px;
+  color: var(--quiet);
+}
+.side .back svg {
+  width: 16px;
+  height: 16px;
+}
+.place-head h2 {
+  font-size: 30px;
+  font-weight: 750;
+  font-stretch: 92%;
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+}
+.side .where {
+  margin-top: 4px;
+  color: var(--quiet);
+}
+.sum {
+  margin-top: 14px !important;
+}
+.sum b {
+  font-size: 22px;
+  font-weight: 700;
+}
+.sum .lines {
+  display: block;
+  color: var(--quiet);
+}
+.sum .lines.over-cap {
+  color: var(--ink);
+  font-weight: 650;
+}
+.side .is-out {
+  margin-top: 12px;
+  font-weight: 650;
+}
+.side .fee {
+  margin-top: 12px;
+}
+.side .fee a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.side .do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 14px;
+}
+.side .act {
+  height: 34px;
+  padding: 0 7.5px;
+  background: var(--wash);
+  font-weight: 600;
+  line-height: 34px;
+  white-space: nowrap;
+}
+.side .act.on {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.side .act.main {
+  background: var(--ink);
+  color: var(--paper);
+}
+.side .act.main.on {
+  background: var(--paper);
+  color: var(--ink);
+}
+.side .act svg {
+  width: 15px;
+  height: 15px;
+  margin-inline-end: 6px;
+  vertical-align: -3px;
+}
+.strike {
+  margin-top: 8px;
+  padding: 4px 12px 12px;
+  background: var(--wash);
+}
+.strike .why {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 0;
+  font-weight: 600;
+}
+.strike .why + .why {
+  border-top: 1px solid var(--rule);
+}
+.strike .also {
+  color: var(--quiet);
+  font-weight: 400;
+}
+.strike form {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.strike input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+}
+.strike .act {
+  background: var(--paper);
+}
+
+.ways {
+  margin-top: 24px;
+}
+.way {
+  position: relative;
+  padding-bottom: 14px;
+}
+.way .total b {
+  font-size: 22px;
+  font-weight: 700;
+}
+.way .total span:first-of-type {
+  color: var(--who);
+  font-weight: 650;
+}
+.way .total .over {
+  color: var(--quiet);
+}
+.way .strip {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin: 3px 0 5px;
+}
+.way .leg {
+  width: var(--w);
+  height: 4px;
+  background: var(--who);
+}
+.way .leg.ride {
+  height: 20px;
+  margin-inline: 1px;
+  padding-inline-start: 5px;
+  overflow: hidden;
+  background: var(--who);
+  color: var(--paper);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+  line-height: 20px;
+}
+.way .legs b {
+  font-weight: 700;
+}
+.way .top-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.way .else {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.way .working {
+  color: var(--quiet);
+}
+.way .working summary {
+  width: max-content;
+  cursor: pointer;
+}
+.way .working li,
+.way .working p {
+  padding-top: 4px;
+}
+.way .pace {
+  display: flex;
+  align-items: center;
+}
+.way .pace button {
+  min-width: 32px;
+  height: 30px;
+  text-align: center;
+}
+.way .pace button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 -3px var(--ink);
+}
+.way .pace span {
+  padding-inline-start: 6px;
+}
+.week b {
+  font-weight: 700;
+}
+
+.advert,
+.near,
+.said {
+  margin-top: 24px;
+}
+.asks li + li {
+  border-top: 1px solid var(--rule);
+}
+.asks .ask {
+  display: block;
+  width: 100%;
+  padding: 7px 0;
+}
+.asks .ask b {
+  font-weight: 650;
+}
+.asks + *,
+.answer + *,
+.advert > .quiet + * {
+  margin-top: 22px !important;
+}
+.answer blockquote,
+.words .ad {
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 1.18em/1.45 var(--lf-serif);
+}
+.words .ad .read {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: light-dark(#e3ebef, #22303d);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.words .ad .read:hover,
+.words .ad .read[aria-expanded="true"] {
+  background: light-dark(#bed4df, #34505f);
+}
+.words .ad .guess {
+  background: none;
+  text-decoration: underline wavy 1px;
+  text-underline-offset: 4px;
+}
+/* What a phrase was first read as gives way to what's known since. */
+.words .ad .now {
+  margin-inline-start: 6px;
+  padding: 1px 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 13px/1 var(--lf-sans);
+  white-space: nowrap;
+}
+.words .reading {
+  margin-top: 10px !important;
+}
+.edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 0 9px;
+}
+.edit button {
+  height: 30px;
+  padding: 0 9px;
+  background: var(--wash);
+  line-height: 30px;
+}
+.edit button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-weight: 650;
+}
+.said p {
+  padding: 4px 0;
+}
+.said p b {
+  font-weight: 650;
+  color: var(--who);
+}
+.said q {
+  font: 400 1.12em/1.4 var(--lf-serif);
+}
+.said .on {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.said .act {
+  margin-top: 6px;
+}
+.source {
+  margin-top: 20px !important;
+  font-size: 13px;
+}
+
+/* ---- Saturday ------------------------------------------------------------------------ */
+
+.round {
+  margin-top: 18px !important;
+}
+.round .between {
+  padding: 2px 0 2px 36px;
+  color: var(--quiet);
+}
+.round .visit {
+  display: grid;
+  grid-template-columns: 24px 72px minmax(0, 1fr) 32px;
+  align-items: baseline;
+  gap: 0 12px;
+  min-height: 36px;
+}
+.round .state {
+  grid-area: 2 / 3;
+  color: var(--quiet);
+}
+.round .refused {
+  color: var(--ink);
+  font-weight: 650;
+}
+.round .off {
+  grid-area: 1 / 4;
+}
+.round .visit .inline {
+  justify-self: start;
+}
+.side .act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.side .act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.side .round .num {
+  cursor: grab;
+  touch-action: none;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+.round .busy-stop {
+  padding: 6px 0;
+  color: var(--b-ink);
+}
+.round .busy-mark {
+  width: 24px;
+  font-weight: 700;
+  text-align: center;
+}
+.round .busy-label {
+  font-weight: 650;
+}
+.round .time {
+  font-weight: 650;
+}
+lf-flat-hunt .off {
+  width: 32px;
+  height: 32px;
+  color: var(--quiet);
+  text-align: center;
+}
+lf-flat-hunt .off svg {
+  width: 14px;
+  height: 14px;
+}
+.side .left {
+  margin-top: 10px;
+}
+.letters {
+  margin-top: 24px;
+}
+.letter {
+  margin-top: 10px;
+  padding: 12px 14px 8px;
+  background: var(--wash);
+}
+.letter .to {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 12px;
+}
+.letter .to p {
+  grid-column: 1;
+}
+.letter .to .inline {
+  grid-area: 1 / 2;
+}
+.letter .by-way {
+  display: inline-block;
+}
+.letter .to b {
+  font-weight: 650;
+}
+.letter.wrong {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.handed {
+  margin-top: 28px;
+}
+.handed-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.handed .letter {
+  background: none;
+  padding-inline: 0;
+  border-top: 1px solid var(--rule);
+}
+.side .read-letters {
+  margin-top: 20px;
+}
+.letter .to .inline {
+  white-space: nowrap;
+  font-weight: 400;
+}
+.letter .fixed {
+  white-space: pre-line;
+}
+.letter .words-of {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--paper);
+  font: 400 1.12em/1.42 var(--lf-serif);
+  resize: none;
+  field-sizing: content;
+}
+.letter .words-of.fixed {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* The hand-over button stands over the foot, so typing keeps above it. */
+.scroll:has(textarea) {
+  scroll-padding-bottom: 76px;
+}
+.send {
+  position: sticky;
+  bottom: -28px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px -36px -28px -24px;
+  padding: 12px 24px;
+  background: var(--paper);
+}
+.send .sent {
+  font-weight: 650;
+}
+
+/* ---- Side by side -------------------------------------------------------------------- */
+
+.beside {
+  margin-top: 6px;
+}
+.beside table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.beside :is(th, td) {
+  padding: 7px 8px 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  text-align: start;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: break-word;
+}
+.beside tr > :first-child {
+  width: 84px;
+  color: var(--quiet);
+}
+.beside thead th {
+  position: relative;
+  padding-inline-end: 26px;
+}
+.beside thead .off {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 26px;
+}
+.beside .best {
+  font-weight: 750;
+}
+.beside .unsaid {
+  color: var(--quiet);
+}
+.beside .guess {
+  text-decoration: underline wavy 1px;
+  text-underline-offset: 4px;
+}
+.beside tr.see > * {
+  padding-top: 12px;
+  border: 0;
+}
+
+/* Where the map's column is narrow, each slider takes a line of its own. */
+@media (width > 56.25rem) {
+  lf-flat-hunt > .rulers {
+    container-type: inline-size;
+  }
+}
+@media (width > 56.25rem) and (width <= 77.5rem) {
+  lf-flat-hunt {
+    grid-template-columns: minmax(0, 1fr) 390px;
+  }
+}
+@container (width <= 53.75rem) {
+  .ruler {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0 12px;
+  }
+  .ruler .limit {
+    grid-area: 1 / 1;
+    margin-inline-start: 118px;
+  }
+  .ruler .who {
+    grid-area: 1 / 1;
+    width: 112px;
+  }
+  .ruler .track {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .ruler :is(.by, .days) button {
+    padding: 0 5px;
+  }
+  .ruler.money .track {
+    grid-column: 1 / -1;
+  }
+}
+
+/* More than three side by side take room from the map before they scroll. */
+.scroll > .beside {
+  overflow-x: auto;
+}
+.beside table {
+  display: table;
+  overflow: visible;
+  min-width: calc(84px + var(--n) * 104px);
+}
+.beside tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+@media (width > 77.5rem) {
+  lf-flat-hunt:has(.side[data-wide]) {
+    grid-template-columns: minmax(0, 1fr) 660px;
+  }
+}
+
+/* ---- A phone ------------------------------------------------------------------------- */
+
+/* The map fills the window, the limits lie over its top and the column is a sheet that
+   comes up over its foot. ../map.js, `free`, knows the sheet's low and half heights. */
+@media (width <= 56.25rem) {
+  lf-flat-hunt {
+    display: block;
+    position: relative;
+  }
+  lf-flat-hunt > .map {
+    position: absolute;
+    inset: 0;
+  }
+  .map .zoom {
+    display: none;
+  }
+  .map .mark::before {
+    inset: 8px;
+  }
+  .map .mark.fresh::before {
+    inset: 6.5px;
+  }
+  lf-flat-hunt > .rulers {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 3;
+    gap: 0;
+    padding: 4px 14px 5px;
+  }
+  .ruler {
+    grid-template-columns: 62px minmax(0, 1fr) 54px;
+    gap: 0 8px;
+  }
+  .ruler .who {
+    display: none;
+  }
+  .ruler.money .who {
+    display: block;
+  }
+  .ruler.money .who span {
+    display: none;
+  }
+  .ruler.money .track {
+    grid-column: 2;
+  }
+  .ruler.money .limit b {
+    font-size: 17px;
+  }
+  .ruler .who-more {
+    display: grid;
+    align-content: center;
+    height: 44px;
+    line-height: 1.15;
+  }
+  .ruler .who-more span {
+    font-size: 11px;
+    text-decoration: underline 1px;
+    text-underline-offset: 2px;
+  }
+  .ruler .track {
+    height: 44px;
+  }
+  .ruler .limit {
+    text-align: end;
+  }
+  .ruler .limit b {
+    font-size: 20px;
+  }
+  .ruler .limit {
+    grid-area: 1 / 3;
+  }
+  .ruler :is(.by, .days) {
+    display: none;
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .ruler .days {
+    justify-self: end;
+  }
+  .rulers.tuning :is(.by, .days) {
+    display: flex;
+  }
+  .ruler .days button {
+    width: 34px;
+  }
+  .ruler :is(.by, .days) button {
+    height: 40px;
+    line-height: 40px;
+  }
+  lf-flat-hunt > .side {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 4;
+    grid-template-rows: 22px minmax(0, 1fr) auto;
+    height: var(--sheet);
+    transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    --sheet: 184px;
+  }
+  .side[data-sheet="half"] {
+    --sheet: 56dvh;
+  }
+  .side[data-sheet="full"] {
+    --sheet: calc(100dvh - 142px);
+  }
+  /* The limits' own controls push the sheet down, so that it never covers a slider. */
+  .rulers.tuning ~ .side[data-sheet="full"] {
+    --sheet: calc(100dvh - 222px);
+  }
+  .side[data-dragging] {
+    height: calc(100dvh - var(--drag));
+    transition: none;
+  }
+  .side[data-sheet="low"] .scroll {
+    overflow: hidden;
+    touch-action: none;
+  }
+  .side .handle {
+    display: block;
+    grid-row: 1;
+    position: relative;
+    touch-action: none;
+  }
+  .side .handle::before {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    background: var(--rule);
+  }
+  .side .handle::after {
+    content: "";
+    position: absolute;
+    inset: -14px 0 -8px;
+    touch-action: none;
+  }
+  .side .scroll {
+    grid-row: 2;
+    padding: 4px 30px 24px 18px;
+  }
+  .headings {
+    top: -4px;
+    margin-inline: -18px -30px;
+    padding-inline: 18px 30px;
+  }
+  .top .count {
+    margin-top: 0;
+    font-size: 24px;
+  }
+  .top {
+    display: grid;
+  }
+  .top .count {
+    order: -1;
+  }
+  .top .of {
+    display: none;
+  }
+  .top h1 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .top .names {
+    display: block;
+    margin-top: 5px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .top .when {
+    font-size: 13px;
+    margin-top: 12px;
+  }
+  .row {
+    margin-inline-end: -30px;
+    padding-inline-end: 30px;
+  }
+  .side .foot {
+    gap: 12px;
+    padding: 0 8px 0 16px;
+  }
+  .foot .tab {
+    white-space: nowrap;
+  }
+  .send {
+    bottom: -24px;
+    margin: 14px -30px -24px -18px;
+    padding: 12px 18px;
+  }
+  .side .act,
+  .edit button {
+    height: 42px;
+    line-height: 42px;
+  }
+  .side .do .act {
+    flex: 1 0 auto;
+    padding: 0 7px;
+    font-stretch: 88%;
+    text-align: center;
+  }
+  .strike input {
+    height: 42px;
+    font-size: 16px;
+  }
+  .letter .words-of {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  lf-flat-hunt > .side {
+    transition: none;
+  }
+}

@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
-import { LEAF_COMMAND, REPO_ROOT } from "../../harness/session.ts";
+import { leafPage } from "../../harness/serve.ts";
+import { LEAF, REPO_ROOT } from "../../harness/session.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
 import { INLINE_PAGE } from "../anchors/helpers.ts";
 
@@ -164,6 +164,7 @@ test.describe("browser cleanup", () => {
   ] as const) {
     test(`page ${command} leaves nothing of its browser once it ${verb} a page`, async ({
       isolatedSession,
+      leafHost,
       pageTemplates,
     }) => {
       const pageDir = path.join(isolatedSession.dir, "page");
@@ -173,7 +174,10 @@ test.describe("browser cleanup", () => {
         leafPage("Check", `<h1>Check</h1>${page}`),
         "utf8",
       );
-      await runLeaf(["page", "stamp", pageDir, "--text", "t"], isolatedSession.env);
+      await leafHost.run(
+        ["page", "stamp", pageDir, "--text", "t"],
+        isolatedSession.env,
+      );
       const options =
         command === "check"
           ? ["--render"]
@@ -183,8 +187,7 @@ test.describe("browser cleanup", () => {
         spawnSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" })
           .stdout.split("\n")
           .filter((line) => line.includes(scratch));
-      const [leaf, ...prefix] = LEAF_COMMAND;
-      const child = spawn(leaf, [...prefix, "page", command, pageDir, ...options], {
+      const child = spawn(LEAF, ["page", command, pageDir, ...options], {
         cwd: REPO_ROOT,
         env: {
           ...isolatedSession.env,

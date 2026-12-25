@@ -46,7 +46,7 @@
      an external field-end action with no adjacent control (`data-lf-control`, with
      `data-lf-tone="user"` for Questions or `"thread"` for Threads) wears a compact framed
      button face that stays strictly within one line height so swapping occupants never
-     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-position.js)
+     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-pips.js)
      takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
      in Tasks (records/thread/messages.js), is underlined at rest as a link is.
@@ -84,7 +84,7 @@
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its
      line, as a diff's do: the number in the code's muted ink, a + before it under
      the keys. The keys reach its line through Select mode, so Go-to gives it
-     no chip of its own (panel/page-keys/go-to-sequence.js).
+     no chip of its own (panel/page-keys/go-to-targets.ts).
    - `picture`: a picture that opens larger in the media viewer, a message's or a
      draft's, whose face is the picture itself, unframed, under a magnifier. One that
      crops or draws its picture, as a draft's attachment and drawing do, wears a

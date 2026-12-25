@@ -933,7 +933,7 @@ export async function previewParts(
 const PROBE_ROUTE = "/probes/index.js";
 
 /** Invoke one named export from Leaf's served browser probe module
- *  (`src/leaf/source/render-probes/index.js`). */
+ *  (`server/render/render-probes/index.js`). */
 export async function evaluateProbe<T>(
   target: ReadyTarget,
   name: string,
@@ -976,7 +976,7 @@ export async function evaluateProbe<T>(
 }
 
 /** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
- *  in `src/leaf/source/render-probes/layout.js`). */
+ *  in `server/render/render-probes/layout.js`). */
 export function rootOverflow(page: Page): Promise<number> {
   return evaluateProbe<number>(page, "rootOverflow");
 }

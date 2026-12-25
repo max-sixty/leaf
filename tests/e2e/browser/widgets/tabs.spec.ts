@@ -1522,6 +1522,10 @@ test("a search step onto a name in a shut drawer opens it at its bar", async ({
   await expect(toggle).toBeInViewport();
   await expect(strip.getByRole("tab", { name: /Zircon/ })).toBeInViewport();
   await expect(search).toBeFocused();
+  await search.fill("");
+  await expect(strip).toBeHidden();
+  await search.fill("Zircon");
+  await expect(strip).toBeVisible();
   await search.press("Escape");
   await expect(strip).toBeHidden();
 
@@ -2012,6 +2016,42 @@ test("two side lists each open their own drawer", async ({ browser, serve }) => 
     await expect(page.locator(`#${opened} > .lf-tabstrip`)).toBeHidden();
   }
 });
+
+test(
+  "a tap on the page a side list's drawer shades only closes the drawer",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A drawer over a question",
+        '<lf-tabs id="views" list="side"><lf-tab id="one" label="One">' +
+          '<lf-group id="when" label="When?"><lf-options id="when-picks">' +
+          '<lf-option id="today">Today</lf-option>' +
+          '<lf-option id="later">Later</lf-option></lf-options></lf-group>' +
+          "</lf-tab></lf-tabs>",
+        { layout: null },
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    await openPage(page, served.url);
+    const strip = page.locator("#views > .lf-tabstrip");
+    const later = page.locator("#later");
+    await page.locator("#views > .lf-tabbar .lf-tabbar-toggle").tap();
+    await expect(strip).toBeVisible();
+    const { x, y, width, height } = await boxOf(later);
+    await page.touchscreen.tap(x + width - 12, y + height / 2);
+    await expect(strip).toBeHidden();
+    await rendered(page);
+    await expect(later).not.toHaveAttribute("selected");
+    await sending(page, "the pick", () =>
+      page.touchscreen.tap(x + width - 12, y + height / 2),
+    );
+    await expect(later).toHaveAttribute("selected");
+  },
+);
 
 test("a side list's drawer takes focus only from inside its set", async ({
   browser,

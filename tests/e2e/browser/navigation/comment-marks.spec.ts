@@ -26,7 +26,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { painted, widgetFixture } from "../projection/helpers.ts";
-import { commentNote, INLINE_PAGE, PANEL, userComment } from "./helpers.ts";
+import { commentNote, INLINE_PAGE, markPoint, PANEL, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -85,21 +85,6 @@ const ROOT_TABS_HTML = fs.readFileSync(
   path.join(REPO_ROOT, "tests", "fixtures", "pages", "root-tabs.html"),
   "utf8",
 );
-
-async function markPoint(page: Page, name: string): Promise<readonly [number, number]> {
-  const b = await page.evaluate((n: string) => {
-    const r = [...(CSS.highlights.get(n) ?? [])][0] as Range;
-    const rect = r.getClientRects()[0]!;
-    return {
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
-      w: innerWidth,
-      h: innerHeight,
-    };
-  }, name);
-  expect(b.x >= 0 && b.x < b.w && b.y >= 0 && b.y < b.h).toBe(true);
-  return [b.x, b.y];
-}
 
 const currentLocationMark = async (page: Page) => ({
   text: await painted(page, "lf-mark-lit"),
@@ -860,7 +845,9 @@ test("any focus on a note rings its block and follows it redrawn", async ({
   await expectCommentNotes(page, "#p1", 1);
   await page.locator("#p2").click();
   const note = await commentNote(page, "#p1");
-  await note.evaluate((el) => (el as HTMLElement).focus());
+  await note.evaluate((el) =>
+    (el as HTMLElement).focus({ focusVisible: false } as FocusOptions),
+  );
   await expect(note).toBeFocused();
   expect(await note.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
   await expectRingRound(page, "#p1");

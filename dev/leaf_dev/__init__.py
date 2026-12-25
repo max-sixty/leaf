@@ -74,20 +74,15 @@ def state_home() -> Path:
 
 
 def declared_records() -> dict:
-    """Every `state.Record` by its kind, read once each module of `leaf` and
-    `leaf_website` that could declare one is imported. The Data structures page
-    (`docs.py`) and the browser build's protocol check (`contract-types.mjs`) both
-    read them here. It lives in this package because only the dev group installs
-    `leaf_website`."""
+    """Every `state.Record` by its kind, read once each module of `leaf` that could
+    declare one is imported. The Data structures page (`docs.py`) reads them here."""
     import importlib
     import pkgutil
 
     import leaf
-    import leaf_website
     from leaf.base.state import RECORDS
 
-    for package in (leaf, leaf_website):
-        for module in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
-            if not module.name.endswith(".__main__"):
-                importlib.import_module(module.name)
+    for module in pkgutil.walk_packages(leaf.__path__, f"{leaf.__name__}."):
+        if not module.name.endswith(".__main__"):
+            importlib.import_module(module.name)
     return dict(sorted(RECORDS.items()))

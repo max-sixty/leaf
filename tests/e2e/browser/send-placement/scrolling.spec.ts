@@ -2,13 +2,6 @@
  *  Chrome draws, through scaled and nested scrollers, and during a placement's solve. */
 import { firefox, type Locator } from "playwright/test";
 import { textField, writeField } from "../../harness/actions.ts";
-import {
-  assertFollowsInEveryFrame,
-  compositorFrames,
-  FOLLOWER_MARK,
-  markedFrames,
-  SUBJECT_MARK,
-} from "../../harness/compositor.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -26,11 +19,16 @@ import {
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { readCaret } from "../drafts/helpers.ts";
 import {
+  assertFollowsInEveryFrame,
   commentOn,
+  compositorFrames,
   expectNear,
+  FOLLOWER_MARK,
+  markedFrames,
   openNewPage,
   readEdges,
   rowFor,
+  SUBJECT_MARK,
 } from "../margin/helpers.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import {

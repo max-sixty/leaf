@@ -52,9 +52,9 @@ INITIAL_DRAWING_PAGE = """
     </fieldset>
   <button>Use these settings</button></form>
   <p id="drawing-words">The actual preview, with its own words.</p>
-  <lf-playground-output>Build <output for="title"></output> with
+  <output name="summary">Build <output for="title"></output> with
     <output for="radius"></output>px corners and
-    <output for="tone"></output> emphasis.</lf-playground-output>
+    <output for="tone"></output> emphasis.</output>
 </lf-playground></lf-group>
 <lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
 <lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
@@ -165,7 +165,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         )
         expect(page.locator("#drawing input")).to_have_count(5)
         expect(page.get_by_role("textbox", name="Title")).to_have_value(title)
-        expect(page.locator("lf-playground-output")).to_contain_text(title)
+        expect(page.locator("output[name=summary]")).to_contain_text(title)
         # Each of the page's two galleries draws its own projection, under ids of its
         # own.
         for id in ("faces-one", "faces-two"):

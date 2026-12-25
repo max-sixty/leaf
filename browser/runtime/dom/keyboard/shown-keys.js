@@ -163,7 +163,7 @@ export const ScopeKeys = Html.component({
       keys,
       scope: p.part((element) => element.attr(KEY_SCOPE, p.props.scope)),
       // A control one command presses names it (`data-lf-command`), so Go-to's chip on
-      // the control wears that command's key (go-to-sequence.ts, `namedKey`).
+      // the control wears that command's key (go-to-targets.ts, `namedKey`).
       control: p.part((element, ...commands          ) => {
         const shown = commands.length ? commands : Object.keys(p.reads.bindings);
         return element

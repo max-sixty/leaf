@@ -1,13 +1,21 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.threads import open_panel_thread
-from browser.threads.test_rewrites import PICTURE, PICTURED, _rewrite_surface
+from browser.threads import open_panel_thread, rewrite_panel_surface
 from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import rendered, round_trip, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+PICTURE = "![Attached image](/media/051bee487bfb5d13.png)"
+
+PICTURED = (
+    "Fit the north bracket first.  The south one hangs from it, and its "
+    "two bolts take the weight of the shelf once both brackets stand level.\n\n"
+    "##\n\n"
+    "Tighten   both bolts after.\n\n" + PICTURE
+)
 
 
 def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser, serve):
@@ -23,7 +31,7 @@ def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser,
 
     A deletion, as any rewrite, can be taken back: ⌘Z dims the message in the press,
     the log's answer gives it its words back, and the log keeps them."""
-    page, _, message = _rewrite_surface(browser, serve, "panel")
+    page, _, message = rewrite_panel_surface(browser, serve)
     words = message.locator(".lf-msg-text")
     editor = message.locator(".lf-msg-editor leaf-text")
     words.dblclick()
@@ -84,15 +92,15 @@ def test_a_rewrite_saves_the_pictures_it_keeps(browser, serve):
     off a message of pictures would close the box as no change, the picture coming
     back. A picture's removal mark stands out past its top right corner, as on a
     draft's."""
-    page, _, message = _rewrite_surface(browser, serve, "panel", text=PICTURED)
+    page, _, message = rewrite_panel_surface(browser, serve, text=PICTURED)
     editor = message.locator(".lf-msg-editor leaf-text")
     message.locator(".lf-msg-text").dblclick()
     expect(editor).to_be_focused()
     page.keyboard.press("Enter")
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
 
-    page, _, message = _rewrite_surface(
-        browser, serve, "panel", text=f"{PICTURE}\n\n{PICTURE}"
+    page, _, message = rewrite_panel_surface(
+        browser, serve, text=f"{PICTURE}\n\n{PICTURE}"
     )
     message.locator(".lf-msg-edit").click()
     editor = message.locator(".lf-msg-editor leaf-text")

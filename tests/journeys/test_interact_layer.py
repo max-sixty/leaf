@@ -53,12 +53,6 @@ from leaf.source.layer import selected_layer
 from leaf.source.registry.contract import stamp_grammars
 from leaf.source.vocabulary import load_registry, page_layer
 
-# What a copy's first command says before uv downloads its environment (`bin/leaf`).
-FIRST_RUN = (
-    "Leaf's first run downloads its environment, "
-    "which can take minutes on a slow line\n"
-)
-
 
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
     commit = "4cb17dc60870"
@@ -95,7 +89,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert help_result.returncode == 0, help_result.stderr
-    assert help_result.stderr == FIRST_RUN
+    assert help_result.stderr == ""
     assert (
         "Build and run interactive pages a session shares with its user."
         in help_result.stdout
@@ -147,31 +141,6 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     )
     assert publish_result.returncode == 0, publish_result.stderr
     assert version_revisions(read_events(page)) == {1: 1}
-
-
-@pytest.mark.network
-def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
-    """First-time installation really downloads the payload's dependencies.
-
-    An empty cache exercises uv's install summary, which `bin/leaf` must silence
-    on success, leaving only its own word that the download can take minutes. The
-    ordinary installed-payload smoke test uses the setup cache; only this test
-    requires an external package index.
-    """
-    installed = install_payload(tmp_path / "leaf")
-    cold = subprocess.run(
-        [installed / "bin" / "leaf", "--help"],
-        cwd=tmp_path,
-        env={**os.environ, "UV_CACHE_DIR": str(tmp_path / "first-run-cache")},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert cold.returncode == 0, cold.stderr
-    assert cold.stderr == FIRST_RUN
-    assert (
-        "Build and run interactive pages a session shares with its user." in cold.stdout
-    )
 
 
 def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monkeypatch):

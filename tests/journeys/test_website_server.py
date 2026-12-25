@@ -8,16 +8,10 @@ from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
-from interact_support import answer_refs, declare_work, running_http_server
+from interact_support import answer_refs, declare_work
 from leaf_support import activate_source, read_events, revision_name
 from leaf_support import resolve_thread as cmd_resolve
 from playwright.sync_api import expect
-from process.website_server import (
-    FakeCodexHarness,
-    _no_harness_outlives_its_test_fixture,  # noqa: F401 (fixtures)
-    hosted_follower,
-    write_manifest,
-)
 from render_harness import (
     LONG_PAGE,
     expect_preview_words,
@@ -31,13 +25,19 @@ from render_harness import (
     write,
 )
 
+from journeys.website_server._support import write_manifest
+from leaf.agents.codex import prepare_codex_delivery, record_taken
 from leaf.agents.presence import read_work
 from leaf.agents.thread import post_answer
-from leaf.pages.hosting import LeafHTTPServer
+from leaf.base.harnesses.base import EmbeddedHarness
+from leaf.base.sessions import (
+    close_session_turn,
+    session_record,
+    start_session_turn,
+)
 from leaf.source.vocabulary import page_layer
-from leaf_dev import website
+from leaf_dev import ROOT, website
 from leaf_dev.browser import PANEL_THREAD
-from leaf_website import server as website_server
 
 
 @pytest.mark.parametrize("read_elsewhere", [False, True], ids=["here", "elsewhere"])
@@ -62,13 +62,17 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     box.press("ControlOrMeta+Enter")
     told(page)
     [comment] = [event for event in read_events(page_dir) if event["kind"] == "comment"]
-    prepared = website_server.prepare_codex_delivery(
+    prepared = prepare_codex_delivery(
         page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
+        EmbeddedHarness(
+            session="hosted-thread", agent=website.WEBSITE_AGENT, pid=os.getpid()
+        ),
     )
     [ref] = answer_refs(prepared.payload)
-    harness = website_server.WebsiteCodexHarness("codex")
-    turn = hosted_follower(harness, page_dir, prepared)
+    admitted = start_session_turn(
+        "hosted-thread", "app-server-turn", session_record("hosted-thread")
+    )
+    assert admitted is not None
     # The send opens the new thread's view in the panel and leaves the user on it.
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{comment["id"]}"]')
     expect(thread).to_be_focused()
@@ -76,7 +80,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # take from under them.
     reply = panel_field(page)
     write(reply, "While you look")
-    turn.begin()
+    assert record_taken(prepared.payload, "hosted-thread", "app-server-turn")
     post_answer(ref, "Looking at the page.", ephemeral=True)
     # Present the accepted turn before resolving it: coalescing these server writes
     # would never exercise a workflow receipt disappearing beside the news control.
@@ -144,7 +148,9 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
 
     committed = page.evaluate("Date.now()")
     post_answer(ref, "deployment verified")
-    turn.commit({"id": "app-server-turn", "status": "completed", "items": []})
+    assert close_session_turn(
+        "hosted-thread", "app-server-turn", expected=session_record("hosted-thread")
+    )
 
     told(page)
     rendered(page)
@@ -233,18 +239,26 @@ def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browse
     shutil.copytree(page_dir, published)
     assert activate_source(published).revision == 1
     write_manifest(site, {"/examples/designs": ("examples/designs", "example")})
-    path = site / website_server.SITE_MANIFEST
+    path = site / website.SITE_MANIFEST
     manifest = json.loads(path.read_text())
     manifest["pages"]["/examples/designs"].update(
         revisions=[revision_name(published, 1)],
         layer=page_layer(published, 1)["identity"],
     )
     path.write_text(json.dumps(manifest))
-    httpd = LeafHTTPServer(
-        ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
-    )
-    with running_http_server(httpd), browser.new_context() as context:
-        root = f"http://127.0.0.1:{httpd.server_address[1]}/examples/designs/"
+    log = tmp_path / "website.log"
+    with (
+        website.logged(log) as output,
+        website.serving(
+            [*website.serve_site(ROOT), "--port", "0", "--site-root", str(site)],
+            output,
+            lambda: website.ready_origin(log, "container_http_ready", "/health"),
+            30,
+            cwd=ROOT,
+        ) as origin,
+        browser.new_context() as context,
+    ):
+        root = f"{origin}/examples/designs/"
         page = open_page(browser, root, context=context)
         expect(page.locator("#rows")).to_have_attribute(
             "src", re.compile("_leaf-release")

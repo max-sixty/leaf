@@ -71,16 +71,18 @@
    means the user intentionally cleared the box. A settled record means Send or Cancel
    settled that generation.
 
-   Each write names the generation it replaces: the one this document last knew the
-   server held, or none, and a page going away also names its own writes
-   still unanswered. The server takes it only over one it names or over none, and answers with what it holds (`drafts.py`), so words
-   another tab or device wrote in the meantime come back in its place. Nothing says
-   the user no longer wants this document's words since then (SOUL.md, "Leaf drops
-   words the user typed only when it knows they no longer want them"), so the draft
-   becomes both, in one generation written over the other's (`adopt`). Words written
-   apart are rare, and the maintainer asked for the simplest rule that loses none: a
-   three-way text merge would need every copy to keep the text it started from, and
-   still leave conflicting edits for the user to sort.
+   Each write names the generations it replaces: the one this document last knew the
+   server held, or none (`expect`), and its own writes still unanswered, since the server
+   may have taken one whose answer was lost. Those whose words are done with
+   (`unanswered`) the server then refuses if they reach it later, as after its computer
+   slept. The server takes the write only over one it names or over none, and answers with
+   what it holds (`drafts.py`), so words another tab or device wrote in the meantime come
+   back in its place. Nothing says the user no longer wants this document's words since
+   then (SOUL.md, "Leaf drops words the user typed only when it knows they no longer want
+   them"), so the draft becomes both, in one generation written over the other's
+   (`adopt`). Words written apart are rare, and the maintainer asked for the simplest rule
+   that loses none: a three-way text merge would need every copy to keep the text it
+   started from, and still leave conflicting edits for the user to sort.
 
    A comment's drawing can change without a word changing. A pending edit remembers
    the drawing it started from so typing beside it neither restores an erased drawing
@@ -612,10 +614,23 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
 
-      /** @param expect the generations the write may replace, null for none */
+      // This document's unanswered writes of `ctx` whose words are done with: not one it
+      // is sending, nor one a page before it kept and it has yet to take in.
+      const writtenOver = (ctx: string, { ours, record }: DraftCopy) => {
+        const standing = new Set([
+          record.attempt,
+          ...sending.keys(),
+          ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
+        ]);
+        return [...ours].filter((attempt) => !standing.has(attempt));
+      };
+
+      /** @param expect the generations the write may replace, null for none
+       *  @param unanswered those it replaces and the server refuses from then on */
       const postDraft = (
         context: string,
         expect: (string | null)[],
+        unanswered: string[],
         record: DraftRecord,
         keepalive: boolean = false,
       ): Effect.Effect<DraftWriteResponse, unknown, HttpClient.HttpClient> =>
@@ -629,6 +644,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
+              unanswered: unanswered.length > 0 ? unanswered : undefined,
               record,
             }),
             keepalive,
@@ -776,9 +792,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 ours: new Set([...copy.ours, sent.attempt]),
               });
               const over = copy.pending.attempt;
-              const answer = yield* postDraft(ctx, [over], sent, false).pipe(
-                Effect.orElseSucceed(() => null),
-              );
+              const answer = yield* postDraft(
+                ctx,
+                [over, ...copy.ours],
+                writtenOver(ctx, copy),
+                sent,
+                false,
+              ).pipe(Effect.orElseSucceed(() => null));
               if (!answer) return yield* keepUnsent(ctx);
               // Words written over are done with, whichever tab kept them.
               if (answer.written && over && over !== sent.attempt && !sending.has(over))
@@ -837,7 +857,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           if (pending) {
             draftCache.set(ctx, { ...copy, ours: new Set([...ours, record.attempt]) });
             const expect = [pending.attempt, ...ours];
-            runBeside(postDraft(ctx, expect, record, true).pipe(Effect.ignore));
+            runBeside(
+              postDraft(ctx, expect, writtenOver(ctx, copy), record, true).pipe(
+                Effect.ignore,
+              ),
+            );
           }
           runBeside(keepUnsent(ctx, true));
         }
@@ -1082,6 +1106,7 @@ export function threadDraft(
     : null;
 }
 export const isReply = (ctx: string) => threadDraft(ctx)?.part === "reply";
+export const isRewrite = (ctx: string) => threadDraft(ctx)?.part === "rewrite";
 
 // The generations this document has sent and not heard back on, by attempt, each with
 // its words and the draft it was sent from (draft-delivery.js, `standGesture`). The

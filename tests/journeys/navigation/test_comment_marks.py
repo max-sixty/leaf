@@ -100,6 +100,13 @@ def _point_at(page, passage):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
+def _point_away(page):
+    """Off the words a pointer lit, once the card it can open over the next words is gone."""
+    page.mouse.move(0, 0)
+    page.wait_for_function("() => !(CSS.highlights.get('lf-mark-lit')?.size ?? 0)")
+    expect(page.locator(".lf-preview")).to_be_hidden()
+
+
 def _comment_on(passage, **fields):
     section, quote = passage
     return {
@@ -158,15 +165,13 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
                     f"words marked on a {place} of the {scheme} page, {state}, wear "
                     f"{words} on {ground}, {_contrast(words, ground):.2f}:1"
                 )
-            page.mouse.move(0, 0)
-            page.wait_for_function(
-                "() => !(CSS.highlights.get('lf-mark-lit')?.size ?? 0)"
-            )
+            _point_away(page)
         drawn = {state: _drawn(page, PASSAGES[state]) for state in ("mark", "unmarked")}
 
         page.mouse.move(*_point_at(page, PASSAGES["pointed at"]))
         page.wait_for_function("() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0)")
         drawn["pointed at"] = _drawn(page, PASSAGES["pointed at"])
+        _point_away(page)
 
         page.mouse.click(*_point_at(page, PASSAGES["open thread"]))
         wait_current_location(page, PASSAGES["open thread"][1])

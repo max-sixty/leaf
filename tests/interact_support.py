@@ -66,6 +66,7 @@ from leaf_support import (
     read_events,
     read_json,
     run_leaf,
+    session_file,
     version_revisions,
     write_json,
 )
@@ -874,6 +875,13 @@ def command_notes(*args) -> list[Finding]:
     assert result.exit_code == 0, result.output
     assert heard_next() == [], "the command ran in a session that hears its notes"
     return [Finding.loads(f) for f in json.loads(result.stdout).get("findings", [])]
+
+
+def session_state(session: str) -> dict:
+    """What the server's hooks keep of `session` (`SessionState` in
+    server/agents/schemas.ts)."""
+    path = session_file(session, "state@1.json")
+    return json.loads(path.read_text()) if path.is_file() else {}
 
 
 def heard_next() -> list[str]:
@@ -1908,7 +1916,11 @@ def fixture_service(
         "port": port,
         "enabled": True,
         "lifetime": lifetime,
-        "runtime": {"path": str(PLUGIN_ROOT)} | layer_model.running_leaf(),
+        "runtime": {
+            "path": str(PLUGIN_ROOT),
+            "protocol": kernel_protocol(),
+        }
+        | layer_model.running_leaf(),
         "server_id": server_id,
     }
     write_record(directory / "service.json", service)
@@ -2069,8 +2081,15 @@ def retire_bridge(lock):
     """End the bridge holding `lock` once it has published its address."""
     from leaf.base.bridge import ADDRESS
 
+    candidates = (
+        ADDRESS.file(lock.with_suffix(".json")),
+        lock.with_name(f"{lock.stem}@1.json"),
+    )
     record = wait_for(
-        lambda: read_json(ADDRESS.file(lock.with_suffix(".json"))),
+        lambda: next(
+            (r for path in candidates if (r := read_json(path))),
+            None,
+        ),
         bool,
         failure="a started bridge never published its address",
     )

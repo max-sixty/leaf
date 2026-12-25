@@ -216,6 +216,9 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     the rendered faces instead of pinning a font size: changing the shared theme is
     allowed, shrinking only the panel's face is not. Both reply routes append to the
     same conversation.
+
+    The touch case is an iPad, where a field that takes focus stands elsewhere until the
+    next frame (`holdPage`, dom/on-screen-keyboard.js), so a finger puts the user in it.
     """
     url = serve(LONG_PAGE)
     root = panel_comment(
@@ -233,8 +236,20 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
         },
     )
     context = browser.new_context(has_touch=touch, is_mobile=touch, color_scheme=scheme)
+    if touch:
+        context.add_init_script(
+            "Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })"
+        )
     page = open_page(browser, url, context=context)
     resized(page, 1440, 900)
+
+    def enter(field, words):
+        if touch:
+            field.tap()
+            expect(field).to_be_focused()
+            rendered(page)
+        write(field, words)
+
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     margin = page.locator(".lf-margin-preview .lf-page-thread")
     expect(text_field(margin, name="Reply", exact=True)).to_be_visible()
@@ -273,7 +288,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     expect(panel.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')).to_contain_text(
         "Keep the evidence."
     )
-    write(panel_field(page), "Sent from Threads.")
+    enter(panel_field(page), "Sent from Threads.")
     with sending(page, "the panel follow-up"):
         page.locator(".lf-fp-field").get_by_role(
             "button", name="Send", exact=True
@@ -286,7 +301,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     # them beside their passages again before the marker opens the card.
     threads_in_panel.choose(page, False)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
-    write(text_field(margin, name="Reply", exact=True), "Sent beside the page.")
+    enter(text_field(margin, name="Reply", exact=True), "Sent beside the page.")
     with sending(page, "the anchored follow-up"):
         margin.get_by_role("button", name="Send", exact=True).click()
     expect(margin.locator(".lf-msg").last).to_contain_text("Sent beside the page.")

@@ -95,6 +95,7 @@ import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
+import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
@@ -108,6 +109,7 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
+import { hasUnread } from "../../state/thread/model.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
@@ -218,7 +220,7 @@ export type OpenThread = (
 /** Show in message and Undo's landing on an element an agent sent in a message, or on
  *  the page (features/thread-routes.js, `showElement`). */
 export type ShowElement = (
-  target: { id: string; message?: string },
+  target: { id: string; unit?: string | undefined; message?: string },
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
@@ -390,25 +392,35 @@ export const leave = (key: string) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in and an open one whose card the user was in (`inCard`) stay open where
- *  the reading puts them. Any other open one closes, and a resolved or withdrawn one
- *  steps on to `next`, the thread now at its place, as Resolve does, for the reader the
- *  user asked for, or closes where there is none. */
+ *  being written in, and, where the user was in its card (`inCard`), an open one or one
+ *  the agent resolved with words they haven't read, stay open where the reading puts
+ *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
+ *  now at its place, as Resolve does, for the reader the user asked for, or closes where
+ *  there is none. From the card, the user's own Resolve travels to a next thread on a
+ *  part its widget has yet to draw, as on another minute of a replay, so that it does. */
 export const leaveMargin = (
   get: AtomRead,
   key: string,
   inCard: boolean,
   next: string | null,
-): "stays" | "steps" | "closes" => {
-  const thread = threadNamed(key, get(threadStateAtom));
+): "stays" | "steps" | "travels" | "closes" => {
+  const threads = get(threadStateAtom);
+  const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
-  if (open && (inCard || editing)) return "stays";
+  const unread = thread?.resolved?.author === "agent" && hasUnread(thread);
+  if ((open && editing) || ((open || unread) && inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
-  return to ? "steps" : "closes";
+  if (!to) return "closes";
+  const then = threadNamed(to, threads);
+  return inCard &&
+    thread?.resolved?.author === "user" &&
+    awaitsDrawing(then?.anchor, then && placedThread(get, then.id))
+    ? "travels"
+    : "steps";
 };
 /** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
  *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the
@@ -457,7 +469,7 @@ export function createThreadDestinations({
   // several are drawn there, the user is at none of them. Chrome standing at no place
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
-  // asks the same of the node its origin was read from (records/current-target.js).
+  // asks the same of the node its origin was read from (records/walks.js).
   const threadAt = (get: AtomRead, active: Element | null) => {
     const held = threadIn(active);
     if (held) return held;

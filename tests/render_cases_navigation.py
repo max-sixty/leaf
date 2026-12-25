@@ -10,9 +10,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     SUGGESTION_PAGE,
 )
-from render_cases_layout import (
-    SHOT_SRC,
-)
 from render_harness import (
     leaf_page,
     rendered,
@@ -50,26 +47,6 @@ def call_diff(*roots, to="feature", message=None):
     if message is not None:
         result["message"] = message
     return result
-
-
-BINDING_BADGE_PAGE = leaf_page(
-    "binding badges",
-    """
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-""",
-)
 
 
 def painted(page, name):
@@ -143,35 +120,6 @@ def wait_for_pending_mark(page):
     )
 
 
-def mark_point(page, name, index=0):
-    """A point inside a painted range, for a real mouse press. A highlight is not an
-    element, so there is nothing for a locator to click.
-
-    On screen, and asserted here, because a press the user cannot make proves nothing
-    about what a press does. A range keeps its client rects while it is scrolled away —
-    they simply go negative — so the arithmetic above will hand back a point above the
-    window as readily as one in it, and `page.mouse` will press there. Nothing in the
-    page hears that press: `elementFromPoint` answers null outside the window, the
-    runtime's hit test declines a point that is over none of the page's words, and the
-    click arrives at `<html>`. A caller pressing 141px above the top edge therefore read
-    the silence that followed as the mark's thread refusing to open, 30 seconds later
-    and in another function."""
-    box = page.evaluate(
-        """([name, index]) => {
-        const r = [...CSS.highlights.get(name)][index].getClientRects()[0];
-        return {x: r.left + r.width / 2, y: r.top + r.height / 2,
-                w: innerWidth, h: innerHeight};
-    }""",
-        [name, index],
-    )
-    assert 0 <= box["x"] < box["w"] and 0 <= box["y"] < box["h"], (
-        f"the {name} mark at index {index} is painted at ({box['x']:.0f}, "
-        f"{box['y']:.0f}), off a {box['w']:.0f}×{box['h']:.0f} window — scroll the "
-        f"passage into view before pressing it"
-    )
-    return box["x"], box["y"]
-
-
 def anchored_comment_box_quote(page):
     """The passage the anchored comment box's description names."""
     return page.locator("#lf-anchored-comment-box-quote").text_content()
@@ -229,14 +177,8 @@ session.</p></details>
 # Generated go-to hints, painted in their own transient layer. The code is metadata on the
 # chip because its visible text also carries the ellipsis marking a sequence in progress.
 # A chip a typed letter or a filter rules out keeps its seat, hidden, so a count of the
-# map the user sees counts `:visible` chips. The map holds Leaf's own controls and
-# fields too, the floating panel's Leaf icon and comment field on every page, so a
-# count of a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind
-# but a control's or a field's, the page's own left out with Leaf's.
+# map the user sees counts `:visible` chips.
 CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]"
-ROUTE_CHIPS = (
-    f'{CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])'
-)
 
 
 def address_codes(page, chips=CHIPS):
@@ -324,31 +266,6 @@ def wait_current_location(page, text, ids=()):
         ) from None
 
 
-# Addressable links that start within one digit's width of each other: a run of footnote
-# markers, followed by a link that is the whole of a summary.
-CROWDED_PAGE = leaf_page(
-    "crowded",
-    """
-<h1 id="t">Crowded</h1>
-<p id="notes">Claims rest on sources<a id="fn1" href="#s1">1</a><a id="fn2" href="#s2">2</a><a
-id="fn3" href="#s3">3</a> and are checked below.</p>
-<details id="dsc"><summary id="dsc-head"><a id="lk-sum" href="#s1">The sources</a></summary>
-<p id="s1">One.</p><p id="s2">Two.</p><p id="s3">Three.</p></details>
-""",
-)
-# Links all the way down, so one of them starts in the corner the floating panel stands in.
-FOOTED_PAGE = leaf_page(
-    "footed",
-    """
-<h1 id="t">Footed</h1>
-"""
-    + "\n".join(
-        f'<p id="p{i}"><a id="lk{i}" href="#t">Source {i}</a> says so, at some length, with '
-        + "words enough to carry the paragraph onto a second line. " * 2
-        + "</p>"
-        for i in range(9)
-    ),
-)
 # c's three destinations on one page: prose to select, a visual to target (no words to
 # quote, so it anchors on the element), and the page itself with neither in hand.
 TARGETS_PAGE = leaf_page(
@@ -396,26 +313,6 @@ NESTED_SUGGESTION = (
     )
     .replace('<p id="insert">', '<div id="insert">')
     .replace("</lf-suggestion></p>\n<lf-board", "</lf-suggestion></div>\n<lf-board")
-)
-# A label a widget renders into a control it also built. The tab strip is the case with
-# nowhere else to say it: once the strip exists the panel heading stands down, so the
-# button is the panel's only name. Every word here is distinct, so a quote can only
-# anchor where it was picked, and the panels are long enough that a drag across one of
-# these labels is an ordinary drag.
-CONTROL_LABEL_PAGE = leaf_page(
-    "labels",
-    """
-<h1 id="h">Aviary projects</h1>
-<p id="lede">Two views, one page.</p>
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted; the south pair waits on brackets.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-""",
 )
 CODE_PAGE = leaf_page(
     "code",
@@ -484,13 +381,6 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 </pre></lf-diff>
 """,
 )
-# A page carrying a comparison handle and a <summary> staged in widget shadow trees.
-NATIVE_CONTROL_PAGE = DIFF_PAGE.replace(
-    "</main>",
-    f"""<lf-shot id="shot-keys" view="slider" alt="the navigation rail"
-         before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
-</main>""",
-)
 # A page that says the same thing twice *within one section*, which is the only case a
 # quote alone cannot place — scoping to a section already separates copies that live under
 # different ids. A unified diff is the case that matters and the reason the section can't
@@ -517,137 +407,6 @@ diff --git a/gateway/cache.py b/gateway/cache.py
  def store(self, request):
 </pre></lf-diff>
 """,
-)
-DRIFT_V1 = leaf_page(
-    "drift",
-    """
-<h1 id="t">Drift</h1>
-<section id="drift">
-<p>Cache warmup runs first. {phrase}. Retries are capped at three.</p>
-<p>Queue drain runs first. {phrase}. Retries are capped at four.</p>
-</section>
-""",
-).replace("{phrase}", "The version stamp never lands")
-# v2 rewrites the words on both sides of the *commented* copy and leaves the other alone,
-# so the untouched copy is now the better match for the context the comment stored.
-DRIFT_V2 = DRIFT_V1.replace(
-    "Cache warmup runs first.", "Cache warmup is gone now."
-).replace("lands. Retries are capped at three.", "lands. Backoff is capped at three.")
-# A passage among padded emoji, which is the only shape that catches the seam between how a
-# context is stored and how it is compared: astral characters make the stored string longer
-# in code units than in the code points the capture counted, and the padding makes the
-# search's window collapse to less than it read. Both are needed, and the padding is tuned
-# rather than decorative — a marker plus three spaces collapses 5 units to 3, which leaves
-# the pre-fix window just short of the stored length. Two spaces and it is already long
-# enough; five and the window doubles and overshoots. Tied to CONTEXT = 24, and to markers
-# outside the BMP: ✅ and ⚠ are one code unit each and will not do it.
-# The two inputs a well-meaning edit would touch, asserted so the fixture can't quietly
-# stop guarding: BMP symbols and padding outside the band both leave the pre-fix code
-# passing, and neither shows up as a failure anywhere.
-MARKERS = "🔴🟢🟡🔵🟣🟤🟠🟥🟩🟦🔴🟢🟡🔵🟣🟤"
-PAD = "   "
-assert all(ord(c) > 0xFFFF for c in MARKERS), "BMP markers will not reproduce this"
-assert len(PAD) in (3, 4), "outside the band the window is long enough either way"
-ASTRAL_PAGE = (
-    leaf_page(
-        "astral",
-        """
-<h1 id="t">Astral</h1>
-<section id="astral">
-<p>Ordinary prose ahead of the first copy here. {phrase} and a tail.</p>
-<p>A divider paragraph between the copies.</p>
-<p>{run}{phrase} and a tail.</p>
-</section>
-""",
-    )
-    .replace("{run}", "".join(m + PAD for m in MARKERS))
-    .replace("{phrase}", "TARGET PHRASE")
-)
-# Two copies of one phrase behind an identical lead, the second closing its section. The
-# words that tell them apart are the next section's, which only a capture reading past the
-# section edge can store.
-EDGE_PAGE = leaf_page(
-    "edge",
-    """
-<h1 id="t">Edge</h1>
-<section id="edge">
-<p>First pass: when the deploy fails again in the night, the run is retried until it lands. Nothing else moves.</p>
-<p>Second pass: when the deploy fails again in the night, the run is retried until it lands.</p>
-</section>
-<section id="tail">
-<p>Rollout resumes once the queue drains completely.</p>
-</section>
-""",
-)
-
-
-# The same page with nothing after the section, so the closing copy ends the document —
-# the one place no capture can supply a second side. What it stores there is an empty
-# suffix, which says the passage had nothing after it anywhere on the page, and only one
-# occurrence can be somewhere that is still true of.
-TAIL_PAGE = EDGE_PAGE.replace(
-    """<section id="tail">
-<p>Rollout resumes once the queue drains completely.</p>
-</section>
-""",
-    "",
-)
-assert TAIL_PAGE != EDGE_PAGE, (
-    "the section this removes has moved; the contrast is gone"
-)
-# A passage longer than the search's pattern, twice over, so the pattern's own lead
-# matches both copies and only their neighbours tell them apart. Prose rather than
-# filler, because the walk that confirms the rest of a quote steps word by word.
-LONG_PASSAGE = "Note: the migration replays on every deploy because the version stamp never lands, and the guard reads a column the writer never fills, and the whole batch runs again from the top on each release, and the counters disagree with the log and with each other, and the retry budget is spent before anyone looks at it, and the operator reads the dashboard at noon and files the incident, and the fix ships behind a flag nobody remembers to turn on, and the runbook still names a host that was retired last spring."
-TWO_COPIES_PAGE = leaf_page(
-    "long passages",
-    """
-<h1 id="t">Long passages</h1>
-<section id="copies">
-<p>Ahead of the first copy sits this line.</p>
-<p id="first">{passage}</p>
-<p>Between the copies sits this other line.</p>
-<p id="second">{passage}</p>
-</section>
-""",
-).replace("{passage}", LONG_PASSAGE)
-# Prose past the pattern's own ceiling. One expression with a term per character stops
-# compiling somewhere past ten thousand of them, and the throw would land inside the
-# pass that draws every mark on the page, not just this one's. A user reaches it in one
-# keystroke, so the guard is a page long enough to prove it.
-CEILING_PAGE = leaf_page(
-    "everything",
-    """
-<h1 id="t">Everything</h1>
-{paras}
-""",
-).format(
-    paras="\n".join(
-        f"<p>Paragraph {i} of the record. "
-        + f"The deploy replays and the guard reads a column the writer never fills, "
-        f"so the whole batch runs again from the top on release {i}. " * 3 + "</p>"
-        for i in range(40)
-    )
-)
-# A passage that opens its section stores no prefix — note there is no whitespace between
-# the section tag and the paragraph, which is what makes the copy's leading context empty
-# rather than short. Both copies carry the identical tail, so a suffix on its own is a bar
-# the other copy clears just as well.
-THIN_V1 = leaf_page(
-    "thin",
-    """
-<h1 id="t">Thin</h1>
-<section id="thin"><p>{phrase}. Retries are capped at three.</p>
-<p>An unrelated middle paragraph.</p>
-<p>Queue drain runs first. {phrase}. Retries are capped at three.</p>
-</section>
-""",
-).replace("{phrase}", "The version stamp never lands")
-# Only the commented copy's tail changes, so the untouched copy is now the better match for
-# the one neighbour the comment stored.
-THIN_V2 = THIN_V1.replace(
-    "lands. Retries are capped at three.</p>\n<p>An unrelated",
-    "lands. Backoff is capped at three.</p>\n<p>An unrelated",
 )
 # The journey's page: a passage to comment on, a board to drag, and a draft to
 # edit. In v2 the commented paragraph moves below the notes heading — same text,
@@ -703,29 +462,6 @@ def compose(page, passage, text=None):
     expect(page.locator(".lf-response-control")).to_be_focused()
     if text is not None:
         write(page.locator(".lf-response-control"), text)
-
-
-# The two presses this asks about, on one page: a draft's ✎ (a thing to do) and a pick
-# mark (a thing to do that becomes a thing the page says once it is pressed).
-# Both spellings a page has for a folded section: the platform's <details>, and a settled
-# option group, which is a span the widget wrote `aria-expanded` onto. They stand together
-# because a user located on one cannot see which of the two it is — a fixture holding
-# one of them proves the scope for that spelling and says nothing about the other.
-DISCLOSED_PAGE = leaf_page(
-    "disclosed",
-    """
-<h1 id="t">Disclosed</h1>
-<p id="p1">A first passage, so the page reads as one rather than as two controls.</p>
-<details id="dsc"><summary id="dsc-head">What the store costs</summary>
-<p id="dsc-body">A replica in each region, and a read on every request that carries a
-session.</p></details>
-<section id="settled-decision"><h2>Should we keep it?</h2>
-<lf-options id="settled" settled>
-  <lf-option id="st-keep" label="Keep it" selected><strong>Keep it</strong> Decided last week.</lf-option>
-  <lf-option id="st-drop" label="Drop it"><strong>Drop it</strong> The alternative.</lf-option>
-</lf-options></section>
-""",
-)
 
 
 # A project widget whose body is entirely supplied at runtime. Two rows deliberately say

@@ -10,11 +10,12 @@ import {
   type Page,
 } from "playwright/test";
 import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
+import { openDevtools } from "../../harness/actions.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage } from "../../harness/waits.ts";
+import { openPage, scrollSettled } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
@@ -256,4 +257,94 @@ export async function expectReported(
     })
     .toBeGreaterThanOrEqual(expected.length);
   expect(seen).toMatchObject(expected);
+}
+
+export const SUBJECT_MARK = "#ff0044";
+export const FOLLOWER_MARK = "#00cc44";
+
+/** Wheel `scroller` down and back under the pointer, requiring every compositor
+ *  Screenshot frame drawn meanwhile to show FOLLOWER_MARK at one offset from
+ *  SUBJECT_MARK. */
+export async function assertFollowsInEveryFrame(
+  page: Page,
+  scroller: string,
+): Promise<void> {
+  const cdp = await openDevtools(page);
+  const snapshots: string[] = [];
+  const done = Promise.withResolvers<void>();
+  cdp.on(
+    "Tracing.dataCollected",
+    (d: { value: { name?: string; args?: { snapshot?: string } }[] }) => {
+      for (const e of d.value)
+        if (e.name === "Screenshot" && e.args?.snapshot)
+          snapshots.push(e.args.snapshot);
+    },
+  );
+  cdp.on("Tracing.tracingComplete", () => done.resolve());
+  try {
+    await cdp.send("Tracing.start", {
+      traceConfig: {
+        includedCategories: ["disabled-by-default-devtools.screenshot"],
+        excludedCategories: ["*"],
+      },
+      transferMode: "ReportEvents",
+    });
+    for (const delta of [40, 40, -40, -40]) {
+      await page.mouse.wheel(0, delta);
+      await scrollSettled(page, scroller);
+    }
+    await cdp.send("Tracing.end");
+    await done.promise;
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+
+  const readings = await page.evaluate(
+    async ([frames, vpWidth]) => {
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      const out: (readonly [number | null, number | null, number])[] = [];
+      for (const b64 of frames) {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const bmp = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+        [canvas.width, canvas.height] = [bmp.width, bmp.height];
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close();
+        const {
+          data,
+          width: w,
+          height: h,
+        } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let [subj, foll]: [number | null, number | null] = [null, null];
+        for (let y = 0; y < h && (subj === null || foll === null); y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const i = (y * w + x) * 4;
+            const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+            if (subj === null && r > 180 && g < 60 && b < 130) subj = y;
+            if (foll === null && r < 60 && g > 130 && b < 130) foll = y;
+          }
+        }
+        const sc = vpWidth / w;
+        out.push([
+          subj === null ? null : subj * sc,
+          foll === null ? null : foll * sc,
+          sc,
+        ]);
+      }
+      return out;
+    },
+    [snapshots, page.viewportSize()!.width] as const,
+  );
+  const detail = JSON.stringify(readings);
+  expect(readings.length, detail).toBeGreaterThan(0);
+  expect(
+    readings.every(([s, f]) => s !== null && f !== null),
+    detail,
+  ).toBe(true);
+  expect(new Set(readings.map(([s]) => s)).size, detail).toBeGreaterThanOrEqual(3);
+  const offset = readings[0]![1]! - readings[0]![0]!;
+  expect(
+    readings.filter(([s, f, sc]) => Math.abs(f! - s! - offset) > 2 * sc),
+    detail,
+  ).toEqual([]);
 }

@@ -38,18 +38,14 @@ OBSERVATIONS_FILE = "observations.jsonl"
 NO_KEY = "open the link your agent gave you; it carries the key"
 _REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
 
-# Preserve the host's uv/bun install directories across tests that monkeypatch HOME.
+# Preserve the host's bun install directory across tests that monkeypatch HOME.
 _TOOL_DIRS = tuple(
-    str(path)
-    for path in (Path.home() / ".local" / "bin", Path.home() / ".bun" / "bin")
-    if path.is_dir()
+    str(path) for path in (Path.home() / ".bun" / "bin",) if path.is_dir()
 )
 
 
 def _cli_env(env: dict[str, str] | None = None) -> dict[str, str]:
     merged = dict(os.environ if env is None else env)
-    # Keep unported `bin/leaf` commands from syncing `--no-dev` over the shared dev venv.
-    merged.setdefault("UV_NO_SYNC", "1")
     current = merged.get("PATH", "")
     parts = current.split(os.pathsep) if current else []
     extras = [directory for directory in _TOOL_DIRS if directory not in parts]
@@ -64,7 +60,7 @@ def run_leaf(
     input: str | None = None,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run Leaf through `bin/leaf` (Bun for ported commands, Python for the rest)."""
+    """Run Leaf through `bin/leaf`."""
     completed = subprocess.run(
         [str(ROOT / "bin" / "leaf"), *(str(arg) for arg in args)],
         capture_output=True,

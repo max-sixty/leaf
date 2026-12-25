@@ -59,3 +59,20 @@ def expect_showing(page, version):
         panel_menu(page).locator('.lf-fp-item[data-lf-row="versions"]')
     ).to_contain_text(f"v{version}")
     close_panel_menu(page)
+
+
+def _field_values(playground):
+    return playground.evaluate("""root => {
+      const values = {};
+      const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
+        .filter(el => el.form && root.contains(el.form));
+      for (const el of controls) {
+        const name = el.name;
+        if (el.type === 'checkbox') values[name] = el.checked;
+        else if (el.type === 'radio') { if (el.checked) values[name] = el.value; }
+        else if (el.type === 'range' || el.type === 'number')
+          values[name] = el.value === '' ? null : Number(el.value);
+        else values[name] = el.value;
+      }
+      return values;
+    }""")

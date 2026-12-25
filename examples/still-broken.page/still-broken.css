@@ -1,0 +1,1130 @@
+/* The pile and the case under it, set as code is: one typeface, two weights, ink on
+   paper. Two colours, and each means one thing: green, it no longer happens; amber, it
+   happens differently. */
+
+@font-face {
+  font-family: "Commit Mono";
+  src: url("/page/fonts/commit-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Commit Mono";
+  src: url("/page/fonts/commit-mono-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfbf9, #131513);
+  --lf-ink: light-dark(#1b1e1b, #dcdfd8);
+  --lf-accent: light-dark(#1b1e1b, #dcdfd8);
+  --lf-ok: light-dark(#0b7a43, #4fcf8a);
+}
+body {
+  margin: 0;
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+}
+
+#still-broken {
+  --mono:
+    "Commit Mono", ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas,
+    "DejaVu Sans Mono", monospace;
+  --ink: var(--lf-ink);
+  --soft: light-dark(#5b615b, #9ba19a);
+  --rule: light-dark(#dcdeda, #2d312d);
+  --field: light-dark(#fff, #1a1d1a);
+  --gone: light-dark(#0b7a43, #4fcf8a);
+  --gone-wash: light-dark(#e3f3e8, #15301f);
+  --other: light-dark(#a85400, #eda34a);
+  --other-wash: light-dark(#fbeedd, #35260f);
+  --still-wash: light-dark(#efefec, #232623);
+  --faint: light-dark(#d3d6d1, #3a3f3a);
+  --faint-gone: light-dark(#a9d6bb, #28563b);
+  --faint-other: light-dark(#df9a4e, #94632a);
+  --select: light-dark(#e8ebe4, #252a25);
+  --pad: 24px;
+  --pile: clamp(240px, 30dvh, 420px);
+  font: 400 13px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+lf-still-broken {
+  outline: none;
+  display: block;
+}
+lf-still-broken :is(h1, h2, h3, p, ul, ol, pre, blockquote) {
+  margin: 0;
+}
+lf-still-broken :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+lf-still-broken :is(button, input, select, textarea, pre, code, kbd, label) {
+  font: inherit;
+  color: inherit;
+  border-radius: 0;
+}
+lf-still-broken button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+lf-still-broken :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+lf-still-broken:focus-visible .row[aria-current],
+lf-still-broken .row:focus-visible {
+  outline: 2px solid var(--soft);
+  outline-offset: -2px;
+}
+/* Where a neighbour or a clipped line would cut the ring, it stands inside. */
+lf-still-broken :is(.tab, .facts a, summary):focus-visible {
+  outline-offset: -3px;
+}
+lf-still-broken .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+lf-still-broken .is-g {
+  --on: var(--gone);
+  --faded: var(--faint-gone);
+  --wash: var(--gone-wash);
+}
+lf-still-broken .is-d {
+  --on: var(--other);
+  --faded: var(--faint-other);
+  --wash: var(--other-wash);
+}
+lf-still-broken :is(.is-s, .is-u, .is-n, .is-new) {
+  --on: var(--ink);
+  --faded: var(--faint);
+  --wash: var(--still-wash);
+}
+@media screen {
+  lf-still-broken[inert][aria-busy] {
+    min-height: 200dvh;
+    padding: 14px var(--pad);
+  }
+}
+
+/* ---- Above the pile ------------------------------------------------------------------ */
+
+lf-still-broken .top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 24px;
+  padding: 14px var(--pad) 10px;
+}
+lf-still-broken .lead {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 20px;
+}
+lf-still-broken .lead p {
+  font-size: 12px;
+  color: var(--soft);
+}
+lf-still-broken h1 {
+  font: 600 24px/1.25 var(--mono);
+  letter-spacing: -0.02em;
+}
+lf-still-broken h1 .is-g {
+  color: var(--gone);
+}
+lf-still-broken .tabs {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+}
+lf-still-broken .tab {
+  padding: 4px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+}
+lf-still-broken .tab b {
+  display: inline-block;
+  text-align: end;
+  font-weight: 600;
+  color: var(--on);
+}
+lf-still-broken .tab:hover {
+  color: var(--ink);
+}
+lf-still-broken .tab[aria-pressed="true"] {
+  border-color: var(--on);
+  color: var(--ink);
+}
+lf-still-broken select {
+  appearance: none;
+  padding: 4px 18px 4px 0;
+  border: 0;
+  background: no-repeat right 5px center / 8px 5px
+    light-dark(
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 0h8L4 5z' fill='%235b615b'/%3E%3C/svg%3E"),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 0h8L4 5z' fill='%239ba19a'/%3E%3C/svg%3E")
+    );
+  cursor: pointer;
+}
+lf-still-broken option {
+  background: var(--field);
+  color: var(--ink);
+}
+lf-still-broken .pick select {
+  max-width: 24ch;
+  color: var(--soft);
+}
+
+lf-still-broken .pick {
+  grid-area: 2 / 2;
+  display: flex;
+  gap: 16px;
+  justify-self: end;
+}
+lf-still-broken .find {
+  width: 18ch;
+  height: 28px;
+  padding: 0 8px;
+}
+lf-still-broken .pick select {
+  field-sizing: content;
+}
+lf-still-broken .unrange {
+  grid-area: 1 / 2;
+  justify-self: end;
+  padding: 2px 8px;
+  background: var(--select);
+}
+
+/* ---- The pile ------------------------------------------------------------------------ */
+
+lf-still-broken .field {
+  position: relative;
+  padding: 0 var(--pad);
+}
+lf-still-broken .pile {
+  position: relative;
+  height: var(--pile);
+  cursor: default;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+lf-still-broken .pile svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+lf-still-broken .line {
+  fill: none;
+  stroke: var(--faded);
+  stroke-width: min(var(--pitch) * 0.5, 6px);
+}
+lf-still-broken .line.on {
+  stroke: var(--on);
+  stroke-width: min(var(--pitch) * 0.72, 8px);
+}
+lf-still-broken .line.closed {
+  stroke: var(--on);
+  stroke-width: 1px;
+}
+lf-still-broken .line.kept.on {
+  stroke: var(--ink);
+}
+lf-still-broken .range {
+  fill: var(--select);
+}
+lf-still-broken :is(.here, .aim) {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+}
+lf-still-broken .aim {
+  stroke: var(--soft);
+  stroke-width: 1px;
+}
+lf-still-broken .year {
+  position: absolute;
+  font: 600 11px/15px var(--mono);
+  color: var(--soft);
+}
+lf-still-broken .year::after {
+  position: absolute;
+  inset: -3px -12px -3px -6px;
+  content: "";
+}
+lf-still-broken .year:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+lf-still-broken .year[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--lf-ground);
+}
+lf-still-broken .loupe {
+  position: absolute;
+  z-index: 3;
+  padding: 6px 0;
+  border: 1px solid var(--ink);
+  background: var(--field);
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+lf-still-broken .glass {
+  display: grid;
+  grid-template-columns: 6ch 1fr;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--soft);
+}
+lf-still-broken .glass.is-g,
+lf-still-broken .glass.is-d {
+  color: var(--on);
+}
+lf-still-broken .glass.aimed {
+  background: var(--on);
+  color: var(--field);
+}
+lf-still-broken :is(.num) {
+  text-align: end;
+}
+lf-still-broken .title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- The list and the case ----------------------------------------------------------- */
+
+lf-still-broken .bench {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: start;
+  margin-top: 18px;
+  border-top: 1px solid var(--ink);
+}
+lf-still-broken .list {
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
+  height: calc(100dvh - 60px);
+  overflow: hidden auto;
+  --lf-holds-height: 1;
+  padding: 6px 0;
+  font-size: 12px;
+}
+lf-still-broken .row {
+  align-items: start;
+  display: grid;
+  grid-template-columns: 1ch 5ch 1fr;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 12px;
+  line-height: 16px;
+}
+lf-still-broken .row .title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+lf-still-broken .row .num,
+lf-still-broken .mark {
+  color: var(--soft);
+}
+lf-still-broken .row:hover {
+  background: var(--select);
+}
+lf-still-broken .row[aria-current] {
+  background: var(--ink);
+  color: var(--lf-ground);
+}
+lf-still-broken .row[aria-current] :is(.num, .mark) {
+  color: inherit;
+}
+lf-still-broken .row.done .title {
+  color: var(--soft);
+}
+lf-still-broken .row.close .title {
+  text-decoration: line-through;
+}
+lf-still-broken .row.done[aria-current] .title {
+  color: inherit;
+}
+lf-still-broken .site {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px 3px;
+  font-weight: 600;
+}
+lf-still-broken .site .where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+lf-still-broken p.site .where {
+  white-space: normal;
+  text-wrap: pretty;
+}
+lf-still-broken button.site[aria-pressed="true"] .where {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+lf-still-broken .none {
+  padding: 16px;
+  color: var(--soft);
+}
+
+lf-still-broken .case {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.04fr) minmax(0, 1fr);
+  min-height: calc(100dvh - 60px);
+  border-left: 1px solid var(--rule);
+}
+lf-still-broken .lid {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  grid-column: 1 / -1;
+  background: var(--lf-ground);
+}
+lf-still-broken .head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 24px;
+  padding: 9px 16px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+lf-still-broken h2 {
+  font: 600 15px/1.4 var(--mono);
+}
+lf-still-broken .head h2 {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+lf-still-broken .facts {
+  grid-row: 2;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+lf-still-broken a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+lf-still-broken .facts a {
+  color: var(--ink);
+}
+lf-still-broken .steps {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  align-self: start;
+  align-items: center;
+  gap: 4px;
+}
+lf-still-broken .steps span {
+  min-width: 10ch;
+  text-align: center;
+  color: var(--soft);
+}
+lf-still-broken .steps button {
+  width: 32px;
+  height: 32px;
+  text-align: center;
+}
+lf-still-broken .steps button:hover {
+  background: var(--select);
+}
+lf-still-broken .steps button[aria-disabled="true"] {
+  color: var(--faint);
+}
+
+lf-still-broken :is(.found, .code) {
+  padding: 12px 16px 16px;
+}
+lf-still-broken .code {
+  box-sizing: border-box;
+  padding-block: 15px 19px;
+  max-height: calc(100dvh - 180px);
+  overflow: hidden auto;
+  --lf-holds-height: 1;
+  font-size: 12px;
+}
+lf-still-broken .verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+lf-still-broken p.verdict,
+lf-still-broken .verdict select {
+  font: 600 17px/1.3 var(--mono);
+  color: var(--on);
+}
+lf-still-broken .verdict select {
+  field-sizing: content;
+  padding-right: 20px;
+  background-position: right 2px center;
+}
+lf-still-broken .own {
+  font-size: 12px;
+  color: var(--soft);
+}
+lf-still-broken .says {
+  padding: 2px 0 10px;
+  text-wrap: pretty;
+}
+lf-still-broken .diff {
+  font-size: 12px;
+}
+lf-still-broken .diff pre {
+  position: relative;
+  padding: 6px 10px 6px 26px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+lf-still-broken .diff pre::before {
+  position: absolute;
+  left: 9px;
+}
+lf-still-broken .diff .then {
+  color: var(--soft);
+}
+lf-still-broken .diff .prose {
+  font-family: inherit;
+}
+lf-still-broken .diff .then::before {
+  content: "−";
+}
+lf-still-broken .diff .now {
+  background: var(--wash);
+}
+lf-still-broken .diff .now::before {
+  content: "+";
+  color: var(--on);
+  font-weight: 600;
+}
+lf-still-broken .others {
+  padding: 4px 10px 0 26px;
+  color: var(--soft);
+}
+lf-still-broken .warned {
+  padding: 10px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+lf-still-broken .raised {
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+lf-still-broken .raised button {
+  display: block;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+lf-still-broken .raised code {
+  display: block;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+}
+lf-still-broken .told {
+  padding: 12px 0 0;
+  font-style: normal;
+  border: 0;
+  font-size: 12px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+lf-still-broken .told b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+lf-still-broken .code li {
+  display: grid;
+  grid-template-columns: 3ch 1fr;
+  gap: 10px;
+  padding: 0 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+lf-still-broken .code li:first-child {
+  margin-top: 0;
+}
+lf-still-broken .code li:last-child {
+  margin-bottom: 0;
+}
+lf-still-broken .ln {
+  text-align: end;
+  color: var(--soft);
+  user-select: none;
+  -webkit-user-select: none;
+}
+lf-still-broken .code i {
+  font-style: normal;
+  color: var(--soft);
+}
+lf-still-broken .code .gone {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+lf-still-broken .code .added .ln {
+  font-weight: 600;
+  color: var(--ink);
+}
+lf-still-broken .code .at {
+  background: var(--wash);
+}
+lf-still-broken .mend {
+  padding: 10px 0 0 calc(3ch + 10px);
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+/* The releases it was tried on. */
+lf-still-broken .track {
+  padding-top: 18px;
+  font-size: 12px;
+}
+lf-still-broken .span {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  color: var(--soft);
+}
+lf-still-broken .rail {
+  position: relative;
+  height: 3px;
+  margin: 0 5px;
+  background: linear-gradient(
+    to right,
+    var(--ink) calc(var(--turn) * 100%),
+    var(--on) calc(var(--turn) * 100%)
+  );
+}
+lf-still-broken .rail i {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--x) * 100%);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+lf-still-broken .rail .fails {
+  border: 2px solid var(--ink);
+  background: var(--lf-ground);
+}
+lf-still-broken .rail .works {
+  background: var(--on);
+}
+lf-still-broken .ends {
+  position: relative;
+  height: 26px;
+  margin: 0 5px;
+}
+lf-still-broken .ends:empty {
+  height: 8px;
+}
+lf-still-broken .turn {
+  position: absolute;
+  top: 5px;
+  left: clamp(0px, calc(var(--x) * 100% - var(--bad)), calc(100% - var(--both)));
+  display: flex;
+  gap: 2ch;
+  white-space: nowrap;
+}
+lf-still-broken .turn b {
+  color: var(--on);
+}
+lf-still-broken .since {
+  color: var(--soft);
+}
+
+/* ---- The decision -------------------------------------------------------------------- */
+
+lf-still-broken .proof {
+  border-left: 1px solid var(--rule);
+}
+lf-still-broken .proof:nth-child(2) {
+  grid-column: 1 / -1;
+  border: 0;
+}
+lf-still-broken .decision {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+lf-still-broken .dos {
+  display: flex;
+  gap: 8px;
+}
+lf-still-broken .do {
+  display: flex;
+  align-items: center;
+  gap: 1.5ch;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  white-space: nowrap;
+}
+lf-still-broken .do:hover {
+  border-color: var(--ink);
+}
+lf-still-broken :is(.is-g .do.close, .is-s .do.test) {
+  border-color: var(--soft);
+  font-weight: 600;
+}
+lf-still-broken .do.do[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--lf-ground);
+}
+lf-still-broken .do kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  opacity: 0.6;
+}
+lf-still-broken :is(.words, .find, textarea) {
+  box-sizing: border-box;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--field);
+}
+lf-still-broken .words {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+}
+lf-still-broken ::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+lf-still-broken .note {
+  padding: 0 16px 16px;
+}
+lf-still-broken .note h3 {
+  justify-content: space-between;
+  padding-top: 4px;
+}
+lf-still-broken textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 90px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: none;
+}
+lf-still-broken .evidence summary {
+  padding: 8px 0 0;
+  font: 400 12px/20px var(--mono);
+  color: var(--soft);
+  cursor: pointer;
+}
+lf-still-broken .evidence pre {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: none;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+lf-still-broken .reset {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Short code leaves room under it, and the note takes that. */
+@media (65rem <= width < 85rem) {
+  lf-still-broken .brief {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  lf-still-broken .brief .proof {
+    display: contents;
+  }
+  lf-still-broken .brief .found {
+    grid-area: 2 / 2 / 4 / 3;
+    border-left: 1px solid var(--rule);
+  }
+  lf-still-broken .brief .note {
+    grid-area: 3 / 1;
+  }
+}
+@media (width >= 85rem) {
+  lf-still-broken .case {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  }
+  lf-still-broken .proof {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  }
+  lf-still-broken .found:only-child {
+    grid-column: 1 / -1;
+  }
+  lf-still-broken .note h3 {
+    padding-top: 14px;
+  }
+}
+lf-still-broken .do .short {
+  display: none;
+}
+
+/* ---- The foot ------------------------------------------------------------------------ */
+
+lf-still-broken .bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 60px;
+  box-sizing: border-box;
+  padding: 0 84px 0 var(--pad);
+  border-top: 1px solid var(--ink);
+  background: var(--lf-ground);
+}
+lf-still-broken .tally {
+  line-height: 1.4;
+  text-wrap: pretty;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+lf-still-broken .sum {
+  font-size: 12px;
+  color: var(--soft);
+}
+lf-still-broken .tally .brief {
+  display: none;
+}
+lf-still-broken .tally:hover {
+  text-decoration: underline;
+}
+lf-still-broken .hand {
+  flex: none;
+  margin-left: auto;
+  height: 32px;
+  padding: 0 14px;
+  background: var(--ink);
+  color: var(--lf-ground);
+  font-weight: 600;
+}
+lf-still-broken :is(.settled, .about) {
+  max-width: 980px;
+  padding: 28px var(--pad) 12px;
+}
+lf-still-broken .settled .none {
+  padding: 8px 0;
+}
+lf-still-broken h3 {
+  display: flex;
+  gap: 1ch;
+  padding: 18px 0 6px;
+  font: 600 13px/1.5 var(--mono);
+}
+lf-still-broken h3 b {
+  color: var(--soft);
+  font-weight: 400;
+}
+lf-still-broken .part li {
+  border-top: 1px solid var(--rule);
+}
+lf-still-broken .part li {
+  position: relative;
+}
+lf-still-broken .line {
+  display: flex;
+  justify-content: space-between;
+  gap: 2ch;
+  padding: 5px 14ch 5px 0;
+}
+lf-still-broken .goto {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  gap: 1.5ch;
+}
+lf-still-broken .goto:hover span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+lf-still-broken .part .num {
+  color: var(--soft);
+}
+lf-still-broken :is(.back, .part summary) {
+  font: 400 12px/20px var(--mono);
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+lf-still-broken .part summary {
+  position: absolute;
+  top: 5px;
+  right: 0;
+  padding: 0;
+  list-style: none;
+}
+lf-still-broken .part summary::before {
+  display: none;
+}
+lf-still-broken .part pre {
+  padding: 4px 0 14px 6.5ch;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+lf-still-broken .part .said {
+  padding: 0 0 6px 6.5ch;
+  color: var(--soft);
+}
+lf-still-broken .about {
+  padding-bottom: 80px;
+  font-size: 12px;
+  color: var(--soft);
+}
+lf-still-broken .about p {
+  padding-top: 8px;
+  text-wrap: pretty;
+}
+lf-still-broken .about h2 {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* ---- Narrow windows and phones ---------------------------------------------------
+   One column: the pile, then the case with its code, held short, ahead of what happens now. The
+   decisions stay at the window's foot for as long as the case is being read. */
+
+@media (width < 65rem) {
+  lf-still-broken .bench {
+    display: flex;
+    flex-direction: column;
+  }
+  lf-still-broken .list {
+    position: static;
+    order: 1;
+    width: 100%;
+    height: auto;
+    max-height: 60dvh;
+    border-top: 1px solid var(--ink);
+  }
+  lf-still-broken .row {
+    padding: 8px var(--pad);
+  }
+  lf-still-broken .site {
+    padding: 14px var(--pad) 6px;
+  }
+  lf-still-broken .case {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    border: 0;
+  }
+  lf-still-broken .head {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px var(--pad) 10px;
+  }
+  lf-still-broken .steps {
+    grid-area: auto;
+    order: -1;
+    justify-content: space-between;
+    margin: 0 -10px;
+  }
+  lf-still-broken .steps button {
+    width: 44px;
+    height: 40px;
+  }
+  lf-still-broken .facts {
+    grid-row: auto;
+    white-space: normal;
+  }
+  lf-still-broken :is(.found, .code) {
+    padding: 12px var(--pad);
+  }
+  lf-still-broken .code {
+    order: -1;
+    padding-block: 15px;
+    max-height: 45dvh;
+  }
+  lf-still-broken :is(.lid, .decision, .proof) {
+    display: contents;
+  }
+  lf-still-broken .code + .proof .found {
+    border-top: 1px solid var(--rule);
+  }
+  lf-still-broken .head {
+    order: -2;
+  }
+  lf-still-broken .words {
+    width: auto;
+    order: 1;
+    height: 44px;
+    margin: 0 var(--pad) 8px;
+    flex: none;
+  }
+  lf-still-broken :is(.words, textarea) {
+    font-size: 16px;
+  }
+  lf-still-broken textarea {
+    min-height: 200px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  lf-still-broken .note {
+    order: 2;
+    flex: none;
+    padding: 0 var(--pad) 16px;
+  }
+  lf-still-broken .dos {
+    order: 3;
+    display: grid;
+    position: sticky;
+    bottom: 60px;
+    z-index: 2;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+    border-top: 1px solid var(--ink);
+    background: var(--lf-ground);
+  }
+  lf-still-broken .do {
+    justify-content: center;
+    height: 48px;
+    padding: 0 6px;
+    border: 0;
+    text-align: center;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  lf-still-broken .do + .do {
+    border-left: 1px solid var(--rule);
+  }
+  lf-still-broken .do :is(.long, kbd) {
+    display: none;
+  }
+  lf-still-broken .do .short {
+    display: inline;
+  }
+}
+@media (width < 47.5rem) {
+  #still-broken {
+    --pad: 16px;
+    --pile: clamp(180px, 27dvh, 260px);
+  }
+  lf-still-broken h1 {
+    font-size: 20px;
+  }
+  lf-still-broken .top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-bottom: 14px;
+  }
+  lf-still-broken :is(.lead, .tabs) {
+    grid-column: 1 / -1;
+  }
+  lf-still-broken .tabs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 25ch;
+    font-size: 12px;
+  }
+  lf-still-broken .tab {
+    padding: 5px 0 4px;
+  }
+  lf-still-broken :is(.pick, .unrange) {
+    grid-area: 3 / 2;
+    align-self: center;
+    font-size: 12px;
+  }
+  lf-still-broken .pick {
+    grid-area: 3 / 1;
+    justify-self: start;
+    max-width: 100%;
+  }
+  lf-still-broken .pick select {
+    max-width: 100%;
+    min-height: 36px;
+  }
+  lf-still-broken .unrange {
+    padding: 8px;
+  }
+  lf-still-broken .line {
+    display: block;
+    padding: 6px 0 0;
+  }
+  lf-still-broken :is(.back, .part summary) {
+    line-height: 32px;
+  }
+  lf-still-broken .back {
+    margin-left: 7ch;
+  }
+  lf-still-broken .part details {
+    margin: -32px 0 0 18ch;
+  }
+  lf-still-broken .part summary {
+    position: static;
+    width: max-content;
+    margin: 0;
+    padding: 0;
+  }
+  lf-still-broken .part pre {
+    margin-left: -18ch;
+    padding-left: 0;
+  }
+  lf-still-broken .lead p {
+    max-width: none;
+    font-size: 11px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  lf-still-broken .bar {
+    padding: 0 76px 0 var(--pad);
+    font-size: 12px;
+  }
+  lf-still-broken .code {
+    max-height: 216px;
+  }
+  lf-still-broken .bar .sum {
+    display: none;
+  }
+  lf-still-broken .tally .brief {
+    display: inline;
+  }
+}

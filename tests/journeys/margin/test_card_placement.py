@@ -216,8 +216,8 @@ SWEEP_PAGES = {
             '<label><input type="radio" name="look" value="x" checked> X</label>'
             '<label><input type="radio" name="look" value="y"> Y</label>'
             "</fieldset><button>Use these settings</button></form>"
-            '<p>Stage</p><lf-playground-output>Use <output for="look"></output>.'
-            "</lf-playground-output></lf-playground></lf-group>"
+            '<p>Stage</p><output name="summary">Use <output for="look"></output>.'
+            "</output></lf-playground></lf-group>"
             f"{SWEEP_LEAD * 4}",
         ),
         ["para", "log-6", "note", "in-4", "tb-scen"],

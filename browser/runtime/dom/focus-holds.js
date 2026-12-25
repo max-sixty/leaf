@@ -21,12 +21,12 @@
    An asynchronous stand-in returns its actual landed element. Only that still-focused
    destination can receive the held caret; its owner retains permission across the wait.
 
-   Nothing is owed while the user is still on the held node and it is drawn, and
-   nothing once focus has been placed anywhere since the hold began: a user who moved on
-   during a wait, or an owner inside the change that landed them itself, said the newer
-   word, as with `handBack`. A restore putting the user back in the place it held is not
-   a newer word, so holds nest; a function stand-in is the owner's own act, and wherever
-   it moves focus is a placement to every other hold.
+   Nothing is owed while the user is still on the held node and it is drawn, nor once
+   the last place they were put (dom/focus.js, `lastPlace`) is no longer the held one:
+   a user who moved on during a wait, or an owner inside the change that landed them
+   itself, said the newer word, as with `handBack`. A node a restore carried them to is
+   the held place under a new node (`carriedFrom`), so holds nest. Typing, pressing or
+   scrolling in the held place is the user working there, and voids nothing.
 
    A hold keeps its place across a closing layer's hand-back to its opener, and leaves
    the user to a layer in the top layer that made the held node inert as it closes, as
@@ -46,8 +46,7 @@
    holding the widget.
 
    A hold is a reading and nothing more, so one its caller never restores, such as a
-   batch's that commits, costs nothing: `focus.ts`'s listener counts placements
-   for every hold, and a hold compares the count it began at. */
+   batch's that commits, costs nothing. */
 import {
   eachRenderedElement,
   excludedByInert,
@@ -67,16 +66,7 @@ import {
   readCaret,
 } from "./focus-targets.js";
 import { inputCount } from "./user-inputs.js";
-import {
-  focusDestination,
-  focused,
-  getLastLocation,
-  getPlacements,
-  heldByLabel,
-  standingFor,
-  withRestoring,
-} from "./focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { focusDestination, lastPlace, userAt } from "./focus.js";
 
 
 
@@ -87,7 +77,7 @@ import { readAtom } from "../base/state-atom.js";
 const dropped = () => {
   const at = deepFocus();
   if (at && at !== document.body) return null;
-  const node = getLastLocation();
+  const { node } = lastPlace();
   return node && !drawn(node) ? node : null;
 };
 
@@ -195,19 +185,14 @@ export function holdFocus(
 }
 
 const heldIn = (scope         ) => {
-  const held = heldByLabel();
-  if (held) return renderedUnder(held, scope) ? held : null;
-  const currentLocation = standingFor(
-    deepFocus(activeIn(scope.getRootNode()) ?? activeIn(scope.ownerDocument)),
-  );
-  if (
-    currentLocation &&
-    currentLocation !== document.body &&
-    renderedUnder(currentLocation, scope)
-  )
-    return currentLocation;
+  // A scope in a frame's document reads that document's own focus.
+  const at =
+    scope.ownerDocument === document
+      ? userAt()
+      : deepFocus(activeIn(scope.ownerDocument));
+  if (at && at !== scope.ownerDocument.body && renderedUnder(at, scope)) return at;
   // Asked of every node `move` inserts, so the cheap containment reading comes first.
-  const node = getLastLocation();
+  const { node } = lastPlace();
   return node && renderedUnder(node, scope) ? dropped() : null;
 };
 
@@ -215,8 +200,7 @@ const heldIn = (scope         ) => {
 // the node: where the user is, or the node a change dropped them from. `null` where
 // they have no current location, or on nothing a change took away.
 export function holdCurrentLocation() {
-  const at = focused(readAtom);
-  const node = at && at !== document.body ? at : dropped();
+  const node = userAt() ?? dropped();
   return node ? { node, restore: holdOn(node) } : null;
 }
 
@@ -234,19 +218,34 @@ const isCompletion = (value               )                                     
 
 function holdOn(held         )               {
   const caret = readCaret(held);
-  const began = getPlacements();
+  const first = (node         ) => carriedFrom(node)?.from ?? node;
+  const stands = () => {
+    const { node, from } = lastPlace();
+    return (
+      deepFocus() === held || [node, from].some((at) => at && first(at) === first(held))
+    );
+  };
+  // The user is there though a press has taken focus from it, which may be moving it to a
+  // label's control. Focusing the held node would stop that.
+  const pressed = deepFocus() !== held && userAt() === held;
+  // Two holds in a row with no input between carry the same place on, so the record names
+  // the node the first one held.
+  const carry = (to         ) => {
+    if (to === held) return;
+    const before = carriedFrom(held);
+    const inputs = inputCount();
+    carried.set(to, before?.inputs === inputs ? before : { from: held, inputs });
+  };
   return (...standIns) => {
-    if (getPlacements() !== began) return false;
+    if (!stands()) return false;
     // A layer in the top layer that made the held node inert as it closes, as the
     // kit's popover does with its popup, hands the user back itself once its close has
     // drawn.
     if (excludedByInert(held) && nativeLayerHolding(held)) return false;
     for (const standIn of [held, ...standIns]) {
-      // A reader of a restore before, or a function stand-in, that moved the user said
-      // a newer word, and no later stand-in lands over it.
-      if (getPlacements() !== began) return false;
-      // A function runs as the owner's own act, so whatever it does with focus counts
-      // as a placement to every other hold; only the move back to the held place does not.
+      // A function stand-in that moved the user said a newer word, and no later stand-in
+      // lands over it.
+      if (!stands()) return false;
       const place = typeof standIn === "function" ? standIn() : standIn;
       // An asynchronous owner lands under its original input intent before returning
       // the destination. Continue its caret only while that exact editor still holds
@@ -259,32 +258,19 @@ function holdOn(held         )               {
             deepFocus() !== destination
           )
             return false;
-          return withRestoring(() => {
-            focusDestination(destination, "return", { caret });
-            return landedOn(destination);
-          });
+          focusDestination(destination, "return", { caret });
+          return landedOn(destination);
         });
       if (place === true) return true;
       if (!isElement(place) || !placeable(place)) continue;
-      // A label press holds the user on the node it held while it leaves DOM focus to
-      // the platform, which may be moving it to the label's control as the press
-      // begins: focusing the held node then would stop that move.
-      if (place === held && (deepFocus() === held || heldByLabel() === held))
-        return true;
-      const landed = withRestoring(() => focusDestination(place, "return", { caret }));
-      if (landed) {
-        // Two holds in a row with no input between carry the same place on, so the
-        // record names the node the first one held.
-        const before = carriedFrom(held);
-        if (landed !== held)
-          carried.set(
-            landed,
-            before?.inputs === inputCount()
-              ? before
-              : { from: held, inputs: inputCount() },
-          );
-        return true;
-      }
+      if (place === held && (deepFocus() === held || pressed)) return true;
+      // A stand-in that goes as focus reaches it is still the held place, so the next one,
+      // or the hold around this one, can land them.
+      carry(place);
+      const landed = focusDestination(place, "return", { caret });
+      if (!landed) continue;
+      carry(landed);
+      return true;
     }
     return false;
   };

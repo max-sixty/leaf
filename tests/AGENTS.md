@@ -239,7 +239,7 @@ so that change reaches what is measured: an assertion that nothing moved spans a
 transition that would move without the rule. When a size transition can run in both
 directions, test both growing and shrinking, since the two directions expose different
 faults (such as unclipped overflow while growing, or a size cap clamping the first frame
-while shrinking). `test_page_fixture_renders` runs every corpus page through the render
+while shrinking). `test_page_fixture_renders` runs every authored page through the render
 check and its journeys, so a new widget or page needs no case of its own, and a new
 surface or typed box joins a journey by its keys or route. A sweep over controls pins
 the ids or count it walks, before and after any reload, and asserts that the set is

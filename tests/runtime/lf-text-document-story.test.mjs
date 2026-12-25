@@ -9,7 +9,6 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
@@ -122,7 +121,6 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     );
     const s = yield* Scene.make(TextDocument, props);
     s.shared(BoundFileBase, null);
-    s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // The preview/source switcher delegates to the shared TabViews component.

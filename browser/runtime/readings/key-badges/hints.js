@@ -66,7 +66,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText,               } from "../../base/voice.js";
 import {
@@ -77,13 +77,14 @@ import {
 import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
-import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
+import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";
+import { watchLayerChanges } from "../../dom/layer-stack.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { cancelRender, nextFrame, nextRender } from "../../lib/frame-pass.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
-import { documentHoldsKeys } from "../../dom/focus-targets.js";
+import { documentHoldsKeys } from "../../dom/focus.js";
 
 
 
@@ -100,39 +101,65 @@ import { documentHoldsKeys } from "../../dom/focus-targets.js";
 
 export const HINT_KEYS = [..."asdfghjklqwertyuiopzxcvbnm"];
 
-/** Associate every member with its prefix-free address. Expansion replaces the last
+/** The code each member has shown since the map was armed, whether or not it is still in
+ *  view. A code stands for no other member, since the user may be about to press it. */
+
+
+/** Every run of keys that one of these codes begins with, short of the code itself. */
+export const beginnings = (codes                  ) =>
+  new Set([...codes].flatMap((code) => [...code].map((_, at) => code.slice(0, at))));
+
+/** Associate every member with its prefix-free address. One that has a `held` address
+ * keeps it, and the rest take the free ones, shortest first. Expansion replaces the last
  * shortest leaf, so earlier short addresses remain stable as the map grows. */
 export function codedHints                  (
   members              ,
+  element                        ,
+  held           ,
   alphabet         = HINT_KEYS.join(""),
 ) {
-  const radix = alphabet.length;
-  let depth = 1;
-  let shallow = radix;
-  let leaves = radix;
-  while (leaves < members.length) {
-    if (shallow === 0) {
-      depth += 1;
-      shallow = leaves;
-    }
-    shallow -= 1;
-    leaves += radix - 1;
-  }
-  const code = (value        , digits        ) => {
-    let address = "";
-    for (let at = 0; at < digits; at += 1) {
-      address = alphabet.charAt(value % radix) + address;
-      value = Math.floor(value / radix);
-    }
-    return address;
+  const keys = [...alphabet];
+  // An address that has grown begins others, and is no member's.
+  const begun = beginnings(held.values());
+  const taken = new Set([...held.values()].filter((code) => !begun.has(code)));
+  const mapped = [...taken].filter((code) =>
+    [...code].every((key) => keys.includes(key)),
+  );
+  const typeable = new Set(mapped);
+  const codes = members.map((member) => {
+    const code = held.get(element(member));
+    return code && typeable.has(code) ? code : null;
+  });
+  const freeUnder = (prefix        )           =>
+    keys.flatMap((key) => {
+      const code = prefix + key;
+      if (taken.has(code)) return [];
+      return begun.has(code) ? freeUnder(code) : [code];
+    });
+  const free = freeUnder("").sort((a, b) => a.length - b.length);
+  const lastShortest = (from                   ) => {
+    const shortest = Math.min(...from.map(({ length }) => length));
+    return from.findLast(({ length }) => length === shortest) ;
   };
+  const unnamed = () => codes.filter((code) => code === null).length;
+  const grown = (code        ) => keys.map((key) => code + key);
+  // With no address free, one that is taken grows, so its own keys now take nothing: one
+  // of a member out of the map where there is one, so a letter on show stays.
+  if (unnamed() && !free.length) {
+    const shown = new Set(codes);
+    const away = mapped.filter((code) => !shown.has(code));
+    const grows = lastShortest(away.length ? away : mapped);
+    if (codes.includes(grows)) codes[codes.indexOf(grows)] = null;
+    free.push(...grown(grows));
+  }
+  while (free.length < unnamed()) {
+    const grows = lastShortest(free);
+    free.splice(free.indexOf(grows), 1, ...grown(grows));
+  }
+  let next = 0;
   return members.map((member, index) => ({
     ...member,
-    code:
-      index < shallow
-        ? code(index, depth)
-        : code(shallow + Math.floor((index - shallow) / radix), depth) +
-          alphabet.charAt((index - shallow) % radix),
+    code: codes[index] ?? free[next++] ,
   }));
 }
 
@@ -565,6 +592,8 @@ const placeHints =    (
         yield* Renderer.onFlush({ after: scene.drawn });
         const stopScrolls = watchScrollEnds(scene.moved);
         window.addEventListener("resize", scene.moved, { passive: true });
+        yield* registered(() => watchCovers(scene.moved));
+        yield* registered(() => watchLayerChanges(scene.moved));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopScrolls();
@@ -931,7 +960,9 @@ export const hintWalkRows =
    redraws the two chips it moves between and a typed letter those whose codes start
    with it, however many the map holds. The map is read and seated again once a scroll
    settles, on a resize, when the chrome comes to cover other boxes, as a panel view the user
-   opens does, when a member leaves the document, and when the caller invalidates it.
+   opens does, when a member leaves the document, and when the caller invalidates it. A
+   member's code stays its own until the map is disarmed, in view or not (`HeldCodes`), so
+   neither a new version nor a scroll changes what a key the user has read takes.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
    page that moves under the map, as a revision or an opening disclosure does, moves
    the chips with what they name and changes no letter the user has read. Rejected:
@@ -963,6 +994,7 @@ export function createHintSession                            (
   const { id } = state.walk;
   let armed = false;
   let candidates      = [];
+  const held = new Map                 ();
   // Whether the caller has narrowed the map since it was armed (`narrow`).
   let narrowed = false;
   // The walk's commands (`hintWalkRows`).
@@ -1008,6 +1040,11 @@ export function createHintSession                            (
 
   const hinted = () =>
     mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
+  const readScene = () => {
+    const found = read(held);
+    for (const one of found) held.set(identity(one), one.code);
+    return found;
+  };
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
   // The map is read and held as one change, so what it offers (`offered`) never reads
@@ -1016,7 +1053,7 @@ export function createHintSession                            (
     if (!unread.peek()) return;
     Atom.batch(() => {
       unread.set(false);
-      hold(read());
+      hold(readScene());
     });
   };
   const enabled = (candidate   ) => [...candidate.code].every(bindingEnabled);
@@ -1033,17 +1070,13 @@ export function createHintSession                            (
     return found;
   }
 
-  // Read the scene again, keeping the walk on the target it had heard where the target
-  // keeps its code.
+  // Read the scene again, keeping the walk on the target it had heard.
   function readAgain() {
     const heard = hinted()[walkAt.peek()];
-    hold(read());
+    hold(readScene());
     walkAt.set(
       heard
-        ? hinted().findIndex(
-            (candidate) =>
-              identity(candidate) === identity(heard) && candidate.code === heard.code,
-          )
+        ? hinted().findIndex((candidate) => identity(candidate) === identity(heard))
         : -1,
     );
   }
@@ -1071,6 +1104,7 @@ export function createHintSession                            (
     scene.set(NO_SCENE);
     armed = true;
     hold([]);
+    held.clear();
     unread.set(true);
     narrowed = false;
     const drawn                   = (reading = armingDrawn(
@@ -1098,6 +1132,7 @@ export function createHintSession                            (
     unread.set(false);
     clearMiss();
     hold([]);
+    held.clear();
     scene.set(NO_SCENE);
   }
 
@@ -1116,7 +1151,7 @@ export function createHintSession                            (
 
   function take(candidate               , say     ) {
     clearMiss();
-    const current = read();
+    const current = readScene();
     const found =
       candidate && current.find((one) => identity(one) === identity(candidate));
     if (found) {

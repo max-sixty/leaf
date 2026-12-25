@@ -11,6 +11,7 @@ export const PANEL_EVENTS = {
   PressedBack: {},
   PressedClose: {},
   PressedShowOnPage: {},
+  PressedStepThread: { delta: Schema.Literals([-1, 1]) },
   PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },

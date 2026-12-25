@@ -1,6 +1,6 @@
 /** Leaf page initialization (worker-cached), stamping, canonical event reading,
  *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -331,6 +331,17 @@ function carriedLine(event: SeedEvent): string {
   return `${JSON.stringify(carriedRecord(event))}\n`;
 }
 
+/** Append to a running page's log under its lock, as every writer Leaf has does. */
+function appendToLog(pageDir: string, lines: string): void {
+  const append =
+    'open(my $log, ">>", $ARGV[0]) or die $!; flock($log, LOCK_EX) or die $!; print $log <STDIN>; close($log) or die $!;';
+  execFileSync(
+    "perl",
+    ["-MFcntl=:flock", "-e", append, path.join(pageDir, "events.jsonl")],
+    { input: lines },
+  );
+}
+
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
   const parsed = new URL(baseUrl);
   const token = parsed.searchParams.get("t");
@@ -539,10 +550,7 @@ export function createServeFixture(
       },
       appendEvent(event: SeedEvent) {
         const record = carriedRecord(event);
-        fs.appendFileSync(
-          path.join(pageDir, "events.jsonl"),
-          `${JSON.stringify(record)}\n`,
-        );
+        appendToLog(pageDir, `${JSON.stringify(record)}\n`);
         return record;
       },
       nudge() {

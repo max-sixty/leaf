@@ -8,7 +8,7 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget or its unique projected `datum`.
+     widget, or on the row or the part of its picture that `datum` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
@@ -111,10 +111,11 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
+ *  `composing`, `commentable`, `places` and `datums` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. */
+ *  readers. `datums` names the datum each thread stands on, by the thread's id, but for a
+ *  thread on earlier data. */
 
 
 export function readThreads(

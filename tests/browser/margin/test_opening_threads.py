@@ -2347,7 +2347,10 @@ def test_a_tap_brings_a_wide_table_clear_of_its_thread(browser, serve):
 # the page is laid out in, and says where it stands on the page only from the next frame.
 KEYBOARD_OVER_PAGE = """height => {
   let top = scrollY;
-  const follow = () => { top = scrollY; requestAnimationFrame(follow); };
+  const follow = () => {
+    if (!window.lfWindowHeld) top = scrollY;
+    requestAnimationFrame(follow);
+  };
   follow();
   Object.defineProperty(visualViewport, "height", { get: () => height });
   Object.defineProperty(visualViewport, "pageTop", { get: () => top });
@@ -2355,7 +2358,10 @@ KEYBOARD_OVER_PAGE = """height => {
 }"""
 
 
-def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, serve):
+@pytest.mark.parametrize("bar_settles", ["after the window is told", "before it is"])
+def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(
+    browser, serve, bar_settles
+):
     """The keyboard rising over a reply on a long thread mid-page leaves the thread and the
     words it is about above it, rather than scrolling the page on to its end."""
     source = leaf_page(
@@ -2398,11 +2404,17 @@ def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, ser
     field = card.locator("leaf-text")
     press_visible(page, field, touch=True)
     expect(field).to_be_focused()
-    page.evaluate(KEYBOARD_OVER_PAGE, 404)
     # Safari scrolls the page a little of its own, and gives it four pixels less as its bar
     # settles over the keyboard.
     page.evaluate("scrollBy({top: -12, behavior: 'instant'})")
+    rendered(page)
+    if bar_settles == "before it is":
+        page.evaluate("window.lfWindowHeld = true")
+    page.evaluate(KEYBOARD_OVER_PAGE, 404)
+    rendered(page)
     page.set_viewport_size({"width": 820, "height": 750})
+    rendered(page)
+    page.evaluate("window.lfWindowHeld = false")
     for words in ("", "Leave half bare"):
         page.keyboard.type(words)
         scroll_settled(page)

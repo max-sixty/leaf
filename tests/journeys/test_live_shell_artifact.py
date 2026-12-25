@@ -14,7 +14,7 @@ from render_harness import leaf_page, open_page
 
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.source.revision_artifact import resource_type
-from leaf_website.live_shell import write_live_shell
+from leaf_dev.website import write_live_shell
 
 
 @pytest.mark.parametrize("bundled", [False, True])

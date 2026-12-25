@@ -73,7 +73,7 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focused, midUse, recentPlaceInput } from "../dom/focus.js";
+import { focused, midUse } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
@@ -96,6 +96,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
+import { recentPlaceInput } from "../readings/user-place.js";
 import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import {
@@ -1034,7 +1035,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
-                carry,
+                carry.held,
                 currentIntent.handoff,
               );
               shown = { ...shown, source, root: layerRoot(doc) };

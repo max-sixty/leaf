@@ -698,6 +698,16 @@ def event_spec(entry: dict, event: dict) -> dict | None:
     return spec
 
 
+def asks_agent(registry: dict | None, event: dict) -> bool:
+    """Whether the verb an admitted event names declares `attention` in `registry`, so
+    using it asks the agent to act, as handing over a plan does. False for an event that
+    names no verb, such as an undo."""
+    if "state" not in event.get("meaning", {}):
+        return False
+    declaration = (registry or {}).get(event["meaning"]["state"]["origin"], {})
+    return bool((event_spec(declaration, event) or {}).get("attention"))
+
+
 def retirement_slots(registry: dict) -> dict:
     """owner tag → {outcome verb → the tags that leave the page under it}: every
     owner/member pair `retired-when` relates, the member naming the outcome and

@@ -985,8 +985,12 @@ const BindEditor = Mount.makeStream(
           editor.revealCaret();
         };
 
+        // Under a finger, focus in the words would raise the keyboard over the line the
+        // link names, so focus stays on `view` until the user taps to edit.
         const stopLanding = onCurrentLocation((at) => {
-          if (at && at === view) returnToEditor();
+          if (!at || at !== view) return;
+          if (matchMedia("(pointer: coarse)").matches) editor.revealCaret();
+          else returnToEditor();
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

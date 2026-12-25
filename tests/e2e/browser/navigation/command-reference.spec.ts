@@ -23,28 +23,12 @@ import {
   tabOnto,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { userComment } from "./helpers.ts";
+import { CONTROL_LABEL_PAGE, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const navigationCommandReference = inPage<typeof NavigationCommandReference>(
   "tests/in_page/navigation_command_reference.js",
-);
-
-const CONTROL_LABEL_PAGE = leafPage(
-  "labels",
-  `
-<h1 id="h">Aviary projects</h1>
-<p id="lede">Two views, one page.</p>
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted; the south pair waits on brackets.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-`,
 );
 
 interface ReferenceWindow extends Window {

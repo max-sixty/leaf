@@ -11,7 +11,8 @@
 import { createStateAtom,               } from "./state-atom.js";
 import { inSample } from "./sample-port.js";
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** The names a machine has for itself. */
+export const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 
 

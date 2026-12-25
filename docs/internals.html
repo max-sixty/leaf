@@ -128,7 +128,7 @@
         stroke-width: 2.5px;
       }
 
-      /* In the fork sequences, a grey ground groups Leaf's Python apart from what
+      /* In the fork sequences, a grey ground groups Leaf's server apart from what
          runs in Claude Code, with no outline that could read as a lifeline. */
       :is(#take-sequence, #turn-end-sequence) .pele-box rect {
         fill: var(--lf-rule);
@@ -226,7 +226,7 @@ flowchart TD
             </figure>
             <p id="architecture-vocabulary">
               The layer’s <a href="/extending/#keys">registry</a> gives agents, checks,
-              Python, and the browser a shared description of its elements and
+              the server, and the browser a shared description of its elements and
               capabilities. It declares valid markup and the meaning of widget actions;
               widget modules implement their behavior and presentation.
               <a href="#package-interface">Package interface</a> draws everything a
@@ -264,8 +264,8 @@ flowchart TD
                 <tr id="architecture-door">
                   <th scope="row">Leaf core</th>
                   <td>
-                    Python admits events, appends the log, and computes shared state.
-                    The
+                    The Bun/Effect server admits events, appends the log, and computes
+                    shared state. The
                     <a href="#browser-state">browser runtime</a> presents that state
                     with authored defaults and the tab’s pending gestures.
                   </td>
@@ -311,7 +311,7 @@ flowchart TD
             <p id="browser-and-server-lede">
               A page runs as two programs that share no memory: Leaf's
               <a href="#browser-state">browser runtime</a>, in each tab that shows the
-              page, and the page's server, a Python process. The server learns what the
+              page, and the page's server, a Bun process. The server learns what the
               user did only from what a browser sends it. A widget deals only with the
               runtime: the runtime hands the widget its <code>state</code> as a prop,
               and the widget records what the user did by issuing the Command
@@ -3719,7 +3719,9 @@ flowchart TD
                     <td>
                       The tab can’t reach the page’s server, because the session ended
                       or the network dropped. The tab keeps its changes and sends them
-                      once the server answers. On leaf.page it reads
+                      once the server answers. It reads <em>You’re offline</em> while
+                      the browser says it has no network and the page is on another
+                      machine, and on leaf.page
                       <em>Lost the connection — reconnecting</em>.
                     </td>
                   </tr>
@@ -4143,9 +4145,9 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                   its element, or to Threads.
                 </p>
                 <p id="passage-refusals">
-                  Only the browser reads rendered widget words; Python checks the file
-                  only as advice and reports where the page will show the thread when
-                  the quote matches zero or several times.
+                  Only the browser reads rendered widget words; the server checks the
+                  file only as advice and reports where the page will show the thread
+                  when the quote matches zero or several times.
                 </p>
               </details>
             </section>
@@ -4802,19 +4804,19 @@ flowchart TD
             </figure>
             <details id="forks-instructions-details">
               <summary>
-                Why Python decides every fork and the hooks module only executes
+                Why Leaf’s server decides every fork and the hooks module only executes
               </summary>
               <p id="forks-instructions">
-                Leaf's Python decides when to fork, what to ask, and how to act on the
+                Leaf’s server decides when to fork, what to ask, and how to act on the
                 answer; the TypeScript hooks module only runs <code>$.model.fork</code>,
                 <code>$.agent.spawn</code> for the repair fork and
                 <code>$.model.complete</code>, and reports what it alone sees (running
                 tool calls, turn endings). It starts no repair fork in a permission mode
                 that would ask the user. Because Claude Code keeps its loaded module
-                until reload while a session may run a newer checkout’s Python, keeping
-                decisions in Python lets older modules carry out new rules for forks and
-                completions unchanged. The fork subagent is spawned directly by the main
-                thread via Claude Code’s Agent tool.
+                until reload while a session may run a newer checkout’s server, keeping
+                decisions in the server lets older modules carry out new rules for forks
+                and completions unchanged. The fork subagent is spawned directly by the
+                main thread via Claude Code’s Agent tool.
               </p>
             </details>
 
@@ -4959,9 +4961,9 @@ flowchart TD
                       <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
-  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
+  accDescr: Leaf's server is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
   participant U as User
-  box Leaf's Python
+  box Leaf's server
     participant S as Page server
     participant H as leaf hook
   end
@@ -5129,7 +5131,7 @@ flowchart TD
                       label="Asks which comes last"
                     ></lf-event>
                   </lf-lane>
-                  <lf-lane label="Leaf's Python">
+                  <lf-lane label="Leaf's server">
                     <lf-event
                       id="journey-admit"
                       at="0"
@@ -5515,7 +5517,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                 session's pages against it. The check is experimental. Leaf sends the
                 fork its
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.md"
                   >turn-end check</a
                 >
                 with Leaf's rule for what goes in Questions, as the agent reads it, and
@@ -5550,9 +5552,9 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
+  accDescr: leaf hook is Leaf's server; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
   participant U as User
-  box Leaf's Python
+  box Leaf's server
     participant H as leaf hook
   end
   box In Claude Code
@@ -5581,7 +5583,7 @@ sequenceDiagram
                 </lf-diagram>
                 <figcaption id="turn-end-caption">
                   <strong>The turn-end check, in order.</strong>
-                  <code>leaf hook</code>, Leaf's Python, writes the fork's prompt and
+                  <code>leaf hook</code>, Leaf's server, writes the fork's prompt and
                   the writer's and acts on their answers; the hooks module makes the
                   fork and the writer's completion and hands back their answers, as it
                   does for the line fork. Dashed arrows are lines Leaf queues for the
@@ -5808,15 +5810,15 @@ sequenceDiagram
                   </li>
                   <li id="source-turn-end-check">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
-                      ><code>src/leaf/agents/turn-end-check.md</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.md"
+                      ><code>server/agents/turn-end-check.md</code></a
                     >: what the turn-end check asks the fork.
                   </li>
                   <li id="source-instructions">
                     <a
                       href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/instructions.py"
                       ><code>src/leaf/agents/instructions.py</code></a
-                    >: the instructions Leaf's Python gives the hooks module and what
+                    >: the instructions Leaf's server gives the hooks module and what
                     the module reports back for each, which <code>cmd_fork</code> in
                     <a
                       href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"

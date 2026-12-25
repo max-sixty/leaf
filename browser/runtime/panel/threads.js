@@ -352,7 +352,8 @@ export function createThreads(
     }).pipe(Atom.withEquality(Equal.equals)),
   );
   function list(get          ) {
-    const { rows, searched } = threadsListing(get);
+    const { rows, joined, searched } = threadsListing(get);
+    const drafts = draftsListing(get);
     const { threads, phase } = get(threadStateAtom).collection;
     const inSection = (resolved         ) =>
       rows
@@ -362,7 +363,9 @@ export function createThreads(
     const resolved = inSection(true);
     const resolvedOpen = get(panelAtom).unfolded.has("resolved");
     return {
-      drafts: draftsListing(get).rows,
+      drafts: drafts.rows,
+      // Rows the notice over the list holds, so a list drawing none isn't called empty.
+      held: joined.length + drafts.joined.length > 0,
       open,
       resolved: resolvedOpen ? resolved : [],
       hasResolved: resolved.length > 0,

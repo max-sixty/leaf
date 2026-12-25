@@ -1,0 +1,421 @@
+/**
+ * Document composition, immutable/page file resolution, and HTTP 206 Range
+ * asset delivery for `PageServer`.
+ */
+import { Cause, Effect, Exit, FileSystem, Path, PlatformError } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import type { ServedState } from "../../browser/types/contract";
+import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
+import {
+  canonicalPath,
+  isAbsentError,
+  isWithinDir,
+  statIfExists,
+} from "../storage/files";
+import {
+  PageRequest,
+  type PageRequestContext,
+  browserFault,
+  catchRefused,
+  notFound,
+} from "./context";
+import {
+  IMMUTABLE_CACHE_CONTROL,
+  composeDocument,
+  deliverResource,
+  deliveredResource,
+  deliveryAddress,
+  jsonScript,
+  pageDelivery,
+  runtimeElement,
+} from "./delivery";
+import type { PageSourceError } from "./page-source";
+import type { ServingResource } from "./runtime";
+
+export const REVISION_DOC_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}\.html$/;
+export const VERSION_DOC_RE = /^v([1-9][0-9]*)\.html$/;
+
+const mediaPolicyHeaders = (
+  logicalPath: string,
+  mime: string,
+): Readonly<Record<string, string>> =>
+  logicalPath.startsWith(`/${MEDIA_DIR}/`)
+    ? {
+        "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+        ...(mime === MEDIA_TYPES[".svg"]
+          ? { "Content-Security-Policy": "sandbox" }
+          : {}),
+      }
+    : {};
+
+const formatContentType = (mime: string): string =>
+  mime === "application/javascript" || mime.startsWith("text/")
+    ? `${mime}; charset=utf-8`
+    : mime;
+
+/** The bytes a `Range: bytes=start-end` names, or undefined where the whole answers. */
+const requestedRange = (
+  header: string | undefined,
+  total: number,
+): { readonly start: number; readonly end: number } | "unsatisfiable" | undefined => {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null || total === 0) return undefined;
+  const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return undefined;
+  const start = first === "" ? Math.max(0, total - Number(last)) : Number(first);
+  const end = first === "" || last === "" ? total : Math.min(total, Number(last) + 1);
+  return start < end ? { start, end } : "unsatisfiable";
+};
+
+/** Answer with `total` bytes, or the range of them asked for, from `read(start, end)`. */
+const bytesResponse = Effect.fnUntraced(function* <E, R>(
+  total: number,
+  read: (start: number, end: number) => Effect.Effect<Uint8Array, E, R>,
+  mime: string,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Effect.fn.Return<
+  HttpServerResponse.HttpServerResponse,
+  E,
+  R | HttpServerRequest.HttpServerRequest
+> {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const range = requestedRange(request.headers["range"], total);
+  if (range === "unsatisfiable") {
+    return HttpServerResponse.empty({
+      status: 416,
+      headers: { "Content-Range": `bytes */${total}` },
+    });
+  }
+  const { start, end } = range ?? { start: 0, end: total };
+  return HttpServerResponse.uint8Array(yield* read(start, end), {
+    status: range === undefined ? 200 : 206,
+    contentType: formatContentType(mime),
+    headers: {
+      "Accept-Ranges": "bytes",
+      ...(range === undefined
+        ? {}
+        : { "Content-Range": `bytes ${start}-${end - 1}/${total}` }),
+      ...extraHeaders,
+    },
+  });
+});
+
+export const resourceResponse = (
+  resource: ServingResource,
+  extraHeaders?: Readonly<Record<string, string>>,
+) =>
+  bytesResponse(
+    resource.data.byteLength,
+    (start, end) => Effect.succeed(resource.data.subarray(start, end)),
+    resource.mime,
+    extraHeaders,
+  );
+
+const readDiskRange = (diskPath: string, start: number, end: number) =>
+  Effect.tryPromise({
+    try: () => Bun.file(diskPath).slice(start, end).bytes(),
+    catch: (cause) =>
+      PlatformError.systemError({
+        _tag: "Unknown",
+        module: "FileSystem",
+        method: "readRange",
+        pathOrDescriptor: diskPath,
+        cause,
+      }),
+  });
+
+/** Serve one regular disk file, reading only the range asked for. */
+const diskFileResponse = Effect.fn("assets.diskFileResponse")(function* (
+  diskPath: string,
+  mime: string,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Effect.fn.Return<
+  HttpServerResponse.HttpServerResponse,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | HttpServerRequest.HttpServerRequest
+> {
+  const info = yield* statIfExists(diskPath);
+  if (info?.type !== "File") return yield* notFound;
+  return yield* bytesResponse(
+    Number(info.size),
+    (start, end) => readDiskRange(diskPath, start, end),
+    mime,
+    extraHeaders,
+  );
+});
+
+/** As much of a file as Git reads to tell text, which holds no NUL, from binary. */
+const TEXT_SAMPLE_BYTES = 8000;
+
+/**
+ * Serve a file beside a bound file. Text whose ending isn't in Leaf's own table shows as
+ * plain text rather than downloading, since type tables give source files such as `.ts`
+ * and `.rs` to video and data formats, and know nothing of many others.
+ */
+export const besideFileResponse = Effect.fn("assets.besideFileResponse")(function* (
+  diskPath: string,
+) {
+  const known = leafType(diskPath);
+  const isText =
+    known === undefined
+      ? !(yield* readDiskRange(diskPath, 0, TEXT_SAMPLE_BYTES)).includes(0)
+      : known.startsWith("text/");
+  return yield* diskFileResponse(
+    diskPath,
+    isText ? "text/plain" : (known ?? resourceType(diskPath)),
+    { "Content-Security-Policy": "sandbox" },
+  );
+});
+
+/**
+ * Read a document's embedded initial state answer, catching both typed
+ * failures and unexpected runtime defects into `[500, { error }]` while
+ * logging the fault so the authored document still opens (`http.py:first_answer`).
+ */
+export const firstAnswer = Effect.fn("assets.firstAnswer")(function* (
+  ctx: PageRequestContext,
+  request: HttpServerRequest.HttpServerRequest,
+  viewRevision: number | undefined,
+): Effect.fn.Return<{
+  readonly state: ServedState | null;
+  readonly answer: readonly [number, Readonly<Record<string, unknown>>];
+}> {
+  const exit = yield* Effect.gen(function* () {
+    const state = yield* ctx.source.stateFor(viewRevision);
+    const body = yield* ctx.source.formatStateDelivery(state, {
+      heldBasis: request.headers["leaf-held-basis"],
+      heldDataVersion: request.headers["leaf-data-version"],
+    });
+    return { state, answer: [200, body] as const };
+  }).pipe(Effect.exit);
+
+  if (Exit.isSuccess(exit)) return exit.value;
+  if (Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.interrupt;
+  const error = Cause.squash(exit.cause);
+  if (ctx.onFault !== undefined) {
+    yield* ctx.onFault(error);
+  }
+  return {
+    state: null,
+    answer: [500, { error: browserFault(error, ctx.source.pageDir) }] as const,
+  };
+});
+
+export const serveDocument = Effect.fn("assets.serveDocument")(function* (
+  revision: number,
+  version: number | null,
+  precomputedAnswer?: readonly [number, Readonly<Record<string, unknown>>],
+): Effect.fn.Return<
+  HttpServerResponse.HttpServerResponse,
+  PageSourceError,
+  PageRequest | HttpServerRequest.HttpServerRequest
+> {
+  const ctx = yield* PageRequest;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+
+  return yield* Effect.gen(function* () {
+    const artifact = yield* ctx.source.executingFor(revision);
+
+    const customAssetRoot =
+      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
+    const assetRoot =
+      customAssetRoot ??
+      `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
+    const shareUrl =
+      !ctx.isSample && ctx.token.length > 0
+        ? `${ctx.requestUrl.origin}${ctx.pageRoot}/?t=${encodeURIComponent(ctx.token)}`
+        : undefined;
+
+    const baseDelivery = pageDelivery(artifact.resources, {
+      serverId: ctx.serverId,
+      layerId: artifact.layerIdentity,
+      releaseId: ctx.release ?? undefined,
+      pageRoot: ctx.pageRoot,
+      assetRoot,
+      shareUrl,
+      probe:
+        ctx.release === null
+          ? `${ctx.pageRoot.replace(/\/+$/, "")}/registry.json`
+          : undefined,
+      runtimeIdentity: ctx.release === null ? ctx.runtime.identity : undefined,
+      marks: artifact.marks,
+    });
+
+    const drafts = yield* ctx.source.drafts;
+    const draftsTag =
+      ctx.release === null
+        ? runtimeElement(
+            "script",
+            { type: "application/json", id: "lf-drafts" },
+            jsonScript(drafts),
+          )
+        : "";
+
+    let answerBlock:
+      | {
+          readonly status: number;
+          readonly headers: Readonly<Record<string, string>>;
+          readonly body: unknown;
+        }
+      | undefined;
+    if (request.headers["leaf-page"] === undefined) {
+      let status: number;
+      let body: Readonly<Record<string, unknown>>;
+      if (precomputedAnswer !== undefined) {
+        [status, body] = precomputedAnswer;
+      } else {
+        const first = yield* firstAnswer(ctx, request, revision);
+        [status, body] = first.answer;
+      }
+      answerBlock = {
+        status,
+        headers: {
+          ...(ctx.extraDeliveryHeaders ?? {}),
+          ...(ctx.release !== null ? { "Leaf-Release": ctx.release } : {}),
+          "Leaf-Layer": artifact.layerIdentity,
+          "Leaf-Server": ctx.serverId,
+          ...(ctx.release === null ? { "Leaf-Runtime": ctx.runtime.identity } : {}),
+        },
+        body,
+      };
+    }
+
+    const html = composeDocument({
+      document: artifact.document,
+      revision,
+      version,
+      executable: artifact.executable,
+      resources: artifact.resources,
+      registry: artifact.registry,
+      delivery: {
+        ...baseDelivery,
+        head: `${draftsTag}${ctx.extraHead ?? ""}`,
+        holdsPreviousPage: ctx.requestUrl.searchParams.has("_leaf-revision"),
+        htmlAttributes: {
+          ...(baseDelivery.htmlAttributes ?? {}),
+          ...(ctx.release === null ? { "data-lf-page-scope": ctx.pageScope } : {}),
+          ...(ctx.isSample ? { "data-lf-sample": "", inert: "" } : {}),
+        },
+        answer: answerBlock,
+      },
+    });
+
+    return HttpServerResponse.text(html, {
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      headers: {
+        "Leaf-Document": String(revision),
+        "Leaf-Layer": artifact.layerIdentity,
+      },
+    });
+  }).pipe(catchRefused(404));
+});
+
+const documentRevisionFromReferer = Effect.fnUntraced(function* (
+  ctx: PageRequestContext,
+  referer: string,
+): Effect.fn.Return<number | null, PageSourceError> {
+  const activeRev = yield* ctx.source.activeRevision;
+  if (!referer) return activeRev;
+  const parsed = URL.parse(referer);
+  if (parsed === null) return activeRev;
+  const stripped = parsed.pathname.startsWith(ctx.pageRoot)
+    ? parsed.pathname.slice(ctx.pageRoot.length)
+    : parsed.pathname;
+
+  const revMatch = /^\/revisions\/(.+)$/.exec(stripped);
+  if (revMatch !== null) {
+    const docMatch = REVISION_DOC_RE.exec(revMatch[1]!);
+    if (docMatch !== null) {
+      const rev = Number.parseInt(docMatch[1]!, 10);
+      const revNames = yield* ctx.source.revisionNames;
+      if (revNames.get(rev) === revMatch[1]) return rev;
+    }
+  }
+  const verMatch = /^\/versions\/(.+)$/.exec(stripped);
+  if (verMatch !== null) {
+    const vNumMatch = VERSION_DOC_RE.exec(verMatch[1]!);
+    if (vNumMatch !== null) {
+      const verMap = yield* ctx.source.versionRevisionsMap;
+      const mapped = verMap.get(Number.parseInt(vNumMatch[1]!, 10));
+      if (mapped !== undefined) return mapped;
+    }
+  }
+  return activeRev;
+});
+
+export const servePageFile = Effect.fn("assets.servePageFile")(function* (
+  logicalPath: string,
+): Effect.fn.Return<
+  HttpServerResponse.HttpServerResponse,
+  PageSourceError,
+  PageRequest | HttpServerRequest.HttpServerRequest
+> {
+  const ctx = yield* PageRequest;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const revision = yield* documentRevisionFromReferer(
+    ctx,
+    request.headers["referer"] ?? "",
+  );
+  if (revision === null) return yield* notFound;
+  return yield* Effect.gen(function* () {
+    const artifact = yield* ctx.source.executingFor(revision);
+    const customAssetRoot =
+      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
+    const assetRoot =
+      customAssetRoot ??
+      `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
+    const resource = deliveredResource(
+      artifact,
+      logicalPath,
+      deliveryAddress(ctx.pageRoot, assetRoot),
+    );
+    if (resource === undefined) return yield* notFound;
+    return yield* resourceResponse(resource, { "Leaf-Layer": artifact.layerIdentity });
+  }).pipe(catchRefused(404));
+});
+
+export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(function* (
+  pathName: string,
+): Effect.fn.Return<
+  HttpServerResponse.HttpServerResponse,
+  PlatformError.PlatformError,
+  PageRequest | HttpServerRequest.HttpServerRequest | FileSystem.FileSystem | Path.Path
+> {
+  const ctx = yield* PageRequest;
+
+  const dataResource = ctx.source.dataResources.get(pathName);
+  if (dataResource !== undefined) {
+    return yield* resourceResponse(
+      dataResource,
+      mediaPolicyHeaders(pathName, dataResource.mime),
+    );
+  }
+
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const diskPath = pathService.join(ctx.source.pageDir, pathName.slice(1));
+  const resolved = yield* canonicalPath(diskPath).pipe(
+    Effect.catchIf(isAbsentError, () => Effect.undefined),
+  );
+  if (resolved !== undefined && isWithinDir(resolved, ctx.source.pageDir)) {
+    const info = yield* statIfExists(resolved);
+    if (info?.type === "File") {
+      const mime = resourceType(pathName);
+      const policy = mediaPolicyHeaders(pathName, mime);
+      if (
+        mime === "text/css" ||
+        (mime === "application/javascript" && pathName.startsWith("/page/"))
+      ) {
+        const delivered = deliverResource(
+          { data: yield* fs.readFile(resolved), mime },
+          pathName,
+          deliveryAddress(ctx.pageRoot, ctx.pageRoot),
+        );
+        return yield* resourceResponse(delivered, policy);
+      }
+      return yield* diskFileResponse(resolved, mime, policy);
+    }
+  }
+  return yield* notFound;
+});

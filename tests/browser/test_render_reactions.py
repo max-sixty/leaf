@@ -633,24 +633,29 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(page.locator(".lf-floating-panel .lf-react-strip")).to_have_count(0)
 
 
-def test_e_with_the_other_responses_open_moves_to_their_first_reaction(browser, serve):
+def test_e_with_the_other_responses_open_moves_to_their_reactions(browser, serve):
     """`e` asks for the comment's reactions, so with Other responses already open it
-    moves the user to their first reaction, each time it is pressed, and Enter there
-    reacts."""
+    moves the user to the reactions, each time it is pressed, with none chosen: an arrow
+    goes on to one, and Enter there reacts."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
     bar = page.locator(".lf-anchored-comment-box")
     options = bar.locator(".lf-response-options")
     suggest = options.get_by_role("button", name="Suggest", exact=True)
+    reactions = options.locator(".lf-react-palette")
     first = options.locator('.lf-react[data-lf-emoji="👍"]')
     page.keyboard.press("c")
     page.keyboard.press("Tab")
     expect(suggest).to_be_focused()
     page.keyboard.press("e")
+    expect(reactions).to_be_focused()
+    page.keyboard.press("ArrowRight")
     expect(first).to_be_focused()
     page.keyboard.press("ArrowLeft")
     expect(suggest).to_be_focused()
     page.keyboard.press("e")
+    expect(reactions).to_be_focused()
+    page.keyboard.press("Tab")
     expect(first).to_be_focused()
     with sending(page, "the 👍 Enter pressed"):
         page.keyboard.press("Enter")
@@ -802,8 +807,8 @@ def test_the_reactions_hand_the_user_back_to_the_option_they_stood_in_place_of(
 
 def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, serve):
     """The reactions unfold a folded pin, whose face then hides the toggle the user
-    pressed `e` on. They land on the first choice and the choices stay up, rather than
-    the hidden toggle reading as the user leaving the pin, which would put the choices
+    pressed `e` on. The user lands on the group of choices, none of them chosen, and the
+    choices stay up, rather than the hidden toggle reading as the user leaving the pin, which would put the choices
     away in the same frame and drop focus to the page."""
     page = open_page(browser, serve(FOLDING_PAGE))
     resized(page, 390, 844)
@@ -822,7 +827,7 @@ def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, ser
     expect(toggle).to_be_focused()
     page.keyboard.press("e")
     choices = row.locator(f"{MARGIN_RESPONSES}:visible")
-    expect(choices.first).to_be_focused()
+    expect(row.locator(".lf-margin-options")).to_be_focused()
     expect(choices).to_have_count(6)
     expect(toggle).to_be_hidden()
 
@@ -842,7 +847,7 @@ def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serv
     page.keyboard.press("Escape")
     page.keyboard.press("e")
     choices = row.locator(f"{MARGIN_RESPONSES}:visible")
-    expect(choices.first).to_be_focused()
+    expect(row.locator(".lf-margin-options")).to_be_focused()
     page.keyboard.press("c")
     expect(choices).to_have_count(0)
     expect(page.locator("leaf-text")).not_to_be_focused()
@@ -2637,11 +2642,13 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     expect(preview).to_be_hidden()
     assert reacted() == ["🤔"]
 
-    # The list opened from its trigger by the keyboard stands on its first choice,
-    # which reads nothing more, and Enter reacts, once.
+    # The list opened from its trigger by the keyboard chooses none; an arrow goes to its
+    # first choice, which reads nothing more, and Enter reacts, once.
     page.keyboard.press("Shift")  # keyboard modality, so the focus below is visible
     trigger.focus()
     page.keyboard.press("Enter")
+    expect(strip.locator(".lf-react-palette")).to_be_focused()
+    page.keyboard.press("ArrowRight")
     thumbs = strip.locator('.lf-react[data-lf-emoji="👍"]')
     expect(thumbs).to_be_focused()
     assert thumbs.evaluate("c => c.matches(':focus-visible')")
@@ -2661,12 +2668,12 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
 ):
     """Opening a picker changes its placement, not the paint saying a mark stands.
 
-    A press that opens the list places focus on its first reaction without lighting it,
-    even where a key last moved the user, so an idle first choice looks like its idle
-    neighbours rather than one already given. A reaction the user added rests on its tint inside its contour, apart from
-    an idle choice, in the closed strip and the reopened list alike. Under the pointer
-    or keyboard focus its tint deepens, as an idle choice's chip rises, while the
-    contour that says it stands stays.
+    A press that opens the list places focus on the list and lights no reaction, even
+    where a key last moved the user, so an idle first choice looks like its idle
+    neighbours rather than one already given. A reaction the user added rests on its
+    tint inside its contour, apart from an idle choice, in the closed strip and the
+    reopened list alike. Under the pointer or keyboard focus its tint deepens, as an
+    idle choice's chip rises, while the contour that says it stands stays.
     """
     url = serve(
         leaf_page(
@@ -2717,14 +2724,15 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
       return {fill: style.backgroundColor, ring: style.borderTopColor};
     }"""
     # The trigger stands ringed from the keyboard as it is pressed, a ring the platform
-    # would otherwise carry onto the reaction the press puts the user on.
+    # would otherwise carry into the list the press puts the user on.
     tab_onto(trigger)
     assert trigger.evaluate("node => node.matches(':focus-visible')")
     trigger.click()
     selected = strip.locator('.lf-react[data-lf-emoji="👍"]')
     idle = strip.locator('.lf-react[data-lf-emoji="❌"]')
-    expect(selected).to_be_focused()
-    assert not selected.evaluate("node => node.matches(':focus-visible')")
+    palette = strip.locator(".lf-react-palette")
+    expect(palette).to_be_focused()
+    assert palette.evaluate("node => getComputedStyle(node).outlineStyle") == "none"
     page.mouse.move(0, 0)
     assert selected.evaluate(face) == idle.evaluate(face)
     with sending(page, "the selected message reaction"):
@@ -2737,7 +2745,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
     expect(idle).to_be_visible()
     expect(idle).to_have_attribute("aria-pressed", "false")
     expect(selected).to_be_visible()
-    expect(selected).to_be_focused()
+    expect(palette).to_be_focused()
     page.mouse.move(0, 0)
     assert selected.evaluate(face) == closed
     assert closed["fill"] != idle.evaluate(face)["fill"]
@@ -2818,7 +2826,8 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
 
 def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     """A reaction focused in a reply's open list is a button: Space and Enter press it,
-    as a pointer would, while a printed key the list doesn't take puts the list away."""
+    as a pointer would, while a printed key the list doesn't take puts the list away. The
+    list opens with none focused, so Space there is such a key."""
     url = serve(PANEL_PAGE)
     root, reply = _thread(serve.page_dir)
     page = open_page(browser, url)
@@ -2826,7 +2835,10 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.click()
-    choices = strip.locator(".lf-react-palette > .lf-react")
+    palette = strip.locator(".lf-react-palette")
+    choices = palette.locator("> .lf-react")
+    expect(palette).to_be_focused()
+    page.keyboard.press("ArrowRight")
     expect(choices.nth(0)).to_be_focused()
     page.keyboard.press("ArrowRight")
     expect(choices.nth(1)).to_be_focused()
@@ -2837,6 +2849,8 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
     trigger.click()
+    expect(palette).to_be_focused()
+    page.keyboard.press("Tab")
     expect(choices.nth(0)).to_be_focused()
     with sending(page, "the reaction Enter pressed"):
         page.keyboard.press("Enter")
@@ -2844,10 +2858,14 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "👍")
     expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
-    trigger.click()
-    expect(choices.nth(0)).to_be_focused()
-    page.keyboard.press("q")
-    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+    logged = len(read_events(serve.page_dir))
+    for key in ("q", " ", "Enter"):
+        trigger.click()
+        expect(palette).to_be_focused()
+        page.keyboard.press(key)
+        expect(palette).to_have_count(0)
+    round_trip(page)
+    assert len(read_events(serve.page_dir)) == logged
 
 
 def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
@@ -3077,7 +3095,10 @@ def test_a_reply_s_reactions_keep_their_keys_in_a_covering_thread_view(browser, 
         f'{PANEL_THREAD} .lf-msg[data-lf-message="{reply}"] .lf-react-trigger'
     )
     trigger.click()
-    choices = strip.locator(".lf-react-palette > .lf-react")
+    palette = strip.locator(".lf-react-palette")
+    choices = palette.locator("> .lf-react")
+    expect(palette).to_be_focused()
+    page.keyboard.press("ArrowRight")
     expect(choices.nth(0)).to_be_focused()
     page.keyboard.press("ArrowRight")
     expect(choices.nth(1)).to_be_focused()

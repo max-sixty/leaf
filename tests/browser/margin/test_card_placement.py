@@ -1547,7 +1547,7 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
         '<label><input type="radio" name="look" value="tracks"> Tracks</label>'
         "</fieldset><button>Use these settings</button></form>"
         '<div style="height: 600px"><p>Stage preview.</p></div>'
-        '<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>'
+        '<output name="summary">Use <output for="look"></output>.</output>'
         "</lf-playground></lf-group>",
         head="<style>#bar-pg > form { max-block-size: 160px; }</style>",
     )

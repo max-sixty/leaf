@@ -100,9 +100,12 @@ const EVERYWHERE = {
 // The boxes a pin's target is drawn in: one per line for a run of text, so the room at the
 // end of the line it ends on is seen as room rather than as part of its extent.
 function partsOf(target         ) {
-  return shownParts(target)
-    .flatMap((part) => [...part.getClientRects()])
-    .filter((box) => box.width && box.height);
+  return shownParts(target).flatMap((part) =>
+    // A level or upright line has a box without area.
+    [...part.getClientRects()].filter(
+      (box) => part instanceof SVGElement || hasArea(box),
+    ),
+  );
 }
 
 // What a pin keeps off across a band of the page (`cover`): every run of words, as far

@@ -1,0 +1,82 @@
+Loomvoice, if we can pay month to month
+
+We’ve asked Loomvoice to drop its 12-month contract and are waiting for a reply. If it agrees, we go with it. It was the most accurate service in our test in both languages, labels speakers in both, and costs $407 a month for our 420 hours. That is $13 under the $420 Priya has agreed to.
+
+Audio hours a month
+Of which Spanish
+Monthly budget, $
+Reset
+Change the hours or the budget and the costs, blended errors and results recalculate. The upright mark on each bar is the budget.
+Service	Monthly cost	Speaker labels	English errors	Spanish errors	Blended errors	Speed and commitment	Result
+Loomvoice
+Our choice, if month to month
+	
+$407
+$299 for 300 hours, plus 120 × $0.90
+	Both languages	5.1%	7.4%	5.9%	Results in minutes. 12-month contract, which we’ve asked to drop. Built-in editor, which Marisol loved	
+$13 under budget
+
+Cantrip	
+$208
+320 paid hours × $0.65, after 100 free
+	Both languages	6.2%	14.8%	9.1%	About a day for a full month’s audio, no rush option	
+$212 under budget
+
+Parley	
+$211
+420 hours × $0.43, plus 280 English × $0.11 for labels
+	English only “for now”	7.0%	8.1%	7.4%	Results in minutes	
+No Spanish labels
+$209 under budget
+
+Whitlock
+We would run it ourselves
+	
+$103
+105 GPU hours × $0.98, staff time not included
+	Both languages, as a second pass	7.9%	9.6%	8.5%	Two days to set up for the test, and needs a rented server	
+Ruled out
+Nobody here will run a server
+The budget covers about 434 hours
+
+Each hour past Loomvoice’s included 300 costs $0.90, so $420 runs out at about 434 hours, 14 more than we expect to use. A busier month would go over.
+
+At 500 hours, for example, the month would cost $479, or $59 over. Sending the hours past 300 to Cantrip would be cheaper, but we decided to keep everything on Loomvoice because one tool is simpler.
+
+If Loomvoice says no
+
+The suggested fallback is Cantrip, the only other hosted service that labels speakers in both languages. It costs $208 a month, about half as much, but it got 14.8% of Spanish words wrong against Loomvoice’s 7.4%. That is about one word in seven, so editors would have more to correct in a third of our audio.
+
+Keeping the 12-month contract would commit us to at least $3,588 over the year, or about $4,884 at 420 hours a month.
+
+Why Parley is out
+
+It is quick, handles Spanish well and costs $211 a month. But it can’t label Spanish speakers, and editors won’t use transcripts without labels, so a third of our audio would be unusable. It is worth another look if Spanish labels arrive. At today’s rates, labels on all 420 hours would bring it to $227.
+
+Why Whitlock is ruled out
+
+Nobody here will run a server, and Whitlock only works if we run it ourselves. It would otherwise be the cheapest, at $103 a month before anyone’s time, with labels in both languages.
+
+How far to trust the numbers
+The test was small. Error rates come from ten of our own clips across two languages. Small gaps, such as 6.2% against 7.0%, could change with different clips. If we fall back to Cantrip, run more Spanish through it first.
+Prices are from the services’ pricing pages. Taxes and any negotiated discounts aren’t included.
+Parley’s cost assumes we pay for labels only on English audio.
+Whitlock’s cost assumes one GPU hour handles 8 hours of audio, then the same again for labels: 105 GPU hours a month.
+Blended errors weight each language by its hours, treating an hour of either as having about the same number of words.
+Cantrip’s one-day turnaround is what they told us. If we use it, check that no show needs a transcript the same day.
+What did Loomvoice say about month to month?
+Claude
+5m ago
+
+Once Loomvoice replies to your email, will they drop the 12-month contract and let you pay month to month? There is nothing to answer until they reply.
+
+If they refuse, I'd suggest Cantrip as the fallback. That's my suggestion, not something you've decided. It costs $208 a month, but makes twice as many Spanish errors.
+
+They agreed to month to month
+Loomvoice is settled, and I update the page to say so.
+They refused
+Loomvoice is out on your condition, and I update the page around the fallback you choose.
+Reply…
+⏎
+1
+2 comments

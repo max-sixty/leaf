@@ -1,0 +1,5176 @@
+{
+ "compare-options-leaf-plain-bun1": {
+  "leaf": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161553.79803,
+     "seconds": 93.0
+    },
+    {
+     "name": "follow-up and decisions",
+     "start": 1798161668.593,
+     "seconds": 50.5
+    },
+    {
+     "name": "question",
+     "start": 1798161737.454,
+     "seconds": 8.4
+    },
+    {
+     "name": "change",
+     "start": 1798161753.097766,
+     "seconds": 16.5
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161553.813,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161553.813,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161553.813,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161553.813,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161553.813,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161553.813,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.813,
+     "at": 1798161554.143,
+     "seconds": 0.3299999237060547,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.143,
+     "at": 1798161554.144,
+     "seconds": 0.0010001659393310547,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.144,
+     "at": 1798161554.146,
+     "seconds": 0.0019998550415039062,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.146,
+     "at": 1798161554.147,
+     "seconds": 0.0010001659393310547,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161554.147,
+     "at": 1798161554.918,
+     "seconds": 0.7709999084472656,
+     "asks": [
+      "load the skill"
+     ],
+     "dollars": 0.046852,
+     "out": 54,
+     "read": 17021,
+     "wrote": 5295,
+     "name": "ask: load the skill",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.942,
+     "at": 1798161554.942,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.942,
+     "at": 1798161554.942,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161554.918,
+     "at": 1798161554.944,
+     "seconds": 0.026000022888183594,
+     "name": "load the skill",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.944,
+     "at": 1798161554.952,
+     "seconds": 0.007999897003173828,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161556.329,
+     "at": 1798161556.382,
+     "seconds": 0.05299997329711914,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161554.952,
+     "at": 1798161556.699,
+     "seconds": 1.694000005722046,
+     "asks": [
+      "read instructions",
+      "read instructions"
+     ],
+     "dollars": 0.045899,
+     "out": 221,
+     "read": 22316,
+     "wrote": 4625,
+     "name": "ask: read instructions",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161556.699,
+     "at": 1798161557.715,
+     "seconds": 1.0160000324249268,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "package list"
+     ],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161557.715,
+     "at": 1798161558.023,
+     "seconds": 0.3080000877380371,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161559.717,
+     "at": 1798161560.164,
+     "seconds": 0.44700002670288086,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "package list"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161560.164,
+     "at": 1798161560.514,
+     "seconds": 0.34999990463256836,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161558.023,
+     "at": 1798161560.818,
+     "seconds": 1.998000144958496,
+     "asks": [
+      "read instructions",
+      "read instructions",
+      "leaf page init"
+     ],
+     "dollars": 0.063412,
+     "out": 370,
+     "read": 26941,
+     "wrote": 6327,
+     "name": "ask: leaf page init",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161560.818,
+     "at": 1798161562.165,
+     "seconds": 1.3469998836517334,
+     "name": "leaf page init",
+     "dollars": 0.0,
+     "leaf": [
+      "page init",
+      "page reference"
+     ],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161562.165,
+     "at": 1798161621.651,
+     "seconds": 59.486000061035156,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.241454,
+     "out": 7678,
+     "read": 33268,
+     "wrote": 10154,
+     "name": "ask: leaf page check",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161621.651,
+     "at": 1798161625.89,
+     "seconds": 4.239000082015991,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161628.766,
+     "at": 1798161628.798,
+     "seconds": 0.032000064849853516,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161625.89,
+     "at": 1798161629.391,
+     "seconds": 3.4689998626708984,
+     "asks": [
+      "look at pictures",
+      "leaf page check --render"
+     ],
+     "dollars": 0.07892,
+     "out": 333,
+     "read": 43422,
+     "wrote": 7946,
+     "name": "ask: leaf page check --render",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161629.391,
+     "at": 1798161637.883,
+     "seconds": 8.491999864578247,
+     "name": "leaf page check --render",
+     "dollars": 0.0,
+     "leaf": [
+      "page check --render"
+     ],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161637.883,
+     "at": 1798161637.892,
+     "seconds": 0.009000062942504883,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161642.156,
+     "at": 1798161642.156,
+     "seconds": 0.0,
+     "name": "leaf server start",
+     "dollars": 0.0,
+     "leaf": [
+      "server start"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161642.338,
+     "at": 1798161642.488,
+     "seconds": 0.14999985694885254,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161642.488,
+     "at": 1798161642.489,
+     "seconds": 0.0010001659393310547,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161642.489,
+     "at": 1798161642.49,
+     "seconds": 0.0009999275207519531,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161637.892,
+     "at": 1798161642.865,
+     "seconds": 4.821000099182129,
+     "asks": [
+      "leaf server start",
+      "look at pictures",
+      "look at pictures",
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.041414,
+     "out": 683,
+     "read": 51368,
+     "wrote": 2184,
+     "name": "ask: leaf server start",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161642.865,
+     "at": 1798161642.898,
+     "seconds": 0.03299999237060547,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161642.898,
+     "at": 1798161646.864,
+     "seconds": 3.9660000801086426,
+     "asks": [],
+     "dollars": 0.060186,
+     "out": 387,
+     "read": 53552,
+     "wrote": 5216,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161646.864,
+     "at": 1798161646.882,
+     "seconds": 0.017999887466430664,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161647.819,
+     "at": 1798161650.589,
+     "seconds": 0.0,
+     "own": 2.7699999809265137,
+     "name": "check the page at the turn's end",
+     "dollars": 0.035705,
+     "span": 0
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161650.873,
+     "at": 1798161652.8,
+     "seconds": 0.0,
+     "own": 1.9270000457763672,
+     "name": "write the question the check found",
+     "dollars": 0.015072,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161668.697,
+     "at": 1798161668.697,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161668.697,
+     "at": 1798161669.331,
+     "seconds": 0.6340000629425049,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161671.062,
+     "at": 1798161671.062,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161669.331,
+     "at": 1798161672.599,
+     "seconds": 3.2679998874664307,
+     "asks": [
+      "leaf thread reply"
+     ],
+     "dollars": 0.045518,
+     "out": 327,
+     "read": 58768,
+     "wrote": 3401,
+     "name": "ask: leaf thread reply",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161672.599,
+     "at": 1798161674.091,
+     "seconds": 1.4920001029968262,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply"
+     ],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161674.091,
+     "at": 1798161674.541,
+     "seconds": 0.4499998092651367,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161680.102,
+     "at": 1798161680.135,
+     "seconds": 0.03299999237060547,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161674.541,
+     "at": 1798161680.827,
+     "seconds": 6.253000020980835,
+     "asks": [
+      "read instructions",
+      "read instructions"
+     ],
+     "dollars": 0.04167,
+     "out": 703,
+     "read": 62169,
+     "wrote": 1895,
+     "name": "ask: read instructions",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161680.827,
+     "at": 1798161681.819,
+     "seconds": 0.9920001029968262,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161681.819,
+     "at": 1798161708.92,
+     "seconds": 27.1010000705719,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.135957,
+     "out": 3470,
+     "read": 64064,
+     "wrote": 6717,
+     "name": "ask: leaf page check",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161708.92,
+     "at": 1798161714.266,
+     "seconds": 5.3459999561309814,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "thread reply",
+      "thread create",
+      "page state"
+     ],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161714.266,
+     "at": 1798161714.701,
+     "seconds": 0.434999942779541,
+     "name": "wait at PostToolUse",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161714.701,
+     "at": 1798161715.963,
+     "seconds": 1.2620000839233398,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.05996,
+     "out": 105,
+     "read": 70781,
+     "wrote": 5462,
+     "name": "ask: look at pictures",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161715.963,
+     "at": 1798161715.992,
+     "seconds": 0.029000043869018555,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161715.992,
+     "at": 1798161718.728,
+     "seconds": 2.735999822616577,
+     "asks": [],
+     "dollars": 0.032781,
+     "out": 293,
+     "read": 76243,
+     "wrote": 1458,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161718.728,
+     "at": 1798161718.746,
+     "seconds": 0.018000125885009766,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161719.977,
+     "at": 1798161722.547,
+     "seconds": 0.0,
+     "own": 2.569999933242798,
+     "name": "check the page at the turn's end",
+     "dollars": 0.036573,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161737.6,
+     "at": 1798161737.6,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161737.767,
+     "at": 1798161738.19,
+     "seconds": 0.0,
+     "own": 0.4230000972747803,
+     "name": "title the thread",
+     "dollars": 4.8e-05,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161737.6,
+     "at": 1798161738.454,
+     "seconds": 0.8540000915527344,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161738.185,
+     "at": 1798161739.761,
+     "seconds": 0.0,
+     "own": 1.5759999752044678,
+     "name": "say on the page what is under way",
+     "dollars": 0.019547,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798161738.454,
+     "at": 1798161742.281,
+     "seconds": 3.8269999027252197,
+     "asks": [
+      "leaf thread reply"
+     ],
+     "dollars": 0.042524,
+     "out": 382,
+     "read": 77701,
+     "wrote": 2416,
+     "name": "ask: leaf thread reply",
+     "span": 2
+    },
+    {
+     "who": "command",
+     "from": 1798161742.281,
+     "at": 1798161743.427,
+     "seconds": 1.1460001468658447,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply"
+     ],
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798161743.427,
+     "at": 1798161745.478,
+     "seconds": 2.050999879837036,
+     "asks": [],
+     "dollars": 0.025403,
+     "out": 161,
+     "read": 80117,
+     "wrote": 769,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161745.478,
+     "at": 1798161745.497,
+     "seconds": 0.01900005340576172,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161746.428,
+     "at": 1798161747.316,
+     "seconds": 0.0,
+     "own": 0.8880000114440918,
+     "name": "check the page at the turn's end",
+     "dollars": 0.03257,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161753.104,
+     "at": 1798161753.104,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161753.104,
+     "at": 1798161762.102,
+     "seconds": 8.997999906539917,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.040121,
+     "out": 1102,
+     "read": 80886,
+     "wrote": 236,
+     "name": "ask: leaf page check",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161762.102,
+     "at": 1798161766.045,
+     "seconds": 3.943000078201294,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "page state"
+     ],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161766.045,
+     "at": 1798161767.169,
+     "seconds": 1.123999834060669,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.03086,
+     "out": 105,
+     "read": 81122,
+     "wrote": 1566,
+     "name": "ask: look at pictures",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161767.169,
+     "at": 1798161767.197,
+     "seconds": 0.0280001163482666,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161767.197,
+     "at": 1798161769.482,
+     "seconds": 2.2850000858306885,
+     "asks": [],
+     "dollars": 0.03283,
+     "out": 231,
+     "read": 82688,
+     "wrote": 1458,
+     "name": "end the turn",
+     "span": 3
+    },
+    {
+     "who": "hook",
+     "from": 1798161769.482,
+     "at": 1798161769.498,
+     "seconds": 0.015999794006347656,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161770.412,
+     "at": 1798161771.016,
+     "seconds": 0.0,
+     "own": 0.6040000915527344,
+     "name": "check the page at the turn's end",
+     "dollars": 0.034248,
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 7,
+    "read": 379495,
+    "written": 20615,
+    "out": 811,
+    "dollars": 0.18
+   },
+   "dollars": 1.24
+  },
+  "plain": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798162009.795525,
+     "seconds": 61.2
+    },
+    {
+     "name": "decisions",
+     "start": 1798162082.705607,
+     "seconds": 27.4
+    },
+    {
+     "name": "question",
+     "start": 1798162117.82207,
+     "seconds": 2.7
+    },
+    {
+     "name": "change",
+     "start": 1798162127.427398,
+     "seconds": 13.7
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798162009.81,
+     "at": 1798162009.81,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.811,
+     "at": 1798162009.811,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.811,
+     "at": 1798162009.811,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.811,
+     "at": 1798162009.811,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.811,
+     "at": 1798162009.811,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.811,
+     "at": 1798162009.811,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.811,
+     "at": 1798162009.825,
+     "seconds": 0.01399993896484375,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.825,
+     "at": 1798162009.826,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.826,
+     "at": 1798162009.828,
+     "seconds": 0.002000093460083008,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162009.828,
+     "at": 1798162009.829,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162054.95,
+     "at": 1798162054.982,
+     "seconds": 0.032000064849853516,
+     "name": "write files",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162009.829,
+     "at": 1798162056.345,
+     "seconds": 46.48399996757507,
+     "asks": [
+      "write files",
+      "its own browser script"
+     ],
+     "dollars": 0.162593,
+     "out": 5949,
+     "read": 17027,
+     "wrote": 5025,
+     "name": "ask: write files",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162056.345,
+     "at": 1798162056.445,
+     "seconds": 0.09999990463256836,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162056.445,
+     "at": 1798162056.446,
+     "seconds": 0.0010001659393310547,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162056.446,
+     "at": 1798162059.272,
+     "seconds": 2.8259999752044678,
+     "asks": [
+      "its own browser script"
+     ],
+     "dollars": 0.061882,
+     "out": 358,
+     "read": 22052,
+     "wrote": 6288,
+     "name": "ask: its own browser script",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162059.272,
+     "at": 1798162060.743,
+     "seconds": 1.4709999561309814,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162062.238,
+     "at": 1798162062.256,
+     "seconds": 0.018000125885009766,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162060.743,
+     "at": 1798162062.628,
+     "seconds": 1.866999864578247,
+     "asks": [
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.014504,
+     "out": 227,
+     "read": 28340,
+     "wrote": 536,
+     "name": "ask: look at pictures",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162062.628,
+     "at": 1798162062.658,
+     "seconds": 0.029999971389770508,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162062.658,
+     "at": 1798162065.319,
+     "seconds": 2.6610000133514404,
+     "asks": [
+      "write files"
+     ],
+     "dollars": 0.039587,
+     "out": 309,
+     "read": 28876,
+     "wrote": 3453,
+     "name": "ask: write files",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162065.319,
+     "at": 1798162065.35,
+     "seconds": 0.03099989891052246,
+     "name": "write files",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162065.35,
+     "at": 1798162071.075,
+     "seconds": 5.7250001430511475,
+     "asks": [],
+     "dollars": 0.023594,
+     "out": 708,
+     "read": 32329,
+     "wrote": 370,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162082.712,
+     "at": 1798162082.712,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162082.712,
+     "at": 1798162104.427,
+     "seconds": 21.71500015258789,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.073292,
+     "out": 3002,
+     "read": 32699,
+     "wrote": 837,
+     "name": "ask: its own browser script",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162104.427,
+     "at": 1798162105.415,
+     "seconds": 0.9879999160766602,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162105.415,
+     "at": 1798162105.438,
+     "seconds": 0.023000001907348633,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162105.438,
+     "at": 1798162105.492,
+     "seconds": 0.054000139236450195,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162105.492,
+     "at": 1798162109.849,
+     "seconds": 4.35699987411499,
+     "asks": [],
+     "dollars": 0.062139,
+     "out": 422,
+     "read": 33536,
+     "wrote": 5873,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162117.826,
+     "at": 1798162117.826,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798162117.826,
+     "at": 1798162120.147,
+     "seconds": 2.321000099182129,
+     "asks": [],
+     "dollars": 0.015574,
+     "out": 197,
+     "read": 39409,
+     "wrote": 467,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162127.433,
+     "at": 1798162127.433,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162127.433,
+     "at": 1798162128.524,
+     "seconds": 1.0909998416900635,
+     "asks": [
+      "other command"
+     ],
+     "dollars": 0.011963,
+     "out": 89,
+     "read": 39876,
+     "wrote": 274,
+     "name": "ask: other command",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162128.524,
+     "at": 1798162128.553,
+     "seconds": 0.029000043869018555,
+     "name": "other command",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162128.553,
+     "at": 1798162136.574,
+     "seconds": 8.020999908447266,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.056122,
+     "out": 1163,
+     "read": 40150,
+     "wrote": 3103,
+     "name": "ask: its own browser script",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162136.574,
+     "at": 1798162137.347,
+     "seconds": 0.7730000019073486,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162137.347,
+     "at": 1798162137.364,
+     "seconds": 0.017000198364257812,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162137.364,
+     "at": 1798162140.729,
+     "seconds": 3.365000009536743,
+     "asks": [],
+     "dollars": 0.048187,
+     "out": 336,
+     "read": 43253,
+     "wrote": 4101,
+     "name": "end the turn",
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 0,
+    "read": 0,
+    "written": 0,
+    "out": 0,
+    "dollars": 0.0
+   },
+   "dollars": 0.569
+  }
+ },
+ "compare-options-leaf-plain-main1": {
+  "leaf": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161552.819118,
+     "seconds": 88.2
+    },
+    {
+     "name": "decisions",
+     "start": 1798161661.667228,
+     "seconds": 38.9
+    },
+    {
+     "name": "question",
+     "start": 1798161725.438,
+     "seconds": 7.3
+    },
+    {
+     "name": "change",
+     "start": 1798161740.850511,
+     "seconds": 19.0
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161552.835,
+     "at": 1798161552.835,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.835,
+     "at": 1798161552.835,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.835,
+     "at": 1798161552.835,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.835,
+     "at": 1798161552.835,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.835,
+     "at": 1798161552.835,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.836,
+     "at": 1798161552.836,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.836,
+     "at": 1798161553.014,
+     "seconds": 0.17799997329711914,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.014,
+     "at": 1798161553.015,
+     "seconds": 0.0010001659393310547,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.015,
+     "at": 1798161553.016,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.016,
+     "at": 1798161553.017,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161553.017,
+     "at": 1798161553.717,
+     "seconds": 0.7000000476837158,
+     "asks": [
+      "load the skill"
+     ],
+     "dollars": 0.053761,
+     "out": 54,
+     "read": 16127,
+     "wrote": 6181,
+     "name": "ask: load the skill",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.747,
+     "at": 1798161553.747,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.747,
+     "at": 1798161553.747,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161553.717,
+     "at": 1798161553.749,
+     "seconds": 0.032000064849853516,
+     "name": "load the skill",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161553.749,
+     "at": 1798161553.757,
+     "seconds": 0.007999897003173828,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161555.251,
+     "at": 1798161555.297,
+     "seconds": 0.046000003814697266,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161553.757,
+     "at": 1798161555.611,
+     "seconds": 1.808000087738037,
+     "asks": [
+      "read instructions",
+      "read instructions"
+     ],
+     "dollars": 0.045922,
+     "out": 223,
+     "read": 22308,
+     "wrote": 4623,
+     "name": "ask: read instructions",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161555.611,
+     "at": 1798161556.01,
+     "seconds": 0.3989999294281006,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "package list"
+     ],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161556.01,
+     "at": 1798161556.017,
+     "seconds": 0.006999969482421875,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161573.682,
+     "at": 1798161573.715,
+     "seconds": 0.03299999237060547,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161556.017,
+     "at": 1798161575.618,
+     "seconds": 19.568000078201294,
+     "asks": [
+      "read instructions",
+      "leaf page init"
+     ],
+     "dollars": 0.152054,
+     "out": 2269,
+     "read": 26931,
+     "wrote": 12660,
+     "name": "ask: leaf page init",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161575.618,
+     "at": 1798161576.575,
+     "seconds": 0.9570000171661377,
+     "name": "leaf page init",
+     "dollars": 0.0,
+     "leaf": [
+      "page init",
+      "page reference",
+      "page reference"
+     ],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161576.575,
+     "at": 1798161617.252,
+     "seconds": 40.67700004577637,
+     "asks": [
+      "leaf page check --render"
+     ],
+     "dollars": 0.218478,
+     "out": 5368,
+     "read": 39591,
+     "wrote": 12899,
+     "name": "ask: leaf page check --render",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161617.252,
+     "at": 1798161625.252,
+     "seconds": 8.0,
+     "name": "leaf page check --render",
+     "dollars": 0.0,
+     "leaf": [
+      "page check --render"
+     ],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161625.252,
+     "at": 1798161625.262,
+     "seconds": 0.009999990463256836,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161628.043,
+     "at": 1798161628.311,
+     "seconds": 0.26800012588500977,
+     "name": "other command",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161625.262,
+     "at": 1798161629.047,
+     "seconds": 3.5169997215270996,
+     "asks": [
+      "other command",
+      "leaf page export"
+     ],
+     "dollars": 0.067586,
+     "out": 482,
+     "read": 52490,
+     "wrote": 5930,
+     "name": "ask: leaf page export",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161629.047,
+     "at": 1798161633.354,
+     "seconds": 4.307000160217285,
+     "name": "leaf page export",
+     "dollars": 0.0,
+     "leaf": [
+      "page stamp",
+      "server start",
+      "page export"
+     ],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161633.354,
+     "at": 1798161633.498,
+     "seconds": 0.14399981498718262,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161635.472,
+     "at": 1798161635.472,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161635.407,
+     "at": 1798161635.476,
+     "seconds": 0.0690000057220459,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161635.979,
+     "at": 1798161635.979,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161635.931,
+     "at": 1798161635.985,
+     "seconds": 0.053999900817871094,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161633.498,
+     "at": 1798161636.411,
+     "seconds": 2.7900002002716064,
+     "asks": [
+      "look at pictures",
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.025968,
+     "out": 313,
+     "read": 58420,
+     "wrote": 1002,
+     "name": "ask: look at pictures",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161636.476,
+     "at": 1798161636.476,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161636.411,
+     "at": 1798161636.479,
+     "seconds": 0.06800007820129395,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161636.479,
+     "at": 1798161640.846,
+     "seconds": 4.366999864578247,
+     "asks": [],
+     "dollars": 0.066324,
+     "out": 432,
+     "read": 59422,
+     "wrote": 5723,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161640.846,
+     "at": 1798161640.866,
+     "seconds": 0.019999980926513672,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161641.337,
+     "at": 1798161642.447,
+     "seconds": 0.0,
+     "own": 1.1100001335144043,
+     "name": "check the page at the turn's end",
+     "dollars": 0.032483,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161661.671,
+     "at": 1798161661.671,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161661.671,
+     "at": 1798161666.343,
+     "seconds": 4.671999931335449,
+     "asks": [
+      "read instructions"
+     ],
+     "dollars": 0.025305,
+     "out": 385,
+     "read": 65145,
+     "wrote": 570,
+     "name": "ask: read instructions",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161666.343,
+     "at": 1798161666.753,
+     "seconds": 0.4100000858306885,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "page state"
+     ],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161666.753,
+     "at": 1798161690.075,
+     "seconds": 23.32200002670288,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.112259,
+     "out": 3181,
+     "read": 65715,
+     "wrote": 4436,
+     "name": "ask: leaf page check",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161690.075,
+     "at": 1798161695.018,
+     "seconds": 4.942999839782715,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "page stamp",
+      "page export",
+      "page state"
+     ],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161695.018,
+     "at": 1798161696.471,
+     "seconds": 1.4530000686645508,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.046782,
+     "out": 104,
+     "read": 70151,
+     "wrote": 3833,
+     "name": "ask: look at pictures",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161696.471,
+     "at": 1798161696.505,
+     "seconds": 0.03400015830993652,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161696.505,
+     "at": 1798161700.419,
+     "seconds": 3.9139997959136963,
+     "asks": [],
+     "dollars": 0.035261,
+     "out": 440,
+     "read": 73984,
+     "wrote": 1457,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161700.419,
+     "at": 1798161700.438,
+     "seconds": 0.01900005340576172,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161700.875,
+     "at": 1798161704.15,
+     "seconds": 0.0,
+     "own": 3.2750000953674316,
+     "name": "check the page at the turn's end",
+     "dollars": 0.039852,
+     "span": 1
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161704.4,
+     "at": 1798161707.124,
+     "seconds": 0.0,
+     "own": 2.7239999771118164,
+     "name": "write the question the check found",
+     "dollars": 0.017928,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161725.511,
+     "at": 1798161725.511,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161725.482,
+     "at": 1798161725.885,
+     "seconds": 0.0,
+     "own": 0.4029998779296875,
+     "name": "title the thread",
+     "dollars": 4.6e-05,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161725.511,
+     "at": 1798161725.931,
+     "seconds": 0.4200000762939453,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161725.836,
+     "at": 1798161726.773,
+     "seconds": 0.0,
+     "own": 0.937000036239624,
+     "name": "say on the page what is under way",
+     "dollars": 0.019132,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798161725.931,
+     "at": 1798161729.61,
+     "seconds": 3.678999900817871,
+     "asks": [
+      "leaf thread reply"
+     ],
+     "dollars": 0.048072,
+     "out": 388,
+     "read": 75441,
+     "wrote": 3151,
+     "name": "ask: leaf thread reply",
+     "span": 2
+    },
+    {
+     "who": "command",
+     "from": 1798161729.61,
+     "at": 1798161730.294,
+     "seconds": 0.6840000152587891,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply"
+     ],
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798161730.294,
+     "at": 1798161732.41,
+     "seconds": 2.116000175476074,
+     "asks": [],
+     "dollars": 0.024522,
+     "out": 121,
+     "read": 78592,
+     "wrote": 797,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161732.41,
+     "at": 1798161732.428,
+     "seconds": 0.017999887466430664,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161732.933,
+     "at": 1798161733.96,
+     "seconds": 0.0,
+     "own": 1.0269999504089355,
+     "name": "check the page at the turn's end",
+     "dollars": 0.032151,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161740.856,
+     "at": 1798161740.856,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161740.856,
+     "at": 1798161749.827,
+     "seconds": 8.970999956130981,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.040058,
+     "out": 1129,
+     "read": 79389,
+     "wrote": 198,
+     "name": "ask: leaf page check",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161749.827,
+     "at": 1798161755.326,
+     "seconds": 5.499000072479248,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "page stamp",
+      "page export",
+      "page state"
+     ],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161755.326,
+     "at": 1798161756.815,
+     "seconds": 1.4890000820159912,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.031877,
+     "out": 104,
+     "read": 79587,
+     "wrote": 1734,
+     "name": "ask: look at pictures",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161756.815,
+     "at": 1798161756.843,
+     "seconds": 0.0279998779296875,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161756.843,
+     "at": 1798161759.716,
+     "seconds": 2.873000144958496,
+     "asks": [],
+     "dollars": 0.033528,
+     "out": 280,
+     "read": 81321,
+     "wrote": 1457,
+     "name": "end the turn",
+     "span": 3
+    },
+    {
+     "who": "hook",
+     "from": 1798161759.716,
+     "at": 1798161759.734,
+     "seconds": 0.017999887466430664,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798161760.163,
+     "at": 1798161761.109,
+     "seconds": 0.0,
+     "own": 0.9459998607635498,
+     "name": "check the page at the turn's end",
+     "dollars": 0.03442,
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 7,
+    "read": 378634,
+    "written": 21036,
+    "out": 833,
+    "dollars": 0.18
+   },
+   "dollars": 1.204
+  },
+  "plain": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161993.557721,
+     "seconds": 64.2
+    },
+    {
+     "name": "decisions",
+     "start": 1798162069.227779,
+     "seconds": 22.2
+    },
+    {
+     "name": "question",
+     "start": 1798162101.575347,
+     "seconds": 2.7
+    },
+    {
+     "name": "change",
+     "start": 1798162113.258592,
+     "seconds": 11.7
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161993.569,
+     "at": 1798161993.569,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.569,
+     "at": 1798161993.569,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.569,
+     "at": 1798161993.569,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.569,
+     "at": 1798161993.569,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.569,
+     "at": 1798161993.569,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.57,
+     "at": 1798161993.57,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.57,
+     "at": 1798161993.582,
+     "seconds": 0.012000083923339844,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.582,
+     "at": 1798161993.582,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.582,
+     "at": 1798161993.584,
+     "seconds": 0.002000093460083008,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161993.584,
+     "at": 1798161993.584,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162040.442,
+     "at": 1798162040.483,
+     "seconds": 0.0410001277923584,
+     "name": "write files",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161993.584,
+     "at": 1798162041.218,
+     "seconds": 47.59299969673157,
+     "asks": [
+      "write files",
+      "its own browser script"
+     ],
+     "dollars": 0.167925,
+     "out": 6220,
+     "read": 17027,
+     "wrote": 5014,
+     "name": "ask: write files",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162041.218,
+     "at": 1798162041.299,
+     "seconds": 0.08100008964538574,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162041.299,
+     "at": 1798162041.301,
+     "seconds": 0.002000093460083008,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162041.301,
+     "at": 1798162047.162,
+     "seconds": 5.860999822616577,
+     "asks": [
+      "its own browser script"
+     ],
+     "dollars": 0.07124,
+     "out": 766,
+     "read": 22041,
+     "wrote": 6438,
+     "name": "ask: its own browser script",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162047.162,
+     "at": 1798162049.91,
+     "seconds": 2.748000144958496,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162049.91,
+     "at": 1798162050.005,
+     "seconds": 0.09500002861022949,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162051.434,
+     "at": 1798162051.46,
+     "seconds": 0.026000022888183594,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162050.005,
+     "at": 1798162051.687,
+     "seconds": 1.6559998989105225,
+     "asks": [
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.020484,
+     "out": 211,
+     "read": 28479,
+     "wrote": 1320,
+     "name": "ask: look at pictures",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162051.737,
+     "at": 1798162051.737,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162051.687,
+     "at": 1798162051.74,
+     "seconds": 0.05299997329711914,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162051.74,
+     "at": 1798162057.62,
+     "seconds": 5.879999876022339,
+     "asks": [],
+     "dollars": 0.052656,
+     "out": 690,
+     "read": 29799,
+     "wrote": 4110,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162069.233,
+     "at": 1798162069.233,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162069.233,
+     "at": 1798162087.177,
+     "seconds": 17.944000005722046,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.059262,
+     "out": 2292,
+     "read": 33909,
+     "wrote": 828,
+     "name": "ask: its own browser script",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162087.177,
+     "at": 1798162087.209,
+     "seconds": 0.032000064849853516,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162087.209,
+     "at": 1798162087.225,
+     "seconds": 0.015999794006347656,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162087.225,
+     "at": 1798162091.091,
+     "seconds": 3.866000175476074,
+     "asks": [],
+     "dollars": 0.056975,
+     "out": 437,
+     "read": 34737,
+     "wrote": 5160,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162101.576,
+     "at": 1798162101.576,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798162101.576,
+     "at": 1798162104.174,
+     "seconds": 2.5980000495910645,
+     "asks": [],
+     "dollars": 0.015711,
+     "out": 189,
+     "read": 39897,
+     "wrote": 492,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162113.266,
+     "at": 1798162113.266,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162113.266,
+     "at": 1798162120.852,
+     "seconds": 7.585999965667725,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.031198,
+     "out": 1048,
+     "read": 40389,
+     "wrote": 268,
+     "name": "ask: its own browser script",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162120.852,
+     "at": 1798162120.954,
+     "seconds": 0.10199999809265137,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "hook",
+     "from": 1798162121.013,
+     "at": 1798162121.013,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162120.954,
+     "at": 1798162121.016,
+     "seconds": 0.06200003623962402,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162121.016,
+     "at": 1798162124.532,
+     "seconds": 3.5160000324249268,
+     "asks": [],
+     "dollars": 0.048595,
+     "out": 346,
+     "read": 40657,
+     "wrote": 4191,
+     "name": "end the turn",
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 0,
+    "read": 0,
+    "written": 0,
+    "out": 0,
+    "dollars": 0.0
+   },
+   "dollars": 0.524
+  }
+ },
+ "compare-options-plain-leaf-bun1": {
+  "plain": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161554.692704,
+     "seconds": 68.4
+    },
+    {
+     "name": "decisions",
+     "start": 1798161637.943185,
+     "seconds": 29.4
+    },
+    {
+     "name": "question",
+     "start": 1798161678.223894,
+     "seconds": 2.3
+    },
+    {
+     "name": "change",
+     "start": 1798161687.412943,
+     "seconds": 12.8
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.709,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.709,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.709,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.709,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.709,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.709,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.709,
+     "at": 1798161554.726,
+     "seconds": 0.01699995994567871,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.726,
+     "at": 1798161554.726,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.726,
+     "at": 1798161554.728,
+     "seconds": 0.0019998550415039062,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161554.728,
+     "at": 1798161554.729,
+     "seconds": 0.0010001659393310547,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161601.068,
+     "at": 1798161601.1,
+     "seconds": 0.031999826431274414,
+     "name": "write files",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161554.729,
+     "at": 1798161603.32,
+     "seconds": 48.55900001525879,
+     "asks": [
+      "write files",
+      "its own browser script"
+     ],
+     "dollars": 0.168425,
+     "out": 6245,
+     "read": 17027,
+     "wrote": 5014,
+     "name": "ask: write files",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161603.32,
+     "at": 1798161604.263,
+     "seconds": 0.943000078201294,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161604.263,
+     "at": 1798161604.265,
+     "seconds": 0.002000093460083008,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161604.265,
+     "at": 1798161605.416,
+     "seconds": 1.1509997844696045,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.059132,
+     "out": 109,
+     "read": 22041,
+     "wrote": 6567,
+     "name": "ask: look at pictures",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161605.416,
+     "at": 1798161605.44,
+     "seconds": 0.024000167846679688,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161605.44,
+     "at": 1798161610.402,
+     "seconds": 4.961999893188477,
+     "asks": [
+      "its own browser script"
+     ],
+     "dollars": 0.039214,
+     "out": 615,
+     "read": 28608,
+     "wrote": 2648,
+     "name": "ask: its own browser script",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161610.402,
+     "at": 1798161611.547,
+     "seconds": 1.1449999809265137,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161611.547,
+     "at": 1798161611.602,
+     "seconds": 0.05500006675720215,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161611.602,
+     "at": 1798161616.122,
+     "seconds": 4.519999980926514,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.024303,
+     "out": 581,
+     "read": 31256,
+     "wrote": 803,
+     "name": "ask: its own browser script",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161616.122,
+     "at": 1798161616.206,
+     "seconds": 0.0840001106262207,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161616.284,
+     "at": 1798161616.284,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161616.206,
+     "at": 1798161616.286,
+     "seconds": 0.07999992370605469,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161616.286,
+     "at": 1798161622.483,
+     "seconds": 6.197000026702881,
+     "asks": [],
+     "dollars": 0.048292,
+     "out": 720,
+     "read": 32059,
+     "wrote": 3433,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161637.948,
+     "at": 1798161637.948,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161637.948,
+     "at": 1798161642.99,
+     "seconds": 5.04200005531311,
+     "asks": [
+      "other command"
+     ],
+     "dollars": 0.022406,
+     "out": 423,
+     "read": 35492,
+     "wrote": 854,
+     "name": "ask: other command",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161642.99,
+     "at": 1798161643.01,
+     "seconds": 0.019999980926513672,
+     "name": "other command",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161643.01,
+     "at": 1798161660.369,
+     "seconds": 17.358999967575073,
+     "asks": [
+      "its own browser script"
+     ],
+     "dollars": 0.089753,
+     "out": 2519,
+     "read": 36346,
+     "wrote": 4012,
+     "name": "ask: its own browser script",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161660.369,
+     "at": 1798161661.503,
+     "seconds": 1.1340000629425049,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161661.503,
+     "at": 1798161662.818,
+     "seconds": 1.315000057220459,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.030756,
+     "out": 109,
+     "read": 40358,
+     "wrote": 2562,
+     "name": "ask: look at pictures",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161662.818,
+     "at": 1798161662.838,
+     "seconds": 0.019999980926513672,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161662.838,
+     "at": 1798161666.91,
+     "seconds": 4.072000026702881,
+     "asks": [],
+     "dollars": 0.040796,
+     "out": 439,
+     "read": 42920,
+     "wrote": 2928,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161678.227,
+     "at": 1798161678.227,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798161678.227,
+     "at": 1798161680.321,
+     "seconds": 2.0940001010894775,
+     "asks": [],
+     "dollars": 0.017086,
+     "out": 197,
+     "read": 45848,
+     "wrote": 495,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161687.419,
+     "at": 1798161687.419,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161687.419,
+     "at": 1798161696.771,
+     "seconds": 9.351999998092651,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.037457,
+     "out": 1303,
+     "read": 46343,
+     "wrote": 264,
+     "name": "ask: its own browser script",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161696.771,
+     "at": 1798161697.349,
+     "seconds": 0.5780000686645508,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161697.349,
+     "at": 1798161697.363,
+     "seconds": 0.01399993896484375,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161697.363,
+     "at": 1798161699.895,
+     "seconds": 2.5320000648498535,
+     "asks": [],
+     "dollars": 0.047981,
+     "out": 223,
+     "read": 46607,
+     "wrote": 4274,
+     "name": "end the turn",
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 0,
+    "read": 0,
+    "written": 0,
+    "out": 0,
+    "dollars": 0.0
+   },
+   "dollars": 0.626
+  },
+  "leaf": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161935.270597,
+     "seconds": 102.6
+    },
+    {
+     "name": "decisions",
+     "start": 1798162058.360907,
+     "seconds": 57.0
+    },
+    {
+     "name": "question",
+     "start": 1798162139.98,
+     "seconds": 7.0
+    },
+    {
+     "name": "change",
+     "start": 1798162155.02625,
+     "seconds": 25.5
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.287,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.287,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.287,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.287,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.287,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.287,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.287,
+     "at": 1798161935.602,
+     "seconds": 0.315000057220459,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.602,
+     "at": 1798161935.603,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.603,
+     "at": 1798161935.605,
+     "seconds": 0.002000093460083008,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161935.605,
+     "at": 1798161935.606,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161935.606,
+     "at": 1798161936.449,
+     "seconds": 0.8429999351501465,
+     "asks": [
+      "load the skill"
+     ],
+     "dollars": 0.04678,
+     "out": 54,
+     "read": 17021,
+     "wrote": 5286,
+     "name": "ask: load the skill",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161936.476,
+     "at": 1798161936.476,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161936.477,
+     "at": 1798161936.477,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161936.449,
+     "at": 1798161936.478,
+     "seconds": 0.029000043869018555,
+     "name": "load the skill",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161936.478,
+     "at": 1798161936.487,
+     "seconds": 0.009000062942504883,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161937.611,
+     "at": 1798161937.637,
+     "seconds": 0.026000022888183594,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161938.084,
+     "at": 1798161938.101,
+     "seconds": 0.01699995994567871,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161938.516,
+     "at": 1798161938.535,
+     "seconds": 0.01900005340576172,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161938.994,
+     "at": 1798161939.017,
+     "seconds": 0.023000001907348633,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161936.487,
+     "at": 1798161939.853,
+     "seconds": 3.2809998989105225,
+     "asks": [
+      "read instructions",
+      "read instructions",
+      "read instructions",
+      "read instructions",
+      "read instructions"
+     ],
+     "dollars": 0.050433,
+     "out": 449,
+     "read": 22307,
+     "wrote": 4622,
+     "name": "ask: read instructions",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161939.853,
+     "at": 1798161941.212,
+     "seconds": 1.3589999675750732,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "package list",
+      "page --help"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161960.82,
+     "at": 1798161960.837,
+     "seconds": 0.01699995994567871,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161961.3,
+     "at": 1798161961.317,
+     "seconds": 0.01699995994567871,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161941.212,
+     "at": 1798161962.785,
+     "seconds": 21.539000272750854,
+     "asks": [
+      "read instructions",
+      "read instructions",
+      "leaf page init"
+     ],
+     "dollars": 0.170726,
+     "out": 2491,
+     "read": 26929,
+     "wrote": 14439,
+     "name": "ask: leaf page init",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161962.785,
+     "at": 1798161964.394,
+     "seconds": 1.6089999675750732,
+     "name": "leaf page init",
+     "dollars": 0.0,
+     "leaf": [
+      "page init",
+      "page reference",
+      "page reference"
+     ],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161964.394,
+     "at": 1798162004.267,
+     "seconds": 39.87299990653992,
+     "asks": [
+      "leaf page check --render"
+     ],
+     "dollars": 0.217506,
+     "out": 5300,
+     "read": 41368,
+     "wrote": 12903,
+     "name": "ask: leaf page check --render",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162004.267,
+     "at": 1798162012.51,
+     "seconds": 8.243000030517578,
+     "name": "leaf page check --render",
+     "dollars": 0.0,
+     "leaf": [
+      "page check --render"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162015.847,
+     "at": 1798162015.847,
+     "seconds": 0.0,
+     "name": "leaf server start",
+     "dollars": 0.0,
+     "leaf": [
+      "server start"
+     ],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162012.51,
+     "at": 1798162015.921,
+     "seconds": 3.4110000133514404,
+     "asks": [
+      "leaf server start",
+      "look at pictures",
+      "look at pictures",
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.067062,
+     "out": 490,
+     "read": 54271,
+     "wrote": 5800,
+     "name": "ask: leaf server start",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162015.921,
+     "at": 1798162016.253,
+     "seconds": 0.3320000171661377,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162016.253,
+     "at": 1798162016.256,
+     "seconds": 0.003000020980834961,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162016.256,
+     "at": 1798162016.258,
+     "seconds": 0.0019998550415039062,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162016.258,
+     "at": 1798162016.26,
+     "seconds": 0.002000093460083008,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162016.26,
+     "at": 1798162016.267,
+     "seconds": 0.006999969482421875,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162016.267,
+     "at": 1798162024.022,
+     "seconds": 7.755000114440918,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.071894,
+     "out": 1038,
+     "read": 60071,
+     "wrote": 4889,
+     "name": "ask: leaf page check",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162024.022,
+     "at": 1798162029.183,
+     "seconds": 5.16100001335144,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "server start",
+      "server stop",
+      "page check",
+      "server start"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162033.533,
+     "at": 1798162033.626,
+     "seconds": 0.09299993515014648,
+     "name": "write files",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162029.183,
+     "at": 1798162034.059,
+     "seconds": 4.7829999923706055,
+     "asks": [
+      "write files",
+      "look at pictures"
+     ],
+     "dollars": 0.038236,
+     "out": 625,
+     "read": 64960,
+     "wrote": 1592,
+     "name": "ask: write files",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162034.059,
+     "at": 1798162034.08,
+     "seconds": 0.020999908447265625,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162034.08,
+     "at": 1798162037.743,
+     "seconds": 3.6630001068115234,
+     "asks": [],
+     "dollars": 0.041994,
+     "out": 399,
+     "read": 66552,
+     "wrote": 2587,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162037.743,
+     "at": 1798162037.765,
+     "seconds": 0.02200007438659668,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162038.824,
+     "at": 1798162039.631,
+     "seconds": 0.0,
+     "own": 0.8070001602172852,
+     "name": "check the page at the turn's end",
+     "dollars": 0.031359,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162058.369,
+     "at": 1798162058.369,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162058.369,
+     "at": 1798162062.212,
+     "seconds": 3.8429999351501465,
+     "asks": [
+      "read instructions",
+      "read instructions"
+     ],
+     "dollars": 0.025172,
+     "out": 354,
+     "read": 69139,
+     "wrote": 531,
+     "name": "ask: read instructions",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162062.212,
+     "at": 1798162062.638,
+     "seconds": 0.42600011825561523,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "page state"
+     ],
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162062.638,
+     "at": 1798162063.158,
+     "seconds": 0.5199999809265137,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162063.158,
+     "at": 1798162063.172,
+     "seconds": 0.01399993896484375,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162063.172,
+     "at": 1798162074.096,
+     "seconds": 10.924000024795532,
+     "asks": [
+      "read instructions"
+     ],
+     "dollars": 0.088286,
+     "out": 1116,
+     "read": 69670,
+     "wrote": 6503,
+     "name": "ask: read instructions",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162074.096,
+     "at": 1798162074.931,
+     "seconds": 0.8350000381469727,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "page reference"
+     ],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162074.931,
+     "at": 1798162094.579,
+     "seconds": 19.64800000190735,
+     "asks": [
+      "leaf page check --render"
+     ],
+     "dollars": 0.101619,
+     "out": 2808,
+     "read": 76173,
+     "wrote": 3777,
+     "name": "ask: leaf page check --render",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162094.579,
+     "at": 1798162109.122,
+     "seconds": 14.542999982833862,
+     "name": "leaf page check --render",
+     "dollars": 0.0,
+     "leaf": [
+      "page check --render",
+      "page state",
+      "server start"
+     ],
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162110.823,
+     "at": 1798162110.85,
+     "seconds": 0.026999950408935547,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162111.399,
+     "at": 1798162111.43,
+     "seconds": 0.031000137329101562,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162109.122,
+     "at": 1798162111.922,
+     "seconds": 2.741999864578247,
+     "asks": [
+      "look at pictures",
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.053534,
+     "out": 292,
+     "read": 79950,
+     "wrote": 3962,
+     "name": "ask: look at pictures",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162111.922,
+     "at": 1798162111.963,
+     "seconds": 0.0410001277923584,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162111.963,
+     "at": 1798162115.222,
+     "seconds": 3.258999824523926,
+     "asks": [],
+     "dollars": 0.05121,
+     "out": 325,
+     "read": 83912,
+     "wrote": 3490,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162115.222,
+     "at": 1798162115.241,
+     "seconds": 0.01900005340576172,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162116.133,
+     "at": 1798162116.991,
+     "seconds": 0.0,
+     "own": 0.8580000400543213,
+     "name": "check the page at the turn's end",
+     "dollars": 0.033681,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162140.116,
+     "at": 1798162140.116,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162140.161,
+     "at": 1798162140.594,
+     "seconds": 0.0,
+     "own": 0.4330000877380371,
+     "name": "title the thread",
+     "dollars": 4.8e-05,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162140.116,
+     "at": 1798162140.899,
+     "seconds": 0.7829999923706055,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162140.72,
+     "at": 1798162141.732,
+     "seconds": 0.0,
+     "own": 1.0120000839233398,
+     "name": "say on the page what is under way",
+     "dollars": 0.021469,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798162140.899,
+     "at": 1798162143.616,
+     "seconds": 2.7170000076293945,
+     "asks": [
+      "leaf thread reply"
+     ],
+     "dollars": 0.043092,
+     "out": 297,
+     "read": 87402,
+     "wrote": 2457,
+     "name": "ask: leaf thread reply",
+     "span": 2
+    },
+    {
+     "who": "command",
+     "from": 1798162143.616,
+     "at": 1798162144.72,
+     "seconds": 1.1040000915527344,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply"
+     ],
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798162144.72,
+     "at": 1798162146.61,
+     "seconds": 1.8899998664855957,
+     "asks": [],
+     "dollars": 0.02566,
+     "out": 130,
+     "read": 89859,
+     "wrote": 635,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162146.61,
+     "at": 1798162146.627,
+     "seconds": 0.017000198364257812,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162147.534,
+     "at": 1798162148.093,
+     "seconds": 0.0,
+     "own": 0.5590000152587891,
+     "name": "check the page at the turn's end",
+     "dollars": 0.033325,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162155.031,
+     "at": 1798162155.031,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162155.031,
+     "at": 1798162165.262,
+     "seconds": 10.231000185012817,
+     "asks": [
+      "leaf page check --render",
+      "look at pictures"
+     ],
+     "dollars": 0.046215,
+     "out": 1327,
+     "read": 90494,
+     "wrote": 195,
+     "name": "ask: leaf page check --render",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162165.262,
+     "at": 1798162177.701,
+     "seconds": 12.438999891281128,
+     "name": "leaf page check --render",
+     "dollars": 0.0,
+     "leaf": [
+      "page check --render",
+      "page state"
+     ],
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162177.701,
+     "at": 1798162178.199,
+     "seconds": 0.497999906539917,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162178.199,
+     "at": 1798162180.211,
+     "seconds": 2.01200008392334,
+     "asks": [],
+     "dollars": 0.04679,
+     "out": 211,
+     "read": 90689,
+     "wrote": 3053,
+     "name": "end the turn",
+     "span": 3
+    },
+    {
+     "who": "hook",
+     "from": 1798162180.211,
+     "at": 1798162180.23,
+     "seconds": 0.01900005340576172,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162181.642,
+     "at": 1798162182.402,
+     "seconds": 0.0,
+     "own": 0.7599999904632568,
+     "name": "check the page at the turn's end",
+     "dollars": 0.035043,
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 6,
+    "read": 428504,
+    "written": 16938,
+    "out": 114,
+    "dollars": 0.15
+   },
+   "dollars": 1.341
+  }
+ },
+ "compare-options-plain-leaf-main1": {
+  "plain": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161552.879443,
+     "seconds": 63.6
+    },
+    {
+     "name": "decisions",
+     "start": 1798161628.965774,
+     "seconds": 25.3
+    },
+    {
+     "name": "question",
+     "start": 1798161665.517319,
+     "seconds": 2.7
+    },
+    {
+     "name": "change",
+     "start": 1798161675.907402,
+     "seconds": 14.0
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.891,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.891,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.891,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.891,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.891,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.891,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.891,
+     "at": 1798161552.907,
+     "seconds": 0.016000032424926758,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.907,
+     "at": 1798161552.907,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.907,
+     "at": 1798161552.91,
+     "seconds": 0.003000020980834961,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161552.91,
+     "at": 1798161552.911,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161605.244,
+     "at": 1798161605.276,
+     "seconds": 0.032000064849853516,
+     "name": "write files",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161552.911,
+     "at": 1798161605.892,
+     "seconds": 52.948999881744385,
+     "asks": [
+      "write files",
+      "its own browser script"
+     ],
+     "dollars": 0.189209,
+     "out": 6930,
+     "read": 16127,
+     "wrote": 5922,
+     "name": "ask: write files",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161605.892,
+     "at": 1798161605.963,
+     "seconds": 0.0710000991821289,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161605.963,
+     "at": 1798161605.965,
+     "seconds": 0.0019998550415039062,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161605.965,
+     "at": 1798161608.604,
+     "seconds": 2.639000177383423,
+     "asks": [
+      "its own browser script"
+     ],
+     "dollars": 0.068974,
+     "out": 349,
+     "read": 22049,
+     "wrote": 7197,
+     "name": "ask: its own browser script",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161608.604,
+     "at": 1798161609.538,
+     "seconds": 0.9340000152587891,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161609.538,
+     "at": 1798161610.766,
+     "seconds": 1.2279999256134033,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.015237,
+     "out": 111,
+     "read": 29246,
+     "wrote": 895,
+     "name": "ask: look at pictures",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161610.766,
+     "at": 1798161610.791,
+     "seconds": 0.02499985694885254,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161610.791,
+     "at": 1798161616.518,
+     "seconds": 5.726999998092651,
+     "asks": [],
+     "dollars": 0.037416,
+     "out": 653,
+     "read": 30141,
+     "wrote": 2290,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161628.97,
+     "at": 1798161628.97,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161628.97,
+     "at": 1798161648.175,
+     "seconds": 19.204999923706055,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.064894,
+     "out": 2604,
+     "read": 32431,
+     "wrote": 789,
+     "name": "ask: its own browser script",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161648.175,
+     "at": 1798161648.797,
+     "seconds": 0.621999979019165,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798161648.797,
+     "at": 1798161648.813,
+     "seconds": 0.016000032424926758,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161648.813,
+     "at": 1798161648.861,
+     "seconds": 0.04800009727478027,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798161648.861,
+     "at": 1798161654.106,
+     "seconds": 5.244999885559082,
+     "asks": [],
+     "dollars": 0.059204,
+     "out": 506,
+     "read": 33220,
+     "wrote": 5304,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798161665.521,
+     "at": 1798161665.521,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798161665.521,
+     "at": 1798161667.868,
+     "seconds": 2.3470001220703125,
+     "asks": [],
+     "dollars": 0.015981,
+     "out": 191,
+     "read": 38524,
+     "wrote": 555,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798161675.911,
+     "at": 1798161675.911,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161675.911,
+     "at": 1798161677.346,
+     "seconds": 1.434999942779541,
+     "asks": [
+      "other command"
+     ],
+     "dollars": 0.01182,
+     "out": 91,
+     "read": 39079,
+     "wrote": 271,
+     "name": "ask: other command",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161677.346,
+     "at": 1798161677.368,
+     "seconds": 0.02200007438659668,
+     "name": "other command",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161677.368,
+     "at": 1798161686.862,
+     "seconds": 9.49399995803833,
+     "asks": [
+      "its own browser script",
+      "look at pictures"
+     ],
+     "dollars": 0.067538,
+     "out": 1395,
+     "read": 39350,
+     "wrote": 3970,
+     "name": "ask: its own browser script",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161686.862,
+     "at": 1798161687.208,
+     "seconds": 0.34599995613098145,
+     "name": "its own browser script",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798161687.208,
+     "at": 1798161687.23,
+     "seconds": 0.02200007438659668,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798161687.23,
+     "at": 1798161689.719,
+     "seconds": 2.489000082015991,
+     "asks": [],
+     "dollars": 0.049052,
+     "out": 255,
+     "read": 43320,
+     "wrote": 4410,
+     "name": "end the turn",
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 0,
+    "read": 0,
+    "written": 0,
+    "out": 0,
+    "dollars": 0.0
+   },
+   "dollars": 0.579
+  },
+  "leaf": {
+   "spans": [
+    {
+     "name": "first",
+     "start": 1798161923.885973,
+     "seconds": 118.8
+    },
+    {
+     "name": "follow-up and decisions",
+     "start": 1798162067.565,
+     "seconds": 41.0
+    },
+    {
+     "name": "question",
+     "start": 1798162131.479,
+     "seconds": 7.1
+    },
+    {
+     "name": "change",
+     "start": 1798162153.1424,
+     "seconds": 39.6
+    }
+   ],
+   "steps": [
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161923.908,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161923.908,
+     "at": 1798161924.15,
+     "seconds": 0.24200010299682617,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161924.15,
+     "at": 1798161924.151,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161924.151,
+     "at": 1798161924.153,
+     "seconds": 0.002000093460083008,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161924.153,
+     "at": 1798161924.154,
+     "seconds": 0.0009999275207519531,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161924.154,
+     "at": 1798161925.082,
+     "seconds": 0.9279999732971191,
+     "asks": [
+      "load the skill"
+     ],
+     "dollars": 0.065626,
+     "out": 54,
+     "read": 14730,
+     "wrote": 7699,
+     "name": "ask: load the skill",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161925.136,
+     "at": 1798161925.136,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161925.136,
+     "at": 1798161925.136,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161925.082,
+     "at": 1798161925.14,
+     "seconds": 0.05800008773803711,
+     "name": "load the skill",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161925.14,
+     "at": 1798161925.159,
+     "seconds": 0.018999814987182617,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161926.312,
+     "at": 1798161926.356,
+     "seconds": 0.04399991035461426,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161926.886,
+     "at": 1798161926.915,
+     "seconds": 0.029000043869018555,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161925.159,
+     "at": 1798161927.602,
+     "seconds": 2.370000123977661,
+     "asks": [
+      "read instructions",
+      "read instructions",
+      "read instructions"
+     ],
+     "dollars": 0.048022,
+     "out": 326,
+     "read": 22429,
+     "wrote": 4625,
+     "name": "ask: read instructions",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161927.602,
+     "at": 1798161928.124,
+     "seconds": 0.5220000743865967,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "package list"
+     ],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161928.124,
+     "at": 1798161928.261,
+     "seconds": 0.13699984550476074,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161928.261,
+     "at": 1798161958.539,
+     "seconds": 30.278000116348267,
+     "asks": [
+      "leaf page init",
+      "read instructions"
+     ],
+     "dollars": 0.197051,
+     "out": 3282,
+     "read": 27054,
+     "wrote": 15749,
+     "name": "ask: leaf page init",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161958.539,
+     "at": 1798161958.856,
+     "seconds": 0.3169999122619629,
+     "name": "leaf page init",
+     "dollars": 0.0,
+     "leaf": [
+      "page init",
+      "page reference"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798161958.856,
+     "at": 1798161958.995,
+     "seconds": 0.13899993896484375,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798161958.995,
+     "at": 1798161959.005,
+     "seconds": 0.010000228881835938,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798161959.005,
+     "at": 1798162008.033,
+     "seconds": 49.02799987792969,
+     "asks": [
+      "leaf page check --render"
+     ],
+     "dollars": 0.249489,
+     "out": 6810,
+     "read": 42803,
+     "wrote": 13090,
+     "name": "ask: leaf page check --render",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162008.033,
+     "at": 1798162016.053,
+     "seconds": 8.019999980926514,
+     "name": "leaf page check --render",
+     "dollars": 0.0,
+     "leaf": [
+      "page check --render"
+     ],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162018.321,
+     "at": 1798162018.359,
+     "seconds": 0.037999868392944336,
+     "name": "other command",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162018.943,
+     "at": 1798162018.972,
+     "seconds": 0.028999805450439453,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162019.567,
+     "at": 1798162019.596,
+     "seconds": 0.029000043869018555,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162020.14,
+     "at": 1798162020.165,
+     "seconds": 0.02499985694885254,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162016.053,
+     "at": 1798162020.666,
+     "seconds": 4.492000341415405,
+     "asks": [
+      "other command",
+      "look at pictures",
+      "look at pictures",
+      "look at pictures",
+      "look at pictures"
+     ],
+     "dollars": 0.082847,
+     "out": 613,
+     "read": 55893,
+     "wrote": 7425,
+     "name": "ask: look at pictures",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162020.666,
+     "at": 1798162020.691,
+     "seconds": 0.02500009536743164,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162020.691,
+     "at": 1798162020.697,
+     "seconds": 0.006000041961669922,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162020.697,
+     "at": 1798162028.17,
+     "seconds": 7.4730000495910645,
+     "asks": [
+      "leaf server start"
+     ],
+     "dollars": 0.070868,
+     "out": 979,
+     "read": 63318,
+     "wrote": 4827,
+     "name": "ask: leaf server start",
+     "span": 0
+    },
+    {
+     "who": "command",
+     "from": 1798162028.17,
+     "at": 1798162038.523,
+     "seconds": 10.352999925613403,
+     "name": "leaf server start",
+     "dollars": 0.0,
+     "leaf": [
+      "server start",
+      "server stop",
+      "server start"
+     ],
+     "span": 0
+    },
+    {
+     "who": "model",
+     "from": 1798162038.523,
+     "at": 1798162042.606,
+     "seconds": 4.08299994468689,
+     "asks": [],
+     "dollars": 0.041253,
+     "out": 426,
+     "read": 68145,
+     "wrote": 2387,
+     "name": "end the turn",
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162042.606,
+     "at": 1798162042.633,
+     "seconds": 0.026999950408935547,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 0
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162043.086,
+     "at": 1798162047.266,
+     "seconds": 0.0,
+     "own": 4.180000066757202,
+     "name": "check the page at the turn's end",
+     "dollars": 0.040328,
+     "span": 0
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162047.665,
+     "at": 1798162049.626,
+     "seconds": 0.0,
+     "own": 1.9609999656677246,
+     "name": "write the question the check found",
+     "dollars": 0.01536,
+     "span": 0
+    },
+    {
+     "who": "hook",
+     "from": 1798162067.643,
+     "at": 1798162067.643,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162067.643,
+     "at": 1798162067.967,
+     "seconds": 0.32400012016296387,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162067.967,
+     "at": 1798162070.487,
+     "seconds": 2.5199999809265137,
+     "asks": [
+      "read instructions"
+     ],
+     "dollars": 0.046766,
+     "out": 255,
+     "read": 70532,
+     "wrote": 3443,
+     "name": "ask: read instructions",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162070.487,
+     "at": 1798162070.532,
+     "seconds": 0.04500007629394531,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162070.532,
+     "at": 1798162070.537,
+     "seconds": 0.004999876022338867,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162070.592,
+     "at": 1798162070.592,
+     "seconds": 0.0,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162070.537,
+     "at": 1798162072.828,
+     "seconds": 2.2910001277923584,
+     "asks": [
+      "leaf thread reply"
+     ],
+     "dollars": 0.026651,
+     "out": 266,
+     "read": 73975,
+     "wrote": 816,
+     "name": "ask: leaf thread reply",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162072.828,
+     "at": 1798162073.364,
+     "seconds": 0.5360000133514404,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply"
+     ],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162073.364,
+     "at": 1798162073.511,
+     "seconds": 0.14699983596801758,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162073.511,
+     "at": 1798162077.674,
+     "seconds": 4.163000106811523,
+     "asks": [
+      "read instructions"
+     ],
+     "dollars": 0.032698,
+     "out": 467,
+     "read": 74791,
+     "wrote": 1048,
+     "name": "ask: read instructions",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162077.674,
+     "at": 1798162078.222,
+     "seconds": 0.5479998588562012,
+     "name": "read instructions",
+     "dollars": 0.0,
+     "leaf": [
+      "page state"
+     ],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162078.222,
+     "at": 1798162098.755,
+     "seconds": 20.533000230789185,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.122776,
+     "out": 2610,
+     "read": 75839,
+     "wrote": 6925,
+     "name": "ask: leaf page check",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162098.755,
+     "at": 1798162103.087,
+     "seconds": 4.331999778747559,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "page state"
+     ],
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162103.087,
+     "at": 1798162104.589,
+     "seconds": 1.502000093460083,
+     "asks": [
+      "look at pictures"
+     ],
+     "dollars": 0.042517,
+     "out": 105,
+     "read": 82764,
+     "wrote": 2982,
+     "name": "ask: look at pictures",
+     "span": 1
+    },
+    {
+     "who": "command",
+     "from": 1798162104.589,
+     "at": 1798162104.656,
+     "seconds": 0.06699991226196289,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162104.656,
+     "at": 1798162104.663,
+     "seconds": 0.0070002079010009766,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "model",
+     "from": 1798162104.663,
+     "at": 1798162108.102,
+     "seconds": 3.438999891281128,
+     "asks": [],
+     "dollars": 0.037169,
+     "out": 405,
+     "read": 85746,
+     "wrote": 1489,
+     "name": "end the turn",
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162108.102,
+     "at": 1798162108.136,
+     "seconds": 0.03399991989135742,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 1
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162108.744,
+     "at": 1798162116.028,
+     "seconds": 0.0,
+     "own": 7.2840001583099365,
+     "name": "check the page at the turn's end",
+     "dollars": 0.053632,
+     "span": 1
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162116.242,
+     "at": 1798162121.011,
+     "seconds": 0.0,
+     "own": 4.768999814987183,
+     "name": "write the question the check found",
+     "dollars": 0.025492,
+     "span": 1
+    },
+    {
+     "who": "hook",
+     "from": 1798162131.579,
+     "at": 1798162131.579,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162131.579,
+     "at": 1798162132.082,
+     "seconds": 0.503000020980835,
+     "name": "wait at UserPromptSubmit",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162131.518,
+     "at": 1798162132.448,
+     "seconds": 0.0,
+     "own": 0.9300000667572021,
+     "name": "title the thread",
+     "dollars": 9.4e-05,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162131.918,
+     "at": 1798162133.002,
+     "seconds": 0.0,
+     "own": 1.0840001106262207,
+     "name": "say on the page what is under way",
+     "dollars": 0.021216,
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798162132.082,
+     "at": 1798162135.437,
+     "seconds": 3.3550000190734863,
+     "asks": [
+      "leaf thread reply"
+     ],
+     "dollars": 0.053751,
+     "out": 350,
+     "read": 87235,
+     "wrote": 3661,
+     "name": "ask: leaf thread reply",
+     "span": 2
+    },
+    {
+     "who": "command",
+     "from": 1798162135.437,
+     "at": 1798162136.07,
+     "seconds": 0.6329998970031738,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply"
+     ],
+     "span": 2
+    },
+    {
+     "who": "model",
+     "from": 1798162136.07,
+     "at": 1798162138.124,
+     "seconds": 2.05400013923645,
+     "asks": [],
+     "dollars": 0.027551,
+     "out": 165,
+     "read": 90896,
+     "wrote": 758,
+     "name": "end the turn",
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162138.124,
+     "at": 1798162138.147,
+     "seconds": 0.023000001907348633,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 2
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162138.657,
+     "at": 1798162139.524,
+     "seconds": 0.0,
+     "own": 0.8669998645782471,
+     "name": "check the page at the turn's end",
+     "dollars": 0.036016,
+     "span": 2
+    },
+    {
+     "who": "hook",
+     "from": 1798162153.148,
+     "at": 1798162153.148,
+     "seconds": 0.0,
+     "name": "wait at user",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162153.148,
+     "at": 1798162167.873,
+     "seconds": 14.724999904632568,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.062319,
+     "out": 2085,
+     "read": 91654,
+     "wrote": 284,
+     "name": "ask: leaf page check",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162167.873,
+     "at": 1798162169.964,
+     "seconds": 2.0910000801086426,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "thread reply",
+      "page state",
+      "server start",
+      "server stop"
+     ],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162169.964,
+     "at": 1798162175.057,
+     "seconds": 5.0929999351501465,
+     "asks": [
+      "leaf page check"
+     ],
+     "dollars": 0.056984,
+     "out": 671,
+     "read": 91938,
+     "wrote": 3146,
+     "name": "ask: leaf page check",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162175.057,
+     "at": 1798162186.11,
+     "seconds": 11.05299997329712,
+     "name": "leaf page check",
+     "dollars": 0.0,
+     "leaf": [
+      "page check",
+      "thread reply",
+      "page state",
+      "server start",
+      "server stop"
+     ],
+     "span": 3
+    },
+    {
+     "who": "hook",
+     "from": 1798162186.11,
+     "at": 1798162186.25,
+     "seconds": 0.1400001049041748,
+     "name": "wait at attachment",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162186.25,
+     "at": 1798162189.295,
+     "seconds": 3.0450000762939453,
+     "asks": [
+      "leaf thread reply",
+      "look at pictures"
+     ],
+     "dollars": 0.044825,
+     "out": 372,
+     "read": 95084,
+     "wrote": 2295,
+     "name": "ask: leaf thread reply",
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162189.295,
+     "at": 1798162189.522,
+     "seconds": 0.22699999809265137,
+     "name": "leaf thread reply",
+     "dollars": 0.0,
+     "leaf": [
+      "thread reply",
+      "page state"
+     ],
+     "span": 3
+    },
+    {
+     "who": "command",
+     "from": 1798162189.522,
+     "at": 1798162189.698,
+     "seconds": 0.17599987983703613,
+     "name": "look at pictures",
+     "dollars": 0.0,
+     "leaf": [],
+     "span": 3
+    },
+    {
+     "who": "model",
+     "from": 1798162189.698,
+     "at": 1798162192.466,
+     "seconds": 2.7680001258850098,
+     "asks": [],
+     "dollars": 0.049936,
+     "out": 279,
+     "read": 97379,
+     "wrote": 3109,
+     "name": "end the turn",
+     "span": 3
+    },
+    {
+     "who": "hook",
+     "from": 1798162192.466,
+     "at": 1798162192.487,
+     "seconds": 0.020999908447265625,
+     "name": "wait at system",
+     "dollars": 0.0,
+     "span": 3
+    },
+    {
+     "who": "Leaf's call",
+     "from": 1798162192.932,
+     "at": 1798162194.772,
+     "seconds": 0.0,
+     "own": 1.8400001525878906,
+     "name": "check the page at the turn's end",
+     "dollars": 0.040385,
+     "span": 3
+    }
+   ],
+   "subagents": 0.0,
+   "leaf_calls": {
+    "calls": 8,
+    "read": 437549,
+    "written": 24120,
+    "out": 2547,
+    "dollars": 0.24
+   },
+   "dollars": 1.592
+  }
+ }
+}

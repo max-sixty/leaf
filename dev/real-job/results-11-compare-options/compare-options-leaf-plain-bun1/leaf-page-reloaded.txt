@@ -1,0 +1,77 @@
+Loomvoice for transcription, if we can pay month to month
+
+Loomvoice would cost $407 a month for our 420 hours, within the $420 Priya has agreed. It made the fewest errors in both languages and labels speakers in both. We’ll only sign if they drop the 12-month contract. We’ve emailed to ask and haven’t heard back.
+
+Service	Cost a month
+for 420 hours	Speaker labels	Words wrong,
+English	Words wrong,
+Spanish	Turnaround	What else matters
+Loomvoice
+Our choice, if monthly
+	$407
+$13 under the limit
+	Both languages	5.1%	7.4%	Minutes	Built-in editor, which Marisol loved. 12-month contract, unless they agree to drop it
+Cantrip
+Suggested fallback
+	$208
+$212 under the limit
+	Both languages	6.2%	14.8%	About a day for all 420 hours	No rush option
+Parley	$211.40
+$208.60 under the limit
+	English only	7.0%	8.1%	Minutes	Spanish labels are missing “for now”, with no date
+Whitlock
+Ruled out
+	$102.90
+before staff time
+	Both languages	7.9%	9.6%	About 105 GPU hours a month	Ruled out: nobody here will run a server. It’s an open model we’d have to host ourselves
+
+Costs assume 280 hours of English and 140 of Spanish. Error rates come from our own test on ten of our clips. That’s a small sample, so a gap of a point or so could change with different clips.
+
+Loomvoice leaves only $13 a month to spare
+If the monthly price is higher: $299 is the price with a 12-month contract. Without one, they could charge up to $312 before 420 hours costs more than $420, so we need their price as well as their yes.
+If we record more: at $299 the limit is reached at about 434 hours a month, 14 more than now. Each hour after that costs another 90 cents.
+A way to make room: keep Loomvoice for its 300 included hours, with all the Spanish among them, and send the other 120 English hours to Cantrip. That costs $312 a month instead of $407, but the editors would have two services to use.
+If Loomvoice says no
+
+I’d go with Cantrip, at $208 a month. With Whitlock ruled out, it’s the only other one with speaker labels in both languages. The cost is in the Spanish: about one word in seven was wrong in our test, twice Loomvoice’s rate, so editors would have more to correct.
+
+Parley’s Spanish was more accurate, but it can’t label Spanish speakers, and our editors won’t use transcripts without labels.
+
+Try different numbers
+Audio hours a month: 420
+Share in Spanish: 33%
+Monthly limit: $420
+Service	Cost a month	Against limit	Words wrong, overall
+Loomvoice	$407	$13 under	5.9%
+Loomvoice, extra hours on Cantrip	$312	$108 under	6.2%
+Cantrip	$208	$212 under	9.0%
+Parley (no Spanish speaker labels)	$211.55	$208.45 under	7.4%
+
+Whitlock isn’t included because it’s ruled out. Overall errors weight each language by its share of the hours. The slider uses 33% for “a third”, so Parley’s cost differs by a few cents from the table above.
+
+How each cost was worked out
+Service	Calculation	Cost a month
+Cantrip	420 hours less 100 free = 320 hours, at $0.65	$208.00
+Parley	420 hours at $0.43 = $180.60, plus labels on 280 English hours at $0.11 = $30.80	$211.40
+Whitlock (ruled out)	420 hours ÷ 8 = 52.5 GPU hours, doubled for the speaker-label pass = 105, at $0.98	$102.90
+Loomvoice	$299 for the first 300 hours, plus 120 hours at $0.90 = $108	$407.00
+Loomvoice, extra hours on Cantrip	$299 for 300 hours, plus 120 hours on Cantrip less 100 free = 20 hours, at $0.65	$312.00
+
+Prices are from each service’s pricing page. Taxes aren’t included, nor is staff time for any service.
+
+Loomvoice's answer on paying monthly
+Claude
+11m ago
+
+What did Loomvoice say about paying month to month? Tell me once they reply and I’ll update the page to match. Nothing gets signed or sent from here.
+
+Yes, at $299 or up to $312
+420 hours stays within the $420 limit, so the page will show Loomvoice as settled.
+Yes, but above $312
+420 hours would go over the limit. Reply with the price and I’ll work out what sending the extra hours to Cantrip would cost.
+No, 12 months only
+Loomvoice is out, and the page will recommend Cantrip at $208 a month.
+Reply…
+⏎
+1
+1 comment

@@ -80,6 +80,14 @@ def versions(run: Path, label: str, log: list[dict], pages: Path | None):
             went_live = {
                 e["revision"]: at(e["ts"]) for e in events if e["kind"] == "activation"
             }
+            # Later versions of Leaf keep a revision as a record that names its HTML by
+            # its digest. Some log the first one and some don't.
+            for record in page.glob("revisions/*.json"):
+                live = [at(e["ts"]) for e in events if e["kind"] == "activation"
+                        and e.get("activation", "").endswith(record.stem)]  # fmt: skip
+                digest = json.loads(record.read_text())["html"].split(":")[1]
+                kept = page / f"revisions/{digest}.html"
+                found += [(when, kept) for when in live or [record.stat().st_mtime]]
             for kept in page.glob("revisions/r*.html"):
                 number = int(kept.name[1:].split("-")[0])
                 found.append((went_live.get(number, kept.stat().st_mtime), kept))
@@ -133,6 +141,10 @@ def walk(records: list[dict]):
             continue
         hook = kind == "system" and record.get("subtype") == "stop_hook_summary"
         if not hook and kind not in ("user", "assistant", "attachment"):
+            continue
+        # Claude Code 2.1.358 writes this beside the message it made, not before it, so
+        # the seconds up to it are the model's.
+        if (record.get("attachment") or {}).get("type") == "deferred_tools_record":
             continue
         content = (record.get("message") or {}).get("content") or []
         if isinstance(content, str):

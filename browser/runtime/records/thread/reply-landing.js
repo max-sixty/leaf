@@ -50,7 +50,14 @@ import {
   scrollIntoView,
 } from "../../readings/landing-scroll.js";
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
-import { SAY_BOX, SAY_ROW, THREAD, THREAD_SAY_ROW, ownSayRow } from "./selectors.js";
+import {
+  SAY_BOX,
+  SAY_ROW,
+  THREAD,
+  THREAD_SAY_ROW,
+  ownSayRow,
+  wholeThread,
+} from "./selectors.js";
 
 
 import { firstUnreadIn } from "../../state/thread/model.js";
@@ -313,14 +320,17 @@ const awaiting                                                        = new Weak
 export const awaitAnswer = (held         ) => {
   awaiting.set(held, retainUserIntent());
 };
-/** The thread `held`, in the page's flow, has drawn `answer`, the first reply to the
- *  user's last message. Its growth takes the reply row down, perhaps under the toolbar, so
- *  the page scrolls by the least that shows the row, or, where the answer and the row are
- *  taller than their room, the answer from its beginning. */
+/** The thread `held`, in the page's flow or the panel's view, has drawn `answer`, the
+ *  first reply to the user's last message. In flow its growth takes the reply row down,
+ *  perhaps under the toolbar, so the page scrolls by the least that shows the row, or,
+ *  where the answer and the row are taller than their room, the answer from its beginning.
+ *  The panel's reply stands outside its view, which scrolls to the answer the same way. */
 export function landAnswer(held         , answer                ) {
+  if (!answer || !awaiting.get(wholeThread(held))?.()) return;
   const reply = replyRowOf(held, held);
-  if (!answer || !reply || !awaiting.get(held)?.()) return;
-  scrollIntoView(fitsRun(answer, reply) ? reply : answer, { block: "nearest" });
+  scrollIntoView(reply && fitsRun(answer, reply) ? reply : answer, {
+    block: "nearest",
+  });
 }
 
 // A box growing or shrinking under the user's own keystrokes keeps two things: its

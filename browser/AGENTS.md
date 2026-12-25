@@ -44,11 +44,12 @@ they are in and the secondary controls named below.
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
   There a message draws at once. What they read stays, and the reply box moves down by
-  the message's height. If they have done nothing since they sent, the page then scrolls
-  by the least that shows the answer and the reply box. While they are in the reply
-  box, or have left a draft in it, it stays instead, and the earlier messages move up.
-  Any other thread on screen stays as it is until the user goes to it, and shows a
-  notice of fixed size that news is waiting. As a thread grows, secondary controls such as Resolve may move out from
+  the message's height. If they have done nothing since they sent, the page, or the
+  panel's view, then scrolls by the least that shows the answer and the reply box. While
+  they are in the reply box, or have left a draft in it, it stays instead, and the
+  earlier messages move up. Any other thread on screen stays as it is until the user goes
+  to it, and shows a notice of fixed size that news is waiting. As a thread grows,
+  secondary controls such as Resolve may move out from
   under a resting pointer, but the words being written and their Send may not
   (`runtime/records/thread/held-news.js`).
 - **What the reader reads stays put through re-renders and revisions.** A field they

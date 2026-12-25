@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
@@ -19,11 +19,13 @@ const SUGGESTION =
   '<lf-suggestion id="refill"><lf-old><p>Refill on Monday.</p></lf-old>' +
   "<lf-new><p>Refill when half-empty.</p></lf-new></lf-suggestion>";
 
-/** Make `edit` on a page holding `source`, after the user's `act` where one is given. */
+/** Make `edit` on a page holding `source`, after the user's `act` where one is given.
+ *  `logFails` keeps the page's log from taking the revision that holds the fix. */
 const fix = (
   source: string,
   [words, replacement]: readonly [string, string],
   act?: Readonly<Record<string, unknown>>,
+  logFails = false,
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -52,7 +54,16 @@ const fix = (
             ...act,
           });
         }
-        return yield* fixPage(page, txn, { words, replacement });
+        const full = PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "append",
+        });
+        return yield* fixPage(
+          page,
+          logFails ? { ...txn, appendRecords: () => Effect.fail(full) } : txn,
+          { words, replacement },
+        ).pipe(Effect.orElseSucceed(() => "failed" as const));
       }),
     );
     return { change, written: yield* fs.readFileString(index) };
@@ -200,6 +211,19 @@ describe("agents/page-repair", () => {
       const { change, written } = yield* fix(document(body), [words, put]);
       assert.isNull(change);
       assert.strictEqual(written, document(body));
+    }),
+  );
+
+  it.live("puts the source back where the fixed page can't be activated", () =>
+    Effect.gen(function* () {
+      const source = document("<p>Due Monday.</p>");
+      const failed = yield* fix(
+        source,
+        ["Due Monday.", "Due Friday."],
+        undefined,
+        true,
+      );
+      assert.deepStrictEqual(failed, { change: "failed", written: source });
     }),
   );
 

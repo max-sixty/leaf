@@ -2396,6 +2396,7 @@ function lineRow(
           }),
           ...(row.head && { "data-lf-hunk-head": "" }),
           ...(headId && { id: headId }),
+          tabindex: "-1",
         })
         .prop("innerHTML", row.html)
         .pipe((line) => (walk ? line.onMount(WalkStop(placeOf(walk))) : line)),
@@ -2739,8 +2740,8 @@ function fileEntry(h: H, props: FileProps) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-path", path)
       .attr("data-lf-address", fileSeat)
-      // Clicking a diff line enters this file and the diff's key scope without adding
-      // a Tab stop.
+      // Clicking between a file's lines enters this file and the diff's key scope without
+      // adding a Tab stop, as clicking a line does.
       .attr("tabindex", "-1")
       // A file the filter leaves out is hidden until found, so the browser's find and
       // Leaf's travel to a passage in it show it again (`beforematch`).

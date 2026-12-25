@@ -801,7 +801,11 @@ export const composeDocument = (options: {
   const inlinedTheme = delivery.inlineStylesheet?.("/theme.css");
   let theme =
     inlinedTheme !== undefined
-      ? runtimeElement("style", hasRuntime ? { "data-lf-theme": true } : {}, inlinedTheme)
+      ? runtimeElement(
+          "style",
+          hasRuntime ? { "data-lf-theme": true } : {},
+          inlinedTheme,
+        )
       : runtimeElement("link", {
           rel: "stylesheet",
           href: delivery.address("/theme.css"),
@@ -841,7 +845,9 @@ export const composeDocument = (options: {
         content:
           "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
       });
-  const prepaintResource = hasRuntime ? resources.get("/runtime/prepaint.js") : undefined;
+  const prepaintResource = hasRuntime
+    ? resources.get("/runtime/prepaint.js")
+    : undefined;
   const prepaintScript =
     prepaintResource !== undefined
       ? runtimeElement(

@@ -1041,7 +1041,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.notInclude(exportedHtml, "data-lf-sheets");
         assert.notInclude(exportedHtml, "data-eui=");
         assert.notInclude(exportedHtml, "data-lf-annotation-theme");
-        assert.include(exportedHtml, "<noscript><p role=\"note\">");
+        assert.include(exportedHtml, '<noscript><p role="note">');
         assert.include(exportedHtml, '<script type="application/gzip" data-lf-export>');
 
         const shortRes = yield* runMainCli(

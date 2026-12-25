@@ -569,6 +569,63 @@ def test_a_widget_that_asks_says_on_each_gesture_whether_it_is_answered():
     assert event_contracts_model.admitted_event(page, log, {**undo, "answered": False})
 
 
+@pytest.mark.parametrize(
+    ("source", "sent", "told"),
+    [
+        ({"updated": "2026-09-19T12:02:00+00:00", "value": []}, True, True),
+        ({"updated": "2026-09-19T12:00:00+00:00", "value": []}, True, False),
+        ({"updated": "2026-09-19T12:02:00+00:00", "error": "gone"}, True, False),
+        ({"updated": "2026-09-19T12:02:00+00:00", "value": []}, False, False),
+        (None, True, False),
+    ],
+)
+def test_an_undo_tells_the_agent_once_the_widgets_data_was_written(source, sent, told):
+    """Data written since the action may hold what it said, which only the agent can
+    take back. Data written before it, a source in error and work never sent leave the
+    undo as quiet as the action was."""
+    lessons = {
+        "description": "Lessons that move.",
+        "attributes": {
+            "properties": {"source": {"type": "string"}},
+            "required": ["id", "source"],
+        },
+        "content": "empty",
+        "inputs": {"days": {"contract": "days", "source": "source"}},
+        "verbs": {
+            "move": {
+                "unit": "lesson",
+                "unsent": not sent,
+                "detail": {
+                    "properties": {"lesson": {"type": "string"}},
+                    "required": ["lesson"],
+                },
+            }
+        },
+    }
+    registry = {**model_layer(), "lf-lessons": lessons}
+    page = ModelPage(
+        '<lf-lessons id="lessons" source="days"></lf-lessons>',
+        registry=registry,
+        data={"sources": {"days": source}} if source else None,
+    )
+    move = event_contracts_model.admitted_event(
+        page,
+        [],
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "lessons",
+            "verb": "move",
+            "detail": {"lesson": "1"},
+        },
+    )
+    assert move["attention"] is False
+    log = [{**move, "ts": "2026-09-19T12:01:00+00:00", "seq": 1}]
+    undo = {"kind": "undo", "author": "user", "undoes": move["id"]}
+    assert event_contracts_model.admitted_event(page, log, undo)["attention"] is told
+
+
 def test_a_widget_that_asks_nothing_says_nothing_of_an_answer():
     """`answered` is the word of a widget that asks, so the door refuses it on a
     gesture of one that doesn't, an act or an undo of one alike."""

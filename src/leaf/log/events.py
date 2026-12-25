@@ -150,7 +150,8 @@ def undo_error(event: dict, events: list) -> Finding | None:
     Every undoable event of the user's own, a message or a reaction included, is theirs to
     take back however far the agent has got with it, answered or resolved: what
     answered a message keeps its place (`build_threads`), and the agent is told of the
-    withdrawal as it was of the event (`event_contracts.admitted_event`). The browser
+    withdrawal where it was of the event, or may have acted on it
+    (`event_contracts.admitted_event`). The browser
     offers exactly the events this reading admits
     (`served_state.document.browser_undo_candidates`)."""
     return UndoReading(events).error(event)

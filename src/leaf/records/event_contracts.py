@@ -14,7 +14,7 @@ from typing import Protocol
 
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
-from leaf.base.state import now_iso
+from leaf.base.state import aware_instant, now_iso
 from leaf.log.action_words import described, element_names, rewrite, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
@@ -53,6 +53,7 @@ from leaf.records.read_state import read_contract_error
 from leaf.records.transaction import acknowledged
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
+from leaf.source.data_contracts import data_bindings
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     detail_schema,
@@ -889,6 +890,33 @@ def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
     ]
 
 
+def written_since(readings: AdmissionReadings, action: dict) -> bool:
+    """Whether data the action's widget draws was written after the action was. The
+    data may hold what the action said, and then taking the action back changes nothing
+    on the page until the agent changes the data. Work the user hadn't sent asks nothing
+    of the agent (`unsent`), nor does its undo."""
+    if action["kind"] != "action" or unsent(action):
+        return False
+    view, registry, widget = readings.view, readings.registry, action["widget"]
+    if action["meaning"]["scope"] == "page":
+        document = view.document(view.revisions[-1])
+    else:
+        structure = readings.thread.structure
+        document = structure.fragments[structure.message_by_widget[widget]]
+    drawn = [
+        view.source(source, registry)
+        for _ordinal, element, _input, _spec, source in data_bindings(
+            document.lf_elements, registry
+        )
+        if element["attrs"].get("id") == widget
+    ]
+    acted = aware_instant(action["ts"])
+    return any(
+        reading and "value" in reading and aware_instant(reading["updated"]) > acted
+        for reading in drawn
+    )
+
+
 def admitted_event(view, events: list, event: dict) -> dict:
     """The record one event becomes, or `EventRefused` on the finding that says why
     it does not.
@@ -932,7 +960,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
         # The agent was told of the event, so it is told of the withdrawal, whether
         # it has yet to read the event or has already acted on it.
         withdrawn = next(logged for logged in events if logged["id"] == event["undoes"])
-        attention = True if withdrawn["attention"] else None
+        told = withdrawn["attention"] or written_since(readings, withdrawn)
+        attention = True if told else None
     if attention is None:
         # The record the append writes if the update changes what is owed, as most
         # updates that reach here do. Its time is stamped here rather than at the

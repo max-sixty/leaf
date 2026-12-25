@@ -392,6 +392,9 @@ class ModelPage:
     def within(self) -> dict:
         return passages_model.enclosing_ids(self.documents[max(self.documents)])
 
+    def source(self, source: str, registry: dict) -> dict | None:
+        return self._data["sources"].get(source)
+
     @property
     def claims(self) -> list:
         return []

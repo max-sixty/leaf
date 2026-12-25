@@ -102,19 +102,18 @@ export function inked(layout, scale) {
   );
 }
 
-/** Places words written over or under the staves: none covers another, so that each keeps
- *  24px to be pressed in, and each stands
+/** Places words written over or under the staves: none covers another, and each stands
  *  as near the place it asks for as it can without lying on the notes. */
 export function settle(words, width, ink) {
   const taken = [];
   const shifts = [0, 24, -24, 48, -48, 80, -80, 120, -120, 170, -170, 230, -230];
   return words.map((word) => {
     let best = null;
-    for (const line of [0, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1, 1.3, -0.2, -0.4])
+    for (const line of [0, 0.2, 0.4, 0.6, 0.8, 1, 1.3, -0.2, -0.4])
       for (const shift of shifts) {
         const x = Math.max(0, Math.min(word.x + shift, width - word.wide));
         const y = word.y + word.away * line * word.tall;
-        const box = [x - 4, y + 0.5, x + word.wide + 4, y + word.tall - 0.5];
+        const box = [x - 4, y + 2, x + word.wide + 4, y + word.tall - 2];
         const hit = taken.reduce((sum, other) => sum + overlap(box, other), 0);
         const on = ink.reduce((sum, other) => sum + overlap(box, other), 0);
         const cost =
@@ -122,6 +121,16 @@ export function settle(words, width, ink) {
         if (!best || cost < best.cost) best = { cost, x, y, box };
       }
     taken.push(best.box);
-    return { ...word, x: best.x, y: best.y };
+    // Two that touch keep 24px each to be pressed in.
+    const { x, box } = best;
+    const near = taken.find(
+      ([left, top, right]) =>
+        top !== box[1] &&
+        right > box[0] &&
+        left < box[2] &&
+        Math.abs(top - box[1]) < 24,
+    );
+    const y = near ? near[1] - 2 + Math.sign(box[1] - near[1]) * 24 : best.y;
+    return { ...word, x, y };
   });
 }

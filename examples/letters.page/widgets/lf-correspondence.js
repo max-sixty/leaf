@@ -209,6 +209,16 @@ const Stand = Command.make("lf-correspondence/Stand", {}, () =>
   Effect.as(Effect.sleep("400 millis"), Msg.Stood()),
 );
 
+// The page opens with the letters' keys at work, which needs no ring.
+const TakeKeys = Command.make("lf-correspondence/TakeKeys", {}, () =>
+  Effect.sync(() => {
+    document
+      .querySelector("lf-correspondence .desk")
+      ?.focus({ preventScroll: true, focusVisible: false });
+    return Component.noop;
+  }),
+);
+
 // A letter opens at its writer's name, wherever the last one had been scrolled to.
 const FromTheTop = Command.make("lf-correspondence/FromTheTop", {}, () =>
   Effect.sync(() => {
@@ -578,9 +588,7 @@ const Correspondence = Html.component({
         post && (post.byId.has($.model.at) || viewsOf(post).includes($.model.at));
       const next =
         post && !known ? $.evolve({ at: onward(post, $.props.state, "") }) : $;
-      return fine
-        ? next.run(HtmlCommand.focus(Main, noop, { preventScroll: true }))
-        : next;
+      return fine ? next.run(TakeKeys.make({})) : next;
     },
     Went: ($, { to }) => went($, to),
     Moved: ($, { by }) => {

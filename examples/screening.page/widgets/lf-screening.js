@@ -309,7 +309,9 @@ const Fresh = Mount.makeStream(
       const now = host.ownerDocument.activeElement;
       const lead = host.querySelector("[data-start]");
       if (lead && (now === host.ownerDocument.body || widget.contains(now)))
-        focusDestination(lead, "move");
+        // A paper arrives with the keys already on it, which needs no ring.
+        if (lead.matches("input")) focusDestination(lead, "move");
+        else lead.focus({ preventScroll: true, focusVisible: false });
     };
     return Stream.merge(
       listenEvents((_send, signal) => {

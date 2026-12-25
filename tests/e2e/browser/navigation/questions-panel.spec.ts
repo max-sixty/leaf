@@ -423,6 +423,25 @@ test("the field's end offers a walk's press while it would move the user", async
   await expect(press).toHaveCount(0);
 });
 
+test(
+  "a finger sees Next question whole and hits it above or below its middle",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    test.skip(browserName === "firefox", "iPhone viewport uses mobile touch emulation");
+    const { url } = await serve(QUEUE_PAGE);
+    for (const from of [-20, 20]) {
+      const page = await openPage(await browser.newPage(devices["iPhone 15"]), url);
+      const press = fieldPress(page);
+      await expect(press).toBeVisible();
+      await expectWhole(press);
+      const box = (await press.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + from);
+      await expect(page.locator("#channel-ask")).toBeFocused();
+      await page.close();
+    }
+  },
+);
+
 test("travel puts away a panel view standing over where it lands", async ({
   page,
   serve,

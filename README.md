@@ -13,7 +13,7 @@
 Explorable plans, reviews and designs, composed by your agent and revised live as you
 think them through. Leaf works with Claude Code, Codex and Antigravity.
 
-<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/demo/demo.gif"></p>
+<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/a2ce969bf7d1f59f00c372f73ccf9036c426c387/demo/demo.gif"></p>
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your own copy in about half a minute.
@@ -24,8 +24,8 @@ demo agent revises your own copy in about half a minute.
 
 ## Install
 
-Leaf needs macOS or Linux, rather than native Windows,
-[uv](https://docs.astral.sh/uv/getting-started/installation/), and
+Leaf needs macOS, Linux, or WSL 2 on Windows, with
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and
 [Bun](https://bun.sh/docs/installation) 1.4.5 or later. In Claude Code 2.1.301 or
 later:
 
@@ -75,15 +75,15 @@ Agents built these pages, and you can use each one, or any in the
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/examples/example-notification-playground.jpg"></a><br>
+      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/a2ce969bf7d1f59f00c372f73ccf9036c426c387/examples/example-notification-playground.jpg"></a><br>
       Move the sliders on two notification designs and send the agent the settings you chose
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/examples/example-wt-merge.jpg"></a><br>
+      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/a2ce969bf7d1f59f00c372f73ccf9036c426c387/examples/example-wt-merge.jpg"></a><br>
       Flip the flags of a merge command and replay each step it runs
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/examples/example-pr-walkthrough.jpg"></a><br>
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/a2ce969bf7d1f59f00c372f73ccf9036c426c387/examples/example-pr-walkthrough.jpg"></a><br>
       Review a pull request with the findings, the diff and the approval on one page
     </td>
   </tr>

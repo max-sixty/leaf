@@ -455,4 +455,56 @@ describe("records/activation", () => {
       }).pipe(Effect.provide(RevisionCache.layer)),
     );
   });
+
+  it("composes one vocabulary for the pages that name the same packages, and one for each that names its own folder", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const registryOf = Effect.fnUntraced(function* (
+          packages: ReadonlyArray<string>,
+          tag?: string,
+        ) {
+          const pageDir = yield* makeTempPage(
+            '<!doctype html><html><head><title>Page</title></head><body><section id="s1"><p>Words.</p></section></body></html>',
+          );
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "layer.json"),
+            JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }),
+          );
+          if (tag !== undefined) {
+            const widgets = pathService.join(pageDir, "local-pkg", "widgets");
+            yield* fs.makeDirectory(widgets, { recursive: true });
+            yield* fs.writeFileString(
+              pathService.join(widgets, `${tag}.js`),
+              "export default {};\n",
+            );
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "local-pkg", "registry.json"),
+              JSON.stringify({
+                [tag]: {
+                  description: "A mark",
+                  content: "empty",
+                  attributes: { type: "object", properties: { id: {} } },
+                },
+              }),
+            );
+          }
+          const events = yield* withActivatedPage(pageDir, ({ tx }) =>
+            Effect.succeed(tx.events),
+          );
+          return (yield* loadRevision(pageDir, 1, events)).reading.registry;
+        });
+
+        const named = yield* registryOf(["diff"]);
+        expect(yield* registryOf(["diff"])).toBe(named);
+        expect(yield* registryOf(["table"])).not.toBe(named);
+
+        const one = yield* registryOf(["./local-pkg"], "lf-one");
+        const two = yield* registryOf(["./local-pkg"], "lf-two");
+        expect(elementDeclaration(one, "lf-two")).toBeUndefined();
+        expect(elementDeclaration(two, "lf-two")?.description).toBe("A mark");
+      }),
+    );
+  });
 });

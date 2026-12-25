@@ -58,34 +58,45 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
       const provideTxn = Effect.provideContext(txnDeps);
       const lastWakeErrors = new Map<string, string | null>();
 
+      const recordingFailure = <E>(
+        pageDir: string,
+        waking: Effect.Effect<
+          unknown,
+          E,
+          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+        >,
+      ) =>
+        provideTxn(waking).pipe(
+          Effect.tap(() => Effect.sync(() => lastWakeErrors.delete(pageDir))),
+          Effect.asVoid,
+          Effect.catch((err) =>
+            provideTxn(
+              noteServerFault(
+                pageDir,
+                "wake_failed",
+                err,
+                lastWakeErrors.get(pageDir) ?? null,
+              ),
+            ).pipe(
+              Effect.tap((detail) =>
+                Effect.sync(() => {
+                  lastWakeErrors.set(pageDir, detail);
+                }),
+              ),
+              Effect.asVoid,
+            ),
+          ),
+        );
+
       return WakeNotifier.of({
         wakePage: (pageDir, _admittedEvent) =>
-          provideTxn(
+          recordingFailure(
+            pageDir,
             withPageTransaction(pageDir, {}, (txn) => wake.wakePage(txn)),
-          ).pipe(
-            Effect.tap(() => Effect.sync(() => lastWakeErrors.delete(pageDir))),
-            Effect.asVoid,
-            Effect.catch((err) =>
-              provideTxn(
-                noteServerFault(
-                  pageDir,
-                  "wake_failed",
-                  err,
-                  lastWakeErrors.get(pageDir) ?? null,
-                ),
-              ).pipe(
-                Effect.tap((detail) =>
-                  Effect.sync(() => {
-                    lastWakeErrors.set(pageDir, detail);
-                  }),
-                ),
-                Effect.asVoid,
-              ),
-            ),
           ),
 
         wakeInterrupted: (pageDir, live) =>
-          wake.wakeInterrupted(pageDir, live).pipe(Effect.asVoid, Effect.ignore),
+          recordingFailure(pageDir, wake.wakeInterrupted(pageDir, live)),
 
         wakeRetryAt: (pageDir, claim) =>
           (claim !== undefined ? Effect.succeed(claim) : claims.read(pageDir)).pipe(

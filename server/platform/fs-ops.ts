@@ -470,6 +470,16 @@ export const sendUnixSocket = (
     });
   });
 
+/** What changes whenever `filePath` is written or replaced, or undefined where it can't be read. */
+export const fileStampNow = (filePath: string): string | undefined => {
+  try {
+    const info = fs.statSync(filePath, { bigint: true });
+    return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Return a regular file's inode change time (`ctimeMs`), or `undefined` if absent. */
 export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
   Effect.sync(() => {

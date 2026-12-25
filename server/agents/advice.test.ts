@@ -286,4 +286,36 @@ describe("agents/advice", () => {
       }),
     ),
   );
+
+  it.live("advises on the declarations of a package `page init` selects", () =>
+    scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const chip = pathService.join(pathService.dirname(page), "chip");
+        yield* run("package", "init", chip, "--widget", "lf-chip");
+        const file = pathService.join(chip, "registry.json");
+        const declared = JSON.parse(yield* fs.readFileString(file));
+        yield* fs.writeFileString(
+          file,
+          JSON.stringify({
+            ...declared,
+            $events: { handling: { coment: [{ text: "Say what you did." }] } },
+          }),
+        );
+        const { findings } = yield* run(
+          "page",
+          "init",
+          "--package",
+          pathService.relative(process.cwd(), chip),
+          page,
+        );
+        assert.deepStrictEqual(
+          findings?.map(({ code, values }) => [code, values["registry"]]),
+          [["undeclared-event-kind", file]],
+        );
+      }),
+    ),
+  );
 });

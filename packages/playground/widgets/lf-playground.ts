@@ -2371,7 +2371,7 @@ export const Playground = Html.component({
     // beside it that the page's own `:first-child` would count.
     const boxed = laidOut && forms.finish?.tag === "footer";
     const box = (name: string, nodes: readonly Drawn[]) =>
-      h.div.class(name).attr("data-lf-gen", "1").children(nodes);
+      h.div.class(name).attr("data-lf-authored", "").children(nodes);
     const arrange = (nodes: readonly SourceNode[], drawn: Drawn[]): Drawn[] => {
       if (!first || !boxed || nodes !== forms.finish?.children) return drawn;
       const inRow = (index: number) =>

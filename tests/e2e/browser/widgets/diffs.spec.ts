@@ -232,11 +232,12 @@ const FIRST_PAINT_PAGE = leafPage(
     "<p id='after'>After the diffs.</p>",
 );
 
-// The rules an author writes for their own disclosures and code.
-const OWN_CODE_RULES =
+// The rules an author writes for their own disclosures, code and controls.
+const OWN_RULES =
   "<style>details { margin: 40px 0; padding: 12px; border: 3px solid }" +
   " pre { margin: 20px 0; padding: 16px; background: #112; color: #eee }" +
-  " code { padding: 2px 5px; background: #ddd; font-size: 9px }</style>";
+  " code { padding: 2px 5px; background: #ddd; font-size: 9px }" +
+  " label, input, button { font-size: 9px }</style>";
 const notedDiffPage = (rules = "", beside = "") =>
   leafPage(
     "noted",
@@ -398,14 +399,18 @@ const twoDiffPage = (serve: ServeFixture) =>
     ),
   );
 
-test("the page's rules for its own details and code stop at those widgets draw", async ({
+test("the page's rules for its own elements stop at those widgets draw", async ({
   page,
   serve,
 }) => {
   const beside =
     '<lf-text-document id="listing" label="config.toml"><pre>a = 1\nb = 2</pre></lf-text-document>' +
     '<lf-worktree-diffs id="trees"><lf-worktree id="tree" label="Change" path="/work/leaf"' +
-    ' status="changed" files="1" additions="1" deletions="1"><p>Evidence.</p></lf-worktree></lf-worktree-diffs>';
+    ' status="changed" files="1" additions="1" deletions="1"><p>Evidence.</p></lf-worktree></lf-worktree-diffs>' +
+    '<lf-group id="ask" label="What size?"><lf-playground id="play" controls="top"><form><fieldset><legend>Size</legend>' +
+    '<label>Width <input name="width" type="number" value="4"></label></fieldset>' +
+    '<footer><label>Name <input name="name" value="a"></label><button type="button">Try</button>' +
+    "<button>Use this</button></footer></form><p>Preview.</p></lf-playground></lf-group>";
   const faces = async (rules: string) => {
     await openPage(page, (await serve(notedDiffPage(rules, beside))).url);
     await page.locator(".lf-diff-head", { hasText: "app.py" }).click();
@@ -428,10 +433,14 @@ test("the page's rules for its own details and code stop at those widgets draw",
     );
   };
   const plain = await faces("");
-  expect(await faces(OWN_CODE_RULES)).toEqual(plain);
-  // What the author wrote keeps them, in the page and in a note the patch draws.
+  expect(await faces(OWN_RULES)).toEqual(plain);
+  // What the author wrote keeps them, in the page, in a note the patch draws, and in the
+  // boxes a playground lays its footer out in.
   await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
   await expect(page.locator("#noted")).toHaveCSS("font-size", "9px");
+  const footer = page.locator("#play .lf-playground-part");
+  for (const own of ["label", "input", "button"])
+    await expect(footer.locator(own)).toHaveCSS("font-size", "9px");
 });
 
 test("a closed file says how many notes it holds", async ({ page, serve }) => {

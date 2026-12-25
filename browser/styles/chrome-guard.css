@@ -66,7 +66,7 @@ svg[data-lf-icon][class^="lf-"]:not(.lf-chrome *, #\#),
 svg[data-lf-icon][class^="lf-"]:not(.lf-chrome *, #\#) * {
   all: revert-layer;
 }
-@scope ([data-lf-gen]:not(.lf-chrome *)) to ([data-lf-authored], [data-lf-content="markup"], .lf-markdown-body) {
+@scope ([data-lf-gen]:not(.lf-chrome *)) to ([data-lf-authored], .lf-markdown-body) {
   :is(a, button, code, details, input, label, pre, select, summary, textarea) {
     all: revert-layer;
   }

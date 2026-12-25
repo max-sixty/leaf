@@ -11,6 +11,8 @@
  */
 import { Deferred, Effect, Exit, FileSystem, Path, Schema, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { LiveLayer } from "../live-layer";
+import { cmdClaim, cmdClose, cmdRelease } from "../pages/hosting";
 import { cmdLintPagePackages, PageLintPackagesResultSchema } from "../pages/packages";
 import { printsItself } from "../platform/cli-presenter";
 import { linesCommand, resultCommand } from "../platform/command-result";
@@ -18,10 +20,20 @@ import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
+import { writablePageDir } from "../pages/renewal";
+import {
+  pagePictureCommand,
+  pageReadCommand,
+  pageReportCommand,
+  pageStampCommand,
+} from "./page-actions";
+import { pageCheckCommand } from "./page-check";
+import { pageExportCommand, pageInitCommand, pageMediaCommand } from "./page-export";
 import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
 import { pageReferenceCommand } from "./page-reference";
+import { pageStateCommand } from "./page-state";
 import { pageRenderCheckCommand } from "./render-check";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
@@ -111,6 +123,7 @@ const pageEventsCommand = linesCommand(
     ),
 ).pipe(
   printsItself,
+  Command.withShortDescription("Print the event log as JSON lines."),
   Command.withDescription(
     "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
   ),
@@ -132,15 +145,110 @@ const pageLintPackagesCommand = resultCommand(
   ),
 );
 
+const PageClaimResultSchema = Schema.Struct({
+  session: Schema.String,
+  user_instructions: Schema.optionalKey(Schema.String),
+  questions: Schema.optionalKey(Schema.Int),
+  tasks: Schema.optionalKey(Schema.Int),
+  source_error: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+const PageReleaseResultSchema = Schema.Struct({
+  session: Schema.NullOr(Schema.String),
+});
+
+const pageClaimCommand = resultCommand(
+  "claim",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    alongside: Flag.Boolean("alongside").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Hold PAGE beside the pages this session already holds."),
+    ),
+  },
+  PageClaimResultSchema,
+  ({ alongside, page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* cmdClaim(pageDir, { alongside });
+    }).pipe(Effect.provide(LiveLayer)),
+).pipe(
+  Command.withShortDescription("Hold a page, so its updates come to this session."),
+  Command.withDescription(
+    "Claim PAGE for this session, without starting or stopping its server. The user's updates there then come to this session.\n\n" +
+      "A session that held PAGE loses it without being asked, so first see in `leaf page list` whether that session is alive (`session_alive`). Activates the saved source, and prints how many items wait on the user (`questions`) and on you (`tasks`), and why the saved source can't go live (`source_error`). Refuses while this session holds another page, unless --alongside.",
+  ),
+);
+
+const pageReleaseCommand = resultCommand(
+  "release",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+  },
+  PageReleaseResultSchema,
+  ({ page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* cmdRelease(pageDir);
+    }).pipe(Effect.provide(LiveLayer)),
+).pipe(
+  Command.withShortDescription("Stop holding a page, whatever is left undone."),
+  Command.withDescription(
+    "Drop this session's claim on PAGE, whatever it leaves undone.\n\n" +
+      "Notes the unread updates, owed answers and open tasks left behind; `leaf page close` refuses while any remain. A session server stops once no session holds its page; a persistent one keeps running. Works on a page this Leaf can't read. Refuses while another session holds PAGE.",
+  ),
+);
+
+const pageCloseCommand = resultCommand(
+  "close",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+  },
+  PageReleaseResultSchema,
+  ({ page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* writablePageDir(page);
+      return yield* cmdClose(pageDir);
+    }).pipe(Effect.provide(LiveLayer)),
+).pipe(
+  Command.withShortDescription("Stop holding a page whose work is done."),
+  Command.withDescription(
+    "Drop this session's claim on a page whose work is done.\n\n" +
+      "Refuses while updates, workers' reports or page errors are unread, an answer is owed, a task of yours is open, or another session holds PAGE. Questions on the user stay open and don't prevent it. A session server stops once no session holds its page; a persistent one keeps running.",
+  ),
+);
+
 export const pageCommand = Command.make("page").pipe(
-  Command.withDescription("Create, check, and read pages."),
+  Command.withShortDescription("Create, check, stamp, and read pages."),
+  Command.withDescription(
+    "Create, check, stamp, and read pages.\n\n" +
+      "The author writes PAGE/index.html and PAGE/page/. A valid save goes live without a command where the page is served, and otherwise when a command such as `leaf page state` or `leaf thread reply` next activates it. An invalid save leaves the last valid one live; an error only a browser finds doesn't make a save invalid.",
+  ),
   Command.withSubcommands([
+    pageCheckCommand,
+    pageClaimCommand,
+    pageCloseCommand,
     pageEventsCommand,
+    pageExportCommand,
+    pageInitCommand,
     pageInspectCommand,
     pageLintPackagesCommand,
     pageListCommand,
+    pageMediaCommand,
     pageObservationsCommand,
+    pagePictureCommand,
+    pageReadCommand,
     pageReferenceCommand,
+    pageReleaseCommand,
     pageRenderCheckCommand,
+    pageReportCommand,
+    pageStampCommand,
+    pageStateCommand,
   ]),
 );

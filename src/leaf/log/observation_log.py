@@ -97,7 +97,12 @@ ARCHIVE = re.compile(
 )
 
 BATCH_SCHEMA = json.loads(
-    Path(__file__).with_name("interaction-batch.schema.json").read_text()
+    (
+        Path(__file__).parents[3]
+        / "server"
+        / "records"
+        / "interaction-batch.schema.json"
+    ).read_text()
 )
 
 

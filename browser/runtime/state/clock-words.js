@@ -63,6 +63,7 @@ const ClockTime = Html.component({
       h.time
         .class(className)
         .attr("datetime", datetime ?? undefined)
+        .attr("dir", "auto")
         .attr("data-lf-clock", id)
         .onMount(HearAim({ says: says || null }))
         .children(h.slots.words),

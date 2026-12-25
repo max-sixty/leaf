@@ -11,12 +11,17 @@
    lies over (go-to-targets.ts), a card stands past a decision's ring (mark-room.js),
    and a landing shows the whole ring (landing-scroll.js). */
 import { closestAcross, isElement, renderedParent } from "../lib/shadow-tree.js";
+import { DIRECT_PRESSES } from "./control-selectors.js";
 
 const FACE = '[data-lf-focus-face=""], [data-lf-focus-face="over"]';
 // Mirrors `PAGE_CONTROL` in `build/styles.mjs` (`Face: Choice`), held equal by
 // `build/registry.test.mjs`. Evaluated one selector at a time so happy-dom and real
 // browsers agree on `.lf-chrome *`.
 const PAGE_CONTROL_EXCLUDED = ["[data-lf-offer]", ".lf-chrome *"]         ;
+
+/** A box that is the face of a direct press inside it, as an option is of its mark: a press
+ *  anywhere on the box is a press on that control. */
+export const PRESS_FACE = `[data-lf-focus-face=""]:has([data-lf-focus-face="control"]:is(${DIRECT_PRESSES}))`;
 
 // The box that shows `node`'s focus, or null when `node` carries its own ring.
 export function focusBox(node         ) {

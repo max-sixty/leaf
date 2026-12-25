@@ -39,6 +39,12 @@ const ALLOW_FOCUS = new Set([
   // The shared CodeMirror adapter places its own native editor.
   "browser/runtime/annotations/editor-view.js",
 ]);
+const ALLOW_REVEAL = new Set([
+  // Asks for the browser's own reveal only to pan the window to what an on-screen keyboard
+  // covers at the page's end. A framed page's window is never covered, so nothing moves
+  // the page around it.
+  "browser/runtime/readings/landing-scroll.js",
+]);
 const ALLOW_SCROLL_ASSIGN = new Set([
   // A carried node's offsets, kept in a record under their own names until its
   // replacement takes them.
@@ -229,6 +235,7 @@ const lintRepoFiles = async (root, rawPaths) => {
           ...lintJs(js, rel, {
             isPackage: false,
             allowFocus: ALLOW_FOCUS.has(rel),
+            allowReveal: ALLOW_REVEAL.has(rel),
             allowScrollAssign: ALLOW_SCROLL_ASSIGN.has(rel),
             allowRenderingGlobals: ALLOW_RENDERING_GLOBALS.has(rel),
           }),

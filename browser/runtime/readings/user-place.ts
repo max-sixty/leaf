@@ -40,10 +40,11 @@
    `ThreadPart`). A callback registered after that one in the same frame pass draws
    outside the hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
-   arriving, takes no hold, and nor does a revision's. A scroll or focus that a
-   change chooses inside the window stands, as a card landing the user on a message
-   it shows or a seat bringing a folded thread's summary into view does: a hold keeps
-   nothing once a scroll was chosen since, nor a focus that moved.
+   arriving, takes no hold, and a revision's takes one only on a surface that stands in
+   the window, as Questions does. A scroll or focus that a change chooses inside the
+   window stands, as a card landing the user on a message it shows or a seat bringing a
+   folded thread's summary into view does: a hold keeps nothing once a scroll was chosen
+   since, nor a focus that moved.
    A reader who focused nothing is anchoring's to keep, by the first block in view.
    Rejected: holding the reading line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words
@@ -68,8 +69,9 @@
    kept the line at the reading line still as rows joined above it, which moved a
    line read higher in the window up by those rows, and it read layout once for
    every row whose control the redraw swapped. A
-   revision takes no hold: after its landmark restore, the hold put back what it read
-   where it stood and undid the restore, and before it, the restore undid the hold.
+   revision takes no hold on the page: after its landmark restore, the hold put back what
+   it read where it stood and undid the restore, and before it, the restore undid the
+   hold.
 
    The user chose this over a keeper wrapped around every re-render,
    accepting that a re-render that replaces the very element they read can move them
@@ -124,7 +126,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { tagsDeclaring } from "../state/registry.js";
+import { PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
@@ -516,16 +518,15 @@ const caretPlace = (node: Element): Range | null => {
 // where the hit test finds nothing, and whether the user sees the control is
 // `placeOf`'s to answer. On Leaf's own surfaces the pointer also names the box a click
 // there would focus, so a card read with the pointer resting on its words is kept as
-// the card focus is on would be. On the page it names a control, or a question, whose
-// answers take a press anywhere on them, and nothing else: a block under the pointer in
-// a second column would otherwise hold that column and move the words read in the
-// first.
+// the card focus is on would be. On the page it names a control, by the whole box that takes
+// its press, as an option of a question does, and nothing else: a block under the pointer in
+// a second column would otherwise hold that column and move the words read in the first.
 export const underPointer = () => {
   const { x, y } = pointerRestsAt();
   const hit = document.elementFromPoint(x, y);
-  const boxes = tagsDeclaring((entry) => entry.awaits);
+  const boxes = [PRESSES, PRESS_FACE];
   if (inChrome(hit)) boxes.push("[tabindex]");
-  return hit?.closest([PRESSES, ...boxes].join()) ?? null;
+  return hit?.closest(boxes.join()) ?? null;
 };
 /** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
  *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
@@ -537,7 +538,10 @@ export const pointsAt = (node: Element) => {
   const label = closestAcross(at, "label");
   return under(at, node) || (isHTML(label, "label") && label.control === node);
 };
-export function holdUserPlace() {
+// Whether no scroll of the page moves `place`, as none moves the floating panel.
+const standsInWindow = (place: Element | Range) =>
+  ![...carriersOf(place)].includes(pageScroller);
+export function holdUserPlace(holds: (place: Element | Range) => boolean = () => true) {
   const node = focusedNode();
   const pointer = underPointer();
   const first =
@@ -551,12 +555,12 @@ export function holdUserPlace() {
     const place =
       (candidate === node && node && !field ? caretPlace(node) : null) ??
       placeOf(candidate);
-    if (place && !places.some((each) => each.place === place))
+    if (place && holds(place) && !places.some((each) => each.place === place))
       places.push({ place, focus: candidate === node });
   }
   if (node && !places.some(({ focus }) => focus)) {
     const reading = readingAt(node);
-    if (reading) places.push({ place: reading, focus: false });
+    if (reading && holds(reading)) places.push({ place: reading, focus: false });
   }
   if (!places.length) return () => {};
   const choices = scrollChoices();
@@ -566,7 +570,7 @@ export function holdUserPlace() {
     else if (event.type === "keydown" && !(field && focused(readAtom) === field))
       acted = true;
   });
-  const holds = places.map(({ place, focus }) => ({
+  const held = places.map(({ place, focus }) => ({
     place,
     focus,
     hold: holdPlaceOf(place),
@@ -575,7 +579,7 @@ export function holdUserPlace() {
     unwatch();
     if (acted) return;
     const still = new Set();
-    for (const { place, focus, hold } of holds) {
+    for (const { place, focus, hold } of held) {
       const carriers = [...carriersOf(place)];
       if (carriers.some((box) => browserScrolls(box) || chosenSince(box, choices)))
         return;
@@ -589,29 +593,29 @@ export function holdUserPlace() {
 
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
- *  draws in. A revision's place is version continuity's to
- *  keep (features/version-continuity.js). */
+ *  draws in. A revision's place on the page is version continuity's to keep
+ *  (features/version-continuity.js), which leaves a surface that stands in the window,
+ *  as Questions does, to the hold: an answer the pointer rests on there stays under it
+ *  as the revision adds another above. */
 export const ReadingPlace = flushSubscription(
   "leaf/ReadingPlace",
   (registry) => {
     const reading = () => registry.get(applicationState.atom).authoritative;
     let last = reading();
     let frame: number | null = null;
+    let holds: typeof standsInWindow | undefined;
     let keep: (() => void) | null = null;
-    const close = () => {
-      cancelRender(frame);
-      frame = null;
-    };
     return {
       before: (revising) => {
         const next = reading();
-        if (revising) close();
-        else if (next !== last && frame === null)
+        if (revising) holds = standsInWindow;
+        else if (frame === null) holds = undefined;
+        if ((revising || next !== last) && frame === null)
           frame = nextRender(() => {
             frame = null;
           });
         last = next;
-        keep = frame === null ? null : holdUserPlace();
+        keep = frame === null ? null : holdUserPlace(holds);
       },
       after: () => {
         keep?.();
@@ -619,7 +623,7 @@ export const ReadingPlace = flushSubscription(
       },
       // Ending mid-draw runs the pending keep only to let go of the hold.
       dispose: () => {
-        close();
+        cancelRender(frame);
         keep?.();
       },
     };

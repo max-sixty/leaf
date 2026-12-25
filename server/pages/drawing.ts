@@ -125,7 +125,7 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
   );
   if (layer === null) return;
   const { registry } = layer;
-  const fragment = parseSourceDocument(markup, { fragment: true });
+  const fragment = parseSourceDocument(markup);
   const refused = [
     ...splitPreformatted(fragment),
     ...messageScriptBodies(fragment, registry),

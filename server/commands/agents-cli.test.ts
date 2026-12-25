@@ -1002,6 +1002,17 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a message may hold a table inside another element on one line", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const posted = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        "--text=Results: <span><table><tr><td>1</td></tr></table></span>",
+      );
+      assert.strictEqual(posted.exitCode, 0, posted.error);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");

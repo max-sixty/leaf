@@ -843,7 +843,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
 
   yield* checkedText(canonical, body, { html: true });
   const markup = drawnMarkup(body);
-  const frag = parseSourceDocument(markup, { fragment: true });
+  const frag = parseSourceDocument(markup);
   const markupErrs = yield* messageMarkupFindings({
     pageDir: canonical,
     frag,

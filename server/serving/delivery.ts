@@ -215,8 +215,8 @@ export const rebaseCss = (
   base: string,
   address: Address,
   declarations = false,
+  spans = extractCssUrlSpans(css, declarations),
 ): string => {
-  const spans = extractCssUrlSpans(css, declarations);
   if (spans.length === 0) return css;
   const edits: Array<TextEdit> = [];
   for (const span of spans) {
@@ -231,6 +231,24 @@ export const rebaseCss = (
     }
   }
   return spliceText(css, edits);
+};
+
+const sheetSpans = new WeakMap<Uint8Array, ReturnType<typeof extractCssUrlSpans>>();
+
+/** Rebase a served stylesheet, whose URLs are found once for as long as it is held. */
+const rebaseSheet = (
+  { data }: ServingResource,
+  base: string,
+  address: Address,
+): string | undefined => {
+  const css = Result.getOrUndefined(decodeUtf8Strict(data));
+  if (css === undefined) return undefined;
+  let spans = sheetSpans.get(data);
+  if (spans === undefined) {
+    spans = extractCssUrlSpans(css);
+    sheetSpans.set(data, spans);
+  }
+  return rebaseCss(css, base, address, false, spans);
 };
 
 const rebaseModule = (data: Uint8Array, base: string, address: Address): Uint8Array => {
@@ -641,11 +659,7 @@ const deliverySheets = (
 ): string => {
   const readText = (logicalPath: string, addr: Address): string => {
     const resource = resources.get(logicalPath);
-    if (resource === undefined) return "";
-    const decoded = decodeUtf8Strict(resource.data);
-    return Result.isSuccess(decoded)
-      ? rebaseCss(decoded.success, logicalPath, addr, false)
-      : "";
+    return (resource && rebaseSheet(resource, logicalPath, addr)) ?? "";
   };
 
   const inlineDataUrl: Address = (logicalPath) => {
@@ -816,14 +830,13 @@ export const composeDocument = (options: {
       "/runtime/annotations/annotation-overlay/annotation-theme.css",
     );
     const annText =
-      annResource !== undefined
-        ? rebaseCss(
-            Result.getOrElse(decodeUtf8Strict(annResource.data), () => ""),
-            "/runtime/annotations/annotation-overlay/annotation-theme.css",
-            delivery.address,
-            false,
-          )
-        : "";
+      (annResource &&
+        rebaseSheet(
+          annResource,
+          "/runtime/annotations/annotation-overlay/annotation-theme.css",
+          delivery.address,
+        )) ??
+      "";
     theme =
       runtimeElement(
         "style",
@@ -928,15 +941,9 @@ export const deliverResource = (
     };
   }
   if (resource.mime === "text/css") {
-    const decoded = decodeUtf8Strict(resource.data);
-    if (Result.isSuccess(decoded)) {
-      return {
-        data: textEncoder.encode(
-          rebaseCss(decoded.success, logicalPath, address, false),
-        ),
-        mime: resource.mime,
-      };
-    }
+    const css = rebaseSheet(resource, logicalPath, address);
+    if (css !== undefined)
+      return { data: textEncoder.encode(css), mime: resource.mime };
   }
   return resource;
 };

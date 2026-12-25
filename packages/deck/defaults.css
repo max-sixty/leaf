@@ -125,8 +125,8 @@ lf-deck {
 }
 /* Where the cards stood once the pass is over: a quiet dashed frame while cards still
    wait, and a solid card frame once every card is answered. Keep its flex and frame
-   properties on `[hidden]` too so an exiting recap stays styled while the view holds
-   its `display: flex`. */
+   properties on `[hidden]` too so an exiting recap stays styled while `allow-discrete`
+   (or `lf-deck.ts`'s Firefox hold) keeps its `display: flex`. */
 .lf-deck-end {
   display: none;
   flex-wrap: wrap;
@@ -219,9 +219,10 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
     }
 
     /* Cards and the end frame share row 2 even while `[hidden]` so an exiting item stays
-       styled and stacked while the view holds it drawn. Defaulting to `transition: none`
-       cancels any running exit transition immediately when `data-lf-deck-dir` is removed
-       on an external reveal or rapid step. */
+       styled and stacked while `display ... allow-discrete` (or `lf-deck.ts`'s Firefox
+       hold) keeps it drawn. Defaulting to `transition: none` cancels any running exit
+       transition immediately when `data-lf-deck-dir` is removed on an external reveal or
+       rapid step. */
     :scope:is(lf-deck) > [data-lf-view],
     :scope:is(lf-deck) > .lf-deck-end {
       grid-column: 1;
@@ -290,9 +291,10 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       pointer-events: none;
     }
     /* Deliberate steps, answers, and swipes cross-slide incoming and outgoing items in
-       row 2 using `@starting-style` and the view's held `display`. Omitting
-       `data-lf-deck-dir` suppresses motion on initial paint, external reveals, and rapid
-       repeated steps. */
+       row 2 using CSS `allow-discrete` and `@starting-style` (with `lf-deck.ts` holding
+       the leaving item's computed `display` in Firefox where `display` does not animate).
+       Omitting `data-lf-deck-dir` suppresses motion on initial paint, external reveals,
+       and rapid repeated steps. */
     :scope:is(lf-deck)[data-lf-deck-dir="1"] {
       --lf-deck-dir: 1;
     }
@@ -304,7 +306,8 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       transition:
         translate var(--lf-motion-fold) var(--lf-motion-ease),
         rotate var(--lf-motion-fold) var(--lf-motion-ease),
-        opacity var(--lf-motion-fold) var(--lf-motion-ease);
+        opacity var(--lf-motion-fold) var(--lf-motion-ease),
+        display var(--lf-motion-fold) allow-discrete;
     }
     :scope:is(lf-deck)[data-lf-deck-dir] > [data-lf-view][hidden],
     :scope:is(lf-deck)[data-lf-deck-dir] > .lf-deck-end[hidden] {
@@ -341,17 +344,8 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
         translate var(--lf-motion-fold) var(--lf-motion-ease)
           var(--lf-motion-disclosure),
         rotate var(--lf-motion-fold) var(--lf-motion-ease) var(--lf-motion-disclosure),
-        opacity var(--lf-motion-disclosure) ease-out var(--lf-motion-disclosure);
-    }
-    /* Only the recap transitions from unstyled `[hidden]` when leaving; keeping
-       `@starting-style` on `.lf-deck-end[hidden]` preserves Back-from-Summary slides
-       without resetting a dragged card's starting coordinates on touch swipe. */
-    :scope:is(lf-deck)[data-lf-deck-dir] > .lf-deck-end[hidden] {
-      @starting-style {
-        opacity: 1;
-        translate: 0px;
-        rotate: 0deg;
-      }
+        opacity var(--lf-motion-disclosure) ease-out var(--lf-motion-disclosure),
+        display calc(var(--lf-motion-disclosure) + var(--lf-motion-fold)) allow-discrete;
     }
     :scope:is(lf-deck)[data-lf-deck-answered] > [data-lf-view]:not([hidden]),
     :scope:is(lf-deck)[data-lf-deck-answered] > .lf-deck-end:not([hidden]) {

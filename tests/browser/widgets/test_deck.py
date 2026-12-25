@@ -858,6 +858,9 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     store = page.locator("#store-ask")
     beta = page.locator("#beta-ask")
     deck = page.locator("lf-deck")
+    # An author's own `display` on a card (such as `grid`) stays intact while open and
+    # while exiting across both native `allow-discrete` and Firefox's leaving-display hold.
+    page.add_style_tag(content="#beta-ask { display: grid; }")
     assert deck.evaluate("el => getComputedStyle(el).overflow") == "visible"
     page.keyboard.press("ArrowRight")
     forward_frame = frame(beta, 1)
@@ -865,8 +868,10 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
         "el => [getComputedStyle(el).overflow, getComputedStyle(el).overflowClipMargin]"
     ) == ["clip", "12px"]
     settle()
+    assert beta.evaluate("el => getComputedStyle(el).display") == "grid"
     assert deck.evaluate("el => getComputedStyle(el).overflow") == "visible"
     page.keyboard.press("ArrowLeft")
+    assert beta.evaluate("el => getComputedStyle(el).display") == "grid"
     assert frame(store, -1) == pytest.approx(forward_frame)
     settle()
 

@@ -19,14 +19,15 @@
  * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
  *   children via `drawSource`, toggling `hidden` and `inert` synchronously on `open`
  *   alongside `data-lf-view`, `tabindex`, and `data-lf-deck-settling`.
- * - Card and recap transitions run in CSS (`defaults.css`) via `@starting-style`,
- *   driven by `data-lf-deck-dir` (plus `data-lf-deck-answered` while an answer move is
- *   in flight so the outgoing card holds on top for a brief beat before dealing off,
- *   and `data-lf-deck-swipe` on touch swipe) on `<lf-deck>`. Because Firefox does not
- *   animate `display ... allow-discrete` (browser/browser-support.md, bug 1834877),
- *   the view holds an inline `display` on the open/leaving card and on a leaving recap
- *   until the transition ends so all three engines draw the same exit while `hidden`
- *   and `inert` stay synchronous.
+ * - Card and recap transitions run in CSS (`defaults.css`) via
+ *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
+ *   `data-lf-deck-dir` (plus `data-lf-deck-answered` while an answer move is in flight
+ *   so the outgoing card holds on top for a brief beat before dealing off, and
+ *   `data-lf-deck-swipe` on touch swipe) on `<lf-deck>`. Because Firefox does not
+ *   animate `display` (browser/browser-support.md, bug 1834877), `WatchDeck` feature-
+ *   detects `display` animation and, only where missing and motion plays, measures the
+ *   open member's computed `display` so the view holds that value inline while the
+ *   member leaves — leaving open cards' author `display` untouched in every engine.
  * - `DeckReading` derives per-card and deck questions purely over `Source` via
  *   `readWork(get, cardSource)` and triggers `Msg.ReadingChanged` via `reads.onChange`.
  * - `WatchDeck`, the single Mount on `<lf-deck>`, handles direction (`:dir(rtl)`),
@@ -306,6 +307,19 @@ function nextWaiting(open: number, reading: NonNullable<DeckReadingValue>) {
   return next < 0 ? null : next;
 }
 
+// Firefox parses `allow-discrete` yet does not animate `display` (bug 1834877,
+// browser/browser-support.md); detect via a detached animation without touching the DOM.
+const animatesDisplay = () => {
+  const probe = document
+    .createElement("div")
+    .animate([{ display: "block" }, { display: "none" }], 1);
+  const supported =
+    probe.effect instanceof KeyframeEffect &&
+    probe.effect.getKeyframes().some((frame) => "display" in frame);
+  probe.cancel();
+  return supported;
+};
+
 const MoveReason = Schema.Literals(["step", "back", "answer"]);
 const Index = Schema.NullOr(Schema.Number);
 // A card by its Source `key`, or null for the deck's end.
@@ -315,13 +329,17 @@ const moveFields = {
   reason: MoveReason,
   rapid: Schema.Boolean,
   swipe: Schema.Boolean,
+  leavingDisplay: Schema.NullOr(Schema.String),
 };
 const Move = Schema.Struct({ ...moveFields, next: Key, previous: Key });
 // A move as `WatchDeck` lands it, by the cards' places in the deck it draws.
 const MoveAt = Schema.Struct({ ...moveFields, next: Index, previous: Index });
 export const DeckMessage = UiSchema.TaggedEnum({
   ReadingChanged: {},
-  MeasuredDirection: { rtl: Schema.Boolean },
+  MeasuredHost: {
+    rtl: Schema.Boolean,
+    openDisplay: Schema.NullOr(Schema.String),
+  },
   Revealed: { card: Schema.Number },
   Revised: { before: Schema.Array(Schema.String) },
   Back: {},
@@ -473,7 +491,26 @@ const WatchDeck = Mount.makeStream(
                     ) ??
                     false),
               );
-            send(Msg.MeasuredDirection({ rtl: host.matches(":dir(rtl)") }));
+            const needsDisplayHold = !initial.exhibit && !animatesDisplay();
+            const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+            const measureOpenDisplay = (openIndex: number | null): string | null => {
+              if (!needsDisplayHold || reduced.matches) return null;
+              const card = cardAt(views.members as readonly HTMLElement[], openIndex);
+              if (!card) return "flex";
+              const display = getComputedStyle(card).display;
+              return display && display !== "none" ? display : "block";
+            };
+            let lastOpenDisplay = measureOpenDisplay(initial.open);
+            const reportHost = (openIndex: number | null) => {
+              lastOpenDisplay = measureOpenDisplay(openIndex);
+              send(
+                Msg.MeasuredHost({
+                  rtl: host.matches(":dir(rtl)"),
+                  openDisplay: lastOpenDisplay,
+                }),
+              );
+            };
+            reportHost(initial.open);
             yield* Stream.runForEach(views.reveals, (target) =>
               Effect.sync(() => {
                 const card = views.members.indexOf(target);
@@ -503,6 +540,10 @@ const WatchDeck = Mount.makeStream(
                   sizes.disconnect();
                   clearDrag();
                 });
+                if (needsDisplayHold)
+                  reduced.addEventListener("change", () => reportHost(current.open), {
+                    signal,
+                  });
                 host.addEventListener(
                   "focusin",
                   () => {
@@ -692,8 +733,15 @@ const WatchDeck = Mount.makeStream(
               Stream.runForEach(([previous, next]) =>
                 Effect.gen(function* () {
                   const before = Option.getOrUndefined(previous);
+                  const prevOpen = current.open;
                   current = next;
-                  if (before && before.open !== next.open) clearDrag();
+                  if (prevOpen !== next.open) {
+                    clearDrag();
+                    if (needsDisplayHold) {
+                      const nextDisplay = measureOpenDisplay(next.open);
+                      if (nextDisplay !== lastOpenDisplay) reportHost(next.open);
+                    }
+                  }
                   const move = next.move;
                   if (!move) {
                     if (before?.move) yield* FiberHandle.clear(timers);
@@ -784,6 +832,7 @@ const DeckModel = Schema.Struct({
   open: Key,
   defaulted: Schema.Boolean,
   rtl: Schema.Boolean,
+  openDisplay: Schema.NullOr(Schema.String),
   waitedIds: Schema.Array(Schema.String),
   answers: Schema.String,
   move: Schema.NullOr(Move),
@@ -852,6 +901,7 @@ function requestMove(
       reason,
       rapid,
       swipe,
+      leavingDisplay: rapid ? null : $.model.openDisplay,
     },
     settling: reason === "answer" && next !== null,
     cooling: true,
@@ -953,6 +1003,7 @@ export const Deck = Html.component({
       open: keyAt(cards, open),
       defaulted: opening < 0,
       rtl,
+      openDisplay: null,
       waitedIds: [],
       answers: "",
       move: null,
@@ -977,7 +1028,10 @@ export const Deck = Html.component({
         cardNodesOf($.props.children).map(({ key }) => key),
         before,
       ),
-    MeasuredDirection: ($, { rtl }) => ($.model.rtl === rtl ? $ : $.evolve({ rtl })),
+    MeasuredHost: ($, { rtl, openDisplay }) =>
+      $.model.rtl === rtl && $.model.openDisplay === openDisplay
+        ? $
+        : $.evolve({ rtl, openDisplay }),
     Revealed: ($, { card }) =>
       showCard($, card, "revealed", cardNodesOf($.props.children), $.reads.reading),
     Back: ($) => stepMove($, cardNodesOf($.props.children), $.reads.reading, -1),
@@ -1177,6 +1231,7 @@ export const Deck = Html.component({
 
     const moving = dir !== null && model.moving;
     const leaving = moving ? move?.previous : undefined;
+    const leavingDisplay = moving ? (move?.leavingDisplay ?? null) : null;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
       if (!isCardNode(child)) return drawSource(h, child);
@@ -1190,9 +1245,9 @@ export const Deck = Html.component({
       return drawSource(h, child, {
         attrs: {
           "data-lf-view": "",
-          ...(!exhibit &&
-            (isOpen || leaving === idx) && {
-              style: `${child.attrs.style ? `${child.attrs.style};` : ""}display: block !important`,
+          ...(leaving === idx &&
+            leavingDisplay && {
+              style: `${child.attrs.style ? `${child.attrs.style};` : ""}display: ${leavingDisplay} !important`,
             }),
           hidden: isOpen ? undefined : "",
           inert: isOpen ? undefined : "",
@@ -1226,7 +1281,12 @@ export const Deck = Html.component({
       .ref(End)
       .attrs(offerAttributes("div", "lf-deck-end"))
       .attr("tabindex", "-1")
-      .attr("style", leaving === null ? "display: flex !important" : undefined)
+      .attr(
+        "style",
+        leaving === null && leavingDisplay
+          ? `display: ${leavingDisplay} !important`
+          : undefined,
+      )
       .attr("hidden", open === null ? undefined : "")
       .attr("inert", open === null ? undefined : "")
       .attr("data-lf-complete", left === 0 ? "" : undefined)

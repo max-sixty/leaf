@@ -24,7 +24,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { claimPage, expectNear } from "../margin/helpers.ts";
-import { expectWalkPosition, PANEL } from "../navigation/helpers.ts";
+import { expectWalkPosition, PANEL, showDone } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { boxOf, expectKeyFaces, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
@@ -39,14 +39,6 @@ const QUESTIONS_VIEW = panelView("work-list");
 
 const onCard = (page: Page, at: string) =>
   page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item[data-lf-key='${at}']`);
-
-async function showDone(page: Page): Promise<void> {
-  const heading = page
-    .locator(QUESTIONS_VIEW)
-    .locator('[data-lf-walk-key^="group:done:"]');
-  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
-  await panelSettled(page, true, "work-list");
-}
 
 function readWorkItems(page: Page) {
   return page.evaluate(() =>

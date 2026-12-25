@@ -55,12 +55,12 @@ test("a point shows Plot's rows in their original order and format", () => {
     stack.series.map((run) => run.map(said)),
     [
       [
-        { name: "kind features", detail: ["hours 21", "week w1"] },
-        { name: "kind features", detail: ["hours 18", "week w2"] },
+        { name: "features", detail: ["hours 21", "week w1"] },
+        { name: "features", detail: ["hours 18", "week w2"] },
       ],
       [
-        { name: "kind fixes", detail: ["hours 9", "week w1"] },
-        { name: "kind fixes", detail: ["hours 14", "week w2"] },
+        { name: "fixes", detail: ["hours 9", "week w1"] },
+        { name: "fixes", detail: ["hours 14", "week w2"] },
       ],
     ],
   );
@@ -84,17 +84,17 @@ test("a point shows Plot's rows in their original order and format", () => {
     [
       [
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-04", "hours to first review 31"],
         },
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-11", "hours to first review 26"],
         },
       ],
       [
         {
-          name: "team frontend",
+          name: "frontend",
           detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
         },
       ],
@@ -553,7 +553,7 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
   );
   assert.deepEqual(said(kind.points[0] ?? null), {
     name: "x 1",
-    detail: ["y 2", "kind fix"],
+    detail: ["y 2", "fix"],
   });
   assert.deepEqual(said(shape.points[0] ?? null), { name: "x 1", detail: ["y 2"] });
   // A format given alone is the title's.
@@ -944,6 +944,65 @@ test("crossing series lands at the nearest position along the plot's axis", () =
   });
   const from = reading.series[0][1];
   const across = cross(reading, from, 1);
-  assert.deepEqual(lines(across), ["kind fixes", "hours 14", "week w2"]);
+  assert.deepEqual(lines(across), ["fixes", "hours 14", "week w2"]);
   assert.equal(cross(reading, across, 0), from);
+});
+
+test("a point leaves out how its mark is painted unless a column says it", () => {
+  const painted = (/** @type {any} */ size) =>
+    lines(
+      read({
+        marks: [
+          Plot.text([{ ...HOURS[0], size: 12 }], {
+            x: "week",
+            y: "hours",
+            text: "kind",
+            fontSize: size,
+            rotate: () => 30,
+            tip: true,
+          }),
+        ],
+      }).points[0] ?? null,
+    );
+  assert.deepEqual(
+    painted(() => 12),
+    ["week w1", "hours 21", "kind features"],
+  );
+  assert.deepEqual(painted("size"), [
+    "week w1",
+    "hours 21",
+    "size 12",
+    "kind features",
+  ]);
+});
+
+test("a chart refuses an interval over dates written as strings, whatever else it draws", () => {
+  const draw = (/** @type {any[]} */ ...marks) =>
+    Plot.plot({ x: { type: "utc" }, marks });
+  const days = [
+    { day: "2026-03-02", n: 3 },
+    { day: "2026-03-03", n: 5 },
+  ];
+  const line = Plot.line(days, { x: "day", y: "n" });
+  const by = { x: "day", y: "n", interval: "day" };
+  for (const mark of [Plot.rectY(days, by), Plot.dotY(days, by)])
+    assert.throws(
+      () => draw(line, mark),
+      /an interval reads "2026-03-02", a string where it takes a date/,
+    );
+
+  assert.throws(
+    () =>
+      Plot.plot({
+        x: { interval: "day" },
+        marks: [Plot.barY(days, { x: "day", y: "n" })],
+      }),
+    /an interval reads "2026-03-02"/,
+  );
+
+  draw(line, Plot.rectY(days, { ...by, x: (/** @type {any} */ d) => new Date(d.day) }));
+  draw(Plot.rectY([{ day: null, n: 3 }], by));
+  Plot.plot({
+    marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
+  });
 });

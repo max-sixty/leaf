@@ -1239,6 +1239,60 @@ test("a thread card opens on its latest message and fades where words run on", a
     ),
   ).toBe(true);
   expect((await readCardEdges()).topFade).toBe(true);
+
+  await transcript
+    .locator(".lf-msg")
+    .nth(10)
+    .getByRole("button", { name: "Edit message", exact: true })
+    .click();
+  await expectJumps(false, false);
+});
+
+test("Save takes the press where a thread's jump stood before the edit", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, `Opening turn. ${LANDING_WORDS}`);
+  for (let turn = 1; turn < 12; turn += 1) {
+    served.appendEvent({
+      kind: "reply",
+      author: turn % 2 ? "agent" : "user",
+      parent: root,
+      text: `Turn ${turn}. ${LANDING_WORDS}`,
+    });
+  }
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, root);
+  const jump = thread.locator('.lf-thread-jump[data-lf-jump="start"]');
+  const middle = async (press: Locator) => {
+    const box = (await press.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await expect(jump).toBeVisible();
+  const at = await middle(jump);
+  const message = thread.locator(".lf-msg").nth(6);
+  await message.getByRole("button", { name: "Edit message", exact: true }).click();
+  const field = message.locator(".lf-msg-editor leaf-text");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Corrected. ");
+  const save = message.locator(".lf-msg-edit-actions").getByRole("button").last();
+  await thread.evaluate(
+    (view, by) => {
+      view.closest(".lf-fp-view")!.scrollTop += by;
+    },
+    (await middle(save)).y - at.y,
+  );
+  await rendered(page);
+  expect(Math.abs((await middle(save)).y - at.y)).toBeLessThan(2);
+  await sending(page, "the rewrite", () => page.touchscreen.tap(at.x, at.y));
+  await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+  await expect(message).toContainText("Corrected.");
+  await expect(jump).toBeVisible();
 });
 
 for (const scaled of [false, true] as const) {

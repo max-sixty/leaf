@@ -37,7 +37,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { pageAtRest } from "../navigation/helpers.ts";
+import { CHIPS, goToAddress, pageAtRest } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
@@ -59,7 +59,6 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPageMap = inPage<typeof MarginPageMap>("tests/in_page/margin_page_map.js");
 
 const PANEL = ".lf-floating-panel";
-const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
 const MAP_SEARCH_NAME = "Find an action, status or location in Page Map";
 
 const DUPLICATE_REGION_PAGE = leafPage(
@@ -149,16 +148,6 @@ async function runAxeSerious(page: Page): Promise<string[]> {
       .filter((v) => v.impact === "serious" || v.impact === "critical")
       .map((v) => v.id);
   });
-}
-
-async function goToAddress(
-  page: Page,
-  kind: string,
-  target: string,
-  marginEntry?: string,
-): Promise<void> {
-  await page.keyboard.press("g");
-  await page.keyboard.type(await addressCode(page, kind, target, marginEntry));
 }
 
 test("Page Map qualifies only duplicate subjects with their reading region", async ({

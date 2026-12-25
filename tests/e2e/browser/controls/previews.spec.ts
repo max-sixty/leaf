@@ -20,13 +20,14 @@ import {
   told,
 } from "../../harness/waits.ts";
 
+import { CHIPS } from "../navigation/helpers.ts";
+
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
 );
 
 const NAME = `${PREVIEW} .lf-preview-word`;
 const CARD = ".lf-margin-preview:not([hidden])";
-const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
 
 const PASSAGE =
   "Nothing is lost, and the edits stay queued, but the user sees a spinner until " +

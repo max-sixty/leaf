@@ -55,7 +55,8 @@
  * beside a tipped or titled mark by omitting both or setting `title: null`.
  *
  * Plot's tip chooses the rows, their order and their formats. The first line
- * becomes the bold heading. A title supplies the lines itself. */
+ * becomes the bold heading. A title supplies the lines itself. The chart leaves out a
+ * row that says only how its mark is painted (`PAINTS`). */
 
 import type { Mark } from "@observablehq/plot";
 
@@ -82,6 +83,10 @@ const PLOT_NAMES = new Set([
   "symbol",
   "z",
 ]);
+// The channels Plot draws as they are given, reading them through no scale: pixels and
+// degrees. A function that works one out names no column, so its value is only how the
+// mark is painted. Plot leaves out a literal colour, opacity or symbol itself.
+const PAINTS = new Set(["fontSize", "height", "rotate", "strokeWidth", "width"]);
 const readerName = (channel: string) =>
   PLOT_NAMES.has(channel) ? "" : channel.replace(/^([xy])[12]$/, "$1");
 
@@ -696,7 +701,9 @@ export function cross(reading: Reading, from: Point, series: number) {
   return from[local] - before[local] <= after[local] - from[local] ? before : after;
 }
 
-/** A point says Plot's tip rows, first its name and then its details. */
+/** A point says Plot's tip rows, first its name and then its details. A series says its
+ * name alone, as in the legend, unless its author labelled the scale: the column it came
+ * from, such as `grp`, is a word of the agent's that nothing else on the chart shows. */
 export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] } {
   const { sources, scales } = drawn;
   const title = sources.title;
@@ -712,14 +719,33 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
       return label == null ? [key] : [];
     }),
   );
+  const seriesColumns = new Set(
+    Object.values(sources).flatMap((source) => {
+      if (!source || source === true || !source.label) return [];
+      if (source.scale !== "color" && source.scale !== "symbol") return [];
+      const scale = scales[source.scale];
+      return CATEGORIES.has(scale?.type ?? "") &&
+        String(scale?.label) === String(source.label)
+        ? [source.label]
+        : [];
+    }),
+  );
   // Plot's tip says each label once, as its drawing does.
   const labelled = new Set<string>();
   const lines = [...drawn.rows(i, drawn, sources, scales, drawn.values)]
+    .filter(({ label }) => !label || !(unnamed.has(label) && PAINTS.has(label)))
     .filter(({ label }) => !label || (!labelled.has(label) && labelled.add(label)))
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).
     .map(({ label, value }) =>
-      [label && unnamed.has(label) ? readerName(label) : label, value]
+      [
+        label && unnamed.has(label)
+          ? readerName(label)
+          : label && seriesColumns.has(label)
+            ? ""
+            : label,
+        value,
+      ]
         .map((part) => String(part ?? ""))
         .filter(Boolean)
         .join(" "),

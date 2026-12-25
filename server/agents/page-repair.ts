@@ -1,28 +1,26 @@
-/**
- * Page word repairs driven by the turn-end check.
- *
- * Uses `diffArrays` from `diff` for word-level diffs and `parse5` source
- * locations for safe single-occurrence text-node swaps that preserve
- * whitespace and reject HTML tags or ambiguous `<pre>` rewraps.
- */
+/** Page word repairs driven by the turn-end check. */
 import { diffArrays } from "diff";
-import { Effect, FileSystem, Path, type PlatformError } from "effect";
-import * as parse5 from "parse5";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import { Effect, type FileSystem, Path, type PlatformError } from "effect";
 import type { RefusedError } from "../platform/refusals";
-import { activateCheckedEvent, withActivatedPage } from "../records/activation";
+import { activateCheckedEvent } from "../records/activation";
 import type { EventRefusedError } from "../records/findings";
+import { type PageReading, pageReading } from "../records/projection";
 import { checkSource } from "../records/source-checks";
 import type {
   DuplicateEventIdError,
   PageTransactionHandle,
 } from "../records/transaction";
-import { collapse } from "../source/passages";
-import type { RevisionCache } from "../source/revisions";
+import { copies } from "../source/anchor-capture";
+import {
+  type HtmlNode,
+  type SourceDocument,
+  escapeHtml,
+  isHtmlElement,
+  isHtmlText,
+  parseSourceDocument,
+} from "../source/html";
+import { COLLAPSE_RE, type Passages, collapse, pagePassages } from "../source/passages";
+import { type RevisionCache, requireRevision } from "../source/revisions";
 import { atomicReplaceFiles } from "../storage/files";
 import { WORDS_SCHEMA } from "./instructions";
 
@@ -212,10 +210,10 @@ export const activatedLine = (
 };
 
 const TAG_OPEN_RE = /<[A-Za-z/!?]/;
-const WS_GAP_RE = /\s+/g;
-
-const escapeHtmlText = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const WORD_CHAR_RE = /[\p{L}\p{N}]/u;
+const PRIVATE_FIRST = 0xf0000;
+const PRIVATE_LAST = 0xffffd;
+const PRIVATE_RE = /[\u{F0000}-\u{FFFFD}]/gu;
 
 const changedSpan = (words: string, put: string): readonly [number, number, string] => {
   let prefix = 0;
@@ -240,242 +238,202 @@ const changedSpan = (words: string, put: string): readonly [number, number, stri
   ] as const;
 };
 
-const extractVisibleText = (html: string): string => {
-  const tree = parse5.parse(html);
-  const out: Array<string> = [];
-  const walk = (node: parse5.DefaultTreeAdapterTypes.Node) => {
-    if (parse5.defaultTreeAdapter.isTextNode(node)) {
-      out.push(node.value);
-      return;
-    }
-    if (parse5.defaultTreeAdapter.isElementNode(node)) {
-      if (
-        node.tagName === "script" ||
-        node.tagName === "style" ||
-        node.tagName === "head" ||
-        node.tagName === "noscript"
-      ) {
-        return;
-      }
-    }
-    if ("childNodes" in node) {
-      for (const child of node.childNodes) walk(child);
-    }
-  };
-  walk(tree);
-  return collapse(out.join(" "));
+interface TextRun {
+  readonly start: number;
+  readonly end: number;
+  readonly preformatted: boolean;
+}
+
+const textRuns = (node: HtmlNode, preformatted = false): ReadonlyArray<TextRun> => {
+  if (isHtmlText(node)) {
+    const at = node.sourceCodeLocation;
+    return at ? [{ start: at.startOffset, end: at.endOffset, preformatted }] : [];
+  }
+  if (!("childNodes" in node)) return [];
+  const pre = preformatted || (isHtmlElement(node) && node.tagName === "pre");
+  return node.childNodes.flatMap((child) => textRuns(child, pre));
 };
 
-const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Every place the source writes `words` as whole words within one run of text. */
+const sourcePlaces = (
+  document: SourceDocument,
+  words: string,
+): ReadonlyArray<TextRun> => {
+  const pattern = words
+    .split(" ")
+    .map((word) =>
+      [...word]
+        .map((ch) => (WORD_CHAR_RE.test(ch) ? ch : `(?:&#?\\w+;|${RegExp.escape(ch)})`))
+        .join(""),
+    )
+    .join(COLLAPSE_RE.source);
+  const chars = [...words];
+  const before = WORD_CHAR_RE.test(chars[0]!) ? "(?<![\\p{L}\\p{N}])" : "";
+  const after = WORD_CHAR_RE.test(chars.at(-1)!) ? "(?![\\p{L}\\p{N}])" : "";
+  const re = new RegExp(before + pattern + after, "gu");
+  return textRuns(document.tree)
+    .flatMap(({ start, end, preformatted }) =>
+      [...document.html.slice(start, end).matchAll(re)].map((match) => ({
+        start: start + match.index,
+        end: start + match.index + match[0].length,
+        preformatted,
+      })),
+    )
+    .sort((a, b) => a.start - b.start);
+};
 
 /**
- * Apply a single-occurrence safe word replacement directly in HTML source,
- * preserving existing source whitespace between tokens, refusing tags in the
- * replacement and ambiguous `<pre>` newline changes.
+ * Where the source writes the `words` the user reads at `target`.
+ *
+ * Some copies never show, such as one in the title or in a body the user rewrote. So a
+ * private-use character the page doesn't hold goes before each copy, and the copy whose
+ * mark comes out at `target` when the marked page is read is the one the user reads.
  */
-export const fixedSource = (
-  source: string,
+const placeRead = (
+  document: SourceDocument,
+  words: string,
+  target: number,
+  passages: Passages,
+  read: (html: string) => Passages,
+): TextRun | undefined => {
+  const source = document.html;
+  const places = sourcePlaces(document, words);
+  const held = new Set(source + passages.text);
+  const byMark = new Map<string, TextRun>();
+  let code = PRIVATE_FIRST;
+  let marked = "";
+  let last = 0;
+  for (const place of places) {
+    while (held.has(String.fromCodePoint(code))) code += 1;
+    if (code > PRIVATE_LAST) return undefined;
+    const mark = String.fromCodePoint(code);
+    code += 1;
+    byMark.set(mark, place);
+    marked += source.slice(last, place.start) + mark;
+    last = place.start;
+  }
+  let seen = 0;
+  for (const found of read(marked + source.slice(last)).text.matchAll(PRIVATE_RE)) {
+    const place = byMark.get(found[0]);
+    if (place === undefined) continue;
+    if (found.index - seen === target) return place;
+    seen += found[0].length;
+  }
+  return undefined;
+};
+
+/**
+ * The page's source with `edit` made, and the words changed, or `undefined` where Leaf
+ * can't make it safely.
+ *
+ * The page must show the edit's words exactly once, and must then read as before apart
+ * from the words that change, with as many blocks. Only those words are swapped, keeping
+ * the source's whitespace between them. Refuses new words that hold a tag, which would
+ * show as text, and a change to how many words stand among a `<pre>`'s line breaks,
+ * since which line each belongs on is a guess.
+ */
+const fixedSource = (
+  page: PageReading,
   edit: { readonly words: string; readonly replacement: string },
 ): readonly [string, WordChange] | undefined => {
+  const { document, registry, loggedWords } = page;
+  const read = (html: string) =>
+    pagePassages(parseSourceDocument(html), registry, {
+      ...loggedWords,
+      popoversOpen: true,
+    });
+
   const words = collapse(edit.words);
   const put = collapse(edit.replacement);
-  if (words.length === 0 || words === put) return undefined;
-
-  const visible = extractVisibleText(source);
-  const firstIdx = visible.indexOf(words);
-  if (firstIdx === -1 || visible.indexOf(words, firstIdx + 1) !== -1) {
-    return undefined;
-  }
+  const passages = page.passages();
+  const found = copies(passages, words, null);
+  if (words === put || found.length !== 1) return undefined;
 
   const [start, end, replacement] = changedSpan(words, put);
   if (TAG_OPEN_RE.test(replacement)) return undefined;
   const old = words.slice(start, end);
-  if (old.length === 0) return undefined;
+  const at = found[0]!.start;
+  const target = at + start;
+  const place = placeRead(document, old, target, passages, read);
+  if (place === undefined) return undefined;
 
-  const tree = parse5.parse(source, { sourceCodeLocationInfo: true });
-  const textRuns: Array<{
-    readonly start: number;
-    readonly end: number;
-    readonly pre: boolean;
-  }> = [];
-  const collectRuns = (node: parse5.DefaultTreeAdapterTypes.Node, inPre: boolean) => {
-    if (parse5.defaultTreeAdapter.isTextNode(node)) {
-      const loc = node.sourceCodeLocation;
-      if (loc !== undefined && loc !== null) {
-        textRuns.push({ start: loc.startOffset, end: loc.endOffset, pre: inPre });
-      }
-      return;
-    }
-    if (parse5.defaultTreeAdapter.isElementNode(node)) {
-      if (
-        node.tagName === "script" ||
-        node.tagName === "style" ||
-        node.tagName === "head" ||
-        node.tagName === "noscript"
-      ) {
-        return;
-      }
-      const nextPre = inPre || node.tagName === "pre";
-      for (const child of node.childNodes) collectRuns(child, nextPre);
-      return;
-    }
-    if ("childNodes" in node) {
-      for (const child of node.childNodes) collectRuns(child, inPre);
-    }
-  };
-  collectRuns(tree, false);
-
-  const wordTokens = old.split(" ");
-  const tokenPattern = wordTokens
-    .map((token) =>
-      [...token]
-        .map((ch) =>
-          /[A-Za-z0-9]/.test(ch) ? escapeRegex(ch) : `(?:&#?\\w+;|${escapeRegex(ch)})`,
-        )
-        .join(""),
-    )
-    .join("\\s+");
-  const leftEdge = /[A-Za-z0-9]/.test(old[0]!) ? "(?<![A-Za-z0-9])" : "";
-  const rightEdge = /[A-Za-z0-9]/.test(old[old.length - 1]!) ? "(?![A-Za-z0-9])" : "";
-  const re = new RegExp(`${leftEdge}${tokenPattern}${rightEdge}`, "g");
-
-  const matches: Array<{
-    readonly start: number;
-    readonly end: number;
-    readonly text: string;
-    readonly pre: boolean;
-  }> = [];
-  for (const run of textRuns) {
-    const slice = source.slice(run.start, run.end);
-    re.lastIndex = 0;
-    for (let m = re.exec(slice); m !== null; m = re.exec(slice)) {
-      matches.push({
-        start: run.start + m.index,
-        end: run.start + m.index + m[0].length,
-        text: m[0],
-        pre: run.pre,
-      });
-    }
-  }
-  if (matches.length !== 1) return undefined;
-
-  const hit = matches[0]!;
   const parts = replacement.length > 0 ? replacement.split(" ") : [];
-  const gaps = hit.text.match(WS_GAP_RE) ?? [];
-  const before = source.slice(0, hit.start);
-  const after = source.slice(hit.end);
-  const trailingBefore = before.slice(before.trimEnd().length);
-  const leadingAfter = after.slice(0, after.length - after.trimStart().length);
-  const beside = [...gaps, trailingBefore, leadingAfter];
-
+  const before = document.html.slice(0, place.start);
+  const after = document.html.slice(place.end);
+  const gaps = document.html.slice(place.start, place.end).match(COLLAPSE_RE) ?? [];
+  const beside = [
+    ...gaps,
+    before.slice(before.trimEnd().length),
+    after.slice(0, after.length - after.trimStart().length),
+  ];
   if (
-    hit.pre &&
+    place.preformatted &&
     parts.length !== gaps.length + 1 &&
-    beside.some((g) => g.includes("\n") || g.includes("\r"))
+    beside.some((gap) => /[\r\n]/.test(gap))
   ) {
     return undefined;
   }
 
-  const spaces = [...gaps, ...Array.from({ length: parts.length }, () => " ")].slice(
-    0,
-    Math.max(parts.length - 1, 0),
+  const swapped = parts
+    .map((part, i) => (i > 0 ? (gaps[i - 1] ?? " ") : "") + escapeHtml(part, false))
+    .join("");
+  const fixed = before + swapped + after;
+  const reading = read(fixed);
+  const shown = collapse(
+    passages.text.slice(0, target) + replacement + passages.text.slice(at + end),
   );
-  const swapped: Array<string> = parts.length > 0 ? [escapeHtmlText(parts[0]!)] : [];
-  for (let idx = 1; idx < parts.length; idx += 1) {
-    swapped.push(spaces[idx - 1]!, escapeHtmlText(parts[idx]!));
-  }
-
-  const fixed = `${before}${swapped.join("")}${after}`;
-  const expectedVisible = collapse(
-    visible.slice(0, firstIdx + start) + replacement + visible.slice(firstIdx + end),
-  );
-  if (extractVisibleText(fixed) !== expectedVisible) {
+  if (reading.text !== shown || reading.breaks.size !== passages.breaks.size) {
     return undefined;
   }
-  return [fixed, { old, new: replacement }] as const;
+  return [fixed, { old, new: replacement }];
 };
 
 const utf8Encoder = new TextEncoder();
 
 /**
- * Apply a single-passage word fix to `<pageDir>/index.html` and activate it,
- * restoring the original bytes if activation fails.
+ * Make a stale passage's fix (`fixedSource`) and activate it, inside `txn`. Returns
+ * `null` where Leaf can't make it or the page's check refuses it, leaving the source as
+ * it was.
  */
 export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   pageDir: string,
+  txn: PageTransactionHandle,
   edit: { readonly words: string; readonly replacement: string },
-  options?: {
-    readonly alreadyLocked?: boolean | undefined;
-    readonly txn?: PageTransactionHandle | undefined;
-  },
 ): Effect.fn.Return<
   WordChange | null,
   | RefusedError
   | EventRefusedError
   | DuplicateEventIdError
-  | FileLockError
-  | LockTimeoutError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
-
-  const run = Effect.gen(function* () {
-    const txn = options?.txn;
-    if (txn !== undefined) {
-      const pre = yield* checkSource(pageDir, txn.events);
-      if (pre.errors.length > 0) return null;
-    } else {
-      const pre = yield* withActivatedPage(pageDir, ({ activation }) =>
-        Effect.succeed(activation),
-      );
-      if (pre.error !== null) return null;
+  const indexPath = pathService.join(pageDir, "index.html");
+  const write = (html: string) =>
+    atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(html) }]);
+  const activated = Effect.gen(function* () {
+    const checked = yield* checkSource(pageDir, txn.events);
+    if (checked.errors.length > 0) return null;
+    if (!checked.revision.unchanged) {
+      yield* activateCheckedEvent(txn, checked, {
+        kind: "activation",
+        author: "page",
+      });
     }
-
-    const indexPath = pathService.join(pageDir, "index.html");
-    const original = yield* fs
-      .readFileString(indexPath)
-      .pipe(Effect.orElseSucceed(() => undefined));
-    if (original === undefined) return null;
-
-    const made = fixedSource(original, edit);
-    if (made === undefined) return null;
-    const [fixed, change] = made;
-
-    yield* atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(fixed) }]);
-
-    if (txn !== undefined) {
-      const post = yield* checkSource(pageDir, txn.events);
-      if (post.errors.length > 0) {
-        yield* atomicReplaceFiles([
-          { path: indexPath, data: utf8Encoder.encode(original) },
-        ]).pipe(Effect.ignore);
-        return null;
-      }
-      if (!post.revision.unchanged) {
-        yield* activateCheckedEvent(txn, post, {
-          kind: "activation",
-          author: "page",
-        });
-      }
-      return change;
-    }
-
-    const post = yield* withActivatedPage(pageDir, ({ activation }) =>
-      Effect.succeed(activation),
-    );
-    if (post.error !== null) {
-      yield* atomicReplaceFiles([
-        { path: indexPath, data: utf8Encoder.encode(original) },
-      ]).pipe(Effect.ignore);
-      return null;
-    }
-    return change;
+    return checked.reading;
   });
 
-  return options?.alreadyLocked === true
-    ? yield* run
-    : yield* fileLock.withLock(pageDir, () => run, { directory: true });
+  const reading = yield* activated;
+  if (reading === null) return null;
+  const revision = yield* requireRevision(pageDir, txn.events);
+  const made = fixedSource(pageReading(reading, txn.events, revision), edit);
+  if (made === undefined) return null;
+  const [fixed, change] = made;
+
+  yield* write(fixed);
+  if ((yield* activated) === null) {
+    yield* write(reading.document.html).pipe(Effect.ignore);
+    return null;
+  }
+  return change;
 });

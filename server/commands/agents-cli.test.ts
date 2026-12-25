@@ -863,4 +863,17 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
+
+  it.live(
+    "sends the agent back to the skill at a path it can open after a compaction",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook } = yield* heldPage("cli-compact");
+        const told = yield* hook("SessionStart", { source: "compact" });
+        const skill = /reread (\S+SKILL\.md)/.exec(told)?.[1] ?? "";
+        assert.isTrue(skill.startsWith("/"), told);
+        assert.isTrue(yield* fs.exists(skill), told);
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
 });

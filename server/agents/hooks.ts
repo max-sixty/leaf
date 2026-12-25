@@ -64,8 +64,6 @@ import { watchBetweenTurns } from "./watch";
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
 
-const SKILL_FILE = "skills/leaf/SKILL.md";
-
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
   readonly watch?: boolean | undefined;
@@ -185,9 +183,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             .pipe(Effect.orElseSucceed(() => []));
           if (held.length === 0) return null;
           const pages = held.map((r) => r.claim.page).join(", ");
+          const skill = pathService.join(
+            yield* provide(pluginRoot()).pipe(Effect.orDie),
+            "skills/leaf/SKILL.md",
+          );
           let notice =
             `This session holds the Leaf page ${pages}. Before your next \`leaf\` command, ` +
-            `reread ${SKILL_FILE} if its full text isn't in context, and reread any of ` +
+            `reread ${skill} if its full text isn't in context, and reread any of ` +
             "the skill's `references/` files or `leaf page reference` your work needs " +
             "(compaction drops those).";
           const settings = yield* pageServices

@@ -2213,7 +2213,7 @@ export const Playground = Html.component({
             ...(name && { says: Object.fromEntries([[name, says]]) }),
             ...(instruction && { instruction }),
           },
-          says: name ? `Chose “${says}”` : `Sent ${named(props)}`,
+          says: `${name ? "Chose" : "Pressed"} “${says}”`,
         }).pipe(Command.asNoop),
       );
     },

@@ -124,9 +124,8 @@ def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(
     assert session_lifecycle("unclaimed-agy") is None
 
     claimed_session = "claimed-agy"
-    state_path = session_file(claimed_session, "state@1.json")
     write_json(
-        state_path,
+        session_file(claimed_session, "state@1.json"),
         {
             "format": "leaf-session-state/1",
             "antigravityEndpoint": {
@@ -136,7 +135,6 @@ def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(
             },
         },
     )
-    state_path.chmod(0o600)
     monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", claimed_session)
     claim_page(page_dir)
     assert not session_state(claimed_session).get("hooksRan")

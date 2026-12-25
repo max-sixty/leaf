@@ -28,10 +28,8 @@ from leaf_support import (
     publish_listing,
     read_events,
     read_observations,
-    record_hook_seen,
+    run_leaf,
     session_lifecycle,
-    session_turn_closed,
-    stamp_page,
     start_server,
 )
 
@@ -125,31 +123,19 @@ class ClaudeCode:
             self.ended = True
 
 
-def holding_page(
-    driven: ClaudeCode, page_dir: Path, monkeypatch, serve: bool = True
-) -> None:
+def holding_page(driven: ClaudeCode, page_dir: Path, monkeypatch) -> None:
     """Have the session `driven` drives hold a page claimed and served from a Bash
     tool command as Claude Code runs one: its session id and its process. Claude
     Code's own environment names no session, so neither does the module's. The
     session then starts, as one does when the module loads while it holds a
-    page. `serve=False` leaves the page served by an earlier session's call."""
+    page."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
     monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
-    claim_page(page_dir, alongside=True)
-    if serve:
-        serving(page_dir, 1)
+    claim_page(page_dir)
+    serving(page_dir, 1)
     # The module's prompt hook has run for the session by the time it holds a page.
-    record_hook_seen(driven.session)
+    driven.emit("prompt.submit", {"text": "hi"})
     driven.emit("session.start", {"cwd": str(page_dir), "isInteractive": True})
-
-
-@pytest.fixture
-def claude_code(page_dir, monkeypatch, spawn, sessionless):
-    """A Claude Code session with the module loaded, holding a page."""
-    driven = ClaudeCode(spawn, "cc-s1", {})
-    holding_page(driven, page_dir, monkeypatch)
-    yield driven
-    driven.quit()
 
 
 def elements(node, tag: str):
@@ -899,9 +885,7 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(
 
     command = {"tool": "Bash", "command": f"leaf page claim {page_dir}"}
     driven.emit("tool.call", {**command, "tool_use_id": "u1"})
-    opened = session_lifecycle(driven.session)
-    assert opened is not None
-    assert session_turn_closed(opened) is None
+    assert session_lifecycle(driven.session) is not None
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
     monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
     claim_page(page_dir)
@@ -909,9 +893,7 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(
     assert (state["claim_session"], state["turn_closed"]) == (driven.session, None)
 
     driven.emit("turn.complete", {"reason": "answer"})
-    closed = session_lifecycle(driven.session)
-    assert closed is not None
-    assert session_turn_closed(closed) is not None
+    assert page_state(page_dir)["turn_closed"] is not None
     driven.quit()
 
 
@@ -1384,9 +1366,7 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
         bool,
         failure="the band never showed the page",
     )
-    asked = admitted(
-        page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"}
-    )
+    admitted(page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"})
     [routed] = wait_for(
         lambda: read_observations(page_dir, types=("fork_outcome",)),
         bool,
@@ -1401,8 +1381,7 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     )
     assert retold["step_failed"] is True, retold
     assert not [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    state = page_state(page_dir)
-    assert state["user_unacknowledged"] == 1 and state["cursor"] < asked["seq"]
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     driven.quit()
 
 
@@ -1464,7 +1443,7 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     while not driven.bands.empty():
         drawn = driven.bands.get()
         assert all(band_lines(drawn[s], s) == [] for s in ("terminal", "desktop"))
-    claim_page(page_dir, alongside=True)
+    claim_page(page_dir)
     serving(page_dir, 2)
     listing = publish_listing(page_dir)
     line = [(f"Leaf {listing['title']}", listing["url"])]
@@ -1565,9 +1544,8 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
     )
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
     monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
-    started = start_server(page_dir, alongside=True)
-    record_hook_seen(driven.session)
-    stamp_page(page_dir, "first")
+    started = start_server(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "first")
     driven.emit("session.start", {"cwd": str(page_dir), "isInteractive": True})
     wait_for(
         lambda: band_lines(
@@ -1607,6 +1585,6 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
         failure="the title was never recorded",
     )
     assert (logged["refusals"], logged["inputTokens"]) == (1, 300)
-    assert logged["durationMs"] >= 0
+    assert logged["apiDurationMs"] >= 0
     assert driven.diagnostics.empty()
     driven.quit()

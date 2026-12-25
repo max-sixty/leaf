@@ -26,7 +26,6 @@ from leaf_support import (
     read_events,
     read_observations,
     run_leaf,
-    stamp_page,
     start_server,
 )
 
@@ -266,7 +265,7 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
         monkeypatch.setenv("PI_SESSION_ID", driven.session)
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
         started = start_server(page_dir)
-        stamp_page(page_dir, "first")
+        run_leaf("page", "stamp", page_dir, "--text", "first")
         driven.emit(
             "tool_result",
             tool_name="bash",
@@ -320,10 +319,11 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
         )
         assert (
             logged["model"],
+            logged["costUsd"],
             logged["inputTokens"],
             logged["outputTokens"],
             logged["refusals"],
-        ) == ("openai-codex/gpt-6.1-sol", 210, 7, 1)
-        assert logged["durationMs"] >= 0
+        ) == ("openai-codex/gpt-6.1-sol", 0.00048, 210, 7, 1)
+        assert logged["apiDurationMs"] >= 0
     finally:
         driven.quit()

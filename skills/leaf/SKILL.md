@@ -208,10 +208,9 @@ Whenever the user returns, the page should be the one you would write today for 
 work as it now stands. Each time the work moves on, as when the user redirects it
 or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
-sentences that mention the change: open work and open questions fill the column,
-answered questions become settled records, and finished work shrinks to
-its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
-current").
+sentences that mention the change. Move whatever is finished or answered below
+everything still open, cut to its outcome (`references/authoring-revisions.md`, "Keep the
+current page current").
 Work the user agreed to opens on that agreement: each decision in a line, theirs and any
 of yours they might have made differently, with their reason where they went against your
 advice. When something turns out different from it, say there what was agreed, what is

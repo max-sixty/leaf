@@ -2399,6 +2399,17 @@
       opacity: 0;
     }
   }
+  /* Its words take a press where the notice opens something (transport/notifications.ts,
+     `opens`). */
+  .lf-fp-peek[data-lf-presses] {
+    pointer-events: auto;
+    cursor: pointer;
+    @media (hover: hover) {
+      &:hover {
+        color: var(--lf-ink);
+      }
+    }
+  }
 
   @media screen and (width <= 30rem) {
     .lf-floating-panel {

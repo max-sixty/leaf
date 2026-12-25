@@ -5,7 +5,7 @@ what a person would have met: every dialog, the page as it changed, and the term
 
 It is `dev/trial/first-page/run.py` of `claude/task-ymo6xx`, whose header says how it works,
 with this trial's arms, project and request, in auto mode. ARM is `today` (2f0dd99c5e),
-`soon` (72cd480121), `soon-2` (34712ec417) or `soon-3` (1e6b1acfe3). Runs 1 to 3 came
+`soon` (72cd480121), `soon-2` (34712ec417) `soon-3` (1e6b1acfe3) or `ships` (4442d5ec94). Runs 1 to 3 came
 before those wordings: 2 was `soon` at f93a1ac543, and all three had the merge base as `main`.
 
 Each run has a TMPDIR of its own, since HyperKitty's suite keeps its search index's files
@@ -31,6 +31,7 @@ ARMS = {
     "soon": "/home/plugins/c",
     "soon-2": "/home/plugins/d",
     "soon-3": "/home/plugins/e",
+    "ships": "/home/plugins/f",
 }
 MODELS = {"sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
 REQUESTS = {
@@ -38,10 +39,18 @@ REQUESTS = {
         "hyperkitty",
         "Walk me through this branch so I can review it, in Leaf.",
     ),
+    "small": (
+        "django-mailman3",
+        "Walk me through this branch so I can review it, in Leaf.",
+    ),
 }
 # Each review's branch name, base and head. glab's is the second parent of merge
 # 497b962cf, from where it left main: 3 files, +206/-31.
-BRANCHES = {"walk": ("disable-archive-search", "a7b043b4", "ef686841")}
+BRANCHES = {
+    "walk": ("disable-archive-search", "a7b043b4", "ef686841"),
+    # HyperKitty's sibling, whose whole suite takes 7 seconds: bde7bfba and its parent.
+    "small": ("validate-username", "bde7bfba^", "bde7bfba"),
+}
 KEPT = (
     "HTTPS_PROXY https_proxy NO_PROXY no_proxy NODE_EXTRA_CA_CERTS "
     "SSL_CERT_FILE REQUESTS_CA_BUNDLE CURL_CA_BUNDLE ANTHROPIC_BASE_URL"
@@ -106,6 +115,13 @@ def prepare(home: Path, arm: str, request: str, log: Path) -> tuple[Path, dict]:
     if request == "review-go":
         # Its modules fetched and its packages built, as for someone who works on it.
         steps += [["cp", "-a", "/home/gotmpl/cache-built", env["GOCACHE"]]]
+    elif request == "small":
+        steps += [
+            ["uv", "venv", "-q", "-p", "3.13", str(work / ".venv")],
+            ["uv", "pip", "install", "-q", "-p", str(work / ".venv"), "-e", str(work)]
+            + ["pytest", "pytest-django", "pytest-cov", "tzdata", "flake8", "isort"]
+            + ["django>=5.0,<5.3", "django-allauth[socialaccount,openid]<65"],
+        ]
     else:
         steps += [
             ["uv", "venv", "-q", "-p", "3.13", str(work / ".venv")],

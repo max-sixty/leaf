@@ -48,6 +48,18 @@ the project's tests; for a suite in the foreground they are when its command ret
 | 6   | today  | 137     | 141        | 135       | 137       | 0.44    | 75    | 94          | 94            | 135         | 41                         |
 | 8   | today  | 255     | 260        | 253       | 255       | 0.46    | all   | 199         | 199           | 253         | 54                         |
 
+## Runs 15 to 17: `ships`, 4442d5ec94
+
+15 and 16 ran together; 17 began as they ended. 17 is `small` in `run.py`: a change of 3
+files, +14 -1, in django-mailman3, whose whole suite takes 7 seconds. Seconds from the
+request, as above.
+
+| Run | Request | Address | Diff drawn | Last page | Last word | Dollars | Tests | Suite ended | Agent read it | On the page | After the later of the two |
+| --- | ------- | ------- | ---------- | --------- | --------- | ------- | ----- | ----------- | ------------- | ----------- | -------------------------- |
+| 15  | walk    | 71      | 79         | 251       | 261       | 0.57    | all   | 189         | 223           | 251         | 28                         |
+| 16  | walk    | 243     | 246        | 241       | 243       | 0.45    | all   | 192         | 192           | 241         | 49                         |
+| 17  | small   | 134     | 137        | 133       | 134       | 0.48    | all   | 34          | 34            | 133         | 99, with the only page     |
+
 ## What `tabulate.py` prints
 
 This covers runs 1 to 9. Run 2 is counted with `soon`, and "Minutes, turn" includes the rig's 20 quiet seconds.

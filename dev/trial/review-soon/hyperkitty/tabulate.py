@@ -149,6 +149,7 @@ def finished() -> list[dict]:
         "soon": 1,
         "soon-2": 2,
         "soon-3": 3,
+        "ships": 4,
         "walk": 0,
         "sonnet": 0,
         "opus": 1,

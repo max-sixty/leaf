@@ -1895,6 +1895,41 @@ test("a widget whose first draw throws null reports one failure", async () => {
   }
 });
 
+test("a view that gives drawRoot what stands in the root, not the root, is told what to return", async () => {
+  const Keyed = Html.component({
+    name: "Keyed",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      drawRoot(
+        h,
+        /** @type {any} */ (
+          () => withKeys(h, { title: "Keyed", rows: [] }, () => h.div.children("drawn"))
+        ),
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Keyed);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="keyed-${tags}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error.message);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /drawRoot's callback returns the root it is given/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
   const { errors, deliver, el, mountedTree } = await mountThrower("bad");
   try {

@@ -2525,7 +2525,10 @@ test(
             () => {
               (window as ChromeTestWindow).__cover!(330);
               const panel = document.querySelector(".lf-floating-panel")!;
-              heard(panel.getBoundingClientRect().top < 384);
+              // Once the next frame is drawn.
+              requestAnimationFrame(() =>
+                setTimeout(() => heard(panel.getBoundingClientRect().top < 384)),
+              );
             },
             { once: true },
           ),

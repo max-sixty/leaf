@@ -1066,7 +1066,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ]) {
           const refused = yield* runMainCli(["delivery", ...args], { env });
           assert.strictEqual(refused.exitCode, 1, refused.stderr);
-          assert.isString(JSON.parse(refused.stdout).error);
+          assert.include(refused.stdout, moved);
+          if (args.includes("--no-ack")) assert.include(refused.stdout, kept);
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

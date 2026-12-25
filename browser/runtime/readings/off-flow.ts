@@ -240,7 +240,8 @@ export const revealOnShrink = Layer.effectDiscard(
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
         if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
+        else
+          landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
       });
     };
     const stopInputs = onUserInput(() => (turned = null));

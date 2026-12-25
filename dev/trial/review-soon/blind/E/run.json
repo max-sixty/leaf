@@ -1,0 +1,66 @@
+{
+  "request": "Walk me through this branch so I can review it, in Leaf.",
+  "address_sent_at": 137.5,
+  "versions_went_live_at": [
+    135.2
+  ],
+  "page_as_read": [
+    {
+      "read_from_the_page_at": 141.4,
+      "text": "00141.txt",
+      "picture": "00141.jpg"
+    },
+    {
+      "read_from_the_page_at": 142.3,
+      "text": "00142.txt",
+      "picture": "00142.jpg"
+    }
+  ],
+  "tests": [
+    {
+      "ran": "timeout 500 python -m pytest -q -p no:cacheprovider hyperkitty/tests/views/test_search.py hyperkitty/tests/views/test_thread.py hyperkitty/tests/test_templatetags.py",
+      "command_sent_at": 16.5,
+      "command_ended_at": 16.8,
+      "result_reached_the_agent_at": 16.8,
+      "moved_to_background": false,
+      "output_from_the_result_on": "ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 timeout 500 $V/bin/python -m pytest -q -p no:cacheprovider -c /dev/null --rootdir=. --ds=hyperkitty.tests.settings_test hyperkitty/tests/views/test_search.py hyperkitty/tests/views/test_thread.py hyperkitty/tests/test_templatetags.py",
+      "command_sent_at": 37.5,
+      "command_ended_at": 56.7,
+      "result_reached_the_agent_at": 56.7,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 failed, 74 passed, 88 warnings, 32 subtests passed in 15.51s\n?? example.html"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 timeout 300 $V/bin/python -m pytest -q -p no:cacheprovider -c /dev/null --rootdir=. --ds=hyperkitty.tests.settings_test hyperkitty/tests/views/test_search.py -k parse_error -W ignore",
+      "command_sent_at": 59.4,
+      "command_ended_at": 64.0,
+      "result_reached_the_agent_at": 64.0,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 failed, 7 deselected in 1.94s"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 $V/bin/python -m pytest -q -p no:cacheprovider -c /dev/null --rootdir=. --ds=hyperkitty.tests.settings_test hyperkitty/tests/views/test_search.py hyperkitty/tests/views/test_thread.py hyperkitty/tests/test_templatetags.py -W ignore",
+      "command_sent_at": 73.7,
+      "command_ended_at": 94.1,
+      "result_reached_the_agent_at": 94.1,
+      "moved_to_background": false,
+      "output_from_the_result_on": "75 passed, 32 subtests passed in 15.63s"
+    }
+  ],
+  "messages": [
+    {
+      "at": 57.5,
+      "text": "I'm checking the one test failure and a stray `example.html` against `master`, then I'll build the review page."
+    },
+    {
+      "at": 137.5,
+      "text": "The branch walkthrough is ready: [address]\n\nTwo things to settle on the page before merging: search off also stops the hourly index update, although the docs say it doesn't, and it hides the \"Reattach this thread\" link even though manual reattach still works. The tests in the three changed files pass (75, on Django 4.2), but I didn't run the rest of the suite, Django 5.2 or a browser test of the app, and I haven't changed anything in the repository."
+    }
+  ],
+  "turns_ended_at": [
+    137.5
+  ]
+}

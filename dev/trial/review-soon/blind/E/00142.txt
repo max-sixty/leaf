@@ -1,0 +1,403 @@
+One setting turns archive search off. Two behaviors don’t match its description.
+
+Branch disable-archive-search, one commit (ef686841, SATOH Fumiyasu) against master, for issue #569 (I haven’t read the issue). The search gating itself looks right. Settle index updates and the reattach link before merging.
+
+What an admin gets
+
+An admin adds HYPERKITTY_ARCHIVE_SEARCH_ENABLED = False. The default is True.
+
+A person…	With search off	Where
+opens any page	No search box in the top bar	templates
+visits a search URL	404, before any query is built	views
+calls reattach-suggest	404; on a private list the access check still runs first	views
+opens the reattach page by URL	No parent search; entering a thread ID still works	templates
+is an owner or staff on a thread	“Reattach this thread” link is gone	question
+relies on the hourly index job	Job does nothing	question
+Should turning search off also stop the hourly index update?
+
+The docs added by this commit say the setting “does not disable search-index creation or updates”, and the settings comment says it works independently of “index updates”. The code skips the hourly job:
+
+hyperkitty/jobs/
+update_index.py
++4 −1
+22 unmodified lines
+23
+23
+Update the full-text index
+24
+24
+"""
+25
+25
+26
+from django.conf import settings
+27
+26
+28
+from django_extensions.management.jobs import BaseJob
+27
+29
+28
+30
+from hyperkitty.lib.utils import run_with_lock
+5 unmodified lines
+34
+36
+    when = "hourly"
+35
+37
+36
+38
+    def execute(self):
+37
+        run_with_lock(update_index, remove=False)
+39
+        if getattr(settings, "HYPERKITTY_ARCHIVE_SEARCH_ENABLED", True):
+Contradicts doc/install.rst and example_project/settings.py. No test covers this line.
+40
+            run_with_lock(update_index, remove=False)
+The monthly update_and_clean_index job is not gated, so indexing doesn’t fully stop either.
+After search is turned back on, the hourly job resumes from the newest indexed message, so it normally catches up. From reading the code (not tested): running update_index_one_list while search is off could move that point past other lists’ unindexed mail.
+
+I’d keep indexing: it is what the docs promise, and turning search back on then needs no catch-up. Once you pick, I’ll make the edit and leave it uncommitted.
+
+Keep indexing while search is off
+
+Remove the check from the job. The docs become true; sites keep paying for indexing.
+
+Stop indexing while search is off
+
+Gate the monthly job too, correct the docs and comment, and add a test. After re-enabling, admins may need to run an index update.
+
+Leave the branch as it is
+
+Hourly stops, monthly runs, and the docs stay wrong.
+
+Should owners still see “Reattach this thread” with search off?
+
+The commit message promises to preserve manual reattachment, and the reattach page does still accept a thread ID. But the only template link to that page is now hidden, so an owner has to type the URL ending in /reattach.
+
+hyperkitty/templates/hyperkitty/threads/
+right_col.html
++4 −0
+1 unmodified line
+2
+2
+{% load hk_generic %}
+3
+3
+{% load cache %}
+4
+4
+{% export_allowed as export_allowed %}
+5
+{% search_enabled as search_enabled %}
+5
+6
+6
+7
+<!-- right column -->
+7
+8
+<section id="thread-overview-info">
+65 unmodified lines
+73
+74
+    {% if user.is_staff or user.is_superuser or user_is_owner %}
+74
+75
+    <div class="card border-danger">
+75
+76
+        <div class="card-body">
+77
+            {% if search_enabled %}
+78
+            {# TODO: Since the thread re-attach feature currently depends on archive search, the link is kept disabled. #}
+The comment says the feature depends on search. Only the suggestions do: reattach.html keeps the manual field, and test_reattach_manual_with_search_disabled posts to it successfully.
+76
+79
+            <div><i class="fa fa-fw fa-plug"></i>
+77
+80
+               <a href="{% url 'hk_thread_reattach' mlist_fqdn=mlist.name threadid=thread.thread_id %}"
+78
+81
+                  >{% trans "Reattach this thread" %}</a>
+79
+82
+            </div>
+83
+            {% endif %}
+80
+84
+            <div><i class="fa fa-fw fa-trash"></i>
+81
+85
+               <a href="{% url 'hk_thread_delete' mlist_fqdn=mlist.name threadid=thread.thread_id %}"
+82
+86
+                  >{% trans "Delete this thread" %}</a>
+
+I’d show the link, since the page behind it works. Once you pick, I’ll make the edit and leave it uncommitted.
+
+Show the link
+
+Drop the condition and the TODO, and add a test. Owners reattach by thread ID.
+
+Keep the link hidden
+
+Manual reattach stays available only to someone who knows the URL; the docs should say so.
+
+The rest of the change, in reading order
+1. Endpoints refuse requests
+
+This is the real enforcement; the templates only hide controls. I found no other view that queries the search index.
+
+2 files
+hyperkitty/views/
+search.py
++3 −0
+37 unmodified lines
+38
+38
+39
+39
+def search(request):
+40
+40
+    """ Returns messages corresponding to a query """
+41
+    if not getattr(settings, "HYPERKITTY_ARCHIVE_SEARCH_ENABLED", True):
+42
+        raise Http404("Archive search is disabled.")
+43
+41
+44
+    mlist_fqdn = request.GET.get("mlist")
+42
+45
+    if mlist_fqdn is None:
+43
+46
+        mlist = None
+hyperkitty/views/
+thread.py
++3 −0
+448 unmodified lines
+449
+449
+450
+450
+@check_mlist_private
+451
+451
+def reattach_suggest(request, mlist_fqdn, threadid):
+452
+    if not getattr(settings, "HYPERKITTY_ARCHIVE_SEARCH_ENABLED", True):
+453
+        raise Http404("Archive search is disabled.")
+454
+452
+455
+    mlist = request.mlist
+453
+456
+    thread = get_object_or_404(Thread, mailinglist=mlist, thread_id=threadid)
+454
+457
+2. Templates hide the forms
+
+A new template tag reads the setting. reattach.html never declares search_enabled itself: it inherits it from base.html, and the reattach page test confirms that works. The other search form, in search_results.html, is only reachable through the gated view.
+
+3 files
+hyperkitty/templates/hyperkitty/
+base.html
++3 −0
+3 unmodified lines
+4
+4
+{% load hk_generic %}
+5
+5
+{% export_allowed as export_allowed %}
+6
+6
+{% public_profiles_allowed as public_profiles_allowed %}
+7
+{% search_enabled as search_enabled %}
+7
+8
+<!DOCTYPE HTML>
+8
+9
+<html>
+9
+10
+    <head>
+103 unmodified lines
+113
+114
+            </a>
+114
+115
+            {% endif %}
+115
+116
+            {% endif %}
+117
+                {% if search_enabled %}
+116
+118
+                <form name="search" method="get" action="{% url 'hk_search' %}" class="navbar-form navbar-right my-2 my-lg-2 ms-2" role="search">
+117
+119
+                    {% if mlist %}<input type="hidden" name="mlist" value="{{ mlist.name }}" />{% endif %}
+118
+120
+                    <div class="input-group">
+10 unmodified lines
+129
+131
+                    <button class="btn search-button" aria-label="Search"><span class="fa fa-search"></span></button>
+130
+132
+                    </div>
+131
+133
+                </form>
+134
+                {% endif %}
+132
+135
+                <!-- larger viewports -->
+133
+136
+                <ul class="nav navbar-nav auth d-none d-md-flex">
+134
+137
+                    {% if user.is_authenticated %}
+hyperkitty/templates/hyperkitty/
+reattach.html
++4 −0
+21 unmodified lines
+22
+22
+               >{{ thread.subject }}</a>
+23
+23
+            ({% trans "started" %} {{ thread.starting_email.date }}, {% trans "last active:" %} {{ thread.date_active }})
+24
+24
+        </p>
+25
+        {% if search_enabled %}
+25
+26
+        <form action="{% url 'hk_thread_reattach_suggest' mlist_fqdn=mlist.name threadid=thread.thread_id %}"
+26
+27
+              method="GET" class="search">
+27
+28
+            <p>{% trans "Re-attach it to:" %}
+3 unmodified lines
+31
+32
+            </span>
+32
+33
+            </p>
+33
+34
+        </form>
+35
+        {% endif %}
+34
+36
+        <form action="" method="POST">
+35
+37
+            {% csrf_token %}
+38
+            {% if search_enabled %}
+36
+39
+            <ul class="list-unstyled suggestions">
+37
+40
+                <img alt="{% trans 'Loading...' %}" class="ajaxloader" src="{% static 'hyperkitty/img/ajax-loader.gif' %}" />
+38
+41
+            </ul>
+42
+            {% endif %}
+39
+43
+            <ul class="list-unstyled">
+40
+44
+                <li class="manual">
+41
+45
+                    <input type="radio" name="parent" value="" />
+hyperkitty/templatetags/
+hk_generic.py
++6 −0
+328 unmodified lines
+329
+329
+    Defaults to True.
+330
+330
+    """
+331
+331
+    return getattr(settings, 'HYPERKITTY_PUBLIC_PROFILES', True)
+332
+333
+334
+@register.simple_tag()
+335
+def search_enabled():
+336
+    """Return whether archive search is enabled. Defaults to True."""
+337
+    return getattr(settings, 'HYPERKITTY_ARCHIVE_SEARCH_ENABLED', True)
+
+With search off, setup_reattach() still runs, but its search handler is bound to a form that isn’t there, so it sends no request.
+
+3. Settings and docs
+3 files
+doc/
+install.rst
++17 −0
+doc/
+news.rst
++3 −0
+example_project/
+settings.py
++4 −0
+4. Tests
+
+They cover the default, on and off states of the forms and endpoints, re-enabling, the SimpleEngine backend, and manual reattach. They don’t cover the hidden link or the job.
+
+3 files
+hyperkitty/tests/
+test_templatetags.py
++8 −1
+hyperkitty/tests/views/
+test_search.py
++86 −1
+hyperkitty/tests/views/
+test_thread.py
++47 −0
+What I ran
+The three changed test files: 75 tests and 32 subtests passed, on Django 4.2 in a temporary environment.
+flake8 on the changed Python files: no findings.
+Not run: the rest of the test suite, Django 5.2, isort, the docs build, or a browser.
+Claude awaits
+Claude awaits
+Next question
+q
+2

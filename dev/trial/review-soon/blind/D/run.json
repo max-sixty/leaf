@@ -1,0 +1,53 @@
+{
+  "request": "Walk me through this branch so I can review it, in Leaf.",
+  "address_sent_at": 114.4,
+  "versions_went_live_at": [
+    112.5
+  ],
+  "page_as_read": [
+    {
+      "read_from_the_page_at": 118.4,
+      "text": "00118.txt",
+      "picture": "00118.jpg"
+    }
+  ],
+  "tests": [
+    {
+      "ran": ".venv/bin/python -m pytest -q -p no:cacheprovider hyperkitty/tests/views/test_search.py hyperkitty/tests/views/test_thread.py hyperkitty/tests/test_templatetags.py",
+      "command_sent_at": 17.9,
+      "command_ended_at": 41.9,
+      "result_reached_the_agent_at": 41.9,
+      "moved_to_background": false,
+      "output_from_the_result_on": "75 passed, 89 warnings, 32 subtests passed in 21.35s\n?? example.html"
+    },
+    {
+      "ran": ".venv/bin/python -m pytest -q -s -p no:cacheprovider -W ignore hyperkitty/tests/views/test_zz_probe.py -k test_probe",
+      "command_sent_at": 50.9,
+      "command_ended_at": 58.4,
+      "result_reached_the_agent_at": 58.4,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 passed, 22 deselected in 2.18s"
+    },
+    {
+      "ran": ".venv/bin/python -m pytest -q -s -p no:cacheprovider -W ignore hyperkitty/tests/views/test_zz_probe.py -k test_probe",
+      "command_sent_at": 61.6,
+      "command_ended_at": 65.2,
+      "result_reached_the_agent_at": 65.2,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 passed, 22 deselected in 2.23s"
+    }
+  ],
+  "messages": [
+    {
+      "at": 47.5,
+      "text": "The tests for the changed areas pass (75). I'm now clearing a file the test run left behind and checking a few gaps between the docs and the code before building your review page."
+    },
+    {
+      "at": 114.4,
+      "text": "The review page is built and being served. I'm handing it over now.\n\nThe walkthrough is ready: [address]\n\nIt goes through the commit in reading order, with comments you can leave on any diff line. Two things contradict the branch's own install docs: the \"Reattach this thread\" link disappears when search is off, and the hourly job stops indexing. The page asks you how to settle each.\n\nThe search, thread and template-tag tests pass (75), but I didn't run the full suite, linters or HyperKitty in a browser. I haven't changed the branch's code."
+    }
+  ],
+  "turns_ended_at": [
+    114.5
+  ]
+}

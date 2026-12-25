@@ -351,7 +351,11 @@ const publishClaimUnderLog = Effect.fnUntraced(function* (
   claim: PageClaim,
 ): Effect.fn.Return<
   PageClaim,
-  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  | RefusedError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | Claims
 > {
   const claims = yield* Claims;

@@ -24,6 +24,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
@@ -65,7 +66,7 @@ export interface ClaimsService {
   readonly publish: (
     pageDir: string,
     claim: PageClaim,
-  ) => Effect.Effect<PageClaim, ClaimsError>;
+  ) => Effect.Effect<PageClaim, RefusedError | ClaimsError>;
   readonly remove: (pageDir: string) => Effect.Effect<void, ClaimsError>;
   readonly read: (
     pageDir: string,
@@ -218,13 +219,24 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         };
       });
 
+      const isActive = Effect.fn("Claims.isActive")(function* (
+        resolved: ResolvedClaim | null | undefined,
+      ): Effect.fn.Return<boolean> {
+        if (resolved === null || resolved === undefined) return false;
+        const { claim, session } = resolved;
+        if (!isSessionLive(session) || session.generation !== claim.generation) {
+          return false;
+        }
+        return yield* harnesses.ownerLives(session.owner, session, claim.id);
+      });
+
       const publish = Effect.fn("Claims.publish")(function* (
         pageDir: string,
         claim: PageClaim,
-      ): Effect.fn.Return<PageClaim, ClaimsError> {
+      ): Effect.fn.Return<PageClaim, RefusedError | ClaimsError> {
         const canonical = yield* resolveCanonical(pageDir);
         const payloadPath = home.claimPath(canonical);
-        return yield* fileLock.withLock(home.claimsLockPath, () =>
+        const commit = fileLock.withLock(home.claimsLockPath, () =>
           Effect.gen(function* () {
             const previous = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
             const toWrite: PageClaim =
@@ -243,6 +255,24 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
               yield* dropLocator(previous.id, payloadPath);
             }
             return toWrite;
+          }),
+        );
+        return yield* fileLock.withLock(home.sessionLockPath(claim.id), () =>
+          Effect.gen(function* () {
+            const session = yield* sessions.readLifecycle(claim.id);
+            if (yield* isActive({ claim, session })) return yield* commit;
+            const pid =
+              isSessionLive(session) && session.owner.kind === "pid"
+                ? session.owner.pid
+                : undefined;
+            const remedy =
+              pid === undefined ? undefined : yield* withFsPath(sandboxRemedy);
+            return yield* new RefusedError({
+              reason:
+                remedy === undefined
+                  ? "the prepared acquisition no longer has a live session"
+                  : `the session's process (${pid}) is not visible here: ${remedy}`,
+            });
           }),
         );
       });
@@ -306,17 +336,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           resolved.push({ claim: stored, session: session ?? null });
         }
         return resolved;
-      });
-
-      const isActive = Effect.fn("Claims.isActive")(function* (
-        resolved: ResolvedClaim | null | undefined,
-      ): Effect.fn.Return<boolean> {
-        if (resolved === null || resolved === undefined) return false;
-        const { claim, session } = resolved;
-        if (!isSessionLive(session) || session.generation !== claim.generation) {
-          return false;
-        }
-        return yield* harnesses.ownerLives(session.owner, session, claim.id);
       });
 
       const namesSession = Effect.fn("Claims.namesSession")(function* (

@@ -741,4 +741,25 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,
   );
+
+  it.live("refuses a claim for a session whose process has gone", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      const env = {
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        CLAUDE_PID: "999999999",
+      };
+      const made = yield* runMainCli(["page", "init", page], { env });
+      assert.strictEqual(made.exitCode, 0, made.stderr);
+      const claimed = yield* runMainCli(["page", "claim", page], { env });
+      assert.strictEqual(claimed.exitCode, 1, claimed.stdout);
+      assert.include(claimed.stdout, "no longer has a live session");
+      const listed = yield* runMainCli(["page", "list"], { env });
+      assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

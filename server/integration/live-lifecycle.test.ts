@@ -29,6 +29,7 @@ import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
+import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { Thread } from "../agents/thread";
 import { threadCommand } from "../commands/thread";
@@ -49,6 +50,7 @@ import { activateSource } from "../records/activation";
 import { readObservations } from "../records/observations";
 import { PageServices } from "../serving/service-record";
 import { canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 
 interface SseFrame {
   readonly event: string;
@@ -693,7 +695,10 @@ describe("integration/live-lifecycle", () => {
           // #1: Stale inactive claims (e.g. from a prior session generation after
           // release/restart) MUST NOT block claiming a new page without `--alongside`.
           const claimAStored = (yield* claims.read(canonA))!.claim;
-          yield* claims.publish(canonA, { ...claimAStored, generation: "stale-gen-0" });
+          yield* PAGE_CLAIM.write((yield* StateHome).claimPath(canonA), {
+            ...claimAStored,
+            generation: "stale-gen-0",
+          });
           yield* claims.remove(canonB);
           const claimedC = yield* cmdClaim(canonC);
           assert.strictEqual(claimedC.session, session1);

@@ -1297,6 +1297,60 @@ test("a sent form with one setting asked again keeps the rest", async ({
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 });
 
+for (const drawn of ["boxes", "a list"])
+  test(`a new version picks what a script had disabled in ${drawn}`, async ({
+    page,
+    serve,
+  }) => {
+    const boxes = drawn === "boxes";
+    const source = (picked: string[], restated = "") => {
+      const options = ["walk", "kayak", "canyon"].map((outing) => {
+        const on = picked.includes(outing);
+        return boxes
+          ? `<label><input type="checkbox" name="outing" value="${outing}"${on ? " checked" : ""}> ${outing}</label>`
+          : `<option${on ? " selected" : ""}>${outing}</option>`;
+      });
+      const field = boxes
+        ? options.join("")
+        : `<label>Outings <select name="outing" multiple>${options.join("")}</select></label>`;
+      return leafPage(
+        "Outings",
+        `<h1>Outings</h1><lf-playground id="outings" label="Which two?"${restated}><form>${field}<button>Send</button></form><p id="count"></p></lf-playground>
+<script type="module">
+  const form = document.querySelector("#outings form");
+  const draw = () => {
+    const options = [...form.querySelectorAll("input, option")];
+    const picked = options.filter((option) => option.checked || option.selected);
+    for (const option of options)
+      option.disabled = picked.length > 1 && !picked.includes(option);
+    const count = document.getElementById("count");
+    const says = picked.map((option) => option.value).join() || "none";
+    if (count.textContent !== says) count.textContent = says;
+  };
+  form.addEventListener("input", draw);
+  draw();
+</script>`,
+      );
+    };
+    const served = await openLive(serve, page, source([]));
+    const option = (value: string) =>
+      page.locator(`#outings :is([value=${value}], option:text-is("${value}"))`);
+    if (boxes) {
+      await option("kayak").check();
+      await option("canyon").check();
+    } else await page.getByLabel("Outings").selectOption(["kayak", "canyon"]);
+    await expect(option("walk")).toHaveJSProperty("disabled", true);
+    await sending(page, "the outings", () => btn(page, "Send").click());
+
+    const next = source(["walk", "kayak"], " restated");
+    await publish(served, page, 2, next, "the canyon is shut");
+    for (let pass = 0; pass < 2; pass += 1) {
+      await expect(page.locator("#count")).toHaveText("walk,kayak");
+      await expect(option("canyon")).toHaveJSProperty("disabled", true);
+      await reloadReady(page);
+    }
+  });
+
 test("words sent while the next version waits do not come back", async ({
   page,
   serve,

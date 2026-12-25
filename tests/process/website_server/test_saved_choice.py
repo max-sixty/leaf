@@ -12,6 +12,7 @@ PAGE = """<main>
 <lf-playground id="scale"><form><fieldset><button type="button">Soft</button></fieldset>
 <footer><button>Save</button><button type="reset">Reset</button></footer></form></lf-playground>
 <lf-options id="when"><lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option></lf-options>
+<lf-deck id="cards"><section><lf-options id="card"><lf-option id="keep">Keep</lf-option></lf-options></section></lf-deck>
 </main>"""
 ANSWER = paragraph("this", "do that")
 
@@ -21,9 +22,10 @@ ANSWER = paragraph("this", "do that")
     [
         ("scale", {"values": {}}, ("Reset</button>", "</footer>")),
         ("when", {"value": ["now"]}, ("Now", "</lf-option>")),
-        ("when", {"value": [], "words": ["On Monday"]}, ("</lf-options>", "</main>")),
+        ("when", {"value": [], "words": ["On Monday"]}, ("</lf-options>", "<lf-deck")),
+        ("card", {"value": ["keep"]}, ("</lf-options>", "<lf-deck")),
     ],
-    ids=["a form", "an option", "their own words"],
+    ids=["a form", "an option", "their own words", "a card in a deck"],
 )
 def test_an_answer_goes_where_the_visitor_pressed(widget, detail, around):
     """And the next one to the same control takes its place, wherever that puts it."""
@@ -33,7 +35,9 @@ def test_an_answer_goes_where_the_visitor_pressed(widget, detail, around):
     assert after.lstrip().startswith(around[1])
 
     again = with_answer(
-        page, {"widget": widget, "detail": {"value": ["later"]}}, paragraph("it", "stop")
+        page,
+        {"widget": widget, "detail": {"value": ["later"]}},
+        paragraph("it", "stop"),
     )
     assert again.count("demo-choice") == 1
     assert "You chose it" in again

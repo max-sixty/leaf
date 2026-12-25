@@ -17,6 +17,7 @@ import turbohtml
 
 from leaf.agents.presence import read_work
 from leaf.base.event_reader import read_events
+from leaf.source.structure import splice
 
 LONGEST = 110
 """The most characters both arguments take together. A playground keeps five lines after
@@ -37,31 +38,36 @@ def paragraph(chose: str, would: str) -> str:
 
 def with_answer(source: str, press: dict, answer: str) -> str:
     """`source` with `answer` after the last button of the form `press` sent, as the last
-    thing inside the option it picked, or else right after its control."""
+    thing inside the option it picked, or else right after its control. A deck turns to
+    its next card once one is answered, and is often as tall as the window, so a control
+    in a deck has its answer above the deck."""
     page = turbohtml.parse(source, scripting=True, source_locations=True)
     control = page.select_one(f'[id="{press["widget"]}"]')
+    deck = control.closest("lf-deck")
     picked = [
         option
         for option in control.find_all("lf-option")
         if option.attrs.get("id") in press["detail"].get("value", ())
     ]
-    if buttons := control.select("form button"):
+    if deck is not None:
+        control = deck
+        at = deck.source_location.start_tag.start_offset
+    elif buttons := control.select("form button"):
         at = buttons[-1].source_location.end_tag.end_offset
     elif picked:
         at = picked[-1].source_location.end_tag.start_offset
     else:
         at = control.source_location.end_tag.end_offset
     earlier = control.select(".demo-choice")
-    after = next((e for e in control.next_siblings if isinstance(e, type(control))), None)
-    if after is not None and after.has_class("demo-choice"):
-        earlier.append(after)
+    for beside in (control.previous_siblings, control.next_siblings):
+        nearest = next((e for e in beside if isinstance(e, type(control))), None)
+        if nearest is not None and nearest.has_class("demo-choice"):
+            earlier.append(nearest)
     edits = [(at, at, f"\n{answer}")]
     for element in earlier:
         location = element.source_location
         edits.append((location.start_tag.start_offset, location.end_tag.end_offset, ""))
-    for start, end, words in sorted(edits, reverse=True):
-        source = source[:start] + words + source[end:]
-    return source
+    return splice(source, edits)
 
 
 @click.command()
@@ -77,24 +83,23 @@ def main(control: str, chose: str, would: str) -> None:
         )
     page_dir = Path.cwd()
     events = {event["id"]: event for event in read_events(page_dir)}
-    owed = [
-        events[answer["input"]]
+    owed = {
+        event["widget"]: event
         for answer in read_work(page_dir, list(events.values())).answers
         if answer["answer"]["kind"] == "status"
-    ]
-    presses = [event for event in owed if event["widget"] == control]
-    if not presses:
-        waiting = ", ".join(event["widget"] for event in owed) or "none"
+        for event in (events[answer["input"]],)
+    }
+    if control not in owed:
+        waiting = ", ".join(owed) or "none"
         raise click.ClickException(
             f"no press on {control!r} waits for an answer; controls whose press does: {waiting}"
         )
+    press = owed[control]
     index = page_dir / "index.html"
-    before = index.read_text(encoding="utf-8")
     index.write_text(
-        with_answer(before, presses[-1], paragraph(chose, would)), encoding="utf-8"
+        with_answer(index.read_text(encoding="utf-8"), press, paragraph(chose, would)),
+        encoding="utf-8",
     )
-    for press in presses:
-        ended = subprocess.run(["leaf", "task", "status", ".", press["id"], "done"])
-        if ended.returncode:
-            index.write_text(before, encoding="utf-8")
-            sys.exit(ended.returncode)
+    sys.exit(
+        subprocess.run(["leaf", "task", "status", ".", press["id"], "done"]).returncode
+    )

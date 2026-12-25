@@ -109,7 +109,8 @@ Give it two short phrases that finish those sentences, at most 110 characters to
 - The agent's own next step, going by what this page says the agent will do.
 
 Edit nothing for a saved choice: the page already keeps their settings. The visitor sees
-these words only on the page, never in `final`.
+these words only on the page, never in `final`, and `leaf task status` ends the event with
+nothing shown. If Leaf says that one is still unanswered, run `answer-choice` for it.
 
 A suggested rewording that they accepted or rejected gets no such answer: write it into
 the page as `handling` says, and end its task with `leaf task status . <the event's id>

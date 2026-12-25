@@ -15,9 +15,10 @@ import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
+import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
-import { collapse, pagePassages } from "../source/passages";
+import { collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -1159,7 +1160,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .withLock(
       pageDir,
       () =>
-        withActivatedPage(pageDir, ({ activation, activeReading }) =>
+        withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
           Effect.gen(function* () {
             const current = sameBasis(yield* turnBasis(sessionId), asked);
             if (activation.error !== null) {
@@ -1167,15 +1168,16 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
             } else {
               const { reading: before } = yield* loadRevision(pageDir, startRevision);
               const beforeText = passagesLines(
-                pagePassages(before.document, before.registry),
+                pageReading(before, tx.events, startRevision).passages(),
               );
               const afterText =
                 activeReading !== null
                   ? passagesLines(
-                      pagePassages(
-                        activeReading.reading.document,
-                        activeReading.reading.registry,
-                      ),
+                      pageReading(
+                        activeReading.reading,
+                        tx.events,
+                        activeReading.revision,
+                      ).passages(),
                     )
                   : "";
               changes = diffChanges(beforeText, afterText);

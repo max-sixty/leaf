@@ -1109,15 +1109,12 @@ export const passagesLines = (passages: Passages): string => {
 export const pagePassagesText = (reading: PageWorkReading): string => {
   if (reading.active === null) return "";
   const page = reading.work.durable.page;
-  const words = page !== null ? loggedWords(page.projection) : undefined;
-  const passages = pagePassages(
-    reading.active.reading.document,
-    reading.active.reading.registry,
-    {
-      decided: words?.decided,
-      rewrites: words?.rewrites,
-    },
-  );
+  const passages =
+    page !== null
+      ? page.passages()
+      : pagePassages(reading.active.reading.document, reading.active.reading.registry, {
+          popoversOpen: true,
+        });
   return passagesLines(passages);
 };
 

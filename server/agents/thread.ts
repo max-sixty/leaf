@@ -605,8 +605,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           const post = (txn: PageTransactionHandle, checked: SourceCheck | null) =>
             Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
-              const owner = holder?.claim.id ?? null;
+              // The last logical owner, even after session end or process restart;
+              // another session's claim supersedes delivered references, liveness does not.
+              const recorded = yield* claims.read(txn.pageDir);
+              const owner = recorded?.claim.id ?? null;
 
               if (address.ref !== undefined) {
                 const respondsId = address.responds ?? "";

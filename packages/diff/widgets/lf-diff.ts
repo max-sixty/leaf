@@ -2589,7 +2589,6 @@ function fileRows(
       seat ? threadOutlet(h, row.key, coordinateOf(path, row)) : null,
     ];
   });
-  const numbers = `calc(${columns * (digits + 1)}ch + ${opener ? "var(--lf-diff-opener)" : "var(--lf-diff-head-inset)"})`;
   // The block is its source's overlay focus face (surfaces.css, `data-lf-focus-face="over"`):
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
@@ -2603,14 +2602,12 @@ function fileRows(
         .pipe(asReadingRegion({ name: "" }))
         .attr("role", "region")
         .attr("aria-label", path || "diff")
-        // What a landing brings into view clears the numbers, which stick over the code.
-        .attr("style", `scroll-padding-inline-start: calc(${numbers} + 2ch);`)
         .children(
           h.div
             .class("lf-diff-rows")
             .attr(
               "style",
-              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: ${numbers};`,
+              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${columns * (digits + 1)}ch + ${opener ? "var(--lf-diff-opener)" : "var(--lf-diff-head-inset)"});`,
             )
             .children(rows),
         ),

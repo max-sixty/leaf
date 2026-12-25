@@ -181,8 +181,9 @@ const land = (
 };
 
 // A destination's landing margin on one side. A range has none of its own and takes the
-// larger of those of the elements it starts and ends with, so a side list's run of a
-// group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `showTab`).
+// larger of those of the elements it starts and ends with, or whose words it does, so a
+// side list's run of a group's label and a tab keeps the room the tab's ring needs
+// (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
 function scrollMargin(where             , side             = "Top")         {
   if (!(where instanceof Range))
     return (
@@ -190,9 +191,14 @@ function scrollMargin(where             , side             = "Top")         {
         getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
       ) || 0
     );
+  const { startContainer, startOffset, endContainer, endOffset } = where;
   const edges = [
-    where.startContainer.childNodes[where.startOffset],
-    where.endContainer.childNodes[where.endOffset - 1],
+    startContainer instanceof Text
+      ? startContainer.parentElement
+      : startContainer.childNodes[startOffset],
+    endContainer instanceof Text
+      ? endContainer.parentElement
+      : endContainer.childNodes[endOffset - 1],
   ].filter((edge) => edge instanceof Element);
   return edges.length ? Math.max(...edges.map((edge) => scrollMargin(edge, side))) : 0;
 }

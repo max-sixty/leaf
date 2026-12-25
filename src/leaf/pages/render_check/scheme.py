@@ -35,9 +35,6 @@ _FORCED_LAYOUT = (
 _REORDERED_MICROTASKS = (
     '[JavaScript Warning: "The execution of microtasks on this page was reordered'
 )
-_UNRECOGNIZED_INTERACTIVE_WIDGET = (
-    'Viewport argument key "interactive-widget" not recognized and ignored.'
-)
 _SAMPLE_PATH = re.compile(r"/api/samples/[0-9a-f]{32}")
 
 
@@ -59,8 +56,6 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
         and message.text.startswith(_FORCED_LAYOUT)
         and _in_frame(said["url"])
     ):
-        return None
-    if message.type == "error" and message.text == _UNRECOGNIZED_INTERACTIVE_WIDGET:
         return None
     if message.type == "warning" and warnings:
         return Finding("console-warning", values=said)

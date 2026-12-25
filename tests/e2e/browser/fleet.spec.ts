@@ -21,6 +21,7 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
 const FLEET_LAUNCH_HTML = leafPage(
   "Fleet",
@@ -729,6 +730,51 @@ test(
     await expect(shown).toHaveAttribute("title", title ?? "");
     await rendered(page);
     expect(await left.evaluate((root) => root.scrollTop)).toBe(900);
+  },
+);
+
+test(
+  "the page in the frame ends above a phone's keyboard",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 402, height: 714 });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+    const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
+      lifetime: "persistent",
+    });
+    // Fleet's own page fills the window (packages/fleet/scripts/start.py).
+    const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
+      "</head>",
+      "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",
+    );
+    const fleet = await serve(start, {
+      packages: ["ui", "fleet"],
+      reading: false,
+      lifetime: "persistent",
+    });
+    const [first] = sessionPages(new URL(fleet.url).origin, { "Cut the film": {} });
+    await listPages(page, [{ ...first, url: film.baseUrl }]);
+    await openPage(page, fleet.url);
+
+    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const cover = (height: number) =>
+      page.evaluate(
+        (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
+        height,
+      );
+    const foot = () => shown.evaluate((frame) => frame.getBoundingClientRect().bottom);
+    await expect.poll(foot).toBe(714);
+    const box = shown
+      .contentFrame()
+      .locator(".lf-floating-panel leaf-text")
+      .filter({ visible: true });
+    await box.click();
+    await expect(box).toBeFocused();
+    await cover(330);
+    await expect.poll(foot).toBe(714 - 330);
+    await cover(0);
+    await expect.poll(foot).toBe(714);
   },
 );
 

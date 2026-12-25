@@ -1630,6 +1630,10 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     events = {event["id"]: event for event in read_events(private)}
     assert events[seeded["choice"]]["detail"]["value"] == ["heat-opt-window"]
     assert events[seeded["comment"]]["text"] == "Saved before the container stopped."
+    # The site answers the choice in words on the page, which goes live as another revision
+    assert seeded["revision"] == max(
+        event["revision"] for event in events.values() if event["kind"] == "activation"
+    )
     assert seeded["revision_name"] == (
         revision_name(private, seeded["revision"]) + ".html"
     )

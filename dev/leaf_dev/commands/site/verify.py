@@ -385,6 +385,7 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
 # Runs only in a verifier-owned container. It writes files as the agent does, and posts to
 # the container's own server, whose private routes the Worker also uses: an event posted
 # there starts no turn, and `fail` settles it, so the page owes no answer when it stops.
+# Settling a choice writes the site's own words beside it, in a new revision.
 SAVED_STATE_PAGE = f"""
 import json, os
 from pathlib import Path
@@ -428,6 +429,7 @@ if active["revision"] == before:
     raise RuntimeError(f"the revised document did not activate: {state.get('source_error')}")
 choice = write("choice", kind="action", widget="heat-first", verb="choose", detail={"value": ["heat-opt-window"]}, answered=True)
 comment = write("comment", kind="comment", text="Saved before the container stopped.")
+active = ask("api/state")["active"]
 print(json.dumps({"revision": active["revision"], "revision_name": Path(active["url"]).name, "comment": comment, "choice": choice, "stylesheet": stylesheet}))
 """
     )

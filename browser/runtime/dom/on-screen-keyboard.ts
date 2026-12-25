@@ -22,10 +22,12 @@ import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
+import { renderedParent } from "../lib/shadow-tree.js";
 import { typesText } from "./focus-targets.js";
 import { focused } from "./focus.js";
 import { clickOwed } from "./press.js";
 import {
+  fixedInWindow,
   layoutWindow,
   setAboveKeyboard,
   stuckBox,
@@ -100,12 +102,21 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
   }),
 );
 
+// Whether `node` stands in a box fixed over the page, to the window or to an anchor.
+const fixedOver = (node: Element) => {
+  for (let at: Element | null = node; at; at = renderedParent(at))
+    if (fixedInWindow(at)) return true;
+  return false;
+};
+
 /** Keep the page still as the keyboard rises for `field`, whose `editable` is taking
  * focus.
  *
  * An iPhone's or iPad's browser scrolls the page until the focused element stands midway
- * down the window the keyboard leaves, even in a box fixed to the window, which that
- * scroll can't move, and leaves the page there once the keyboard goes. It reads where the
+ * down the window the keyboard leaves, even in a box fixed over the page, and leaves the
+ * page there once the keyboard goes. That scroll can't move a box fixed to the window, and
+ * carries one anchored in the page off with the words it stands beside, which Leaf brings
+ * back as far as they need (readings/off-flow.ts, `revealOnShrink`). Safari reads where the
  * element stands as the tap ends, before the next frame. So until that frame, which draws
  * the field in its place, the element stands midway down, pressed flat enough to fit
  * there. Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over
@@ -113,8 +124,8 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
  * pixels. Where that is wrong, the page moves by half the error. */
 export function holdPage(field: HTMLElement, editable: HTMLElement) {
   // Focus can leave a field and come back before the frame, and then it is held already.
-  if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field))
-    return;
+  if (!MAC || !coarsePointer.matches || field.style.transform) return;
+  if (!stuckBox(field) && !fixedOver(field)) return;
   const left = Math.floor((window.screen.height * 0.44) / visualViewport.scale);
   const middle = Math.min(windowHeight(), left) / 2;
   const { top, height } = field.getBoundingClientRect();

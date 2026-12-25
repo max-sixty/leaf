@@ -1879,19 +1879,16 @@ test(
     const page = await browser.newPage(IPHONE_15);
     await page.setViewportSize({ width: 402, height: 714 });
     await page.addInitScript(OVERLAID_KEYBOARD);
-    // `reveal` is how far Safari scrolls the page as its keyboard rises, to show a box that
-    // stood beside the question's foot.
-    for (const [id, top, reveal] of [
-      ["tall", -6, 0],
-      ["tall", 12, 0],
-      ["tall", 76, 413],
-      ["tall", 140, 0],
-      ["tall", 600, 0],
-      ["short", 45, 0],
-      ["short", 67, 0],
-      ["boxed", 45, 0],
+    for (const [id, top] of [
+      ["tall", -6],
+      ["tall", 12],
+      ["tall", 140],
+      ["tall", 600],
+      ["short", 45],
+      ["short", 67],
+      ["boxed", 45],
     ] as const) {
-      await test.step(`${id} at ${top}, revealed by ${reveal}`, async () => {
+      await test.step(`${id} at ${top}`, async () => {
         const question = page.locator(`#${id}`);
         const head = question.getByRole("heading");
         await openPage(page, served.url);
@@ -1903,17 +1900,12 @@ test(
         await question.getByRole("button", { name: /^Comment/ }).tap();
         const field = page.locator(".lf-anchored-comment-box leaf-text");
         await expect(field).toBeFocused();
-        await page.evaluate((by) => {
-          scrollBy(0, by);
-          (window as ChromeTestWindow).__cover!(330);
-        }, reveal);
+        await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
         await expect
           .poll(async () => {
             const box = (await field.boundingBox())!;
             const words = (await head.boundingBox())!;
-            const apart =
-              box.y + box.height <= words.y || words.y + words.height <= box.y;
-            return apart && box.y >= 0 && words.y >= 0 && words.y < 200;
+            return box.y >= 0 && box.y + box.height <= words.y && words.y < 200;
           })
           .toBe(true);
         await rendered(page);
@@ -2220,12 +2212,12 @@ test(
 );
 
 // As its keyboard rises, an iPhone scrolls the page until the element that took focus
-// stands midway down what the keyboard leaves, as it stood when the tap ended, though the
-// panel is fixed to the window. The panel's field stands there until the next frame, a long
-// draft pressed flat enough to fit, so the page stays; that frame draws it in its place,
-// showing the same words. A field in the page is left to Safari.
+// stands midway down what the keyboard leaves, as it stood when the tap ended, though its
+// box is fixed over the page. The panel's field and the comment box's stand there until the
+// next frame, a long draft pressed flat enough to fit, so the page stays; that frame draws
+// each in its place, showing the same words. A field in the page is left to Safari.
 test(
-  "the panel's field stands where an iPhone would scroll it",
+  "a field over the page stands where an iPhone would scroll it",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const page = await browser.newPage(IPHONE_15);
@@ -2238,7 +2230,9 @@ test(
         await serve(
           leafPage(
             "Phone",
-            '<h1>Phone</h1><p>One line.</p><leaf-text id="inline"></leaf-text>',
+            '<h1>Phone</h1><p>One line.</p><leaf-text id="inline"></leaf-text>' +
+              '<lf-group id="roof"><h2>Which roof?</h2><lf-options id="roof-pick">' +
+              '<lf-option id="roof-felt" label="Felt">Felt</lf-option></lf-options></lf-group>',
           ),
         )
       ).url,
@@ -2319,6 +2313,18 @@ test(
 
     const inline = await tapped(page.locator("#inline"));
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
+
+    await page
+      .locator("#roof")
+      .getByRole("button", { name: /^Comment/ })
+      .tap();
+    const beside = page.locator(".lf-anchored-comment-box leaf-text");
+    await expect(beside).toBeFocused();
+    await writeField(beside, "A line.");
+    await rendered(page);
+    const comment = await tapped(beside);
+    expect(comment.taken.middle).toBeCloseTo(middle, 0);
+    expect(comment.drawn.middle).toBeCloseTo(comment.rest.middle, 0);
   },
 );
 

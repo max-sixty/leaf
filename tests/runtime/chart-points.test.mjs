@@ -971,7 +971,7 @@ test("a point leaves out how its mark is painted unless a column says it", () =>
   assert.deepEqual(painted("size"), [
     "week w1",
     "hours 21",
-    "kind features",
     "size 12",
+    "kind features",
   ]);
 });

@@ -197,19 +197,11 @@ def served_page_listing(
 
 
 class _FoldedPage(LivePage):
-    """A live page whose transaction reads a fold's inputs rather than a directory:
-    no other page is live, and the news token names the fold's log."""
+    """A live page whose transaction reads a fold's inputs rather than a directory,
+    with the news token naming the fold's log."""
 
     def __init__(self, context: PageRead) -> None:
         self.context = context
-
-    def other_pages(self) -> list[dict]:
-        return []
-
-    def layer(self, revision: int | None) -> dict:
-        registry = self.context.registry
-        assert registry is not None, "a fold always pins a registry"
-        return registry["$layer"]
 
     @contextmanager
     def state_read(self):

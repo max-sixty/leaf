@@ -7,6 +7,14 @@
       content="Two designs for a deploy notification, side by side. Raise the number of releases to see which one still works, adjust it, and send your choice to the agent."
     />
     <style>
+      /* In a wide window leaf.page draws its links in the corner, over the top of the
+         page, where the question's comment button stands. */
+      @media (width >= 72rem) {
+        #notification-ask {
+          margin-block-start: var(--lf-sp-4);
+        }
+      }
+
       #notification-simulator {
         min-width: 0;
         container-type: inline-size;

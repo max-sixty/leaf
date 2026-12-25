@@ -1503,8 +1503,14 @@ test("a finger held on a page's button takes its words, and a tap or a drag stil
   finger("mousePressed", at);
   for (const step of [20, 40, 60]) {
     const x = Math.round(at[0]) + step;
-    finger("mouseMoved", [x, at[1]]);
-    await expect(flat).toHaveAttribute("data-dragged-to", String(x));
+    // Sent again until it's heard, since Chromium drops a move that follows another
+    // within 5 ms.
+    await expect
+      .poll(() => {
+        finger("mouseMoved", [x, at[1]]);
+        return flat.getAttribute("data-dragged-to");
+      })
+      .toBe(String(x));
   }
   finger("mouseReleased", [at[0] + 60, at[1]]);
   await rendered(page);

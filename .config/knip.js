@@ -45,6 +45,7 @@ export default {
     "tests/runtime/*.test.mjs",
     "tests/e2e/**/*.spec.ts",
     "tests/e2e/harness/global-setup.ts",
+    "tests/e2e/leaf-host/main.ts",
     ".config/playwright.config.ts",
     "server/main.ts",
     "server/platform/{build,flock-worker,vitest-setup}.ts",

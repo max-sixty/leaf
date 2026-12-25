@@ -346,9 +346,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
     )
     told(page)
     row = panel_control(page, "command:history.undo")
-    expect(row.locator(".lf-fp-label")).to_have_text(
-        "Undo: chose “Keep the mounts” in “Should we keep the mounts?”"
-    )
+    expect(row.locator(".lf-fp-label")).to_have_text("Undo: recorded “choose”")
     expect(row.locator(".lf-fp-value")).to_have_text("just now")
 
     # A comment's words run past the row's line: they stand on it cut, beside the
@@ -599,7 +597,7 @@ def test_an_undo_tints_what_it_took_back_and_its_notice_waits_for_the_next_input
     expect(page.locator("#picks")).to_be_in_viewport()
     page.wait_for_function(TINTED, arg="picks")
     page.evaluate("() => __lfHeld.slice().forEach(motion => motion.finish())")
-    said = "Undone: chose “Keep the mounts”"
+    said = "Undone: recorded “choose”"
     expect_panel_says(page, said)
     page.clock.run_for(render_outbox.notice_ms(page) + 1000)
     expect_panel_says(page, said)

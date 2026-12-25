@@ -1,6 +1,5 @@
 """Document-scoped browser projection and undo readings."""
 
-from leaf.log.action_words import action
 from leaf.log.events import UndoReading, event_coordinate
 from leaf.log.projection import PageReading, StateProjection
 from leaf.records.document_reading import DocumentReading
@@ -50,10 +49,7 @@ def browser_undo_candidates(
     while it is the newest undoable event: an older one is deleted by rewriting it to no
     words (events.md, "Messages").
 
-    The head carries `action`, what an action did in its own document's words
-    (`action_words.action`), so `z` names what it takes in every tab and after a
-    reload. An exact control names the event it shows, and the browser words the
-    other kinds from what it already holds (records/undo.js)."""
+    The browser words each entry from what it already holds (records/undo.js)."""
     candidates = []
     withdrawn = undo_reading.withdrawn
     bookkeeping = kinds_declaring("bookkeeping")
@@ -93,7 +89,5 @@ def browser_undo_candidates(
             item["coordinate"] = list(event_coordinate(event))
         if not candidates and event["id"] == newest:
             item["newest"] = True
-            if event["kind"] == "action":
-                item["action"] = action(event)
         candidates.append(item)
     return candidates

@@ -908,15 +908,14 @@
           "items": { "$ref": "#/$defs/Task" }
         },
         "undo": {
-          "description": "The user's undoable events this document can withdraw, newest first (`served_state.document.browser_undo_candidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest undoable event, and `action` says what that one did when it is an action.",
+          "description": "The user's undoable events this document can withdraw, newest first (`served_state.document.browser_undo_candidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest undoable event.",
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "event": { "$ref": "#/$defs/Event" },
               "coordinate": { "type": "array", "items": { "type": "string" } },
-              "newest": { "const": true },
-              "action": { "$ref": "#/$defs/ActionWords" }
+              "newest": { "const": true }
             },
             "required": ["event"],
             "additionalProperties": false

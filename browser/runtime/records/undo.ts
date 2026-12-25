@@ -19,13 +19,9 @@
    "Undone", Leaf's past participle, never "Undid" with its "I" left out (glossary.md,
    "Reader-facing words"). A thread goes by its name as it stands now, a rewrite
    by the words it replaced, a message by the words it was sent with and a reaction by
-   where it stands, all of which the page already holds. An action whose widget gave
-   it no words (`says`, below) names ids, which are words only in the document it was
-   made in, so the server serves what the head did in that
-   document's words (`action`, `action_words.action`), and the widget goes by its name
-   on this page.
-   An exact control's older entry carries no such reading, so its undo names only the
-   widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
+   where it stands, all of which the page already holds. An action goes by the words its
+   widget gave it (`says`), else by its verb's own name. The age is the gesture's own
+   `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
    data the widget draws was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
@@ -212,7 +208,7 @@ import {
   quotedInline as quoted,
   type Inline,
 } from "../lib/inline.js";
-import { capitalized, labelWords } from "../lib/words.js";
+import { capitalized } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
@@ -251,12 +247,7 @@ import {
   firstReading,
   until,
 } from "../base/state-atom.js";
-import type {
-  CompleteUnion,
-  EventMap,
-  ServedActionWords,
-  ServedState,
-} from "../../types/contract.js";
+import type { CompleteUnion, EventMap, ServedState } from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
 import type { OpenThread, ShowElement } from "./thread/destination.js";
@@ -334,51 +325,6 @@ function widgetNamed(get: AtomRead, id: string | null | undefined): Inline {
   return label ? quoted(label) : `the ${kindWordWith(get, node)}`;
 }
 
-// What an action did, from the server's reading of it in its own document. The verbs
-// are core's: a widget's own verb, such as `move` or `edit`, may read as a noun, so a
-// verb with no record form core knows is quoted as what was recorded.
-function actionWords(
-  get: AtomRead,
-  event: { widget?: string | undefined },
-  action: ServedActionWords | undefined,
-): Inline {
-  const widget = widgetNamed(get, event.widget);
-  switch (action?.form) {
-    case "choice":
-      return joinInline(
-        [
-          `chose ${action.chosen.map((words) => quoted(words)).join(", ") || "nothing"} in `,
-          widget,
-        ],
-        "",
-      );
-    case "move":
-      return joinInline(
-        [
-          `moved ${quoted(action.unit)}${action.to ? ` to ${quoted(action.to)}` : ""} in `,
-          widget,
-        ],
-        "",
-      );
-    case "edit":
-      return joinInline(["edited ", widget], "");
-    case "set": {
-      const value = labelWords(action.value);
-      return value
-        ? joinInline(["set ", widget, ` to ${quoted(value)}`], "")
-        : joinInline(["cleared ", widget], "");
-    }
-    case "answer": {
-      const chosen = action.chosen.map((words) => quoted(words)).join(", ");
-      return joinInline(["answered ", widget, chosen ? ` with ${chosen}` : ""], "");
-    }
-    case "verb":
-      return joinInline([`recorded “${action.verb}” on `, widget], "");
-    default:
-      return joinInline(["updated ", widget], "");
-  }
-}
-
 // Where a reaction stands, as Threads names its anchor.
 function reactionPlace(event: {
   kind: string;
@@ -391,11 +337,7 @@ function reactionPlace(event: {
 }
 
 // What a gesture did, in the words the page holds for it now.
-function gestureWords(
-  get: AtomRead,
-  event: UndoEvent,
-  action: ServedActionWords | undefined,
-): Inline {
+function gestureWords(get: AtomRead, event: UndoEvent): Inline {
   if (event.emoji)
     return joinInline([`${event.emoji} reaction on `, reactionPlace(event)], "");
   switch (event.kind) {
@@ -420,7 +362,7 @@ function gestureWords(
     case "reply":
       return `${event.kind === "comment" ? "commented" : "replied"} ${event.text ? quoted(event.text, 48) : "with a drawing"}`;
     default:
-      return actionWords(get, event, action);
+      return `recorded “${event.verb}”`;
   }
 }
 
@@ -653,13 +595,7 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
 const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
-  // By attempt as well, since an action still in the ledger goes by its pending id.
-  const action = get(runtimeAtoms.undo).find(
-    (entry) =>
-      entry.event.id === event.id ||
-      (event.attempt !== undefined && entry.event.attempt === event.attempt),
-  )?.action;
-  return event.says ?? gestureWords(get, event, action);
+  return event.says ?? gestureWords(get, event);
 };
 // ...and how long ago it was made, as one clause (the header).
 const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>

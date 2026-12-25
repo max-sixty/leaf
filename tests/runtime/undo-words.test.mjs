@@ -1,6 +1,5 @@
-/* What Undo says it took back for a widget's action: what the server reads the action
-   as having done in its own document (`action_words.action`), worded with the widget's
-   name on this page (records/undo.js, `actionWords`). */
+/* What Undo says it took back for a widget's action: the words its widget gave it, else
+   its verb's own name (records/undo.js, `said`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -11,64 +10,38 @@ import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import "./first-answer.mjs";
 
-const set = {
-  kind: "action",
-  widget: "detail",
-  verb: "set",
-  revision: 1,
-  attempt: "set-detail",
-  id: "e1",
-  seq: 1,
-  ts: "2026-11-27T00:00:00Z",
-};
-const done = {
-  ...set,
-  widget: "route",
-  verb: "answer",
-  attempt: "done-route",
-  detail: {},
-};
-let taken = 0;
-// A reading whose undo list holds `event`, read as `action`.
-const reading = (event, action) =>
-  servedState({
-    taken: ++taken,
-    browser: {
-      basis: { through_seq: 1 },
-      views: {
-        1: {
+test("Undo says what the widget called an action, else its verb", async () => {
+  applicationState.identify(1);
+  const { withdraw } = createUndo({ post: () => Promise.resolve({}) });
+  const event = {
+    kind: "action",
+    widget: "detail",
+    verb: "set",
+    detail: { value: "7" },
+    revision: 1,
+    attempt: "set-detail",
+    id: "e1",
+    seq: 1,
+    ts: "2026-11-27T00:00:00Z",
+  };
+  const undone = async (event, taken) => {
+    applicationState.adopt(
+      servedState({
+        taken,
+        browser: {
           basis: { through_seq: 1 },
-          undo: [{ event, newest: true, action }],
+          views: {
+            1: { basis: { through_seq: 1 }, undo: [{ event, newest: true }] },
+          },
         },
-      },
-    },
-  });
-
-document.body.innerHTML =
-  '<div id="detail" aria-label="Detail"></div><div id="route" aria-label="Which route?"></div>';
-applicationState.identify(1);
-const { withdraw } = createUndo({
-  post: () => Promise.resolve({}),
-});
-// What the notice says once Undo has withdrawn `event`, read as `action`.
-const withdrawn = async (event, action) => {
-  applicationState.adopt(reading(event, action));
-  await withdraw(event);
-  return String(readAtom(noticeReadingAtom).message);
-};
-
-test("Undo says the value an action set, and an empty one as cleared", async () => {
-  const setTo = (value) =>
-    withdrawn({ ...set, detail: { value } }, { form: "set", value });
-  assert.match(await setTo("7"), /^Undone: set “Detail” to “7” /);
-  assert.match(await setTo(""), /^Undone: cleared “Detail” /);
-});
-
-test("Undo says what Done answered with, and an empty pick as only answered", async () => {
-  const answered = (chosen) => withdrawn(done, { form: "answer", chosen });
+      }),
+    );
+    await withdraw(event);
+    return String(readAtom(noticeReadingAtom).message);
+  };
+  assert.match(await undone(event, 1), /^Undone: recorded “set” /);
   assert.match(
-    await answered(["Fast path", "Slow path"]),
-    /^Undone: answered “Which route\?” with “Fast path”, “Slow path” /,
+    await undone({ ...event, says: "Set the level to 7" }, 2),
+    /^Undone: Set the level to 7 /,
   );
-  assert.match(await answered([]), /^Undone: answered “Which route\?” /);
 });

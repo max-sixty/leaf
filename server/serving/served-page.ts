@@ -10,7 +10,6 @@
 import { Effect } from "effect";
 import type {
   EventMap,
-  ServedActionWords,
   ServedBrowser,
   ServedEvent,
   ServedMessage,
@@ -35,7 +34,7 @@ import {
   workLists,
 } from "../records/activity";
 import { type EventRecord, type FoldedMessage, agentName } from "../records/events";
-import { actionSummary, history } from "../records/facts";
+import { history } from "../records/facts";
 import {
   type PageReading,
   type StateProjection,
@@ -191,7 +190,6 @@ const browserUndoCandidates = (
     readonly event: ServedEvent;
     readonly coordinate?: ReadonlyArray<string>;
     readonly newest?: true;
-    readonly action?: ServedActionWords;
   }> = [];
   const withdrawn = undoReading.withdrawn;
   const bookkeeping = kindsDeclaring("bookkeeping");
@@ -240,9 +238,6 @@ const browserUndoCandidates = (
       event: servedEvent(event),
       ...(coordinate !== undefined ? { coordinate } : {}),
       ...(isHeadNewest ? { newest: true as const } : {}),
-      ...(isHeadNewest && event.kind === "action"
-        ? { action: actionSummary(event) }
-        : {}),
     });
   }
   return candidates;

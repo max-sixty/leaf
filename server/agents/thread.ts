@@ -873,6 +873,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 repeated: false,
               };
             });
+          yield* presence.readAhead(pageDir);
           const outcome = yield* provide(
             ephemeral
               ? withPageTransaction(pageDir, {}, (txn) => post(txn, null))
@@ -976,6 +977,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           if (text.trim().length === 0) {
             return yield* new RefusedError({ reason: "line text cannot be empty" });
           }
+          yield* presence.readAhead(pageDir);
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
@@ -1007,6 +1009,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const failAnswer: ThreadService["failAnswer"] = Effect.fn("Thread.failAnswer")(
         function* (pageDir, responds, failure, text, options) {
+          yield* presence.readAhead(pageDir);
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {

@@ -68,6 +68,7 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
 
   for (const resolved of held) {
     const pageDir = resolved.claim.page;
+    yield* presence.readAhead(pageDir);
     const reading = yield* withPageTransaction(
       pageDir,
       {},

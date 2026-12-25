@@ -35,6 +35,7 @@ import {
   type PageLog,
   acknowledged,
   loggedIds,
+  readEvents,
   readLockedEvents,
 } from "./events";
 import { type EventRefusedError, eventRefused } from "./findings";
@@ -132,6 +133,8 @@ export const withPageTransaction = <A, E, R>(
     }
 
     const fileLock = yield* FileLock;
+    // Parses the log before taking it, which leaves only what was added since.
+    yield* readEvents(resolvedPageDir).pipe(Effect.ignore);
     return yield* fileLock.withLock(
       eventsPath,
       (lock) =>

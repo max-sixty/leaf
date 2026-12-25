@@ -399,6 +399,7 @@ export class HookTransport extends Context.Service<
           ) {
             continue;
           }
+          yield* presence.readAhead(plan.page);
           yield* provide(
             withPageTransaction(plan.page, { deadline: options?.deadline }, (txn) =>
               fileLock.withLock(

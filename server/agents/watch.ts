@@ -306,6 +306,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const unownedPages: Array<string> = [];
 
         for (const candidate of pages) {
+          yield* presence.readAhead(candidate);
           const readStep = yield* withPageTransaction(
             candidate,
             {},
@@ -547,6 +548,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
         const livePages: Array<string> = [];
         for (const pageDir of watchedPages) {
+          yield* presence.readAhead(pageDir);
           const outcome = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);

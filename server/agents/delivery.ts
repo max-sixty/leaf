@@ -1437,6 +1437,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const batches: Array<DeliveryBatch> = [];
         for (const batch of record.batches) {
           const namedIds = new Set(batch.events.map((e) => e.id));
+          yield* presence.readAhead(batch.page);
           const readOne = yield* withFsPathLock(
             withPageTransaction(batch.page, {}, (txn) =>
               Effect.gen(function* () {
@@ -1929,6 +1930,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const refusals: Array<string> = [];
 
           for (const batch of payload.batches) {
+            if (options?.reads) yield* presence.readAhead(batch.page);
             const outcome = yield* withFsPathLock(
               withPageTransaction(batch.page, {}, (txn) =>
                 receiveOne(txn, batch, sessionId, {

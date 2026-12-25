@@ -1236,17 +1236,35 @@ export class WorkReading {
   }
 }
 
+interface KeptWork {
+  readonly revision: number;
+  readonly length: number;
+  readonly last: string | undefined;
+  readonly reading: WorkReading;
+}
+const keptWork = new WeakMap<SourceReading, KeptWork>();
+
 /**
  * Pure `WorkReading` factory for one log beside a revision (`work_reading.page_work`),
- * taking a defensive copy of `events` with zero mutable global caches.
+ * taking a defensive copy of `events`. The latest reading of each source is kept, so
+ * what a caller works out before it takes the page's log stands once it holds it,
+ * unless the log moved (`Presence.readAhead`).
  */
 export const pageWork = (
   events: ReadonlyArray<EventRecord>,
   source: SourceReading,
   revision: number,
 ): WorkReading => {
+  const { length } = events;
+  const last = events[length - 1]?.id;
+  const kept = keptWork.get(source);
+  if (kept?.revision === revision && kept.length === length && kept.last === last) {
+    return kept.reading;
+  }
   const snapshot = [...events];
-  return new WorkReading(snapshot, source.registry, () =>
+  const reading = new WorkReading(snapshot, source.registry, () =>
     pageReading(source, snapshot, revision),
   );
+  keptWork.set(source, { revision, length, last, reading });
+  return reading;
 };

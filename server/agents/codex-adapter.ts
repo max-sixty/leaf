@@ -440,6 +440,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           const held = yield* claims.list(harness.session);
           let waits = false;
           for (const resolved of held) {
+            yield* presence.readAhead(resolved.claim.page);
             const pageWaits = yield* withPageTransaction(
               resolved.claim.page,
               {},

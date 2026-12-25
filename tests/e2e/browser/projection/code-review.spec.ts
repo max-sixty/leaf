@@ -2,7 +2,7 @@
  *  navigation, filtering, and drafts kept when a source changes. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator } from "@playwright/test";
+import type { Locator } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as ProjectionCodeReview from "../../../in_page/projection_code_review.ts";
 import { openPanelThread, postUserEvent, writeField } from "../../harness/actions.ts";

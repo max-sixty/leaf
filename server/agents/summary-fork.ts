@@ -257,7 +257,6 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
           }).pipe(
             Effect.provideService(Claims, claims),
             Effect.provideService(Presence, presence),
-            Effect.orElseSucceed(() => false),
           ),
       },
     );

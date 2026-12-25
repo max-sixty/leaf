@@ -257,7 +257,7 @@ export interface ThreadService {
     options?: {
       readonly label?: string | undefined;
       readonly fence?:
-        | ((txn: PageTransactionHandle) => Effect.Effect<boolean>)
+        | ((txn: PageTransactionHandle) => Effect.Effect<boolean, ThreadError>)
         | undefined;
     },
   ) => Effect.Effect<EventRecord | null, ThreadError>;

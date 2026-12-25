@@ -248,6 +248,25 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           });
           assert.strictEqual(declined["outcome"], "declined");
 
+          // A range the page refuses fails with its reason, which the agent hears.
+          const refused = yield* summaryTakeAnswer(harness.session, {
+            basis: {
+              kind: "summary",
+              page: pageDir,
+              thread: comment.id,
+              from: comment.id,
+              through: comment.id,
+              inputs: [comment.id],
+              seq: comment.seq,
+            },
+            answer: JSON.stringify({
+              from: comment.id,
+              through: comment.id,
+              text: "They asked.",
+            }),
+          });
+          assert.strictEqual(refused["outcome"], "failed");
+
           // Turn-end check: build pageFacts + forkPrompt + turnEnded.
           const events = yield* readEvents(pageDir);
           const reading = yield* presence.readWork(pageDir, events);

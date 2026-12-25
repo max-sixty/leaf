@@ -159,7 +159,8 @@ export function readWidgetOutput(
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
  *  question wording (`answerWords(value, source, state, get)`, read through the
- *  caller's `get`) and completion checks (`answered(state, source)`), kept names, the
+ *  caller's `get`) and completion checks (`answered(state, source)`), where `source` is
+ *  the element as its author wrote it (`SourceElement`: `source.attrs`), kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names

@@ -98,10 +98,10 @@ function claimDraft(ctx: string, owns: () => boolean) {
 // settles exactly that generation. A refusal withdraws the result and gives the words back
 // (`giveBackRefused`). The store keeps the generation until the log admits it or the
 // user writes on in its draft, which is what a tab that went down with the send recovers
-// from; once the user writes on, the words stand in this document alone until the send
-// is answered. `apart` says whether words written in the draft after the send are
-// composed apart from these, as in a message's box, which the send empties, or over
-// them, as an action's subject shows its outcome to the next edit.
+// from; once the user writes on, this document and the browser's store hold the words
+// (`keepUnsent`) until the send is answered. `apart` says whether words written in the
+// draft after the send are composed apart from these, as in a message's box, which the
+// send empties, or over them, as an action's subject shows its outcome to the next edit.
 const standGesture = (ctx: string, current: ActiveDraft, apart: boolean) => {
   startSending({ ctx, words: current, apart });
   return (sent: unknown) => {

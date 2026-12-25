@@ -17,7 +17,6 @@ import { appendAgentReply, longDiffThread } from "./support.ts";
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const PARAGRAPH = "The soil near the fence stays damp well into spring. ".repeat(6);
-const top = async (locator: Locator) => (await locator.boundingBox())!.y;
 const scrollTop = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
 const DIFF_LINE = 'lf-diff [data-line-type="change-addition"]';

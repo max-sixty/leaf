@@ -14,13 +14,14 @@ test("a layout reading takes a cover's side from the layout viewport", (t) => {
   );
   const restore = Object.getOwnPropertyDescriptors(window.visualViewport);
   t.after(() => {
-    for (const name of ["offsetTop", "pageTop", "height", "scale"])
+    for (const name of ["offsetTop", "pageTop", "width", "height", "scale"])
       Object.defineProperty(window.visualViewport, name, restore[name]);
   });
   // A 900px layout viewport zoomed to three times and panned to show y=600-900.
   const zoomed = {
     offsetTop: 600,
     pageTop: window.scrollY + 600,
+    width: window.visualViewport.width / 3,
     height: 300,
     scale: 3,
   };

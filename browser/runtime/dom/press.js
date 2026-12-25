@@ -45,7 +45,6 @@ import { renderedParent } from "../lib/shadow-tree.js";
 
 
 
-
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
@@ -70,10 +69,12 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // widget's listener runs first.
 let press               = null;
 export const pressing = () => press;
-/** Whether the press has let go and its click is still to come, as while a tap's
- *  `mousedown` moves focus. */
-export const clickOwed = () => press !== null && press.released && !press.clicked;
 const held = createStateAtom(false);
+const owed = createStateAtom(false);
+/** Whether a finger has let go and its click is still to come, read through `get`, as
+ *  while a tap's `mousedown` moves focus. It holds until the press is over where the
+ *  browser owes no click. */
+export const clickOwed = (get          ) => get(owed.atom);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
  *  iPhone sends none for a tap on plain words. */
@@ -124,6 +125,7 @@ function overPress(ended       ) {
   runAtClick(ended);
   press = null;
   held.set(false);
+  owed.set(false);
   for (const over of ended.overs) over();
 }
 const runAtClick = ({ atClick }       ) => {
@@ -214,7 +216,10 @@ function endPress(event       , completed         ) {
   }
   if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
     overSoon(ended);
-  else held.set(false);
+  else {
+    held.set(false);
+    owed.set(event.type !== "click");
+  }
 }
 
 let started = false;
@@ -259,7 +264,7 @@ export function startPressTracking(hooks                     ) {
       (event) => {
         if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
         if (type === "click") endPress(event, true);
-        press.clicked = true;
+        owed.set(false);
         runAtClick(press);
         if (press.released) overSoon(press);
       },
@@ -288,7 +293,6 @@ export function startPressTracking(hooks                     ) {
         overs: [],
         atClick: [],
         released: false,
-        clicked: false,
         clickClaimed: false,
       };
       press = begun;

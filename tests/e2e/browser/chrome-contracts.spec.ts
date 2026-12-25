@@ -2314,7 +2314,19 @@ test(
     await expect(reply).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await rendered(page);
+    // By that click the keyboard is going, so what the press opens stands without it.
+    const atClick = page.evaluate(
+      () =>
+        new Promise((heard) =>
+          document.addEventListener(
+            "click",
+            () => heard(document.documentElement.style.getPropertyValue("--lf-keyboard")),
+            { capture: true, once: true },
+          ),
+        ),
+    );
     await view.locator(".lf-msg-edit").first().tap();
+    expect(await atClick).toBe("");
     await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
   },
 );

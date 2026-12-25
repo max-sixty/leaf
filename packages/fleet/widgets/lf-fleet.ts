@@ -819,9 +819,7 @@ function inRail(reading: RailReading, now: Partial<RailPresence>) {
   const { model } = reading;
   const was = inSidebar(model);
   if (inSidebar({ ...model, ...now }) === was) return now;
-  return was
-    ? { ...now, glide: model.glide + 1 }
-    : { ...now, ...holding(reading) };
+  return was ? { ...now, glide: model.glide + 1 } : { ...now, ...holding(reading) };
 }
 
 /** The Model's fields once `pageKey` is shown. Focus moves into the page where the user

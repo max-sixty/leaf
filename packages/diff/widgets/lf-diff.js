@@ -2593,7 +2593,6 @@ function fileRows(
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
-    .class("lf-diff-code")
     .attr("data-lf-focus-face", "over")
     .children(
       h.code

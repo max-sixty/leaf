@@ -1,6 +1,7 @@
 /* The page's own rules stop at what Leaf draws, unless they mean to reach it: Leaf's
-   chrome (`.lf-chrome`), and inside the page the icons, native controls, disclosures
-   and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
+   chrome (`.lf-chrome`), and inside the page the icons, and the native controls,
+   disclosures and code that wear a class of Leaf's or stand in a box a widget marked as
+   its own drawing (`data-lf-gen`). The page's sheet is unlayered, as this
    one is, so a rule it writes for its own `button` or `summary` would otherwise dress
    each of Leaf's too: a filled, padded button face turns a quiet icon button into a
    solid block, a page's margin on `details` pulls each file of a patch apart, and a
@@ -16,6 +17,12 @@
    on a control of the page's own widget, which wears `.lf-ui` beside it. Some widgets'
    controls, such as a contents link or a filter's row, wear only a class of Leaf's own,
    because `.lf-ui` would keep their words out of a quote (readings/passages.js).
+
+   A widget needn't class each `pre` or `code` it draws in a `data-lf-gen` box: a theme's
+   text rules stop at that box already (build/styles.mjs, `THEME_LIMIT`), and a page's
+   for these elements do too, reaching again what the author wrote inside it, such as a
+   note in a patch. A scoped rule beats any unscoped one of its weight, so this one leaves
+   out the chrome, whose own rules dress bare elements.
 
    On an icon in the page, and on the shapes in it, it weighs an id, which the unmatched
    `#\#` gives it, since a page scopes the rules for its own drawings to what holds them
@@ -58,6 +65,11 @@
 svg[data-lf-icon][class^="lf-"]:not(.lf-chrome *, #\#),
 svg[data-lf-icon][class^="lf-"]:not(.lf-chrome *, #\#) * {
   all: revert-layer;
+}
+@scope ([data-lf-gen]:not(.lf-chrome *)) to ([data-lf-authored], [data-lf-content="markup"], .lf-markdown-body) {
+  :is(a, button, code, details, input, label, pre, select, summary, textarea) {
+    all: revert-layer;
+  }
 }
 /* Chromium 152, which Antigravity Desktop embeds, crashes its renderer when it
    evaluates `revert-layer` on `overflow` or `overflow-clip-margin` of a `<select>`

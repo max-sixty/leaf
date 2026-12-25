@@ -73,7 +73,7 @@ def test_a_shared_server_that_answers_badly_says_no_dialog_is_open(
     ],
 )
 def test_a_private_app_server_stops_when_its_process_exits(tmp_path, ending):
-    """A page server's title request holds its App Server on a daemon thread, which
+    """A widget's completion holds its App Server on a page server's daemon thread, which
     never unwinds when the page server exits, whether by an exit or by ending itself
     at once, as it does when its service ends; the server, in a session of its own,
     would run on with no socket anyone can find."""

@@ -124,7 +124,7 @@ def private_app_server(
     sets its working directory and keeps a log; other callers use a temporary log.
 
     The server runs in a session of its own and never exits by itself, and a block
-    on a daemon thread, as a page server's title request is, never reaches its
+    on a daemon thread, as a widget's completion in a page server is, never reaches its
     `finally` when the process exits. So each running server is also stopped at
     exit (`stop_private_app_servers`), on a SIGTERM or SIGHUP in a process that
     turns them into an exit (`leases.release_on_termination`), and as a page server

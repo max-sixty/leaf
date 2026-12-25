@@ -443,8 +443,7 @@ def test_packages_and_panel_share_threads_through_gestures_and_authored_content(
       return {reading: cloned, frozen: allFrozen(reading), same: node.sameReading, topic: node.topic};
     }""")
     assert record["frozen"] and record["same"]
-    # `nameOf` keeps the opening words' safe inline markup (`lib/inline.js`).
-    assert record["topic"] == [{"tag": "strong", "children": ["Decision"]}]
+    assert record["topic"] == "Decision"
     root, reply = record["reading"]["threads"][0]["msgs"]
     assert root["text"] == "**Decision**" and root["body"]["text"].strip() == "Decision"
     assert reply["body"]["document"] == {"thread": "question", "message": "answer"}

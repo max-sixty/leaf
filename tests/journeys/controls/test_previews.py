@@ -618,7 +618,7 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
     browser, serve, theme
 ):
     """Echoed inline markup (`<code>`, emphasis) in the image viewer, link previews,
-    contents outline, gloss tooltips, settled options, Threads, Questions, and Activity
+    contents outline, gloss tooltips, settled options, an open thread, Questions, and Activity
     renders through `.lf-phrasing` with the same inline-code face as the authored page in
     every theme."""
     body = f"""
@@ -751,15 +751,11 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
     )
     put_preview_away(page)
 
-    # 5. Floating panel Threads list + thread quote header & quoted passage
+    # 5. Floating panel's Threads list, then a thread's quote header & quoted passage
+    # A thread's name is its opening words as plain text.
     row = thread_row(page, thread_id)
-    expect(row.locator(".lf-phrasing code")).to_have_text("page check --render")
-    assert (
-        page.evaluate(
-            style_of,
-            f'.lf-fp-thread[data-lf-key="{thread_id}"] .lf-phrasing code',
-        )
-        == authored
+    expect(row.locator(".lf-fp-label")).to_contain_text(
+        "Why does page check --render differ?"
     )
     open_panel_thread(page, thread_id)
     expect(

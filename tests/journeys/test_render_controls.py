@@ -851,7 +851,9 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     )
     summary = views["summary"].locator(f'{PANEL_THREAD}[data-lf-thread="c1a39980"]')
     expect(summary).to_be_visible()
-    expect(views["summary"].locator(".lf-fp-title")).to_have_text("Afternoon workshop")
+    expect(views["summary"].locator(".lf-fp-title")).to_contain_text(
+        "Workshop planning: how should we use the afternoon?"
+    )
 
     page.locator("#overview-sample").evaluate(
         "sample => sample.scrollIntoView({block: 'start', behavior: 'instant'})"

@@ -936,12 +936,12 @@
      `font: var(--lf-font-small)`, or by inheriting its holder's.
      A rule that names a font takes its weight with it. Only a run that keeps its
      holder's font sets a weight (400, 500 or 600), to stand out from the words around
-     it or back into them, as a pending thread name does inside a title. A box centres
-     its words by layout, never with a line as tall as itself, so every leading is a
-     font's. `leaf-css/interface-font` fails a rule that sets a face of its
-     own, so a new face is added here, beside the others. The faces a thread's words
-     take, `--lf-font-message`, `--lf-font-name` and `--lf-font-goal`, are declared above
-     instead, on the root and each chrome part, so a density leaves them alone. */
+     it or back into them. A box centres its words by layout, never with a line as
+     tall as itself, so every leading is a font's. `leaf-css/interface-font` fails a
+     rule that sets a face of its own, so a new face is added here, beside the others.
+     The faces a thread's words take, `--lf-font-message`, `--lf-font-name` and
+     `--lf-font-goal`, are declared above instead, on the root and each chrome part, so a
+     density leaves them alone. */
   --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button */
   /* A segmented control's choices, at the weight a chosen one takes, so choosing
      never widens its words: a dial's depths, a shot's views. */

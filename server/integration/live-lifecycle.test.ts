@@ -271,6 +271,7 @@ describe("integration/live-lifecycle", () => {
         );
 
         // 3–6. Start live PageServer, POST comment, await Unix socket wake, and deliver via real hook.
+        let namedAsItCloses: unknown = "the server hasn't ended";
         const livePhase = yield* inLive(
           Effect.gen(function* () {
             assert.deepStrictEqual(yield* queuedAgentLines(sessionId), []);
@@ -291,7 +292,13 @@ describe("integration/live-lifecycle", () => {
 
             const endFiber = yield* Effect.forkScoped(
               managed.waitUntilEnded.pipe(
-                Effect.ensuring(Scope.close(serverScope, Exit.void)),
+                Effect.ensuring(
+                  pageServices.runningServer(canonDir).pipe(
+                    Effect.map((running) => (namedAsItCloses = running)),
+                    Effect.ignore,
+                    Effect.andThen(Scope.close(serverScope, Exit.void)),
+                  ),
+                ),
               ),
             );
 
@@ -582,6 +589,8 @@ describe("integration/live-lifecycle", () => {
               ),
               "SIGTERM interrupt must record server_exit with reason 'signal'",
             );
+            // A start must not answer with this server's address while it closes.
+            assert.isUndefined(namedAsItCloses);
             assert.isUndefined(yield* pageServices.runningServer(canonDir));
 
             // 9. Settle claim via `page close` and verify `page claim` + `page release` round-trip.

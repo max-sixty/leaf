@@ -2,7 +2,7 @@
 
 make 1, with site 0a and 0b: mended in 222ead263
 make 2: mended in 6cf085261
-make 3: mended in 55d3bfef3. It exits 1, as an unreadable `--file` does, where it was 2.
+make 3: mended in 55d3bfef3. It exits 1, as an unreadable `--file` does, where it was 2. That status is the maintainer's to reverse.
 read 8 (export onto a folder): mended in 937a48dde
 make 4: mended in d2a424ccc
 make 5: left to `claude/bun-mend-advice`

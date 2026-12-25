@@ -12,7 +12,7 @@ import {
   Path,
   type PlatformError,
   Schema,
-  type Scope,
+  Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -366,7 +366,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   codexPath: string,
   options?: {
     readonly onReady?: (() => Effect.Effect<void>) | undefined;
-    readonly maxPasses?: number | undefined;
   },
 ): Effect.fn.Return<
   number,
@@ -407,11 +406,17 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const adapterPath = home.sessionLeasePath(harness.session, "adapter");
       const startLockPath = home.sessionStartLockPath(harness.session);
 
-      const waitLease = yield* leases.takeLease(waitPath, { supersede: true });
+      const watch = yield* Scope.fork(yield* Scope.Scope);
+      const waitLease = yield* leases
+        .takeLease(waitPath, { supersede: true })
+        .pipe(Scope.provide(watch));
       if (Option.isNone(waitLease)) return 0;
 
       const provenance = { protocol: KERNEL_PROTOCOL };
-      let adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
+      const takeAdapterLease = leases
+        .takeLease(adapterPath, { content: provenance })
+        .pipe(Scope.provide(watch));
+      let adapterLease = yield* takeAdapterLease;
       const dialog = yield* makeCodexDialog(harness.session);
 
       if (options?.onReady !== undefined) {
@@ -424,17 +429,15 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         );
         if (!stillHolds) return 0;
         yield* Effect.sleep(Duration.millis(50));
-        adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
+        adapterLease = yield* takeAdapterLease;
       }
       const heldAdapter = adapterLease.value;
 
       const offers = makeOffers(codexPath, harness);
       const servers = new Map<string, ServerStatus>();
       let failures = 0;
-      let passes = 0;
 
-      while (options?.maxPasses === undefined || passes < options.maxPasses) {
-        passes += 1;
+      while (true) {
         const waitStillNamed = yield* waitLease.value.stillNamed.pipe(
           Effect.orElseSucceed(() => false),
         );
@@ -446,7 +449,21 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         }
         const pass = yield* Effect.gen(function* () {
           const held = yield* fileLock.withLock(startLockPath, () =>
-            claims.held(harness.session),
+            claims.held(harness.session).pipe(
+              Effect.tap((pages) =>
+                // A claim that takes this lock next must find no adapter to join.
+                pages.length > 0
+                  ? Effect.void
+                  : Scope.close(watch, Exit.void).pipe(
+                      Effect.andThen(
+                        fs.remove(home.sessionCodexLogPath(harness.session), {
+                          force: true,
+                        }),
+                      ),
+                      Effect.ignore,
+                    ),
+              ),
+            ),
           );
           if (held.length === 0) return "retired" as const;
           let waits = false;
@@ -487,12 +504,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           yield* Effect.sleep(Duration.seconds(retryDelaySeconds(failures)));
           continue;
         }
-        if (pass.value === "retired") {
-          yield* fs
-            .remove(home.sessionCodexLogPath(harness.session), { force: true })
-            .pipe(Effect.ignore);
-          return 0;
-        }
+        if (pass.value === "retired") return 0;
         failures = 0;
 
         const lifecycle = yield* sessions.readLifecycle(harness.session);
@@ -503,14 +515,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           yield* sessions.noteDialog(harness.session, false);
         }
 
-        if (
-          pass.value === "quiet" &&
-          (options?.maxPasses === undefined || passes < options.maxPasses)
-        ) {
-          yield* Effect.sleep(Duration.seconds(1));
-        }
+        if (pass.value === "quiet") yield* Effect.sleep(Duration.seconds(1));
       }
-      return 0;
     }),
   );
 });

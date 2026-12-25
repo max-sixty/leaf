@@ -2009,7 +2009,7 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n"
         "@@ -1 +1 @@\n-old\n+new\n"
     )
-    manifest = leaf("package", "run", "diff", "patch_manifest.py", said=patch)
+    manifest = leaf("package", "run", "diff", "patch_manifest.ts", said=patch)
     leaf("data", "set", str(page), "patch", said=manifest)
 
     assert "+new" in json.dumps(bound_sources(arm, page, state)["patch"]["value"])

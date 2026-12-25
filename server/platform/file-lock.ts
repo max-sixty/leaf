@@ -255,7 +255,7 @@ export class FileLock extends Context.Service<
           worker.postMessage(waiting);
           return Effect.sync(() => {
             interrupted = true;
-            worker.unref();
+            (worker as Worker & { unref(): void }).unref();
           });
         });
 

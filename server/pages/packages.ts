@@ -332,8 +332,8 @@ const readTree = Effect.fnUntraced(function* (
 /**
  * Read a package's `scripts/` tree, refusing a script `package run` could not
  * run apart from the caller's project: uv builds an environment of its own only
- * for a file with an inline metadata block. A subdirectory holds helpers and is
- * not run.
+ * for a Python file with an inline metadata block. A subdirectory holds helpers and
+ * is not run.
  */
 const readScripts = Effect.fn("packages.readScripts")(function* (
   root: string,
@@ -364,8 +364,11 @@ const readScripts = Effect.fn("packages.readScripts")(function* (
   return scripts;
 });
 
-/** The host's `uv`: `$UV`, or else `uv` on `$PATH` or where uv's installer puts it. */
-export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* () {
+/** The host's `uv`, which runs the Python `script`: `$UV`, or else `uv` on `$PATH` or
+ *  where uv's installer puts it. */
+export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
+  script: string,
+) {
   const { home, path, uv } = yield* Config.all({
     home: Config.String("HOME").pipe(Config.withDefault(homeDir())),
     path: Config.String("PATH").pipe(Config.withDefault("")),
@@ -375,8 +378,10 @@ export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
   if (found === null) {
     return yield* new RefusedError({
       reason:
-        `\`leaf package run\` needs uv, and ${uv ? `UV=${quoteSingle(uv)}` : "`uv`"} is no ` +
-        "executable on `$PATH` or in `~/.local/bin`; install uv or set `UV` to its path",
+        `the Python script ${quoteSingle(script)} needs uv, and ` +
+        `${uv ? `UV=${quoteSingle(uv)}` : "`uv`"} is no executable on \`$PATH\` or in ` +
+        "`~/.local/bin`; install uv with " +
+        "`curl -LsSf https://astral.sh/uv/install.sh | sh`, or set `UV` to its path",
     });
   }
   return found;
@@ -734,8 +739,9 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
 });
 
 /**
- * Run one script from a bundled or installed package via `uv run --script`,
- * inheriting stdio and exiting as it does (`leaf package run PACKAGE SCRIPT [ARGS...]`).
+ * Run one script from a bundled or installed package, a `.ts` one on the Bun running
+ * this Leaf and a `.py` one through `uv run --script`, inheriting stdio and exiting as it
+ * does (`leaf package run PACKAGE SCRIPT [ARGS...]`).
  */
 export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
   name: string,
@@ -761,7 +767,7 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
   const scriptsDir = pathService.join(root, SCRIPTS_DIR);
   const available = [
     ...(yield* fs
-      .glob("*.py", { root: scriptsDir })
+      .glob("*.{py,ts}", { root: scriptsDir })
       .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)))),
   ].sort();
   if (!available.includes(script)) {
@@ -772,9 +778,20 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
     });
   }
 
-  const command = ["run", "--quiet", "--script", pathService.join(scriptsDir, script)];
+  const path = pathService.join(scriptsDir, script);
+  // Bun takes the first `--` after a script for itself, so give it one of its own.
+  const [program, ...command] = script.endsWith(".ts")
+    ? [
+        process.execPath,
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        path,
+        "--",
+      ]
+    : [yield* resolveUvBinary(script), "run", "--quiet", "--script", path];
   const exitCode = yield* spawner.exitCode(
-    ChildProcess.make(yield* resolveUvBinary(), [...command, ...args], {
+    ChildProcess.make(program, [...command, ...args], {
       env: { LEAF_BIN: yield* launcher() },
       extendEnv: true,
       stdin: "inherit",

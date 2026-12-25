@@ -1059,7 +1059,7 @@ test("an interactive export reads each source offline", async ({
   await served.setData(
     "review-patch",
     JSON.parse(
-      await runLeaf(["package", "run", "diff", "patch_manifest.py"], session.env, {
+      await runLeaf(["package", "run", "diff", "patch_manifest.ts"], session.env, {
         input: patch,
       }),
     ),

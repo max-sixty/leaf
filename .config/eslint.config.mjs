@@ -1318,6 +1318,7 @@ export default [
       // check` rather than the browser/packages Babel ESLint config below.
       "browser/types/*.ts",
       "hooks/**/*.ts",
+      "packages/*/scripts/**/*.ts",
       "worker/**/*.ts",
       "server/**/*.ts",
       "oxfmt.config.ts",

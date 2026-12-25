@@ -809,17 +809,12 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
 ):
     """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
     session loaded, or prints what isn't a hook's output, pauses every launch the
-    module makes: the band says so, the diagnostic goes to the transcript, its
-    traceback's error first, the follower stays stopped, and the environment stops
-    saying that the module delivers, which the background watch and a `leaf` command
-    that takes a page read. A manually typed `leaf` command still runs. Reloading tries
+    module makes: the band says so, the diagnostic goes to the transcript, the
+    follower stays stopped, and the environment stops saying that the module delivers,
+    which the background watch and a `leaf` command that takes a page read. A manually typed `leaf` command still runs. Reloading tries
     the launcher again, repaired."""
     if failure == "exit":
-        recording_launcher(
-            tmp_path,
-            "printf 'Traceback (most recent call last):\\nTypeError: broken\\n' >&2\n"
-            "exit 1\n",
-        )
+        recording_launcher(tmp_path, "echo 'error: broken' >&2\nexit 1\n")
     elif failure == "garbled":
         recording_launcher(tmp_path, "echo 'not a hook output'\n")
     driven = ClaudeCode(spawn, "cc-hook-failure", {"pluginRoot": str(tmp_path)})
@@ -830,8 +825,7 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "exit":
         assert diagnostic == (
-            "Leaf's UserPromptSubmit hook exited with code 1: TypeError: broken\n"
-            "Traceback (most recent call last):\nTypeError: broken"
+            "Leaf's UserPromptSubmit hook exited with code 1: error: broken"
         )
     else:
         assert diagnostic.startswith("Leaf's UserPromptSubmit hook failed: "), (

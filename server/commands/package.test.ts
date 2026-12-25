@@ -150,6 +150,21 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           'print(json.dumps({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "leaf_bin": os.environ.get("LEAF_BIN")}))',
         ].join("\n") + "\n",
       );
+      yield* fs.makeDirectory(pathService.join(kit, "scripts", "lib"));
+      yield* fs.writeFileString(
+        pathService.join(kit, "scripts", "lib", "status.ts"),
+        "export const status: number = 7;\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(kit, "scripts", "echo.ts"),
+        [
+          'import { status } from "./lib/status.ts";',
+          "const argv: readonly string[] = process.argv.slice(2);",
+          "const { LEAF_BIN: leaf_bin, LEAF_TEST_DOTENV: dotenv = null } = process.env;",
+          "console.log(JSON.stringify({ argv, stdin: await Bun.stdin.text(), leaf_bin, dotenv }));",
+          "process.exitCode = status;",
+        ].join("\n") + "\n",
+      );
       const installRes = yield* runMainCli(["package", "install", kit], { env });
       assert.strictEqual(installRes.exitCode, 0, installRes.stderr);
       const installedDir = (JSON.parse(installRes.stdout.trim()) as { package: string })
@@ -216,6 +231,56 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       });
       assert.strictEqual(failRun.exitCode, 7);
       assert.strictEqual(failRun.stdout.trim(), "out-before-exit");
+
+      // 7. Without `uv`, a TypeScript script runs, and a Python one says how to get it.
+      const bin = pathService.join(tmp, "bin");
+      yield* fs.makeDirectory(bin);
+      yield* fs.symlink(process.execPath, pathService.join(bin, "bun"));
+      const withoutUv = {
+        ...env,
+        HOME: tmp,
+        PATH: bin,
+        UV: undefined,
+        LEAF_TEST_DOTENV: undefined,
+      };
+      // A project's own `.env` and `bunfig.toml` say nothing to the script.
+      const project = pathService.join(tmp, "project");
+      yield* fs.makeDirectory(project);
+      yield* fs.writeFileString(
+        pathService.join(project, ".env"),
+        "LEAF_TEST_DOTENV=leaked\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(project, "bunfig.toml"),
+        'preload = ["./absent.ts"]\n',
+      );
+      for (const args of [
+        ["--help", "-n", "5", "--", "--flag"],
+        ["--", "--stat"],
+        ["--"],
+        [],
+      ]) {
+        const ran = yield* runProcess(
+          yield* launcher(),
+          ["package", "run", "team-kit", "echo.ts", ...args],
+          { cwd: project, env: withoutUv, stdin: "piped-body" },
+        );
+        assert.strictEqual(ran.exitCode, 7, ran.stderr);
+        assert.deepStrictEqual(JSON.parse(ran.stdout), {
+          argv: args,
+          stdin: "piped-body",
+          leaf_bin: yield* launcher(),
+          dotenv: null,
+        });
+      }
+      const python = yield* runMainCli(["package", "run", "team-kit", "echo.py"], {
+        env: withoutUv,
+      });
+      assert.strictEqual(python.exitCode, 1);
+      assert.strictEqual(python.stdout, "");
+      const { error } = JSON.parse(python.stderr);
+      assert.include(error, "'echo.py' needs uv, and `uv` is no executable");
+      assert.include(error, "curl -LsSf https://astral.sh/uv/install.sh | sh");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

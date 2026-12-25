@@ -58,10 +58,13 @@
  * nearest, and ask the question of that landing (`block`): a box taller than its room
  * is shown there only where that landing would move nothing, so travel to a section the
  * user is reading inside, or to a file of a diff they have read down, still lands its
- * opening. Less than a pixel over counts as none (`fits`, `seesWhole`), since the
- * browser gives the room in a box or a window in whole pixels: a message as wide as its
- * thread, 391.43px in 391, read as too wide to show whole, and a box a landing put flush
- * at an edge, as unseen. Only a box growing under the user's keystrokes skips the
+ * opening. Less than a pixel over its room counts as fitting (`fits`), since the browser
+ * gives the room in a box or a window in whole pixels: a message as wide as its thread,
+ * 391.43px in 391, read as too wide to show whole. Such a box can be cut by what it is
+ * over and no more. Its edges are compared at layout precision (lib/keeps.js,
+ * `atLayoutPrecision`): a box a landing put flush at an edge reads back a float's
+ * rounding past it in Firefox, and a reading that counted it unseen would land it again
+ * and enter travel's history. Only a box growing under the user's keystrokes skips the
  * question, keeping its foot in the band as the browser keeps a caret (`keepInBand`).
  * `sideways: false` keeps every box's sideways place, for a landing that aligns what
  * the user is already reading, such as `g z` and a diff's file.
@@ -122,6 +125,7 @@ import {
   shownWindow,
   visibleBand,
 } from "../dom/geometry.js";
+import { atLayoutPrecision } from "../lib/keeps.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
@@ -361,8 +365,14 @@ function seesWhole(
     end: "bottom" | "right",
     length: number,
     size: number,
-  ) =>
-    !fits(length, size) || (seen[start] < want[start] + 1 && seen[end] > want[end] - 1);
+  ) => {
+    const over = Math.max(0, length - size);
+    return (
+      !fits(length, size) ||
+      (atLayoutPrecision(seen[start]) <= atLayoutPrecision(want[start] + over) &&
+        atLayoutPrecision(seen[end]) >= atLayoutPrecision(want[end] - over))
+    );
+  };
   return (
     along("top", "bottom", box.height, room.height) &&
     along("left", "right", box.width, room.width)

@@ -2007,6 +2007,54 @@ test(
   },
 );
 
+test(
+  "the back button on a thread opened from Threads steps back in history without stacking entries",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    appendComment(served, "First question?");
+    appendComment(served, "Second question?");
+    await openPage(page, served.url);
+    await openThreads(page);
+    const rows = page.locator(".lf-fp-thread");
+    await expect(rows).toHaveCount(2);
+    await waitNavIdle(page);
+    const baseIndex = await page.evaluate(() => window.navigation.currentEntry!.index);
+
+    for (let i = 0; i < 2; i += 1) {
+      await rows.nth(i).click();
+      await panelSettled(page, true, "thread");
+      await waitNavIdle(page);
+      expect(await page.evaluate(() => window.navigation.currentEntry!.index)).toBe(
+        baseIndex + 1,
+      );
+      await page.locator(".lf-fp-head .lf-fp-back").click();
+      await panelSettled(page, true, "threads");
+      await waitNavIdle(page);
+      expect(await page.evaluate(() => window.navigation.currentEntry!.index)).toBe(
+        baseIndex,
+      );
+    }
+
+    // After Resolve advances to the next open thread, ‹ still jumps back to the list's entry.
+    await rows.nth(0).click();
+    await panelSettled(page, true, "thread");
+    await waitNavIdle(page);
+    await page.locator(".lf-fp-head .lf-resolve").click();
+    await expect
+      .poll(() => page.evaluate(() => window.navigation.currentEntry!.index))
+      .toBe(baseIndex + 2);
+    await panelSettled(page, true, "thread");
+    await waitNavIdle(page);
+    await page.locator(".lf-fp-head .lf-fp-back").click();
+    await panelSettled(page, true, "threads");
+    await waitNavIdle(page);
+    expect(await page.evaluate(() => window.navigation.currentEntry!.index)).toBe(
+      baseIndex,
+    );
+  },
+);
+
 test("following a thread URL uses native history", async ({ page, serve }) => {
   await openPage(page, (await serveThreadPage(serve)).url);
   const entries = await historyLen(page);

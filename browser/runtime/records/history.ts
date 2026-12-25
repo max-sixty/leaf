@@ -173,7 +173,7 @@ import {
   resumePress,
   visibleFocus,
 } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
@@ -656,6 +656,25 @@ export function pushEntry(url: string | URL | null | undefined, state: unknown =
   write("pushState", state, named(url));
 }
 
+const entryMoved = window.navigation
+  ? eventInvalidation(window.navigation, "currententrychange")
+  : null;
+
+/** Earlier history entries, from the one just behind back to the start. */
+export function earlierEntries(get?: AtomRead) {
+  const current = window.navigation?.currentEntry;
+  if (!entryMoved || !current) return [];
+  get?.(entryMoved);
+  return window.navigation.entries().slice(0, current.index).reverse();
+}
+
+/** Step to the same-document entry `key`, ignoring any later abort. */
+export function traverseToEntry(key: string) {
+  const nav = window.navigation?.traverseTo(key);
+  void nav?.committed?.catch(() => {});
+  void nav?.finished?.catch(() => {});
+}
+
 // A rename renames the entry the user is on, at `url`, or at its own address where
 // `url` is absent. One asked for while a navigation is under way waits for it to end,
 // since a history write aborts the navigation in Chromium and Firefox alike, and a
@@ -1113,7 +1132,8 @@ export function mountHistory({
         // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
-        await stopReadingScrolls();
+        const stopping = stopReadingScrolls();
+        if (stopping) await stopping;
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport

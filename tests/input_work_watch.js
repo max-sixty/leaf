@@ -290,6 +290,43 @@
       requestingSubmit--;
     }
   };
+  // `navigation.traverseTo` queues a trusted `navigate` event outside the activating
+  // callback, just as a form's `submit` follows its button click. Retain the caller's
+  // source for that destination key until its `navigate` fires or settles, and carry a
+  // traversal's source across the `currententrychange` that commits it before `intercept`'s
+  // handler runs.
+  const pendingTraversals = new Map();
+  let committingTraversal = null;
+  if (window.Navigation?.prototype?.traverseTo) {
+    const traverseTo = window.Navigation.prototype.traverseTo;
+    window.Navigation.prototype.traverseTo = function (key, ...args) {
+      const source = current();
+      if (typeof key === "string") pendingTraversals.set(key, source);
+      let result;
+      try {
+        result = traverseTo.call(this, key, ...args);
+      } catch (error) {
+        if (typeof key === "string" && pendingTraversals.get(key) === source)
+          pendingTraversals.delete(key);
+        throw error;
+      }
+      if (typeof key === "string") {
+        const drop = () => {
+          if (pendingTraversals.get(key) === source) pendingTraversals.delete(key);
+        };
+        if (result?.finished) then.call(result.finished, drop, drop);
+      }
+      return result;
+    };
+  }
+  if (window.NavigateEvent?.prototype?.intercept) {
+    const intercept = window.NavigateEvent.prototype.intercept;
+    window.NavigateEvent.prototype.intercept = function (options, ...args) {
+      if (typeof options?.handler === "function")
+        options = { ...options, handler: wrap(options.handler, current()) };
+      return intercept.call(this, options, ...args);
+    };
+  }
   const endDispatch = (source) => {
     finishing.add(source);
     const submitButton = source.event.type === "click" && submitButtonAt(source.node);
@@ -418,6 +455,44 @@
       event.target instanceof window.CloseWatcher
     )
       return beginSource(event, null);
+    // A same-document history traversal, such as Android's or the browser's Back, reaches
+    // the page as navigation's trusted `navigate` event followed by `currententrychange`
+    // as the entry commits: one requested by `traverseTo` carries its caller's source, and
+    // a browser-initiated one is the user's gesture itself.
+    if (
+      event.isTrusted &&
+      event.target === window.navigation &&
+      event.navigationType === "traverse"
+    ) {
+      if (event.type === "navigate") {
+        const key = event.destination?.key;
+        let source;
+        if (typeof key === "string" && pendingTraversals.has(key)) {
+          source = pendingTraversals.get(key);
+          pendingTraversals.delete(key);
+          sources.set(event, source);
+        } else if (event.userInitiated) {
+          source = beginSource(event, null);
+        }
+        if (source !== undefined) {
+          const commit = { key, source };
+          committingTraversal = commit;
+          task(() => {
+            if (committingTraversal === commit) committingTraversal = null;
+          });
+          return source;
+        }
+      } else if (
+        event.type === "currententrychange" &&
+        committingTraversal &&
+        window.navigation.currentEntry?.key === committingTraversal.key
+      ) {
+        const { source } = committingTraversal;
+        committingTraversal = null;
+        sources.set(event, source);
+        return source;
+      }
+    }
     if (
       event.isTrusted &&
       event.type === "submit" &&

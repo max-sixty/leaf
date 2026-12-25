@@ -14,9 +14,11 @@
    switches stay same-document. Top-level pages write `?thread=` and strip any stale
    `#thread=`. As a
    view opens, closes or turns to another thread where the user stands, the entry the
-   user is on is renamed (`followOpenThread`), never added. Escape and the back
-   gesture put a view away by its close request (dom/keyboard/keyboard.ts), so they
-   rename the entry and never traverse. A route that travels to a thread names the entry
+   user is on is renamed (`followOpenThread`), never added. Escape puts a view away by
+   renaming the entry without traversing (except on a thread opened over the menu, where
+   it steps back to the menu as `‹` does), and so does the back gesture
+   (dom/keyboard/keyboard.ts) except on a thread opened over a list, where no close
+   watcher is held so Back traverses to the entry before instead. A route that travels to a thread names the entry
    it adds the same way: the step is written once the view stands open, and the entry
    left keeps the name it had (records/history.js, `prepareEntry`). A seat's thread stands in
    its widget rather than in a view, so its entry names no thread. The composition

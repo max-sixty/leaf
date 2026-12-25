@@ -50,6 +50,7 @@ import {
   appendAgentReply,
   appendComment,
   THREAD_DIFF_PAGE,
+  waitNavIdle,
 } from "../threads/support.ts";
 import {
   ADDRESSED_PAGE,
@@ -1616,6 +1617,106 @@ test("a back gesture takes the step escape would", async ({ browser, serve }) =>
   await backGestureWithBrowserBack(page);
   await keyScopesInPage.waitFor("browserBacks", page, { polling: PROBE_POLL_MS });
   expect(await keyScopesInPage.call("browserBacks", page)).toBe(1);
+});
+
+test("android back returns from a list thread to its list and never reopens a closed panel", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(BROWSER_BACK);
+  await openPage(page, served.url);
+  const host = page.locator(PANEL);
+
+  const androidBack = async () => {
+    const before = await keyScopesInPage.call("browserBacks", page);
+    await backGestureWithBrowserBack(page);
+    await rendered(page);
+    const after = await keyScopesInPage.call("browserBacks", page);
+    if (after > before && (await page.evaluate(() => window.navigation.canGoBack))) {
+      await waitNavIdle(page);
+      await page.goBack();
+      return "traversed" as const;
+    }
+    return after > before ? ("left" as const) : ("closed" as const);
+  };
+
+  // Open Threads, visit thread 1, return via ‹, visit thread 2.
+  await page.locator(".lf-fp-leaf").tap();
+  await panelSettled(page, true, "threads");
+  const rows = page.locator(`${panelView("threads")} .lf-fp-thread`);
+  await expect(rows).toHaveCount(2);
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+
+  await page.locator(".lf-fp-head .lf-fp-back").tap();
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+
+  await rows.nth(1).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+
+  // Back #1 returns to Threads, Back #2 closes the panel, Back #3 leaves the page.
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+  expect(await androidBack()).toBe("left");
+  await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+
+  // Keyboard Escape on a thread opened from Threads still closes the whole panel in one press.
+  await page.locator(".lf-fp-leaf").tap();
+  await panelSettled(page, true, "threads");
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+
+  // Even while the earlier Threads entry still sits behind this entry, a thread opened
+  // from a page badge closes on one Back without reopening Threads.
+  const pin = page.locator('.lf-margin-marker[data-lf-kinds="comment"]').first();
+  await expect(pin).toBeVisible();
+  await pin.tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+
+  // Return to the list entry, open thread 1, resolve it (which opens thread 2), and check
+  // Back unwinds thread 2 → thread 1 → Threads → closed → leaves without reopening.
+  await waitNavIdle(page);
+  await page.goBack();
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  await page.locator(".lf-fp-head .lf-resolve").tap();
+  await expect
+    .poll(() => page.evaluate(() => window.navigation.currentEntry!.index))
+    .toBe(2);
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+  expect(await androidBack()).toBe("left");
 });
 
 test("a close request takes one step at a time", async ({ page, serve }) => {

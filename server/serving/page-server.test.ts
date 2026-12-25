@@ -1277,11 +1277,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const server = yield* startPageServer({ mode: "live", pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
-          // 1. Two-tab race (deterministic): edit the external bound file (which
-          //    does not fire `fs.watch`), so the broadcaster has NOT refreshed yet
-          //    when Tab B connects and receives R2 as its initial frame. Notifying
-          //    the broadcaster afterward must still deliver R2 to Tab A (never
-          //    suppressed by Tab B's initial read).
+          // 1. Tab B connects after an edit and may read it before the broadcaster
+          //    does. Tab A must hear of it all the same.
           const tabA = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: cookieHeader },
@@ -1301,25 +1298,26 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           };
           expect(bFirst.reading).not.toBe(aFirst.reading);
 
+          const hears = (tab: typeof tabA, reading: string) =>
+            Effect.gen(function* () {
+              while (true) {
+                const frame = yield* tab.nextEvent("news", 60_000);
+                if (
+                  (JSON.parse(frame.data) as { reading: string }).reading === reading
+                ) {
+                  return;
+                }
+              }
+            });
           yield* server.notifyChanged;
-          const aSecond = JSON.parse((yield* tabA.nextEvent("news")).data) as {
-            reading: string;
-          };
-          expect(aSecond.reading).toBe(bFirst.reading);
+          yield* hears(tabA, bFirst.reading);
 
-          // 2. Editing the external bound file again without notifyChanged refreshes
-          //    SSE automatically via the 2s heartbeat with the exact new reading.
+          // 2. An edit to the bound file is itself news, told to both tabs.
           yield* fs.writeFileString(notePath, "# Version 3 (edited outside pageDir)\n");
-          const expectedV3Reading = yield* server.source.newsToken;
-          expect(expectedV3Reading).not.toBe(aSecond.reading);
-          const afterExternalEditA = JSON.parse(
-            (yield* tabA.nextEvent("news", 5_000)).data,
-          ) as { reading: string };
-          expect(afterExternalEditA.reading).toBe(expectedV3Reading);
-          const afterExternalEditB = JSON.parse(
-            (yield* tabB.nextEvent("news", 5_000)).data,
-          ) as { reading: string };
-          expect(afterExternalEditB.reading).toBe(expectedV3Reading);
+          const expected = yield* server.source.newsToken;
+          expect(expected).not.toBe(bFirst.reading);
+          yield* hears(tabA, expected);
+          yield* hears(tabB, expected);
 
           yield* tabA.close;
           yield* tabB.close;

@@ -852,7 +852,7 @@
     /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
     --lf-sheen-rest: 0.62;
     --lf-sheen-ink: var(--lf-ink);
-    animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
+    animation: lf-sheen var(--lf-motion-sheen) steps(24) infinite alternate;
   }
   /* A status that asks the user to act reads in its tone's ink, the Leaf icon's colour made
      legible as words, at full strength as the menu's line does, so a request stands
@@ -1043,7 +1043,7 @@
      thread they are at, which the walk opens, shows its own work. */
   .lf-fp-field .lf-stop[data-lf-working]:not([data-lf-current])::before {
     --lf-sheen-ink: var(--lf-accent);
-    animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
+    animation: lf-sheen var(--lf-motion-sheen) steps(24) infinite alternate;
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);

@@ -952,13 +952,13 @@ const applyHandlingClauses = (
 // Delivery Service (`Context.Service`)
 // ============================================================================
 
-type DeliveryInfraError =
+export type DeliveryInfraError =
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
 
-type DeliveryWriteError =
+export type DeliveryWriteError =
   | DeliveryInfraError
   | EventRefusedError
   | DuplicateEventIdError
@@ -1456,10 +1456,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(
-                  batch.page,
-                  err instanceof Error ? err.message : String(err),
-                ),
+                agentFindings.deliveryPageUnread(batch.page, err.message),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1918,7 +1915,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         );
         const commands = work.answers
           .filter((a) => standingIds.has(a.input))
-          .map((a) => answerCommand(a.answer, txn.pageDir));
+          .map((a) => answerCommand(a.answer, txn.pageDir, true));
         return [turns, commands] as const;
       });
 
@@ -1948,7 +1945,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: String(e) }),
+                Effect.succeed({ ok: false as const, error: e.message }),
               ),
             );
             if (outcome.ok) {
@@ -2034,7 +2031,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const record = yield* recordedDelivery(deliveryId);
         const batches = yield* receiveDelivery(record, { reads: true }).pipe(
           Effect.map((list) => list.map(batchToRecord)),
-          Effect.catchTag("PartlyReceivedError", (err) => Effect.succeed(err.batches)),
+          Effect.catchTag("PartlyReceivedError", (err) =>
+            noteFindings(
+              agentFindings.deliveryPartlyAcknowledged(deliveryId, err.reason),
+            ).pipe(Effect.as(err.batches)),
+          ),
         );
         return presented({ id: deliveryId, batches }, null, { printed: true });
       });

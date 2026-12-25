@@ -11,8 +11,8 @@ import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { bindConnection, unbindConnection } from "../serving/connections";
 import { cmdMedia } from "../serving/media";
-import { resolvePageDir } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
+import { pagePath, resolvePageDir } from "../storage/files";
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
@@ -79,7 +79,9 @@ export const pageInitCommand = resultCommand(
   "init",
   {
     dir: Argument.String("dir").pipe(
-      Argument.withDescription("Page directory to create or re-initialize."),
+      Argument.withDescription(
+        "Page directory, or its index.html, to create or re-initialize.",
+      ),
     ),
     packages: Flag.String("package").pipe(
       Flag.atLeast(0),
@@ -105,7 +107,7 @@ export const pageInitCommand = resultCommand(
         });
       }
       const selected = noPackages ? [] : packages.length > 0 ? packages : undefined;
-      return yield* cmdInit(dir, { selected, dryRun });
+      return yield* cmdInit(yield* pagePath(dir), { selected, dryRun });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

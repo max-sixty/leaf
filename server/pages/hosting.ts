@@ -295,7 +295,7 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
   if (summary.owed.length > 0) {
     yield* noteFindings(
       agentFindings.pageOpenOwes(
-        summary.owed.map((item) => answerCommand(item.answer, canonicalDir)),
+        summary.owed.map((item) => answerCommand(item.answer, canonicalDir, true)),
       ),
     );
   }

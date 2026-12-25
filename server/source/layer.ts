@@ -914,20 +914,10 @@ export const layerWidgets = (
 const wrapLayerUnavailable = (reason: string): RefusedError =>
   findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
 
-const PACKAGE_STAMP_FILES = [
-  "registry.json",
-  "theme.css",
-  "shadow.css",
-  "chrome.css",
-  "icon.svg",
-] as const;
-const PACKAGE_STAMP_DIRS = ["widgets", "instructions", "vendor"] as const;
-
 /**
- * Metadata-only fingerprint of the selected packages Leaf doesn't ship: their
- * vocabulary and served asset files (`registry.json`, stylesheets, `icon.svg`,
- * `widgets/`, `instructions/`, `vendor/`). A process keeps the shipped `browser/`
- * and bundled `packages/` it started with, so it never checks those again.
+ * Metadata-only fingerprint of every file in the selected packages Leaf doesn't
+ * ship. A process keeps the shipped `browser/` and bundled `packages/` it started
+ * with, so it never checks those again.
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
@@ -958,21 +948,8 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
     return `sel:${selected.join(",")}`;
   }
 
-  const files: Array<readonly [string, string]> = [];
-  const dirs: Array<{ readonly prefix: string; readonly path: string }> = [];
-
-  for (const pkgRoot of roots) {
-    for (const fileName of PACKAGE_STAMP_FILES) {
-      files.push([`${pkgRoot}/${fileName}`, pathService.join(pkgRoot, fileName)]);
-    }
-    for (const sub of PACKAGE_STAMP_DIRS) {
-      dirs.push({
-        prefix: `${pkgRoot}/${sub}`,
-        path: pathService.join(pkgRoot, sub),
-      });
-    }
-  }
-  return `sel:${selected.join(",")}|${yield* metadataStamp({ files, dirs })}`;
+  const dirs = roots.map((path) => ({ prefix: path, path }));
+  return `sel:${selected.join(",")}|${yield* metadataStamp({ dirs })}`;
 });
 
 /** Words a refusal while reading a page's layer as that layer being unavailable. */

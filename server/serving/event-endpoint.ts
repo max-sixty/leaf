@@ -10,14 +10,13 @@ import { Effect, type FileSystem, type Path, Predicate } from "effect";
 import type { FileLock } from "../platform/file-lock";
 import {
   RefusedError,
-  type SourceFinding,
-  type StructuredFinding,
+  findingToJson,
   localNowIso,
   toStructuredFinding,
 } from "../platform/refusals";
 import { browserCommandError } from "../records/admission";
 import { type EventRecord, requiresAgentAttention } from "../records/events";
-import { EventRefusedError, makeFinding } from "../records/findings";
+import { makeFinding, personWords } from "../records/findings";
 import { withPageTransaction } from "../records/transaction";
 import {
   kernelEventKinds,
@@ -28,12 +27,10 @@ import type { RevisionCache } from "../source/revisions";
 import { servedEvent } from "./served-page";
 import { WakeNotifier } from "./services";
 
-export type EventWireFinding = SourceFinding | StructuredFinding;
-
 export interface EventRejectionBody {
   readonly ok: false;
   readonly error: string;
-  readonly findings: ReadonlyArray<EventWireFinding>;
+  readonly findings: ReadonlyArray<ReturnType<typeof findingToJson>>;
   readonly final: true;
   readonly attempt?: unknown;
 }
@@ -60,32 +57,23 @@ const attemptField = (
   return attempt !== undefined && attempt !== null && attempt !== "" ? { attempt } : {};
 };
 
-/** A final rejection proving this execution appended no event. */
+/**
+ * A final rejection proving this execution appended no event. `error` is shown to the
+ * person whose act it was, and `findings` keep the facts for an agent.
+ */
 export const eventRejection = (
   event: Readonly<Record<string, unknown>>,
-  refusal:
-    | EventRefusedError
-    | RefusedError
-    | {
-        readonly reason: string;
-        readonly findings?: ReadonlyArray<EventWireFinding>;
-      },
+  refusal: Pick<RefusedError, "reason" | "findings">,
   status = 400,
 ): readonly [number, EventRejectionBody] => {
-  const findings =
-    refusal instanceof EventRefusedError
-      ? [toStructuredFinding(refusal.finding)]
-      : "findings" in refusal && refusal.findings !== undefined
-        ? refusal.findings
-        : [];
-  const message =
-    refusal instanceof EventRefusedError ? refusal.message : refusal.reason;
+  const findings = (refusal.findings ?? []).map(toStructuredFinding);
   return [
     status,
     {
       ok: false,
-      error: message,
-      findings,
+      error:
+        findings.length > 0 ? findings.map(personWords).join("\n") : refusal.reason,
+      findings: findings.map((finding) => findingToJson(finding)),
       final: true,
       ...attemptField(event),
     },
@@ -156,7 +144,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     const finding = makeFinding("unknown-kind", { kinds: browserKinds });
     return eventRejection(rawEvent, {
       reason: finding.text,
-      findings: [toStructuredFinding(finding)],
+      findings: [finding],
     });
   }
 
@@ -171,7 +159,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   if (shapeError !== null) {
     return eventRejection(event, {
       reason: shapeError.text,
-      findings: [toStructuredFinding(shapeError)],
+      findings: [shapeError],
     });
   }
 
@@ -185,8 +173,11 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   if (outcome._tag === "Failure") {
     const err = outcome.failure;
     if (err._tag === "EventRefusedError") {
-      const isConflict = err.finding.code === "attempt-conflict";
-      return eventRejection(event, err, isConflict ? 409 : 400);
+      return eventRejection(
+        event,
+        { reason: err.message, findings: [err.finding] },
+        err.finding.code === "attempt-conflict" ? 409 : 400,
+      );
     }
     if (err._tag === "RefusedError") {
       return eventRejection(event, err, 400);

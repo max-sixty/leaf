@@ -299,7 +299,7 @@ describe("commands/page-observations", () => {
         );
         assert.notStrictEqual(perm.exitCode, 0);
         assert.strictEqual(perm.stdout, "");
-        assert.include(perm.stderr, "PermissionDenied");
+        assert.include(perm.stderr, "EACCES");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

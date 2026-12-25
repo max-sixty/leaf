@@ -1255,15 +1255,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 }),
               { openExisting: true },
             )
-            .pipe(
-              Effect.catchIf(
-                (err) =>
-                  err._tag === "FileLockError" &&
-                  err.operation === "open" &&
-                  (err.errno === 2 || err.message.includes("ENOENT")),
-                () => Effect.succeed(false),
-              ),
-            );
+            .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(false)));
           if (didRetire) retired++;
         }
         return retired;

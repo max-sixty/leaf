@@ -3432,6 +3432,36 @@ test("a form sends what the browser would, including fields shadowing form membe
   });
 });
 
+test("a select a page's script disables keeps its value", async ({ page, serve }) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shelf",
+    `<h1>Shelf</h1><lf-playground id="shelf" label="Which shelf?"><form id="shelf-form">
+<label><input type="radio" name="design" value="old"> Old</label>
+<label><input type="radio" name="design" value="new"> New</label>
+<fieldset id="tune"><select name="edge" aria-label="Edge"><option>Square</option><option>Round</option></select></fieldset>
+<button>Build it</button></form></lf-playground>
+<script>
+  const form = document.getElementById("shelf-form");
+  form.addEventListener("change", () => {
+    document.getElementById("tune").disabled = form.elements.design.value === "old";
+  });
+</script>`,
+  );
+  await page.getByLabel("Edge").selectOption("Round");
+  await page.getByRole("radio", { name: "Old" }).click();
+  await expect(page.getByLabel("Edge")).toBeDisabled();
+  await page.getByRole("radio", { name: "New" }).click();
+  await expect(page.getByLabel("Edge")).toBeEnabled();
+  await expect(page.getByLabel("Edge")).toHaveValue("Round");
+  await sending(page, "the shelf", () => btn(page, "Build it").click());
+  expect((await lastAction(served)).detail.values).toEqual({
+    design: "new",
+    edge: "Round",
+  });
+});
+
 for (const when of ["input", "submit", "neither"] as const) {
   for (const send of ["the button", "Questions"] as const) {
     test(`the agent gets what the form holds at the press (when=${when}, send=${send})`, async ({
@@ -4348,7 +4378,7 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await openPage(page, served.url);
   const bar = page.locator("#radius > form");
   const words = page.locator("#radius output[name=summary]");
-  const more = bar.locator("footer > [popovertarget][aria-expanded]");
+  const more = bar.locator("footer [popovertarget][aria-expanded]");
   await page.getByLabel("Radius", { exact: true }).fill("9");
   await expect(words).toBeHidden();
   const [bounds, button] = [await bar.boundingBox(), await more.boundingBox()];
@@ -4360,6 +4390,10 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await page.keyboard.press("Escape");
   await expect(words).toBeHidden();
   await expect(more).toBeFocused();
+  await page.emulateMedia({ media: "print" });
+  await expect(words).toBeVisible();
+  await expect(more).toBeHidden();
+  await page.emulateMedia({ media: null });
   // Shut, they are sent whole.
   await page.getByRole("button", { name: "Use it" }).click();
   await expect

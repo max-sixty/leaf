@@ -156,12 +156,15 @@ const kindOf = ([first, ...others]                    )                => {
     : "value";
 };
 
+/** Whether an option can be picked in its own right. Chromium matches `:disabled` on every
+ *  option of a disabled select, whose value stands all the same. */
+const offered = (option                   ) =>
+  !option.disabled && !option.closest("optgroup")?.disabled;
+
 const chosenIn = (controls                    ) =>
   controls.flatMap((control) =>
     control instanceof HTMLSelectElement
-      ? [...control.selectedOptions]
-          .filter((option) => !option.matches(":disabled"))
-          .map((option) => option.value)
+      ? [...control.selectedOptions].filter(offered).map((option) => option.value)
       : control instanceof HTMLInputElement && control.checked
         ? [control.value]
         : [],
@@ -1634,36 +1637,55 @@ export const Playground = Html.component({
       return laidOut ? tooltip(h, pressed, { key: node.key, name }) : pressed;
     };
     // The words sent with the answer, over the page only as the user asks for them. Here
-    // they would take more room than the settings that write them.
+    // they would take more room than the settings that write them. One element takes the
+    // place of theirs, so the page's own rules for what stands in the footer hold.
     const drawSaid = (node               ) => {
       const id = h.id("said", node.key);
       const name = `What ${h.reads.agent} gets`;
-      return contents(h, [
-        actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
-          press.attrs({ popovertarget: id, "aria-expanded": "false" }),
-        ),
-        h.div
-          .key(id)
-          .class("lf-popover lf-playground-said")
-          .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
-          .children(
-            h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
-            actionPress(h, "symbol", undefined, "Copy", { action: "copy" }, (press) =>
-              press.onMount(
-                PresentCopy({
-                  beforeCopy: (button) =>
-                    button.closest("[popover]") .querySelector("output") .innerText,
-                  success: "Copied",
-                  error: "Unable to copy",
-                }),
-              ),
-            ),
-            actionPress(h, "symbol", undefined, "Close", { action: "close" }, (press) =>
-              press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
-            ),
-            drawSource(h, node),
+      return h.div
+        .key(node.key)
+        .class("lf-playground-more")
+        .children(
+          actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
+            press.attrs({ popovertarget: id, "aria-expanded": "false" }),
           ),
-      ]);
+          h.div
+            .key(id)
+            .class("lf-popover lf-playground-said")
+            .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
+            .children(
+              h.header.children(
+                h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
+                actionPress(
+                  h,
+                  "symbol",
+                  undefined,
+                  "Copy",
+                  { action: "copy" },
+                  (press) =>
+                    press.onMount(
+                      PresentCopy({
+                        beforeCopy: (button) =>
+                          button.closest("[popover]") .querySelector("output")
+                            .innerText,
+                        success: "Copied",
+                        error: "Unable to copy",
+                      }),
+                    ),
+                ),
+                actionPress(
+                  h,
+                  "symbol",
+                  undefined,
+                  "Close",
+                  { action: "close" },
+                  (press) =>
+                    press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
+                ),
+              ),
+              drawSource(h, node),
+            ),
+        );
     };
     const drawPreset = (node               ) => {
       const query = node.attrs.value ?? "";

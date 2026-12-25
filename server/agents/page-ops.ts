@@ -67,6 +67,7 @@ import {
   type RevisionCache,
   latestRevision,
   loadRevision,
+  pageUnreadable,
 } from "../source/revisions";
 import { type JsonSchema, jsonValidator } from "../source/schema";
 import {
@@ -712,7 +713,7 @@ export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(functi
   preloaded?: LoadedRevision | null,
 ): Effect.fn.Return<
   LoadedRevision | null,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const latest = latestRevision(events);
@@ -720,9 +721,7 @@ export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(functi
   if (preloaded !== undefined && preloaded !== null && preloaded.revision === latest) {
     return preloaded;
   }
-  return yield* loadRevision(pageDir, latest, events).pipe(
-    Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-  );
+  return yield* loadRevision(pageDir, latest, events);
 });
 
 /**
@@ -739,11 +738,20 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
   },
 ): Effect.fn.Return<
   PageWorkReading,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const canonical = yield* canonicalPath(pageDir);
-  const active = yield* loadActiveRevision(canonical, events, options?.preloaded);
+  const active = yield* loadActiveRevision(canonical, events, options?.preloaded).pipe(
+    Effect.catchTag("RefusedError", (refused) =>
+      Effect.fail(
+        // Findings name what a package broke; a refusal of the page's own has its repair.
+        refused.findings === undefined
+          ? refused
+          : pageUnreadable(refused.reason, canonical, { damaged: true }),
+      ),
+    ),
+  );
   const nowIso = options?.nowIso ?? DateTime.formatIso(yield* DateTime.now);
   const work = workState(
     canonical,

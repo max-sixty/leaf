@@ -234,13 +234,14 @@ export class HookTransport extends Context.Service<
 
         for (const resolved of held) {
           const pageDir = resolved.claim.page;
+          let unready: SourceFinding | null = null;
 
           const planOutcome = yield* provide(
             Effect.gen(function* () {
               const preview = yield* pageServices
                 .isPreview(pageDir)
                 .pipe(Effect.orElseSucceed(() => false));
-              const unready = preview
+              unready = preview
                 ? null
                 : yield* renewLayer(
                     pageDir,
@@ -343,7 +344,7 @@ export class HookTransport extends Context.Service<
                 );
                 const detail =
                   cause !== null
-                    ? cause.text
+                    ? (unready ?? cause).text
                     : `${pageDir}: ${err instanceof Error ? err.message : String(err)}`;
                 return { ok: false as const, error: detail };
               }),

@@ -196,6 +196,7 @@ export const leftLine = (
 // ============================================================================
 
 type WakeInfraError =
+  | RefusedError
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
@@ -208,7 +209,10 @@ export interface WakeService {
   readonly leftOwed: (
     txn: PageTransactionHandle,
     reading?: PageWorkReading,
-  ) => Effect.Effect<LeftOwed | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<
+    LeftOwed | null,
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly recordReminder: (
     txn: PageTransactionHandle,
     left: LeftOwed,
@@ -662,6 +666,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           for (const resolved of held) {
             yield* wakePendingPage(resolved.claim.page).pipe(
               Effect.catchIf(isAbsentError, () => Effect.void),
+              Effect.catchTag("RefusedError", () => Effect.void),
             );
           }
         },

@@ -17,7 +17,12 @@ import { withPageTransaction } from "../records/transaction";
 import { FileLock } from "../platform/file-lock";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
-import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
+import {
+  canonicalPath,
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  PACKAGES_DIR,
+} from "../storage/files";
 import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 const SERVED_PAGE =
@@ -1754,5 +1759,44 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         yield* serves;
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a page whose package broke is named to the agent, never read without it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-broken-package-",
+        });
+        const env = sessionEnv(pathService.join(dir, "state"), "broken");
+        const { page } = yield* servedPage(env, pathService.join(dir, "page"));
+        const look = pathService.join(dir, "look");
+        yield* fs.makeDirectory(look);
+        yield* fs.writeFileString(pathService.join(look, "theme.css"), ":root {}\n");
+        yield* leafJson(
+          env,
+          "page",
+          "init",
+          page,
+          "--package",
+          `./${pathService.relative(process.cwd(), look)}`,
+        );
+        yield* comment(page, "Is this still right?");
+        yield* fs.remove(pathService.join(page, PACKAGES_DIR), { recursive: true });
+
+        const lines = JSON.parse(yield* promptHook(env, "broken"))
+          .hookSpecificOutput.additionalContext.split("\n")
+          .filter((line: string) => line.includes(page));
+        assert.strictEqual(lines.length, 1, lines.join("\n"));
+        assert.include(lines[0], `${page}: Leaf can't read the page`);
+
+        for (const args of [["wait"], ["page", "claim", page]]) {
+          const refused = yield* runMainCli(args, { env });
+          assert.strictEqual(refused.exitCode, 1, refused.stdout);
+          assert.include(refused.stderr, "Leaf can't read the page");
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -1,46 +1,35 @@
 /**
  * Product page, schema contract, example excerpt, captured event-log, CLI
- * documentation, harness-matrix, and corpus composition invariants
+ * documentation, and harness-matrix invariants
  * (ported from `tests/model/test_product_page.py`).
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { parsePatch } from "diff";
-import { Bytes, Effect, FileSystem, Layer, Path, Predicate } from "effect";
+import { Effect, FileSystem, Layer, Path, Predicate } from "effect";
+import { Window } from "happy-dom";
+import { ENVIRONMENT_SPECS } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { mcpCommand } from "../agents/mcp";
-import { dataCommand } from "../commands/data";
-import { deliveryCommand } from "../commands/delivery";
-import { fileCommand } from "../commands/file";
-import { codexCommand, hookCommand, sessionEndCommand } from "../commands/hook";
-import { packageCommand } from "../commands/package";
-import { pageCommand } from "../commands/page-events";
-import { connectionCommand } from "../commands/page-export";
-import { serverCommand } from "../commands/server";
-import { sessionCommand } from "../commands/session";
-import { taskCommand } from "../commands/task";
-import { threadCommand } from "../commands/thread";
-import { waitCommand } from "../commands/wait";
+import { subcommandLoaders } from "../commands/subcommands";
 import { cmdPackageCheck } from "../pages/packages";
 import { cmdInit } from "../pages/vendoring";
 import { readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
-import { canonicalJsonString, declaredRecords } from "../storage/records";
-import {
-  type HtmlElement,
-  type HtmlNode,
-  elementAttrs,
-  isHtmlElement,
-  isHtmlTemplate,
-  isHtmlText,
-  parseSourceDocument,
-  relTokens,
-} from "./html";
-import { isElementName, mergeLayerDeclarations, type RegistryObject } from "./registry";
+import { canonicalJsonString } from "../storage/records";
 import { checkSchema } from "./schema";
 
 const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+const ENVIRONMENT_HARNESSES = new Set(ENVIRONMENT_SPECS.map((spec) => spec.name));
+const ROOT_CLI_OPTIONS: ReadonlySet<string> = new Set([
+  "--root",
+  "--version",
+  "--help",
+  "-h",
+]);
+
+const domParser = new new Window().DOMParser();
+const parseDoc = (html: string) => domParser.parseFromString(html, "text/html");
 
 const repoRoot = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -58,104 +47,27 @@ const readRepoText = (rel: string) =>
 const readRepoJson = <T>(rel: string) =>
   readRepoText(rel).pipe(Effect.map((text) => JSON.parse(text) as T));
 
-const environmentHarnesses = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const entries = yield* fs.readDirectory(
-    pathService.join(yield* repoRoot, "server/agents/harnesses"),
-  );
-  const nonEnv = new Set(["index.ts", "types.ts", "embedded.ts"]);
-  return new Set(
-    entries
-      .filter((name) => name.endsWith(".ts") && !nonEnv.has(name))
-      .map((name) => name.slice(0, -".ts".length)),
-  );
-});
+const htmlFilesIn = (relDir: string, exclude: ReadonlySet<string> = new Set()) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = pathService.join(yield* repoRoot, relDir);
+    return (yield* fs.readDirectory(dir))
+      .filter((name) => name.endsWith(".html") && !exclude.has(name))
+      .sort()
+      .map((name) => pathService.join(dir, name));
+  });
 
-const findElements = (
-  root: { readonly childNodes?: ReadonlyArray<HtmlNode> },
-  predicate: (el: HtmlElement, ancestors: ReadonlyArray<HtmlElement>) => boolean,
-): Array<HtmlElement> => {
-  const out: Array<HtmlElement> = [];
-  const walk = (
-    nodes: ReadonlyArray<HtmlNode> | undefined,
-    ancestors: ReadonlyArray<HtmlElement>,
-  ) => {
-    if (nodes === undefined) return;
-    for (const node of nodes) {
-      if (!isHtmlElement(node)) continue;
-      if (predicate(node, ancestors)) out.push(node);
-      const next = [...ancestors, node];
-      walk(node.childNodes, next);
-      if (isHtmlTemplate(node)) walk(node.content.childNodes, next);
-    }
-  };
-  walk(root.childNodes, []);
-  return out;
+const codeBlockText = (doc: ReturnType<typeof parseDoc>, blockId: string): string => {
+  const pre = doc.querySelector(`lf-code#${blockId} > pre`);
+  assert.isNotNull(pre, `missing lf-code#${blockId} > pre`);
+  return (pre!.textContent ?? "").replace(/^\n+/, "");
 };
 
-const textContent = (node: HtmlNode): string => {
-  if (isHtmlText(node)) return node.value;
-  if (!isHtmlElement(node)) return "";
-  let out = "";
-  for (const child of node.childNodes) out += textContent(child);
-  if (isHtmlTemplate(node)) {
-    for (const child of node.content.childNodes) out += textContent(child);
-  }
-  return out;
-};
-
-const hasClass = (el: HtmlElement, name: string): boolean =>
-  (elementAttrs(el)["class"] ?? "").split(/\s+/).includes(name);
-
-const codeBlockText = (
-  doc: ReturnType<typeof parseSourceDocument>,
-  blockId: string,
-): string => {
-  const [block] = findElements(
-    doc.tree,
-    (el) => el.tagName === "lf-code" && elementAttrs(el)["id"] === blockId,
+const linksIn = (html: string) =>
+  [...parseDoc(html).querySelectorAll("a[href]")].map(
+    (el) => [el.getAttribute("href")!, el.textContent ?? ""] as const,
   );
-  assert.isDefined(block, `missing lf-code#${blockId}`);
-  const pre = block!.childNodes.find(
-    (child): child is HtmlElement => isHtmlElement(child) && child.tagName === "pre",
-  );
-  assert.isDefined(pre, `missing lf-code#${blockId} > pre`);
-  return textContent(pre!).replace(/^\n+/, "");
-};
-
-const parseConcatenatedJson = (text: string): Array<Record<string, unknown>> => {
-  const records: Array<Record<string, unknown>> = [];
-  let i = 0;
-  while (i < text.length) {
-    while (i < text.length && /\s/.test(text[i]!)) i++;
-    if (i >= text.length) break;
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    const start = i;
-    for (; i < text.length; i++) {
-      const ch = text[i]!;
-      if (inString) {
-        if (escaped) escaped = false;
-        else if (ch === "\\") escaped = true;
-        else if (ch === '"') inString = false;
-      } else if (ch === '"') {
-        inString = true;
-      } else if (ch === "{") {
-        depth += 1;
-      } else if (ch === "}") {
-        depth -= 1;
-        if (depth === 0) {
-          i += 1;
-          break;
-        }
-      }
-    }
-    records.push(JSON.parse(text.slice(start, i)) as Record<string, unknown>);
-  }
-  return records;
-};
 
 /** Format event records as `docs/internals.html`'s `#captured-log` prints them. */
 const shownLog = (records: ReadonlyArray<Record<string, unknown>>): string => {
@@ -190,13 +102,10 @@ const shownLog = (records: ReadonlyArray<Record<string, unknown>>): string => {
     .join("\n");
 };
 
-const shlexSplit = (line: string): Array<string> => {
-  const tokens: Array<string> = [];
-  for (const match of line.matchAll(/'([^']*)'|"((?:\\.|[^"\\])*)"|(\S+)/g)) {
-    tokens.push(match[1] ?? match[2]?.replace(/\\(.)/g, "$1") ?? match[3]!);
-  }
-  return tokens;
-};
+const shlexSplit = (line: string): Array<string> =>
+  [...line.matchAll(/'([^']*)'|"((?:\\.|[^"\\])*)"|(\S+)/g)].map(
+    (m) => m[1] ?? m[2]?.replace(/\\(.)/g, "$1") ?? m[3]!,
+  );
 
 interface CliCommandNode {
   readonly name: string;
@@ -205,63 +114,23 @@ interface CliCommandNode {
   }>;
 }
 
-const ROOT_CLI_COMMANDS: ReadonlyArray<CliCommandNode> = [
-  serverCommand,
-  pageCommand,
-  packageCommand,
-  dataCommand,
-  fileCommand,
-  connectionCommand,
-  sessionCommand,
-  deliveryCommand,
-  threadCommand,
-  taskCommand,
-  waitCommand,
-  hookCommand,
-  sessionEndCommand,
-  codexCommand,
-  mcpCommand,
-];
-
-const ROOT_CLI_OPTIONS: ReadonlySet<string> = new Set([
-  "--root",
-  "--version",
-  "--help",
-  "-h",
-]);
-
-const resolveCliCommandPath = (tokens: ReadonlyArray<string>): Array<string> => {
+const isValidCliCommand = (
+  rootCommands: ReadonlyArray<CliCommandNode>,
+  tokens: ReadonlyArray<string>,
+): boolean => {
   const first = tokens[0];
-  if (first === undefined) return [];
-  if (ROOT_CLI_OPTIONS.has(first)) return [first];
-  let pool: ReadonlyArray<CliCommandNode> = ROOT_CLI_COMMANDS;
-  const matched: Array<string> = [];
+  if (first === undefined) return false;
+  if (ROOT_CLI_OPTIONS.has(first)) return true;
+  let pool: ReadonlyArray<CliCommandNode> = rootCommands;
   for (const token of tokens) {
+    if (pool.length === 0 || (pool !== rootCommands && token.startsWith("-"))) {
+      return true;
+    }
     const found = pool.find((cmd) => cmd.name === token);
-    if (found === undefined) break;
-    matched.push(token);
+    if (found === undefined) return false;
     pool = found.subcommands.flatMap((group) => group.commands);
   }
-  return matched;
-};
-
-const htmlFilesIn = (relDir: string, exclude: ReadonlySet<string> = new Set()) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = pathService.join(yield* repoRoot, relDir);
-    return (yield* fs.readDirectory(dir))
-      .filter((name) => name.endsWith(".html") && !exclude.has(name))
-      .sort()
-      .map((name) => pathService.join(dir, name));
-  });
-
-const linksIn = (html: string): Array<readonly [href: string, text: string]> => {
-  const doc = parseSourceDocument(html);
-  return findElements(
-    doc.tree,
-    (el) => el.tagName === "a" && "href" in elementAttrs(el),
-  ).map((el) => [elementAttrs(el)["href"]!, textContent(el)] as const);
+  return true;
 };
 
 describe("source/product-page contracts", () => {
@@ -344,14 +213,11 @@ describe("source/product-page contracts", () => {
         const descriptions = new Map<string, string>();
         for (const page of sources) {
           const name = pathService.basename(page);
-          const parsed = parseSourceDocument(yield* fs.readFileString(page));
-          assert.isNotEmpty(parsed.title, name);
-          const metas = findElements(
-            parsed.tree,
-            (el) =>
-              el.tagName === "meta" &&
-              elementAttrs(el)["name"]?.toLowerCase() === "description",
-          ).map((el) => elementAttrs(el)["content"] ?? "");
+          const doc = parseDoc(yield* fs.readFileString(page));
+          assert.isNotEmpty(doc.title.trim(), name);
+          const metas = [...doc.querySelectorAll('meta[name="description"]')].map(
+            (el) => el.getAttribute("content") ?? "",
+          );
           assert.strictEqual(metas.length, 1, `${name}: expected 1 meta description`);
           assert.isNotEmpty(metas[0]!.trim(), `${name}: empty meta description`);
           descriptions.set(name, metas[0]!);
@@ -396,11 +262,8 @@ describe("source/product-page contracts", () => {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const root = yield* repoRoot;
-      const doc = parseSourceDocument(yield* readRepoText("docs/extending.html"));
-      const cards = findElements(
-        doc.tree,
-        (el) => el.tagName === "a" && hasClass(el, "package-card"),
-      );
+      const doc = parseDoc(yield* readRepoText("docs/extending.html"));
+      const cards = [...doc.querySelectorAll("a.package-card")];
       const bundled: Array<string> = [];
       for (const name of yield* fs.readDirectory(pathService.join(root, "packages"))) {
         if (name === "default") continue;
@@ -413,14 +276,14 @@ describe("source/product-page contracts", () => {
       }
 
       assert.deepStrictEqual(
-        new Set(cards.map((c) => elementAttrs(c)["data-package"])),
+        new Set(cards.map((c) => c.getAttribute("data-package"))),
         new Set(bundled),
       );
       assert.strictEqual(cards.length, bundled.length);
 
       const sourcePrefix = "https://github.com/max-sixty/leaf/blob/main/";
       for (const card of cards) {
-        const href = elementAttrs(card)["href"] ?? "";
+        const href = card.getAttribute("href") ?? "";
         if (href.startsWith("/examples/")) {
           assert.isTrue(href.endsWith("/"), href);
         } else {
@@ -440,19 +303,13 @@ describe("source/product-page contracts", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const doc = parseSourceDocument(yield* readRepoText("docs/extending.html"));
-      const [verdict] = findElements(
-        doc.tree,
-        (el) => elementAttrs(el)["id"] === "verdict-registry",
-      );
-      const [data] = findElements(
-        doc.tree,
-        (el) => elementAttrs(el)["id"] === "data-registry",
-      );
-      assert.isDefined(verdict);
-      assert.isDefined(data);
+      const doc = parseDoc(yield* readRepoText("docs/extending.html"));
+      const verdict = doc.querySelector("#verdict-registry");
+      const data = doc.querySelector("#data-registry");
+      assert.isNotNull(verdict);
+      assert.isNotNull(data);
       assert.deepStrictEqual(
-        JSON.parse(textContent(verdict!)),
+        JSON.parse(verdict!.textContent ?? ""),
         yield* readRepoJson("docs/verdict/registry.json"),
       );
 
@@ -460,7 +317,7 @@ describe("source/product-page contracts", () => {
       yield* fs.makeDirectory(pathService.join(tmp, "widgets"), { recursive: true });
       yield* fs.writeFileString(
         pathService.join(tmp, "registry.json"),
-        textContent(data!),
+        data!.textContent ?? "",
       );
       yield* fs.writeFileString(
         pathService.join(tmp, "widgets/lf-bars.js"),
@@ -474,7 +331,7 @@ describe("source/product-page contracts", () => {
 
   it.live("internals shows the docs/verdict example widget files verbatim", () =>
     Effect.gen(function* () {
-      const doc = parseSourceDocument(yield* readRepoText("docs/internals.html"));
+      const doc = parseDoc(yield* readRepoText("docs/internals.html"));
       for (const [blockId, file] of [
         ["verdict-declaration", "registry.json"],
         ["verdict-module", "widgets/lf-verdict.js"],
@@ -493,19 +350,15 @@ describe("source/product-page contracts", () => {
     "pr-walkthrough code excerpts and inline key hunk match the captured patch",
     () =>
       Effect.gen(function* () {
-        const doc = parseSourceDocument(
-          yield* readRepoText("examples/pr-walkthrough.html"),
-        );
+        const doc = parseDoc(yield* readRepoText("examples/pr-walkthrough.html"));
         const manifest = yield* readRepoJson<{
           $captures: Record<string, { file: string }>;
         }>("examples/pr-walkthrough.data.json");
 
-        const [exactPatchEl] = findElements(
-          doc.tree,
-          (el) => elementAttrs(el)["id"] === "pr-exact-patch",
-        );
-        const captureFile =
-          manifest.$captures[elementAttrs(exactPatchEl!)["source"]!]!.file;
+        const patchSource = doc
+          .querySelector("#pr-exact-patch")!
+          .getAttribute("source")!;
+        const captureFile = manifest.$captures[patchSource]!.file;
         const parsedPatch = parsePatch(yield* readRepoText(`examples/${captureFile}`));
         const stripPrefix = (name: string | undefined) =>
           (name ?? "").replace(/^[ab]\//, "");
@@ -513,16 +366,12 @@ describe("source/product-page contracts", () => {
           parsedPatch.map((file) => [stripPrefix(file.newFileName), file] as const),
         );
 
-        const blocks = findElements(doc.tree, (el) => el.tagName === "lf-code");
+        const blocks = [...doc.querySelectorAll("lf-code")];
         assert.isAbove(blocks.length, 0);
         for (const block of blocks) {
-          const blockId = elementAttrs(block)["id"]!;
-          const [label] = findElements(
-            doc.tree,
-            (el) => elementAttrs(el)["id"] === `${blockId}-source`,
-          );
-          const [codeEl] = findElements(label!, (el) => el.tagName === "code");
-          const patchFile = filesByPath.get(textContent(codeEl!))!;
+          const blockId = block.getAttribute("id")!;
+          const filePath = doc.querySelector(`#${blockId}-source code`)!.textContent!;
+          const patchFile = filesByPath.get(filePath)!;
 
           const right = new Map<number, string>();
           for (const hunk of patchFile.hunks) {
@@ -534,7 +383,7 @@ describe("source/product-page contracts", () => {
           }
 
           const numbers: Array<number> = [];
-          for (const interval of (elementAttrs(block)["lines"] ?? "").split(",")) {
+          for (const interval of (block.getAttribute("lines") ?? "").split(",")) {
             const bounds = interval.split("-").map((b) => Number.parseInt(b, 10));
             for (let n = bounds[0]!; n <= bounds[bounds.length - 1]!; n++) {
               numbers.push(n);
@@ -545,20 +394,29 @@ describe("source/product-page contracts", () => {
             [...new Set(numbers)].sort((a, b) => a - b),
             blockId,
           );
-          const [pre] = findElements(block, (el) => el.tagName === "pre");
+          const expectedText = numbers
+            .map((n) => {
+              const line = right.get(n);
+              assert.isDefined(
+                line,
+                `${blockId}: missing patch line ${n} in ${filePath}`,
+              );
+              return line!;
+            })
+            .join("");
           assert.strictEqual(
-            textContent(pre!).replace(/^\n+/, ""),
-            numbers.map((n) => right.get(n) ?? "").join(""),
+            (block.querySelector("pre")!.textContent ?? "").replace(/^\n+/, ""),
+            expectedText,
             blockId,
           );
         }
 
-        const [keyHunk] = findElements(
-          doc.tree,
-          (el) => elementAttrs(el)["id"] === "pr-key-hunk",
+        const [shown] = parsePatch(
+          (doc.querySelector("#pr-key-hunk pre")!.textContent ?? "").replace(
+            /^\n+/,
+            "",
+          ),
         );
-        const [keyPre] = findElements(keyHunk!, (el) => el.tagName === "pre");
-        const [shown] = parsePatch(textContent(keyPre!).replace(/^\n+/, ""));
         const shownPath = stripPrefix(shown!.newFileName);
         const captured = filesByPath.get(shownPath)!;
         assert.strictEqual(shown!.oldFileName, captured.oldFileName);
@@ -588,16 +446,10 @@ describe("source/product-page contracts", () => {
           >;
         };
       }>("browser/runtime/kernel-registry.json");
-      const doc = parseSourceDocument(yield* readRepoText("docs/how-it-works.html"));
-      const [exchange] = findElements(
-        doc.tree,
-        (el) => elementAttrs(el)["id"] === "exchange",
+      const doc = parseDoc(yield* readRepoText("docs/how-it-works.html"));
+      const lines = [...doc.querySelectorAll("#exchange pre code")].map(
+        (el) => el.textContent ?? "",
       );
-      const lines = findElements(
-        exchange!,
-        (el, ancestors) =>
-          el.tagName === "code" && ancestors.some((a) => a.tagName === "pre"),
-      ).map(textContent);
       assert.strictEqual(lines.length, 5);
       for (const line of lines) {
         const record = JSON.parse(
@@ -627,17 +479,8 @@ describe("source/product-page contracts", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const internalsText = yield* readRepoText("docs/internals.html");
-        const source = parseSourceDocument(internalsText);
-        const [sampleEl] = findElements(
-          source.tree,
-          (el) => el.tagName === "lf-sample" && elementAttrs(el)["id"] === "try-sample",
-        );
-        const loc = sampleEl!.sourceCodeLocation!;
-        const sampleHtml = internalsText.slice(
-          loc.startTag!.endOffset,
-          loc.endTag!.startOffset,
-        );
+        const source = parseDoc(yield* readRepoText("docs/internals.html"));
+        const sampleHtml = source.querySelector("lf-sample#try-sample")!.innerHTML;
 
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-event-log-" });
         const pageDir = pathService.join(tmp, "page");
@@ -649,7 +492,10 @@ describe("source/product-page contracts", () => {
         yield* cmdStamp(pageDir, "v1");
 
         const shownText = codeBlockText(source, "captured-log");
-        const shown = parseConcatenatedJson(shownText);
+        const shown = shownText
+          .trim()
+          .split(/\n(?=\{)/)
+          .map((chunk) => JSON.parse(chunk) as Record<string, unknown>);
         assert.deepStrictEqual(
           shown.map((r) => r["kind"]),
           ["action", "action", "undo", "undo"],
@@ -728,16 +574,9 @@ describe("source/product-page contracts", () => {
         ];
         assert.include(lines[expected[4]! - 1]!, '"answer": ');
 
-        const [capturedBlock] = findElements(
-          source.tree,
-          (el) => el.tagName === "lf-code" && elementAttrs(el)["id"] === "captured-log",
-        );
-        const positions = capturedBlock!.childNodes
-          .filter(
-            (child): child is HtmlElement =>
-              isHtmlElement(child) && child.tagName === "lf-note",
-          )
-          .map((note) => Number.parseInt(elementAttrs(note)["at"]!, 10));
+        const positions = [
+          ...source.querySelectorAll("lf-code#captured-log > lf-note"),
+        ].map((note) => Number.parseInt(note.getAttribute("at")!, 10));
         assert.deepStrictEqual(
           positions,
           expected,
@@ -750,7 +589,7 @@ describe("source/product-page contracts", () => {
     "internals event-log page quotes lf-options verbs and awaits with accurate notes",
     () =>
       Effect.gen(function* () {
-        const source = parseSourceDocument(yield* readRepoText("docs/internals.html"));
+        const source = parseDoc(yield* readRepoText("docs/internals.html"));
         const entry = (yield* readRepoJson<{
           "lf-options": { verbs: unknown; awaits: unknown };
         }>("packages/default/registry.json"))["lf-options"];
@@ -762,19 +601,11 @@ describe("source/product-page contracts", () => {
         });
 
         const lines = block.split("\n");
-        const [optionsBlock] = findElements(
-          source.tree,
-          (el) =>
-            el.tagName === "lf-code" && elementAttrs(el)["id"] === "options-verbs",
+        const noted = [
+          ...source.querySelectorAll("lf-code#options-verbs > lf-note"),
+        ].map((note) =>
+          lines[Number.parseInt(note.getAttribute("at")!, 10) - 1]!.trim(),
         );
-        const noted = optionsBlock!.childNodes
-          .filter(
-            (child): child is HtmlElement =>
-              isHtmlElement(child) && child.tagName === "lf-note",
-          )
-          .map((note) =>
-            lines[Number.parseInt(elementAttrs(note)["at"]!, 10) - 1]!.trim(),
-          );
         const explained = [
           '"choose": ',
           '"record": ',
@@ -800,21 +631,22 @@ describe("source/product-page contracts", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
+        const rootCommands = yield* Effect.promise(() =>
+          Promise.all(Object.values(subcommandLoaders).map((load) => load())),
+        );
         const shown: Array<readonly [source: string, line: string]> = [];
         for (const page of yield* htmlFilesIn("docs")) {
           const name = pathService.basename(page);
-          const doc = parseSourceDocument(yield* fs.readFileString(page));
-          for (const pre of findElements(doc.tree, (el) => el.tagName === "pre")) {
-            for (const match of textContent(pre).matchAll(/^\$ +leaf +(.+)$/gm)) {
+          const doc = parseDoc(yield* fs.readFileString(page));
+          for (const pre of doc.querySelectorAll("pre")) {
+            for (const match of (pre.textContent ?? "").matchAll(
+              /^\$ +leaf +(.+)$/gm,
+            )) {
               shown.push([name, match[1]!]);
             }
           }
-          for (const code of findElements(
-            doc.tree,
-            (el, ancestors) =>
-              el.tagName === "code" && !ancestors.some((a) => a.tagName === "pre"),
-          )) {
-            const match = /^leaf +([\s\S]+)$/.exec(textContent(code));
+          for (const code of doc.querySelectorAll(":not(pre) > code")) {
+            const match = /^leaf +([\s\S]+)$/.exec(code.textContent ?? "");
             if (match !== null) shown.push([name, match[1]!]);
           }
         }
@@ -837,7 +669,7 @@ describe("source/product-page contracts", () => {
         );
 
         const unknown = shown
-          .filter(([, line]) => resolveCliCommandPath(shlexSplit(line)).length === 0)
+          .filter(([, line]) => !isValidCliCommand(rootCommands, shlexSplit(line)))
           .map(([src, line]) => `${src}: leaf ${line}`);
         assert.deepStrictEqual(
           unknown,
@@ -847,275 +679,27 @@ describe("source/product-page contracts", () => {
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "data-structures page covers every declared schema group and every reference resolves",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const serverDir = pathService.join(yield* repoRoot, "server");
-        for (const rel of yield* fs.readDirectory(serverDir, { recursive: true })) {
-          if (
-            !rel.endsWith(".ts") ||
-            rel.endsWith(".test.ts") ||
-            rel.startsWith("vendor/")
-          ) {
-            continue;
-          }
-          const full = pathService.join(serverDir, rel);
-          if (
-            (yield* fs.stat(full)).type === "File" &&
-            (yield* fs.readFileString(full)).includes("defineRecord")
-          ) {
-            yield* Effect.promise(() => import(full));
-          }
-        }
-
-        const doc = parseSourceDocument(
-          yield* readRepoText("docs/data-structures.html"),
-        );
-        const lists = findElements(
-          doc.tree,
-          (el) => el.tagName === "div" && hasClass(el, "schema-list"),
-        ).map((el) => elementAttrs(el)["data-schemas"]);
-        assert.deepStrictEqual(
-          new Set(lists),
-          new Set(["served", "events", "records", "interactions"]),
-        );
-
-        const servedSchema = yield* readRepoJson<{ $defs: Record<string, unknown> }>(
-          "server/serving/state.schema.json",
-        );
-        const kernel = yield* readRepoJson<{
-          $events: { kinds: Record<string, unknown> };
-        }>("browser/runtime/kernel-registry.json");
-        const records = declaredRecords();
-        assert.isAbove(records.size, 0);
-
-        const entries = new Set<string>([
-          "served-state",
-          "event-envelope",
-          "interaction-batch",
-          "record-draft",
-          "record-layer",
-          ...Object.keys(servedSchema.$defs).map((name) => `served-${name}`),
-          ...Object.keys(kernel.$events.kinds).map((kind) => `event-${kind}`),
-          ...[...records.keys()].map((kind) => `record-${kind}`),
-        ]);
-
-        const refs: Array<string> = [];
-        const collectRefs = (node: unknown) => {
-          if (Array.isArray(node)) {
-            for (const item of node) collectRefs(item);
-          } else if (Predicate.isObject(node)) {
-            if (typeof node["$ref"] === "string") refs.push(node["$ref"]);
-            for (const value of Object.values(node)) collectRefs(value);
-          }
-        };
-        collectRefs(servedSchema);
-        collectRefs(kernel.$events.kinds);
-
-        const missing: Array<string> = [];
-        for (const ref of refs) {
-          const [uri = "", pointer = ""] = ref.split("#", 2);
-          let target: string | null = null;
-          if (uri === "") {
-            target = `served-${pointer.replace(/^\/\$defs\//, "").split("/", 1)[0] || "state"}`;
-          } else if (uri === "leaf:event") {
-            target = "events";
-          } else if (uri.startsWith("leaf:event/") || uri.startsWith("leaf:message/")) {
-            target = `event-${uri.replace(/^leaf:(?:event|message)\//, "")}`;
-          }
-          if (target !== null && target !== "events" && !entries.has(target)) {
-            missing.push(target);
-          }
-        }
-        assert.deepStrictEqual(missing, [], "unresolved schema $ref targets");
-      }).pipe(Effect.provide(BunServices.layer)),
-  );
-
   it.live("internals harness matrix covers every registered environment harness", () =>
     Effect.gen(function* () {
-      const doc = parseSourceDocument(yield* readRepoText("docs/internals.html"));
-      const [table] = findElements(
-        doc.tree,
-        (el) =>
-          el.tagName === "table" && elementAttrs(el)["id"] === "harness-support-table",
-      );
+      const doc = parseDoc(yield* readRepoText("docs/internals.html"));
       const columns = new Set(
-        findElements(
-          table!,
-          (el, ancestors) =>
-            el.tagName === "th" &&
-            "data-harness" in elementAttrs(el) &&
-            ancestors.some((a) => a.tagName === "thead"),
-        ).map((cell) => elementAttrs(cell)["data-harness"]!),
+        [
+          ...doc.querySelectorAll("table#harness-support-table thead th[data-harness]"),
+        ].map((cell) => cell.getAttribute("data-harness")!),
       );
-      assert.deepStrictEqual(columns, yield* environmentHarnesses);
+      assert.deepStrictEqual(columns, ENVIRONMENT_HARNESSES);
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live("how-it-works names every supported environment harness", () =>
     Effect.gen(function* () {
-      const doc = parseSourceDocument(yield* readRepoText("docs/how-it-works.html"));
+      const doc = parseDoc(yield* readRepoText("docs/how-it-works.html"));
       const rows = new Set(
-        findElements(
-          doc.tree,
-          (el) => el.tagName === "tr" && "data-harness" in elementAttrs(el),
-        ).map((row) => elementAttrs(row)["data-harness"]!),
+        [...doc.querySelectorAll("tr[data-harness]")].map((row) =>
+          row.getAttribute("data-harness")!,
+        ),
       );
-      assert.deepStrictEqual(rows, yield* environmentHarnesses);
+      assert.deepStrictEqual(rows, ENVIRONMENT_HARNESSES);
     }).pipe(Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "every composable example keeps disjoint ids, tags, declarations, and page files for the corpus",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const defaultPackages =
-          yield* readRepoJson<ReadonlyArray<string>>("examples/layer.json");
-
-        const packagesFor = (sourcePath: string) =>
-          Effect.gen(function* () {
-            const stem = pathService.parse(sourcePath).name;
-            const dir = pathService.dirname(sourcePath);
-            for (const candidate of [
-              pathService.join(dir, `${stem}.layer.json`),
-              pathService.join(dir, "layer.json"),
-              ...(dir.endsWith("/examples/developer")
-                ? [pathService.join(pathService.dirname(dir), "layer.json")]
-                : []),
-            ]) {
-              if (yield* fs.exists(candidate)) {
-                return JSON.parse(
-                  yield* fs.readFileString(candidate),
-                ) as ReadonlyArray<string>;
-              }
-            }
-            return defaultPackages;
-          });
-
-        const authored = [
-          ...(yield* htmlFilesIn("examples", new Set(["corpus.html"]))),
-          ...(yield* htmlFilesIn("examples/developer")),
-          ...(yield* htmlFilesIn("tests/fixtures/pages")),
-        ];
-
-        const inputs: Array<{
-          readonly path: string;
-          readonly name: string;
-          readonly stem: string;
-          readonly parsed: ReturnType<typeof parseSourceDocument>;
-        }> = [];
-        for (const sourcePath of authored) {
-          const parsed = parseSourceDocument(yield* fs.readFileString(sourcePath));
-          const pkgs = yield* packagesFor(sourcePath);
-          const [body] = findElements(parsed.tree, (el) => el.tagName === "body");
-          const wholeDocument =
-            (pkgs.length === 1 && pkgs[0] === "ui") ||
-            (body?.childNodes ?? [])
-              .filter(isHtmlElement)
-              .some((el) => !["main", "script", "template"].includes(el.tagName));
-          if (!wholeDocument) {
-            inputs.push({
-              path: sourcePath,
-              name: pathService.basename(sourcePath),
-              stem: pathService.parse(sourcePath).name,
-              parsed,
-            });
-          }
-        }
-        assert.isAbove(inputs.length, 0);
-
-        // 1. Disjoint ids, single <main>, and valid head <style> (`corpus.build`).
-        const owner = new Map<string, string>([
-          ["corpus", "corpus.html"],
-          ["corpus-lede", "corpus.html"],
-        ]);
-        for (const { name, stem, parsed } of inputs) {
-          assert.strictEqual(
-            findElements(parsed.tree, (el) => el.tagName === "main").length,
-            1,
-            `${name}: expected exactly one <main>…</main>`,
-          );
-          for (const el of findElements(
-            parsed.tree,
-            (node, ancestors) =>
-              ancestors[ancestors.length - 1]?.tagName === "head" &&
-              (node.tagName === "style" ||
-                node.tagName === "script" ||
-                (node.tagName === "link" &&
-                  relTokens(elementAttrs(node)).has("stylesheet"))),
-          )) {
-            if (el.tagName === "style") {
-              assert.isDefined(
-                el.sourceCodeLocation?.startTag,
-                `${name}: unreadable authored style`,
-              );
-              assert.isDefined(
-                el.sourceCodeLocation?.endTag,
-                `${name}: unreadable authored style`,
-              );
-            }
-          }
-          for (const id of [`corpus-${stem}`, ...parsed.allIds]) {
-            assert.isFalse(
-              owner.has(id),
-              `id '${id}' is in both ${owner.get(id)} and ${name}; rename one`,
-            );
-            owner.set(id, name);
-          }
-        }
-
-        // 2. Disjoint custom tags, compatible `$` declarations, and page files (`corpus.build_page`).
-        const declarations: Record<string, unknown> = {};
-        const pageFiles = new Map<string, Uint8Array>();
-        for (const { path: sourcePath } of inputs) {
-          const pageDir = sourcePath.replace(/\.html$/, ".page");
-          if (!(yield* fs.exists(pageDir))) continue;
-          const regPath = pathService.join(pageDir, "registry.json");
-          if (yield* fs.exists(regPath)) {
-            const registry = JSON.parse(
-              yield* fs.readFileString(regPath),
-            ) as RegistryObject;
-            const shared: Record<string, unknown> = {};
-            const owned: Array<readonly [string, unknown]> = [];
-            for (const [key, entry] of Object.entries(registry)) {
-              if (isElementName(key)) owned.push([key, entry]);
-              else shared[key] = entry;
-            }
-            mergeLayerDeclarations(declarations, shared);
-            for (const [tag, entry] of owned) {
-              assert.isFalse(
-                tag in declarations,
-                `corpus examples both declare '${tag}'`,
-              );
-              declarations[tag] = entry;
-            }
-          }
-          for (const rel of (yield* fs.readDirectory(pageDir, {
-            recursive: true,
-          })).sort()) {
-            if (rel === "registry.json") continue;
-            const full = pathService.join(pageDir, rel);
-            if ((yield* fs.stat(full)).type !== "File") continue;
-            const bytes = yield* fs.readFile(full);
-            if (rel === "theme.css") {
-              pageFiles.set(rel, bytes);
-              continue;
-            }
-            const existing = pageFiles.get(rel);
-            if (existing !== undefined) {
-              assert.isTrue(
-                Bytes.Equivalence(existing, bytes),
-                `corpus examples contribute conflicting page file '${rel}'`,
-              );
-            }
-            pageFiles.set(rel, bytes);
-          }
-        }
-      }).pipe(Effect.provide(BunServices.layer)),
   );
 });

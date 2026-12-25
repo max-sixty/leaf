@@ -29,6 +29,7 @@ import {
   connectAppServer,
   privateAppServer,
 } from "./app-server";
+import { startMockUnixAppServer } from "./app-server-test-helpers";
 import { makeCodexDialog } from "./codex-dialog";
 import { Sessions } from "./sessions";
 
@@ -41,62 +42,6 @@ const sessionLayer = Layer.mergeAll(StateHome.layer, FileLock.layer, Leases.laye
 );
 
 const platformLayer = ProcessInfo.layer.pipe(Layer.provideMerge(BunServices.layer));
-
-interface MockServerOptions {
-  readonly onUpgrade?: (request: Request) => void;
-  readonly onPong?: () => void;
-  readonly onMessage: (
-    msg: Record<string, unknown>,
-    ws: {
-      send: (data: string) => void;
-      ping: () => void;
-      close: () => void;
-    },
-  ) => void;
-}
-
-const startUnixWsServer = (socketPath: string, options: MockServerOptions) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        unix: socketPath,
-        fetch(request, server) {
-          options.onUpgrade?.(request);
-          if (server.upgrade(request)) return undefined;
-          return new Response("upgrade required", { status: 426 });
-        },
-        websocket: {
-          pong() {
-            options.onPong?.();
-          },
-          message(ws, raw) {
-            const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
-            let parsed: Record<string, unknown>;
-            try {
-              parsed = JSON.parse(text) as Record<string, unknown>;
-            } catch {
-              return;
-            }
-            options.onMessage(parsed, {
-              send: (data) => {
-                ws.send(data);
-              },
-              ping: () => {
-                ws.ping();
-              },
-              close: () => {
-                ws.close();
-              },
-            });
-          },
-        },
-      }),
-    ),
-    (server) =>
-      Effect.sync(() => {
-        server.stop(true);
-      }),
-  );
 
 describe("agents/codex-dialog & agents/app-server", () => {
   it.live(
@@ -165,19 +110,17 @@ describe("agents/codex-dialog & agents/app-server", () => {
 
           yield* Effect.scoped(
             Effect.gen(function* () {
-              yield* startUnixWsServer(sockPath, {
-                onMessage(req, ws) {
-                  if (req["method"] === "initialize") {
-                    ws.send(JSON.stringify({ id: req["id"], result: {} }));
-                  } else if ("id" in req) {
-                    if (req["method"] === "thread/read") {
-                      Deferred.doneUnsafe(readReceived, Exit.void);
-                    }
-                    if (answer !== null) {
-                      ws.send(JSON.stringify({ id: req["id"], result: answer }));
-                    }
+              yield* startMockUnixAppServer(sockPath, (req, { send }) => {
+                if (req["method"] === "initialize") {
+                  send({ id: req["id"], result: {} });
+                } else if ("id" in req) {
+                  if (req["method"] === "thread/read") {
+                    Deferred.doneUnsafe(readReceived, Exit.void);
                   }
-                },
+                  if (answer !== null) {
+                    send({ id: req["id"], result: answer });
+                  }
+                }
               });
 
               const envLayer = ConfigProvider.layer(
@@ -220,26 +163,22 @@ describe("agents/codex-dialog & agents/app-server", () => {
           | { readonly err: string } = {
           ok: { thread: { status: { activeFlags: ["waitingOnApproval"] } } },
         };
-        const seenThreadIds: Array<unknown> = [];
 
-        yield* startUnixWsServer(sockPath, {
-          onMessage(req, ws) {
-            if (req["method"] === "initialize") {
-              initCount += 1;
-              ws.send(JSON.stringify({ id: req["id"], result: {} }));
-            } else if (req["method"] === "thread/read") {
-              seenThreadIds.push(
-                (req["params"] as Record<string, unknown>)["threadId"],
-              );
-              if ("err" in nextReply) {
-                ws.send(
-                  JSON.stringify({ id: req["id"], error: { message: nextReply.err } }),
-                );
-              } else {
-                ws.send(JSON.stringify({ id: req["id"], result: nextReply.ok }));
-              }
-            }
-          },
+        yield* startMockUnixAppServer(sockPath, (req, { send }) => {
+          if (req["method"] === "initialize") {
+            initCount += 1;
+            send({ id: req["id"], result: {} });
+          } else if (req["method"] === "thread/read") {
+            assert.strictEqual(
+              (req["params"] as Record<string, unknown>)["threadId"],
+              "codex-thread-42",
+            );
+            send(
+              "err" in nextReply
+                ? { id: req["id"], error: { message: nextReply.err } }
+                : { id: req["id"], result: nextReply.ok },
+            );
+          }
         });
 
         const envLayer = ConfigProvider.layer(
@@ -260,8 +199,7 @@ describe("agents/codex-dialog & agents/app-server", () => {
         assert.isFalse(yield* dialog.shown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 1);
 
-        // A rejected thread/read closes the connection and returns false; the next call
-        // reconnects with a fresh handshake.
+        // Rejected thread/read drops the connection and returns false; next call reconnects.
         nextReply = { err: "thread busy" };
         assert.isFalse(yield* dialog.shown.pipe(Effect.provide(envLayer)));
 
@@ -271,18 +209,9 @@ describe("agents/codex-dialog & agents/app-server", () => {
         assert.isTrue(yield* dialog.shown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 2);
 
-        // Explicit close drops the socket so a subsequent read re-initializes cleanly.
         yield* dialog.close;
         assert.isTrue(yield* dialog.shown.pipe(Effect.provide(envLayer)));
         assert.strictEqual(initCount, 3);
-        assert.deepStrictEqual(seenThreadIds, [
-          "codex-thread-42",
-          "codex-thread-42",
-          "codex-thread-42",
-          "codex-thread-42",
-          "codex-thread-42",
-          "codex-thread-42",
-        ]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -321,8 +250,7 @@ Bun.serve({ unix: sock, fetch() { return new Response("ok"); } });
             const { endpoint } = yield* privateAppServer(fakeCodex);
             assert.isTrue(endpoint.startsWith("unix://"));
             socketDir = pathService.dirname(endpoint.slice("unix://".length));
-            const dirStat = yield* fs.stat(socketDir);
-            assert.strictEqual(dirStat.mode & 0o777, 0o700);
+            assert.strictEqual((yield* fs.stat(socketDir)).mode & 0o777, 0o700);
             childPid = Number((yield* fs.readFileString(pidFile)).trim());
             assert.isTrue(yield* proc.pidAlive(childPid));
           }),
@@ -406,32 +334,26 @@ runMain(
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-as-hs-" });
         const sockPath = pathService.join(dir, "app-server.sock");
-        const received: Array<Record<string, unknown>> = [];
+        const received: Array<Readonly<Record<string, unknown>>> = [];
         const handshaken = yield* Deferred.make<void>();
 
-        yield* startUnixWsServer(sockPath, {
-          onMessage(msg, ws) {
+        const { endpoint } = yield* startMockUnixAppServer(
+          sockPath,
+          (msg, { send }) => {
             received.push(msg);
             if (msg["method"] === "initialize") {
-              ws.send(JSON.stringify({ id: msg["id"], result: {} }));
+              send({ id: msg["id"], result: {} });
             } else if (msg["method"] === "initialized") {
               Deferred.doneUnsafe(handshaken, Exit.void);
             }
           },
-        });
+        );
 
-        const endpoint = `unix://${sockPath}`;
-        assert.isTrue(endpoint.startsWith("unix://"));
         yield* Effect.scoped(
           Effect.gen(function* () {
             const conn = yield* connectAppServer(endpoint);
             yield* appServerHandshake(conn, 0, "test", "test");
-            yield* Deferred.await(handshaken).pipe(
-              Effect.timeoutOrElse({
-                duration: Duration.seconds(5),
-                orElse: () => Effect.fail("handshake never reached the server"),
-              }),
-            );
+            yield* Deferred.await(handshaken);
           }),
         );
 
@@ -458,33 +380,31 @@ runMain(
         const sent = yield* Deferred.make<void>();
         const ponged = yield* Deferred.make<void>();
 
-        yield* startUnixWsServer(sockPath, {
-          onPong() {
-            Deferred.doneUnsafe(ponged, Exit.void);
-          },
-          onMessage(msg, ws) {
+        const { endpoint } = yield* startMockUnixAppServer(
+          sockPath,
+          (msg, { send, ping }) => {
             if (msg["method"] !== "initialize") return;
-            ws.send(JSON.stringify({ id: msg["id"], result: {} }));
+            send({ id: msg["id"], result: {} });
             for (let i = 0; i < notifications; i++) {
-              ws.send(
-                JSON.stringify({
-                  method: "thread/status/changed",
-                  params: {
-                    threadId: "codex-thread",
-                    status: { type: "idle" },
-                  },
-                }),
-              );
+              send({
+                method: "thread/status/changed",
+                params: { threadId: "codex-thread", status: { type: "idle" } },
+              });
             }
-            ws.ping();
+            ping();
             Deferred.doneUnsafe(sent, Exit.void);
           },
-        });
+          {
+            onPong: () => {
+              Deferred.doneUnsafe(ponged, Exit.void);
+            },
+          },
+        );
 
         const received: Array<Record<string, unknown>> = [];
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const conn = yield* connectAppServer(`unix://${sockPath}`);
+            const conn = yield* connectAppServer(endpoint);
             yield* appServerHandshake(conn, 0, "test", "test", {
               onNotification: (msg) => {
                 received.push(msg);
@@ -492,19 +412,10 @@ runMain(
             });
             yield* Deferred.await(sent);
             // Keepalive pong must arrive while the 64 notifications remain unread.
-            yield* Deferred.await(ponged).pipe(
-              Effect.timeoutOrElse({
-                duration: Duration.seconds(5),
-                orElse: () =>
-                  Effect.fail("keepalive pong never arrived behind backlog"),
-              }),
-            );
+            yield* Deferred.await(ponged);
             while (received.length < notifications) {
               received.push(
-                JSON.parse(yield* conn.receive(Duration.seconds(5))) as Record<
-                  string,
-                  unknown
-                >,
+                JSON.parse(yield* conn.receive()) as Record<string, unknown>,
               );
             }
           }),

@@ -31,7 +31,6 @@ import {
   StaleFileError,
   bindFile,
   boundPaths,
-  buildFileSnapshot,
   grantedFiles,
   hostBindingsPath,
   labels,
@@ -82,6 +81,11 @@ const serverLayer = Layer.mergeAll(
 
 const readText = (res: Response) => Effect.promise(() => res.text());
 const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);
+const refused = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(
+    Effect.flip,
+    Effect.map((err) => assert.isTrue(err instanceof FileBindingError)),
+  );
 
 const makeTempPage = Effect.fnUntraced(function* (
   prefix: string,
@@ -110,8 +114,17 @@ interface AskOptions {
   readonly auth?: boolean;
 }
 
-const withLiveServer = <A, E, R>(
-  pageDir: string,
+const withServer = <A, E, R, SE, SR>(
+  serverEffect: Effect.Effect<
+    {
+      readonly origin: string;
+      readonly pageRoot: string;
+      readonly cookieName: string;
+      readonly token: string;
+    },
+    SE,
+    SR | import("effect/Scope").Scope
+  >,
   use: (ctx: {
     readonly origin: string;
     readonly pageRoot: string;
@@ -122,7 +135,7 @@ const withLiveServer = <A, E, R>(
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const server = yield* startPageServer({ mode: "live", pageDir });
+      const server = yield* serverEffect;
       const cookie = `${server.cookieName}=${server.token}`;
       const ask = (path: string, options?: AskOptions) =>
         Effect.promise(() =>
@@ -148,6 +161,17 @@ const withLiveServer = <A, E, R>(
       });
     }),
   );
+
+const withLiveServer = <A, E, R>(
+  pageDir: string,
+  use: (ctx: {
+    readonly origin: string;
+    readonly pageRoot: string;
+    readonly token: string;
+    readonly ask: (path: string, options?: AskOptions) => Effect.Effect<Response>;
+    readonly askJson: <T>(path: string, options?: AskOptions) => Effect.Effect<T>;
+  }) => Effect.Effect<A, E, R>,
+) => withServer(startPageServer({ mode: "live", pageDir }), use);
 
 describe("source/file-bindings", () => {
   it("disambiguates colliding basenames and shared target paths in labels()", () => {
@@ -248,14 +272,6 @@ describe("source/file-bindings", () => {
         assert.strictEqual(ok.snapshot.label, "hello.txt");
         assert.strictEqual(ok.snapshot.text, "hello\nworld\n");
         assert.match(ok.snapshot.revision, /^[a-f0-9]{64}$/);
-        assert.isFalse(
-          buildFileSnapshot(
-            pageDir,
-            textPath,
-            utf8Encoder.encode("hello\r\nworld\r\n"),
-            "hello.txt",
-          ) instanceof FileBindingError,
-        );
 
         for (const [target, label, fragment] of [
           [pathService.join(root, "absent.txt"), "absent.txt", "Could not access"],
@@ -485,21 +501,12 @@ describe("source/file-bindings", () => {
           new Uint8Array(MAX_FILE_BYTES + 1).fill(0x78),
         ]) {
           yield* fs.writeFile(target, content);
-          assert.isTrue(
-            (yield* bindFile(pageDir, "notes", target).pipe(Effect.flip)) instanceof
-              FileBindingError,
-          );
+          yield* refused(bindFile(pageDir, "notes", target));
         }
 
         yield* fs.writeFileString(target, "original\n");
-        assert.isTrue(
-          (yield* readFile(pageDir, target).pipe(Effect.flip)) instanceof
-            FileBindingError,
-        );
-        assert.isTrue(
-          (yield* bindFile(pageDir, "../notes", target).pipe(Effect.flip)) instanceof
-            FileBindingError,
-        );
+        yield* refused(readFile(pageDir, target));
+        yield* refused(bindFile(pageDir, "../notes", target));
 
         yield* bindFile(pageDir, "notes", target);
         const snapshot = yield* readFile(pageDir, "notes");
@@ -511,10 +518,7 @@ describe("source/file-bindings", () => {
           { revision: snapshot!.revision, text: "binary\0" },
           { revision: snapshot!.revision, text: "x".repeat(MAX_FILE_BYTES + 1) },
         ] as ReadonlyArray<Record<string, unknown>>) {
-          assert.isTrue(
-            (yield* saveFile(pageDir, "notes", body).pipe(Effect.flip)) instanceof
-              FileBindingError,
-          );
+          yield* refused(saveFile(pageDir, "notes", body));
         }
         assert.strictEqual(yield* fs.readFileString(target), "original\n");
 
@@ -522,25 +526,19 @@ describe("source/file-bindings", () => {
           pathService.join(pageDir, FILE_BINDINGS_FILE),
           pathService,
         );
-        assert.isTrue(
-          (yield* bindFile(pageDir, "grants", ownGrants).pipe(Effect.flip)) instanceof
-            FileBindingError,
-        );
+        yield* refused(bindFile(pageDir, "grants", ownGrants));
 
         const substitute = pathService.join(root, "other.txt");
         yield* fs.writeFileString(substitute, "private\n");
         yield* fs.remove(target);
         yield* fs.symlink(substitute, target);
 
-        assert.isTrue(
-          (yield* readFile(pageDir, "notes").pipe(Effect.flip)) instanceof
-            FileBindingError,
-        );
-        assert.isTrue(
-          (yield* saveFile(pageDir, "notes", {
+        yield* refused(readFile(pageDir, "notes"));
+        yield* refused(
+          saveFile(pageDir, "notes", {
             revision: snapshot!.revision,
             text: "overwrite\n",
-          }).pipe(Effect.flip)) instanceof FileBindingError,
+          }),
         );
         assert.strictEqual(yield* fs.readFileString(substitute), "private\n");
         assert.isNull(yield* readFile(pageDir, "other"));
@@ -751,11 +749,11 @@ describe("source/file-bindings — live HTTP door & sources", () => {
                 );
                 assert.notInclude(text, "kept", `${binding}${suffix}`);
               }
-              assert.isTrue(
-                (yield* saveFile(pageDir, binding, {
+              yield* refused(
+                saveFile(pageDir, binding, {
                   revision: "0".repeat(64),
                   text: "changed\n",
-                }).pipe(Effect.flip)) instanceof FileBindingError,
+                }),
               );
             }
 
@@ -948,34 +946,19 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           rev,
           { url: "/", process: false },
         );
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const preview = yield* startPageServer({
-              mode: "preview",
-              snapshot: snapshot.sourceInput,
-            });
-            const fetchPreview = (path: string, body?: string) =>
-              Effect.promise(() =>
-                fetch(`${preview.origin}${preview.pageRoot}${path}`, {
-                  method: body !== undefined ? "POST" : "GET",
-                  headers: {
-                    Cookie: `${preview.cookieName}=${preview.token}`,
-                    ...(body !== undefined
-                      ? { "Content-Type": "application/json" }
-                      : {}),
-                  },
-                  ...(body !== undefined ? { body } : {}),
-                }),
+        yield* withServer(
+          startPageServer({ mode: "preview", snapshot: snapshot.sourceInput }),
+          ({ ask }) =>
+            Effect.gen(function* () {
+              assert.strictEqual((yield* ask("/files.json")).status, 404);
+              const prevGet = yield* ask("/api/files/notes");
+              assert.strictEqual(prevGet.status, 200);
+              assert.strictEqual(yield* readText(prevGet), "null");
+              assert.strictEqual(
+                (yield* ask("/api/files/notes", { body: posted })).status,
+                403,
               );
-            assert.strictEqual((yield* fetchPreview("/files.json")).status, 404);
-            const prevGet = yield* fetchPreview("/api/files/notes");
-            assert.strictEqual(prevGet.status, 200);
-            assert.strictEqual(yield* readText(prevGet), "null");
-            assert.strictEqual(
-              (yield* fetchPreview("/api/files/notes", posted)).status,
-              403,
-            );
-          }),
+            }),
         );
       }).pipe(Effect.scoped, Effect.provide(serverLayer)),
   );

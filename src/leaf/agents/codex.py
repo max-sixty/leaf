@@ -1,5 +1,5 @@
-"""Handing a Codex task the input its pages hold: what waits there, the page writes once
-Codex has it, and the start of a delivery's turn on an App Server the caller drives.
+"""Handing a Codex task the input its pages hold: what waits there and what the page
+writes once Codex has it.
 
 What waits is read from the pages' logs each time (`delivery.deliverable`), and what was
 handed over is their `pickup` and `ack` events, so Codex keeps no account of its own.
@@ -7,10 +7,9 @@ Input the agent has read or answered by any route is no longer waiting, whoever 
 next. Codex's hooks hand it into a running turn as every harness's do
 (`hook_transport.carry_turn`), and what they handed over is confirmed by the task's
 transcript (`delivery.confirm_entered`). Between turns the adapter offers it
-(`codex_adapter.py`), and the website's host starts a turn with it
-(`worker/leaf_website`).
+(`codex_adapter.py`).
 
-A website delivery enters its turn as a `leaf_delivery` tool output
+A hosted delivery enters its turn as a `leaf_delivery` tool output
 (`app_server_turn_start_params`), which adds no user message to the task's transcript.
 """
 

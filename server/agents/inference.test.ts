@@ -27,6 +27,7 @@ import {
   connectAppServer,
   followTurn,
 } from "./app-server";
+import { startMockUnixAppServer } from "./app-server-test-helpers";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Harnesses } from "./harnesses/index";
@@ -94,42 +95,6 @@ const makeInferenceLayer = (env: Record<string, string | undefined>) => {
   );
 };
 
-/** Start a minimal RFC 6455 JSON-RPC Unix-socket App Server stub using Bun.serve. */
-const startMockUnixAppServer = (
-  socketPath: string,
-  handler: (msg: Record<string, unknown>, send: (obj: unknown) => void) => void,
-) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        unix: socketPath,
-        fetch(req, server) {
-          if (server.upgrade(req)) return undefined;
-          return new Response("upgrade required", { status: 426 });
-        },
-        websocket: {
-          message(ws, message) {
-            const text =
-              typeof message === "string" ? message : new TextDecoder().decode(message);
-            const send = (obj: unknown) => {
-              ws.send(JSON.stringify(obj));
-            };
-            try {
-              const parsed = JSON.parse(text) as Record<string, unknown>;
-              handler(parsed, send);
-            } catch {
-              // ignore malformed test frames
-            }
-          },
-        },
-      }),
-    ),
-    (server) =>
-      Effect.sync(() => {
-        server.stop(true);
-      }),
-  );
-
 describe("agents/inference, completions, app-server, thread-titles", () => {
   it("formats answering prompts, validates JSON answers, and detects Codex 429s", () => {
     const schema = {
@@ -183,7 +148,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         const socketPath = pathService.join(dir, "app.sock");
         const stateHome = pathService.join(dir, "state");
 
-        yield* startMockUnixAppServer(socketPath, (msg, send) => {
+        yield* startMockUnixAppServer(socketPath, (msg, { send }) => {
           const method = msg["method"];
           const id = msg["id"];
           if (method === "initialize") {

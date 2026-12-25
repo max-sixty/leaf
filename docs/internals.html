@@ -2960,7 +2960,7 @@ flowchart TD
                page and printing its log with `leaf page events PAGE`. The suite replays
                these commands through the append door and fails, printing the records
                to paste here, when the door would store anything different:
-               tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
+               server/source/product-page.test.ts -->
                 <lf-code id="captured-log">
                   <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},

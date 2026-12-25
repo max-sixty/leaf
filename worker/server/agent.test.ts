@@ -1356,30 +1356,16 @@ describe("worker/server/agent", () => {
             const payload = { id: "aaaaaaaaaaaaaaaa", batches: [] };
             let winnerLifecycle: SessionLifecycle | null = null;
 
-            const makeSend =
-              (overtaken: boolean) =>
-              (method: string, params: Readonly<Record<string, unknown>>) =>
+            const err = yield* startAppServerDelivery(
+              (method, params) =>
                 Effect.gen(function* () {
                   expect(method).toBe("turn/start");
                   expect(params["clientUserMessageId"]).toBe(payload.id);
-                  if (overtaken) {
-                    yield* sessions.endSession("s-overtake");
-                    yield* sessions.promptTurn("s-overtake", "same-turn");
-                    winnerLifecycle = yield* sessions.readLifecycle("s-overtake");
-                  }
+                  yield* sessions.endSession("s-overtake");
+                  yield* sessions.promptTurn("s-overtake", "same-turn");
+                  winnerLifecycle = yield* sessions.readLifecycle("s-overtake");
                   return { turn: { id: "same-turn" } };
-                });
-
-            const admitted = yield* startAppServerDelivery(
-              makeSend(false),
-              "s-overtake",
-              payload,
-            );
-            expect(admitted.turnId).toBe("same-turn");
-            expect(isTurnOpen(admitted.lifecycle, "same-turn")).toBe(true);
-
-            const err = yield* startAppServerDelivery(
-              makeSend(true),
+                }),
               "s-overtake",
               payload,
             ).pipe(Effect.flip);

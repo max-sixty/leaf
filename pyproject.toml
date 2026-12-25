@@ -96,8 +96,6 @@ dev = [
   # Reads bundled package scripts' declared dependencies, to hold them to the
   # dependency policy (`test_interact_layer.py`).
   "packaging>=22",
-  # Reads the example review's captured patch by line (`test_product_page.py`).
-  "unidiff>=1",
   # The developer tooling package in `dev/`.
   "leaf-dev",
   "ty>=0.0.94",

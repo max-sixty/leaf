@@ -76,7 +76,7 @@ repos:
         stages: [manual]
         name: leaf canonical CSS/JS linter
         language: system
-        entry: uv run leaf-dev lint
+        entry: dev/leaf-dev lint
         files: '\.(js|mjs|ts|css|html)$'
       - id: record-types
         stages: [manual]
@@ -86,14 +86,14 @@ repos:
         pass_filenames: false
         files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
-      # in effect_census.py, so no change may raise their total.
+      # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census
         stages: [manual]
         name: Effect UI bridge and anti-idiom ratchet
         language: system
-        entry: uv run leaf-dev effect-census --check
+        entry: dev/leaf-dev effect-census --check
         pass_filenames: false
-        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
+        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/ts/commands/effect-census\.ts)$'
       # Claude Code re-attaches only a skill's first 20,000 characters after a
       # compaction, so past that a session loses the skill's tail without knowing.
       # These are the skills long sessions load.

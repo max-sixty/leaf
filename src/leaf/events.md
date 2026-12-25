@@ -187,11 +187,12 @@ withdrawn event, so the page shows what its remaining events and the revision's 
 say. An action's undo therefore brings back the action before it at the same key
 ("Admission").
 
-A withdrawn message disappears unless a later message still in force replies to it, or a
-task stands on the thread it opened. Then it keeps its place with no words, and its
-`withdrawn` field holds what it said (`events.build_threads`). Either way it is no
-longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
-answer the agent already gave it still settles the inputs before it.
+A withdrawn message disappears unless a task stands on the thread it opened, or a later
+message still in force, other than a progress line, replies to it. Then it keeps its
+place with no words, and its `withdrawn` field holds what it said
+(`events.build_threads`). Either way it is no longer an input: the agent owes it nothing,
+and it and its edits reopen nothing. An answer the agent already gave it still settles the
+inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
@@ -252,9 +253,12 @@ since the append may have happened, and the browser sends the same attempt again
 
 An event is checked against the vocabulary of the revision it was made on, which is the
 widgets and verbs that revision's layer declares (`layer-registry.md`). So changing the
-page's layer can't reinterpret a document the user already acted on. What a later reader
-couldn't recover without that vocabulary, admission records in the `meaning` of each
-`action` and `report`:
+page's layer can't reinterpret a document the user already acted on. An action is
+refused if another browser's, whose id starts its `attempt`, set the same `unit`, or any
+part of what this one sets whole, after the last `seq` its tab says it had read
+(`through_seq`). Unsent work on a whole widget, as a form's settings, is exempt. What a
+later reader couldn't recover without that vocabulary, admission records in the
+`meaning` of each `action` and `report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is

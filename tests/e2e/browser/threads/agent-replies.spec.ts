@@ -1,8 +1,6 @@
 /** How an agent's replies draw in a thread: an answer taking the working message's
  *  place, the working message while the agent works, what an answer's head says it
  *  leaves, and the widgets its markup carries. */
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as ThreadsAgentReplies from "../../../in_page/threads_agent_replies.ts";
 import {
@@ -13,6 +11,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import type { PostedReply } from "../../harness/leaf-host.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
@@ -20,7 +19,7 @@ import {
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS, VENV_PYTHON } from "../../harness/session.ts";
+import type { HostReplyOptions } from "../../leaf-host/messages.ts";
 import {
   holdMatching,
   openPage,
@@ -51,10 +50,8 @@ import {
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
   THREAD_DIFF_PAGE,
-  withCodexClaim as holdCodexClaim,
 } from "./support.ts";
 
-const execFileAsync = promisify(execFile);
 const threadsAgentReplies = inPage<typeof ThreadsAgentReplies>(
   "tests/in_page/threads_agent_replies.js",
 );
@@ -73,66 +70,6 @@ const leafJson = async <T>(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
 ): Promise<T> => JSON.parse(await runLeaf(args, env)) as T;
-
-async function runPy<T>(
-  code: string,
-  env: NodeJS.ProcessEnv,
-  args: readonly string[] = [],
-): Promise<T> {
-  const { stdout } = await execFileAsync(VENV_PYTHON, ["-P", "-c", code, ...args], {
-    cwd: REPO_ROOT,
-    env,
-    timeout: SERVED_TIMEOUT_MS,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  return JSON.parse(stdout) as T;
-}
-
-async function withCodexClaim(
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  body: (
-    codexSay: (
-      address: Readonly<Record<string, string>>,
-      text: string,
-      opts?: Omit<ReplyOpts, "identity">,
-    ) => Promise<PostedReply>,
-  ) => Promise<void>,
-): Promise<void> {
-  await holdCodexClaim(pageDir, env, () =>
-    body((address, text, opts) =>
-      postReply(pageDir, address, text, env, { ...opts, identity: CODEX }),
-    ),
-  );
-}
-
-interface PostedReply {
-  readonly id: string;
-  readonly ts: string;
-}
-
-type ReplyOpts = Readonly<{
-  done?: boolean;
-  ephemeral?: boolean;
-  question?: boolean;
-  task?: Readonly<Record<string, unknown>>;
-  running?: string;
-  identity?: Readonly<{ agent: string; session: string }>;
-}>;
-
-const postReply = (
-  pageDir: string,
-  address: Readonly<Record<string, string>>,
-  text: string,
-  env: NodeJS.ProcessEnv,
-  opts?: ReplyOpts,
-) =>
-  runPy<PostedReply>(
-    "import json, sys; from pathlib import Path; from leaf.agents import thread; " +
-      "p = json.loads(sys.argv[1]); print(json.dumps(thread.post_reply(Path(p['d']), p['a'], p['t'], **p['o'])))",
-    env,
-    [JSON.stringify({ d: pageDir, a: address, t: text, o: opts ?? {} })],
-  );
 
 async function openSeatedJobs(
   page: Page,
@@ -156,7 +93,6 @@ async function openSeatedJobs(
 async function runNewStepInWrittenThread(
   page: Page,
   serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
   scrolls: boolean,
 ): Promise<void> {
   const html = scrolls
@@ -166,9 +102,7 @@ async function runNewStepInWrittenThread(
   const root = appendComment(served, "Which job comes first?", {
     anchor: { element: "jobs" },
   });
-  await postReply(served.pageDir, { responds: root }, "Reading the jobs.", env, {
-    ephemeral: true,
-  });
+  await served.postReply({ responds: root }, "Reading the jobs.", { ephemeral: true });
   await openPage(page, served.url);
   await resized(page, 390, 900);
   const thread = page.locator("#jobs .lf-page-thread");
@@ -182,11 +116,9 @@ async function runNewStepInWrittenThread(
   ).toBe(scrolls);
   const before = (await editor.boundingBox())!;
 
-  await postReply(
-    served.pageDir,
+  await served.postReply(
     { responds: root },
     "Comparing the mounts, the bird bath and the camera against the frost dates, and what each one needs before it can start.",
-    env,
     { ephemeral: true },
   );
   await told(page);
@@ -199,43 +131,37 @@ async function runNewStepInWrittenThread(
   else expect(moved).toBeGreaterThan(0);
 }
 
-test("an idle card replaces progress with the answer", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("an idle card replaces progress with the answer", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
   const root = appendComment(served, "Record the release", {
     anchor: { element: "h-how" },
   });
-  await withCodexClaim(served.pageDir, isolatedSession.env, async (codexSay) => {
-    await codexSay({ responds: root }, "Checking the board", { ephemeral: true });
-    await openPage(page, served.url);
-    const thread = await openMarginCard(page, root, "h-how");
-    await expect(thread.locator(".lf-thread-working")).toContainText(
-      "Checking the board",
-    );
-    const opening = thread.locator(".lf-msg").first();
-    const resting = await opening.boundingBox();
-    await codexSay({ responds: root }, "Recorded the release on the board.");
-    await told(page);
-    await expect(
-      thread.locator(".lf-msg[data-lf-author=agent]:visible .lf-msg-text"),
-    ).toHaveText("Recorded the release on the board.");
-    await expect(thread.locator(".lf-thread-checkpoint")).toHaveCount(0);
-    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
-    expect(await opening.boundingBox()).toEqual(resting);
-  });
+  const codexSay = await served.claimForCodex();
+  await codexSay({ responds: root }, "Checking the board", { ephemeral: true });
+  await openPage(page, served.url);
+  const thread = await openMarginCard(page, root, "h-how");
+  await expect(thread.locator(".lf-thread-working")).toContainText(
+    "Checking the board",
+  );
+  const opening = thread.locator(".lf-msg").first();
+  const resting = await opening.boundingBox();
+  await codexSay({ responds: root }, "Recorded the release on the board.");
+  await told(page);
+  await expect(
+    thread.locator(".lf-msg[data-lf-author=agent]:visible .lf-msg-text"),
+  ).toHaveText("Recorded the release on the board.");
+  await expect(thread.locator(".lf-thread-checkpoint")).toHaveCount(0);
+  await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+  expect(await opening.boundingBox()).toEqual(resting);
 });
 
 // Only "scrolls" is watched for shifts: on the short page the draft moves with no input,
 // which the rule accepts where the page has no scroll to give.
 test("a new step shows at once in the thread being written in (scrolls)", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  await runNewStepInWrittenThread(page, serve, isolatedSession.env, true);
+  await runNewStepInWrittenThread(page, serve, true);
 });
 
 test.describe("agent replies", () => {
@@ -428,7 +354,6 @@ test.describe("agent replies", () => {
   });
 
   test("an idle card settles when a shorter answer replaces tall progress", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -436,42 +361,41 @@ test.describe("agent replies", () => {
     const root = appendComment(served, "Check release.", {
       anchor: { element: "h-how" },
     });
-    await withCodexClaim(served.pageDir, isolatedSession.env, async (codexSay) => {
-      await codexSay(
-        { responds: root },
-        "Checking the deployment manifest across all three staging clusters and comparing " +
-          "every recorded revision hash against the release branch before reporting back " +
-          "with a concise single-line summary for the maintainer",
-        { ephemeral: true },
-      );
-      await openPage(page, served.url);
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await resized(page, 1440, 900);
-      const thread = await openMarginCard(page, root, "h-how");
-      await expect(thread.locator(".lf-thread-working")).toBeVisible();
-      const opening = thread.locator(".lf-msg").first();
-      const resting = await opening.boundingBox();
-      const beforeReply = (await thread.locator(".lf-thread-reply").boundingBox())!;
+    const codexSay = await served.claimForCodex();
+    await codexSay(
+      { responds: root },
+      "Checking the deployment manifest across all three staging clusters and comparing " +
+        "every recorded revision hash against the release branch before reporting back " +
+        "with a concise single-line summary for the maintainer",
+      { ephemeral: true },
+    );
+    await openPage(page, served.url);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await resized(page, 1440, 900);
+    const thread = await openMarginCard(page, root, "h-how");
+    await expect(thread.locator(".lf-thread-working")).toBeVisible();
+    const opening = thread.locator(".lf-msg").first();
+    const resting = await opening.boundingBox();
+    const beforeReply = (await thread.locator(".lf-thread-reply").boundingBox())!;
 
-      await holdMotion(page);
-      const reply = await codexSay({ responds: root }, "Done.");
-      await told(page);
-      const answer = byEvent(thread, reply.id);
-      await expect(answer).toBeVisible();
-      await rendered(page);
-      expect(await hasBlockAnim(answer)).toBe(false);
-      expect(await opening.boundingBox()).toEqual(resting);
-      expect((await thread.locator(".lf-thread-reply").boundingBox())!.y).toBeLessThan(
-        beforeReply.y - 20,
-      );
-    });
+    await holdMotion(page);
+    const reply = await codexSay({ responds: root }, "Done.");
+    await told(page);
+    const answer = byEvent(thread, reply.id);
+    await expect(answer).toBeVisible();
+    await rendered(page);
+    expect(await hasBlockAnim(answer)).toBe(false);
+    expect(await opening.boundingBox()).toEqual(resting);
+    expect((await thread.locator(".lf-thread-reply").boundingBox())!.y).toBeLessThan(
+      beforeReply.y - 20,
+    );
   });
 
   for (const place of ["phone", "desktop"] as const) {
     test(
       `an answer replacing progress keeps the reader's place (${place})`,
       { tag: "@webkit" },
-      async ({ browser, isolatedSession, serve }) => {
+      async ({ browser, serve }) => {
         const served = await serve(LONG_PAGE);
         const root = appendComment(served, "Is seven years right?");
         appendAgentReply(
@@ -514,14 +438,8 @@ test.describe("agent replies", () => {
         const reply = page.locator(PANEL_REPLY);
         const newReply = view.locator(".lf-new-reply");
 
-        const say = async (sent: string, words: string, opts?: ReplyOpts) => {
-          await postReply(
-            served.pageDir,
-            { responds: sent },
-            words,
-            isolatedSession.env,
-            opts,
-          );
+        const say = async (sent: string, words: string, opts?: HostReplyOptions) => {
+          await served.postReply({ responds: sent }, words, opts);
           await told(page);
           await rendered(page);
         };
@@ -590,150 +508,138 @@ test.describe("agent replies", () => {
     const root = appendComment(served, "Make the banner quieter", {
       anchor: { element: "h-how" },
     });
-    const env = isolatedSession.env;
-    await withCodexClaim(served.pageDir, env, async (codexSay) => {
-      const steps: PostedReply[] = [];
-      for (const text of ["Reading the banner's styles.", "Trying a lighter weight."]) {
-        steps.push(await codexSay({ responds: root }, text, { ephemeral: true }));
-      }
-      await openPage(page, served.url);
-      await openQuestions(page);
-      await panelSettled(page, true, "work-list");
-      await page.locator(".lf-fp-filters button").filter({ hasText: "Tasks" }).click();
-      await expect(
-        page.locator(
-          '.lf-fp-work-item[data-lf-list="agent"] .lf-fp-work-line .lf-fp-running',
-        ),
-      ).toHaveText("Trying a lighter weight.");
-      await expect(await threadRow(page, root)).not.toHaveAttribute(
-        "data-lf-unread",
-        "",
-      );
-      await page.locator(".lf-fp-close").click();
-      await panelSettled(page, false);
+    const codexSay = await served.claimForCodex();
+    const steps: PostedReply[] = [];
+    for (const text of ["Reading the banner's styles.", "Trying a lighter weight."]) {
+      steps.push(await codexSay({ responds: root }, text, { ephemeral: true }));
+    }
+    await openPage(page, served.url);
+    await openQuestions(page);
+    await panelSettled(page, true, "work-list");
+    await page.locator(".lf-fp-filters button").filter({ hasText: "Tasks" }).click();
+    await expect(
+      page.locator(
+        '.lf-fp-work-item[data-lf-list="agent"] .lf-fp-work-line .lf-fp-running',
+      ),
+    ).toHaveText("Trying a lighter weight.");
+    await expect(await threadRow(page, root)).not.toHaveAttribute("data-lf-unread", "");
+    await page.locator(".lf-fp-close").click();
+    await panelSettled(page, false);
 
-      const waitInteraction = (pred: (e: Record<string, unknown>) => boolean) =>
-        page.waitForResponse((res) => {
-          if (!res.url().endsWith("/api/interaction") || !res.ok()) return false;
-          const body = res.request().postDataJSON() as {
-            entries?: Record<string, unknown>[];
-          } | null;
-          return Boolean(body?.entries?.some(pred));
-        });
+    const waitInteraction = (pred: (e: Record<string, unknown>) => boolean) =>
+      page.waitForResponse((res) => {
+        if (!res.url().endsWith("/api/interaction") || !res.ok()) return false;
+        const body = res.request().postDataJSON() as {
+          entries?: Record<string, unknown>[];
+        } | null;
+        return Boolean(body?.entries?.some(pred));
+      });
 
-      const workingSeen = waitInteraction(
-        (e) =>
-          e["type"] === "reply_visible" &&
-          e["input_id"] === root &&
-          e["presentation_kind"] === "working_words",
-      );
-      await markerFor(page, "h-how").click();
-      await workingSeen;
-      const thread = marginCard(page, root);
-      await expect(thread).toBeVisible();
+    const workingSeen = waitInteraction(
+      (e) =>
+        e["type"] === "reply_visible" &&
+        e["input_id"] === root &&
+        e["presentation_kind"] === "working_words",
+    );
+    await markerFor(page, "h-how").click();
+    await workingSeen;
+    const thread = marginCard(page, root);
+    await expect(thread).toBeVisible();
 
-      const line = thread.locator(".lf-thread-working");
-      await expect(line.locator(".lf-thread-working-head b")).toHaveText("Codex");
-      await expect(line.locator("time")).toHaveAttribute("datetime", steps.at(-1)!.ts);
-      await expect(line.locator("time")).not.toBeEmpty();
-      await expect(line.locator(".lf-thread-working-words")).toHaveText(
-        "Trying a lighter weight",
-      );
+    const line = thread.locator(".lf-thread-working");
+    await expect(line.locator(".lf-thread-working-head b")).toHaveText("Codex");
+    await expect(line.locator("time")).toHaveAttribute("datetime", steps.at(-1)!.ts);
+    await expect(line.locator("time")).not.toBeEmpty();
+    await expect(line.locator(".lf-thread-working-words")).toHaveText(
+      "Trying a lighter weight",
+    );
 
-      const clickFlushed = waitInteraction((e) => e["type"] === "click");
-      await thread.locator(".lf-msg").first().click();
-      await clickFlushed;
+    const clickFlushed = waitInteraction((e) => e["type"] === "click");
+    await thread.locator(".lf-msg").first().click();
+    await clickFlushed;
 
-      const obs = await runPy<Record<string, unknown>[]>(
-        "import json, sys; from pathlib import Path; from leaf.log import observation_log; " +
-          "print(json.dumps(observation_log.read_observations(Path(sys.argv[1]))))",
-        env,
-        [served.pageDir],
-      );
-      const feedback = obs.filter((r) => r["type"] === "reply_visible");
-      expect(
-        feedback.some(
-          (r) =>
-            r["input_id"] === root &&
-            r["reply_kind"] === "work" &&
-            r["presentation_kind"] === "working_words",
-        ),
-      ).toBe(true);
-      expect(
-        feedback.some(
-          (r) =>
-            r["input_id"] === root &&
-            r["presentation_kind"] === "status_words" &&
-            r["reply_id"] === steps.at(-1)!.id,
-        ),
-      ).toBe(true);
-      const stepIds = new Set(steps.map((s) => s.id));
-      expect(
-        feedback.some(
-          (r) =>
-            r["presentation_kind"] === "message_words" &&
-            stepIds.has(String(r["reply_id"] ?? "")),
-        ),
-      ).toBe(false);
+    const obs = (
+      await runLeaf(["page", "observations", served.pageDir], isolatedSession.env)
+    )
+      .trim()
+      .split("\n")
+      .map((entry) => JSON.parse(entry) as Record<string, unknown>);
+    const feedback = obs.filter((r) => r["type"] === "reply_visible");
+    expect(
+      feedback.some(
+        (r) =>
+          r["input_id"] === root &&
+          r["reply_kind"] === "work" &&
+          r["presentation_kind"] === "working_words",
+      ),
+    ).toBe(true);
+    expect(
+      feedback.some(
+        (r) =>
+          r["input_id"] === root &&
+          r["presentation_kind"] === "status_words" &&
+          r["reply_id"] === steps.at(-1)!.id,
+      ),
+    ).toBe(true);
+    const stepIds = new Set(steps.map((s) => s.id));
+    expect(
+      feedback.some(
+        (r) =>
+          r["presentation_kind"] === "message_words" &&
+          stepIds.has(String(r["reply_id"] ?? "")),
+      ),
+    ).toBe(false);
 
-      await expect(line).toHaveAttribute("data-lf-live", "");
-      await expect(line.getByRole("button")).toHaveCount(0);
-      const height = await line.evaluate((n) => n.getBoundingClientRect().height);
-      steps.push(
-        await codexSay(
-          { responds: root },
-          "Comparing the lighter weight against every banner the gallery shows, " +
-            "at each width the panel takes, before and after the change.",
-          { ephemeral: true },
-        ),
-      );
-      await told(page);
-      const words = line.locator(".lf-thread-working-words");
-      await expect(words).toContainText("before and after the change");
-      await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
-      expect(await words.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
-      expect(
-        await line.evaluate((n) => n.getBoundingClientRect().height),
-      ).toBeGreaterThan(height);
-      for (const step of steps) await expect(byEvent(thread, step.id)).toBeHidden();
-
-      const answer = await codexSay(
+    await expect(line).toHaveAttribute("data-lf-live", "");
+    await expect(line.getByRole("button")).toHaveCount(0);
+    const height = await line.evaluate((n) => n.getBoundingClientRect().height);
+    steps.push(
+      await codexSay(
         { responds: root },
-        "Done in v4: the banner is one weight lighter.",
-      );
-      await told(page);
-      await expect(line).toHaveCount(0);
-      await expect(byEvent(thread, answer.id)).toBeVisible();
-      for (const step of steps) await expect(byEvent(thread, step.id)).toBeHidden();
+        "Comparing the lighter weight against every banner the gallery shows, " +
+          "at each width the panel takes, before and after the change.",
+        { ephemeral: true },
+      ),
+    );
+    await told(page);
+    const words = line.locator(".lf-thread-working-words");
+    await expect(words).toContainText("before and after the change");
+    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+    expect(await words.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+    expect(
+      await line.evaluate((n) => n.getBoundingClientRect().height),
+    ).toBeGreaterThan(height);
+    for (const step of steps) await expect(byEvent(thread, step.id)).toBeHidden();
 
-      appendUserReply(served, root, "And in the dark theme?");
-      const proactive = await postReply(
-        served.pageDir,
-        { parent: root },
-        "Checking the contrast in the dark theme.",
-        env,
-        { ephemeral: true, identity: { agent: "Claude", session: "claude-thread" } },
-      );
-      await told(page);
-      await expect(line.locator(".lf-thread-working-head b")).toHaveText("Claude");
-      await expect(line.locator("time")).toHaveAttribute("datetime", proactive.ts);
-      await expect(line.locator("time")).not.toBeEmpty();
-    });
+    const answer = await codexSay(
+      { responds: root },
+      "Done in v4: the banner is one weight lighter.",
+    );
+    await told(page);
+    await expect(line).toHaveCount(0);
+    await expect(byEvent(thread, answer.id)).toBeVisible();
+    for (const step of steps) await expect(byEvent(thread, step.id)).toBeHidden();
+
+    appendUserReply(served, root, "And in the dark theme?");
+    const proactive = await served.postReply(
+      { parent: root },
+      "Checking the contrast in the dark theme.",
+      { ephemeral: true, identity: { agent: "Claude", session: "claude-thread" } },
+    );
+    await told(page);
+    await expect(line.locator(".lf-thread-working-head b")).toHaveText("Claude");
+    await expect(line.locator("time")).toHaveAttribute("datetime", proactive.ts);
+    await expect(line.locator("time")).not.toBeEmpty();
   });
 
   test("a new step shows at once in the thread being written in (short)", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
-    await runNewStepInWrittenThread(page, serve, isolatedSession.env, false);
+    await runNewStepInWrittenThread(page, serve, false);
   });
 
-  test("held news says one count of all it holds", async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
+  test("held news says one count of all it holds", async ({ page, serve }) => {
     const { served, root, open } = await openSeatedJobs(
       page,
       serve,
@@ -749,12 +655,7 @@ test.describe("agent replies", () => {
       else expect(await previewParts(loc)).toContain(text);
     };
 
-    await postReply(
-      served.pageDir,
-      { parent: root },
-      "The mounts come first.",
-      isolatedSession.env,
-    );
+    await served.postReply({ parent: root }, "The mounts come first.");
     await told(page);
     const one = thread.getByRole("button", { name: "1 new", exact: true });
     await expectTip(one, "1 new reply");
@@ -779,11 +680,7 @@ test.describe("agent replies", () => {
     ).toBe(true);
   });
 
-  test("held progress shows as the user arrives by key", async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
+  test("held progress shows as the user arrives by key", async ({ page, serve }) => {
     const { served, root, open } = await openSeatedJobs(
       page,
       serve,
@@ -793,13 +690,9 @@ test.describe("agent replies", () => {
     await expect(thread).toBeVisible();
     await rendered(page);
 
-    await postReply(
-      served.pageDir,
-      { parent: root, responds: root },
-      "Checking the mounts.",
-      isolatedSession.env,
-      { ephemeral: true },
-    );
+    await served.postReply({ parent: root, responds: root }, "Checking the mounts.", {
+      ephemeral: true,
+    });
     await told(page);
     await rendered(page);
     const working = thread.locator(".lf-thread-working");
@@ -815,86 +708,78 @@ test.describe("agent replies", () => {
     page,
     serve,
   }) => {
-    const served = await serve(PANEL_PAGE);
+    const served = await serve(PANEL_PAGE, {
+      events: Array.from({ length: 26 }, (_, n) => ({
+        kind: "task",
+        author: "agent" as const,
+        agent: "Claude",
+        subject: { kind: "page" },
+        title: `Task ${n}`,
+      })),
+    });
     const asked = appendComment(served, "Which store owns it?", {
       anchor: { element: "h-how" },
     });
     const tasked = appendComment(served, "Rebuild the banner", {
       anchor: { element: "lede" },
     });
-    const env = isolatedSession.env;
-    await withCodexClaim(served.pageDir, env, async (codexSay) => {
-      const question = await codexSay(
-        { responds: asked },
-        "The session store or the page store?",
-        { question: true },
-      );
-      await runPy<number>(
-        "import sys; from pathlib import Path; from leaf.commands import tasks; " +
-          "[tasks.cmd_create(Path(sys.argv[1]), 'page', f'Task {n}') for n in range(26)]; print(26)",
-        env,
-        [served.pageDir],
-      );
-      const ownTask = await codexSay(
-        { responds: tasked },
-        "Rebuilding it; it lands in v4.",
-        { task: { title: "Rebuild the banner quieter" } },
-      );
-      await openPage(page, served.url);
-      for (const [root, reply, words, section] of [
-        [asked, question, "Waiting on me", "h-how"],
-        [tasked, ownTask, "Still to do", "lede"],
-      ] as const) {
-        const thread = await openMarginCard(page, root, section);
-        await expect(
-          byEvent(thread, reply.id).locator(".lf-msg-head .lf-msg-leaves"),
-        ).toHaveText(words);
-      }
+    const codexSay = await served.claimForCodex();
+    const question = await codexSay(
+      { responds: asked },
+      "The session store or the page store?",
+      { question: true },
+    );
+    const ownTask = await codexSay(
+      { responds: tasked },
+      "Rebuilding it; it lands in v4.",
+      { task: { title: "Rebuild the banner quieter" } },
+    );
+    await openPage(page, served.url);
+    for (const [root, reply, words, section] of [
+      [asked, question, "Waiting on me", "h-how"],
+      [tasked, ownTask, "Still to do", "lede"],
+    ] as const) {
+      const thread = await openMarginCard(page, root, section);
+      await expect(
+        byEvent(thread, reply.id).locator(".lf-msg-head .lf-msg-leaves"),
+      ).toHaveText(words);
+    }
 
-      const word = byEvent(marginCard(page, tasked), ownTask.id).locator(
-        ".lf-msg-leaves",
-      );
-      await expect(word).toHaveAccessibleName("Still to do, Open Tasks");
-      const item = page.locator(
-        `.lf-fp-view .lf-fp-work-item[data-lf-key="${ownTask.id}"]`,
-      );
-      await word.focus();
-      await page.keyboard.press("Enter");
-      await expect(item).toHaveAttribute("data-lf-open", "");
-      await expect(item.locator(".lf-fp-work-line")).toBeFocused();
-      await expect(item).toBeInViewport({ ratio: 1 });
-      await page.keyboard.press("Escape");
-      await expect(item).not.toHaveAttribute("data-lf-open", "");
+    const word = byEvent(marginCard(page, tasked), ownTask.id).locator(
+      ".lf-msg-leaves",
+    );
+    await expect(word).toHaveAccessibleName("Still to do, Open Tasks");
+    const item = page.locator(
+      `.lf-fp-view .lf-fp-work-item[data-lf-key="${ownTask.id}"]`,
+    );
+    await word.focus();
+    await page.keyboard.press("Enter");
+    await expect(item).toHaveAttribute("data-lf-open", "");
+    await expect(item.locator(".lf-fp-work-line")).toBeFocused();
+    await expect(item).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(item).not.toHaveAttribute("data-lf-open", "");
 
-      await openQuestions(page);
-      await openMarginCard(page, tasked, "lede");
-      await word.click();
-      await expect(item).toHaveAttribute("data-lf-open", "");
-      await expect(item).toBeInViewport({ ratio: 1 });
+    await openQuestions(page);
+    await openMarginCard(page, tasked, "lede");
+    await word.click();
+    await expect(item).toHaveAttribute("data-lf-open", "");
+    await expect(item).toBeInViewport({ ratio: 1 });
 
-      await codexSay({ parent: tasked, responds: tasked }, "rebuilding the banner", {
-        ephemeral: true,
-      });
-      await told(page);
-      const leaves = page.locator(
-        `.lf-margin-preview .lf-msg[data-lf-event="${ownTask.id}"] .lf-msg-head .lf-msg-leaves`,
-      );
-      await expect(leaves).toHaveText("On it");
-      await runLeaf(
-        [
-          "task",
-          "status",
-          served.pageDir,
-          ownTask.id,
-          "done",
-          "--text",
-          "Rebuilt in v4",
-        ],
-        env,
-      );
-      await told(page);
-      await expect(leaves).toHaveCount(0);
+    await codexSay({ parent: tasked, responds: tasked }, "rebuilding the banner", {
+      ephemeral: true,
     });
+    await told(page);
+    const leaves = page.locator(
+      `.lf-margin-preview .lf-msg[data-lf-event="${ownTask.id}"] .lf-msg-head .lf-msg-leaves`,
+    );
+    await expect(leaves).toHaveText("On it");
+    await runLeaf(
+      ["task", "status", served.pageDir, ownTask.id, "done", "--text", "Rebuilt in v4"],
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(leaves).toHaveCount(0);
   });
 
   test("a goal that waits on its step is no link from its thread", async ({
@@ -906,12 +791,9 @@ test.describe("agent replies", () => {
     const tasked = appendComment(served, "Rebuild the banner", {
       anchor: { element: "lede" },
     });
-    const env = isolatedSession.env;
-    const goal = await postReply(
-      served.pageDir,
+    const goal = await served.postReply(
       { responds: tasked },
       "Rebuilding it; it lands in v4.",
-      env,
       { task: { title: "Rebuild the banner quieter" } },
     );
     const asked = await leafJson<{ id: string }>(
@@ -927,7 +809,7 @@ test.describe("agent replies", () => {
         "--parent",
         goal.id,
       ],
-      env,
+      isolatedSession.env,
     );
     await openPage(page, served.url);
     const card = await openMarginCard(page, tasked, "lede");
@@ -985,45 +867,24 @@ test.describe("agent replies", () => {
   });
 
   test("a harness failure receipt does not read as an answer", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(THREAD_DIFF_PAGE);
-    const env = isolatedSession.env;
     const answered = appendComment(served, "Widen the north bracket?", {
       anchor: { element: "cd-q" },
     });
     const unanswered = appendComment(served, "And the south pair?", {
       anchor: { element: "cd-q" },
     });
-    const answer = await postReply(
-      served.pageDir,
+    const answer = await served.postReply(
       { responds: answered },
       "Widened it to forty.",
-      env,
     );
-    await postReply(
-      served.pageDir,
-      { responds: unanswered },
-      "Checking the south pair.",
-      env,
-      {
-        ephemeral: true,
-      },
-    );
-    const receipt = await runPy<PostedReply>(
-      "import json, sys; from pathlib import Path; from leaf.agents import thread; " +
-        "print(json.dumps(thread.fail_answer(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], attempt=sys.argv[5])))",
-      env,
-      [
-        served.pageDir,
-        unanswered,
-        "turn_failed",
-        "The agent's turn ended without an answer to this message. Send it again to retry.",
-        "the-failed-attempt",
-      ],
-    );
+    await served.postReply({ responds: unanswered }, "Checking the south pair.", {
+      ephemeral: true,
+    });
+    const receipt = await served.failAnswer(unanswered);
 
     await openPage(page, served.url);
     await resized(page, 1200, 900);
@@ -1078,7 +939,6 @@ test.describe("agent replies", () => {
   });
 
   test("a bounded log in an agent reply follows its end as a reading region", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1093,13 +953,9 @@ test.describe("agent replies", () => {
           `<p>Line ${n}: the deploy copied shard ${n} to the new key format.</p>`,
       ).join("") +
       "</div></details>";
-    await postReply(
-      served.pageDir,
-      { responds: root },
-      `Here is its log.\n\n${markup}`,
-      isolatedSession.env,
-      { done: true },
-    );
+    await served.postReply({ responds: root }, `Here is its log.\n\n${markup}`, {
+      done: true,
+    });
     await openPage(page, served.url);
     await resized(page, 1400, 900);
     const card = await openPanelThread(page, root);
@@ -1120,7 +976,6 @@ test.describe("agent replies", () => {
   });
 
   test("a thread shows only the agent's newest step where it was said", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1130,13 +985,9 @@ test.describe("agent replies", () => {
       "Which job comes first?",
     );
     for (const text of ["Reading the jobs.", "Comparing the frost dates."]) {
-      await postReply(
-        served.pageDir,
-        { parent: root, responds: root },
-        text,
-        isolatedSession.env,
-        { ephemeral: true },
-      );
+      await served.postReply({ parent: root, responds: root }, text, {
+        ephemeral: true,
+      });
     }
     appendUserReply(served, root, "And the camera?");
     const thread = await open();
@@ -1167,11 +1018,9 @@ test.describe("agent replies", () => {
       revision: 1,
       text: "New task",
     });
-    const progress = await postReply(
-      served.pageDir,
+    const progress = await served.postReply(
       { responds: newer.id },
       "Checking the new task.",
-      isolatedSession.env,
       { ephemeral: true },
     );
     const answer = appendAgentReply(served, root, "First task done.", {
@@ -1193,7 +1042,6 @@ test.describe("agent replies", () => {
   // The user asks for work, has the thread open in the panel, and waits. The agent first
   // promises the work as a task it is on, then does it, answers, and ends the task.
   test("the finished answer to a promise shows in the open thread without a press", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1201,50 +1049,46 @@ test.describe("agent replies", () => {
     const root = appendComment(served, "Build it, and tell me here when it's done.", {
       anchor: { element: "h-how" },
     });
-    await withCodexClaim(served.pageDir, isolatedSession.env, async (codexSay) => {
-      await openPage(page, served.url);
-      const thread = await openPanelThread(page, root);
-      const promise = await codexSay(
-        { responds: root },
-        "I'll build it and post the result here.",
-        { task: { title: "Build it" }, running: "Editing the template" },
-      );
-      await told(page);
-      await expect(byEvent(thread, promise.id)).toBeInViewport();
-      const working = thread.locator(".lf-thread-working");
-      await expect(working).toContainText("Editing the template");
+    const codexSay = await served.claimForCodex();
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, root);
+    const promise = await codexSay(
+      { responds: root },
+      "I'll build it and post the result here.",
+      { task: { title: "Build it" }, running: "Editing the template" },
+    );
+    await told(page);
+    await expect(byEvent(thread, promise.id)).toBeInViewport();
+    const working = thread.locator(".lf-thread-working");
+    await expect(working).toContainText("Editing the template");
 
-      // Progress alone is no answer.
-      served.appendEvent({
-        kind: "start",
-        author: "agent",
-        ...CODEX,
-        item: promise.id,
-        text: "Running the tests",
-      });
-      await told(page);
-      await rendered(page);
-      expect(await working.innerText()).toContain("Editing the template");
-
-      const answer = await codexSay(
-        { parent: root },
-        "It's built, and the tests pass.",
-      );
-      await told(page);
-      await rendered(page);
-      expect(await byEvent(thread, answer.id).isVisible()).toBe(true);
-
-      served.appendEvent({
-        kind: "task_status",
-        author: "agent",
-        ...CODEX,
-        item: promise.id,
-        state: "done",
-      });
-      await told(page);
-      await rendered(page);
-      await panelSettled(page, true, "thread");
-      expect(await working.isVisible()).toBe(false);
+    // Progress alone is no answer.
+    served.appendEvent({
+      kind: "start",
+      author: "agent",
+      ...CODEX,
+      item: promise.id,
+      text: "Running the tests",
     });
+    await told(page);
+    await rendered(page);
+    expect(await working.innerText()).toContain("Editing the template");
+
+    const answer = await codexSay({ parent: root }, "It's built, and the tests pass.");
+    await told(page);
+    await rendered(page);
+    expect(await byEvent(thread, answer.id).isVisible()).toBe(true);
+
+    served.appendEvent({
+      kind: "task_status",
+      author: "agent",
+      ...CODEX,
+      item: promise.id,
+      state: "done",
+    });
+    await told(page);
+    await rendered(page);
+    await panelSettled(page, true, "thread");
+    expect(await working.isVisible()).toBe(false);
   });
 });

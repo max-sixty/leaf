@@ -1013,6 +1013,36 @@ async function staticState(
   return answer;
 }
 
+/** The part of a file that `request` asks for, cut out as the file streams past, since a
+ * film held whole for each viewer could fill the Worker's memory. Cloudflare's asset
+ * server always sends the whole file, and Safari plays a video only from a server that
+ * sends parts. The site build writes the size of the film. */
+function askedPart(request: Request, response: Response): Response {
+  const [, first, last] =
+    /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "") ?? [];
+  const size = Number(response.headers.get("Leaf-File-Size"));
+  const start = Number(first);
+  if (first === undefined || response.status !== 200 || !response.body || start >= size)
+    return response;
+  const end = Math.min(last ? Number(last) + 1 : Infinity, size);
+  let passed = 0;
+  const part = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const asked = chunk.subarray(
+        Math.max(start - passed, 0),
+        Math.max(end - passed, 0),
+      );
+      if (asked.length) controller.enqueue(asked);
+      passed += chunk.length;
+      if (passed >= end) controller.terminate();
+    },
+  });
+  const headers = new Headers(response.headers);
+  headers.delete("Content-Length");
+  headers.set("Content-Range", `bytes ${start}-${end - 1}/${size}`);
+  return new Response(response.body.pipeThrough(part), { status: 206, headers });
+}
+
 const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
   event.waitUntil(self.registration.unregister()),
@@ -1084,7 +1114,7 @@ export default {
       route = pageRoute(pathname, manifest);
     }
     if (route === null) {
-      return env.ASSETS.fetch(request);
+      return askedPart(request, await env.ASSETS.fetch(request));
     }
     if (needsPageSlash(pathname, route)) {
       const canonical = new URL(request.url);

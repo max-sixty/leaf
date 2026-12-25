@@ -53,7 +53,9 @@ import {
   httpErrorConsole,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
+import { LINE_END } from "../aim/helpers.ts";
 import { commentOn, expectNear } from "../margin/helpers.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
@@ -543,6 +545,64 @@ test("on a short phone window the settings hold its lower half, and no more", as
   expect(y).toBeCloseTo(310, 0);
   expect(y + height).toBeCloseTo(620, 0);
 });
+
+test(
+  "a phone's keyboard leaves the setting typed in and the preview in sight",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const rows = rep(
+      9,
+      (n) => `<label>Setting ${n} <input name="s${n}" value="${n}"></label>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Settings",
+        `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
+<form>${rows}<footer><button>Send</button></footer></form>
+<p>The preview. <input id="try" aria-label="Try it"></p></lf-playground>`,
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 402, height: 714 },
+      hasTouch: true,
+    });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    await openPage(page, served.url);
+    const box = (selector: string) => boxOf(page.locator(`#many ${selector}`));
+    const cover = async (height: number, panned = 0) => {
+      await page.evaluate(
+        ([height, panned]) =>
+          (
+            window as unknown as { __cover: (height: number, panned: number) => void }
+          ).__cover(height!, panned!),
+        [height, panned],
+      );
+      await rendered(page);
+    };
+
+    await test.step("typing in the preview leaves the settings behind the keyboard", async () => {
+      const settings = async () => [await box("> form"), await box("footer")];
+      const before = await settings();
+      await page.locator("#try").tap();
+      await cover(330);
+      expect(await settings()).toEqual(before);
+      await cover(0);
+    });
+
+    await page.locator("#many [name=s4]").tap();
+    for (const panned of [0, 200])
+      await test.step(`typing in a setting, the window moved up ${panned}px`, async () => {
+        await cover(330, panned);
+        const typed = await box("[name=s4]");
+        const buttons = await box("footer");
+        const settings = await box("> form");
+        expect(typed.y).toBeGreaterThanOrEqual(settings.y);
+        expect(typed.y + typed.height).toBeLessThanOrEqual(buttons.y);
+        expect(buttons.y + buttons.height).toBeLessThanOrEqual(714 - 330 + panned + 1);
+        expect(settings.y - panned).toBeGreaterThan(714 / 4);
+      });
+  },
+);
 
 test("playground select keeps the same working configuration", async ({
   page,
@@ -1791,7 +1851,7 @@ test("words added or sent while a page script loads keep what the form shows", a
     await holdRoutes(page, "**/held.js", async (held) => {
       await Promise.all([held, page.reload({ waitUntil: "commit" })]);
       await expect(note).toHaveValue("Side door");
-      await note.press("End");
+      await note.press(LINE_END);
       await note.pressSequentially(", by noon");
     });
     await waitUntilReady(page);
@@ -2349,18 +2409,18 @@ test("a preset sets data a page script draws as one gesture", async ({
   const deep = btn(playground, "Deep", true);
   const flat = btn(playground, "Flat", true);
   const layers = playground.locator("#layer-count");
-  const scale = page.locator("[name=scale]");
+  const scale = async () => {
+    const { resting, raised, overlay } = await fieldValues(playground);
+    return { resting, raised, overlay };
+  };
   await expect(soft).toHaveAttribute("aria-pressed", "true");
   await expect(layers).toHaveText("3 of 4");
-  const softScale = await scale.inputValue();
+  const softScale = await scale();
 
   const tunes = async () =>
     (await actions(served))
       .filter((e) => e.verb === "tune")
-      .map(
-        (e) =>
-          JSON.parse(String(e.detail.values["scale"])) as Record<string, unknown[]>,
-      );
+      .map((e) => e.detail.values);
 
   await deep.click();
   await expect(deep).toHaveAttribute("aria-pressed", "true");
@@ -2369,8 +2429,8 @@ test("a preset sets data a page script draws as one gesture", async ({
   await expect
     .poll(async () => (await tunes()).length, { message: "Deep never recorded" })
     .toBe(1);
-  const deepScale = (await tunes())[0]!;
-  expect(deepScale["overlay"]).toHaveLength(4);
+  const deepScale = await scale();
+  expect((await tunes())[0]).toEqual(deepScale);
 
   await flat.focus();
   await page.keyboard.press("Enter");
@@ -2382,11 +2442,11 @@ test("a preset sets data a page script draws as one gesture", async ({
 
   await undo(page);
   await expect(deep).toHaveAttribute("aria-pressed", "true");
-  expect(JSON.parse(await scale.inputValue())).toEqual(deepScale);
+  expect(await scale()).toEqual(deepScale);
   await undo(page);
   await expect(soft).toHaveAttribute("aria-pressed", "true");
   await expect(layers).toHaveText("3 of 4");
-  await expect(scale).toHaveValue(softScale);
+  expect(await scale()).toEqual(softScale);
 
   // The key press that adds the last layer the scale allows leaves focus on Add
   // layer, which now says it has nothing to do, rather than dropping it to the body.
@@ -2403,10 +2463,8 @@ test("a preset sets data a page script draws as one gesture", async ({
   await add.click();
   const blur = playground.getByRole("slider", { name: "Blur" });
   await expect(blur).toHaveValue("48");
-  const parsed = JSON.parse(await scale.inputValue()) as {
-    raised: number[][];
-  };
-  expect(parsed.raised.at(-1)?.[2]).toBe(48);
+  const raised = JSON.parse(String((await scale()).raised)) as number[][];
+  expect(raised.at(-1)?.[2]).toBe(48);
 
   // The scale is numbers alone, so the words sent with it say which one was picked.
   const says = async () =>
@@ -2421,6 +2479,42 @@ test("a preset sets data a page script draws as one gesture", async ({
     .poll(says)
     .toEqual({ summary: "Use the Flat scale for the card’s three shadows." });
 });
+
+for (const saved of [true, false])
+  test(`the page's new shadow for one height shows beside another the user set${saved ? " and saved" : ""}`, async ({
+    page,
+    serve,
+  }) => {
+    const { html, options } = readExample("shadow-scale");
+    const served = await openLive(serve, page, html, options);
+    const playground = page.locator("#shadow-playground");
+    const card = (name: string) =>
+      btn(playground, name)
+        .locator(".decision-card")
+        .evaluate((el) => getComputedStyle(el).boxShadow);
+    await btn(playground, "Overlay").click();
+    const opacity = playground.getByRole("slider", { name: "Opacity" });
+    await opacity.focus();
+    await page.keyboard.press("End");
+    await expect(opacity).toHaveValue("30");
+    if (saved) await btn(playground, "Save scale").click();
+    // The card's shadow eases to a new one.
+    const set = /^rgba\(14, 13, 10, 0\.3\) 0px 1px 3px/;
+    await expect.poll(() => card("Overlay")).toMatch(set);
+    const raised = await card("Raised");
+
+    const now = "[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]]";
+    expect(html).toContain(`value="${now}"`);
+    await publish(
+      served,
+      page,
+      2,
+      html.replaceAll(now, "[[0,2,4,0,12],[0,8,16,0,12]]"),
+      "a stronger Raised",
+    );
+    await expect.poll(() => card("Raised")).not.toBe(raised);
+    expect(await card("Overlay")).toMatch(set);
+  });
 
 test("a quoted playground shows its markup with its fields disabled", async ({
   page,

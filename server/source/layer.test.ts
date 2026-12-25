@@ -10,6 +10,7 @@ import {
   LAYER_FILE,
   layerWidgets,
   packageStamp,
+  payloadProvenance,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -698,6 +699,36 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         stamps.push(yield* packageStamp(["./kit"], pageDir));
       }
       assert.strictEqual(new Set(stamps).size, stamps.length);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("reads payload provenance from server/source/archived.txt without .git", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-archive-prov-" });
+      const sourceDir = pathService.join(root, "server", "source");
+      yield* fs.makeDirectory(sourceDir, { recursive: true });
+      yield* fs.writeFileString(pathService.join(sourceDir, "layer.ts"), "// stub\n");
+      yield* fs.writeFileString(
+        pathService.join(sourceDir, "archived.txt"),
+        "4cb17dc60870abcdef1234567890abcdef123456 2026-12-25T08:00:00-08:00\n",
+      );
+      assert.deepStrictEqual(yield* payloadProvenance({ root }), {
+        commit: "4cb17dc60870",
+        committed: "2026-12-25T08:00:00-08:00",
+        dirty: false,
+      });
+
+      // Unsubstituted export-subst template falls back to server/source/layer.ts ctime.
+      yield* fs.writeFileString(
+        pathService.join(sourceDir, "archived.txt"),
+        "$Format:%H %cI$\n",
+      );
+      const fallback = yield* payloadProvenance({ root });
+      assert.isUndefined(fallback.commit);
+      assert.strictEqual(fallback.dirty, false);
+      assert.isString(fallback.installed);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

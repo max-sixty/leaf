@@ -23,7 +23,7 @@ import {
   withActivatedPage,
   withCheckedSource,
 } from "../records/activation";
-import { answerCommand } from "../records/activity";
+import { type WorkState, answerCommand } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
@@ -59,6 +59,7 @@ import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import {
+  type PageWorkReading,
   agentFindings,
   capturePageAnchor,
   checkMessageMarkup,
@@ -365,9 +366,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
-      const resolveThreadId = (txn: PageTransactionHandle, name: string) =>
+      const threadNamed = (txn: PageTransactionHandle, work: WorkState, name: string) =>
         Effect.gen(function* () {
-          const { work } = yield* presence.readWork(txn.pageDir, txn.events);
           const subject = pageSubject(work, name);
           if (subject !== undefined && subject.kind === "thread") {
             return subject.id;
@@ -378,21 +378,23 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           ]);
         });
 
+      const resolveThreadId = (txn: PageTransactionHandle, name: string) =>
+        presence
+          .readWork(txn.pageDir, txn.events)
+          .pipe(Effect.flatMap(({ work }) => threadNamed(txn, work, name)));
+
       const appendReplyLocked = Effect.fn("Thread.appendReplyLocked")(function* (
         txn: PageTransactionHandle,
+        reading: PageWorkReading,
         eventFields: Readonly<Record<string, unknown>>,
         options?: {
           readonly question?: boolean | ReadonlyArray<string> | undefined;
           readonly follow?:
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
-          readonly active?: LoadedRevision | null | undefined;
           readonly checked?: SourceCheck | null | undefined;
         },
       ) {
-        const reading = yield* presence.readWork(txn.pageDir, txn.events, {
-          preloaded: options?.active,
-        });
         const work = reading.work;
         const parentId =
           typeof eventFields["parent"] === "string" ? eventFields["parent"] : "";
@@ -566,14 +568,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             ? question.slice("message:".length)
             : question;
           const name = `message:${messageId}`;
-          const threadId = yield* resolveThreadId(txn, messageId).pipe(
+          const reading = yield* presence.readWork(txn.pageDir, txn.events, {
+            preloaded: active,
+          });
+          const threadId = yield* threadNamed(txn, reading.work, messageId).pipe(
             Effect.catchTag("RefusedError", () => Effect.undefined),
           );
           if (threadId === undefined) return null;
 
-          const reading = yield* presence.readWork(txn.pageDir, txn.events, {
-            preloaded: active,
-          });
           const asked = threadQuestions(txn.events, threadId, reading.registry);
           const inWords = asked.get(name);
           if (inWords === undefined) return null;
@@ -597,11 +599,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           );
           return yield* appendReplyLocked(
             txn,
+            reading,
             { ...identity, parent: messageId, text: body },
-            {
-              question: inWords && !checked.hasAskingWidget ? [name] : true,
-              active: reading.active,
-            },
+            { question: inWords && !checked.hasAskingWidget ? [name] : true },
           );
         },
       );
@@ -665,9 +665,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
               const respondsTarget = address.responds;
               const rawNamed = respondsTarget ?? address.parent ?? "";
-              const threadId = yield* resolveThreadId(txn, rawNamed);
               const reading = yield* presence.readWork(txn.pageDir, txn.events);
               const work = reading.work;
+              const threadId = yield* threadNamed(txn, work, rawNamed);
               const owed = work.replyOwed(threadId);
               const thread = work.durable.threads.get(threadId);
 
@@ -858,10 +858,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }
 
               const beforeEvents = [...txn.events];
-              const record = yield* appendReplyLocked(txn, eventFields, {
+              const record = yield* appendReplyLocked(txn, reading, eventFields, {
                 question: options?.question,
                 follow,
-                active: reading.active,
                 checked,
               });
               return {
@@ -988,11 +987,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     reason: `page is no longer claimed by session ${JSON.stringify(options.session)}`,
                   });
                 }
-                const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                const owed = work.replyOwed(threadId);
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const owed = reading.work.replyOwed(threadId);
                 if (owed === null || owed.kind !== "reply") return null;
                 if (!(yield* options.fence(txn))) return null;
-                return yield* appendReplyLocked(txn, {
+                return yield* appendReplyLocked(txn, reading, {
                   agent: current.claim.agent,
                   session: current.claim.id,
                   parent: owed.parent,
@@ -1012,8 +1011,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               Effect.gen(function* () {
                 const repeated = findAttempted(txn.events, options.attempt);
                 if (repeated !== undefined) return repeated;
-                const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                const answer = work.answerByInput.get(responds);
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const answer = reading.work.answerByInput.get(responds);
                 if (answer === undefined) return null;
                 if (options.fence !== undefined && !(yield* options.fence(txn))) {
                   return null;
@@ -1026,7 +1025,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     failure,
                   });
                 }
-                return yield* appendReplyLocked(txn, {
+                return yield* appendReplyLocked(txn, reading, {
                   ...(options.identity ?? {}),
                   parent: answer.parent,
                   text,

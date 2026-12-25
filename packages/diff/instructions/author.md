@@ -3,11 +3,20 @@ diff, the call-tree diff of a change, or a set of worktree snapshots.
 
 ## A patch review
 
-`lf-diff` has its own file listing. When directory hierarchy helps the reader navigate
-the patch, select `file-tree` too; its author instructions describe the navigator and
-selected-file composition. A small flat patch can use `lf-diff`'s listing alone. For
-Markdown documents whose line diff is noisy from hard-wrapping or table re-padding, use
-`lf-prose-diff` with `before` and `after` or `for` instead.
+A review lets its reader check each finding where they read it, and tells them which code
+they can skip. Under a finding, show the lines that prove it and no more, from every file
+they are in, in an `lf-diff` holding only those hunks, with an `lf-diff-note` on the line
+that matters.
+
+Put the whole patch last, `collapsed`, split by what to do with it: one `lf-diff` for each
+part under a heading that says so, from the files still worth reading to the ones to skip,
+beside what makes skipping them safe, such as the check that found only moved lines. The
+producer takes a path after `--`, so give the last part everything the others leave out
+(`-- . ':(exclude)src/app.py'`), and no file goes missing.
+
+Select `file-tree` too when directory hierarchy helps the reader navigate; its author
+instructions describe the pair. For Markdown whose line diff is noisy from hard-wrapping
+or table re-padding, use `lf-prose-diff` with `before` and `after` or `for` instead.
 
 ## Supplying a patch
 

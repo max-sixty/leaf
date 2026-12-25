@@ -57,7 +57,7 @@ import { offlineInteractive } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createLeaf } from "./leaf-press.js";
 import type { createWorkLists } from "./work-lists.js";
-import type { createQuestionWalk } from "./question-walk.js";
+import { questionsList } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
@@ -75,7 +75,6 @@ const announce = (words: string) => getService(Notifications).announce(words);
 export function createPanelKeys(
   leaf: ReturnType<typeof createLeaf>,
   workLists: ReturnType<typeof createWorkLists>,
-  questions: ReturnType<typeof createQuestionWalk>["questions"],
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel
@@ -277,7 +276,7 @@ export function createPanelKeys(
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
   // Forward, to the entry naming none, puts it away again. Questions stays where it lists
-  // the item travel lands on (`questions.lists`), since its card shows that item, ringed
+  // the item travel lands on (`questionsList`), since its card shows that item, ringed
   // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
   // reaches, has no card there, and a text field in the item shows its words only on the
   // page. A Tab onto a page stop the view would stand over clears it the same way, since
@@ -309,7 +308,7 @@ export function createPanelKeys(
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
   const questionsHold = (node: Element | null) =>
-    !typesText(node) && doorShows("user") && questions.lists(node);
+    !typesText(node) && doorShows("user") && questionsList(node);
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,

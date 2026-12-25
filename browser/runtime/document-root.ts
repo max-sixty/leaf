@@ -73,7 +73,6 @@ import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { keyCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
-import { currentTargetInputsLayer } from "./records/current-target.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
@@ -94,7 +93,12 @@ import { keyReading } from "./dom/keyboard/shown-keys.js";
 import { scopesAround } from "./dom/keyboard/key-location.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
-import { NavigationKeys } from "./panel/navigation.js";
+import {
+  ChangesKeys,
+  QUESTION_KEYS,
+  READING_KEYS,
+  WalkKeys,
+} from "./panel/page-walk-keys.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { capturedKeys } from "./panel/page-keys/controller.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
@@ -106,7 +110,6 @@ import {
   goToWords,
 } from "./panel/page-keys/go-to-sequence.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
-import { QuestionWalkKeys } from "./panel/question-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
@@ -387,16 +390,17 @@ export const ChromeRoot = Html.component({
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
         UndoKeys(h, {}),
-        NavigationKeys(h, {}),
+        WalkKeys(h, { key: "reading", props: { scope: READING_KEYS } }),
         MediaKeys(h, {}),
         PageKeys(h, {}),
         DesignKeys(h, {}),
         DesignLegend(h, {}),
-        QuestionWalkKeys(h, {}),
+        WalkKeys(h, { key: "questions", props: { scope: QUESTION_KEYS } }),
         HintKeys(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
         PickerKeys(h, {}),
+        ChangesKeys(h, {}),
         PickerHints(h, {}),
         BlockControls(h, {}),
         LinkPreview(h, {}),
@@ -685,12 +689,11 @@ export async function acquireEnvironment<Env = never, E = never>(
 }
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
- *  root provides as the page shows: the count, the scroll an input aims, the walk's
- *  cursor and the carets a key goes down at. */
+ *  root provides as the page shows: the count, the scroll an input aims and
+ *  the carets a key goes down at. */
 export const pageInputsLayer = Layer.mergeAll(
   userInputsLayer,
   scrollAimLayer,
-  currentTargetInputsLayer,
   keyCaretsLayer,
 );
 

@@ -1,5 +1,5 @@
 /** A playground whose controls Leaf lays out. */
-import { dispatchTouch, openDevtools } from "../../harness/actions.ts";
+import { dispatchTouch, openDevtools, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, scrollSettled } from "../../harness/waits.ts";
@@ -127,4 +127,42 @@ test("the words the agent gets open from the buttons, and move nothing", async (
       (await served.readEvents()).findLast(({ verb }) => verb === "choose"),
     )
     .toMatchObject({ detail: { says: { summary: "Round it by 9 px." } } });
+});
+
+// With no reset button, a second press is a touch screen's only way back.
+test("a preset gives back what it replaced, and is undone as soon as it is pressed", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Reminder",
+      `<h1>Reminder</h1><lf-playground id="remind" label="When?" controls="top"><form>
+<fieldset><legend>Presets</legend>
+<button id="late" commandfor="remind" command="--set" value="days=1">Late</button>
+<button id="early" commandfor="remind" command="--set" value="days=7">Early</button>
+</fieldset><label>Days before <input type="number" name="days" value="2"></label>
+<footer><button>Use it</button></footer></form><p>The preview.</p></lf-playground>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const days = page.getByRole("spinbutton", { name: "Days before" });
+  const late = page.getByRole("button", { name: "Late" });
+  const early = page.getByRole("button", { name: "Early" });
+  await days.fill("5");
+  await late.click();
+  await expect(days).toHaveValue("1");
+  // What was typed just before the press stands.
+  await undo(page);
+  await expect(days).toHaveValue("5");
+
+  await late.click();
+  await early.dblclick();
+  await expect(days).toHaveValue("7");
+  await expect(early).toHaveAttribute("aria-pressed", "true");
+  const at = await page.evaluate(() => performance.now());
+  await page.waitForFunction((from) => performance.now() - from > 700, at);
+  await early.click();
+  await expect(days).toHaveValue("5");
+  await expect(early).toHaveAttribute("aria-pressed", "false");
 });

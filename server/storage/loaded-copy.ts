@@ -42,15 +42,18 @@ export const LoadedCopyLayer = Layer.effect(
     });
     yield* Effect.forEach(trees, load, { concurrency: "unbounded", discard: true });
 
+    // A caller may end a directory with a slash, as the registry's prefixes do.
     const held = <A>(
       method: string,
       target: string,
-      loaded: A | undefined,
+      loaded: (path: string) => A | undefined,
       onDisk: Effect.Effect<A, PlatformError.PlatformError>,
     ): Effect.Effect<A, PlatformError.PlatformError> => {
-      if (!trees.some((tree) => isWithinDir(target, tree))) return onDisk;
-      return loaded !== undefined
-        ? Effect.succeed(loaded)
+      const path = pathService.resolve(target);
+      if (!trees.some((tree) => isWithinDir(path, tree))) return onDisk;
+      const answer = loaded(path);
+      return answer !== undefined
+        ? Effect.succeed(answer)
         : Effect.fail(
             PlatformError.systemError({
               _tag: "NotFound",
@@ -60,41 +63,39 @@ export const LoadedCopyLayer = Layer.effect(
             }),
           );
     };
+    const info = (path: string) => infos.get(path);
 
     return FileSystem.make({
       ...fs,
       access: (target, options) =>
-        held<unknown>(
-          "access",
-          target,
-          infos.get(target),
-          fs.access(target, options),
-        ).pipe(Effect.asVoid),
-      lstat: (target) => held("lstat", target, infos.get(target), fs.lstat(target)),
-      stat: (target) => held("stat", target, infos.get(target), fs.stat(target)),
+        held<unknown>("access", target, info, fs.access(target, options)).pipe(
+          Effect.asVoid,
+        ),
+      lstat: (target) => held("lstat", target, info, fs.lstat(target)),
+      stat: (target) => held("stat", target, info, fs.stat(target)),
       realPath: (target) =>
         held(
           "realPath",
           target,
-          infos.has(target) ? target : undefined,
+          (path) => (infos.has(path) ? path : undefined),
           fs.realPath(target),
         ),
       readDirectory: (target, options) =>
         held(
           "readDirectory",
           target,
-          directories.get(target)?.map(({ name }) => name),
+          (path) => directories.get(path)?.map(({ name }) => name),
           fs.readDirectory(target, options),
         ),
       readDirectoryEntries: (target) =>
         held(
           "readDirectoryEntries",
           target,
-          directories.get(target),
+          (path) => directories.get(path),
           fs.readDirectoryEntries(target),
         ),
       readFile: (target) =>
-        held("readFile", target, files.get(target), fs.readFile(target)),
+        held("readFile", target, (path) => files.get(path), fs.readFile(target)),
     });
   }),
 );

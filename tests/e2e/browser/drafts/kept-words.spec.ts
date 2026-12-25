@@ -423,21 +423,22 @@ test.describe(
           await storedDrafts(page);
           await page.route("**/api/event", refuse);
           await page.route("**/api/drafts*", refuse);
-          let saves = 0;
+          let saved = "";
           await page.route("**/api/draft", async (route) => {
+            const words = route.request().postData()!;
             if (answered) await route.continue();
             else {
               await route.fetch();
               await refuse(route);
             }
-            saves += 1;
+            saved = words;
           });
           await page.keyboard.press(SEND);
           const box = await pageComment(page);
           await writeField(box, "Then");
-          await expect.poll(() => saves).toBe(1);
+          await expect.poll(() => saved).toContain("Then");
           await writeField(box, SECOND);
-          await expect.poll(() => saves).toBeGreaterThan(1);
+          await expect.poll(() => saved).toContain(SECOND);
           if (answered) await storedDrafts(page);
           takeBrowserErrors(page);
           await page.close();

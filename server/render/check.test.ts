@@ -259,6 +259,9 @@ describe("render/check end-to-end (real Chromium)", () => {
 <body>
 <main class="layout-column">
   <h1 id="title">Broken Check</h1>
+  <p id="long" style="width: 200px; overflow: hidden; white-space: nowrap">
+    A line of words that runs on past the width of the paragraph that holds it.
+  </p>
   <script type="module">throw new Error("render-check-boom");</script>
 </main>
 </body>
@@ -277,6 +280,12 @@ describe("render/check end-to-end (real Chromium)", () => {
               (f: { code: string; text: string }) =>
                 f.code === "page-report" && f.text.includes("render-check-boom"),
             ),
+          );
+          assert.include(
+            brokenReport.findings.find(
+              (f: { code: string }) => f.code === "clipped-content",
+            )?.text,
+            'scroll it sideways with class="lf-scroll"',
           );
         }),
       ).pipe(Effect.provide(BunServices.layer)),

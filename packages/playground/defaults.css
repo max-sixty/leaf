@@ -606,11 +606,15 @@ lf-playground[controls="rail"] {
 
 /* Too narrow for the two side by side, as on a phone, the preview stands first and the
  * settings hold the window's lower half, so a finger on one never covers what it changes.
- * The deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
+ * Under a tall strip of buttons they hold more, to leave a setting in view over it. The
+ * deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {
-      --lf-playground-deck: 50dvh;
+      --lf-playground-deck: max(
+        50dvh,
+        var(--lf-playground-foot-height, 0px) + var(--lf-foot-room) + 4rem
+      );
       display: flex;
       flex-direction: column;
       reading-flow: flex-visual;

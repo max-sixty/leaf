@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { FileLock } from "../platform/file-lock";
+import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { sourceReading } from "../source/data";
@@ -110,6 +111,26 @@ describe("agents/advice", () => {
           const placed = yield* reply(quoted, "--quote", "brass hinge");
           assert.deepStrictEqual(heard(placed), []);
           assert.deepStrictEqual(yield* check, []);
+
+          // An answer says nothing of the lines its page gained.
+          const asked = yield* user({
+            kind: "comment",
+            revision: 3,
+            text: "Then what?",
+          });
+          yield* write(
+            document(main("brass hinge", "Friday") + "<p>Then it ships.</p>"),
+          );
+          const answer = answerRef(page, asked, null);
+          const said = yield* run(
+            "thread",
+            "reply",
+            answer,
+            "--done",
+            "--text",
+            "Shipped.",
+          );
+          assert.deepStrictEqual(heard(said), []);
         }),
       ),
     300_000,

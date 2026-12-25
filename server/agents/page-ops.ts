@@ -535,14 +535,6 @@ export const agentFindings = {
       `${file}: ${JSON.stringify(specifier)}: a layer module imports from another server, which the export leaves to load from there, so the file needs the network to draw`,
       { file, specifier },
     ),
-  newWords: (lines: ReadonlyArray<string>): StructuredFinding =>
-    makeStructuredFinding(
-      "new-words",
-      "advice",
-      "since the user wrote, the page has come to say the lines below. Where one says what a change of yours does, try a case that its words cover and you haven't tried. Where the case fails, or you can't try it, correct the page and your answer.\n" +
-        lines.map((line) => `- ${line}`).join("\n"),
-      { lines },
-    ),
 };
 
 export const refusedFromFindings = (

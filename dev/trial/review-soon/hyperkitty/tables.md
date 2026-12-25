@@ -33,6 +33,21 @@ since both pages said something untrue about the tests. Two ran at once, not thr
 | 10  | 30      | 36         | 612       | 618       | 0.60    | yes        | 26 s early, 33 s between suites | 448 s after the suite ended | no |
 | 11  | 45      | 55         | 192       | 195       | 0.53    | yes        | 12 s late; "375 passed" is 374 | 12 s after                   | no |
 
+## Runs 12 to 14: `soon-3`, 1e6b1acfe3
+
+A finished check goes on the page before the next one starts. 12 and 13 ran together, 14
+alone. Seconds from the request. The suite's end and its reading are those of the last run of
+the project's tests; for a suite in the foreground they are when its command returned.
+
+| Run | Arm    | Address | Diff drawn | Last page | Last word | Dollars | Tests | Suite ended | Agent read it | On the page | After the later of the two |
+| --- | ------ | ------- | ---------- | --------- | --------- | ------- | ----- | ----------- | ------------- | ----------- | -------------------------- |
+| 12  | soon-3 | 44      | 50         | 289       | 298       | 0.56    | all   | 209         | 259           | 285         | 26                         |
+| 13  | soon-3 | 36      | 45         | 222       | 231       | 0.43    | all   | 190         | 190           | 222         | 31                         |
+| 14  | soon-3 | 55      | 62         | 241       | 246       | 0.48    | all   | 175         | 225           | 241         | 15                         |
+| 4   | today  | 114     | 118        | 112       | 114       | 0.45    | 75    | 42          | 42            | 112         | 71                         |
+| 6   | today  | 137     | 141        | 135       | 137       | 0.44    | 75    | 94          | 94            | 135         | 41                         |
+| 8   | today  | 255     | 260        | 253       | 255       | 0.46    | all   | 199         | 199           | 253         | 54                         |
+
 ## What `tabulate.py` prints
 
 This covers runs 1 to 9. Run 2 is counted with `soon`, and "Minutes, turn" includes the rig's 20 quiet seconds.

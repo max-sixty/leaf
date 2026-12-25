@@ -144,7 +144,15 @@ def read(run: Path) -> dict:
 
 
 def finished() -> list[dict]:
-    order = {"today": 0, "soon": 1, "soon-2": 2, "walk": 0, "sonnet": 0, "opus": 1}
+    order = {
+        "today": 0,
+        "soon": 1,
+        "soon-2": 2,
+        "soon-3": 3,
+        "walk": 0,
+        "sonnet": 0,
+        "opus": 1,
+    }
     runs = [read(p) for p in sorted(RUNS.glob("[0-9]*")) if (p / "terminal.txt").exists()]  # fmt: skip
     return sorted(runs, key=lambda r: (order[r["request"]], order[r["model"]], order[r["arm"]], int(r["run"])))  # fmt: skip
 

@@ -9,6 +9,11 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
+import {
+  formatRenderFinding,
+  outputFindings,
+  renderFindingToSource,
+} from "./format-finding";
 import { tryPlaywright } from "./probes";
 
 describe("render/findings", () => {
@@ -109,4 +114,90 @@ describe("render/findings", () => {
         assert.include(httpErr.message, "missing id");
       }),
   );
+
+  it("attributes invalid widget outputs to page, package, or widget modules and preserves widths/samples", () => {
+    const registry = {
+      $modules: {
+        "lf-page-widget": "page/widgets/lf-page-widget.js",
+        "lf-pkg-widget": "widgets/lf-pkg-widget.js",
+      },
+      $data: {
+        contracts: {
+          count: {
+            description: "A count.",
+            schema: {
+              type: "object",
+              properties: { count: { type: "integer" } },
+              required: ["count"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    } as never;
+
+    const readings = [
+      {
+        tag: "lf-page-widget",
+        id: "proof",
+        output: "count",
+        contract: "count",
+        value: { count: "wrong" },
+      },
+      // Duplicate reading is deduplicated.
+      {
+        tag: "lf-page-widget",
+        id: "proof",
+        output: "count",
+        contract: "count",
+        value: { count: "wrong" },
+      },
+      {
+        tag: "lf-pkg-widget",
+        id: "pkg",
+        output: "count",
+        contract: "count",
+        value: { count: "bad" },
+      },
+      {
+        tag: "lf-unregistered",
+        id: "anon",
+        output: "count",
+        contract: "count",
+        value: { count: "bad" },
+        document: "sample-1",
+      },
+    ];
+
+    const found = outputFindings(readings, registry);
+    assert.strictEqual(found.length, 3);
+
+    assert.strictEqual(found[0]!.at, "<lf-page-widget id=proof>");
+    assert.strictEqual(found[0]!.values?.["owner"], "page");
+    assert.strictEqual(found[0]!.values?.["module"], "/page/widgets/lf-page-widget.js");
+    assert.strictEqual(found[0]!.values?.["tag"], "lf-page-widget");
+    assert.strictEqual(found[0]!.values?.["output"], "count");
+    assert.strictEqual(found[0]!.values?.["contract"], "count");
+    assert.include(String(found[0]!.values?.["error"] ?? ""), "$.count");
+
+    assert.strictEqual(found[1]!.values?.["owner"], "package");
+    assert.strictEqual(found[1]!.values?.["module"], "/widgets/lf-pkg-widget.js");
+
+    assert.strictEqual(found[2]!.values?.["owner"], "widget");
+    assert.strictEqual(found[2]!.values?.["module"], null);
+    assert.strictEqual(found[2]!.values?.["document"], "sample-1");
+
+    const sourceFinding = renderFindingToSource(
+      formatRenderFinding(
+        makeFinding("past-column", {
+          at: "<div id=wide>",
+          values: { past: 40 },
+          widths: [360, 400],
+          samples: ["demo"],
+        }),
+      ),
+    );
+    assert.deepStrictEqual(sourceFinding.widths, [360, 400]);
+    assert.deepStrictEqual(sourceFinding.samples, ["demo"]);
+  });
 });

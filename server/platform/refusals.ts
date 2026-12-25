@@ -9,6 +9,8 @@ export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
   severity: Schema.Literals(["error", "advice"]),
   at: Schema.optionalKey(Schema.String),
+  widths: Schema.optionalKey(Schema.Tuple([Schema.Int, Schema.Int])),
+  samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
   values: Schema.Record(Schema.String, Schema.Unknown),
   text: Schema.String,
 }).annotate({ identifier: "SourceFinding" });
@@ -51,6 +53,9 @@ export const findingToJson = (
     severity: finding.severity,
   };
   if (finding.at !== undefined && finding.at.length > 0) out["at"] = finding.at;
+  if ("widths" in finding && finding.widths !== undefined) {
+    out["widths"] = [...finding.widths];
+  }
   if (
     "samples" in finding &&
     finding.samples !== undefined &&

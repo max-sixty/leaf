@@ -7,8 +7,9 @@ import { formatQuoted, type SourceFinding } from "../platform/refusals";
 import type { DrawnVisual } from "../records/render-reading";
 import type { FoldedThread } from "../records/threads";
 import { payloadError } from "../source/data";
-import type { ComposedRegistry } from "../source/registry";
+import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
+  dedupeFindings,
   elementAt,
   makeFinding,
   type OutputReading,
@@ -345,8 +346,6 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
 export interface FormattedRenderFinding extends SourceFinding {
   readonly refuses: boolean;
   readonly unread: boolean;
-  readonly widths?: readonly [number, number] | undefined;
-  readonly samples?: ReadonlyArray<string | null> | undefined;
 }
 
 /** Format one `RenderFinding` into Leaf's canonical JSON finding shape. */
@@ -393,6 +392,10 @@ export const renderFindingToSource = (
   code: finding.code,
   severity: finding.severity,
   ...(finding.at !== undefined ? { at: finding.at } : {}),
+  ...(finding.widths !== undefined ? { widths: finding.widths } : {}),
+  ...(finding.samples !== undefined && finding.samples.length > 0
+    ? { samples: finding.samples }
+    : {}),
   values: finding.values,
   text: finding.text,
 });
@@ -416,24 +419,40 @@ export const outputFindings = (
   registry: ComposedRegistry,
 ): ReadonlyArray<RenderFinding> => {
   const findings: Array<RenderFinding> = [];
+  const modules = registry[MODULES];
   for (const reading of readings) {
-    const owner = reading.document ?? "page";
     const err = payloadError(
-      `${elementAt(reading.tag, reading.id)}.${reading.output}`,
+      `output ${formatQuoted(reading.output)}`,
       reading.contract,
       reading.value,
       registry,
     );
     if (err !== null) {
+      const rawModule =
+        modules !== undefined && Object.hasOwn(modules, reading.tag)
+          ? modules[reading.tag]
+          : undefined;
+      const mod =
+        typeof rawModule === "string" && rawModule.length > 0 ? rawModule : undefined;
+      const owner =
+        mod !== undefined ? (mod.startsWith("page/") ? "page" : "package") : "widget";
       findings.push(
         makeFinding("invalid-output", {
           at: elementAt(reading.tag, reading.id),
-          values: { owner, error: err },
+          values: {
+            tag: reading.tag,
+            output: reading.output,
+            contract: reading.contract,
+            owner,
+            module: mod !== undefined ? `/${mod}` : null,
+            ...(reading.document !== undefined ? { document: reading.document } : {}),
+            error: err,
+          },
         }),
       );
     }
   }
-  return findings;
+  return dedupeFindings(findings);
 };
 
 const DrawnVisualDecodeSchema = Schema.Struct({

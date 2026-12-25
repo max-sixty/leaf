@@ -358,6 +358,8 @@ const toSourceFinding = (f: SourceFinding | StructuredFinding): SourceFinding =>
   code: f.code,
   severity: f.severity,
   ...(f.at !== undefined && f.at.length > 0 ? { at: f.at } : {}),
+  ...("widths" in f && f.widths !== undefined ? { widths: f.widths } : {}),
+  ...(f.samples !== undefined && f.samples.length > 0 ? { samples: f.samples } : {}),
   values: f.values,
   text: f.text,
 });

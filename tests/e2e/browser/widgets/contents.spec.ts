@@ -252,6 +252,11 @@ for (const doc of DOCS_WITH_TOC) {
     expect(
       linked.flatMap((t) => t.filter((r) => !r.linked).map((r) => r.label)),
     ).toEqual([]);
+    if (doc.stem === "website") {
+      await resized(page, 390, 844);
+      const brand = await boxOf(page.locator("nav.sitenav .brand"));
+      expect(Math.min(brand.width, brand.height)).toBeGreaterThanOrEqual(24);
+    }
   });
 }
 

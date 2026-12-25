@@ -27,7 +27,6 @@ import {
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
@@ -47,12 +46,11 @@ import {
 } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import { type SourceDocument } from "../source/html";
-import { collapse, drawnMarkup, pagePassages } from "../source/passages";
+import { collapse, drawnMarkup } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
 import {
   type LoadedRevision,
   type RevisionCache,
-  loadRevision,
   requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
@@ -74,7 +72,6 @@ import {
   newestInputPlace,
   pageSubject,
   parseAnswerRef,
-  passagesLines,
   refusedFromFindings,
   startEvent,
   threadMessage,
@@ -312,34 +309,6 @@ const answeredWidgetsAdvice = (
   }
   return out;
 };
-
-const gainedLinesSince = Effect.fn("Thread.gainedLinesSince")(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-  since: number,
-  revision: number,
-): Effect.fn.Return<
-  ReadonlyArray<string>,
-  never,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const readLines = (rev: number) =>
-    loadRevision(pageDir, rev, events).pipe(
-      Effect.map((loaded) => {
-        const page = pageReading(loaded.reading, events, rev);
-        const words = loggedWords(page.projection);
-        return passagesLines(
-          pagePassages(loaded.reading.document, loaded.reading.registry, words),
-        ).split("\n");
-      }),
-      Effect.orElseSucceed((): ReadonlyArray<string> => []),
-    );
-  const [before, now] = yield* Effect.all([readLines(since), readLines(revision)]);
-  const kept = new Set(before);
-  return now
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !kept.has(line));
-});
 
 export class Thread extends Context.Service<Thread, ThreadService>()(
   "leaf/server/agents/Thread",
@@ -902,7 +871,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               );
             }
             if (outcome.checked !== null) {
-              const rev = outcome.checked.revision.candidate;
               let last = 0;
               for (const ev of outcome.beforeEvents) {
                 if (
@@ -927,29 +895,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   }),
                 ).pipe(Effect.orElseSucceed(() => []))),
               );
-              if (rev > last && typeof outcome.record["responds"] === "string") {
-                const askedEv = outcome.beforeEvents.find(
-                  (e) => e.id === outcome.record["responds"],
-                );
-                const askedRev =
-                  askedEv !== undefined && typeof askedEv.revision === "number"
-                    ? askedEv.revision
-                    : 0;
-                const since = Math.max(last, askedRev);
-                if (askedRev > 0 && since < rev) {
-                  const gained = yield* provide(
-                    gainedLinesSince(
-                      outcome.canonicalDir,
-                      [...outcome.beforeEvents, outcome.record],
-                      since,
-                      rev,
-                    ),
-                  );
-                  if (gained.length > 0) {
-                    notes.push(agentFindings.newWords(gained));
-                  }
-                }
-              }
             }
             yield* noteFindings(...notes);
           }

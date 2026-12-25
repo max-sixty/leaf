@@ -21,7 +21,7 @@ import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
-import { answeredInWords, threadTopics } from "./questions";
+import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import {
   STRANDED,
   type StandingState,
@@ -1175,7 +1175,7 @@ const questionRows = (
     const t = threads.get(key);
     if (t !== undefined) subsetThreads.set(key, t);
   }
-  const topics = threadTopics(subsetThreads, pageQuestions, within);
+  const topics = threadTopics(subsetThreads, discussedBy(pageQuestions, within));
 
   const removed = new Set<MutableWorkListRow>();
   for (const [identity, row] of inThread) {

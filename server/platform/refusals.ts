@@ -11,8 +11,16 @@
  * default without saying what it protects, and lets one code refuse at one door and
  * advise at another.
  */
-import { Config, DateTime, Effect, Option, Schema } from "effect";
-import { stdoutStderrApart } from "./fs-ops";
+import {
+  Config,
+  DateTime,
+  Effect,
+  Option,
+  PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
+import { stdoutStderrApart, systemErrorMessage } from "./fs-ops";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
@@ -104,8 +112,15 @@ export const localNowIso: Effect.Effect<string> = DateTime.now.pipe(
   ),
 );
 
-/** What failed, with the cause it wraps, such as the system's "no space left on device". */
+/** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */
 export const errorMessage = (error: unknown): string => {
+  if (PlatformError.isPlatformError(error)) {
+    const { reason } = error;
+    const words = systemErrorMessage(error);
+    return "pathOrDescriptor" in reason && Predicate.isString(reason.pathOrDescriptor)
+      ? `${reason.pathOrDescriptor}: ${words}`
+      : words;
+  }
   if (!(error instanceof Error)) return String(error);
   const cause = error.cause === undefined ? "" : errorMessage(error.cause);
   return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
@@ -134,7 +149,7 @@ export class RefusedError extends Schema.TaggedError<
 }
 
 export const asRefusal = (err: Error): RefusedError =>
-  err instanceof RefusedError ? err : new RefusedError({ reason: err.message });
+  err instanceof RefusedError ? err : new RefusedError({ reason: errorMessage(err) });
 
 /**
  * Quiet non-zero process exit for a command whose output already carried the

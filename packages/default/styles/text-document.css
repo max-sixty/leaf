@@ -324,10 +324,7 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs {
   margin: 0;
   border: 0;
   border-radius: 0;
-}
-/* The strip meets the caption inside the frame. */
-lf-text-document[preview] .lf-text-document-view > lf-tabs > .lf-tabstrip {
-  border-radius: 0;
+  --lf-tab-corner: 0px;
 }
 lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab {
   margin: 0;

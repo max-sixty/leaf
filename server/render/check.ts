@@ -10,7 +10,7 @@
 import { Deferred, Effect, Fiber, Option, Schema, Stdio, Stream } from "effect";
 import type * as Playwright from "playwright-core";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { StateHome } from "../storage/state-home";
 import { liveOtherPageOrigins } from "./console";
 import { readDrawnVisuals } from "./drawn-anchor";
@@ -221,7 +221,7 @@ export const runBrowserPageCheck = (
                     Effect.catchTag("PlatformError", (err) =>
                       Effect.fail(
                         new PlaywrightOpError({
-                          message: err.message,
+                          message: errorMessage(err),
                           isTimeout: false,
                           cause: err,
                         }),

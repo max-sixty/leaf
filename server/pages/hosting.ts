@@ -50,7 +50,7 @@ import {
   SERVER_LOCK,
   ServerChangingError,
 } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -1124,7 +1124,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
       (err) =>
         Effect.fail(
           new RefusedError({
-            reason: err instanceof Error ? err.message : String(err),
+            reason: errorMessage(err),
           }),
         ),
     ),
@@ -1229,11 +1229,11 @@ export const withRestartingServer = <A, E, R>(
             ).pipe(
               Effect.asVoid,
               Effect.catchTag("StillStartingError", () => Effect.void),
-              Effect.catch((error) => {
-                const detail =
-                  error._tag === "RefusedError" ? error.reason : error.message;
-                return noteFindings(agentFindings.reviveRefused(canonicalDir, detail));
-              }),
+              Effect.catch((error) =>
+                noteFindings(
+                  agentFindings.reviveRefused(canonicalDir, errorMessage(error)),
+                ),
+              ),
             );
           } else if (wasUp) {
             yield* noteFindings(agentFindings.serverStaysDown(canonicalDir));

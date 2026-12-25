@@ -46,9 +46,9 @@ In the page directory:
 
 - `files.json` — which local text files the page may show and save, as `leaf file bind`
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,
-  outside revisions and the log. A grant on a file inside the page directory is kept
-  relative to it, so it moves with the page; one on any other file stands only while
-  this machine's own record holds it too.
+  outside revisions and the log. A grant on a file inside the page directory, links
+  followed, is kept relative to it, so it moves with the page; one on any other file
+  stands only while this machine's own record holds it too.
 
 - `layer.json` — the packages the page selects, and the page protocol it was written at
   ([layer-registry.md](../source/layer-registry.md)).

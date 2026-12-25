@@ -5,6 +5,8 @@ import { dispatchTouch, openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, panelControl, rendered, told, wordPoint } from "../harness/waits.ts";
+import { draftMarkId } from "./aim/helpers.ts";
+import { openCaptureArea } from "./threads/support.ts";
 
 const SLIDER = leafPage(
   "A slider",
@@ -185,6 +187,84 @@ test("a click with no press before it reaches the page once a stroke is over", a
   expect(new URL(page.url()).hash).toBe("#one");
 });
 
+/** Takes a press away from the page, as a native menu does. */
+const losePress = (page: Page) =>
+  page.evaluate(() => document.body.dispatchEvent(new MouseEvent("contextmenu")));
+/** Sends the page the events of a touch or a press at the middle of `id`, as a browser
+ *  would where Playwright can't. */
+const send = (page: Page, id: string, types: string[], isPrimary = true) =>
+  page.locator(`#${id}`).evaluate(
+    (node, { types, isPrimary }) => {
+      const box = node.getBoundingClientRect();
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clientX: box.left + 20,
+        clientY: box.top + box.height / 2,
+        detail: 1,
+        isPrimary,
+        pointerId: isPrimary ? 41 : 42,
+        pointerType: "touch",
+      };
+      for (const type of types)
+        node.dispatchEvent(
+          type.startsWith("pointer")
+            ? new PointerEvent(type, init)
+            : new MouseEvent(type, init),
+        );
+    },
+    { types, isPrimary },
+  );
+
+test("a second finger leaves the first one's press what it took", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint").first()).toBeVisible();
+  await send(page, "one", ["pointerdown"]);
+  await send(page, "two", ["pointerdown"], false);
+  await send(page, "one", ["pointerup", "mousedown", "mouseup", "click"]);
+  await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+  expect(await draftMarkId(page)).toBe("one");
+});
+
+test("a click with no press before it is Select mode's after a drag no click ended", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint").first()).toBeVisible();
+  await send(page, "one", ["pointerdown", "mousedown", "pointercancel", "mouseup"]);
+  await page.locator("#link").hover();
+  await send(page, "link", ["click"]);
+  expect(new URL(page.url()).hash).toBe("");
+  await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+});
+
+test("a click with no press before it opens no Design box over Capture area", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(SLIDER)).url);
+  await page.keyboard.press("l");
+  await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
+  const area = await openCaptureArea(page, true);
+  await dragOver(page, "level");
+  await losePress(page);
+  await rendered(page);
+  await send(page, "level", ["click"]);
+  await rendered(page);
+  await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await expect(area).toBeHidden();
+  await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
+});
+
 test("a double click on the marked match selects it once", async ({ page, serve }) => {
   await openPage(page, (await serve(WORDS)).url);
   await page.keyboard.press("/");
@@ -216,12 +296,10 @@ test("a stroke or an area whose press the browser takes away ends there", async 
   serve,
 }) => {
   await openPage(page, (await serve(WORDS)).url);
-  const lose = () =>
-    page.evaluate(() => document.body.dispatchEvent(new MouseEvent("contextmenu")));
   await page.keyboard.press("w");
   await dragOver(page, "one");
   await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
-  await lose();
+  await losePress(page);
   await expect(page.locator(".lf-drawing-mark")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode");
   await page.mouse.up();
@@ -231,7 +309,7 @@ test("a stroke or an area whose press the browser takes away ends there", async 
   await dragOver(page, "one");
   const drawn = area.locator(".lf-region-selection");
   await expect(drawn).toBeVisible();
-  await lose();
+  await losePress(page);
   await expect(drawn).toBeHidden();
   await page.mouse.up();
   await expect(area).toBeVisible();

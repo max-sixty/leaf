@@ -26,13 +26,7 @@ import {
 import { eventSource, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { invalidate } from "../../base/state-atom.js";
 import { pageModeStands } from "../../dom/page-modes.js";
-import {
-  claimReleaseClick,
-  onPress,
-  pressHolds,
-  pressing,
-  pressRecords,
-} from "../../dom/press.js";
+import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { offlineInteractive } from "../../state/context.js";
@@ -128,45 +122,44 @@ export const pointerClaimLayer = Layer.effect(
           ? drags[standing]
           : null
         : clicks(aim.press(event) ?? (onMarkedMatch(event) ? finder.choose : null));
-    const claims = pressRecords<Claim>();
-    // Whether the last press was claimed, and the one before it.
-    let claimed = false;
-    let claimedBefore = false;
-    // Whether the press the mouse events tell of has been asked about, and what took one
-    // only they tell of: while Safari holds back one finger's release, it calls the next no
-    // primary pointer.
-    let asked = false;
-    let late: Claim | null = null;
-    const ask = (event: MouseEvent, standing: PointerMode | null) => {
-      const taken = taking(event, standing);
-      claimedBefore = claimed;
-      claimed = taken !== null;
-      asked = true;
-      return taken;
+    // The press under way, or the last one once it is over: what took it, the pointer's
+    // press, and whether the press before it was taken. It has no pointer's press where
+    // only the mouse events tell of it: while Safari holds back one finger's release, it
+    // calls the next no primary pointer.
+    let current: {
+      claim: Claim | null;
+      press: ReturnType<typeof pressing>;
+      afterClaim: boolean;
+      done: boolean;
+    } = { claim: null, press: null, afterClaim: false, done: true };
+    const begin = (event: MouseEvent, standing: PointerMode | null) => {
+      const press = event.type === "pointerdown" ? pressing() : null;
+      const afterClaim = current.claim !== null && current.claim !== SPENT;
+      current = { claim: taking(event, standing), press, afterClaim, done: false };
     };
+    // What took the pointer's press under way.
+    const held = () => (current.press === pressing() ? current.claim : null);
 
     const pointer = (event: PointerEvent) => {
       const standing = mode();
       if (event.type === "pointerdown") {
-        asked = false;
-        late = null;
         if (!event.isPrimary) {
-          // It makes the touch a pan or a zoom, which doesn't always cancel the first
-          // finger's pointer.
+          // A second finger makes the touch a pan or a zoom, which doesn't always cancel
+          // the first one's pointer.
           if (standing === "draw") draw.cancel();
+          if (pressing()?.released) current.done = true;
           return;
         }
-        const taken = ask(event, standing);
-        if (taken) claims.keep(event, taken);
+        begin(event, standing);
         // The browser shows the cursor of the element that holds the pointer.
-        if (taken?.drags)
+        if (current.claim?.drags)
           (
             elementFromPointAcross(event.clientX, event.clientY) ??
             document.documentElement
           ).setPointerCapture(event.pointerId);
       }
-      const claim = claims.kept();
-      if (claim && pressHolds(event)) {
+      const claim = pressHolds(event) ? held() : null;
+      if (claim) {
         if (claim.drags) {
           take(event);
           if (event.type !== "pointercancel") claim.hear(event);
@@ -181,32 +174,34 @@ export const pointerClaimLayer = Layer.effect(
     const mouse = (event: MouseEvent) => {
       if (pressIsKeyboardActivation(event)) return;
       const standing = mode();
-      const begins = !asked && (event.type === "mousedown" || event.type === "click");
-      if (begins) late = ask(event, standing);
-      let claim = late ?? claims.kept();
+      // A press is over with its click, or once its pointer's press is.
+      const over =
+        current.done ||
+        (current.press ? current.press !== pressing() : event.type === "mousedown");
+      const begins = over && (event.type === "mousedown" || event.type === "click");
+      if (begins) begin(event, standing);
+      let claim = current.press ? held() : current.claim;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
-      if (!claim && event.type === "click" && designStands())
+      if (!claim && !standing && event.type === "click" && designStands())
         claim = clicks(aim.press(event));
       if (
         !claim &&
         !standing &&
-        claimedBefore &&
+        current.afterClaim &&
         event.detail > 1 &&
         (begins || event.type === "mousedown")
       ) {
-        claim = late = SPENT;
-        const press = pressing();
-        if (press) claims.keep(press.start, SPENT);
+        claim = current.claim = SPENT;
         // It is no press away from the box its first press opened, and no newer input
         // than the one taking the user there.
         claimReleaseClick();
         resumeLanding();
       }
-      if (event.type === "click" || event.type === "auxclick") asked = false;
+      if (event.type === "click" || event.type === "auxclick") current.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");
-      if (claim ? claim.drags : modes && outside(event)) return take(event);
-      if (!claim || claim.drags) return;
+      if (claim?.drags || (!claim && modes && outside(event))) return take(event);
+      if (!claim) return;
       if (["mousedown", "click", "auxclick"].includes(event.type))
         event.preventDefault();
       event.stopPropagation();
@@ -227,7 +222,7 @@ export const pointerClaimLayer = Layer.effect(
 
     yield* registered(() =>
       onPress(() => (_, completed) => {
-        const claim = claims.kept();
+        const claim = held();
         if (!completed && claim?.drags) claim.cancel();
       }),
     );

@@ -206,6 +206,35 @@ test("a held release leaves a tap in Select mode its own", async ({ page, serve 
   await expect(page.locator(".lf-select-mode-hint")).toHaveCount(0);
 });
 
+test("a held release leaves the next tap the control it lands on", async ({
+  page,
+  serve,
+}) => {
+  const buttons = HARBOUR.replace("</p>", '</p><button id="plain">Count</button>');
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, (await serve(buttons)).url);
+  await page.locator("#plain").evaluate((button) => {
+    button.addEventListener("click", () => {
+      button.textContent = "Counted";
+    });
+  });
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
+  // Safari sends no click for a tap on plain words.
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__dragging = true;
+  });
+  await page.locator("#passage").tap();
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__dragging = false;
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-select-mode-hint")).toHaveCount(0);
+  await page.locator("#plain").tap();
+  await expect(page.locator("#plain")).toHaveText("Counted");
+  await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+});
+
 test("a tap at the edge of a mode's bar puts no caret in the field it covers", async ({
   page,
   serve,

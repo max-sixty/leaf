@@ -89,8 +89,7 @@ const NOTHING: Pointed = { target: null, placed: null, hand: null, crosshair: nu
 type AimService = Readonly<{
   pointed: Atom.Atom<Pointed>;
   /** What a press beginning with `event` does as it ends, or null where the press is the
-   *  page's. A click with no press before it, as Safari gives a link for a tap beside it,
-   *  is only ever Design mode's. */
+   *  page's. */
   press: (event: MouseEvent) => (() => void) | null;
 }>;
 export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {

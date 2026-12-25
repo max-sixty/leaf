@@ -807,8 +807,8 @@ async function recordInteractions(
   return new Response(null, { status: 204 });
 }
 
-// The event an accepted POST's answer names, and whether it owes the agent an
-// answer, as the event door says (`event_endpoint.with_state`).
+// The event an accepted POST's answer names, and whether a turn starts for it, as the
+// event door says (`withState` in server/serving/event-endpoint.ts).
 async function acceptedEvent(response: Response): Promise<AcceptedEvent | null> {
   if (!response.ok) return null;
   try {

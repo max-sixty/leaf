@@ -280,7 +280,14 @@ describe.concurrent("integration/codex-adapter", () => {
       yield* task.leaf(["delivery", "ack", id]);
       assert.include(yield* told("PostToolUse", "turn-2"), owed);
 
-      yield* task.leaf(["thread", "reply", ref, "--done", "--text", "It is what they eat."]);
+      yield* task.leaf([
+        "thread",
+        "reply",
+        ref,
+        "--done",
+        "--text",
+        "It is what they eat.",
+      ]);
       yield* told("PostToolUse", "turn-2");
       yield* task.leaf(["delivery", "ack", id]);
       assert.include(

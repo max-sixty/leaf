@@ -518,7 +518,12 @@ echo "the model is overloaded" >&2
       const failed = yield* Inference.use((inference) =>
         inference.infer(
           { name: "antigravity", session: "agy-1", agent: "Antigravity" },
-          { input: "Name it", instructions: "", schema: { type: "object" } },
+          {
+            pageDir: dir,
+            input: "Name it",
+            instructions: "",
+            schema: { type: "object" },
+          },
         ),
       ).pipe(Effect.flip, Effect.provide(layer));
       assert.strictEqual(

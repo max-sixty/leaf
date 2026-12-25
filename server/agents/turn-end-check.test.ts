@@ -369,7 +369,10 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
             1,
           );
 
-          const saidNothing = yield* repaired(harness.session, { ...repair, answer: "" });
+          const saidNothing = yield* repaired(harness.session, {
+            ...repair,
+            answer: "",
+          });
           assert.include(
             String(saidNothing["told"]),
             "The repair fork changed none of the page's words: it said nothing was left undone\n",

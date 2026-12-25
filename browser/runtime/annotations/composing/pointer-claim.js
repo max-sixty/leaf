@@ -4,11 +4,12 @@
  *
  * What takes a press takes all of it, whatever mode ends meanwhile, so the page under the
  * pointer never acts on part of one: its pointer events, the mouse events its release
- * brings, and the second press of a double click, whose first may have ended the mode that
- * claimed it, and which does nothing but let what the first began finish. The claim ends with its press, and a press the
- * browser takes away, as when the window loses focus, ends the stroke or the area drawn
- * with it. A keyboard's activation of a control is no part of a press and always passes:
- * eating one once lost a Ctrl+Enter on the box a stroke had just opened.
+ * brings, and the second press of a double click, which does nothing but let what the
+ * first began finish. The claim ends with its press, and a press the browser takes away,
+ * as when the window loses focus, ends the stroke or the area drawn with it. Mouse events
+ * with no press before them are asked about as that press would have been. A keyboard's
+ * activation of a control is no part of a press and always passes: eating one once lost a
+ * Ctrl+Enter on the box a stroke had just opened.
  *
  * Draw mode takes only its presses, so the page still hears the pointer hover, and a second
  * finger makes the touch a pan or a zoom, the browser's (chrome.css). Capture area takes
@@ -119,28 +120,42 @@ export const pointerClaimLayer = Layer.effect(
     const clicks = (act                     )               =>
       act && !offlineInteractive ? { drags: false, act } : null;
 
+    // What takes a press, asked as it begins.
+    const taking = (event            , standing                    )               =>
+      standing
+        ? event.button === 0 && outside(event)
+          ? drags[standing]
+          : null
+        : clicks(aim.press(event) ?? (onMarkedMatch(event) ? finder.choose : null));
     const claims = pressRecords       ();
     // Whether the last press was claimed, and the one before it.
     let claimed = false;
     let claimedBefore = false;
+    // Whether the mouse events to come are those of a press already asked about, and what
+    // took a press only they tell of. Safari gives a link the click of a tap beside it, and
+    // while it holds back one finger's release it calls the next no primary pointer.
+    let asked = false;
+    let late               = null;
+    const begin = (taken              ) => {
+      asked = true;
+      late = null;
+      claimedBefore = claimed;
+      claimed = taken !== null;
+      return taken;
+    };
 
     const pointer = (event              ) => {
       const standing = mode();
       if (event.type === "pointerdown") {
         if (!event.isPrimary) {
+          asked = false;
           // It makes the touch a pan or a zoom, which doesn't always cancel the first
           // finger's pointer.
           if (standing === "draw") draw.cancel();
           return;
         }
-        const taken = !standing
-          ? clicks(aim.press(event) ?? (onMarkedMatch(event) ? finder.choose : null))
-          : event.button === 0 && outside(event)
-            ? drags[standing]
-            : null;
+        const taken = begin(taking(event, standing));
         if (taken) claims.keep(event, taken);
-        claimedBefore = claimed;
-        claimed = taken !== null;
         // The browser shows the cursor of the element that holds the pointer.
         if (taken?.drags)
           (
@@ -164,27 +179,27 @@ export const pointerClaimLayer = Layer.effect(
     const mouse = (event            ) => {
       if (pressIsKeyboardActivation(event)) return;
       const standing = mode();
-      let claim = claims.kept();
-      if (!claim && !standing) {
+      const begins = !asked && ["mousedown", "click"].includes(event.type);
+      if (begins) late = begin(taking(event, standing));
+      let claim = late ?? claims.kept();
+      if (
+        !claim &&
+        !standing &&
+        claimedBefore &&
+        event.detail > 1 &&
+        (begins || event.type === "mousedown")
+      ) {
+        claim = late = SPENT;
         const press = pressing();
-        if (event.type === "click") claim = clicks(aim.press(event));
-        else if (
-          press &&
-          claimedBefore &&
-          event.type === "mousedown" &&
-          event.detail > 1
-        ) {
-          claim = claims.keep(press.start, SPENT);
-          // It is no press away from the box its first press opened, and no newer input
-          // than the one taking the user there.
-          claimReleaseClick();
-          resumeLanding();
-        }
+        if (press) claims.keep(press.start, SPENT);
+        // It is no press away from the box its first press opened, and no newer input
+        // than the one taking the user there.
+        claimReleaseClick();
+        resumeLanding();
       }
-      // A click with no press of its own, as Safari gives a link for a tap beside it, is no
-      // more the page's while Draw mode stands than its presses are.
-      const modes = standing === "capture-area" || (standing && event.type === "click");
-      if (claim ? claim.drags : modes && outside(event)) return take(event);
+      if (event.type === "click" || event.type === "auxclick") asked = false;
+      if (claim ? claim.drags : standing === "capture-area" && outside(event))
+        return take(event);
       if (!claim || claim.drags) return;
       if (["mousedown", "click", "auxclick"].includes(event.type))
         event.preventDefault();
@@ -195,7 +210,13 @@ export const pointerClaimLayer = Layer.effect(
       if (!outside(event)) return;
       // Chromium could take the touch for a fling, which consumes the next tap.
       if (mode() === "capture-area") take(event);
-      else if (onSlider(event)) event.preventDefault();
+      // A scroll box inside the page takes a finger's stroke whatever the root's
+      // touch-action says. Two fingers still pan and zoom.
+      else if (
+        onSlider(event) ||
+        (event.type === "touchmove" && event.touches.length === 1)
+      )
+        event.preventDefault();
     };
 
     yield* registered(() =>
@@ -218,8 +239,9 @@ export const pointerClaimLayer = Layer.effect(
       if (marked) setRuntimeRootAttribute(root, ROOT_MARK[marked], null);
       if (standing) setRuntimeRootAttribute(root, ROOT_MARK[standing], "");
       const options = { capture: true, passive: false };
-      if (standing) document.addEventListener("touchstart", touch, options);
-      else document.removeEventListener("touchstart", touch, options);
+      for (const type of ["touchstart", "touchmove"]         )
+        if (standing) document.addEventListener(type, touch, options);
+        else document.removeEventListener(type, touch, options);
       marked = standing;
     };
     yield* registered(() => {

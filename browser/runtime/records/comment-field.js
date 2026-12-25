@@ -781,6 +781,16 @@ const AttachEditor = Mount.makeStream(
               },
               options,
             );
+            // iOS sends a tap beside the box to it from the mousedown on.
+            editor.addEventListener(
+              "mousedown",
+              (event) => {
+                if (!current.closed) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+              },
+              { capture: true, signal },
+            );
             // The field owns text editing; the box reserves Return for its send.
             editor.addEventListener(
               "lf-edit-return",

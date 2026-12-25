@@ -70,6 +70,32 @@ test.describe("by touch", () => {
     await across();
     expect(await level(page)).not.toBe("0");
   });
+
+  test("a finger draws across a table that scrolls sideways", async ({
+    page,
+    serve,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium's driver can drag a finger");
+    const wide = leafPage(
+      "A wide table",
+      '<div id="scroller"><table><tbody><tr><td>Retries</td><td>Refunds</td></tr></tbody></table></div>',
+      {
+        head: "<style>#scroller { overflow-x: auto; margin-block: 60px } td { min-width: 1500px }</style>",
+      },
+    );
+    await openPage(page, (await serve(wide)).url);
+    const box = (await page.locator("#scroller").boundingBox())!;
+    const y = box.y + box.height / 2;
+    const touch = await openDevtools(page);
+    await page.keyboard.press("w");
+    await dispatchTouch(touch, "touchStart", [[box.x + 200, y]]);
+    for (let x = 180; x >= 20; x -= 20)
+      await dispatchTouch(touch, "touchMove", [[box.x + x, y]]);
+    await dispatchTouch(touch, "touchEnd", []);
+    await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
+    expect(await page.locator("#scroller").evaluate((node) => node.scrollLeft)).toBe(0);
+  });
 });
 
 test("Escape from a capture opened in the Leaf menu returns the user to the page's control", async ({
@@ -178,7 +204,7 @@ test("a double click on the marked match selects it once", async ({ page, serve 
   await expect(box).toBeVisible();
   await rendered(page);
   await expect(box).toBeVisible();
-  expect(await page.evaluate(() => String(getSelection()))).toBe("needle");
+  expect(await page.evaluate(() => String(getSelection()))).toBe("needle.");
   const said = await page.evaluate(
     () => (window as unknown as { said: string[] }).said,
   );
@@ -281,3 +307,20 @@ for (const by of ["Select mode", "Alt"] as const) {
     await expect(field).toHaveJSProperty("value", "Kept");
   });
 }
+
+test("a stroke's box ends the offer of the words still selected", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(WORDS)).url);
+  const at = await wordPoint(page.locator("#one"), "needle");
+  await page.mouse.dblclick(at.x, at.y);
+  await page.keyboard.press("w");
+  const offer = page.locator(".lf-fp-row").getByText("“needle.”");
+  await expect(offer).toBeVisible();
+  await dragOver(page, "two");
+  await page.mouse.up();
+  await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  expect(await page.evaluate(() => String(getSelection()))).toBe("needle.");
+});

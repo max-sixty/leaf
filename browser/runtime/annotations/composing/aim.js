@@ -185,7 +185,6 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
             const target = captured(designTarget(source, margin));
             return () => target && commentOnTarget(target);
           }
-          if (event.type !== "pointerdown") return null;
           const on = designStands()
             ? designTarget(source, margin)
             : onPage(event.target instanceof Element ? event.target : null);

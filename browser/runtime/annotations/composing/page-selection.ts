@@ -39,7 +39,7 @@ import { leafSurface, pageWords } from "../../readings/passages.js";
 import type { Anchor } from "../../../types/domain.js";
 import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect-ui.js";
 import { standingReactions } from "../margin-reactions.js";
-import { boxAnchor, boxHoldsWork, HOME, stood, takingFocus } from "./box.js";
+import { box, boxAnchor, boxHoldsWork, HOME, stood, takingFocus } from "./box.js";
 import { openBox, putAwayBox, refreshBox, standDownBox } from "./box-acts.js";
 import {
   leftThePage,
@@ -116,18 +116,16 @@ const raising = createStateAtom<{
 } | null>(null);
 
 /** The words selected on the page that a press on the floating panel's field comments on
- *  (panel/field.js), or null: those with no box of their own, while the user isn't
+ *  (panel/field.js), or null: those selected while no box stands open and the user isn't
  *  writing elsewhere. They stay one object while the same words stay selected, and stand
  *  through a press on Leaf's own controls, whose focus can drop the page's selection. */
 export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
   (get): Quoted | null => {
-    // The box the user is on their way to, as a press on the offer opens one, ends it.
-    if (get(takingFocus)) return null;
+    if (get(box.atom).on) return null;
     if (get(onControls.atom) || get(raising.atom))
       return Option.getOrNull(get.self<Quoted | null>());
     if (pressSelecting(get) || takesLetters(focused(get))) return null;
-    const words = selectedWords(get);
-    return sameAnchor(words, boxAnchor(get)) ? null : words;
+    return selectedWords(get);
   },
 ).pipe(Atom.withEquality(sameAnchor));
 /** Whether the panel's field offers words to a finger, which has no other way to comment

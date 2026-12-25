@@ -6,22 +6,9 @@ import { NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
+import { BOARD_PAGE } from "./navigation/helpers.ts";
 
 test.use({ watchShifts: false });
-
-const BOARD_PAGE = leafPage(
-  "board",
-  `
-<h1 id="h">Sprint</h1>
-<lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-`,
-);
 
 const BAD_CHARTS: Readonly<Record<string, string>> = {
   "bad-syntax": '{ariaLabel: "merged", marks: [}',

@@ -23,6 +23,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
+import { BOARD_PAGE, SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
 import { boxOf, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -36,23 +37,8 @@ interface BoardWindow extends Window {
   pressed?: PointerEvent;
 }
 
-const BOARD_PAGE = leafPage(
-  "board",
-  '<h1 id="h">Sprint</h1><lf-board id="sprint">' +
-    '<lf-column id="col-todo" label="Todo">' +
-    '<lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>' +
-    '<lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>' +
-    '</lf-column><lf-column id="col-done" label="Done"></lf-column></lf-board>',
-);
-
 const perchCard = (i: number) =>
   `<lf-card id="sq-card-${i}" label="Perch ${i}">    <strong>Perch ${i}</strong> The warden has documented every reading she takes at dawn.</lf-card>`;
-
-// Eight columns force the board to its column floor and horizontal scroll.
-const SQUEEZED_BOARD_PAGE = leafPage(
-  "squeezed board",
-  `<h1 id="t">Sprint</h1><lf-board id="crowd">${rep(8, (i) => `<lf-column id="sq-col-${i}" label="Lane ${i}">${perchCard(i)}</lf-column>`)}</lf-board>`,
-);
 
 const TALL_BOARD_PAGE = leafPage(
   "tall board",

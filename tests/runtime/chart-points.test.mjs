@@ -960,8 +960,17 @@ test("a chart refuses an interval over dates written as strings, whatever else i
   for (const mark of [Plot.rectY(days, by), Plot.dotY(days, by)])
     assert.throws(
       () => draw(line, mark),
-      /a mark's interval reads "2026-03-02", a string where it takes a date/,
+      /an interval reads "2026-03-02", a string where it takes a date/,
     );
+
+  assert.throws(
+    () =>
+      Plot.plot({
+        x: { interval: "day" },
+        marks: [Plot.barY(days, { x: "day", y: "n" })],
+      }),
+    /an interval reads "2026-03-02"/,
+  );
 
   draw(line, Plot.rectY(days, { ...by, x: (/** @type {any} */ d) => new Date(d.day) }));
   draw(Plot.rectY([{ day: null, n: 3 }], by));

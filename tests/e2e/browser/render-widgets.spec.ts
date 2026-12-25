@@ -144,7 +144,7 @@ test("a body the module cannot draw says why beside its source", async ({
     "bad-offset": "marks[0] (text): dy is not a number",
     "bad-inset": "marks[0] (bar): insetTop is not a number",
     "bad-column": 'a mark reads "hour", a column no row has. The rows have week, hours',
-    "bad-interval": `a mark's interval reads "2026-03-02", a string where it takes a date`,
+    "bad-interval": `an interval reads "2026-03-02", a string where it takes a date`,
   };
   // Each refusal is the chart's own, so every bad body stands on one page.
   const source = leafPage(

@@ -69,7 +69,7 @@ const pointerMode = Atom.make((get)                     =>
       : null,
 );
 
-// The second press of a double click whose first press was claimed.
+// Each later press of a double or triple click whose first press was claimed.
 const SPENT        = { drags: true, hear: () => {}, cancel: () => {} };
 
 const POINTER_EVENTS = [
@@ -129,7 +129,7 @@ export const pointerClaimLayer = Layer.effect(
     // Whether the press before it was taken.
     let lastClaimed = false;
     const finish = () => {
-      if (current) lastClaimed = current.claim !== null && current.claim !== SPENT;
+      if (current) lastClaimed = current.claim !== null;
       current = null;
     };
     const begin = (event            , standing                    ) => {

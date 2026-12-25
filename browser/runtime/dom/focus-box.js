@@ -8,7 +8,7 @@
    paints the ring in CSS (element-marks.css, surfaces.css), and geometry reads the same
    relationship straight from the DOM without a `getComputedStyle` pass: pins keep off a
    tile's whole face (pin-seating.js), Go-to hints a transparent select by the icon it
-   lies over (go-to-sequence.js), a card stands past a decision's ring (mark-room.js),
+   lies over (go-to-targets.ts), a card stands past a decision's ring (mark-room.js),
    and a landing shows the whole ring (landing-scroll.js). */
 import { closestAcross, isElement, renderedParent } from "../lib/shadow-tree.js";
 

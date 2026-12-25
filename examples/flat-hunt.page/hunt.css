@@ -610,8 +610,8 @@ lf-flat-hunt > .side {
   position: sticky;
   top: -20px;
   z-index: 2;
-  margin: 16px -36px -22px -24px;
-  padding: 6px 36px 0 24px;
+  margin: 14px -36px -6px -24px;
+  padding: 6px 36px 4px 24px;
   background: var(--paper);
   font-size: 12px;
 }
@@ -624,7 +624,8 @@ lf-flat-hunt > .side {
   text-align: end;
 }
 .headings button:first-child {
-  grid-column: 2;
+  grid-column: 1;
+  text-align: start;
 }
 .headings .on {
   color: var(--ink);
@@ -645,13 +646,49 @@ lf-flat-hunt > .side {
   padding: 7px 0 8px;
   border-bottom: 1px solid var(--rule);
 }
-/* A finger held on a listing selects its words, as on any others here: Leaf gives a
-   button's own words no selection. A mouse's drag still only presses it. */
-@media (pointer: coarse) {
-  .row .open {
-    user-select: text;
-    -webkit-user-select: text;
-  }
+.row.has-ex .open {
+  border-bottom: 0;
+  padding-bottom: 5px;
+}
+.exchange {
+  display: block;
+  width: 100%;
+  padding: 5px 8px 6px;
+  background: var(--wash);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.exchange:hover {
+  background: light-dark(#e3e6e4, #232c3c);
+}
+.row .exchange {
+  margin-bottom: 7px;
+}
+.row.has-ex::after {
+  content: "";
+  display: block;
+  border-bottom: 1px solid var(--rule);
+}
+.news .news-ex .exchange {
+  margin-top: 4px;
+}
+.exchange .asked {
+  display: block;
+  font: 400 1.07em/1.32 var(--lf-serif);
+  color: var(--ink);
+}
+.exchange .answered {
+  display: block;
+  margin-top: 2px;
+  color: var(--quiet);
+}
+.exchange .answered b {
+  font-weight: 650;
+  color: var(--ink);
+}
+.exchange .ask-wait {
+  color: light-dark(#ab3b14, #f0713f);
+  font-weight: 650;
 }
 .rows {
   margin-top: 4px;
@@ -820,6 +857,10 @@ lf-flat-hunt .inline {
 .sum .lines {
   display: block;
   color: var(--quiet);
+}
+.sum .lines.over-cap {
+  color: var(--ink);
+  font-weight: 650;
 }
 .side .is-out {
   margin-top: 12px;
@@ -1118,6 +1159,10 @@ lf-flat-hunt .inline {
   opacity: 0.45;
   cursor: default;
 }
+.side .act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .side .round .num {
   cursor: grab;
   touch-action: none;
@@ -1126,6 +1171,18 @@ lf-flat-hunt .inline {
   font-weight: 700;
   line-height: 24px;
   text-align: center;
+}
+.round .busy-stop {
+  padding: 6px 0;
+  color: var(--b-ink);
+}
+.round .busy-mark {
+  width: 24px;
+  font-weight: 700;
+  text-align: center;
+}
+.round .busy-label {
+  font-weight: 650;
 }
 .round .time {
   font-weight: 650;
@@ -1197,15 +1254,22 @@ lf-flat-hunt .off svg {
 }
 .letter .words-of {
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  margin-top: 6px;
-  padding: 0;
-  border: 0;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
   border-radius: 0;
-  background: none;
+  background: var(--paper);
   font: 400 1.12em/1.42 var(--lf-serif);
   resize: none;
   field-sizing: content;
+}
+.letter .words-of.fixed {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 /* The hand-over button stands over the foot, so typing keeps above it. */
 .scroll:has(textarea) {
@@ -1316,7 +1380,7 @@ lf-flat-hunt .off svg {
 .beside table {
   display: table;
   overflow: visible;
-  min-width: calc(84px + var(--n) * 92px);
+  min-width: calc(84px + var(--n) * 104px);
 }
 .beside tr > :first-child {
   position: sticky;
@@ -1508,7 +1572,11 @@ lf-flat-hunt .off svg {
     padding-inline-end: 30px;
   }
   .side .foot {
-    padding: 0 8px 0 18px;
+    gap: 12px;
+    padding: 0 8px 0 16px;
+  }
+  .foot .tab {
+    white-space: nowrap;
   }
   .send {
     bottom: -24px;

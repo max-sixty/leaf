@@ -86,6 +86,7 @@
  * whatever the field says, and the live region still hears what passes. A newer page that
  * waits for the user is said outside the field meanwhile (field.ts, `covered`). */
 import {
+  inlineWords,
   leafSays,
   saidBy,
   wordsText,
@@ -94,6 +95,7 @@ import {
 
 
 } from "../base/voice.js";
+import { joinInline } from "../lib/inline.js";
 import { noticeWords } from "../transport/notifications.js";
 /** A press a field offers at its end (records/comment-field.js, `enters`):
  *  its word, the keys that make it now, what it does (`run`), or that it is the open
@@ -211,10 +213,15 @@ const FIELD_READINGS                          = Object.freeze([
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays(
-            [f.goTo, f.keys ? `“${f.selected}”` : `Comment on “${f.selected}”`]
-              .filter(Boolean)
-              .join(" · "),
+        : inlineWords(
+            joinInline(
+              [
+                f.goTo && `${f.goTo} · `,
+                !f.keys && "Comment on ",
+                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+              ],
+              "",
+            ),
           ),
     lead: "standing",
     end: "comment",

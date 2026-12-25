@@ -141,6 +141,22 @@ lf-correspondence .row .who {
   font: 400 17.5px/1.2 var(--letters);
   overflow-wrap: anywhere;
 }
+lf-correspondence .row .spoke {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  vertical-align: 0.16em;
+  background: var(--violet);
+}
+lf-correspondence .row .spoke.asking {
+  width: 6px;
+  height: 6px;
+  box-shadow:
+    0 0 0 2px var(--lf-paper),
+    0 0 0 3px var(--violet);
+}
 lf-correspondence .row .why {
   grid-column: 1 / -1;
   font-size: 14px;
@@ -593,6 +609,79 @@ lf-correspondence .title.still {
 lf-correspondence .title h3 {
   font: 500 15.5px/1.35 var(--says);
 }
+lf-correspondence .title-words {
+  min-width: 0;
+}
+lf-correspondence del.was {
+  display: block;
+  font: 400 13.5px/1.3 var(--says);
+  color: var(--soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+lf-correspondence :is(.order, .aside) del.was {
+  display: inline;
+  font: inherit;
+}
+lf-correspondence .exchanges {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+lf-correspondence .after > .exchanges {
+  margin-top: 0;
+  padding-top: 10px;
+  border-top: 0;
+}
+lf-correspondence .letter > .exchanges {
+  margin-top: 18px;
+  padding-top: 10px;
+}
+lf-correspondence .exchange {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 2px 0;
+  border-radius: 3px;
+}
+lf-correspondence .exchange:hover {
+  background: var(--hover);
+}
+lf-correspondence .exchange .who-said {
+  font: 400 13px/1.25 var(--says);
+  color: var(--soft);
+}
+lf-correspondence .exchange .you-said {
+  font: italic 400 16.5px/1.3 var(--letters);
+  color: var(--violet);
+  text-wrap: pretty;
+}
+lf-correspondence .exchange .agent-did {
+  margin-top: 2px;
+  font: 400 13.5px/1.35 var(--says);
+  color: var(--soft);
+  text-wrap: pretty;
+}
+lf-correspondence .exchange .agent-did b {
+  font-weight: 500;
+  color: var(--ink);
+}
+lf-correspondence .exchange .more {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+lf-correspondence .exchange:hover .more {
+  text-decoration-color: currentColor;
+}
+lf-correspondence .exchange.asking .more {
+  font-weight: 500;
+  color: var(--violet);
+}
 /* Filled while the reply raises the point, and a ring while it doesn't. */
 lf-correspondence button.numeral {
   flex: none;
@@ -865,7 +954,7 @@ lf-correspondence .cols-3 > .reply {
 lf-correspondence .cols-3 > .reply {
   display: flex;
   flex-direction: column;
-  max-height: max(500px, calc(100dvh - 325px));
+  max-height: max(500px, calc(100dvh - 285px));
   padding-bottom: 0;
 }
 lf-correspondence .cols-3 > .reply > * {
@@ -978,6 +1067,19 @@ lf-correspondence .boxes .subject summary {
   cursor: pointer;
   list-style: none;
 }
+lf-correspondence .boxes .subject summary::-webkit-details-marker {
+  display: none;
+}
+lf-correspondence .boxes .subject summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-inline-end: 6px;
+  color: var(--soft);
+  transition: transform 0.12s ease;
+}
+lf-correspondence .boxes .subject[open] summary::before {
+  transform: rotate(90deg);
+}
 lf-correspondence .boxes .subject summary:hover {
   text-decoration: underline;
 }
@@ -1062,10 +1164,12 @@ lf-correspondence .bring.on {
   }
   lf-correspondence .sheet {
     padding: 0 16px 84px;
+    --top-outer: var(--lf-top, 0px);
   }
   lf-correspondence .bar {
     position: sticky;
-    top: var(--lf-top, 0px);
+    top: var(--top-outer);
+    --lf-head-inset: 0px;
     z-index: 2;
     display: flex;
     align-items: center;
@@ -1073,6 +1177,10 @@ lf-correspondence .bring.on {
     margin-inline: -16px;
     padding-inline: 16px 8px;
     background: var(--lf-paper);
+  }
+  lf-correspondence .sheet > :not(.bar) {
+    --lf-top: calc(var(--top-outer) + 48px);
+    isolation: isolate;
   }
   lf-correspondence .bar .all {
     padding: 8px 0;

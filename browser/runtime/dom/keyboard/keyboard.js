@@ -221,8 +221,9 @@ const KeyListener = Html.component({
     bindings: Schema.Array(KeyBinding),
     waits: Schema.Array(Schema.String),
     misses: Schema.NullOr(KeyAddress),
-    // Which keys no row binds this listener hears as misses: the printed ones, which it
-    // keeps from the browser, or every other, which the browser answers as well.
+    // Which keys no row binds this listener hears as misses: the printed ones and Enter,
+    // which it keeps from the browser, or every other, which the browser answers as well.
+    // The command may hand the user back to a button that the same Enter would press.
     printed: Schema.Boolean,
     // The keys the focused control answers itself, as Space presses a button, which a
     // miss leaves to it.
@@ -249,7 +250,7 @@ const KeyListener = Html.component({
       if (MODIFIER_KEYS.includes(press.key)) return undefined;
       const binding = printedKey(press);
       if (
-        (binding !== null) !== printed ||
+        (binding !== null || press.key === "Enter") !== printed ||
         spares.includes(binding ?? press.key) ||
         (binding !== null && !bindingEnabledFor(binding, quick))
       )

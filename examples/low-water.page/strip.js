@@ -6,6 +6,7 @@
  * either side keep their shape. Everything drawn, and every label the page lays over it,
  * is placed by `xAt` and `yAt`. */
 import { DAY, dayKey, fromLocal, HOUR } from "./clock.js";
+import { pathOn } from "./shore.js";
 
 /* Where a time stands, in px from the start of the year. `open` is the opened moment and
  * `wide` how many px it adds. */
@@ -509,7 +510,7 @@ export function paintYear(
   ctx,
   { across, along, dpr, tall, known, settled, views, plans, inks, chosen },
 ) {
-  const { place, height, path } = settled;
+  const { place, height } = settled;
   const days = known.days.length;
   const lines = Math.max(60, Math.round(across));
   const image = new ImageData(tall ? lines : days, tall ? days : lines);
@@ -521,17 +522,20 @@ export function paintYear(
   );
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   const step = (CLOCK.to - CLOCK.from) / lines;
-  const dayTones = [
-    [height, tones.bare],
-    [path, mix(tones.sky, tones.shoal, 0.35)],
-    [3.2, tones.shoal],
-    [4.8, mix(tones.shoal, tones.sea, 0.55)],
-    [99, tones.sea],
-  ];
-  const nightTones = dayTones.map(([v, tone], i) => [
-    v,
-    i ? mix(tone, tones.deep, 0.72) : mix(tone, tones.deep, 0.55),
-  ]);
+  const tonesFor = (path) => {
+    const dayTones = [
+      [height, tones.bare],
+      [path, mix(tones.sky, tones.shoal, 0.35)],
+      [3.2, tones.shoal],
+      [4.8, mix(tones.shoal, tones.sea, 0.55)],
+      [99, tones.sea],
+    ];
+    const nightTones = dayTones.map(([v, tone], i) => [
+      v,
+      i ? mix(tone, tones.deep, 0.72) : mix(tone, tones.deep, 0.55),
+    ]);
+    return { dayTones, nightTones };
+  };
   const lit = rgb(inks.lit);
   const vermilion = rgb(inks.held);
   const windows = new Map();
@@ -541,6 +545,7 @@ export function paintYear(
   const booked = new Map(plans.map((plan) => [plan.day, plan]));
   for (let d = 0; d < days; d++) {
     const day = known.days[d];
+    const { dayTones, nightTones } = tonesFor(pathOn(settled, day.key));
     const { sunrise, sunset } = place.suns[d];
     const zero = day.noon - 12 * 3600000;
     const mine = windows.get(d);

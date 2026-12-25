@@ -59,8 +59,60 @@ export const noteText = (data, state) => {
   );
 };
 
+/** Whether `person` is away from Wexcombe for `day` (or any day in `span`). */
+const onVisit = (person, iso) =>
+  Boolean(person.here && iso >= person.here[0] && iso <= person.here[1]);
+export const isAway = (person, day, span) => {
+  if (!person.away) return false;
+  if (span?.length) return span.some((d) => !onVisit(person, d));
+  return !onVisit(person, day);
+};
+
+/** Early closing or special hours for `contact` on `day`, if any. */
+export const hoursNote = (contact, day) => contact.hours?.[day] ?? "";
+
+/** Morning weights from data plus any recorded on the page, with change from baseline. */
+export function readWeights(data, state) {
+  const byDay = new Map((data.patient.weights ?? []).map((w) => [w.day, { ...w }]));
+  for (const [day, detail] of Object.entries(state.weigh ?? {})) {
+    if (typeof detail?.kg === "number")
+      byDay.set(day, { day, kg: detail.kg, recorded: true });
+  }
+  const entries = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+  const baseline = entries[0] ?? null;
+  const latest = entries.length > 1 ? entries.at(-1) : null;
+  const delta = baseline && latest ? latest.kg - baseline.kg : null;
+  const readings = entries
+    .slice(1)
+    .map((e) => `${dayDate(e.day)} ${e.kg.toFixed(1)} kg`);
+  const words =
+    baseline && latest
+      ? `Discharge weight was ${baseline.kg.toFixed(1)} kg on ${monthDay(baseline.day)}; on home scales: ${readings.join(", ")} (${delta >= 0 ? "+" : ""}${delta.toFixed(1)} kg).`
+      : "";
+  return { entries, baseline, latest, delta, words, byDay };
+}
+
+/** Substitute dynamic readings (`{note}`, `{count}`, `{weights}`, `{weightDelta}`, `{weightLatest}`) into text. */
+function fillTokens(text, data, state, { count = "", weights, quotes = {} } = {}) {
+  if (!text) return text;
+  const delta =
+    weights?.delta !== null && weights?.delta !== undefined
+      ? `${weights.delta >= 0 ? "+" : ""}${weights.delta.toFixed(1)} kg`
+      : "";
+  const latest = weights?.latest ? `${weights.latest.kg.toFixed(1)} kg` : "";
+  return text.replace(/\{(\w+)\}/g, (whole, key) => {
+    if (key === "note")
+      return noteText(data, state).split(". ")[0].replace("Leon, ", "");
+    if (key === "count") return count;
+    if (key === "weights") return weights?.words ?? "";
+    if (key === "weightDelta") return delta;
+    if (key === "weightLatest") return latest;
+    return quotes[key] ?? whole;
+  });
+}
+
 /** Each question, with what is known about it now: `open`, or settled by `by`. */
-function readQuestion(data, state, q) {
+function readQuestion(data, state, q, weights) {
   const say = state.say?.[q.id];
   const heard = state.heard?.[q.id];
   const said = q.says.find(({ id }) => id === say?.answer);
@@ -73,16 +125,13 @@ function readQuestion(data, state, q) {
   );
   const box =
     q.tonight && data.boxes.find((b) => b.medicine === q.medicine && !b.aside);
-  quotes.count = box ? countWords(data, state, box) : "";
-  const script = (said?.script ?? q.script).replace(/\{(\w+)\}/g, (whole, key) =>
-    key === "note"
-      ? noteText(data, state).split(". ")[0].replace("Leon, ", "")
-      : (quotes[key] ?? whole),
-  );
+  const count = box ? countWords(data, state, box) : "";
+  const sub = (t) => fillTokens(t, data, state, { count, weights, quotes });
+  const script = sub(said?.script ?? q.script);
   return {
     ...q,
-    title: said?.title ?? q.title,
-    brief: said?.brief ?? q.brief,
+    title: sub(said?.title ?? q.title),
+    brief: sub(said?.brief ?? q.brief),
     // One about no medicine of its own, such as his kidneys, stands under its subject.
     medicine: by(data.medicines, q.medicine) ?? { id: q.id, name: q.subject },
     contacts,
@@ -91,7 +140,7 @@ function readQuestion(data, state, q) {
     told,
     heard: heard?.answer === "reopened" ? null : heard,
     script,
-    count: quotes.count,
+    count,
     effect,
     settled,
     holds: settled ? [] : spots(data, effect.opens ?? q.opens),
@@ -123,17 +172,41 @@ const dueTonight = (data, m) =>
 const usedTonight = (data, state, m) =>
   dueTonight(data, m) && state.heard?.[`${m.id}/tonight`]?.answer !== "none" ? 1 : 0;
 
-function readTonight(data, state, questions, medicines) {
+function readTonight(data, state, questions, medicines, weights) {
   const { ask } = data.tonight;
   const contact = by(data.contacts, ask);
+  const sub = (text, count) => fillTokens(text, data, state, { count, weights });
+  const makeTonight = (week, id, heard, told) => ({
+    ...week,
+    ...week.tonight,
+    label: sub(week.tonight.label, week.count),
+    brief: sub(week.tonight.brief, week.count),
+    script: sub(week.tonight.script, week.count),
+    id,
+    title: "Tonight",
+    says: [],
+    said: undefined,
+    heard: heard?.answer === "reopened" ? null : heard,
+    contacts: [contact],
+    contact,
+    holds: [],
+    told,
+    settled: Boolean(told),
+    settledBy: told ? "told" : null,
+  });
   const due = medicines
     .filter((m) => dueTonight(data, m))
     .map((medicine) => {
       const week = questions.find((q) => q.id === medicine.own?.id);
       const id = `${medicine.id}/tonight`;
-      const heard = state.heard?.[id];
+      const rawHeard = state.heard?.[id];
+      const heard = rawHeard?.when >= data.today ? rawHeard : null;
       const told = week?.tonight?.hears.find((a) => a.id === heard?.answer);
-      const settled = medicine.status === "ready" || medicine.status === "out" || told;
+      const settled =
+        medicine.status === "ready" ||
+        medicine.status === "out" ||
+        medicine.status === "fetch" ||
+        told;
       return {
         medicine,
         told,
@@ -142,25 +215,37 @@ function readTonight(data, state, questions, medicines) {
         question:
           (settled && !told) || !week?.tonight
             ? null
-            : {
-                ...week,
-                ...week.tonight,
-                script: week.tonight.script.replace("{count}", week.count),
-                id,
-                title: "Tonight",
-                says: [],
-                said: undefined,
-                heard: heard?.answer === "reopened" ? null : heard,
-                contacts: [contact],
-                contact,
-                holds: [],
-                told,
-                settled: Boolean(told),
-                settledBy: told ? "told" : null,
-              },
+            : makeTonight(week, id, heard, told),
       };
     });
-  return { due, contact, questions: due.map((d) => d.question).filter(Boolean) };
+  const dueIds = new Set(due.map((d) => d.medicine.own?.id).filter(Boolean));
+  const extra = questions
+    .filter((q) => q.tonight?.always && !dueIds.has(q.id))
+    .map((week) => {
+      const id = `${week.id}/tonight`;
+      const rawHeard = state.heard?.[id];
+      const heard = rawHeard?.when >= data.today ? rawHeard : null;
+      const told = week.tonight.hears.find((a) => a.id === heard?.answer);
+      const settled = week.settled || Boolean(told);
+      return {
+        week,
+        medicine: week.medicine,
+        told,
+        heard,
+        settled,
+        question: settled && !told ? null : makeTonight(week, id, heard, told),
+      };
+    })
+    .filter((item) => item.question);
+  return {
+    due,
+    extra,
+    contact,
+    questions: [
+      ...extra.map((e) => e.question),
+      ...due.map((d) => d.question).filter(Boolean),
+    ],
+  };
 }
 
 const boxFor = (data, medicine, strength) =>
@@ -245,7 +330,17 @@ function readMedicine(data, state, medicine, own, holder, paused, touching) {
       : [],
   );
   const plan = `${strength} ${places.map((p) => `${p.time}${p.day}`).join(" ")}`;
+  const planFor = (time) =>
+    `${strength} ${places
+      .filter((p) => p.time === time)
+      .map((p) => `${p.time}${p.day}`)
+      .join(" ")}`;
   const put = (time) => state.put?.[`${medicine.id}/${time}`];
+  const matchesPlan = (time) => {
+    const p = put(time);
+    if (!p?.in) return false;
+    return p.plan === planFor(time) || p.plan === plan;
+  };
   return {
     ...medicine,
     question,
@@ -260,12 +355,12 @@ function readMedicine(data, state, medicine, own, holder, paused, touching) {
     short: dry.size,
     has: (time, day) => !dry.has(`${time}${day}`),
     box,
-    putIn: (time) =>
-      status === "ready" && put(time)?.in === true && put(time).plan === plan,
+    putIn: (time) => status === "ready" && matchesPlan(time),
     // Tablets she has put in for something that has since been stopped or called in doubt.
     inside: (time) => put(time)?.in === true,
-    changed: (time) => put(time)?.in === true && put(time).plan !== plan,
+    changed: (time) => put(time)?.in === true && !matchesPlan(time),
     plan,
+    planFor,
   };
 }
 
@@ -311,7 +406,13 @@ function readSupply(data, state, medicines) {
       const waits = medicine.status === "ask";
       const needed =
         !waits && !wrong && medicine.status !== "out" && medicine.status !== "held";
-      const places = waits ? spots(data, medicine.places) : medicine.spots;
+      const extra = medicines
+        .filter((m) => m.sharesBox === box.medicine && m.status !== "out" && !m.paused)
+        .flatMap((m) => spots(data, m.places ?? []));
+      const places = [
+        ...(waits ? spots(data, medicine.places) : medicine.spots),
+        ...extra,
+      ];
       return {
         ...box,
         medicine,
@@ -351,10 +452,11 @@ function readVisits(data, state, contact, supply, medicines, drag) {
     const kept = state.collect?.[id]?.day;
     return kept && kept >= data.week ? kept : usual;
   };
-  const visit = (id, day, due, now) => ({
+  const visit = (id, day, due, now, note = "") => ({
     id,
     contact,
     day,
+    hours: note || hoursNote(contact, day),
     due,
     fetch: now ? fetch : [],
     lost: now ? lost : [],
@@ -381,10 +483,18 @@ function readVisits(data, state, contact, supply, medicines, drag) {
   }
   if (fetch.length || lost.length) {
     const id = `${contact.id}/now`;
-    const day = dayOf(id, soonest);
+    const readyDays = fetch.map((m) => m.available?.day).filter(Boolean);
+    const earliest = readyDays.length
+      ? readyDays.reduce((a, b) => (b > a ? b : a), soonest)
+      : soonest;
+    const availNote = fetch
+      .map((m) => m.available?.note)
+      .filter(Boolean)
+      .join(", ");
+    const day = dayOf(id, firstOpen(data, contact, earliest));
     const same = visits.findIndex((v) => v.day === day);
-    if (same < 0) visits.push(visit(id, day, [], true));
-    else visits[same] = visit(visits[same].id, day, visits[same].due, true);
+    if (same < 0) visits.push(visit(id, day, [], true, availNote));
+    else visits[same] = visit(visits[same].id, day, visits[same].due, true, availNote);
   }
   return {
     contact,
@@ -422,7 +532,8 @@ const birthday = ({ patient: { born } }) =>
 
 /** Everything the page shows, from the data, what is recorded and what is mid-drag. */
 export function read(data, state, drag = null) {
-  const questions = data.questions.map((q) => readQuestion(data, state, q));
+  const weights = readWeights(data, state);
+  const questions = data.questions.map((q) => readQuestion(data, state, q, weights));
   const holderOf = (id) =>
     questions.find((q) =>
       data.leaflets.some((l) => l.about === q.id && l.medicine === id),
@@ -465,6 +576,7 @@ export function read(data, state, drag = null) {
     const own = questions.find((q) => q.medicine.id === m.id);
     // An answer about something else, such as his kidneys, can put a medicine on hold.
     const paused = questions.find((q) => q.effect.holds?.includes(m.id));
+    if (paused && own) own.pausedBy = paused;
     return readMedicine(data, state, m, own, holderOf(m.id), paused, touch);
   });
   const given = medicines
@@ -476,7 +588,7 @@ export function read(data, state, drag = null) {
     (day, q) => (q.heard?.when > day ? q.heard.when : day),
     data.today,
   );
-  const tonight = readTonight(data, state, questions, medicines);
+  const tonight = readTonight(data, state, questions, medicines, weights);
   const wells = data.times.map((time) =>
     Array.from({ length: DAYS }, (_, day) => {
       const here = medicines.filter(
@@ -517,7 +629,9 @@ export function read(data, state, drag = null) {
       items: questions
         .filter((q) => q.contacts.includes(contact))
         .filter(
-          (q) => !q.settled || (q.settledBy === "told" && q.heard.when >= data.today),
+          (q) =>
+            (!q.settled && !q.pausedBy) ||
+            (q.settledBy === "told" && q.heard.when >= data.today),
         )
         .sort(
           (a, b) =>
@@ -545,11 +659,12 @@ export function read(data, state, drag = null) {
     });
   const page = {
     asOf,
+    weights,
     tonight,
     data,
     state,
     questions,
-    openQuestions: questions.filter((q) => !q.settled),
+    openQuestions: questions.filter((q) => !q.settled && !q.pausedBy),
     medicines,
     wells,
     ready: flat.filter((w) => !w.open).length,
@@ -568,11 +683,28 @@ export function read(data, state, drag = null) {
   return page;
 }
 
+/** Boxes in the cupboard that shouldn't be taken now (expired, wrong strength, or stopped). */
+export function disposeList(data, medicines) {
+  const out = [];
+  for (const box of data.boxes) {
+    if (box.missing || !box.from) continue;
+    const m = by(medicines, box.medicine);
+    if (!m) continue;
+    if (box.aside)
+      out.push(`expired ${box.drug.split(" ")[0].toLowerCase()} ${box.strength}`);
+    else if (m.status === "out" && m.own?.settledBy === "told")
+      out.push(`stopped ${lower(m)} ${box.strength}`);
+    else if (m.status === "fetch" && !same(box.strength, m.strength))
+      out.push(`old ${lower(m)} ${box.strength}`);
+  }
+  return out;
+}
 /** What `who` is called on the page, from a person the family has. */
 export const personOf = (data, id) => by(data.family, id);
 
 function readJobs({ data, state, calls, trips, supply, medicines }) {
   const { appointment, first } = data.patient;
+  const dispose = disposeList(data, medicines);
   const jobs = [
     ...calls
       .filter((call) => call.open)
@@ -595,13 +727,33 @@ function readJobs({ data, state, calls, trips, supply, medicines }) {
       day: trip.day,
       here: true,
       late: lateWords(trip),
+      hours: trip.hours,
       what: `Collect from ${trip.contact.name}`,
-      detail: listed([
-        ...trip.fetch.map((m) => `${lower(m)} ${m.strength}`),
-        ...trip.due.map((row) => lower(row.medicine)),
-        ...trip.lost.map((box) => lower({ name: box.drug })),
-      ]),
+      detail: [
+        listed([
+          ...trip.fetch.map((m) => `${lower(m)} ${m.strength}`),
+          ...trip.due.map((row) => lower(row.medicine)),
+          ...trip.lost.map((box) => lower({ name: box.drug })),
+        ]),
+        trip.hours || null,
+        trip.fetch.length && dispose.length
+          ? `bring to dispose: ${listed(dispose)}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" — "),
     })),
+    ...(data.transfers ?? []).map((tr) => {
+      const from = by(data.contacts, tr.from);
+      const to = by(data.contacts, tr.to);
+      return {
+        id: `transfer-${tr.id}`,
+        day: tr.day,
+        thread: tr.thread,
+        what: `Transfer ${from.name} Rx to ${to.name}`,
+        detail: listed(tr.items),
+      };
+    }),
     ...supply
       .filter(
         (row) =>
@@ -622,16 +774,45 @@ function readJobs({ data, state, calls, trips, supply, medicines }) {
       day: appointment.at,
       here: true,
       what: `Take ${first} to Dr. Lindqvist`,
-      detail: `${appointment.time}, ${appointment.also}. Bring every box${medicines
+      detail: `${appointment.time}, ${appointment.also}. Bring every box${data.patient.weights?.length ? " and weight log" : ""}${medicines
         .filter((m) => m.paused)
         .map((m) => `, and ask whether the ${lower(m)} starts again`)
         .join("")}`,
     },
   ];
-  const daily = data.patient.daily.map((job) => ({ ...job, daily: true, here: true }));
+  const weekDays = Array.from({ length: DAYS }, (_, d) => addDays(data.week, d));
+  const visitor = data.family.find((p) => p.here);
+  const daily = data.patient.daily.flatMap((job) => {
+    if (!visitor) return [{ ...job, daily: true, here: true, span: weekDays }];
+    // Split a daily job into contiguous stretches around a visiting helper's dates.
+    const runs = [];
+    for (const iso of weekDays) {
+      const visiting = onVisit(visitor, iso);
+      if (!runs.length || runs.at(-1).visiting !== visiting)
+        runs.push({ visiting, days: [iso] });
+      else runs.at(-1).days.push(iso);
+    }
+    if (runs.length === 1) return [{ ...job, daily: true, here: true, span: weekDays }];
+    return runs.map((run, i) => {
+      const id = i === 0 ? job.id : `${job.id}-${run.visiting ? "visit" : i}`;
+      const label =
+        run.days.length === 1
+          ? shortDay(run.days[0])
+          : `${shortDay(run.days[0])}–${shortDay(run.days.at(-1))}`;
+      return {
+        ...job,
+        id,
+        daily: true,
+        here: true,
+        span: run.days,
+        spanLabel: label,
+        defaultWho: job.assigned?.[id],
+      };
+    });
+  });
   return [...daily, ...jobs.sort((a, b) => a.day.localeCompare(b.day))].map((job) => ({
     ...job,
-    who: state.give?.[job.id]?.who ?? data.family[0].id,
+    who: state.give?.[job.id]?.who ?? job.defaultWho ?? data.family[0].id,
   }));
 }
 
@@ -644,7 +825,12 @@ export const lateWords = ({ late, without }) =>
     ...without.map((m) => `There’s no ${lower(m)} until then.`),
   ].join(" ");
 /** What a job's day is called. */
-export const jobDay = (job) => (job.daily ? "Every morning" : dayDate(job.day));
+export const jobDay = (job) =>
+  job.spanLabel
+    ? `${job.spanLabel} mornings`
+    : job.daily
+      ? "Every morning"
+      : dayDate(job.day);
 
 /** When something kept out of the box is taken, such as "Sunday morning". */
 export const apartWords = (data, m) => {
@@ -687,7 +873,7 @@ export function papersOut(page) {
       `${daniel.name}, ${his.length === 1 ? "this one is" : "these are"} yours for Dad this week:`,
       ...his.map(
         (job) =>
-          `• ${jobDay(job)}: ${job.what.replace(data.patient.first, "Dad")}. ${job.detail[0].toUpperCase()}${job.detail.slice(1)}.${job.here && daniel.away ? " You’d have to be here for it." : ""}`,
+          `• ${jobDay(job)}: ${job.what.replace(data.patient.first, "Dad")}. ${job.detail[0].toUpperCase()}${job.detail.slice(1)}.${job.daily && data.patient.weightRule ? ` ${data.patient.weightRule.text}.` : ""}${job.here && isAway(daniel, job.day, job.span) ? " You’d have to be here for it." : ""}`,
       ),
       ...ringing.flatMap((call, nth) => [
         `${call.contact.full}, ${call.contact.phone}. Dad is ${patient}. What to ask:`,
@@ -731,11 +917,12 @@ export function papersOut(page) {
           `${q.medicine.name}: ${q.differ} On ${fullDate(q.heard.when)} ${q.heard.who} told us “${q.told.button}”.${q.heard.note ? ` In their words: “${q.heard.note.replace(/\.$/, "")}”.` : ""}${medicines.some((m) => m.id === q.medicine.id && m.paused) ? " That’s for when it starts again: it’s on hold until the blood test." : ""}`,
       ),
       ...page.openQuestions
-        .filter((q) => q.contacts.some((c) => c.id === "doctor"))
+        .filter((q) => q.contacts.some((c) => c.id === "doctor") && !q.doctorNoteCovers)
         .map(
           (q) =>
             `Still to answer: ${q.script}${q.heard?.answer === "other" ? ` On ${fullDate(q.heard.when)} ${q.heard.who} told us: “${q.heard.note}”.` : ""}`,
         ),
+      ...(data.patient.doctorNotes ?? []),
       ...held.map(
         (m) => `At the visit, please tell us whether the ${lower(m)} starts again.`,
       ),
@@ -745,6 +932,22 @@ export function papersOut(page) {
   });
 
   for (const trip of trips) out.push(order(page, trip, patient));
+  for (const tr of data.transfers ?? []) {
+    const from = by(data.contacts, tr.from);
+    const to = by(data.contacts, tr.to);
+    out.push({
+      id: `transfer/${tr.id}`,
+      to: `${to.name} (transfer from ${from.name})`,
+      verb: `Ask ${to.name} to transfer`,
+      lines: [
+        `Hi ${to.person ? to.person.split(" ")[0] : to.name},`,
+        `For ${patient}. After our ${dayDate(tr.after)} pickup, could you transfer these prescriptions from ${from.full} (${from.phone}) to ${to.full} so everything is in one place?`,
+        ...tr.items.map((item) => `• ${item}`),
+        `If you can align them with our January refills, that would help a lot.`,
+        `${ruth.full}, ${ruth.phone}`,
+      ],
+    });
+  }
   return out.map((paper) => {
     const text = paper.lines.join("\n");
     const sent = page.state.send?.[paper.id];
@@ -787,7 +990,7 @@ function order({ data, state }, trip, patient) {
     lines: [
       changed
         ? `For ${patient}. A change to our order for ${fullDate(sent.day)}:`
-        : `For ${patient}. Please have these ready for ${fullDate(trip.day)}:`,
+        : `For ${patient}. Please have these ready for ${fullDate(trip.day)}${trip.hours ? ` (${trip.hours})` : ""}:`,
       ...(changed && moved ? [`• We’ll come on ${fullDate(trip.day)} instead.`] : []),
       ...(changed ? more : lines).map(([, line]) => line),
       ...(changed

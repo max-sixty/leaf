@@ -12,11 +12,13 @@
  * (`kept`). Each place is a datum under its id, so a comment names it, and a link or a
  * thread opens it (`WidgetReveal`). */
 import {
+  Atom,
   Command,
   Html,
   HtmlCommand,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -32,7 +34,12 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadCards } from "/runtime/threads.js";
+import {
+  ComposeThread,
+  OpenThread,
+  readThreads,
+  ThreadCards,
+} from "/runtime/threads.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
@@ -74,6 +81,7 @@ const Msg = UiSchema.TaggedEnum({
   Sent: {},
   Unsent: {},
   Asked: { id: Schema.String },
+  Thread: { id: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
   Sheet: { at: Schema.String },
   Moved: { id: Schema.String, to: Schema.Number, done: Schema.Boolean },
@@ -195,7 +203,7 @@ const record = (verb, detail) =>
 const nameOf = ({ street, hood }) => `${street}, ${hood}`;
 
 const chosen = (reading, what) =>
-  reading.homes.filter(({ pick, gone, struck }) => pick === what && !gone && !struck);
+  reading.homes.filter(({ pick, standing }) => pick === what && standing);
 
 const compared = (state) => state.compare?.places ?? [];
 
@@ -212,11 +220,12 @@ function planOf(reading, state, typing, moving) {
   const told = sent?.standing ?? NOBODY;
   const count = sent?.count ?? 0;
   const see = chosen(reading, "see");
-  const { stops, left } = H.round(
+  const { stops, left, leftReasons, blocks } = H.round(
     see,
     settings.pace,
     told,
     moving ?? state.order?.places,
+    hunt.busy ?? [],
   );
   const { about, standing, stays } = L.changes(
     stops,
@@ -266,6 +275,8 @@ function planOf(reading, state, typing, moving) {
   const plan = {
     stops,
     left: [...new Set([...left, ...see.slice(H.MOST)])],
+    leftReasons,
+    blocks,
     mail,
     sent,
     told,
@@ -547,6 +558,11 @@ const goTo = ($, face, open, more = {}) =>
 const planNow = ($) =>
   planOf(surveyOf($.props, $.model), decisions($.props.state), $.model.letters);
 
+const Threads = UiAtom.share(
+  Atom.make((get) => readThreads(get).threads),
+  { name: "lf-flat-hunt/Threads" },
+);
+
 const Hunt = Html.component({
   name: "lf-flat-hunt",
   props: Schema.Struct({
@@ -556,6 +572,7 @@ const Hunt = Html.component({
   model: Model,
   message: Msg,
   reads: {
+    threads: Threads,
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -580,7 +597,9 @@ const Hunt = Html.component({
       reading: null,
       moving: null,
       refused: null,
-      sort: ["cost", "0", "1"].includes(props.kept?.sort) ? props.kept.sort : "cost",
+      sort: ["cost", "0", "1", "week"].includes(props.kept?.sort)
+        ? props.kept.sort
+        : "cost",
       letters: props.kept?.letters ?? {},
       sheet:
         at?.face === "place" ? "half" : at?.face && at.face !== "home" ? "full" : "low",
@@ -755,7 +774,10 @@ const Hunt = Html.component({
     // What was handed over before this still stands.
     Unsent: ($) => $.run(TakeBack.make({ verb: "handover" }).pipe(Command.asNoop)),
     Asked: ($, { id }) => $.run(ComposeThread.make({ datum: id })),
+    Thread: ($, { id }) => $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {
+      if (key === "saturday")
+        return goTo($, "saturday", null, { shown: () => ({ id, at: key }) });
       const known = surveyOf($.props, $.model)?.by.has(key);
       if (!known) return $.evolve({ shown: () => ({ id, at: null }) });
       return goTo($, "place", key, { shown: () => ({ id, at: key }) });
@@ -778,6 +800,7 @@ const Hunt = Html.component({
           reading.settings.pace,
           now.told,
           places,
+          reading.hunt.busy ?? [],
         );
         const shut = left.find((home) => !now.left.includes(home));
         if (shut) next = next.evolve({ refused: shut.id });
@@ -818,6 +841,7 @@ const Hunt = Html.component({
     const reading = {
       ...found,
       model,
+      threads: h.reads.threads ?? [],
       held: compared(decisions(h.props.state)),
       told: decisions(h.props.state).handover?.standing ?? NOBODY,
     };
@@ -1236,28 +1260,100 @@ const minutesPair = (h, home, settings) =>
 
 const cap = (words) => words.replace(/^./, (c) => c.toUpperCase());
 
+const plainLine = (text = "") =>
+  text
+    .split(/\n\s*</)[0]
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const clip = (words, max) => {
+  if (words.length <= max) return words;
+  const cut = words.slice(0, max - 1).replace(/\s+\S*$/, "");
+  return `${cut || words.slice(0, max - 1)}…`;
+};
+
+const firstSentence = (text, max) => {
+  const clean = plainLine(text);
+  const dot = clean.match(/^.+?[.!?](?=\s|$)/);
+  return clip(dot && dot[0].length >= 24 ? dot[0] : clean, max);
+};
+
+// The open thread on a place that carries a real conversation (replied or awaiting user).
+const threadFor = (reading, id) => {
+  const open = reading.threads.filter(
+    (t) =>
+      !t.resolved &&
+      (t.anchor?.datum === id || t.anchor?.identity === id) &&
+      t.msgs?.some((m) => m.author === "user"),
+  );
+  return (
+    open.find((t) => t.leading?.next_actor === "user") ??
+    open.find((t) => t.msgs.some((m) => m.author === "agent")) ??
+    open[0] ??
+    null
+  );
+};
+
+function exchange(h, thread, id) {
+  const asked = [...thread.msgs].reverse().find((m) => m.author === "user" && m.text);
+  const reply = [...thread.msgs].reverse().find((m) => m.author === "agent" && m.text);
+  if (!asked || !reply) return null;
+  const waiting = thread.leading?.next_actor === "user";
+  return h.button
+    .key(`ex-${thread.id}`)
+    .class("exchange")
+    .attr("type", "button")
+    .on("click", Msg.Thread({ id: thread.id }))
+    .on("pointerenter", id ? Msg.Pointed({ id }) : undefined)
+    .on("pointerleave", id ? Msg.Pointed({ id: null }) : undefined)
+    .children(
+      h.span.class("asked").children(`“${firstSentence(asked.text, 88)}”`),
+      h.span
+        .class("answered")
+        .children(
+          h.b.children(reply.agent || "Agent"),
+          " ",
+          firstSentence(reply.text, 108),
+          waiting ? h.span.class("ask-wait").children(" · Waiting on you") : null,
+        ),
+    );
+}
+
 // What the price beside it doesn't say, and whether the advert only left it out.
-const rowNote = (home, full) => {
+const rowNote = (home, reading, full) => {
+  const { hunt, model, walkupMax } = reading;
   const gap =
-    home.fresh && home.on
-      ? H.mostMissing(home.facts)
-      : home.cost.open.length
-        ? "Heat not said"
-        : "";
+    home.upfrontOver > 0
+      ? ""
+      : home.fresh && home.on
+        ? H.mostMissing(home.facts, hunt, home.place, walkupMax)
+        : home.walkupDoubt
+          ? H.mostMissing(home.facts, hunt, home.place, walkupMax)
+          : home.cost.open.length
+            ? "Heat not said"
+            : "";
   const { beds } = home.place;
   const said = [
+    home.upfrontOver > 0 ? `${money(home.upfront)} up front` : "",
+    model.sort === "week" && home.week != null ? `${H.hours(home.week)}/wk` : "",
     full || beds === 2 ? "" : plural(beds, "bed"),
+    home.holding ? "between you" : "",
     home.asksFee ? "asks for a fee" : "",
   ].filter(Boolean);
   return { gap, said: said.length ? cap(said.join(", ")) : "" };
 };
 
-function row(h, home, reading, more, full = true) {
+function row(h, home, reading, more, full = true, shownThreads = null) {
   const { place, id, cost } = home;
-  const note = rowNote(home, full);
+  const note = rowNote(home, reading, full);
+  const thread = shownThreads && !shownThreads.has(id) ? threadFor(reading, id) : null;
+  const ex = thread ? exchange(h, thread, id) : null;
+  if (ex && shownThreads) shownThreads.add(id);
   return h.li
     .key(id)
-    .class(home.pick === "see" ? "row picked" : "row")
+    .class(`${home.pick === "see" ? "row picked" : "row"}${ex ? " has-ex" : ""}`)
     .attrs(
       datumMarks(id, null, {
         identity: id,
@@ -1301,6 +1397,7 @@ function row(h, home, reading, more, full = true) {
             : null,
           more ? h.span.class("more").children(more) : null,
         ),
+      ex,
     );
 }
 
@@ -1319,6 +1416,7 @@ const headings = (h, reading) => {
     .key("headings")
     .class("headings")
     .children(
+      heading("week", "Week", "week-sort"),
       heading("0", reading.settings.people[0].name, "min a"),
       heading("1", reading.settings.people[1].name, "min b"),
       heading("cost", "All in", "cost"),
@@ -1329,7 +1427,10 @@ const sorted = (homes, by) =>
   [...homes].sort((a, b) =>
     by === "cost"
       ? a.cost.total - b.cost.total
-      : (a.minutes[by] ?? 999) - (b.minutes[by] ?? 999) || a.cost.total - b.cost.total,
+      : by === "week"
+        ? (a.week ?? 9999) - (b.week ?? 9999) || a.cost.total - b.cost.total
+        : (a.minutes[by] ?? 999) - (b.minutes[by] ?? 999) ||
+          a.cost.total - b.cost.total,
   );
 
 const whyOut = (home, reading) =>
@@ -1351,11 +1452,12 @@ const whyOut = (home, reading) =>
             .filter(Boolean)
             .join(", ");
 
-function news(h, reading) {
-  const { hunt, homes } = reading;
-  const line = (home, words) =>
+function news(h, reading, shownThreads) {
+  const { hunt, homes, by } = reading;
+  const line = (home, words, ex = null, key = home.id) =>
     h.li
-      .key(home.id)
+      .key(key)
+      .class(ex ? "news-ex" : "")
       .attrs(
         datumMarks(`${home.id}/news`, null, {
           identity: `${home.id}/news`,
@@ -1363,19 +1465,71 @@ function news(h, reading) {
         }),
       )
       .children(
-        h.button
-          .class("inline")
-          .attr("type", "button")
-          .on("click", Msg.Opened({ id: home.id }))
-          .on("pointerenter", Msg.Pointed({ id: home.id }))
-          .on("pointerleave", Msg.Pointed({ id: null }))
-          .children(home.place.street),
-        " ",
-        words,
+        h.p.children(
+          h.button
+            .class("inline")
+            .attr("type", "button")
+            .on("click", Msg.Opened({ id: home.id }))
+            .on("pointerenter", Msg.Pointed({ id: home.id }))
+            .on("pointerleave", Msg.Pointed({ id: null }))
+            .children(home.place.street),
+          " ",
+          words,
+        ),
+        ex,
       );
   const lines = [];
+  const seen = new Set();
+  for (const item of hunt.changes ?? []) {
+    if (item.place === "saturday") {
+      const thread =
+        (item.thread &&
+          reading.threads.find((t) => t.id === item.thread && !t.resolved)) ||
+        threadFor(reading, "saturday");
+      const ex =
+        thread && !shownThreads.has("saturday") ? exchange(h, thread, null) : null;
+      if (ex) shownThreads.add("saturday");
+      lines.push([
+        -1,
+        h.li
+          .key("change-saturday")
+          .class(ex ? "news-ex" : "")
+          .children(
+            h.p.children(
+              h.button
+                .class("inline")
+                .attr("type", "button")
+                .on("click", Msg.Went({ face: "saturday" }))
+                .children(H.dayName(hunt.viewing)),
+              " ",
+              item.text,
+            ),
+            ex,
+          ),
+      ]);
+      continue;
+    }
+    const home = by.get(item.place);
+    if (!home) continue;
+    const thread =
+      (item.thread &&
+        reading.threads.find((t) => t.id === item.thread && !t.resolved)) ||
+      threadFor(reading, home.id);
+    const ex =
+      thread && !shownThreads.has(home.id) ? exchange(h, thread, home.id) : null;
+    if (ex) shownThreads.add(home.id);
+    seen.add(home.id);
+    const liveText = item.text
+      .replace("{cost}", money(home.cost.total))
+      .replace(
+        "{minutes}",
+        `${home.minutes[0] ?? "—"} / ${home.minutes[1] ?? "—"} min`,
+      );
+    lines.push([-1, line(home, liveText, ex, `change-${home.id}`)]);
+  }
   const since = (iso) => H.daysBetween(iso, hunt.looked);
   for (const home of homes) {
+    if (seen.has(home.id)) continue;
     const { place } = home;
     if (place.answer && since(place.answer.at) <= 1)
       lines.push([
@@ -1413,10 +1567,13 @@ const listedFacts = (says) =>
     .join("; ");
 
 // Why a new place is worth a look, and whose limit it only just meets.
-const whyLook = (home, { settings }) => {
+const whyLook = (home, { hunt, settings, walkupMax }) => {
   const edge = settings.people.filter(({ limit }, i) => home.minutes[i] === limit);
+  const gap =
+    home.upfrontOver > 0 ? H.mostMissing(home.facts, hunt, home.place, walkupMax) : "";
   return [
     home.place.why,
+    gap,
     edge.length ? `${edge.length > 1 ? "Both" : edge[0].name} right at the limit` : "",
   ]
     .filter(Boolean)
@@ -1444,7 +1601,11 @@ function everyPlace(h, reading, title, about) {
   const far = near.filter((one) => !nearly(one)).map(({ home }) => home);
   const out = homes.filter((home) => !home.standing);
   const list = (rows, cls = "") => h.ul.class(`rows ${cls}`.trim()).children(rows);
-  const told = news(h, reading);
+  const shownThreads = new Set();
+  const freshRows = sorted(fresh, sort).map((home) =>
+    row(h, home, reading, whyLook(home, reading), true, shownThreads),
+  );
+  const told = news(h, reading, shownThreads);
   const weeks = Math.floor(H.daysBetween(hunt.looked, hunt.keys) / 7);
   const days = H.daysBetween(hunt.looked, hunt.keys) % 7;
   const freshOut = homes.filter((home) => home.fresh && !home.on);
@@ -1504,12 +1665,7 @@ function everyPlace(h, reading, title, about) {
           .class("block new")
           .children(
             h.h3.children("New this morning"),
-            list(
-              sorted(fresh, sort).map((home) =>
-                row(h, home, reading, whyLook(home, reading)),
-              ),
-              "fresh",
-            ),
+            list(freshRows, "fresh"),
             freshOut.length
               ? h.p.class("quiet").children(
                   freshOut.flatMap((home, i) => [
@@ -1539,7 +1695,9 @@ function everyPlace(h, reading, title, about) {
           .children(
             h.h3.children("Still there"),
             list(
-              sorted(others, sort).map((home) => row(h, home, reading, null, false)),
+              sorted(others, sort).map((home) =>
+                row(h, home, reading, null, false, shownThreads),
+              ),
               "quieter",
             ),
           )
@@ -1561,7 +1719,7 @@ function everyPlace(h, reading, title, about) {
       .class("block rules")
       .children(
         h.h3.children("Ruled out"),
-        rules.length
+        rules.length || hunt.upfrontCap
           ? h.ul.children(
               rules.map((rule) => {
                 // The same count the strike gave: what this rule alone keeps out.
@@ -1569,6 +1727,9 @@ function everyPlace(h, reading, title, about) {
                 const more = homes.filter(
                   (home) => !home.gone && !home.struck && home.rules.join() === rule,
                 ).length;
+                const doubted = rule.startsWith("climb:")
+                  ? homes.filter((home) => home.standing && home.walkupDoubt).length
+                  : 0;
                 return h.li
                   .key(rule)
                   .attr("id", `rule-${rule.replace(":", "-")}`)
@@ -1578,7 +1739,7 @@ function everyPlace(h, reading, title, about) {
                       h.span
                         .class("n")
                         .children(
-                          `${H.listed(by.map(({ place }) => place.street))}${more ? ` and ${more} more` : ""}`,
+                          `${H.listed(by.map(({ place }) => place.street))}${more ? ` and ${more} more` : ""}${doubted ? `, ${doubted} unconfirmed` : ""}`,
                         ),
                     ),
                     h.button
@@ -1591,6 +1752,39 @@ function everyPlace(h, reading, title, about) {
                       .children("Take back"),
                   );
               }),
+              hunt.upfrontCap
+                ? h.li
+                    .key("upfront-cap")
+                    .attr("id", "rule-upfront-cap")
+                    .children(
+                      h.span.children(
+                        `Move-in cash over ${money(hunt.upfrontCap)}`,
+                        h.span.class("n").children(
+                          (() => {
+                            const over = homes.filter(
+                              (home) => home.standing && home.upfrontOver > 0,
+                            );
+                            const silent = homes.filter(
+                              (home) => home.on && !home.facts.upfront,
+                            ).length;
+                            return [
+                              over.length
+                                ? H.listed(
+                                    over.map(
+                                      (home) =>
+                                        `${home.place.street} (${money(home.upfront)})`,
+                                    ),
+                                  )
+                                : "",
+                              silent ? `asking ${silent} others` : "",
+                            ]
+                              .filter(Boolean)
+                              .join("; ");
+                          })(),
+                        ),
+                      ),
+                    )
+                : null,
             )
           : h.p.class("quiet").children("Nothing yet. Strike a place out and say why."),
       ),
@@ -1634,7 +1828,7 @@ const BACK = {
 
 function onePlace(h, reading, home) {
   const { model } = reading;
-  const { place, id, facts, cost, struck, gone } = home;
+  const { place, id, facts, cost, struck, gone, rules } = home;
   const { hunt, homes, settings } = reading;
   const held = reading.held.includes(id);
   const near = H.nearby(home, homes);
@@ -1685,9 +1879,9 @@ function onePlace(h, reading, home) {
               : null,
             facts.upfront
               ? h.span
-                  .class("lines")
+                  .class(home.upfrontOver > 0 ? "lines over-cap" : "lines")
                   .children(
-                    `${money(place.rent * Number(facts.upfront.value))} before you move in: ${lower(facts.upfront.quote)}`,
+                    `${money(place.rent * Number(facts.upfront.value))} before you move in: ${lower(facts.upfront.quote)}${home.upfrontOver > 0 ? ` (${money(home.upfrontOver)} over your ${money(hunt.upfrontCap)} cap)` : ""}`,
                   )
               : null,
           ),
@@ -1701,7 +1895,7 @@ function onePlace(h, reading, home) {
                   .key("see")
                   .class(home.pick === "see" ? "act main on" : "act main")
                   .attr("type", "button")
-                  .attr("disabled", struck ? "" : undefined)
+                  .attr("disabled", !standing ? "" : undefined)
                   .attr("aria-pressed", String(home.pick === "see"))
                   .on("click", Msg.Picked({ id, what: "see" }))
                   .children(`See it ${H.dayName(hunt.viewing)}`),
@@ -1709,7 +1903,7 @@ function onePlace(h, reading, home) {
                   .key("ask")
                   .class(home.pick === "ask" ? "act on" : "act")
                   .attr("type", "button")
-                  .attr("disabled", struck ? "" : undefined)
+                  .attr("disabled", !standing ? "" : undefined)
                   .attr("aria-pressed", String(home.pick === "ask"))
                   .on("click", Msg.Picked({ id, what: "ask" }))
                   .children("Just ask"),
@@ -1720,24 +1914,52 @@ function onePlace(h, reading, home) {
                   .attr("aria-pressed", String(held))
                   .on("click", Msg.Held({ id }))
                   .children("Compare"),
-                h.button
-                  .key("strike")
-                  .ref(Why.at("open"))
-                  .class(model.striking || struck ? "act on" : "act")
-                  .attr("type", "button")
-                  .attr("aria-expanded", struck ? undefined : String(model.striking))
-                  .on(
-                    "click",
-                    struck ? Msg.Kept({ id }) : Msg.Striking({ on: !model.striking }),
-                  )
-                  .children(
-                    struck
-                      ? struck.rule
-                        ? "Drop the rule"
-                        : "Put back"
-                      : "Strike out",
-                  ),
+                !struck && rules.length
+                  ? h.button
+                      .key("unrule")
+                      .class("act on")
+                      .attr("type", "button")
+                      .on("click", Msg.Unruled({ rule: rules[0] }))
+                      .children("Drop the rule")
+                  : h.button
+                      .key("strike")
+                      .ref(Why.at("open"))
+                      .class(model.striking || struck ? "act on" : "act")
+                      .attr("type", "button")
+                      .attr(
+                        "aria-expanded",
+                        struck ? undefined : String(model.striking),
+                      )
+                      .on(
+                        "click",
+                        struck
+                          ? Msg.Kept({ id })
+                          : Msg.Striking({ on: !model.striking }),
+                      )
+                      .children(
+                        struck
+                          ? struck.rule
+                            ? "Drop the rule"
+                            : "Put back"
+                          : "Strike out",
+                      ),
               ),
+        home.holding
+          ? h.p
+              .key("holding")
+              .class("is-out")
+              .children(`Between you: ${home.holding.note}`)
+          : null,
+        home.walkupDoubt && standing
+          ? h.p
+              .key("walkup-doubt")
+              .class("is-out")
+              .children(
+                facts.floor
+                  ? `${H.say("floor", String((reading.walkupMax ?? 2) + 1))} or higher, elevator not said — asking the agent.`
+                  : "Walk-up building, floor not said — asking the agent.",
+              )
+          : null,
         standing
           ? null
           : h.p
@@ -2262,129 +2484,187 @@ function saturday(h, reading, plan) {
   const { model } = reading;
   const { hunt } = reading;
   const day = H.dayName(hunt.viewing);
-  const { stops, left, mail, told } = plan;
-  const moving = stops.reduce((sum, { way }) => sum + (way?.minutes ?? 0), 0);
+  const { stops, left, leftReasons, mail, told } = plan;
+  const moving = stops.reduce(
+    (sum, { way, afterBlocks }) =>
+      sum +
+      (way?.minutes ?? 0) +
+      (afterBlocks ?? []).reduce((s, b) => s + b.wayTo.minutes + b.wayFrom.minutes, 0),
+    0,
+  );
   const end = stops.length ? stops.at(-1).at + 25 : 0;
+  const wayLine = (way, wait, dest) =>
+    `${way.minutes} min ${way.by === "foot" ? "walk" : "by train, 10 of them for Saturday’s longer waits"}${dest ? ` ${dest}` : ""}${wait >= 10 ? `, then ${wait < 60 ? `${wait} min` : H.hours(wait)} to spare` : ""}`;
   return [
     back(h, "home", BACK.home),
-    h.header
-      .key("head")
-      .class("place-head")
+    h.div
+      .key("sat-wrap")
+      .attrs(
+        datumMarks("saturday", null, {
+          identity: "saturday",
+          label: `${day}’s round`,
+        }),
+      )
       .children(
-        h.h2.children(`${day}, ${H.longDate(hunt.viewing)}`),
-        h.p
-          .class("where")
+        h.header
+          .key("head")
+          .class("place-head")
           .children(
-            stops.length
-              ? `${plural(stops.length, "place")}, ${H.clock(stops[0].at)} to ${H.clock(end)}${moving ? `, ${moving < 60 ? `${moving} min` : H.hours(moving)} of it getting between them` : ""}${stops.length > 1 ? `, ${H.LOOK} minutes at each` : ""}.`
-              : `Open a place and press “See it ${day}”.`,
+            h.h2.children(`${day}, ${H.longDate(hunt.viewing)}`),
+            h.p
+              .class("where")
+              .children(
+                stops.length
+                  ? `${plural(stops.length, "place")}, ${H.clock(stops[0].at)} to ${H.clock(end)}${moving ? `, ${moving < 60 ? `${moving} min` : H.hours(moving)} of it getting between them` : ""}${stops.length > 1 ? `, ${H.LOOK} minutes at each` : ""}.`
+                  : `Open a place and press “See it ${day}”.`,
+              ),
           ),
-      ),
-    stops.length
-      ? h.ol
-          .key("round")
-          .class("round")
-          .onMount(Round())
-          .children(
-            stops.map(({ home, at, way, wait, open }, i) =>
-              h.li
-                .key(home.id)
-                .attrs(
-                  datumMarks(`${home.id}/visit`, null, {
-                    identity: `${home.id}/visit`,
-                    label: `${home.place.street} on ${day}`,
-                  }),
-                )
-                .attr("data-stop", home.id)
-                .children(
-                  way
-                    ? h.p
-                        .class("between")
-                        .children(
-                          `${way.minutes} min ${way.by === "foot" ? "walk" : "by train, 10 of them for Saturday’s longer waits"}${wait >= 10 ? `, then ${wait < 60 ? `${wait} min` : H.hours(wait)} to spare` : ""}`,
-                        )
-                    : null,
-                  h.div.class("visit").children(
-                    h.button
-                      .ref(Stop.at(home.id))
-                      .class("num")
-                      .attr("type", "button")
-                      .attr(
-                        "aria-label",
-                        `${home.place.street}, ${i + 1} of ${stops.length}. The up and down arrows move it.`,
-                      )
-                      .children(String(i + 1)),
-                    h.span.class("time").children(H.clock(at)),
+        stops.length
+          ? h.ol
+              .key("round")
+              .class("round")
+              .onMount(Round())
+              .children(
+                stops.map(({ home, at, way, wait, open, afterBlocks }, i) =>
+                  h.li
+                    .key(home.id)
+                    .attrs(
+                      datumMarks(`${home.id}/visit`, null, {
+                        identity: `${home.id}/visit`,
+                        label: `${home.place.street} on ${day}`,
+                      }),
+                    )
+                    .attr("data-stop", home.id)
+                    .children(
+                      (afterBlocks ?? []).flatMap((b) => [
+                        h.p
+                          .key(`to-${b.from}`)
+                          .class("between")
+                          .children(
+                            wayLine(b.wayTo, 0, b.where ? `to ${b.where}` : ""),
+                          ),
+                        h.div
+                          .key(`busy-${b.from}`)
+                          .class("visit busy-stop")
+                          .children(
+                            h.span.class("busy-mark").children("—"),
+                            h.span.class("time").children(H.clock(b.from)),
+                            h.span.class("busy-label").children(b.label),
+                            h.span.class("state").children(`Until ${H.clock(b.to)}`),
+                          ),
+                        h.p
+                          .key(`from-${b.to}`)
+                          .class("between")
+                          .children(
+                            wayLine(
+                              b.wayFrom,
+                              b.waitAfter,
+                              b.where ? `from ${b.where}` : "",
+                            ),
+                          ),
+                      ]),
+                      way
+                        ? h.p.class("between").children(wayLine(way, wait, ""))
+                        : null,
+                      h.div.class("visit").children(
+                        h.button
+                          .ref(Stop.at(home.id))
+                          .class("num")
+                          .attr("type", "button")
+                          .attr(
+                            "aria-label",
+                            `${home.place.street}, ${i + 1} of ${stops.length}. The up and down arrows move it.`,
+                          )
+                          .children(String(i + 1)),
+                        h.span.class("time").children(H.clock(at)),
+                        h.button
+                          .class("inline")
+                          .attr("type", "button")
+                          .on("click", Msg.Opened({ id: home.id }))
+                          .on("pointerenter", Msg.Pointed({ id: home.id }))
+                          .on("pointerleave", Msg.Pointed({ id: null }))
+                          .children(home.place.street),
+                        h.span
+                          .class(model.refused === home.id ? "state refused" : "state")
+                          .children(
+                            told[home.id]?.at != null && model.refused !== home.id
+                              ? open
+                                ? "Told them"
+                                : "Asked, no answer yet"
+                              : open
+                                ? `Open ${home.facts.open.value
+                                    .split("-")
+                                    .map((t) =>
+                                      H.clock(H.minutesOf(t))
+                                        .replace(/ [ap]m$/, "")
+                                        .replace(":00", ""),
+                                    )
+                                    .join(" to ")}`
+                                : "If they say yes",
+                          ),
+                        h.button
+                          .class("off")
+                          .attr("type", "button")
+                          .attr("aria-label", `Leave out ${home.place.street}`)
+                          .on("click", Msg.Picked({ id: home.id, what: "see" }))
+                          .children(iconSvg(h, "cross", "off-mark")),
+                      ),
+                    ),
+                ),
+              )
+          : null,
+        left.length
+          ? h.ul
+              .key("left")
+              .class("left")
+              .children(
+                left.map((home) =>
+                  h.li.key(home.id).children(
                     h.button
                       .class("inline")
                       .attr("type", "button")
                       .on("click", Msg.Opened({ id: home.id }))
-                      .on("pointerenter", Msg.Pointed({ id: home.id }))
-                      .on("pointerleave", Msg.Pointed({ id: null }))
                       .children(home.place.street),
-                    h.span
-                      .class(model.refused === home.id ? "state refused" : "state")
-                      .children(
-                        told[home.id]?.at != null && model.refused !== home.id
-                          ? open
-                            ? "Told them"
-                            : "Asked, no answer yet"
-                          : open
-                            ? `Open ${home.facts.open.value
-                                .split("-")
-                                .map((t) =>
-                                  H.clock(H.minutesOf(t))
-                                    .replace(/ [ap]m$/, "")
-                                    .replace(":00", ""),
-                                )
-                                .join(" to ")}`
-                            : "If they say yes",
-                      ),
-                    h.button
-                      .class("off")
-                      .attr("type", "button")
-                      .attr("aria-label", `Leave out ${home.place.street}`)
-                      .on("click", Msg.Picked({ id: home.id, what: "see" }))
-                      .children(iconSvg(h, "cross", "off-mark")),
+                    " ",
+                    leftReasons?.get(home.id) ??
+                      (home.facts.open
+                        ? `doesn’t fit round the others. It’s open only ${home.facts.open.value
+                            .split("-")
+                            .map((t) => H.clock(H.minutesOf(t)))
+                            .join(" to ")}.`
+                        : "doesn’t fit in the day."),
                   ),
                 ),
-            ),
-          )
-      : null,
-    left.length
-      ? h.ul
-          .key("left")
-          .class("left")
+              )
+          : null,
+        h.div
+          .key("sat-actions")
+          .class("do read-letters")
           .children(
-            left.map((home) =>
-              h.li.key(home.id).children(
-                h.button
-                  .class("inline")
+            mail.length
+              ? h.button
+                  .key("read")
+                  .class("act main")
                   .attr("type", "button")
-                  .on("click", Msg.Opened({ id: home.id }))
-                  .children(home.place.street),
-                home.facts.open
-                  ? ` doesn’t fit round the others. It’s open only ${home.facts.open.value
-                      .split("-")
-                      .map((t) => H.clock(H.minutesOf(t)))
-                      .join(" to ")}.`
-                  : " doesn’t fit in the day.",
-              ),
-            ),
-          )
-      : null,
-    mail.length
-      ? h.button
-          .key("read")
-          .class("act main read-letters")
-          .attr("type", "button")
-          .on("click", Msg.Went({ face: "letters" }))
-          .children(
-            mail.length === 1
-              ? "Read the letter"
-              : `Read the ${H.inWords(mail.length)} letters`,
-          )
-      : null,
+                  .on("click", Msg.Went({ face: "letters" }))
+                  .children(
+                    mail.length === 1
+                      ? "Read the letter"
+                      : `Read the ${H.inWords(mail.length)} letters`,
+                  )
+              : null,
+            h.button
+              .key("say-sat")
+              .class("act")
+              .attr("type", "button")
+              .on("click", Msg.Asked({ id: "saturday" }))
+              .children(iconSvg(h, "comment", "say-sat-mark"), "Say something"),
+          ),
+        h.div
+          .key("sat-threads")
+          .class("said")
+          .children(ThreadCards(h, { key: "threads", props: { datum: "saturday" } })),
+      ),
   ];
 }
 
@@ -2431,13 +2711,17 @@ function letters(h, reading, plan) {
               ? "All handed over"
               : "No letters yet",
         ),
-        mail.length || sent
-          ? null
-          : h.p
+        mail.length
+          ? h.p
               .class("where")
-              .children(
-                `Open a place and press “See it ${H.dayName(reading.hunt.viewing)}” or “Just ask”.`,
-              ),
+              .children("Click any letter to edit its wording before handing over.")
+          : sent
+            ? null
+            : h.p
+                .class("where")
+                .children(
+                  `Open a place and press “See it ${H.dayName(reading.hunt.viewing)}” or “Just ask”.`,
+                ),
       ),
     mail.length
       ? h.section
@@ -2573,7 +2857,10 @@ function sideBySide(h, reading) {
     const best = least(values);
     return [
       name,
-      values.map((v) => [v === null ? "—" : show(v), v === best ? "best" : ""]),
+      values.map((v, i) => [
+        v === null ? "—" : show(v, homes[i]),
+        v === best ? "best" : "",
+      ]),
       cls,
     ];
   };
@@ -2600,29 +2887,34 @@ function sideBySide(h, reading) {
       ]),
       "cost",
     ],
-    numbers(
-      settings.people[0].name,
-      ({ minutes }) => minutes[0],
-      (m) => `${m} min`,
-      "a",
-    ),
-    numbers(
-      settings.people[1].name,
-      ({ minutes }) => minutes[1],
-      (m) => `${m} min`,
-      "b",
+    ...settings.people.map((person, idx) =>
+      numbers(
+        person.name,
+        ({ minutes }) => minutes[idx],
+        (m, home) => {
+          if (person.by !== "bike") return `${m} min`;
+          const winter =
+            H.tripOf(fieldTo(person.at, "train", settings.pace), home)?.total ?? null;
+          return winter ? `${m} min (${winter} train)` : `${m} min`;
+        },
+        idx ? "b" : "a",
+      ),
     ),
     numbers("A week between you", ({ week }) => week, H.hours),
-    homes.some(({ facts }) => facts.upfront) && [
+    (reading.hunt.upfrontCap || homes.some(({ facts }) => facts.upfront)) && [
       "To move in",
-      homes.map(({ place, facts }) =>
+      homes.map(({ place, facts, upfrontOver }) =>
         facts.upfront
-          ? [money(place.rent * Number(facts.upfront.value)), ""]
+          ? [
+              `${money(place.rent * Number(facts.upfront.value))}${upfrontOver > 0 ? " (over cap)" : ""}`,
+              upfrontOver > 0 ? "guess" : "",
+            ]
           : ["Doesn’t say", "unsaid"],
       ),
       "",
     ],
     ["Bedrooms", homes.map(({ place }) => [String(place.beds), ""]), ""],
+    reading.hunt.needDoors && fact("rooms"),
     ...["size", "floor", "lift", "faces", "heat", "laundry", "cat", "from"].map(fact),
     homes.some(({ asksFee }) => asksFee) && [
       "Broker’s fee",
@@ -2701,7 +2993,7 @@ function sideBySide(h, reading) {
                           : h.button
                               .class(home.pick === "see" ? "act on" : "act")
                               .attr("type", "button")
-                              .attr("disabled", home.struck ? "" : undefined)
+                              .attr("disabled", !home.standing ? "" : undefined)
                               .attr("aria-pressed", String(home.pick === "see"))
                               .on("click", Msg.Picked({ id: home.id, what: "see" }))
                               .children(H.dayName(reading.hunt.viewing)),
@@ -2737,6 +3029,11 @@ const shortFact = (key, { value }) =>
     .replace("No laundry", "None")
     .replace("No elevator", "No")
     .replace(/^Elevator$/, "Yes")
+    .replace(/^Heat pump \/ mini-splits$/, "Heat pump")
+    .replace(/^Separate room with door$/, "Separate")
+    .replace(/^Small second room — check desk & door$/, "Small — check")
+    .replace(/^Interior room, sliding door$/, "Sliding door")
+    .replace(/^Walk-through bedroom$/, "Walk-through")
     .replace(/^A month’s fee$/, "Asks a month")
     .replace(/^Half a month’s fee$/, "Asks half a month");
 
@@ -2757,7 +3054,7 @@ function foot(h, reading, plan, face, seat) {
     .class("foot")
     .onMount(Reloaded())
     .children(
-      tab("saturday", day, plan.stops.length + plan.left.length),
+      tab("saturday", day, plan.stops.length),
       tab("letters", "Letters", plan.mail.length),
       tab("beside", "Compare", reading.held.length),
       seat ? drawSource(h, seat) : null,
@@ -2768,6 +3065,7 @@ export default defineWidget("lf-flat-hunt", Hunt, {
   kept: ["at", "sort", "letters"],
   says: () => "Between two jobs",
   datumLabel: (key, { hunt }) => {
+    if (key === "saturday") return "Saturday’s round";
     const [id] = key.split("/");
     const place = hunt?.value?.places.find((one) => one.id === id);
     return place ? nameOf(place) : null;

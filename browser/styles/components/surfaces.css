@@ -45,6 +45,17 @@
     unicode-bidi: plaintext;
   }
 }
+/* The field cuts its line at the line's end, which is where a quotation that reads right
+   to left begins. Such a quotation takes a box of its own, which cuts at its own end. */
+.lf-compose-placeholder-words > .lf-phrasing:has(> bdi:dir(rtl)) {
+  display: flex;
+  white-space: pre;
+  & > bdi {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 /* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
  * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
  * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
@@ -52,6 +63,17 @@
  * "State-preserving content reordering"). */
 lf-age {
   white-space: nowrap;
+}
+/* A drawing places its words by coordinates, which run left to right whichever way the page
+ * reads. SVG's `text-anchor` turns round with `direction`, so a drawing that took the
+ * page's would lay each word on the wrong side of its place. The words keep their own
+ * order. An SVG the author draws outside Leaf's idiom keeps what they wrote. */
+:where([data-lf-gen] svg),
+:where(svg.lf-drawing) {
+  direction: ltr;
+}
+:where(svg.lf-drawing text) {
+  unicode-bidi: plaintext;
 }
 /* Words for a user listening, silent on screen: real text, the one thing every
    screen reader announces in every mode, clipped to nothing where paint already says
@@ -1391,7 +1413,7 @@ button.lf-thread-news {
 }
 .lf-thread-quote-head:not([hidden]) {
   display: grid;
-  justify-items: start;
+  justify-items: self-start;
   gap: 4px;
   margin: 0 0 12px;
   font: var(--lf-font-compact);

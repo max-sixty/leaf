@@ -39,7 +39,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { ComposeThread, readThreads } from "/runtime/threads.js";
+import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
 import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
@@ -64,6 +64,7 @@ import {
   letters,
   listed,
   longDay,
+  planChanges,
   planWords,
   shortDay,
   sings,
@@ -113,7 +114,8 @@ const Msg = UiSchema.TaggedEnum({
   Belongs: { voice: Schema.String },
   Moving: { id: Schema.String, piece: Schema.String, from: Schema.Number },
   Placed: {},
-  Settled: { id: Schema.String, other: Schema.Boolean },
+  PickedBars: { id: Schema.String, other: Schema.Boolean },
+  OpenedThread: { thread: Schema.String },
   Rubbed: { id: Schema.String, rubbed: Schema.Boolean },
   Voiced: { id: Schema.String, voice: Schema.String },
   Typed: { value: Schema.String },
@@ -178,6 +180,7 @@ const Model = Schema.Struct({
   // What she has typed and not yet put down, by the bars or the letter it is for.
   notes: Schema.Record(Schema.String, Schema.String),
   singing: Schema.NullOr(Schema.String),
+  pitched: Schema.Boolean,
   // Which sounding this is, so that the end of one it replaced isn't taken for its own.
   take: Schema.Number,
   // What has been recorded from the letters since they were opened, the last at the end.
@@ -198,15 +201,64 @@ const Model = Schema.Struct({
   ),
 });
 
-/* What the page's threads are about, as the keys of the data they stand on. Leaf puts a
- * thread's mark over the end of what it is on, so those words leave room there. */
+/* What the page's threads are about, as the keys of the data they stand on, plus compact
+ * summaries of open exchanges so the page can show the person's own words one press away
+ * from opening the full thread. */
+const stripMd = (text) =>
+  (text ?? "")
+    .replace(/<lf-options[\s\S]*$/i, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const firstPara = (text) =>
+  (text ?? "").replace(/<lf-options[\s\S]*$/i, "").split(/\n\s*\n/)[0] ?? "";
+const compactLine = (text, limit = 116) => {
+  const clean = stripMd(firstPara(text));
+  if (clean.length <= limit) return clean;
+  const cut = clean.slice(0, limit);
+  const stop = cut.lastIndexOf(" ");
+  return `${(stop > limit * 0.5 ? cut.slice(0, stop) : cut).replace(/[.,;:—–-]+$/, "")}…`;
+};
+const questionLine = (text, limit = 136) => {
+  const raw = (text ?? "").replace(/<lf-options[\s\S]*$/i, "");
+  const paras = raw
+    .split(/\n\s*\n/)
+    .map(stripMd)
+    .filter(Boolean);
+  const ask = paras.findLast((p) => p.includes("?"));
+  return compactLine(ask ?? raw, limit);
+};
 const Spoken = UiAtom.family(
   Atom.family(() =>
     Atom.make((get) =>
-      readThreads(get)
-        .threads.filter((thread) => !thread.resolved && thread.anchor?.datum)
-        .map((thread) => thread.anchor.datum)
-        .join(" "),
+      JSON.stringify(
+        readThreads(get)
+          .threads.filter((thread) => !thread.resolved && thread.anchor?.datum)
+          .map((thread) => {
+            const msgs = thread.msgs ?? [];
+            const firstUser = msgs.find((m) => m.author === "user" && m.text);
+            const lastAgent = msgs.findLast((m) => m.author === "agent" && m.text);
+            const lastMsg = msgs.findLast((m) => m.text);
+            const asksUser = thread.leading?.next_actor === "user";
+            return {
+              id: thread.id,
+              datum: thread.anchor.datum,
+              title: thread.title ?? "",
+              agent: lastAgent?.agent ?? "",
+              said: compactLine(firstUser?.text ?? lastMsg?.text ?? "", 110),
+              reply: lastAgent
+                ? asksUser
+                  ? questionLine(lastAgent.text, 136)
+                  : compactLine(lastAgent.text, 118)
+                : "",
+              asksUser,
+              unread: Object.keys(thread.unread ?? {}).length > 0,
+              count: msgs.length,
+            };
+          }),
+      ),
     ),
   ),
   { name: "Rehearsal.spoken" },
@@ -299,8 +351,13 @@ const pendingOf = ({ notes }) =>
   Object.entries(notes).flatMap(([key, text]) =>
     key.startsWith("letter ") ? [[key.slice(7), text]] : [],
   );
+const planInForce = (data, state) => {
+  const detail = state?.plan?.detail;
+  if (!detail?.items) return null;
+  return (detail.rev ?? 0) >= (data.rehearsal?.planRev ?? 0) ? detail.items : null;
+};
 const itemsOf = (data, state, model) =>
-  model.trial ?? state?.plan?.detail?.items ?? data.plan;
+  model.trial ?? planInForce(data, state) ?? data.plan;
 const sentOf = (state) =>
   state?.handover?.detail?.letters ? state.handover.detail : null;
 const homeOf = (state) => state?.home?.detail?.items ?? [];
@@ -359,10 +416,11 @@ const bare = ({ start: _, end: __, why: ___, ...item }) => item;
 function planned($, items) {
   const { data, book } = readingOf($.props, $.model);
   const plain = items.map(bare);
+  const rev = data.rehearsal?.planRev ?? 0;
   return $.evolve({ trial: null, minutes: null }).run(
     record(
       "plan",
-      { says: planWords(data, book, plain), items: plain },
+      { says: planWords(data, book, plain), ...(rev && { rev }), items: plain },
       "a change to the order",
     ),
   );
@@ -966,6 +1024,7 @@ const chooseBars = ($, stretch, rest = {}) => {
     item: matching(items, stretch)?.id ?? null,
     minutes: null,
     writing: false,
+    pitched: false,
     tapped: true,
     ...rest,
   }).run(keep($, "chosen", stretch), keepNotes($, $.model.notes, false));
@@ -1032,6 +1091,7 @@ const Rehearsal = Html.component({
       writing: false,
       notes: {},
       singing: null,
+      pitched: false,
       heard: "SATB",
       whose: "SATB",
       again: false,
@@ -1196,7 +1256,7 @@ const Rehearsal = Html.component({
         .evolve({ moving: null })
         .run(markRecord(reading, mark, "Moved a mark"));
     },
-    Settled: ($, { id, other }) => {
+    PickedBars: ($, { id, other }) => {
       const reading = readingOf($.props, $.model);
       const mark = theMark($, id);
       const [from, to] = other ? mark.unsure.other : [mark.from, mark.to];
@@ -1205,6 +1265,8 @@ const Rehearsal = Html.component({
         Show.make({ id: barId(mark.piece, from) }),
       );
     },
+    OpenedThread: ($, { thread }) =>
+      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
     Rubbed: ($, { id, rubbed }) =>
       $.run(
         markRecord(
@@ -1342,11 +1404,11 @@ const Rehearsal = Html.component({
         return $.evolve({ singing: null }).run(Hush.make());
       const { piece, from, to } = $.model.chosen;
       const take = $.model.take + 1;
-      return $.evolve({ singing: "notes", take }).run(
+      return $.evolve({ singing: "notes", pitched: true, take }).run(
         Give.make({ take, notes: firstNotes($.model.book[piece], from, to) }),
       );
     },
-    Stopped: ($) => $.evolve({ singing: null }).run(Hush.make()),
+    Stopped: ($) => $.evolve({ singing: null, pitched: false }).run(Hush.make()),
     Fell: ($, { take }) => (take === $.model.take ? $.evolve({ singing: null }) : $),
     // From everybody, a press is for that voice alone; after that it adds or takes away.
     Toggled: ($, { voice }) => {
@@ -1360,6 +1422,7 @@ const Rehearsal = Html.component({
       return $.evolve({
         heard: next.length && next.length < all.length ? next.join("") : "SATB",
         singing: null,
+        pitched: false,
       }).run(Hush.make());
     },
     Paced: ($, { speed }) => $.evolve({ speed, singing: null }).run(Hush.make()),
@@ -1677,8 +1740,48 @@ const Rehearsal = Html.component({
   },
 });
 
+let spokenRaw = "";
+let spokenList = [];
+function exchangesOf(h) {
+  const raw = h.reads.spoken ?? "";
+  if (raw !== spokenRaw) {
+    spokenRaw = raw;
+    try {
+      spokenList = raw ? JSON.parse(raw) : [];
+    } catch {
+      spokenList = [];
+    }
+  }
+  return spokenList;
+}
 const talked = (h, datum) =>
-  h.reads.spoken.split(" ").includes(datum) ? " talked" : "";
+  exchangesOf(h).some((ex) => ex.datum === datum) ? " talked" : "";
+const exchangeFor = (h, datum) =>
+  exchangesOf(h).find((ex) => ex.datum === datum) ?? null;
+
+function exchangeSlip(h, ex, { key, heading, person } = {}) {
+  if (!ex) return null;
+  const who = ex.agent || "Assistant";
+  return h.button
+    .key(key ?? `ex-${ex.id}`)
+    .attr("type", "button")
+    .class(`exchange${ex.asksUser ? " asks-user" : ""}`)
+    .on("click", Msg.OpenedThread({ thread: ex.id }))
+    .children(
+      heading ? h.span.class("about").children(heading) : null,
+      h.span
+        .class("quote")
+        .children(person ? h.b.children(`${person}: `) : null, `“${ex.said}”`),
+      ex.reply
+        ? h.span
+            .class("answer")
+            .children(
+              h.b.children(ex.asksUser ? `${who} asks: ` : `${who}: `),
+              ex.reply,
+            )
+        : null,
+    );
+}
 // Leaf's own icon, at the desk's top corner, so that its notices rise clear of the desk, or
 // among the tabs on the podium.
 const leaf = (h, seat) =>
@@ -1720,6 +1823,7 @@ function programme(h, model, { data, book, marks, items }) {
             const at = (bar) => `${(bar / bars) * 100}%`;
             const own = marks.filter((mark) => mark.piece === piece.id && !mark.rubbed);
             const wrong = own.filter((mark) => !mark.good).length;
+            const firstItem = items.find((item) => item.piece === piece.id);
             return h.button
               .key(piece.id)
               .attr("type", "button")
@@ -1731,13 +1835,19 @@ function programme(h, model, { data, book, marks, items }) {
               )
               .on(
                 "click",
-                Msg.Chose({
-                  stretch:
-                    model.chosen.piece === piece.id
-                      ? model.chosen
-                      : { piece: piece.id, from: firstBar(score), to: firstBar(score) },
-                  show: true,
-                }),
+                model.chosen.piece !== piece.id && firstItem
+                  ? Msg.ChoseItem({ id: firstItem.id, show: true })
+                  : Msg.Chose({
+                      stretch:
+                        model.chosen.piece === piece.id
+                          ? model.chosen
+                          : {
+                              piece: piece.id,
+                              from: firstBar(score),
+                              to: firstBar(score),
+                            },
+                      show: true,
+                    }),
               )
               .children(
                 h.span.class("name").children(piece.short),
@@ -1892,11 +2002,27 @@ function sheet(h, model, reading, piece) {
     model.week === null ? items.filter((item) => item.piece === piece.id) : [];
   const scale = (model.width || 1080) / wide;
   const size = WORD[layout];
-  const thin = [...score.voices].filter((voice) => {
-    const { all, here } = voiceAt(choir, voice, tonight[0]?.start ?? 0);
-    return few(here.length, all.length);
-  });
   const at = tonight[0]?.start ?? 0;
+  const shortVoices = [];
+  const coverNotes = [];
+  for (const voice of score.voices) {
+    const { all, here, extra } = voiceAt(choir, voice, at, data, piece.id);
+    const leader = all.find((singer) => singer.leads);
+    const noLeader = leader && !here.includes(leader) ? leader : null;
+    const asked = own.some(
+      (mark) => !mark.rubbed && !mark.good && mark.voices.includes(voice),
+    );
+    const short = few(here.length, all.length);
+    if (extra.length) {
+      coverNotes.push(
+        `${here.length} ${VOICE[voice]} (+${extra.map((s) => s.name).join(", ")}${noLeader ? ` for ${noLeader.name}` : ""})`,
+      );
+    } else if (short || (noLeader && asked)) {
+      shortVoices.push(
+        `${here.length} ${VOICE[voice]}${shortVoices.length ? "" : ` of ${all.length}`}${noLeader ? `, no ${noLeader.name}` : ""}`,
+      );
+    }
+  }
   const words = placeWords(h, {
     model,
     piece,
@@ -1919,16 +2045,21 @@ function sheet(h, model, reading, piece) {
         h.h2.children(piece.title),
         h.p.class("by").children(piece.by),
         h.p.class("last").children(
-          thin.map((voice) => {
-            const { all, here } = voiceAt(choir, voice, at);
-            return h.span
-              .key(voice)
-              .class("key-to")
-              .children(
-                `${here.length} ${VOICE[voice]} of ${all.length} at ${clock(data.rehearsal.start, at)}`,
-              );
-          }),
-          piece.beat,
+          coverNotes.length
+            ? h.span.key("cover").class("key-cover").children(coverNotes.join(" · "))
+            : null,
+          shortVoices.length
+            ? h.span
+                .key("short")
+                .class("key-to")
+                .children(
+                  `${shortVoices.join(" · ")} `,
+                  h.span
+                    .class("at-time")
+                    .children(`at ${clock(data.rehearsal.start, at)}`),
+                )
+            : null,
+          h.span.key("beat").class("beat").children(piece.beat),
         ),
       ),
       h.div
@@ -2242,6 +2373,12 @@ function side(h, model, reading) {
     .key("side")
     .class("side")
     .children(
+      model.narrow && model.sheet
+        ? press(h, "×", Msg.Raised({ sheet: "" }))
+            .key("close-sheet")
+            .class("sheet-close")
+            .attr("aria-label", "Close")
+        : null,
       h.div
         .key("tabs")
         .class("tabs")
@@ -2250,7 +2387,9 @@ function side(h, model, reading) {
           tab("memo", "Memo"),
           tab(
             "order",
-            reading.state?.plan?.detail?.items ? "Order" : "Suggested order",
+            reading.state?.plan?.detail?.items || reading.data.earlier
+              ? "Order"
+              : "Suggested order",
           ),
         ),
       model.side === "choir"
@@ -2269,23 +2408,93 @@ const howSaid = (singer, start) =>
   })[singer.status];
 
 function people(h, model, reading) {
-  const { data, choir, home, book } = reading;
+  const { data, choir, home, book, items } = reading;
   const { start } = data.rehearsal;
   const now = nowOf(model, reading);
+  const activePiece = model.chosen.piece;
+  const activeScore = book[activePiece];
+  const coverForVoice = (voice) =>
+    (data.cover ?? [])
+      .filter((entry) => entry.to === voice)
+      .map((entry) => {
+        const names = entry.singers
+          .map((id) => choir.find((s) => s.id === id))
+          .filter((s) => s && !["away", "listens"].includes(s.status))
+          .map((s) => s.name);
+        const piece = pieceOf(data, entry.piece);
+        const missing = entry.for ? choir.find((s) => s.id === entry.for)?.name : null;
+        return names.length && piece ? { entry, names, piece, missing } : null;
+      })
+      .filter(Boolean);
+  const lendsTo = (singer) =>
+    (data.cover ?? []).find(
+      (entry) => entry.singers.includes(singer.id) && entry.to !== singer.voice,
+    );
+  const waitingOthers = exchangesOf(h).filter(
+    (ex) => ex.asksUser && !ex.datum.startsWith("singer:"),
+  );
+  const headingFor = (ex) => {
+    if (ex.datum.startsWith("item:")) {
+      const id = ex.datum.slice(5);
+      const item = items.find((one) => one.id === id);
+      if (item) {
+        const title = item.piece ? pieceOf(data, item.piece)?.brief : item.label;
+        const bars = item.piece
+          ? ` ${barWords(book[item.piece], item.from, item.to).replace(/^bars? /, "")}`
+          : "";
+        return `${clock(start, item.start)} ${title}${bars}`;
+      }
+    }
+    return ex.title || "";
+  };
   return h.div
     .key("people")
     .class("people")
     .children(
+      waitingOthers.length
+        ? h.div
+            .key("waiting")
+            .class("waiting-exchanges")
+            .children(
+              waitingOthers.map((ex) =>
+                exchangeSlip(h, ex, {
+                  key: `wait-${ex.id}`,
+                  heading: headingFor(ex),
+                  person: data.rehearsal.conductor,
+                }),
+              ),
+            )
+        : null,
       h.p
         .key("at")
         .class("at")
-        .children(`At ${clock(start, now)}`),
+        .children(
+          `At ${clock(start, now)}${activeScore && !activeScore.voices.includes("S") ? ` · ${pieceOf(data, activePiece).brief}` : ""}`,
+        ),
       VOICES.map((voice) => {
-        const { all, here } = voiceAt(choir, voice, now);
+        const {
+          all,
+          own: ownHere,
+          extra,
+          here,
+        } = voiceAt(choir, voice, now, data, activePiece);
         const absent = all.filter(({ status }) => status === "away");
         const open = all.find(({ id }) => id === model.singer);
-        const name = (singer) =>
-          h.button
+        const coversHere = coverForVoice(voice);
+        const sectionExchanges = all
+          .map((singer) => exchangeFor(h, `singer:${singer.id}`))
+          .filter(Boolean);
+        const name = (singer) => {
+          const lent = lendsTo(singer);
+          const detail =
+            singer.status === "away"
+              ? `${singer.why ?? "away"}${singer.unsure ? "?" : ""}`
+              : howSaid(singer, start)
+                ? howSaid(singer, start)
+                : lent && activePiece === lent.piece
+                  ? `(${VOICE[lent.to].slice(0, -1)})`
+                  : null;
+          return h.button
             .key(singer.id)
             .attr("type", "button")
             .class(
@@ -2299,16 +2508,8 @@ function people(h, model, reading) {
               }),
             )
             .on("click", Msg.Asked({ singer: singer.id }))
-            .children(
-              singer.name,
-              singer.status === "away"
-                ? h.small.children(
-                    ` ${singer.why ?? "away"}${singer.unsure ? "?" : ""}`,
-                  )
-                : howSaid(singer, start)
-                  ? h.small.children(` ${howSaid(singer, start)}`)
-                  : null,
-            );
+            .children(singer.name, detail ? h.small.children(` ${detail}`) : null);
+        };
         const track = data.tracks.find((one) => one.voice === voice);
         const own = home
           .map((item, at) => ({ ...item, at }))
@@ -2330,14 +2531,35 @@ function people(h, model, reading) {
                         .key(String(place))
                         .class(sings(singer, now) ? "head" : "head open"),
                     ),
+                  extra.map((singer) =>
+                    h.i.key(`extra-${singer.id}`).class("head borrowed"),
+                  ),
                 ),
-              h.b.children(`${here.length} of ${all.length}`),
+              h.b.children(
+                extra.length
+                  ? `${ownHere.length}+${extra.length} of ${all.length}`
+                  : `${here.length} of ${all.length}`,
+              ),
             ),
             h.p
               .class("names")
               .children(all.filter((s) => s.status !== "away").map(name)),
             absent.length ? h.p.class("names absent").children(absent.map(name)) : null,
+            coversHere.map(({ entry, names, piece, missing }) =>
+              h.p
+                .key(`cover-${entry.piece}-${entry.to}`)
+                .class("cover-note")
+                .children(
+                  `+ ${listed(names)} on ${piece.brief}${missing ? ` (for ${missing})` : ""}`,
+                ),
+            ),
             open ? singerCard(h, open, data) : null,
+            sectionExchanges.map((ex) =>
+              exchangeSlip(h, ex, {
+                key: `ex-${ex.id}`,
+                person: data.rehearsal.conductor,
+              }),
+            ),
             track
               ? h.p
                   .class("track")
@@ -2462,7 +2684,7 @@ function singerCard(h, singer, data) {
             ? answer(`Till ${clock(start, singer.until)}`, "leaves", singer.until)
             : null,
           answer("Listening", "listens"),
-          answer("Not coming", "away"),
+          answer(singer.unsure ? "Definitely not coming" : "Not coming", "away"),
         ),
     );
 }
@@ -2582,19 +2804,48 @@ function orderView(h, model, reading) {
         return not ? now !== not : now === reads;
       })
       .map(({ say }) => say);
+  const changes = planChanges(items, data.earlier);
+  const deltaOf = (item) => {
+    const ch = changes.get(item.id);
+    if (!ch) return "";
+    if (ch.added) return "Added tonight.";
+    const bits = [];
+    if (ch.movedFrom !== null) bits.push(`was ${clock(start, ch.movedFrom)}`);
+    if (ch.deltaMin !== 0) bits.push(`was ${ch.wasMinutes} min`);
+    return bits.length ? `${capital(bits.join(", "))}.` : "";
+  };
   const reasonOf = (item) => {
     const proposed = data.plan.find(({ id }) => id === item.id);
-    const { idle, about } = lacks(book[item.piece], item, reading.marks, reading.choir);
+    const { idle, covered, leaving, about } = lacks(
+      book[item.piece],
+      item,
+      reading.marks,
+      reading.choir,
+      data,
+    );
     const wrong = about
       .toSorted((a, b) => a.from - b.from)
       .map(
         ({ words, from, unsure }) =>
           `“${words}” at ${unsure ? `${from} or ${unsure.other[0]}` : from}`,
       );
+    const coverText = covered.map(
+      ({ extra, voice }) => `${listed(extra.map((s) => s.name))} on ${VOICE[voice]}.`,
+    );
+    const leaveText = leaving.map(
+      (s) => `${s.name} leaves at ${clock(start, s.until)} mid-stretch.`,
+    );
     return [
+      ...(deltaOf(item) ? [deltaOf(item)] : []),
       ...(proposed && matching([proposed], item) ? why(proposed.why, item) : []),
       ...(wrong.length ? [`${capital(listed(wrong))}.`] : []),
-      ...(idle.length ? [`${capital(listed(idle.map((v) => VOICE[v])))} rest.`] : []),
+      ...coverText,
+      ...leaveText,
+      ...(idle.length
+        ? [
+            `${coverText.length ? "Other " : ""}${coverText.length ? listed(idle.map((v) => VOICE[v])) : capital(listed(idle.map((v) => VOICE[v])))} rest.`,
+          ]
+        : []),
     ].join(" ");
   };
   const last = (one) => {
@@ -2631,6 +2882,10 @@ function orderView(h, model, reading) {
                     ? h.span.class("why").children(h.span.children(item.note))
                     : null,
               ),
+            exchangeSlip(h, exchangeFor(h, `item:${item.id}`), {
+              key: `ex-item-${item.id}`,
+              person: data.rehearsal.conductor,
+            }),
           ),
         ),
       ),
@@ -2718,7 +2973,7 @@ function markCard(h, mark, { data, book, choir }, told) {
       h.p
         .class("where")
         .children(
-          `${pieceOf(data, mark.piece).short}, ${barWords(score, mark.from, mark.to)}`,
+          `${pieceOf(data, mark.piece).short}, ${mark.unsure ? `${barWords(score, mark.from, mark.to)} or ${mark.unsure.other.join("–")}?` : barWords(score, mark.from, mark.to)}`,
           mark.unsure
             ? null
             : h.span
@@ -2734,6 +2989,24 @@ function markCard(h, mark, { data, book, choir }, told) {
                   ),
                 ),
         ),
+      mark.same
+        ? (() => {
+            const twin = data.marks.find((m) => m.id === mark.same);
+            return twin
+              ? h.p
+                  .class("same-link")
+                  .children(
+                    "Same pattern as ",
+                    press(
+                      h,
+                      `${pieceOf(data, twin.piece).short}, ${barWords(book[twin.piece], twin.from, twin.to)}`,
+                      Msg.OpenedMark({ id: twin.id, show: true }),
+                    ),
+                    ".",
+                  )
+              : null;
+          })()
+        : null,
       h.div
         .class("answers")
         .attr("role", "group")
@@ -2756,16 +3029,20 @@ function markCard(h, mark, { data, book, choir }, told) {
                   press(
                     h,
                     capital(barWords(score, mark.from, mark.to)),
-                    Msg.Settled({ id: mark.id, other: false }),
+                    Msg.PickedBars({ id: mark.id, other: false }),
                   ),
                   press(
                     h,
                     capital(barWords(score, ...mark.unsure.other)),
-                    Msg.Settled({ id: mark.id, other: true }),
+                    Msg.PickedBars({ id: mark.id, other: true }),
                   ),
                 ),
             )
         : null,
+      exchangeSlip(h, exchangeFor(h, `mark:${mark.id}`), {
+        key: `ex-mark-${mark.id}`,
+        person: data.rehearsal.conductor,
+      }),
       mark.came
         .filter(({ on }) => !told || on !== heard)
         .toReversed()
@@ -2858,7 +3135,22 @@ function dock(h, model, reading) {
               ? `${piece.short}, ${barWords(score, bars.from, bars.to)}`
               : item.label,
           ),
-          bars ? asks(h, reading, { ...bars, start: nowOf(model, reading) }) : null,
+          bars
+            ? model.pitched
+              ? h.span.class("pitches").children(
+                  firstNotes(score, bars.from, bars.to)
+                    .map(
+                      ({ voice, name, late }) =>
+                        `${voice} ${name}${late ? ` (bar ${late})` : ""}`,
+                    )
+                    .join(" · "),
+                )
+              : asks(h, reading, {
+                  ...bars,
+                  start: nowOf(model, reading),
+                  end: nowOf(model, reading) + minutes,
+                })
+            : null,
         ),
       model.writing
         ? h.form
@@ -2978,6 +3270,7 @@ function dock(h, model, reading) {
                 .attr("type", "button")
                 .on("click", Msg.Writing({ on: true }))
                 .children("Write"),
+              press(h, "Comment", Msg.Commented()).class("comment"),
               press(h, homeLabel(model, score, reading.home), Msg.Took())
                 .class("send-home")
                 .attr("aria-pressed", String(goesHome(model, reading.home))),
@@ -3011,14 +3304,33 @@ const homeLabel = (model, score, home) => {
 // What the bars ask of the people here at that minute.
 function asks(h, { data, book, marks, choir }, item) {
   const { start, minutes } = data.rehearsal;
-  const { idle, thin } = lacks(book[item.piece], item, marks, choir);
+  const { idle, thin, covered, leaving } = lacks(
+    book[item.piece],
+    item,
+    marks,
+    choir,
+    data,
+  );
+  const tight =
+    thin.length + covered.length + leaving.length + (idle.length ? 1 : 0) > 1;
   const parts = thin.map(({ voice, here, of, noLeader }) => {
     const then = better(choir, voice, item.start, minutes);
+    if (tight)
+      return `${here}/${of} ${VOICE[voice]}${noLeader ? `, no ${noLeader.name}` : ""}${then ? ` (${then.here} from ${clock(start, then.at)})` : ""}.`;
     return `${capital(inWords(here))} ${VOICE[voice]} of ${inWords(of)}${noLeader ? `, no ${noLeader.name}` : ""}${then ? `. ${capital(inWords(then.here))} from ${clock(start, then.at)}` : ""}.`;
   });
+  for (const { voice, here, extra } of covered) {
+    if (thin.some((t) => t.voice === voice)) continue;
+    parts.push(`${here} ${VOICE[voice]} (+${extra.map((s) => s.name).join(", ")}).`);
+  }
+  for (const s of leaving) parts.push(`${s.name} leaves at ${clock(start, s.until)}.`);
   if (idle.length)
-    parts.push(`${capital(listed(idle.map((voice) => VOICE[voice])))} rest.`);
-  return h.span.class(thin.length ? "short" : "").children(parts.join(" "));
+    parts.push(
+      `${covered.length ? "Other " : ""}${covered.length ? listed(idle.map((v) => VOICE[v])) : capital(listed(idle.map((v) => VOICE[v])))} rest.`,
+    );
+  return h.span
+    .class(thin.length || leaving.length ? "short" : "")
+    .children(parts.join(" "));
 }
 
 function evening(h, model, reading) {
@@ -3148,11 +3460,23 @@ function handOver(h, reading) {
 }
 
 function block(h, item, { model, reading, wide, at }) {
-  const { data, book } = reading;
+  const { data, book, items } = reading;
   const { start } = data.rehearsal;
   const piece = item.piece && pieceOf(data, item.piece);
-  const where = piece ? barWords(book[item.piece], item.from, item.to) : "";
+  const score = piece && book[item.piece];
+  const where = piece ? barWords(score, item.from, item.to) : "";
   const brief = where.replace(/^bars? /, "").replace(/^the top to bar /, "top–");
+  const change = planChanges(items, data.earlier).get(item.id);
+  const delta = change
+    ? change.added
+      ? "+in"
+      : change.deltaMin
+        ? `${change.deltaMin > 0 ? "+" : "−"}${Math.abs(change.deltaMin)}m`
+        : change.movedFrom !== null
+          ? `←${clock(start, change.movedFrom)}`
+          : ""
+    : "";
+  const voiceTag = score && score.voices !== "SATB" ? score.voices : "";
   return h.li
     .key(item.id)
     .style({ left: at(item.start), width: at(item.minutes) })
@@ -3161,7 +3485,7 @@ function block(h, item, { model, reading, wide, at }) {
         .ref(BlockRef.at(item.id))
         .attr("type", "button")
         .class(
-          `block${piece ? "" : " plain"}${item.id === model.item ? " on" : ""}${item.minutes < 5 ? " tiny" : ""}`,
+          `block${piece ? "" : " plain"}${item.id === model.item ? " on" : ""}${item.minutes < 5 ? " tiny" : ""}${change?.added ? " added" : ""}`,
         )
         .attrs({
           "data-item": item.id,
@@ -3179,8 +3503,11 @@ function block(h, item, { model, reading, wide, at }) {
         )
         .on("click", Msg.ChoseItem({ id: item.id, show: true }))
         .children(
-          h.b.children(piece ? piece.brief : item.label),
-          h.span.class("where").children(brief),
+          h.b.children(
+            piece ? piece.brief : item.label,
+            delta ? h.small.class("delta").children(` ${delta}`) : null,
+          ),
+          h.span.class("where").children([brief, voiceTag].filter(Boolean).join(" · ")),
           h.i.class("edge").attr("data-edge", "").attr("aria-hidden", "true"),
         ),
     );
@@ -3331,6 +3658,12 @@ function post(h, model, reading) {
       )
     : now;
   const count = (n) => `${n} ${n === 1 ? "letter" : "letters"}`;
+  const unsureCount = reading.marks.filter(
+    (m) =>
+      !m.rubbed &&
+      m.unsure &&
+      reading.items.some((item) => item.piece && covers(item, m)),
+  ).length;
   return h.dialog
     .key("post")
     .class("post lf-popover")
@@ -3347,7 +3680,9 @@ function post(h, model, reading) {
                 h.h2.children(
                   stands ? `Handed over at ${sent.at}` : "What goes out",
                   h.small.children(
-                    "Your agent sends these. This page sends nothing itself.",
+                    unsureCount
+                      ? `${unsureCount} unsure mark still open in tonight’s pieces. Click any letter to edit before handing over.`
+                      : "Click any letter to edit before handing over. Your agent sends these; this page sends nothing itself.",
                   ),
                 ),
                 press(h, "Close", Msg.Opened({ on: false })),

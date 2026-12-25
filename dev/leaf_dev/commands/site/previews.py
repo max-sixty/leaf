@@ -15,26 +15,23 @@ import io
 import os
 import shutil
 import tempfile
-import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
 
 import click
 from PIL import Image
 from playwright.sync_api import Page
 
-from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.render_check.scheme import collect_page_exceptions
+from leaf_dev import ROOT
 from leaf_dev.browser import Window, headless_shell, load, screenshot, tab
 from leaf_dev.commands.site import _build as site_build
 from leaf_dev.commands.site._demo import capture_demo
 from leaf_dev.corpus import whole_document
 from leaf_dev.example_data import catalog_sources
 from leaf_dev.leaf_assets import pinned_assets, publish, stage
-from leaf_dev.website import SITE
-from leaf_website import server as website_server
+from leaf_dev.website import SITE, logged, ready_origin, serve_site, serving
 
 WINDOW = Window((1120, 700))
 # A page that draws the whole window lays itself out for a laptop's.
@@ -50,19 +47,20 @@ def serve_examples(site: Path) -> Generator[str]:
     # As in the demo recorder, the host's open pages are not part of the scene.
     # Isolate their discovery before serving so `All leaves` cannot change the
     # captured chrome or expose the host's page titles.
-    with (
-        tempfile.TemporaryDirectory(prefix="leaf-preview-state-") as state_home,
-        patch.dict(os.environ, XDG_STATE_HOME=state_home),
-    ):
-        server = LeafHTTPServer(("127.0.0.1", 0), website_server.site_endpoint(site))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            yield f"http://127.0.0.1:{server.server_address[1]}"
-        finally:
-            server.shutdown()
-            thread.join()
-            server.server_close()
+    with tempfile.TemporaryDirectory(prefix="leaf-preview-state-") as state_home:
+        log = Path(state_home) / "website.log"
+        with (
+            logged(log) as output,
+            serving(
+                [*serve_site(ROOT), "--port", "0", "--site-root", str(site)],
+                output,
+                lambda: ready_origin(log, "container_http_ready", "/health"),
+                30,
+                cwd=ROOT,
+                env={**os.environ, "XDG_STATE_HOME": state_home},
+            ) as origin,
+        ):
+            yield origin
 
 
 def require_capture_fonts(page: Page) -> None:

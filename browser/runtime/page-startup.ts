@@ -45,7 +45,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
-import { watchOnScreenKeyboard } from "./dom/on-screen-keyboard.js";
+import { onScreenKeyboardLayer } from "./dom/on-screen-keyboard.js";
 import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
@@ -267,7 +267,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         watchNativeContent();
         watchMediaImages();
         watchRootHeaders();
-        watchOnScreenKeyboard();
+        yield* Layer.build(onScreenKeyboardLayer);
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.

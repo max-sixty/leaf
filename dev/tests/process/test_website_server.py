@@ -1596,7 +1596,8 @@ def test_a_reload_that_never_presented_is_told_apart_from_a_stale_answer(
 def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     page_dir, tmp_path, monkeypatch
 ):
-    """Run the exact container fixture through its real admission API."""
+    """Run the exact container fixture against a real server, with only the standard
+    library to import, as in the container."""
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="heat-first">').replace(
             'id="backfill-first"', 'id="heat-opt-window"'
@@ -1607,13 +1608,23 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/examples/heat-loss": ("page", "example")})
     monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
-    result = subprocess.run(
-        [sys.executable, "-c", verify_site.SAVED_STATE_FIXTURE],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-    )
+    log = tmp_path / "server.log"
+    with (
+        website.logged(log) as output,
+        website.serving(
+            [*website.serve_site(), "--port", "0"],
+            output,
+            lambda: website.ready_origin(log, "container_http_ready", "/health"),
+            STATED_TIMEOUT,
+        ) as origin,
+    ):
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", verify_site.saved_state_fixture(origin)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+        )
     assert result.returncode == 0, result.stderr
     seeded = json.loads(result.stdout)
     events = {event["id"]: event for event in read_events(private)}

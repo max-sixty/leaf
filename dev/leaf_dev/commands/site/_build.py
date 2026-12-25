@@ -5,7 +5,7 @@ complete page directory, alongside the worked examples, with the parts other sou
 such as the route bar and the catalog's previews and captions, composed in as it is read
 (`leaf_dev.docs`). The Worker serves the
 build-generated initial projection at the edge, then gives an interacting browser a
-private copy through Leaf's canonical Python server. The catalog previews and the
+private copy through Leaf's canonical server. The catalog previews and the
 product card come from the max-sixty/leaf-assets revision pinned in `.config/leaf-assets.json`.
 
 The worked examples and developer package galleries become complete Leaf page directories

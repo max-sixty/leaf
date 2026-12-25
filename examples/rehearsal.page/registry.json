@@ -40,6 +40,10 @@
                   "note": {
                     "type": "string"
                   },
+                  "piano": {
+                    "type": "string",
+                    "description": "What the pianist is told about it."
+                  },
                   "piece": {
                     "type": "string"
                   },

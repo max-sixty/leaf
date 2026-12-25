@@ -1157,6 +1157,43 @@ def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
     expect(names).to_have_count(100)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_orders_store_shards_keep_lag_sparklines_and_headers_under_zoom(
+    request, serve, engine
+):
+    """At 150% phone zoom (274px wide), the shards table puts each sparkline on its
+    own row so Replica lag never prints over Now and every sparkline stays readable."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("orders-store")),
+        context=eng.new_context(viewport={"width": 274, "height": 538}),
+    )
+    measured = page.evaluate(
+        """() => {
+          const grid = document.querySelector('#sgrid');
+          const lag = grid.querySelector('.shead .c-lag').getBoundingClientRect();
+          const now = grid.querySelector('.shead .c-now').getBoundingClientRect();
+          const sparks = [...grid.querySelectorAll('.shard .spark')]
+            .map(el => Math.round(el.getBoundingClientRect().width));
+          const overlap =
+            lag.left < now.right && now.left < lag.right &&
+            lag.top < now.bottom && now.top < lag.bottom;
+          return {
+            overflow: grid.scrollWidth - grid.clientWidth,
+            lagWidth: Math.round(lag.width),
+            overlap,
+            sparks,
+          };
+        }"""
+    )
+    assert measured["overflow"] <= 0, measured
+    assert measured["lagWidth"] > 0 and not measured["overlap"], measured
+    assert len(measured["sparks"]) == 8 and all(w >= 120 for w in measured["sparks"]), (
+        measured
+    )
+
+
 def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     """A margin control traces a visual target above its edge-to-edge children."""
     example = named_source("release-notes")

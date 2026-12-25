@@ -39,10 +39,10 @@ import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import {
   type SourceCheck,
+  checkedText,
   loggedId,
   messageMarkupFindings,
   revisionMoves,
-  textMediaErrors,
 } from "../records/source-checks";
 import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
@@ -758,18 +758,6 @@ export const widgetAsks = (
   );
 };
 
-/** Refuse Markdown that names media the page doesn't hold. */
-export const checkTextMedia = Effect.fn("pageOps.checkTextMedia")(function* (
-  pageDir: string,
-  text: string,
-  html = false,
-) {
-  const errors = yield* textMediaErrors(text, pageDir, html);
-  if (errors.length > 0) {
-    return yield* refusedFromFindings(errors, "text names media the page won't show");
-  }
-});
-
 /**
  * Validate agent message markup against the page's composed registry, active
  * revision document, and media references via `messageMarkupFindings` and
@@ -832,7 +820,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     pageDoc = parseSourceDocument(rawHtml);
   }
 
-  yield* checkTextMedia(canonical, body, true);
+  yield* checkedText(canonical, body, { html: true });
   const markup = drawnMarkup(body);
   const frag = parseSourceDocument(markup, { fragment: true });
   const markupErrs = yield* messageMarkupFindings({

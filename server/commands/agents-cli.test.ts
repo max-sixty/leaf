@@ -893,6 +893,44 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a refused message or summary says how to give its text", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const run = ["--from", id, "--through", id];
+      const answers = yield* Effect.all(
+        [
+          leaf("thread", "create", pageDir, "--title=T"),
+          leaf("thread", "reply", pageDir, id),
+          leaf("thread", "edit", pageDir, id),
+          leaf("thread", "summarize", pageDir, ...run),
+          leaf(
+            ...["thread", "summarize", pageDir, ...run],
+            "--text=![x](/media/0000000000000000.png)",
+          ),
+          leaf("thread", "reply", pageDir, id, "--done", "--task=x", "--text=y"),
+          leaf("thread", "reply", pageDir, `${id}:00000000:%2Fp`, "--text=y"),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const says = [
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "pass --text '' to fold without summary prose",
+        "text names media the page won't show",
+        "Give the one that says who acts next",
+        `is the whole address of an answer, so leave out "${pageDir}"`,
+      ];
+      for (const [index, said] of says.entries()) {
+        assert.notStrictEqual(answers[index]!.exitCode, 0);
+        assert.include(answers[index]!.error, said);
+      }
+      const folded = yield* leaf("thread", "summarize", pageDir, ...run, "--text=");
+      assert.strictEqual(folded.exitCode, 0, folded.error);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");

@@ -24,7 +24,12 @@ import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
-import { type SourceCheck, checkSource, loggedId } from "../records/source-checks";
+import {
+  type SourceCheck,
+  checkSource,
+  checkedText,
+  loggedId,
+} from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,
@@ -243,7 +248,7 @@ export interface ThreadService {
     pageDir: string,
     fromMessage: string,
     throughMessage: string,
-    text: string,
+    text: string | undefined,
     options?: {
       readonly label?: string | undefined;
       readonly fence?:
@@ -538,9 +543,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const cmdComment: ThreadService["cmdComment"] = Effect.fn("Thread.cmdComment")(
         function* (pageDir, body, options) {
-          if (body.trim().length === 0) {
-            return yield* new RefusedError({ reason: "comment text cannot be empty" });
-          }
           const identity = yield* harnesses.messageIdentity;
           const [record, findings] = yield* provide(
             withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
@@ -609,21 +611,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           const noReply = options?.noReply ?? false;
           const done = options?.done ?? false;
 
-          let said: Readonly<Record<string, unknown>>;
-          if (noReply) {
-            said = { no_reply: true };
-          } else if (options?.emoji !== undefined) {
-            said = { emoji: options.emoji };
-          } else if (options?.text !== undefined) {
-            if (options.text.trim().length === 0) {
-              return yield* new RefusedError({ reason: "reply text cannot be empty" });
-            }
-            said = { text: options.text };
-          } else {
-            return yield* new RefusedError({
-              reason: "reply requires text, --emoji, or --no-reply",
-            });
-          }
+          const said: Readonly<Record<string, unknown>> = noReply
+            ? { no_reply: true }
+            : options?.emoji !== undefined
+              ? { emoji: options.emoji }
+              : { text: options?.text ?? "" };
 
           const identity =
             options?.identity ?? (yield* harnesses.messageIdentity) ?? {};
@@ -972,9 +964,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const postLine: ThreadService["postLine"] = Effect.fn("Thread.postLine")(
         function* (pageDir, threadId, text, options) {
-          if (text.trim().length === 0) {
-            return yield* new RefusedError({ reason: "line text cannot be empty" });
-          }
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
@@ -1040,17 +1029,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       );
 
       const cmdEdit: ThreadService["cmdEdit"] = Effect.fn("Thread.cmdEdit")(
-        function* (pageDir, message, text, options) {
+        function* (pageDir, message, replacement, options) {
           const title =
             options?.title !== undefined ? collapse(options.title) : undefined;
-          if (text === undefined && title === undefined) {
-            return yield* new RefusedError({
-              reason: "edit requires message text or --title",
-            });
-          }
-          if (text !== undefined && text.trim().length === 0) {
-            return yield* new RefusedError({ reason: "edit text cannot be empty" });
-          }
+          const text = replacement ?? (title === undefined ? "" : undefined);
           const identity = yield* harnesses.messageIdentity;
 
           const [records, advice] = yield* provide(
@@ -1137,6 +1119,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const cmdSummarize: ThreadService["cmdSummarize"] = Effect.fn(
         "Thread.cmdSummarize",
       )(function* (pageDir, fromMessage, throughMessage, text, options) {
+        const words = yield* provide(checkedText(pageDir, text, { allowEmpty: true }));
         const identity = yield* harnesses.messageIdentity;
         return yield* provide(
           withPageTransaction(pageDir, {}, (txn) =>
@@ -1153,7 +1136,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   thread: threadId,
                   from: fromMessage,
                   through: throughMessage,
-                  text,
+                  text: words,
                   ...(options?.label !== undefined ? { label: options.label } : {}),
                 }),
               );

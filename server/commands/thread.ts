@@ -114,13 +114,7 @@ const threadCreateCommand = resultCommand(
         });
       }
       const pageDir = yield* resolvePageDir(page);
-      const body = yield* readBodyInput(text, file);
-      if (body === undefined) {
-        return yield* new RefusedError({
-          reason: "comment requires text via --text, --file, or stdin",
-          exitCode: 2,
-        });
-      }
+      const body = (yield* readBodyInput(text, file)) ?? "";
       yield* checkDraws(pageDir, "comment", body);
       const thread = yield* Thread;
       return yield* mapThreadErrors(
@@ -149,6 +143,11 @@ const REPLY_CONFLICTS: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>> = [
   [["--quote", "--element", "--part"], ["--detach"], ["--no-reply"], ["--ephemeral"]],
 ];
 
+const WHO_ACTS =
+  ". Give the one that says who acts next: --question for the user, --task for you," +
+  " --done for nobody; --ephemeral answers nothing. An asking widget in the text," +
+  " such as <lf-options>, asks by itself";
+
 const checkReplyOptionConflicts = (
   given: ReadonlySet<string>,
 ): Effect.Effect<void, RefusedError> => {
@@ -161,7 +160,9 @@ const checkReplyOptionConflicts = (
     if (met.length > 1) {
       return Effect.fail(
         new RefusedError({
-          reason: `${met.join(" and ")} cannot be used together`,
+          reason:
+            `${met.join(" and ")} cannot be used together` +
+            (slots[0]!.includes("--done") ? WHO_ACTS : ""),
           exitCode: 2,
         }),
       );
@@ -359,16 +360,22 @@ const threadReplyCommand = resultCommand(
 
       const thread = yield* Thread;
       if (Option.isSome(args.message)) {
-        if (ANSWER_REF_RE.test(args.destination)) {
-          return yield* new RefusedError({
-            reason: `${args.destination} is the whole address of an answer, so leave out ${JSON.stringify(args.message.value)}`,
-            exitCode: 2,
-          });
+        const { value: message } = args.message;
+        for (const [reference, extra] of [
+          [args.destination, message],
+          [message, args.destination],
+        ] as const) {
+          if (ANSWER_REF_RE.test(reference)) {
+            return yield* new RefusedError({
+              reason: `${reference} is the whole address of an answer, so leave out ${JSON.stringify(extra)}`,
+              exitCode: 2,
+            });
+          }
         }
         const pageDir = yield* resolvePageDir(args.destination);
         yield* checkDraws(pageDir, "reply", said);
         return yield* mapThreadErrors(
-          thread.postReply(pageDir, { parent: args.message.value }, replyOpts),
+          thread.postReply(pageDir, { parent: message }, replyOpts),
         );
       }
 
@@ -472,7 +479,7 @@ const threadSummarizeCommand = resultCommand(
   ({ file, fromMessage, label, page, text, throughMessage }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      const body = (yield* readBodyInput(text, file)) ?? "";
+      const body = yield* readBodyInput(text, file);
       const thread = yield* Thread;
       const record = yield* mapThreadErrors(
         thread.cmdSummarize(pageDir, fromMessage, throughMessage, body, {

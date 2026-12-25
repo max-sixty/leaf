@@ -2325,7 +2325,8 @@ test(
         new Promise((heard) =>
           document.addEventListener(
             "click",
-            () => heard(document.documentElement.style.getPropertyValue("--lf-keyboard")),
+            () =>
+              heard(document.documentElement.style.getPropertyValue("--lf-keyboard")),
             { capture: true, once: true },
           ),
         ),

@@ -2481,3 +2481,30 @@ test("a side list's summary starts where its name does on a right-to-left page",
     (await boxOf(row)).width - 20,
   );
 });
+
+test(
+  "a drawer a finger opens shows the open tab",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const items = rep(
+      30,
+      (n) => `<lf-tab id="item-${n}" label="Item ${n}"><p>Item ${n}.</p></lf-tab>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Long drawer",
+        `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items}</lf-tabs>`,
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 700 },
+      hasTouch: true,
+    });
+    await openPage(page, `${served.url}#item-24`);
+    await expect(page.locator("#item-24")).toBeVisible();
+    await page.locator("#queue .lf-tabbar-toggle").tap();
+    await expect(page.locator("#queue").getByRole("tab").nth(24)).toBeInViewport({
+      ratio: 0.99,
+    });
+  },
+);

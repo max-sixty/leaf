@@ -318,11 +318,8 @@ export const ShowTab = Command.make(
       const strip = yield* drawn(StripRef);
       const tab = yield* drawn(TabRef.at(id));
       if (!strip || !tab) return Component.noop;
-      if (focus) {
-        if (!strip.parentElement?.contains(document.activeElement))
-          return Component.noop;
+      if (focus && strip.parentElement?.contains(document.activeElement))
         focusDestination(tab, "move");
-      }
       showTab(tab, strip);
       return Component.noop;
     }),

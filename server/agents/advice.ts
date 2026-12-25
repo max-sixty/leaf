@@ -96,16 +96,6 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
   }));
 });
 
-const movedThreads = Effect.fnUntraced(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-  after: number,
-  checked: SourceCheck,
-) {
-  const moved = yield* movedThreadEntries(pageDir, events, after, checked);
-  return moved.map((values) => makeCheckFinding("relocated-anchor", "", values));
-});
-
 /**
  * Open threads on a selection in data whose source has changed since and no
  * longer holds the words. A change to data makes no revision, so nothing moves
@@ -288,7 +278,11 @@ export const revisionAdvice = Effect.fn("advice.revisionAdvice")(function* (
 > {
   const fresh = checked.revision.candidate > after;
   const threads = [
-    ...(fresh ? yield* movedThreads(pageDir, events, after, checked) : []),
+    ...(fresh
+      ? (yield* movedThreadEntries(pageDir, events, after, checked)).map((values) =>
+          makeCheckFinding("relocated-anchor", "", values),
+        )
+      : []),
     ...(yield* droppedQuotes(pageDir, events, checked)),
   ].filter((finding) => finding.values["thread"] !== settled);
   if (!fresh) return threads;

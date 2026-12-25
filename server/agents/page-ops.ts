@@ -866,9 +866,26 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
 });
 
 /** Whether the session running this command may take the page's deliveries. */
-export const mayAnswer = Effect.fn("pageOps.mayAnswer")(function* (pageDir: string) {
+const mayAnswer = Effect.fn("pageOps.mayAnswer")(function* (pageDir: string) {
   const harness = yield* (yield* Harnesses).fromEnv;
   return yield* (yield* Claims).mayReceive(pageDir, harness?.session ?? null);
+});
+
+/** `answerCommand` for the session running this command. */
+export const answerHere = Effect.fn("pageOps.answerHere")(function* (
+  answer: ServedAnswer["answer"],
+  pageDir: string,
+) {
+  return answerCommand(answer, pageDir, yield* mayAnswer(pageDir));
+});
+
+/** `loggedId` for the session running this command. */
+export const loggedHere = Effect.fn("pageOps.loggedHere")(function* (
+  pageDir: string,
+  work: WorkState,
+  value: string,
+) {
+  return loggedId(pageDir, work, value, yield* mayAnswer(pageDir));
 });
 
 /**
@@ -942,7 +959,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   const unanchorable = Effect.fnUntraced(function* (error: string) {
     const held =
       target.element && work !== undefined
-        ? loggedId(canonical, work, target.element, yield* mayAnswer(canonical))
+        ? yield* loggedHere(canonical, work, target.element)
         : null;
     return yield* refusedFromFindings([
       agentFindings.unanchorable(active.revision, error, held),
@@ -1232,14 +1249,13 @@ export const editedTexts = (
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
-  options?: { readonly of?: string | undefined },
+  which = "",
 ): string => {
-  const of = options?.of ?? "";
   const commands = items
     .map((item) => answerCommand(item.answer, pageDir, true))
     .join("; ");
   const updates = `user update${items.length !== 1 ? "s" : ""}`;
-  return `${items.length} ${of ? `${of} ` : ""}${updates} with no answer (${commands})`;
+  return `${items.length} ${which}${updates} with no answer (${commands})`;
 };
 
 /** Format due own-task choices for wake/hook reminders (`activity.own_task_choices`). */

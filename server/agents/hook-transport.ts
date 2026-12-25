@@ -103,12 +103,6 @@ export const stopContinues = (
   return newlyOwed || (needsAttention && !options.repeated);
 };
 
-/** What renewing the session's pages left (`renewal.renewLayer`), each by its page. */
-interface Renewal {
-  readonly unready: ReadonlyMap<string, SourceFinding>;
-  readonly unreadable: ReadonlyMap<string, string>;
-}
-
 export interface HookTransportService {
   readonly newInput: (sessionId: string) => Effect.Effect<boolean>;
   readonly stepWaits: (sessionId: string) => Effect.Effect<boolean>;
@@ -116,7 +110,7 @@ export interface HookTransportService {
     sessionId: string,
     options?: {
       readonly lists?: boolean | undefined;
-      readonly renewal?: Renewal | undefined;
+      readonly deadline?: Duration.Input | undefined;
     },
   ) => Effect.Effect<readonly [ReadonlyArray<PagePlan>, ReadonlyArray<string>]>;
   readonly remedies: (
@@ -231,53 +225,28 @@ export class HookTransport extends Context.Service<
         return yield* newInput(sessionId);
       });
 
-      const renewPages = Effect.fn("HookTransport.renewPages")(function* (
-        sessionId: string,
-        deadline: Duration.Input,
-      ): Effect.fn.Return<Renewal> {
-        const unready = new Map<string, SourceFinding>();
-        const unreadable = new Map<string, string>();
-        const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
-        for (const { claim, session } of held) {
-          if (
-            yield* pageServices
-              .isPreview(claim.page)
-              .pipe(Effect.orElseSucceed(() => false))
-          ) {
-            continue;
-          }
-          yield* provide(
-            renewLayer(claim.page, harnesses.fromClaim(claim, session), { deadline }),
-          ).pipe(
-            Effect.tap((finding) =>
-              Effect.sync(() => {
-                if (finding !== null) unready.set(claim.page, finding);
-              }),
-            ),
-            Effect.catchTag("RefusedError", (err) =>
-              Effect.sync(() => {
-                unreadable.set(claim.page, `${claim.page}: ${err.reason}`);
-              }),
-            ),
-            Effect.ignore,
-          );
-        }
-        return { unready, unreadable };
-      });
-
       const readPlans: HookTransportService["readPlans"] = Effect.fn(
         "HookTransport.readPlans",
       )(function* (sessionId, options) {
         const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
         const plans: Array<PagePlan> = [];
-        const unreadable = [...(options?.renewal?.unreadable.values() ?? [])];
+        const unreadable: Array<string> = [];
 
         for (const resolved of held) {
           const pageDir = resolved.claim.page;
-          if (options?.renewal?.unreadable.has(pageDir)) continue;
 
           const planOutcome = yield* provide(
             Effect.gen(function* () {
+              const preview = yield* pageServices
+                .isPreview(pageDir)
+                .pipe(Effect.orElseSucceed(() => false));
+              const unready = preview
+                ? null
+                : yield* renewLayer(
+                    pageDir,
+                    harnesses.fromClaim(resolved.claim, resolved.session),
+                    { deadline: options?.deadline },
+                  );
               const log = yield* readPageLog(pageDir);
               if (log === undefined) return undefined;
               const holder = yield* claims.holder(log.pageDir);
@@ -333,9 +302,6 @@ export class HookTransport extends Context.Service<
                   !waitsOnStep(task) &&
                   !reminded(log.events, taskItemIds(task), sessionId),
               );
-              const preview = yield* pageServices
-                .isPreview(log.pageDir)
-                .pipe(Effect.orElseSucceed(() => false));
               const rawRefusal = yield* provide(writeRefusal(log.pageDir));
               const unwritable: SourceFinding | null =
                 rawRefusal !== null
@@ -362,7 +328,7 @@ export class HookTransport extends Context.Service<
                 watched,
                 preview,
                 unwritable,
-                unready: options?.renewal?.unready.get(pageDir) ?? null,
+                unready,
               } satisfies PagePlan;
             }),
           ).pipe(
@@ -416,7 +382,7 @@ export class HookTransport extends Context.Service<
           );
           if (owed.length > 0) {
             reasons.push([
-              `${plan.page}: ${formatUnanswered(owed, plan.page, { of: "acknowledged" })}.`,
+              `${plan.page}: ${formatUnanswered(owed, plan.page, "acknowledged ")}.`,
               ANSWER_INSTRUCTION,
             ]);
           }
@@ -675,13 +641,9 @@ export class HookTransport extends Context.Service<
 
         const watches =
           event === "Stop" && (yield* harnesses.watchesBetweenTurns(harness));
-        const remaining = Effect.map(Clock.currentTimeMillis, (nowMs) =>
-          Duration.millis(Math.max(0, deadlineMs - nowMs)),
-        );
-        const renewal = yield* renewPages(sessionId, yield* remaining);
         const [plans, unreadable] = yield* readPlans(sessionId, {
           lists: event === "UserPromptSubmit",
-          renewal,
+          deadline: Math.max(0, deadlineMs - (yield* Clock.currentTimeMillis)),
         });
 
         const observed = yield* sessions

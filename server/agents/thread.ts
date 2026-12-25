@@ -23,12 +23,12 @@ import {
   withActivatedPage,
   withCheckedSource,
 } from "../records/activation";
-import { type WorkState, answerCommand } from "../records/activity";
+import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
-import { type SourceCheck, checkedText, loggedId } from "../records/source-checks";
+import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,
@@ -64,10 +64,11 @@ import { Harnesses } from "./harnesses/index";
 import {
   type PageWorkReading,
   agentFindings,
+  answerHere,
   capturePageAnchor,
   checkMessageMarkup,
   loadActiveRevision,
-  mayAnswer,
+  loggedHere,
   newEventId,
   newestInputPlace,
   pageSubject,
@@ -382,12 +383,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           if (subject !== undefined && subject.kind === "thread") {
             return subject.id;
           }
-          const held = loggedId(
-            txn.pageDir,
-            work,
-            name,
-            yield* provide(mayAnswer(txn.pageDir)),
-          );
+          const held = yield* provide(loggedHere(txn.pageDir, work, name));
           return yield* refusedFromFindings([
             agentFindings.unknownComment(name, held, messageIdsOf(txn.events)),
           ]);
@@ -598,11 +594,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               thread: threadId,
               reason: agentFindings.owedResponse(
                 threadId,
-                answerCommand(
-                  owed,
-                  txn.pageDir,
-                  yield* provide(mayAnswer(txn.pageDir)),
-                ),
+                yield* provide(answerHere(owed, txn.pageDir)),
               ).text,
             });
           }
@@ -696,7 +688,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ) {
                   const held =
                     owed !== null
-                      ? `${answerCommand(owed, txn.pageDir, yield* provide(mayAnswer(txn.pageDir)))} answers the thread`
+                      ? `${yield* provide(answerHere(owed, txn.pageDir))} answers the thread`
                       : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
                   return yield* refusedFromFindings([
                     agentFindings.supersededReply(respondsTarget, held),
@@ -747,11 +739,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 answered &&
                 !(ephemeral && respondsTarget !== undefined)
               ) {
-                const answerCmd = answerCommand(
-                  owed,
-                  txn.pageDir,
-                  yield* provide(mayAnswer(txn.pageDir)),
-                );
+                const answerCmd = yield* provide(answerHere(owed, txn.pageDir));
                 if (done || noReply) {
                   return yield* refusedFromFindings([
                     agentFindings.doneWhileOwed(threadId, answerCmd),
@@ -1079,12 +1067,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     return yield* refusedFromFindings([
                       agentFindings.unknownComment(
                         message,
-                        loggedId(
-                          txn.pageDir,
-                          work,
-                          message,
-                          yield* provide(mayAnswer(txn.pageDir)),
-                        ),
+                        yield* provide(loggedHere(txn.pageDir, work, message)),
                         messageIdsOf(txn.events),
                       ),
                     ]);

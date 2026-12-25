@@ -12,6 +12,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from nopage import files_made, models
 from score import lines, page_log
 
 
@@ -55,8 +56,16 @@ def keep(run: Path, results: Path) -> None:
             for entry in chat
         ]
         (out / f"{kind}-chat.md").write_text(clean("\n".join(said)))
+        # The model of each of the agent's turns, and nothing else of the transcript.
+        (out / f"{kind}-models.txt").write_text(
+            "".join(f"{model}\n" for model in models(side))
+        )
+        if kind == "nopage":
+            (out / "nopage-files.txt").write_text(
+                clean("".join(f"{line}\n" for line in files_made(side)))
+            )
         for name in ("page-left.txt", "page-reloaded.txt"):
-            if (side / name).exists():
+            if (side / name).exists() and (side / name).read_text().strip():
                 (out / f"{kind}-{name}").write_text(clean((side / name).read_text()))
         events = page_log(run, label)
         for event in events:

@@ -1,0 +1,1381 @@
+{
+  "choir": {
+    "rehearsal": {
+      "date": "2026-11-12",
+      "start": "19:15",
+      "minutes": 90,
+      "where": "St Aidan’s hall",
+      "conductor": "Bronwen",
+      "pianist": "Marjorie",
+      "concert": "2026-12-19",
+      "concertWhere": "St Aidan’s church",
+      "left": ["2026-11-19", "2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17"],
+      "read": "17.40"
+    },
+    "pieces": [
+      {
+        "id": "lift",
+        "brief": "Lift",
+        "pulse": 1.5,
+        "hold": 1.9,
+        "title": "Lift Every Voice and Sing",
+        "short": "Lift Every Voice",
+        "by": "J. Rosamond and James Weldon Johnson",
+        "tempo": 99,
+        "beat": "dotted crotchet = 66",
+        "runs": 5
+      },
+      {
+        "id": "allor",
+        "brief": "Allor",
+        "pulse": 1,
+        "title": "Allor che ignuda",
+        "short": "Allor che ignuda",
+        "by": "Vicente Lusitano, three voices",
+        "tempo": 112,
+        "beat": "minim = 56",
+        "runs": 4
+      },
+      {
+        "id": "wachet",
+        "brief": "Wachet",
+        "pulse": 1,
+        "title": "Wachet auf",
+        "short": "Wachet auf",
+        "by": "J. S. Bach, from Cantata 140",
+        "tempo": 72,
+        "beat": "crotchet = 72",
+        "runs": 2
+      },
+      {
+        "id": "krippen",
+        "brief": "Ich steh",
+        "pulse": 1,
+        "title": "Ich steh an deiner Krippen hier",
+        "short": "Ich steh an deiner Krippen",
+        "by": "J. S. Bach, from the Christmas Oratorio",
+        "tempo": 76,
+        "beat": "crotchet = 76",
+        "runs": 2
+      },
+      {
+        "id": "dulci",
+        "brief": "Dulci",
+        "pulse": 1,
+        "title": "In dulci jubilo",
+        "short": "In dulci jubilo",
+        "by": "J. S. Bach, BWV 368",
+        "tempo": 120,
+        "beat": "crotchet = 120",
+        "runs": 2
+      }
+    ],
+    "singers": [
+      {
+        "id": "margaret",
+        "name": "Margaret",
+        "full": "Margaret Hollis",
+        "voice": "S",
+        "missed": ["2026-10-08"],
+        "leads": true,
+        "note": "Starts every entry. The others listen for her."
+      },
+      {
+        "id": "sian",
+        "name": "Siân",
+        "full": "Siân Prosser",
+        "voice": "S",
+        "missed": ["2026-10-01"],
+        "note": "Reads well."
+      },
+      {
+        "id": "seun",
+        "name": "Seun",
+        "full": "Oluwaseun Adeyemi",
+        "voice": "S",
+        "missed": ["2026-10-15", "2026-10-22"],
+        "note": "Has the top G without pushing."
+      },
+      {
+        "id": "helenm",
+        "name": "Helen M.",
+        "full": "Helen Marchetti",
+        "voice": "S",
+        "missed": []
+      },
+      {
+        "id": "helent",
+        "name": "Helen T.",
+        "full": "Helen Tudor-Jones",
+        "voice": "S",
+        "missed": ["2026-09-24", "2026-10-15"]
+      },
+      {
+        "id": "priya",
+        "name": "Priya",
+        "full": "Priya Raman",
+        "voice": "S",
+        "missed": ["2026-10-08", "2026-10-29"]
+      },
+      {
+        "id": "bethan",
+        "name": "Bethan",
+        "full": "Bethan Loosemore",
+        "voice": "S",
+        "missed": ["2026-10-22"],
+        "note": "Reads well."
+      },
+      {
+        "id": "frances",
+        "name": "Frances",
+        "full": "Frances Quigley",
+        "voice": "S",
+        "missed": ["2026-10-01", "2026-11-05"]
+      },
+      {
+        "id": "ingrid",
+        "name": "Ingrid",
+        "full": "Ingrid Solheim",
+        "voice": "S",
+        "missed": [],
+        "note": "Last train is the 8.31."
+      },
+      {
+        "id": "dot",
+        "name": "Dot",
+        "full": "Dorothy Fairweather",
+        "voice": "S",
+        "missed": ["2026-10-08", "2026-10-15"]
+      },
+      {
+        "id": "lowri",
+        "name": "Lowri",
+        "full": "Lowri Kendrick",
+        "voice": "S",
+        "missed": ["2026-10-01", "2026-10-22"],
+        "note": "Pushes sharp when she is keen."
+      },
+      {
+        "id": "ruth",
+        "name": "Ruth",
+        "full": "Ruth Abernathy",
+        "voice": "A",
+        "missed": ["2026-10-29"],
+        "leads": true,
+        "note": "Holds the altos in the Lusitano."
+      },
+      {
+        "id": "comfort",
+        "name": "Comfort",
+        "full": "Comfort Mensah",
+        "voice": "A",
+        "missed": [],
+        "note": "Reads anything. Runs the raffle."
+      },
+      {
+        "id": "jean",
+        "name": "Jean",
+        "full": "Jean Whitlock",
+        "voice": "A",
+        "missed": ["2026-09-24", "2026-10-22"]
+      },
+      {
+        "id": "agnieszka",
+        "name": "Agnieszka",
+        "full": "Agnieszka Wrona",
+        "voice": "A",
+        "missed": ["2026-10-01"],
+        "note": "Has the low A."
+      },
+      {
+        "id": "carys",
+        "name": "Carys",
+        "full": "Carys Bevan",
+        "voice": "A",
+        "missed": ["2026-10-15"]
+      },
+      {
+        "id": "delyth",
+        "name": "Delyth",
+        "full": "Delyth Moss",
+        "voice": "A",
+        "missed": ["2026-10-08", "2026-10-29"],
+        "note": "Has the low A."
+      },
+      {
+        "id": "nasreen",
+        "name": "Nasreen",
+        "full": "Nasreen Qureshi",
+        "voice": "A",
+        "missed": ["2026-10-15", "2026-11-05"]
+      },
+      {
+        "id": "pauline",
+        "name": "Pauline",
+        "full": "Pauline Stroud",
+        "voice": "A",
+        "missed": []
+      },
+      {
+        "id": "tamsin",
+        "name": "Tamsin",
+        "full": "Tamsin Yeo",
+        "voice": "A",
+        "missed": ["2026-10-01", "2026-10-22"],
+        "note": "Reads well."
+      },
+      {
+        "id": "gwen",
+        "name": "Gwen",
+        "full": "Gwen Applegarth",
+        "voice": "A",
+        "missed": ["2026-09-17"]
+      },
+      {
+        "id": "alun",
+        "name": "Alun",
+        "full": "Alun Pritchard",
+        "voice": "T",
+        "missed": ["2026-10-01"],
+        "leads": true,
+        "note": "The others come in on him."
+      },
+      {
+        "id": "gethin",
+        "name": "Gethin",
+        "full": "Gethin Rowe",
+        "voice": "T",
+        "missed": ["2026-10-15"],
+        "note": "Reads well, but wants a cue."
+      },
+      {
+        "id": "kwabena",
+        "name": "Kwabena",
+        "full": "Kwabena Osei",
+        "voice": "T",
+        "missed": ["2026-10-08", "2026-10-22"],
+        "note": "Secure once he has heard it."
+      },
+      {
+        "id": "desmond",
+        "name": "Desmond",
+        "full": "Desmond Achterberg",
+        "voice": "T",
+        "missed": ["2026-09-24", "2026-10-29"]
+      },
+      {
+        "id": "martin",
+        "name": "Martin",
+        "full": "Martin Tulloch",
+        "voice": "T",
+        "missed": ["2026-10-01", "2026-11-05"]
+      },
+      {
+        "id": "ian",
+        "name": "Ian",
+        "full": "Ian Sowerby",
+        "voice": "T",
+        "missed": ["2026-10-08"],
+        "note": "Joined in October. Sings by ear.",
+        "joined": "2026-10-01"
+      },
+      {
+        "id": "rupert",
+        "name": "Rupert",
+        "full": "Rupert Lindqvist",
+        "voice": "T",
+        "missed": ["2026-10-01", "2026-10-15", "2026-10-22"]
+      },
+      {
+        "id": "huw",
+        "name": "Huw",
+        "full": "Huw Carradine",
+        "voice": "B",
+        "missed": ["2026-10-22"],
+        "leads": true,
+        "note": "Steady. Will take a line on his own."
+      },
+      {
+        "id": "tomasz",
+        "name": "Tomasz",
+        "full": "Tomasz Bielak",
+        "voice": "B",
+        "missed": [],
+        "note": "Has the bottom C."
+      },
+      {
+        "id": "george",
+        "name": "George",
+        "full": "George Penhallow",
+        "voice": "B",
+        "missed": ["2026-10-15", "2026-10-29", "2026-11-05"]
+      },
+      {
+        "id": "vikram",
+        "name": "Vikram",
+        "full": "Vikram Nair",
+        "voice": "B",
+        "missed": ["2026-10-01"],
+        "note": "Reads well."
+      },
+      {
+        "id": "col",
+        "name": "Col",
+        "full": "Colin Ferris",
+        "voice": "B",
+        "missed": ["2026-10-08"],
+        "note": "Rushes quavers."
+      },
+      {
+        "id": "neil",
+        "name": "Neil",
+        "full": "Neil Ashdown",
+        "voice": "B",
+        "missed": ["2026-10-22"]
+      }
+    ],
+    "messages": [
+      {
+        "id": "msg1",
+        "singer": "priya",
+        "via": "form",
+        "when": "Mon 9 Nov, 8.12",
+        "text": "Rehearsal 12 Nov: Not coming. Reason: working late, month end",
+        "reads": "away",
+        "why": "working late"
+      },
+      {
+        "id": "msg2",
+        "singer": "frances",
+        "via": "email",
+        "when": "Sun 8 Nov, 16.40",
+        "text": "Hi Bronwen, sorry, I’ll be at my sister’s in Hereford till Friday so no choir this week. I’ll look at the Lusitano on the train. F x",
+        "reads": "away",
+        "why": "in Hereford"
+      },
+      {
+        "id": "msg3",
+        "singer": "ingrid",
+        "via": "text",
+        "when": "Wed 11 Nov, 19.05",
+        "text": "Coming tomorrow but must be out at 8.15 sharp for my train, sorry!!",
+        "reads": "leaves",
+        "until": 60,
+        "why": "train"
+      },
+      {
+        "id": "msg4",
+        "singer": "dot",
+        "via": "text",
+        "when": "today, 9.31",
+        "text": "Bit of a cold but I’ll be there, might take the high bits down",
+        "reads": "here",
+        "why": "has a cold"
+      },
+      {
+        "id": "msg5",
+        "singer": "jean",
+        "via": "email",
+        "when": "Tue 10 Nov, 10.22",
+        "text": "Dear Bronwen, I have my cataract done on Thursday morning and am told no reading for two days. Back on the 19th, all being well. Jean Whitlock",
+        "reads": "away",
+        "why": "eye operation"
+      },
+      {
+        "id": "msg6",
+        "singer": "nasreen",
+        "via": "text",
+        "when": "Mon 9 Nov, 13.17",
+        "text": "Can’t do Thurs, no babysitter 😩",
+        "reads": "away",
+        "why": "no babysitter",
+        "superseded": true
+      },
+      {
+        "id": "msg7",
+        "singer": "nasreen",
+        "via": "text",
+        "when": "Wed 11 Nov, 21.48",
+        "text": "ignore my last! mum is having them, see you tomorrow",
+        "reads": "here",
+        "why": "babysitter found"
+      },
+      {
+        "id": "msg8",
+        "singer": "tamsin",
+        "via": "form",
+        "when": "Fri 6 Nov, 22.03",
+        "text": "Rehearsal 12 Nov: Not coming. Reason: school open evening",
+        "reads": "away",
+        "why": "school open evening"
+      },
+      {
+        "id": "msg9",
+        "singer": "pauline",
+        "via": "text",
+        "when": "today, 11.10",
+        "text": "No voice at all. I’ll come and turn pages / listen if that’s any use",
+        "reads": "listens",
+        "why": "lost her voice"
+      },
+      {
+        "id": "msg10",
+        "singer": "alun",
+        "via": "text",
+        "when": "today, 7.52",
+        "text": "On call tonight, sorry B. Phone’s on if you need a note 😉 Tell the lads to WATCH",
+        "reads": "away",
+        "why": "on call"
+      },
+      {
+        "id": "msg11",
+        "singer": "desmond",
+        "via": "email",
+        "when": "Sat 7 Nov, 11.15",
+        "text": "Bronwen – a reminder that we are in Madeira until the 17th. I have the music with me. Regards, Desmond",
+        "reads": "away",
+        "why": "in Madeira"
+      },
+      {
+        "id": "msg12",
+        "singer": "kwabena",
+        "via": "text",
+        "when": "today, 14.26",
+        "text": "Stuck on a site visit, should get to you by 8",
+        "reads": "late",
+        "from": 45,
+        "why": "site visit"
+      },
+      {
+        "id": "msg13",
+        "singer": "rupert",
+        "via": "text",
+        "when": "Wed 11 Nov, 17.30",
+        "text": "Parents’ evening Thursday. Might make the last half hour, don’t count on me",
+        "reads": "away",
+        "why": "parents’ evening",
+        "unsure": "Might make the last half hour, so read as away."
+      },
+      {
+        "id": "msg14",
+        "singer": "martin",
+        "via": "form",
+        "when": "Tue 10 Nov, 7.45",
+        "text": "Rehearsal 12 Nov: Coming. Comments: still coughing",
+        "reads": "here",
+        "why": "has a cough"
+      },
+      {
+        "id": "msg15",
+        "singer": "george",
+        "via": "text",
+        "when": "today, 12.02",
+        "text": "Picking up granddaughter from swimming, with you about 7.35",
+        "reads": "late",
+        "from": 20,
+        "why": "collecting granddaughter"
+      },
+      {
+        "id": "msg16",
+        "singer": "col",
+        "via": "form",
+        "when": "Sun 8 Nov, 20.51",
+        "text": "Rehearsal 12 Nov: Not coming. Reason: away with work",
+        "reads": "away",
+        "why": "away with work"
+      },
+      {
+        "id": "msg17",
+        "singer": "gethin",
+        "via": "email",
+        "when": "Fri 6 Nov, 8.20",
+        "text": "Hi Bronwen. Is there any chance of doing bar 4 of the Italian one on Thursday? I never know when we come in and I end up waiting for Alun. Thanks, Gethin",
+        "reads": "here"
+      }
+    ],
+    "memos": [
+      {
+        "id": "memo-5",
+        "date": "2026-11-05",
+        "at": "21.20",
+        "length": "2 min 40",
+        "lines": [
+          {
+            "id": "line-1",
+            "text": "Right. Thursday, twenty past nine, sitting at the lights by the Co-op."
+          },
+          {
+            "id": "line-2",
+            "text": "Thirty of them tonight, best since September."
+          },
+          {
+            "id": "line-3",
+            "text": "Lift Every Voice. Tenors went flat again on “brought us”, the climb, same as last week, and by the top G we’re in a different key.",
+            "to": "lift-23"
+          },
+          {
+            "id": "line-4",
+            "text": "And everybody sags in the low bit before that, “song full of the faith”, it just goes grey.",
+            "to": "lift-16"
+          },
+          {
+            "id": "line-5",
+            "text": "The end’s lovely though, “let us march on”. Leave it alone.",
+            "to": "lift-28"
+          },
+          {
+            "id": "line-6",
+            "text": "Um. In dulci jubilo."
+          },
+          {
+            "id": "line-7",
+            "text": "Tenors, second “Alpha”… no, the first one, where they’ve got that little rest. Nobody trusts it except Alun, and the rest come in on him.",
+            "to": "dulci-25"
+          },
+          {
+            "id": "line-8",
+            "text": "Altos went down for the low A and it wasn’t there.",
+            "to": "dulci-23"
+          },
+          {
+            "id": "line-9",
+            "text": "Basses are running away with the quavers just before that, “gremio”.",
+            "to": "dulci-22"
+          },
+          {
+            "id": "line-10",
+            "text": "Wachet auf’s coming on. Sopranos still snatch at the top G in bar four.",
+            "to": "wachet-4"
+          },
+          {
+            "id": "line-11",
+            "text": "The other one, before “Hochzeit”, was clean, so I think we can rub that out.",
+            "to": "wachet-15"
+          },
+          {
+            "id": "line-12",
+            "text": "The Christmas Oratorio one is learnt. Don’t touch it till December.",
+            "to": "krippen-0"
+          },
+          {
+            "id": "line-13",
+            "text": "The madrigal. First page is solid, bar the tenors, who are still late at four.",
+            "to": "allor-4"
+          },
+          {
+            "id": "line-14",
+            "text": "“Perché da noi”, they’re all in their copies, it’s like three separate trains.",
+            "to": "allor-11"
+          },
+          {
+            "id": "line-15",
+            "text": "And it fell apart in the bit before the slow bit, altos and tenors, I had to stop.",
+            "to": "allor-30"
+          },
+          {
+            "id": "line-16",
+            "text": "So next week start with Lift, while they’re fresh.",
+            "item": "first"
+          },
+          {
+            "id": "line-17",
+            "text": "Oh, and ask Comfort about the raffle.",
+            "item": "notices"
+          }
+        ]
+      }
+    ],
+    "marks": [
+      {
+        "id": "lift-23",
+        "piece": "lift",
+        "from": 23,
+        "to": 24,
+        "voices": "T",
+        "words": "flat! lift the F♯",
+        "came": [
+          {
+            "on": "2026-10-08",
+            "said": "Tenors are flat going up to that F sharp in Lift."
+          },
+          {
+            "on": "2026-10-22",
+            "said": "Tenors again, “brought us”, nearly a semitone down by the top."
+          },
+          {
+            "on": "2026-10-29",
+            "said": "Lift, tenors flat on the climb. I need Alun to hold it."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "Lift Every Voice. Tenors went flat again on “brought us”, the climb, same as last week, and by the top G we’re in a different key."
+          }
+        ]
+      },
+      {
+        "id": "lift-16",
+        "piece": "lift",
+        "from": 16,
+        "to": 19,
+        "voices": "SATB",
+        "words": "sing it, don’t say it",
+        "came": [
+          {
+            "on": "2026-10-29",
+            "said": "Low unison in Lift has no tone in it, they’re speaking it."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "And everybody sags in the low bit before that, “song full of the faith”, it just goes grey."
+          }
+        ]
+      },
+      {
+        "id": "lift-28",
+        "piece": "lift",
+        "from": 28,
+        "to": 31,
+        "voices": "SATB",
+        "words": "lovely, leave alone",
+        "good": true,
+        "came": [
+          {
+            "on": "2026-11-05",
+            "said": "The end’s lovely though, “let us march on”. Leave it alone."
+          }
+        ]
+      },
+      {
+        "id": "lift-10",
+        "piece": "lift",
+        "from": 10,
+        "to": 10,
+        "voices": "A",
+        "words": "G flat!",
+        "came": [
+          {
+            "on": "2026-09-24",
+            "said": "Altos sang G natural in “high as the listening skies”, every time."
+          },
+          {
+            "on": "2026-10-01",
+            "said": "Altos, G flat, still."
+          }
+        ],
+        "gone": "2026-10-15"
+      },
+      {
+        "id": "lift-0",
+        "piece": "lift",
+        "from": 0,
+        "to": 1,
+        "voices": "SATB",
+        "words": "upbeat together",
+        "came": [
+          {
+            "on": "2026-09-17",
+            "said": "Lift, the upbeat is a mess, half of them come in on “voice”."
+          }
+        ],
+        "gone": "2026-10-01"
+      },
+      {
+        "id": "lift-11",
+        "piece": "lift",
+        "from": 11,
+        "to": 11,
+        "voices": "B",
+        "words": "don’t scoop",
+        "came": [
+          {
+            "on": "2026-10-15",
+            "said": "Basses scoop the octave in “list’ning skies”."
+          },
+          {
+            "on": "2026-10-22",
+            "said": "Basses still sliding down that octave."
+          }
+        ],
+        "gone": "2026-10-29"
+      },
+      {
+        "id": "allor-4",
+        "piece": "allor",
+        "from": 4,
+        "to": 5,
+        "voices": "T",
+        "words": "in on 4!",
+        "came": [
+          {
+            "on": "2026-10-15",
+            "said": "Tenors missed their first entry in the madrigal, twice."
+          },
+          {
+            "on": "2026-10-29",
+            "said": "Tenors late at bar four again, waiting for each other."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "The madrigal. First page is solid, bar the tenors, who are still late at four."
+          }
+        ],
+        "message": "msg17"
+      },
+      {
+        "id": "allor-11",
+        "piece": "allor",
+        "from": 11,
+        "to": 13,
+        "voices": "ATB",
+        "words": "heads up",
+        "came": [
+          {
+            "on": "2026-10-22",
+            "said": "“Perché da noi” in the madrigal, nobody is listening to anybody."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "“Perché da noi”, they’re all in their copies, it’s like three separate trains."
+          }
+        ]
+      },
+      {
+        "id": "allor-30",
+        "piece": "allor",
+        "from": 30,
+        "to": 31,
+        "voices": "AT",
+        "words": "hold on to each other",
+        "came": [
+          {
+            "on": "2026-11-05",
+            "said": "And it fell apart in the bit before the slow bit, altos and tenors, I had to stop."
+          }
+        ],
+        "unsure": {
+          "other": [34, 35],
+          "why": "Both lead into long notes, “questa” at 32 and “rosa” at 36, with altos and tenors moving over each other."
+        }
+      },
+      {
+        "id": "allor-16",
+        "piece": "allor",
+        "from": 16,
+        "to": 17,
+        "voices": "A",
+        "words": "even quavers",
+        "came": [
+          {
+            "on": "2026-10-01",
+            "said": "Altos rush the quavers in the madrigal, the second “perché”."
+          },
+          {
+            "on": "2026-10-08",
+            "said": "Altos’ quavers, better, still not even."
+          }
+        ],
+        "gone": "2026-10-22"
+      },
+      {
+        "id": "allor-38",
+        "piece": "allor",
+        "from": 38,
+        "to": 38,
+        "voices": "B",
+        "words": "B flat",
+        "came": [
+          {
+            "on": "2026-10-08",
+            "said": "Basses, B flat at “verdetto”, or whatever it is, bar thirty-eight."
+          }
+        ],
+        "gone": "2026-10-15"
+      },
+      {
+        "id": "wachet-4",
+        "piece": "wachet",
+        "from": 4,
+        "to": 4,
+        "voices": "S",
+        "words": "float the G",
+        "came": [
+          {
+            "on": "2026-10-01",
+            "said": "Sopranos snatch the top G in Wachet auf, bar four."
+          },
+          {
+            "on": "2026-10-22",
+            "said": "Top G in bar four, snatched."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "Wachet auf’s coming on. Sopranos still snatch at the top G in bar four."
+          }
+        ]
+      },
+      {
+        "id": "wachet-15",
+        "piece": "wachet",
+        "from": 15,
+        "to": 15,
+        "voices": "S",
+        "words": "float the G",
+        "came": [
+          {
+            "on": "2026-10-22",
+            "said": "And the other top G, “zu der Hochzeit”, the same."
+          },
+          {
+            "on": "2026-10-29",
+            "said": "The G before “Hochzeit”, still a bit of a grab."
+          }
+        ],
+        "gone": "2026-11-05",
+        "goneSaid": "The other one, before “Hochzeit”, was clean, so I think we can rub that out."
+      },
+      {
+        "id": "wachet-14",
+        "piece": "wachet",
+        "from": 14,
+        "to": 14,
+        "voices": "B",
+        "words": "A♮ B♮",
+        "came": [
+          {
+            "on": "2026-10-08",
+            "said": "Basses won’t believe the A natural, B natural in Wachet, bar fourteen."
+          },
+          {
+            "on": "2026-10-15",
+            "said": "Basses, fourteen, one of them has it."
+          }
+        ],
+        "gone": "2026-10-29"
+      },
+      {
+        "id": "wachet-11",
+        "piece": "wachet",
+        "from": 11,
+        "to": 11,
+        "voices": "A",
+        "words": "don’t wait",
+        "came": [
+          {
+            "on": "2026-10-15",
+            "said": "Altos drag the off-beats at “auf, die Lampen”."
+          }
+        ],
+        "gone": "2026-10-22"
+      },
+      {
+        "id": "krippen-0",
+        "piece": "krippen",
+        "from": 0,
+        "to": 10,
+        "voices": "SATB",
+        "words": "learnt. not till December",
+        "good": true,
+        "came": [
+          {
+            "on": "2026-10-29",
+            "said": "“Ich steh” is learnt, I think. Hear it once more."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "The Christmas Oratorio one is learnt. Don’t touch it till December."
+          }
+        ]
+      },
+      {
+        "id": "krippen-5",
+        "piece": "krippen",
+        "from": 5,
+        "to": 5,
+        "voices": "A",
+        "words": "D♯",
+        "came": [
+          {
+            "on": "2026-09-24",
+            "said": "Altos, D sharp at the end of bar five, they sing D."
+          }
+        ],
+        "gone": "2026-10-08"
+      },
+      {
+        "id": "dulci-25",
+        "piece": "dulci",
+        "from": 25,
+        "to": 26,
+        "voices": "T",
+        "words": "trust the rest",
+        "came": [
+          {
+            "on": "2026-10-15",
+            "said": "Tenors late off the quaver rest at “Alpha”."
+          },
+          {
+            "on": "2026-10-29",
+            "said": "In dulci, tenors scared of the rest at twenty-five."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "Tenors, second “Alpha”… no, the first one, where they’ve got that little rest. Nobody trusts it except Alun, and the rest come in on him."
+          }
+        ]
+      },
+      {
+        "id": "dulci-23",
+        "piece": "dulci",
+        "from": 23,
+        "to": 24,
+        "voices": "A",
+        "words": "low A, then C♯",
+        "came": [
+          {
+            "on": "2026-10-22",
+            "said": "Altos have lost the low A in dulci, and then the C sharp goes too."
+          },
+          {
+            "on": "2026-11-05",
+            "said": "Altos went down for the low A and it wasn’t there."
+          }
+        ]
+      },
+      {
+        "id": "dulci-22",
+        "piece": "dulci",
+        "from": 22,
+        "to": 22,
+        "voices": "B",
+        "words": "don’t run",
+        "came": [
+          {
+            "on": "2026-11-05",
+            "said": "Basses are running away with the quavers just before that, “gremio”."
+          }
+        ]
+      },
+      {
+        "id": "dulci-11",
+        "piece": "dulci",
+        "from": 11,
+        "to": 12,
+        "voices": "SATB",
+        "words": "one breath",
+        "came": [
+          {
+            "on": "2026-09-24",
+            "said": "They breathe in the middle of “Wonne”."
+          }
+        ],
+        "gone": "2026-10-08"
+      },
+      {
+        "id": "dulci-18",
+        "piece": "dulci",
+        "from": 18,
+        "to": 18,
+        "voices": "T",
+        "words": "big leap, light",
+        "came": [
+          {
+            "on": "2026-10-01",
+            "said": "Tenors thump the leap in “als die Sonne”."
+          },
+          {
+            "on": "2026-10-08",
+            "said": "Tenor leap, bar eighteen, still thumped."
+          }
+        ],
+        "gone": "2026-10-22"
+      }
+    ],
+    "evenings": [
+      {
+        "date": "2026-09-17",
+        "here": 32,
+        "items": [
+          {
+            "piece": "lift",
+            "from": 0,
+            "to": 15,
+            "minutes": 30
+          },
+          {
+            "piece": "krippen",
+            "from": 0,
+            "to": 10,
+            "minutes": 25
+          },
+          {
+            "piece": "lift",
+            "from": 16,
+            "to": 31,
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "date": "2026-09-24",
+        "here": 30,
+        "items": [
+          {
+            "piece": "krippen",
+            "from": 0,
+            "to": 10,
+            "minutes": 25
+          },
+          {
+            "piece": "dulci",
+            "from": 0,
+            "to": 16,
+            "minutes": 30
+          },
+          {
+            "piece": "lift",
+            "from": 0,
+            "to": 15,
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "date": "2026-10-01",
+        "here": 25,
+        "items": [
+          {
+            "piece": "lift",
+            "from": 0,
+            "to": 15,
+            "minutes": 15
+          },
+          {
+            "piece": "wachet",
+            "from": 1,
+            "to": 8,
+            "minutes": 20
+          },
+          {
+            "piece": "allor",
+            "from": 1,
+            "to": 18,
+            "minutes": 25
+          },
+          {
+            "piece": "dulci",
+            "from": 9,
+            "to": 24,
+            "minutes": 10
+          }
+        ]
+      },
+      {
+        "date": "2026-10-08",
+        "here": 27,
+        "items": [
+          {
+            "piece": "allor",
+            "from": 16,
+            "to": 46,
+            "minutes": 20
+          },
+          {
+            "piece": "wachet",
+            "from": 9,
+            "to": 17,
+            "minutes": 15
+          },
+          {
+            "piece": "lift",
+            "from": 16,
+            "to": 31,
+            "minutes": 15
+          },
+          {
+            "piece": "krippen",
+            "from": 5,
+            "to": 10,
+            "minutes": 5
+          },
+          {
+            "piece": "dulci",
+            "from": 0,
+            "to": 18,
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "date": "2026-10-15",
+        "here": 26,
+        "items": [
+          {
+            "piece": "dulci",
+            "from": 17,
+            "to": 32,
+            "minutes": 20
+          },
+          {
+            "piece": "wachet",
+            "from": 9,
+            "to": 17,
+            "minutes": 15
+          },
+          {
+            "piece": "allor",
+            "from": 1,
+            "to": 46,
+            "minutes": 20
+          },
+          {
+            "piece": "lift",
+            "from": 8,
+            "to": 15,
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "date": "2026-10-22",
+        "here": 25,
+        "items": [
+          {
+            "piece": "allor",
+            "from": 11,
+            "to": 18,
+            "minutes": 15
+          },
+          {
+            "piece": "lift",
+            "from": 8,
+            "to": 31,
+            "minutes": 20
+          },
+          {
+            "piece": "wachet",
+            "from": 1,
+            "to": 17,
+            "minutes": 20
+          },
+          {
+            "piece": "dulci",
+            "from": 17,
+            "to": 32,
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "date": "2026-10-29",
+        "here": 29,
+        "items": [
+          {
+            "piece": "lift",
+            "from": 0,
+            "to": 31,
+            "minutes": 20
+          },
+          {
+            "piece": "wachet",
+            "from": 9,
+            "to": 17,
+            "minutes": 10
+          },
+          {
+            "piece": "allor",
+            "from": 1,
+            "to": 18,
+            "minutes": 15
+          },
+          {
+            "piece": "dulci",
+            "from": 25,
+            "to": 32,
+            "minutes": 10
+          },
+          {
+            "piece": "krippen",
+            "from": 0,
+            "to": 10,
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "date": "2026-11-05",
+        "here": 30,
+        "items": [
+          {
+            "piece": "lift",
+            "from": 0,
+            "to": 31,
+            "minutes": 20
+          },
+          {
+            "piece": "dulci",
+            "from": 17,
+            "to": 32,
+            "minutes": 15
+          },
+          {
+            "piece": "wachet",
+            "from": 1,
+            "to": 17,
+            "minutes": 15
+          },
+          {
+            "piece": "krippen",
+            "from": 0,
+            "to": 10,
+            "minutes": 5
+          },
+          {
+            "piece": "allor",
+            "from": 1,
+            "to": 46,
+            "minutes": 20
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "sent": "2026-11-05",
+        "voice": "T",
+        "piece": "lift",
+        "from": 23,
+        "to": 24,
+        "speed": 70,
+        "opened": ["gethin", "martin", "ian", "desmond"]
+      },
+      {
+        "sent": "2026-11-05",
+        "voice": "A",
+        "piece": "dulci",
+        "from": 23,
+        "to": 24,
+        "speed": 80,
+        "opened": ["ruth", "comfort", "agnieszka", "carys", "delyth", "gwen", "jean"]
+      }
+    ],
+    "plan": [
+      {
+        "id": "warm",
+        "label": "Warm up",
+        "minutes": 10
+      },
+      {
+        "id": "first",
+        "piece": "lift",
+        "from": 16,
+        "to": 22,
+        "minutes": 10,
+        "why": [
+          {
+            "say": "You said to start with Lift while they’re fresh.",
+            "first": true
+          }
+        ]
+      },
+      {
+        "id": "wachet",
+        "piece": "wachet",
+        "from": 1,
+        "to": 17,
+        "minutes": 13,
+        "why": [
+          {
+            "say": "Once through to the end, to hear that 15 is mended.",
+            "mark": "wachet-15",
+            "rubbed": true
+          }
+        ]
+      },
+      {
+        "id": "dulci-top",
+        "piece": "dulci",
+        "from": 0,
+        "to": 16,
+        "minutes": 12,
+        "why": [
+          {
+            "say": "It has had no time for a month."
+          }
+        ]
+      },
+      {
+        "id": "allor-top",
+        "piece": "allor",
+        "from": 1,
+        "to": 18,
+        "minutes": 15,
+        "why": [
+          {
+            "say": "Gethin asked for bar 4.",
+            "mark": "allor-4"
+          },
+          {
+            "say": "Best kept till Kwabena is in.",
+            "singer": "kwabena",
+            "reads": "late"
+          }
+        ]
+      },
+      {
+        "id": "dulci-end",
+        "piece": "dulci",
+        "from": 17,
+        "to": 32,
+        "minutes": 15
+      },
+      {
+        "id": "allor-stop",
+        "piece": "allor",
+        "from": 26,
+        "to": 36,
+        "minutes": 10,
+        "why": [
+          {
+            "say": "You had to stop here.",
+            "mark": "allor-30"
+          }
+        ]
+      },
+      {
+        "id": "notices",
+        "label": "Notices",
+        "minutes": 5,
+        "note": "Ask Comfort about the raffle."
+      }
+    ],
+    "left": [
+      {
+        "piece": "lift",
+        "from": 23,
+        "to": 24,
+        "why": [
+          {
+            "say": "The tenors’ climb wants Alun, who isn’t here. It goes home with them meanwhile.",
+            "singer": "alun",
+            "reads": "away"
+          },
+          {
+            "say": "It was left out for want of Alun, who is coming now.",
+            "singer": "alun",
+            "not": "away"
+          }
+        ]
+      },
+      {
+        "piece": "krippen",
+        "from": 0,
+        "to": 10,
+        "why": [
+          {
+            "say": "Learnt, you said, and not to be touched till December."
+          }
+        ]
+      }
+    ]
+  }
+}

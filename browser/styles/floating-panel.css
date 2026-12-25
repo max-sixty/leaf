@@ -92,7 +92,9 @@
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
-    bottom: calc(var(--lf-floating-gap) + var(--lf-safe-bottom));
+    --lf-fp-room: calc(100dvh - var(--lf-head-room) - var(--lf-safe-bottom));
+    --lf-fp-gap: var(--lf-floating-gap);
+    bottom: calc(var(--lf-fp-gap) + var(--lf-safe-bottom));
     --lf-fp-left: clamp(
       calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
       anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
@@ -100,6 +102,18 @@
     );
     font: var(--lf-font-compact);
     color: var(--lf-ink);
+  }
+  /* While the user types in or presses the panel and the window above an on-screen
+     keyboard holds less than a row plus its outer gaps (such as a small phone held
+     sideways), the outer gap gives way toward 0 so the card uses the room left. Gated
+     on `:is(:focus-within, :active)` so the resting panel never expands over a field
+     being typed on the page, while a tap on a panel control keeps it in place. */
+  .lf-floating-panel:is(:focus-within, :active) {
+    --lf-fp-gap: clamp(
+      0px,
+      (var(--lf-fp-room) - var(--lf-floating-row)) / 2,
+      var(--lf-floating-gap)
+    );
   }
   /* An on-screen keyboard lifts the panel only while the user types in it. Lifted for a
      box on the page, it would take the room that box and its words need, so it stays
@@ -128,9 +142,7 @@
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu. */
   .lf-fp-card {
-    --lf-fp-card-max-height: calc(
-      100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
-    );
+    --lf-fp-card-max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
     box-sizing: border-box;
     isolation: isolate;
     anchor-name: --lf-fp-panel;
@@ -157,15 +169,13 @@
      still uses the full viewport headroom. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
     --lf-fp-card-max-height: min(
-      calc(
-        100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) -
-          var(--lf-safe-bottom)
-      ),
+      calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap)),
       max(
         calc(
           var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
         ),
-        80dvh
+        80dvh,
+        var(--lf-floating-row)
       )
     );
   }
@@ -219,6 +229,7 @@
     align-items: flex-end;
     gap: 2px;
     padding: var(--lf-thread-pad);
+    margin-block-end: min(0px, (var(--lf-fp-room) - var(--lf-floating-row)) / 2);
     box-sizing: border-box;
     position: relative;
   }
@@ -262,6 +273,15 @@
     align-items: center;
     gap: 0.35em;
     color: var(--lf-quiet);
+    > .lf-compose-press {
+      flex: none;
+    }
+    &.lf-fp-error-line {
+      color: var(--lf-danger-ink);
+      > [data-lf-voice] {
+        cursor: pointer;
+      }
+    }
   }
   .lf-fp-row:has(> .lf-fp-ready) {
     flex-wrap: wrap;
@@ -1259,6 +1279,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
+    overflow: clip;
   }
   .lf-fp-opened > :not(.lf-fp-stage) {
     flex-shrink: 0;
@@ -1307,6 +1328,14 @@
   .lf-fp-head > .lf-fp-aux {
     flex: none;
     margin-inline-start: auto;
+  }
+  /* When a narrow phone holds both Next unread and the sibling-thread switcher, wrap the
+     thread presses within the card rather than letting them run past its edge. */
+  .lf-fp-head > .lf-fp-thread-controls:has(.lf-margin-preview-nav) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: max(2px, 2 * var(--lf-reach-room));
   }
   /* A list's tabs stand on the row, which their growing view never moves, and read
      with the view they steer, above the row's hairline. Their reach stops short of the

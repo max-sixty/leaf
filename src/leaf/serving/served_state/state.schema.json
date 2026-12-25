@@ -1629,7 +1629,7 @@
             "ok": { "const": true },
             "event": { "$ref": "#/$defs/Event" },
             "needs_reply": {
-              "description": "Whether the event owes the agent an answer: its update's task stands among those the agent owes an answer (`tasks.update_task`).",
+              "description": "Whether a turn starts for the event: it owes the agent an answer, or its verb asks the agent to act (`event_endpoint.with_state`).",
               "type": "boolean"
             },
             "state": { "anyOf": [{ "$ref": "#" }, { "$ref": "#/$defs/Tail" }] }

@@ -627,7 +627,7 @@ field should stay above the keyboard.
 
 Safari has no caret browsing, so the keyboard can't select words to comment on
 (`panel/page-keys/page.ts`, `browser.caret`). An age an author wrote takes a Go-to hint
-that shows its time (`go-to-sequence.ts`, `pageAges`). An age a widget wrote, a
+that shows its time (`go-to-targets.ts`, `pageAges`). An age a widget wrote, a
 message's time, and the time of a row reached by arrows have no keyboard route there.
 Recheck: collapse the selection in a paragraph, press F7 and ArrowRight, and read
 whether `getSelection().focusOffset` moved.
@@ -665,9 +665,9 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
-### Selecting words inside a button in WebKit
+### Selecting words inside a button by mouse in WebKit
 
-WebKit starts no text selection inside a form control. So a control whose label is the
+WebKit starts no text selection inside a form control under a mouse. So a control whose label is the
 page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 `selectableAttributes`). Recheck by double-clicking a word in a `<button>` styled
 `user-select: text` and reading the selection.

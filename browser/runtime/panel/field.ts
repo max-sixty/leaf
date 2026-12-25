@@ -9,7 +9,7 @@
    (`leavesReply`). */
 import { leavePageModes } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
@@ -87,7 +87,13 @@ import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, type WalkStops } from "../records/walk-pips.js";
 import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
 import { walkLeads } from "../records/walks.js";
-import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
+import {
+  errorFace,
+  errorOver,
+  errorsAtom,
+  Errors,
+  lineError,
+} from "../transport/errors.js";
 import { reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
@@ -99,7 +105,7 @@ import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
-import { goToWords } from "./page-keys/go-to-sequence.js";
+import { goToAtom, goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
@@ -293,6 +299,7 @@ export function createField({
     return get(errorsAtom).filter(
       (error) =>
         !error.passed &&
+        !error.line &&
         error.subject === null &&
         (error.draft === null || !shownIn(error.draft, get)),
     );
@@ -367,6 +374,17 @@ export function createField({
       hasFieldDraft(get) ||
       writesIn(get, PAGE_DRAFT);
     return taken ? pageWaits(get) : null;
+  }
+  // The error the panel says over its field (transport/errors.js, `lineError`).
+  function errorLine(get: AtomRead) {
+    const error = lineError(get);
+    return (
+      error && {
+        id: error.id,
+        words: error.message,
+        action: error.press?.stands(get) ? error.press.action : null,
+      }
+    );
   }
   function standing(get: AtomRead) {
     return STANDING_PARTS.map(([, words]) => words(get)).filter(
@@ -667,6 +685,7 @@ export function createField({
       // presses as the head line's (`PressedReopen`).
       reopens: isPress(now.end) && "reopens" in now.end,
       ready: covered(get),
+      error: errorLine(get),
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
@@ -743,13 +762,16 @@ export function createField({
   // the next one quotes afresh, and a click no press began, as an assistive tool sends,
   // takes no words from it.
   let quoted: ReturnType<typeof offeredWords.peek> = null;
-  const onPageField = (event: Event) => {
-    const input = fieldEditor(PAGE_BOX);
-    if (!input || !event.composedPath().includes(input)) return false;
+  // The field's editor, or the one in its part `seat`, where a press landed in it and on
+  // no control it holds.
+  const pressedEditor = (event: Event, seat = "") => {
+    const input = fieldEditor(seat);
+    if (!input || !event.composedPath().includes(input)) return null;
     const target = event.target;
-    return !(
-      target instanceof Element && target.closest(".lf-stop-press, .lf-compose-press")
-    );
+    return target instanceof Element &&
+      target.closest(".lf-stop-press, .lf-compose-press")
+      ? null
+      : input;
   };
   // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
@@ -762,7 +784,8 @@ export function createField({
     const off = new AbortController();
     const { signal } = off;
     const quoteWords = (event: PointerEvent) => {
-      const quotes = onPageField(event) && readAtom(reading).says === "selection";
+      const quotes =
+        pressedEditor(event, PAGE_BOX) && readAtom(reading).says === "selection";
       quoted = quotes ? offeredWords.peek() : null;
     };
     const holdWords = (event: MouseEvent) => {
@@ -770,11 +793,17 @@ export function createField({
       event.preventDefault();
       event.stopPropagation();
     };
-    const commentOnQuoted = (event: MouseEvent) => {
+    // A press while Go-to stands, when the field takes no words, enters the editor, which
+    // ends Go-to (page-keys/go-to-sequence.ts).
+    const enterPressed = (event: MouseEvent) => {
       const words = quoted;
       quoted = null;
-      if (words && !pressIsKeyboardActivation(event) && onPageField(event))
+      if (words && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
         commentOnWords(words);
+      else if (readAtom(goToAtom)) {
+        const editor = pressedEditor(event);
+        if (editor) focusDestination(editor, "press");
+      }
     };
     // The user's first edit in the field passes every error it could say to the menu's
     // list, read before the edit changes what it could say. The user chose this. The
@@ -791,7 +820,7 @@ export function createField({
     };
     field.addEventListener("pointerdown", quoteWords, { signal, capture: true });
     field.addEventListener("mousedown", holdWords, { signal, capture: true });
-    field.addEventListener("click", commentOnQuoted, { signal });
+    field.addEventListener("click", enterPressed, { signal });
     field.addEventListener("beforeinput", readPassing, { signal, capture: true });
     field.addEventListener("input", pass, { signal, capture: true });
     const input = () => fieldEditor(PAGE_BOX);

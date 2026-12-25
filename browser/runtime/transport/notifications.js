@@ -212,7 +212,7 @@ export class Notifications extends Context.Service
  ()("leaf/Notifications") {
   /** The service, whose seat gives way to words of the user's own while `yieldsTo`
    *  reads true, as the field's Go-to words while the sequence waits
-   *  (panel/page-keys/go-to-sequence.js, `goToWords`): news waits behind them, and news
+   *  (panel/page-keys/go-to-state.ts, `goToWords`): news waits behind them, and news
    *  standing when they come waits again until they go. */
   static          layer = (yieldsTo                            ) =>
     Layer.effect(

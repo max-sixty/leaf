@@ -49,6 +49,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1204,6 +1205,99 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     page.mouse.up()
     chips = explorer.get_by_role("button", name=re.compile("^(Distance|Orbit) .*[0-9]"))
     expect(chips).to_have_count(2)
+
+
+def test_planet_explorer_pinch_zooms_without_filtering(chromium_browser, serve):
+    """A single-finger drag across the scatter plot or histogram bars filters planets,
+    and adding a second finger to pinch zooms the page and restores all 5,840 planets."""
+    url = serve(named_source("data-explorer"))
+
+    def pinch_target(selector):
+        page = open_page(
+            chromium_browser,
+            url,
+            context=chromium_browser.new_context(
+                viewport={"width": 411, "height": 806}, has_touch=True, is_mobile=True
+            ),
+        )
+        target = page.locator(selector).first
+        target.scroll_into_view_if_needed()
+        box = target.bounding_box()
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        cdp = devtools(page)
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchStart", "touchPoints": [{"x": cx - 25, "y": cy, "id": 1}]},
+        )
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchMove", "touchPoints": [{"x": cx - 55, "y": cy, "id": 1}]},
+        )
+        showing = page.locator("#planets .count strong")
+        expect(showing).not_to_have_text("5,840")
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart",
+                "touchPoints": [
+                    {"x": cx - 55, "y": cy, "id": 1},
+                    {"x": cx + 25, "y": cy, "id": 2},
+                ],
+            },
+        )
+        for step in range(1, 9):
+            r = 40 + 80 * step / 8
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove",
+                    "touchPoints": [
+                        {"x": cx - r, "y": cy, "id": 1},
+                        {"x": cx + r, "y": cy, "id": 2},
+                    ],
+                },
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_function("() => visualViewport.scale > 1")
+        rendered(page)
+        expect(showing).to_have_text("5,840")
+
+    pinch_target("#planets .plot")
+    pinch_target("#planets .bars")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_planet_explorer_table_keeps_planet_names_under_zoom(request, serve, engine):
+    """At 150% phone zoom (274px wide), every planet row still shows its name cleanly
+    above its values with no horizontal overflow."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("data-explorer")),
+        context=eng.new_context(viewport={"width": 274, "height": 538}),
+    )
+    page.locator("#planets .table").scroll_into_view_if_needed()
+    measured = page.evaluate(
+        """() => {
+          const table = document.querySelector('#planets .table');
+          const rows = [...table.querySelectorAll('.row:not(.names)')].slice(0, 5).map(row => {
+            const name = row.querySelector('.c-name').getBoundingClientRect();
+            const others = [...row.children]
+              .filter(el => !el.classList.contains('c-name') && getComputedStyle(el).display !== 'none')
+              .map(el => el.getBoundingClientRect());
+            const overlaps = others.some(
+              o => name.left < o.right && o.left < name.right && name.top < o.bottom && o.top < name.bottom,
+            );
+            return { width: Math.round(name.width), overlaps };
+          });
+          return { overflow: table.scrollWidth - table.clientWidth, rows };
+        }"""
+    )
+    assert measured["overflow"] <= 0, measured
+    assert len(measured["rows"]) == 5
+    assert all(
+        row["width"] >= 100 and not row["overlaps"] for row in measured["rows"]
+    ), measured
 
 
 def reset_drawn(playground):

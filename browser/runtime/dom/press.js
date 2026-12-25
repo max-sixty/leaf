@@ -1,9 +1,10 @@
 /* Compiled from press.ts by build/typescript.mjs; edit that file. */ /* Primary pointer press tracking and light-dismissal ("press away").
 
-   This module keeps the one reading of the press in progress (`pressing`, `onPress`),
-   from its `pointerdown` through the compatibility events its release owes, and owns
-   per-press records (`pressRecords`), release-click claiming (`claimReleaseClick`),
-   control stand-ins (`standsFor`), and light dismissal (`onPressAway`).
+   This module keeps the one reading of the press in progress (`pressing`, `onPress`,
+   `afterPress`), from its `pointerdown` through the compatibility events its release
+   owes, and owns per-press records (`pressRecords`), release-click claiming
+   (`claimReleaseClick`), control stand-ins (`standsFor`), and light dismissal
+   (`onPressAway`).
 
    Rejected: each owner keeping its own press tracker, which is how holds came to read
    the in-between node a label press goes through, and how owners came to wait out a
@@ -94,6 +95,14 @@ export const onPress = (
 ) => {
   pressReaders.add(read);
   return () => pressReaders.delete(read);
+};
+/** Runs `then` once the press under way is over, or now where there is none. What the user
+ *  is pressing has to stand where it was until its click arrives, so what a press's own
+ *  move of the caret would change under it waits by this. */
+export const afterPress = (then            ) => {
+  const under = pressing();
+  if (under) under.overs.push(then);
+  else then();
 };
 
 

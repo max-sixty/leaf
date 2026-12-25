@@ -462,7 +462,8 @@ const reading = (
           theirs.some(
             (node) =>
               node !== host &&
-              host.contains(node) && !forms().some((form) => form.contains(node)),
+              host.contains(node) &&
+              !forms().some((form) => form.contains(node)),
           ) ||
           !canPicture(host, outcomes.length)
         )

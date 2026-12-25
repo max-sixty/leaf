@@ -558,7 +558,7 @@ lf-playground[controls] > .lf-playground-pictures {
   box-shadow:
     0 0 0 1px var(--lf-border),
     var(--lf-raise-2);
-  font: var(--lf-font-tip);
+  font: var(--lf-font-small);
   overflow: clip;
   pointer-events: none;
 }
@@ -585,18 +585,20 @@ lf-playground[controls] > .lf-playground-pictures {
 }
 .lf-playground-picture {
   position: relative;
+  box-sizing: content-box;
   margin-block-end: 6px;
   overflow: clip;
+  border: 2px solid var(--lf-border);
   border-radius: var(--lf-r);
-  outline: 1px solid var(--lf-border);
-  background: var(--lf-paper);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
 
   [data-lf-pointed] > & {
-    outline: 2px dashed var(--lf-accent);
-    outline-offset: 1px;
+    border-color: var(--lf-accent);
+    border-style: dashed;
   }
   [data-lf-playground-stands] > & {
-    outline: 2px solid var(--lf-accent);
-    outline-offset: 1px;
+    border-color: var(--lf-accent);
+    border-style: solid;
   }
 }

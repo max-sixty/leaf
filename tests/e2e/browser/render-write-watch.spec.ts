@@ -308,12 +308,14 @@ test("only the script that hangs a playground's pictures may put a value back", 
     roundTrip(alone!);
   });
   const failures = await consumeBrowserErrors(page, { code: "unchanged-write" });
-  expect(failures.map(({ values }) => [values["what"], values["node"]]).sort()).toEqual([
-    ["children", ["p#alone"]],
-    ["children", ["p#restated"]],
-    ["title", ["p#alone"]],
-    ["title", ["p#restated"]],
-  ]);
+  expect(failures.map(({ values }) => [values["what"], values["node"]]).sort()).toEqual(
+    [
+      ["children", ["p#alone"]],
+      ["children", ["p#restated"]],
+      ["title", ["p#alone"]],
+      ["title", ["p#restated"]],
+    ],
+  );
 });
 
 test("shadow observation does not retain discarded components", async ({

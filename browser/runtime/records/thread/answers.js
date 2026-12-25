@@ -16,7 +16,8 @@
      arrived in sight. Where that start is already out of sight above, as when the user
      has read to the end of a long reply, it keeps the start of what arrived. A box that
      would pass that start stays where it is, and moves only to clear the message above
-     of New reply. The thread places what arrives once the box stands at its size
+     of New reply. So does a box in which the mouse rests on a control, such as Copy on
+     the last message, which the user may be about to press. The thread places what arrives once the box stands at its size
      (`settled`). Later growth, as when a picture in the last reply loads, is the box's to
      follow, and it asks first whether the thread holds it back (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
@@ -34,15 +35,16 @@ import {
   stepTo,
   SCROLL_SLACK,
   scrollLimit,
-  scrollToEnd,
   watchHeld,
 } from "../../dom/scrolling.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
+import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { carried, showsContents } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock,                       } from "../../dom/motion.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
+import { PRESSES } from "../../dom/control-selectors.js";
 import { wholeThread } from "./selectors.js";
 import { endThreadLanding } from "./reply-landing.js";
 import { transcriptMessage,                    } from "./held-news.js";
@@ -222,11 +224,14 @@ export function threadAnswers({
     // wheels.
     const top = scroller.scrollTop;
     const places =
-      !stands && !readerScrolls(scroller) && stood.limit - top <= SCROLL_SLACK;
+      !stands &&
+      !readerScrolls(scroller) &&
+      !underPointer()?.matches(PRESSES) &&
+      stood.limit - top <= SCROLL_SLACK;
     const next = above.nextElementSibling;
     const from =
       !headInSight(above, scroller) && next instanceof HTMLElement ? next : above;
-    if (places && fitsFrom(from, scroller)) scrollToEnd(scroller);
+    if (places && fitsFrom(from, scroller)) stepTo(scroller, scrollLimit(scroller));
     look();
     if (places) reveal = stands ? { above, top } : null;
   }

@@ -327,6 +327,66 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
   });
 });
 
+for (const surface of ["panel", "card"] as const)
+  test(
+    `an answer comes into sight with the mouse left on the thread (${surface})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = appendComment(served, "Fit the north bracket.", {
+        anchor: { element: "h-how" },
+      });
+      appendAgentReply(
+        served,
+        root,
+        Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+      );
+      const mine = appendUserReply(served, root, "And the south one?").id;
+      await openPage(page, served.url);
+      if (surface === "card") await markerFor(page, "h-how").click();
+      const thread =
+        surface === "card" ? marginCard(page, root) : await openPanelThread(page, root);
+      const asked = byEvent(thread, mine);
+      await asked.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      const answered = async (words: string) => {
+        appendAgentReply(served, mine, words);
+        await told(page);
+        await rendered(page);
+        return thread.getByText(words);
+      };
+
+      await asked.locator(".lf-msg-text").hover();
+      await expect(await answered("Both brackets are fitted.")).toBeInViewport({
+        ratio: 1,
+      });
+    },
+  );
+
+test("an answer leaves the control under the mouse where it is, and New reply says it came", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Fit the north bracket.");
+  appendAgentReply(
+    served,
+    root,
+    Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+  );
+  const mine = appendUserReply(served, root, "And the south one?").id;
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, root);
+  const edit = byEvent(thread, mine).locator(".lf-msg-edit");
+  await edit.hover();
+  await scrollSettled(page);
+  const before = (await edit.boundingBox())!;
+  appendAgentReply(served, mine, "Both brackets are fitted.");
+  await told(page);
+  await expect(thread.locator(".lf-new-reply")).toBeInViewport({ ratio: 1 });
+  expectClose((await edit.boundingBox())!.y, before.y, 0.5);
+});
+
 test.describe("panel reply arrival continuity and undo", () => {
   test.use({ watchShifts: false });
 

@@ -126,7 +126,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { tagsDeclaring } from "../state/registry.js";
+import { PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
@@ -518,20 +518,15 @@ const caretPlace = (node         )               => {
 // where the hit test finds nothing, and whether the user sees the control is
 // `placeOf`'s to answer. On Leaf's own surfaces the pointer also names the box a click
 // there would focus, so a card read with the pointer resting on its words is kept as
-// the card focus is on would be. On the page it names a control, or the part of a question
-// it rests on, whose answers take a press anywhere on them, so an answer added above it
-// brings no other answer under the pointer. It names nothing else: a block under the
-// pointer in a second column would otherwise hold that column and move the words read in
-// the first.
+// the card focus is on would be. On the page it names a control, by the whole box that takes
+// its press, as an option of a question does, and nothing else: a block under the pointer in
+// a second column would otherwise hold that column and move the words read in the first.
 export const underPointer = () => {
   const { x, y } = pointerRestsAt();
   const hit = document.elementFromPoint(x, y);
-  const boxes = tagsDeclaring((entry) => entry.awaits).flatMap((tag) => [
-    tag,
-    `${tag} [id]`,
-  ]);
+  const boxes = [PRESSES, PRESS_FACE];
   if (inChrome(hit)) boxes.push("[tabindex]");
-  return hit?.closest([PRESSES, ...boxes].join()) ?? null;
+  return hit?.closest(boxes.join()) ?? null;
 };
 /** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
  *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a

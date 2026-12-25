@@ -549,7 +549,7 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
       if (owed.length > 0) {
         return yield* new RefusedError({
           reason:
-            `${formatUnanswered(owed, canonicalDir, { of: "acknowledged" })}; ` +
+            `${formatUnanswered(owed, canonicalDir, "acknowledged ")}; ` +
             `answer before closing. ${ANSWER_INSTRUCTION}`,
         });
       }

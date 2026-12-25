@@ -382,7 +382,7 @@ export class HookTransport extends Context.Service<
           );
           if (owed.length > 0) {
             reasons.push([
-              `${plan.page}: ${formatUnanswered(owed, plan.page, { of: "acknowledged" })}.`,
+              `${plan.page}: ${formatUnanswered(owed, plan.page, "acknowledged ")}.`,
               ANSWER_INSTRUCTION,
             ]);
           }

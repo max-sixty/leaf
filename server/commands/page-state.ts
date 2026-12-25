@@ -20,7 +20,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import type { Claims } from "../agents/claims";
 import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { mayAnswer } from "../agents/page-ops";
+import { loggedHere } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { drawVisuals } from "../pages/drawing";
 import { resultCommand } from "../platform/command-result";
@@ -70,7 +70,6 @@ import {
   type DrawnVisualPart,
   drawnVisuals,
 } from "../records/render-reading";
-import { loggedId } from "../records/source-checks";
 import { type WorkRecord, answered, isOpen } from "../records/standing";
 import { seenRevision, unreadContent } from "../records/tasks-workflows";
 import {
@@ -1300,12 +1299,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
         );
 
         if (subject === null) {
-          const held = loggedId(
-            ctx.pageDir,
-            ctx.work,
-            target,
-            yield* mayAnswer(ctx.pageDir),
-          );
+          const held = yield* loggedHere(ctx.pageDir, ctx.work, target);
           return yield* new RefusedError({
             reason:
               `${formatQuoted(target)} names no thread or widget on this page` +

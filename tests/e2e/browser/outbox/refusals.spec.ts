@@ -28,6 +28,7 @@ import {
   act,
   actions,
   cardsIn,
+  consoleSays,
   failReadingCommit,
   injected,
   moveCard,
@@ -310,8 +311,6 @@ test("a refusal does not overlay an accepted attempt already in the log", async 
   // there, not as though it were newest.
   const served = await serve(BOARD_PAGE);
   await openPage(page, served.url);
-  const consoleSays = (words: string) =>
-    page.waitForEvent("console", (message) => message.text().includes(words));
 
   let reads: "hold" | "refuse" | "pass" = "hold";
   const prompted = Promise.withResolvers<Route>();
@@ -332,14 +331,14 @@ test("a refusal does not overlay an accepted attempt already in the log", async 
   await page.route("**/api/event", failAnswer);
 
   // The read the append prompts is held, so this report can only be the answer's.
-  const answerFailed = consoleSays("injected event commit fault");
+  const answerFailed = consoleSays(page, "injected event commit fault");
   await moveCard(page, "card-heater", "ArrowRight");
   await answerFailed;
   await roundTrip(page);
   const read = await prompted.promise;
   const { response, body: state } = await fetchWholeState<{ reading: string }>(read);
   await failReadingCommit(page, state.reading, "injected read commit fault");
-  const readFailed = consoleSays("injected read commit fault");
+  const readFailed = consoleSays(page, "injected read commit fault");
   await read.fulfill({ status: response.status(), json: state });
   await readFailed;
   const heater = page.locator("#col-done #card-heater");

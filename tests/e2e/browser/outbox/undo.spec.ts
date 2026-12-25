@@ -4,14 +4,11 @@ import {
   openThreads,
   PANEL_THREAD,
   undo,
+  undoOffered,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import {
-  BOARD_PAGE,
-  NESTED_PROPOSAL_PAGE,
-  SUGGESTION_PAGE,
-} from "../../harness/pages.ts";
+import { BOARD_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   draftControl,
@@ -56,7 +53,6 @@ import {
   outbox,
   undone,
   UNDO_PAGE,
-  undoOffered,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -323,6 +319,7 @@ test.describe("what Undo says", () => {
     );
     // A reading would set the page's clock back to the server's time.
     await page.route("**/api/state*", refuse);
+    const askedBefore = (await readTraffic(page)).asked;
     for (const [minutes, words] of [
       [0, "just now"],
       [5, "5m ago"],
@@ -331,6 +328,7 @@ test.describe("what Undo says", () => {
       await ticked(page);
       await expect(age).toHaveText(words);
     }
+    expect((await readTraffic(page)).asked).toBe(askedBefore);
   });
 
   test("an undo tints what it took back and its notice waits for the next input", async ({
@@ -736,24 +734,43 @@ test.describe("suggestions", () => {
     page,
     serve,
   }) => {
-    const served = await serve(NESTED_PROPOSAL_PAGE);
+    const nestedSuggestion = SUGGESTION_PAGE.replace(
+      "<lf-new>Switch the north feeder to thistle in autumn.</lf-new>",
+      "<lf-new>Switch the north feeder to thistle in autumn." +
+        '<lf-group id="blend-decision" label="Which seed blend?"><h2 id="blend-decision-h">Which seed blend?</h2>' +
+        '<lf-options id="blend">' +
+        '<lf-option id="blend-nyjer">Nyjer only</lf-option>' +
+        '<lf-option id="blend-mixed">Mixed thistle</lf-option>' +
+        "</lf-options></lf-group></lf-new>",
+    )
+      .replace('<p id="insert">', '<div id="insert">')
+      .replace("</lf-suggestion></p>\n<lf-board", "</lf-suggestion></div>\n<lf-board");
+    const served = await serve(nestedSuggestion);
     await openPage(page, served.url);
     const selected = page.locator("lf-option[selected]");
-    const original = await page.locator("#route").elementHandle();
-    await page.locator("#route-river").click();
-    await roundTrip(page);
-    await expect(selected).toHaveAttribute("id", "route-river");
+    const original = (await page.locator("#sug-thistle lf-options").elementHandle())!;
+    try {
+      await page.locator("#blend-mixed").click();
+      await roundTrip(page);
+      await expect(selected).toHaveAttribute("id", "blend-mixed");
 
-    const accept = suggestionControl(page, "nested-change", "accept");
-    await accept.click();
-    await roundTrip(page);
-    await undo(page);
+      const accept = suggestionControl(page, "sug-thistle", "accept");
+      await accept.click();
+      await roundTrip(page);
+      await undo(page);
 
-    await expect(page.locator("#nested-change > lf-old")).toBeVisible();
-    await expect(accept).toHaveAttribute("aria-label", /^Accept the suggested change/);
-    expect(
-      await original!.evaluate((node) => node === document.querySelector("#route")),
-    ).toBe(true);
-    await expect(selected).toHaveAttribute("id", "route-river");
+      await expect(
+        page.locator("#sug-thistle lf-old, #sug-thistle lf-new"),
+      ).toHaveCount(1);
+      await expect(accept).toHaveAttribute("aria-label", /^Accept the suggested change/);
+      expect(
+        await original.evaluate(
+          (node) => node === document.querySelector("#sug-thistle lf-options"),
+        ),
+      ).toBe(true);
+      await expect(selected).toHaveAttribute("id", "blend-mixed");
+    } finally {
+      await original.dispose();
+    }
   });
 });

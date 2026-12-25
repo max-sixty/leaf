@@ -3,7 +3,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, type ServedPage } from "../../harness/serve.ts";
+import type { ServedPage } from "../../harness/serve.ts";
 import { select } from "../../harness/waits.ts";
 import { boxOf } from "../widgets/helpers.ts";
 
@@ -13,19 +13,7 @@ export const BAR = ".lf-anchored-comment-box";
 /** The bar the user raised, not the empty one that may rest beside a focused element. */
 export const RAISED_BAR = `${BAR}:not([data-lf-rest])`;
 export const MARGIN_RESPONSES = '[data-lf-margin-entry-owner="responses"]';
-export const THREAD_MARKER =
-  '.lf-margin-cluster .lf-margin-marker[data-lf-kinds~="comment"]';
-
-export const PART_DIAGRAM_PAGE = leafPage(
-  "diagram parts",
-  `
-<h1 id="t">Request path</h1>
-<lf-diagram id="flow"><pre>
-graph LR
-  S[Start request] --> H[Handle request] --> U[Result]
-</pre></lf-diagram>
-`,
-);
+export const THREAD_MARKER = '.lf-margin-marker[data-lf-kinds~="comment"]';
 
 export const reactionOn = (scope: Locator, emoji: string) =>
   scope.locator(`.lf-react[data-lf-emoji="${emoji}"]`);
@@ -90,7 +78,7 @@ export async function painted(page: Page, targets: readonly string[]) {
         ),
         projected: document.querySelectorAll("[data-lf-mark]").length,
       };
-    }, THREAD_MARKER);
+    }, `.lf-margin-cluster ${THREAD_MARKER}`);
   await expect.poll(async () => (await read()).threads).toEqual(targets);
   return read();
 }

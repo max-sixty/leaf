@@ -3,7 +3,11 @@
 import type { Page, Route } from "playwright/test";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import {
+  NESTED_PROPOSAL_PAGE,
+  PROPOSED_PAGE,
+  SUGGESTION_PAGE,
+} from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   evaluateProbe,
@@ -31,14 +35,6 @@ interface SugWindow extends Window {
   __lfHeld?: Animation[];
   __lfSugStates?: Array<string | null>;
 }
-
-const PROPOSED_PAGE = leafPage(
-  "proposed",
-  `<h1 id="h">Feeder notes</h1>
-<p id="replace">The camera survey found two dead zones. <lf-suggestion id="sug-replace"><lf-old>Refill every feeder each morning.</lf-old><lf-new>Refill a feeder when its camera shows it half-empty.</lf-new></lf-suggestion></p>
-<p id="insert">Seed mix stays through the migration. <lf-suggestion id="sug-insert"><lf-new>Switch the north feeder to thistle in autumn.</lf-new></lf-suggestion></p>
-<p id="delete">The heater runs from the porch circuit. <lf-suggestion id="sug-delete"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion></p>`,
-);
 
 const COLLAPSED_PAGE = leafPage(
   "collapsed",

@@ -5,12 +5,12 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
-import type * as Keyboard from "../../../in_page/keyboard.ts";
 import {
   expectOpenThreads,
   openThreads,
   pageComment,
   reviseSource,
+  undoOffered,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -49,7 +49,6 @@ import {
 
 test.use({ watchShifts: false });
 
-const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const reactionsInPage = inPage<typeof RenderReactions>(
   "tests/in_page/render_reactions.js",
 );
@@ -143,7 +142,7 @@ test("a reaction press opens a thread and a second press takes it back", async (
   // The marker stands in the target's one margin item, level with its first line.
   const item = page.locator('.lf-margin-cluster[data-lf-margin-for="how-store"]');
   await expect(item).toHaveCount(1);
-  await expect(item.locator(THREAD_MARKER.split(" ")[1]!)).toHaveCount(1);
+  await expect(item.locator(THREAD_MARKER)).toHaveCount(1);
   const paragraph = await boxOf(page.locator("#how-store"));
   const cluster = await boxOf(item);
   expect(cluster.y - paragraph.y).toBeGreaterThanOrEqual(-2);
@@ -156,7 +155,7 @@ test("a reaction press opens a thread and a second press takes it back", async (
   await page.locator(".lf-fp-close").click();
   await panelSettled(page, false);
   await expect(item).toHaveAttribute("data-lf-place", "rail");
-  await page.locator(THREAD_MARKER).click();
+  await item.locator(THREAD_MARKER).click();
   const card = page.locator(".lf-margin-preview");
   await expect(
     card.locator(`.lf-msg[data-lf-event="${String(sent["id"])}"] .lf-react-said`),
@@ -362,7 +361,7 @@ test("Tab opens the comment picker with individual emoji buttons", async ({
   await expect(bar).toBeHidden();
 
   await test.step("the reference names the reaction Undo takes back", async () => {
-    await keyboard.waitFor("undoOffered", page, [true]);
+    await undoOffered(page);
     await page.keyboard.press("?");
     const reference = page.locator(".lf-command-reference");
     await expect(reference).toBeVisible();

@@ -6,6 +6,7 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import { centre, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { BOARD_PAGE } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
@@ -35,15 +36,6 @@ interface BoardWindow extends Window {
   __lfPointer?: number;
   pressed?: PointerEvent;
 }
-
-const BOARD_PAGE = leafPage(
-  "board",
-  '<h1 id="h">Sprint</h1><lf-board id="sprint">' +
-    '<lf-column id="col-todo" label="Todo">' +
-    '<lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>' +
-    '<lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>' +
-    '</lf-column><lf-column id="col-done" label="Done"></lf-column></lf-board>',
-);
 
 const perchCard = (i: number) =>
   `<lf-card id="sq-card-${i}" label="Perch ${i}">    <strong>Perch ${i}</strong> The warden has documented every reading she takes at dawn.</lf-card>`;

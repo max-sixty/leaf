@@ -2,7 +2,7 @@
  *  face they wear, and where the user is left as they go. */
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { FOLDING_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { FOLDING_PAGE, PROPOSED_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -244,18 +244,7 @@ test("deciding a reaction target releases its temporary choices", async ({
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "proposed",
-      `
-<h1 id="h">Feeder notes</h1>
-<p id="delete">The heater runs from the porch circuit.
-  <lf-suggestion id="sug-delete">
-    <lf-old>Check the thermostat every Sunday.</lf-old>
-  </lf-suggestion></p>
-`,
-    ),
-  );
+  const served = await serve(PROPOSED_PAGE);
   await openPage(page, served.url);
   const item = rowFor(page, "sug-delete");
   await entry(item, "accept").focus();

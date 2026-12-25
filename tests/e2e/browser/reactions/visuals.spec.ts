@@ -31,7 +31,6 @@ import {
   hintCode,
   lastEvent,
   painted,
-  PART_DIAGRAM_PAGE,
   RAISED_BAR,
   reactionOn,
 } from "./helpers.ts";
@@ -47,6 +46,17 @@ const PENDING = /\bpending\b/;
 const PROXY = ".lf-visual-action";
 const START = '#flow g[data-id="S"]';
 const FIELD = ".lf-response-control";
+
+const PART_DIAGRAM_PAGE = leafPage(
+  "diagram parts",
+  `
+<h1 id="t">Request path</h1>
+<lf-diagram id="flow"><pre>
+graph LR
+  S[Start request] --> H[Handle request] --> U[Result]
+</pre></lf-diagram>
+`,
+);
 
 const altClick = (target: Locator) => target.click({ modifiers: ["Alt"] });
 const pendingIn = (part: Locator) => part.locator('[data-lf-mark~="pending"]');
@@ -144,11 +154,12 @@ test("a visual target places the box from the target and keeps it through reflow
     const { width, height } = await boxOf(start);
     const [x, y] = at(width, height);
     await start.click({ position: { x, y }, modifiers: ["Alt"] });
+    await expect(bar).toBeVisible();
+    await expect(pendingIn(start)).toHaveCount(1);
     return boxOf(bar);
   };
 
   const first = await clickAt((_, h) => [4, h / 2]);
-  await expect(pendingIn(start)).toHaveCount(1);
   const second = await clickAt((w, h) => [w - 4, h / 2]);
   expectNear(second.x, first.x, 1);
   expectNear(second.y, first.y, 1);
@@ -559,7 +570,7 @@ test("a visual proxy resolves a rebuilt part and reveals it on focus", async ({
     ).replace("</lf-diagram>", "</lf-diagram></details>"),
   );
   await openPage(page, served.url);
-  const proxy = page.locator(PROXY).filter({ hasText: /^Respond to Start request$/ });
+  const proxy = respondTo(page, "Start request");
   await expect(proxy).toHaveCount(1);
   await redrawn(page, START, () => setWidth(page.locator("#flow"), "200px"));
   const part = page.locator(START);

@@ -97,6 +97,14 @@ export const SUGGESTION_PAGE = leafPage(
 `,
 );
 
+export const PROPOSED_PAGE = leafPage(
+  "proposed",
+  `<h1 id="h">Feeder notes</h1>
+<p id="replace">The camera survey found two dead zones. <lf-suggestion id="sug-replace"><lf-old>Refill every feeder each morning.</lf-old><lf-new>Refill a feeder when its camera shows it half-empty.</lf-new></lf-suggestion></p>
+<p id="insert">Seed mix stays through the migration. <lf-suggestion id="sug-insert"><lf-new>Switch the north feeder to thistle in autumn.</lf-new></lf-suggestion></p>
+<p id="delete">The heater runs from the porch circuit. <lf-suggestion id="sug-delete"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion></p>`,
+);
+
 export const NESTED_PROPOSAL_PAGE = leafPage(
   "nested proposal",
   `

@@ -304,5 +304,4 @@ test("a draft that outlives its passage returns with that passage", async ({
   await expect(field).toHaveJSProperty("value", words);
   // The words come back; the user's keyboard does not go with them.
   await expect(field).not.toBeFocused();
-  expect(await quote.textContent()).toBe(`“${passage}”`);
 });

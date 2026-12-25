@@ -727,27 +727,32 @@ export async function pressVisible(
   }
 }
 
-async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
+async function pressPanelTarget(
+  page: Page,
+  control: Locator,
+  opts?: { readonly touch?: boolean },
+): Promise<void> {
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== null) {
     await panelSettled(page);
     await control.scrollIntoViewIfNeeded();
   }
-  await pressVisible(page, control);
+  await pressVisible(page, control, opts);
 }
 
 /** Open the tabbed floating panel if closed and return the tab button `name`. */
 export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
+  opts?: { readonly touch?: boolean },
 ): Promise<Locator> {
   await rendered(page);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {
     const leaf = page.locator(LEAF_ICON);
-    await pressPanelTarget(page, leaf);
+    await pressPanelTarget(page, leaf, opts);
     if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, leaf);
+      await pressPanelTarget(page, leaf, opts);
     }
   }
   return page

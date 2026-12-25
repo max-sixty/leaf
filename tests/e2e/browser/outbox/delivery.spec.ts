@@ -1,7 +1,12 @@
 /** How gestures reach the log and what the page draws while and after they do. */
 import type { Page, Route } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import { openPanelThread, undo, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  undo,
+  undoOffered,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
@@ -35,6 +40,7 @@ import {
   act,
   actions,
   cardsIn,
+  consoleSays,
   failReadingCommit,
   injected,
   moveCard,
@@ -46,7 +52,6 @@ import {
   sentBy,
   undone,
   UNDO_PAGE,
-  undoOffered,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -54,8 +59,6 @@ test.use({ watchShifts: false });
 const gestures = inPage<typeof Gestures>("tests/in_page/gestures.js");
 const decided = (page: Page, suggestion: string) =>
   page.locator(`#${suggestion}[data-lf-state="accept"]`);
-const consoleSays = (page: Page, words: string) =>
-  page.waitForEvent("console", (message) => message.text().includes(words));
 
 /** Have the server take a held gesture while its answer stays held. */
 async function acceptUnanswered(route: Route) {

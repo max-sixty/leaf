@@ -1,16 +1,15 @@
 /** Reactions inside a thread: the control and strip on an agent's message, the thread a
  *  reaction opens, and what resolving or undoing leaves of it. */
 import type { Locator, Page } from "playwright/test";
-import type * as Keyboard from "../../../in_page/keyboard.ts";
 import {
   centre,
   dispatchTouch,
   expectOpenThreads,
   openDevtools,
   openPanelThread,
+  undoOffered,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
@@ -45,8 +44,6 @@ import {
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
-
-const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 
 /** A thread the agent spoke in last: the user's question and an answer that asks. */
 function questionThread(served: ServedPage) {
@@ -198,60 +195,59 @@ for (const [width, touch] of [
       isMobile: touch,
     });
     const activate = (control: Locator) => (touch ? control.tap() : control.click());
-    const settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)");
-    const card = await openPanelThread(page, root);
+    const settleSelector = ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)";
+    const settle = page.locator(settleSelector);
+    const card = await openPanelThread(page, root, { touch });
     for (const id of [reply, root]) {
       const { message, palette } = messageIn(card, id);
       if (!touch) await message.hover();
       const trigger = button(message, "Add reaction");
       await expect(trigger).toBeVisible();
       await expect(trigger).toHaveCSS("opacity", "1");
-      const reading = await trigger.evaluate(
-        (node, resolve) => {
-          const box = node.getBoundingClientRect();
-          const meets = (other: DOMRect) =>
-            other.right > box.left &&
-            other.left < box.right &&
-            other.bottom > box.top &&
-            other.top < box.bottom;
-          const hit = (control: Element) => {
-            const at = control.getBoundingClientRect();
-            return control.contains(
-              document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2),
-            );
-          };
-          const msg = node.closest(".lf-msg")!;
-          const head = msg.querySelector(".lf-msg-head")!.getBoundingClientRect();
-          const transcript = msg.closest(".lf-thread-transcript")!;
-          const transcriptEnd =
-            transcript.getBoundingClientRect().left +
-            transcript.clientLeft +
-            transcript.clientWidth;
-          const metadata = [
-            ...msg.querySelectorAll(".lf-msg-head > :not(.lf-msg-control-room)"),
-          ];
-          const words = document.createRange();
-          words.selectNodeContents(msg.querySelector(".lf-msg-text")!);
-          // The face is the head's control; a finger's floor is its reach.
-          const reach = parseFloat(getComputedStyle(node, "::after").height) || 0;
-          return {
-            width: box.width,
-            aim: Math.max(box.height, reach),
-            covered: [...words.getClientRects()].filter(meets).length,
-            metadataClear: !metadata.some((el) => meets(el.getBoundingClientRect())),
-            // A control ending the line may hang into the transcript's room, no further.
-            onHeadLine:
-              box.left >= head.left &&
-              box.right <= transcriptEnd &&
-              box.top < head.bottom &&
-              box.bottom > head.top,
-            disjoint: !meets(resolve!.getBoundingClientRect()),
-            triggerHit: hit(node),
-            resolveHit: hit(resolve!),
-          };
-        },
-        await settle.elementHandle(),
-      );
+      const reading = await trigger.evaluate((node, resolveSelector) => {
+        const resolve = document.querySelector(resolveSelector)!;
+        const box = node.getBoundingClientRect();
+        const meets = (other: DOMRect) =>
+          other.right > box.left &&
+          other.left < box.right &&
+          other.bottom > box.top &&
+          other.top < box.bottom;
+        const hit = (control: Element) => {
+          const at = control.getBoundingClientRect();
+          return control.contains(
+            document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2),
+          );
+        };
+        const msg = node.closest(".lf-msg")!;
+        const head = msg.querySelector(".lf-msg-head")!.getBoundingClientRect();
+        const transcript = msg.closest(".lf-thread-transcript")!;
+        const transcriptEnd =
+          transcript.getBoundingClientRect().left +
+          transcript.clientLeft +
+          transcript.clientWidth;
+        const metadata = [
+          ...msg.querySelectorAll(".lf-msg-head > :not(.lf-msg-control-room)"),
+        ];
+        const words = document.createRange();
+        words.selectNodeContents(msg.querySelector(".lf-msg-text")!);
+        // The face is the head's control; a finger's floor is its reach.
+        const reach = parseFloat(getComputedStyle(node, "::after").height) || 0;
+        return {
+          width: box.width,
+          aim: Math.max(box.height, reach),
+          covered: [...words.getClientRects()].filter(meets).length,
+          metadataClear: !metadata.some((el) => meets(el.getBoundingClientRect())),
+          // A control ending the line may hang into the transcript's room, no further.
+          onHeadLine:
+            box.left >= head.left &&
+            box.right <= transcriptEnd &&
+            box.top < head.bottom &&
+            box.bottom > head.top,
+          disjoint: !meets(resolve.getBoundingClientRect()),
+          triggerHit: hit(node),
+          resolveHit: hit(resolve),
+        };
+      }, settleSelector);
       const floor = touch ? 44 : 28;
       expect(reading).toEqual({
         width: floor,
@@ -720,7 +716,7 @@ test("undo takes back a reaction the agent answered into its place", async ({
   let thread = await openPanelThread(page, id);
   await thread.focus();
   await expect(byEvent(thread, id).locator(".lf-react-said")).toHaveText("❌");
-  await keyboard.waitFor("undoOffered", page, [true]);
+  await undoOffered(page);
 
   // The press dims the reaction in its place before the log answers.
   await holdRoutes(page, "**/api/event", async (held) => {

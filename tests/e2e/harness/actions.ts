@@ -171,16 +171,21 @@ export async function writeField(box: Locator, text: string): Promise<void> {
   }
 }
 
-export async function openThreads(page: Page): Promise<void> {
+type PressOptions = { readonly touch?: boolean };
+
+const press = (control: Locator, opts?: PressOptions) =>
+  opts?.touch ? control.tap() : control.click();
+
+export async function openThreads(page: Page, opts?: PressOptions): Promise<void> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) === "threads") return;
   const back = page.getByRole("button", { name: "Back to Threads" });
   if ((await back.count()) > 0) {
-    await back.click();
+    await press(back, opts);
   } else {
-    const tab = await panelTab(page, "Threads");
+    const tab = await panelTab(page, "Threads", opts);
     if ((await host.getAttribute("data-lf-open")) !== "threads") {
-      await tab.click();
+      await press(tab, opts);
     }
   }
   await page.locator(panelView("threads")).waitFor();
@@ -205,16 +210,20 @@ export async function openQuestions(page: Page): Promise<Locator> {
 
 /** Return thread `key`'s row in the panel's Threads view, opening Threads and
  *  unfolding Resolved where needed. */
-export async function threadRow(page: Page, key: string): Promise<Locator> {
+export async function threadRow(
+  page: Page,
+  key: string,
+  opts?: PressOptions,
+): Promise<Locator> {
   const held = await threadReading.call("threadRow", page, key);
   const rowKey = held?.key ?? key;
   const resolved = held?.resolved ?? false;
-  await openThreads(page);
+  await openThreads(page, opts);
   const row = page.locator(
     `${panelView("threads")} .lf-fp-thread[data-lf-key="${rowKey}"]`,
   );
   if (resolved && (await row.count()) === 0) {
-    await expandResolvedThreads(page);
+    await expandResolvedThreads(page, opts);
     await panelSettled(page, true, "threads");
   }
   return row;
@@ -222,7 +231,11 @@ export async function threadRow(page: Page, key: string): Promise<Locator> {
 
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and
  *  return its settled view. */
-export async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
+export async function openPanelThread(
+  page: Page,
+  threadId: string,
+  opts?: PressOptions,
+): Promise<Locator> {
   const view = page.locator(`${PANEL_THREAD}[data-lf-thread="${threadId}"]`);
   if ((await view.count()) > 0) return view;
 
@@ -237,7 +250,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
     )
     .toBe(true);
   if (rowInfo!.anchored) await threadsInPanel.call("choose", page);
-  await (await threadRow(page, threadId)).click();
+  await press(await threadRow(page, threadId, opts), opts);
   await expect(view).toBeVisible();
   await panelSettled(page, true, "thread");
   await scrollSettled(page);
@@ -335,9 +348,17 @@ export async function pastePngFromClipboard(
   await page.keyboard.press("ControlOrMeta+v");
 }
 
+/** Wait until Mod+Z would, or with `offered` false wouldn't, run Undo where the user is. */
+export async function undoOffered(
+  page: Page,
+  offered: boolean = true,
+): Promise<void> {
+  await keyboardInPage.waitFor("undoOffered", page, [offered]);
+}
+
 /** Take the last gesture back once Mod+Z is offered where the user stands. */
 export async function undo(page: Page): Promise<void> {
-  await keyboardInPage.waitFor("undoOffered", page, [true]);
+  await undoOffered(page);
   await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
 }
 
@@ -378,10 +399,13 @@ export async function dispatchTouch(
 }
 
 /** Expand the Resolved section inside the open Threads panel view if collapsed. */
-export async function expandResolvedThreads(page: Page): Promise<void> {
+export async function expandResolvedThreads(
+  page: Page,
+  opts?: PressOptions,
+): Promise<void> {
   const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
   if ((await heading.getAttribute("aria-expanded")) !== "true") {
-    await heading.click();
+    await press(heading, opts);
   }
 }
 

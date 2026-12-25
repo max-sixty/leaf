@@ -319,7 +319,7 @@ result now and which owner is gone. Don't draw more surfaces from Effect UI whil
 old owners still decide what a press does. Add no mechanism the old surface lacked
 unless the commit says what it gives the user. Fix a fault in a surface that hasn't
 moved in its existing owner, or move the surface. `uv run leaf-dev effect-census
---check` refuses growth in the imperative forms it counts.
+--check` refuses a rise in the total of the imperative forms it counts.
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the

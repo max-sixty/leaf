@@ -500,6 +500,39 @@ test("a pointer decision announces without needing button focus", async ({
   await expectNoNotice(page, "Accepted");
 });
 
+test("a change after one that wraps keeps its controls beside its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "wrapped",
+      `<h1 id="h">Email</h1>
+<p id="p">We lost bookings, and some people <lf-suggestion id="sug-wraps"><lf-old>won't be</lf-old><lf-new>may not have been<br>on your list</lf-new></lf-suggestion>.<lf-suggestion id="sug-end"><lf-new> Nearly all are back.</lf-new></lf-suggestion></p>
+<p id="after">Here is what we know.</p>`,
+      { head: "<style>main { max-width: 62rem } p { max-width: 38rem }</style>" },
+    ).replace("<body", '<body data-rail="none"'),
+  );
+  await openPage(page, served.url);
+  await marginsLaidOut(page);
+  const lines = (id: string) =>
+    page
+      .locator(`#${id} lf-new`)
+      .evaluate((el) =>
+        [...el.getClientRects()]
+          .filter((line) => line.width > 1)
+          .map((line) => line.toJSON() as DOMRect),
+      );
+  expect((await lines("sug-wraps")).length).toBeGreaterThan(1);
+  const words = (await lines("sug-end")).at(-1)!;
+  for (const key of ["accept", "reject"]) {
+    const control = (await marginBtn(page, "sug-end", key).boundingBox())!;
+    expect(control.x).toBeGreaterThanOrEqual(words.right);
+    expect(control.y).toBeLessThan(words.bottom);
+    expect(control.y + control.height).toBeGreaterThan(words.top);
+  }
+});
+
 // The usual course: the user comments on their words and the agent answers with a change
 // to them, so the comment's mark already has the seat the change's controls prefer.
 test("a press on a change that answered a comment lands", async ({ page, serve }) => {

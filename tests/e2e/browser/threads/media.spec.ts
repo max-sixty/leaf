@@ -1452,7 +1452,8 @@ test(
     const served = await serve(
       leafPage(
         "Viewer taps",
-        `<h1>Viewer taps</h1><p><img id="shot" src="${SHOT_SRC.before}" width="300" height="150" alt="First"></p>`,
+        `<h1>Viewer taps</h1><p><img id="shot" src="${SHOT_SRC.before}" width="300" height="150" alt="First"></p>` +
+          `<p><button id="under" style="width: 100%; height: 600px">Under the viewer</button></p>`,
       ),
       { files: shotFiles() },
     );
@@ -1474,9 +1475,21 @@ test(
     await expect(viewer).toBeHidden();
     await page.locator("#shot").tap();
     await expect(image).toBeVisible();
+    const pressed = page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          document
+            .querySelector("#under")!
+            .addEventListener("click", () => resolve("under"));
+          document
+            .querySelector(".lf-media-viewer")!
+            .addEventListener("close", () => setTimeout(resolve, 500, "nothing"));
+        }),
+    );
     await beside();
     await beside();
     await expect(viewer).toBeHidden();
+    expect(await pressed).toBe("nothing");
 
     await page.locator("#shot").tap();
     await btn(viewer, "Comment on the image").tap();

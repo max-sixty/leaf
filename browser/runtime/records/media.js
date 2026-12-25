@@ -768,12 +768,17 @@ const Inspect = Mount.makeStream(
                   ? 0
                   : motionTime("--lf-motion-fold"),
                 clickToCloseNonZoomable: false,
-                bgClickAction: "close",
-                // A finger's tap, single or double, does what a mouse's click does there.
+                // A finger's tap does what a mouse's click does there.
                 tapAction: (point, event) =>
                   pswp.gestures.tapHandler.click(point, event),
+                // The second tap's click is still to come, and would land on the page
+                // under a viewer that had closed.
                 doubleTapAction: (point, event) =>
-                  pswp.gestures.tapHandler.click(point, event),
+                  event.target instanceof HTMLImageElement
+                    ? pswp.gestures.tapHandler.click(point, event)
+                    : node.addEventListener("click", () => pswp.close(), {
+                        once: true,
+                      }),
               }),
           ),
           // A close PhotoSwipe began itself is its own to finish.

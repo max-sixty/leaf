@@ -106,6 +106,11 @@ export const errorsAtom = errors.atom;
 const about = (error: RaisedError, draft: string | null | undefined) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
+/** The newest error that takes the user to what it is about, until they have come to it:
+ *  the panel says it on a line over its field, whatever the field holds or says. */
+export const placedError = (get: AtomRead) =>
+  get(errors.atom).find(({ passed, press }) => !passed && press?.stands(get)) ?? null;
+
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
 export const errorFace = (error: RaisedError, away: boolean) =>

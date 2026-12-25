@@ -538,6 +538,28 @@ const readyLine = (h   , ready        ) =>
             .children(actionName("open-latest")),
       ),
     );
+// An error that takes the user to what it is about, over the field's words, which a press
+// anywhere on the line does.
+const errorLine = (h   , error                                               ) =>
+  h.div
+    .key("error")
+    .class("lf-fp-ready lf-fp-error-line")
+    .on("click", FloatingPanelMessage.PressedError({ id: error.id }))
+    .children(
+      h.span.attr("data-lf-voice", "leaf").children(error.words),
+      actionPress(
+        h,
+        "inline",
+        "lf-compose-press",
+        undefined,
+        { key: "error" },
+        (press) =>
+          press
+            .attr("data-lf-control", "")
+            .attr("tabindex", "-1")
+            .children(actionName(error.action)),
+      ),
+    );
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -2290,6 +2312,7 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
+                      boxes?.error ? errorLine(h, boxes.error) : null,
                       boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")

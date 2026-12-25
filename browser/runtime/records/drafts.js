@@ -911,9 +911,6 @@ function tellUnsent(ctx        ) {
     return;
   void afterPresentation(() =>
     getService(Notifications).notice("Not sent. Kept as a draft", {
-      // News, which an error about something lost goes ahead of.
-      background: true,
-      holds: true,
       press: currentWritingPlace() && RESUME_WRITING,
       stands: (get) => activeDraft(get, ctx) !== null,
     }),

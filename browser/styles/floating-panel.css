@@ -254,6 +254,10 @@
     align-items: center;
     gap: 0.35em;
     color: var(--lf-quiet);
+    &.lf-fp-error-line {
+      color: var(--lf-danger-ink);
+      cursor: pointer;
+    }
   }
   .lf-fp-row:has(> .lf-fp-ready) {
     flex-wrap: wrap;

@@ -203,13 +203,12 @@ import {
   quotedInline as quoted,
   type Inline,
 } from "../lib/inline.js";
-import { labelWords } from "../lib/words.js";
+import { capitalized, labelWords } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { Errors } from "../transport/errors.js";
+import { Errors, errorsAtom } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
-  activeDraft,
   activeDraftRecord,
   clearDraft,
   commentDraft,
@@ -837,27 +836,39 @@ const Unsent = Schema.Array(
   Schema.Struct({
     attempt: Schema.String,
     widget: Schema.optional(Schema.String),
-    place: Schema.optional(Schema.String),
+    place: Schema.String,
+    on: Schema.optional(Schema.String),
     words: Schema.String,
   }),
 );
 const UNSENT = "lf-unsent-acts";
 type Unresolved = ReturnType<typeof readApplication>["unresolved"][number];
 const undoes = ({ event }: Unresolved) => (event.kind === "undo" ? event.undoes : null);
-const notSent = (get: AtomRead, one: Unresolved) => {
+type NotSent = (typeof Unsent.Type)[number];
+const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
   const undone = undoes(one);
   const act = undone
     ? get(runtimeAtoms.state)?.events.find(({ id }) => id === undone)
     : { ...one.event, id: one.localId, ts: one.timestamp };
   if (!act) return null;
-  const what = inlineText(said(get, act));
-  const where = act.widget ? inlineText(widgetNamed(get, act.widget)) : "";
+  const did = inlineText(said(get, act));
+  const { projection } = one;
+  const unit = projection && "unit" in projection ? projection.unit : null;
+  // A part of the widget that the page draws, such as a board's card, names the act.
+  const part = unit !== act.widget && elementById(unit) ? unit : null;
+  const named = inlineText(widgetNamed(get, part ?? act.widget));
+  const what =
+    !act.widget || did.includes(named)
+      ? did
+      : part
+        ? `${named} · ${did}`
+        : `${did} in ${named}`;
   return {
     attempt: one.event.attempt,
     widget: act.widget,
-    place:
-      act.widget && JSON.stringify([act.widget, act.verb, unitIn(act as UndoEvent)]),
-    words: `${undone ? "Not undone" : "Not sent"}: ${what}${what.includes(where) ? "" : ` in ${where}`}`,
+    place: one.projection?.coordinate ?? what,
+    on: part ?? act.widget,
+    words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
   };
 };
 // The answer `widget` still stands on, which the agent has in place of one it was never
@@ -866,8 +877,8 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   const asked = readWork(get).all.find(
     (item) => hasSource(item, "widget") && item.source.id === widget,
   );
-  const words = asked && inlineText(answerWordsWith(get, asked));
-  return words ? `. ${agentName(get)} still has “${words}”` : "";
+  const words = asked?.answered && inlineText(answerWordsWith(get, asked));
+  return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
 const unsentLayer = (showElement: ShowElement) =>
   Layer.effectDiscard(
@@ -886,6 +897,7 @@ const unsentLayer = (showElement: ShowElement) =>
       );
 
       let kept = false;
+      const lost: { id: number; act: NotSent }[] = [];
       const keep = () => {
         const { unresolved } = readApplication();
         const acts = unresolved.flatMap((one) => {
@@ -898,9 +910,18 @@ const unsentLayer = (showElement: ShowElement) =>
               : notSent((atom) => registry.get(atom), one);
           return act ? [act] : [];
         });
-        if (acts.length) run(Effect.ignore(browser.set(UNSENT, acts)));
+        // What an earlier visit lost is named at each one until the user has gone to it.
+        const waits = registry.get(errorsAtom).filter(({ passed }) => !passed);
+        const all = [
+          ...lost.flatMap(({ id, act }) => (waits.some((e) => e.id === id) ? act : [])),
+          ...acts,
+        ];
+        const last = all.filter(
+          ({ place }, at) => !all.slice(at + 1).some((act) => act.place === place),
+        );
+        if (last.length) run(Effect.ignore(browser.set(UNSENT, last)));
         else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
-        kept = acts.length > 0;
+        kept = last.length > 0;
       };
       yield* registered(() => {
         const onVisibility = () => document.visibilityState === "hidden" && keep();
@@ -926,37 +947,39 @@ const unsentLayer = (showElement: ShowElement) =>
         const own = sessionIsActive()
           ? state
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-        yield* browser.remove(UNSENT);
         void afterPresentation(() => {
+          kept = true;
           const read: AtomRead = (atom) => registry.get(atom);
-          for (const { attempt, widget, place, words } of left) {
+          for (const act of left) {
+            const { attempt, widget, place, on, words } = act;
             if (own.events.some((event) => event.attempt === attempt)) continue;
-            const { clear } = errors.raiseError(
-              widget ? `${words}${standingAnswer(read, widget)}` : words,
+            const { id, clear } = errors.raiseError(
+              `${words}${widget ? standingAnswer(read, widget) : ""}`,
               {
-                // Over the page's comment box where the user's own words fill it, or the
-                // panel's field would say nothing of the act until those are sent.
-                subject: activeDraft(read, PAGE_DRAFT) && PAGE_DRAFT,
-                press: widget
+                press: on
                   ? {
                       action: "show",
                       command: null,
-                      run: () => showElement({ id: widget }, retainUserIntent()),
                       anywhere: true,
-                      stands: (get) => elementByIdWith(get, widget) !== null,
+                      stands: (get) => elementByIdWith(get, on) !== null,
+                      // The error then waits in the menu, as one the user has come to.
+                      run: () => {
+                        errors.passErrors([id]);
+                        return showElement({ id: on }, retainUserIntent());
+                      },
                     }
                   : null,
               },
             );
+            lost.push({ id, act });
             // The log can take it late, and the user can act there again.
             const over = (get: AtomRead) =>
               get(runtimeAtoms.state)?.events.some(
                 (event) => event.attempt === attempt,
               ) ||
-              (place &&
-                get(runtimeAtoms.unresolved).some(
-                  (one) => notSent(get, one)?.place === place,
-                )) ||
+              get(runtimeAtoms.unresolved).some(
+                (one) => notSent(get, one)?.place === place,
+              ) ||
               null;
             void until(over).then(clear);
           }

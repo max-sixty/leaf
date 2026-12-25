@@ -1,4 +1,4 @@
-/** What the reading of the user's view, and the readings beside it, take from a page. */
+/** What the render check's geometry sample, and the readings beside it, take from a page. */
 import type * as RenderCheck from "../../../in_page/render_check.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -51,17 +51,16 @@ const DRAWN_LABELS_PAGE = leafPage(
 `,
 );
 
-test("the user's view reads layout and labels at the window's width, and changes nothing", async ({
+test("the geometry sample reads layout and labels at the window's width, and changes nothing", async ({
   page,
   serve,
 }) => {
   await openPage(page, (await serve(DRAWN_LABELS_PAGE, { packages: [] })).url);
   const read = async () => {
-    const reading = await renderCheck.call("viewReading", page);
+    const reading = await renderCheck.call("readGeometry", page);
     expect(reading).toMatchObject({
       unchanged: true,
       overflow: 0,
-      overflowingRegions: [],
       threshold: 10,
     });
     for (const { at, path, rows } of reading.arrangements) {
@@ -86,7 +85,7 @@ test("the user's view reads layout and labels at the window's width, and changes
   ]);
   expect(narrow.drawings[0]!.drawn!).toBeLessThan(desktop.drawings[0]!.drawn!);
 
-  // What a closed disclosure arranges joins the view once it opens.
+  // What a closed disclosure arranges joins the sample once it opens.
   await page.getByText("Later", { exact: true }).click();
   await expect(page.locator("#later-arrangement")).toBeVisible();
   expect((await read()).arrangements).toEqual([
@@ -97,7 +96,7 @@ test("the user's view reads layout and labels at the window's width, and changes
 
 // Asking about what a box the browser skips holds makes the browser style it, and a page
 // of long documents in tabs is almost all such content.
-test("the user's view asks nothing inside what the browser skips", async ({
+test("the label reading asks nothing inside what the browser skips", async ({
   page,
   serve,
 }) => {
@@ -119,7 +118,7 @@ test("the user's view asks nothing inside what the browser skips", async ({
   ).toEqual({ skipped: true, inside: [], flat: 1 });
 });
 
-test("the user's view reads what a box draws beside a child it does not", async ({
+test("the label reading reads what a box draws beside a child it does not", async ({
   page,
   serve,
 }) => {
@@ -144,7 +143,10 @@ test("the user's view reads what a box draws beside a child it does not", async 
       ),
     "each drawing must be drawn",
   ).toEqual([true, true, true]);
-  const { drawings } = await renderCheck.call("viewReading", page);
+  const { drawings } = await evaluateProbe<{ drawings: { words: string }[] }>(
+    page,
+    "shrunkLabelReading",
+  );
   expect(drawings.map((d) => d.words).sort()).toEqual([
     "Auto label",
     "Contents label",

@@ -3037,6 +3037,17 @@ def test_an_undo_says_what_it_took_back(changed_page):
     ]
 
 
+def test_an_actions_name_for_undo_stays_out_of_what_the_agent_is_told(changed_page):
+    """A widget names its action for Undo in `says`, which is no part of the agent's
+    `says`, the words of each element the action names."""
+    p = changed_page
+    act = p.act("one", "choose", {"value": ["ship"]}, answered=True, says="Chose Ship")
+    assert act["says"] == "Chose Ship"
+    p.undo(act, answered=False)
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert "Chose Ship" not in json.dumps(handed)
+
+
 def test_a_change_not_sent_goes_once_it_is(changed_page):
     p = changed_page
     ticked = p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)

@@ -17,7 +17,7 @@ export interface EventMap {
 "activation": { "attention": boolean; "id": string; "ts": string; "author": "page"; "kind": "activation"; "seq": number; "revision": number; "moved"?: { [key: string]: { "element": string; } | null; }; "undrawn"?: ReadonlyArray<string>; "activation": string; "replaced"?: { "asked": ReadonlyArray<string>; "ids": ReadonlyArray<string>; "bindings": { [key: string]: string; }; "ranks": { [key: string]: string; }; }; "restated"?: ReadonlyArray<string>; };
 "resolve": { "attention": boolean; "id": string; "ts": string; "author": string; "kind": "resolve"; "seq": number; "thread": string; "agent"?: string; "session"?: string; "attempt"?: string; };
 "reopen": { "attention": boolean; "id": string; "ts": string; "author": string; "kind": "reopen"; "seq": number; "thread": string; "agent"?: string; "session"?: string; "attempt"?: string; };
-"action": { "attention": boolean; "id": string; "ts": string; "author": string; "kind": "action"; "seq": number; "widget": string; "verb": string; "detail": { [key: string]: unknown; }; "facts"?: Exclude<EventMap["comment"]["facts"], undefined>; "meaning": { "scope": "page" | "thread"; "unit": string; "depends": ReadonlyArray<string>; "answer"?: string | null; "state"?: { "origin": string; "unit": string; "record": { [key: string]: unknown; } | null; "decides": boolean; "detail": { [key: string]: unknown; } | boolean; }; }; "revision": number; "answered"?: boolean; "attempt"?: string; };
+"action": { "attention": boolean; "id": string; "ts": string; "author": string; "kind": "action"; "seq": number; "widget": string; "verb": string; "detail": { [key: string]: unknown; }; "says"?: string; "facts"?: Exclude<EventMap["comment"]["facts"], undefined>; "meaning": { "scope": "page" | "thread"; "unit": string; "depends": ReadonlyArray<string>; "answer"?: string | null; "state"?: { "origin": string; "unit": string; "record": { [key: string]: unknown; } | null; "decides": boolean; "detail": { [key: string]: unknown; } | boolean; }; }; "revision": number; "answered"?: boolean; "attempt"?: string; };
 "pickup": { "attention": boolean; "id": string; "ts": string; "author": "page"; "kind": "pickup"; "seq": number; "events": ReadonlyArray<string>; "phase": "queued" | "opened" | "failed"; "session": string | null; "turn": string | null; "failure"?: string; "reminder"?: true; };
 "ack": { "attention": boolean; "id": string; "ts": string; "author": "page"; "kind": "ack"; "seq": number; "through": number; };
 "undo": { "attention": boolean; "id": string; "ts": string; "author": string; "kind": "undo"; "seq": number; "undoes": string; "answered"?: boolean; "attempt"?: string; };
@@ -37,7 +37,7 @@ export interface BrowserCommandMap {
 "seen": { "kind": "seen"; "revision": number; "attempt"?: string; };
 "resolve": { "kind": "resolve"; "thread": string; "attempt"?: string; };
 "reopen": { "kind": "reopen"; "thread": string; "attempt"?: string; };
-"action": { "kind": "action"; "widget": string; "verb": string; "detail": { [key: string]: unknown; }; "revision": number; "answered"?: boolean; "attempt"?: string; };
+"action": { "kind": "action"; "widget": string; "verb": string; "detail": { [key: string]: unknown; }; "says"?: string; "revision": number; "answered"?: boolean; "attempt"?: string; };
 "undo": { "kind": "undo"; "undoes": string; "answered"?: boolean; "attempt"?: string; };
 "error": { "kind": "error"; "revision"?: number; "text": string; };
 }

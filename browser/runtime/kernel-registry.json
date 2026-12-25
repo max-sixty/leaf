@@ -1809,6 +1809,11 @@
             "widget": { "type": "string", "minLength": 1 },
             "verb": { "type": "string", "minLength": 1 },
             "detail": { "type": "object" },
+            "says": {
+              "description": "What the user did, in the widget's own words, which Undo names it by.",
+              "type": "string",
+              "minLength": 1
+            },
             "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "meaning": {
               "type": "object",

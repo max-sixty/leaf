@@ -286,13 +286,15 @@ def batch_data(
     commands = set()
     for event in batch:
         known = facts[event["id"]]
-        entry = {**event, **known}
-        # The browser's retry key: the log keeps it to recognise a resent post, and
-        # the agent has no use for it.
-        entry.pop("attempt", None)
-        # What admission recorded for Leaf's readers reaches the agent as the fields
-        # `event_facts` reads from it and the thread's `about`.
-        entry.pop("facts", None)
+        # The agent has no use for the browser's retry key (`attempt`) or an action's
+        # name for Undo (`says`). What admission recorded for Leaf's readers (`facts`)
+        # reaches it as the fields `event_facts` reads from it, a `says` among them, and
+        # the thread's `about`.
+        entry = {
+            key: field
+            for key, field in event.items()
+            if key not in ("attempt", "facts", "says")
+        } | known
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
         # `record`, `decides`, `detail`) for log projection; delivery handling clauses
         # and agents never read it.

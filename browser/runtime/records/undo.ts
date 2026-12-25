@@ -19,8 +19,9 @@
    "Undone", Leaf's past participle, never "Undid" with its "I" left out (glossary.md,
    "Reader-facing words"). A thread goes by its name as it stands now, a rewrite
    by the words it replaced, a message by the words it was sent with and a reaction by
-   where it stands, all of which the page already holds. An action's ids are words only
-   in the document it was made in, so the server serves what the head did in that
+   where it stands, all of which the page already holds. An action whose widget gave
+   it no words (`says`, below) names ids, which are words only in the document it was
+   made in, so the server serves what the head did in that
    document's words (`action`, `action_words.action`), and the widget goes by its name
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
@@ -95,12 +96,11 @@
    keeping with the gesture the reader the resolution was made in, a second record of
    where the thread opens beside the user's choice.
 
-   A widget's gesture leaves, by its attempt, the words the widget named it by
-   (`retainGesture`, `says`, records/pending/dispatch.js), and while this page holds them its
-   undo is said in them, the name its own announcement used: "Chose “Fast”",
-   then "Undone: Chose “Fast” just now". Those words, a resolution's mark and the draft an
-   action was sent from (below) stay with the tab that made the gesture, over a reload,
-   while the gesture can be taken back.
+   A widget's gesture is logged with the words the widget named it by (`says`), and its
+   undo is said in them in every tab, the name its own announcement used: "Chose “Fast”",
+   then "Undone: Chose “Fast” just now". A resolution's mark and the draft an action was
+   sent from (below) stay with the tab that made the gesture, over a reload, while the
+   gesture can be taken back.
 
    Taking back what the user wrote puts it to draft rather than discarding it, since no
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a comment's words, and
@@ -281,6 +281,7 @@ type GestureFields<E> = E extends unknown
         | "base"
         | "verb"
         | "detail"
+        | "says"
       >
     >
   : never;
@@ -596,7 +597,6 @@ function takeableWith(get: AtomRead) {
 }
 // Kept by the tab while its gesture can still be taken back.
 const GestureFacts = Schema.Struct({
-  says: Schema.optional(Schema.String),
   resolution: Schema.optional(Schema.Boolean),
   wrote: Schema.optional(
     Schema.Struct({
@@ -635,8 +635,8 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-// What taking `event` back takes: by the name its gesture was acknowledged by where
-// this page made it, else in the words the page holds for it now; a discard by the
+// What taking `event` back takes: by the name its widget gave the gesture, else in the
+// words the page holds for it now; a discard by the
 // words taking it back gives back.
 const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
   if (event.kind === "discard")
@@ -647,7 +647,7 @@ const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
       entry.event.id === event.id ||
       (event.attempt !== undefined && entry.event.attempt === event.attempt),
   )?.action;
-  return gestureOf(get, event)?.says ?? gestureWords(get, event, action);
+  return event.says ?? gestureWords(get, event, action);
 };
 // ...and how long ago it was made, as one clause (the header).
 const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>

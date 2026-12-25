@@ -957,10 +957,7 @@ test("a chart refuses an interval over dates written as strings, whatever else i
   ];
   const line = Plot.line(days, { x: "day", y: "n" });
   const by = { x: "day", y: "n", interval: "day" };
-  for (const mark of [
-    Plot.rectY(days, by),
-    Plot.dotY(days, by),
-  ])
+  for (const mark of [Plot.rectY(days, by), Plot.dotY(days, by)])
     assert.throws(
       () => draw(line, mark),
       /a mark's interval reads "2026-03-02", a string where it takes a date/,

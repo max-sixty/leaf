@@ -2224,7 +2224,10 @@ test(
       long.rest.scrolled,
       "a draft taller than what the keyboard leaves",
     ).toBeGreaterThan(middle * 2);
-    expect(long.taken.caret).toBeLessThan(long.rest.caret / 2);
+    // The whole draft, which is taller than its scroll, is pressed into that room.
+    expect(long.taken.caret).toBeLessThanOrEqual(
+      (long.rest.caret * middle) / long.rest.scrolled,
+    );
     expect(long.taken.scrolled).toBe(long.rest.scrolled);
     expect(long.drawn.middle).toBeCloseTo(long.rest.middle, 0);
     expect(long.drawn.caret).toBeCloseTo(long.rest.caret, 0);

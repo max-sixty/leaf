@@ -52,7 +52,7 @@ import { decodeUtf8Strict } from "./urls";
 
 export const LAYER_FILE = "layer.json";
 
-const INSTRUCTIONS_DIR = "instructions";
+export const INSTRUCTIONS_DIR = "instructions";
 
 const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);

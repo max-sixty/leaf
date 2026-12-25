@@ -909,8 +909,7 @@ export const composeDocument = (options: {
     ? ""
     : runtimeElement("meta", {
         name: "viewport",
-        content:
-          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
       });
   const prepaintResource = hasRuntime
     ? resources.get("/runtime/prepaint.js")

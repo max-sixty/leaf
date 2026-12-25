@@ -1,0 +1,485 @@
+/** What each worked example promises its reader, on the page as it ships. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Page } from "playwright/test";
+import { openThreads } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import type { ServeFixture } from "../../harness/serve.ts";
+import {
+  openPage,
+  rendered,
+  rootOverflow,
+  scrollSettled,
+  told,
+} from "../../harness/waits.ts";
+import { PHONE, serveExample } from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+const FILM = {
+  reducedMotion: "reduce",
+  viewport: { width: 1440, height: 900 },
+} as const;
+
+interface Step {
+  readonly start: number;
+  readonly dur: number;
+  readonly kind: string;
+  readonly line: string;
+  readonly note: string | readonly { readonly tag?: string; readonly text: string }[];
+}
+
+/** The film's steps, from the page's own module. */
+const filmSteps = (page: Page): Promise<Step[]> =>
+  page.evaluate(async () => {
+    const { imports } = JSON.parse(
+      document.querySelector('script[type="importmap"]')!.textContent!,
+    ) as { imports: Record<string, string> };
+    const runtime = new URL(imports["/runtime/"]!, location.href);
+    const { makeInput, trace } = (await import(
+      new URL("../page/sort.js", runtime).href
+    )) as {
+      makeInput(kind: string, seed: number): unknown;
+      trace(input: unknown): { steps: Step[] };
+    };
+    return trace(makeInput("random", 7)).steps;
+  });
+
+/** The last moment of a step. */
+const endOf = (step: Step | undefined): number => {
+  if (!step) throw new Error("the film has no such step");
+  return step.start + step.dur - 0.01;
+};
+
+/** Move the film as its playback clock does: no input the reader made. */
+const seek = (page: Page, time: number): Promise<void> =>
+  page.locator("#sort-film .sort-scrub").evaluate((node, at) => {
+    (node as HTMLInputElement).value = String(at);
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  }, time);
+
+function sourcePane(page: Page) {
+  const pane = page.locator("#sort-source");
+  return {
+    pane,
+    marked: pane.locator("[data-lf-at]"),
+    scrub: page.locator("#sort-film .sort-scrub"),
+    scrolled: () => pane.evaluate((node) => node.scrollTop),
+    lineIn: (block: string) => page.locator(`#${block} [data-lf-at]`),
+    async wheel(dy: number) {
+      const box = (await pane.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, dy);
+    },
+  };
+}
+
+const pageScroll = (page: Page) =>
+  page.evaluate(() => document.scrollingElement!.scrollTop);
+
+test("the sort film's step numbers hold their space and its narration renders markup", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await openPage(
+    page,
+    (await serveExample(serve, isolatedSession.env, "rust-sort")).url,
+  );
+  await expect(page.locator("#sort-film svg[role='img']")).toContainText(
+    "collapse(): merge if one is true",
+  );
+  const steps = await filmSteps(page);
+  const places = [];
+  for (const index of [0, 1, 8, 9, 98, 99, 198, 199]) {
+    await seek(page, endOf(steps[index]));
+    places.push(
+      await page.locator("#sort-film").evaluate((film) => {
+        const moment = film.querySelector(".sort-moment")!.getBoundingClientRect();
+        const tail = film.querySelector(".sort-moment-tail")!.getBoundingClientRect();
+        return [moment.width, tail.left - moment.left] as const;
+      }),
+    );
+  }
+  for (const reading of [0, 1] as const) {
+    const values = places.map((place) => place[reading]);
+    expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.1);
+  }
+
+  const note = page.locator("#sort-film .sort-note");
+  await seek(page, endOf(steps.find((step) => step.kind === "run")));
+  await expect(note.locator("code")).toHaveText(/v\[\d+\.\.\d+\]/);
+  await expect(note).toContainText("A natural run");
+  await seek(
+    page,
+    endOf(
+      steps.find(
+        ({ note: parts }) =>
+          Array.isArray(parts) &&
+          parts.some((part) => part.tag === "strong" && part.text.includes("≤")) &&
+          parts.some((part) => part.tag === "code" && part.text === "buf"),
+      ),
+    ),
+  );
+  await expect(note.locator("strong")).toContainText("≤");
+  await expect(note.locator("code")).toHaveText("buf");
+});
+
+test("the sort source lights the line each step runs and holds under the reader", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const context = await browser.newContext(FILM);
+  const served = await serveExample(serve, isolatedSession.env, "rust-sort");
+  const page = await openPage(await context.newPage(), served.url);
+  const steps = await filmSteps(page);
+  const times = {
+    insert: endOf(steps.find((step) => step.line === "ih-test")),
+    merge: endOf(steps.find((step) => step.line === "m-choose")),
+    second: endOf(steps[1]),
+    last: endOf(steps.at(-1)),
+  };
+  const { pane, marked, scrub, scrolled, lineIn, wheel } = sourcePane(page);
+  const expectLine = (block: string, line: string) =>
+    expect(lineIn(block)).toHaveAttribute("data-lf-line", line);
+  const seekMerge = async () => {
+    await seek(page, times.merge);
+    await expectLine("code-merge", "1414");
+    await rendered(page);
+  };
+
+  await test.step("a pane the reader scrolled holds before the film runs a line there", async () => {
+    await wheel(200);
+    await expect.poll(scrolled).toBeGreaterThan(0);
+    await scrollSettled(page, "#sort-source");
+    const read = await scrolled();
+    await seekMerge();
+    expect(await scrolled()).toBe(read);
+  });
+
+  await test.step("a key on the film starts the following, with room round the line", async () => {
+    await scrub.press("Shift");
+    await seek(page, times.insert);
+    await expect(marked).toHaveCount(1);
+    await expectLine("code-insert-head", "1313");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await scrollSettled(page, "#sort-source");
+    const room = await marked.evaluate((node) => {
+      const box = document.getElementById("sort-source")!.getBoundingClientRect();
+      const line = node.getBoundingClientRect();
+      return { above: line.top - box.top, below: box.bottom - line.bottom, box };
+    });
+    expect(Math.min(room.above, room.below)).toBeGreaterThanOrEqual(
+      room.box.height / 4,
+    );
+    expect(await pageScroll(page)).toBe(0);
+  });
+
+  await test.step("a later scroll holds the pane until the reader acts on the film", async () => {
+    await wheel(-5000);
+    await expect.poll(scrolled).toBe(0);
+    await seekMerge();
+    expect(await scrolled()).toBe(0);
+    await expect(marked).not.toBeInViewport();
+    await scrub.press("ArrowRight");
+    await expectLine("code-merge", "1416");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    expect(await pageScroll(page)).toBe(0);
+  });
+
+  await test.step("the last step lights nothing", async () => {
+    await seek(page, times.last);
+    await expect(marked).toHaveCount(0);
+  });
+
+  await test.step("a line lit in an excerpt the page doesn't draw moves nothing", async () => {
+    await seek(page, 0);
+    await expectLine("code-merge-sort", "1550");
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await scrollSettled(page, "#sort-source");
+    const held = await pane.evaluate((node) => {
+      document.getElementById("code-merge")!.style.display = "none";
+      return node.scrollTop;
+    });
+    expect(held).toBeGreaterThan(0);
+    await seekMerge();
+    expect(await scrolled()).toBe(held);
+  });
+
+  await test.step("the first line a block is handed only marks", async () => {
+    // As the page opens, with no hand yet in the pane, a revision draws a block below
+    // the pane's view that follows the film, at a line it quotes.
+    const fresh = await openPage(await context.newPage(), served.baseUrl);
+    const source = sourcePane(fresh);
+    await expect(source.lineIn("code-merge-sort")).toHaveAttribute(
+      "data-lf-line",
+      "1550",
+    );
+    const index = path.join(served.pageDir, "index.html");
+    const html = fs.readFileSync(index, "utf8");
+    const end = "            </section>\n          </div>\n        </lf-pane>";
+    expect(html.split(end)).toHaveLength(2);
+    const lines = Array.from({ length: 12 }, (_, n) => `line ${1548 + n}\n`).join("");
+    fs.writeFileSync(
+      index,
+      html.replace(
+        end,
+        "            </section>\n" +
+          `<lf-code id="code-arrival" for="sort-film" lines="1548-1559"><pre>${lines}</pre></lf-code>\n` +
+          "          </div>\n        </lf-pane>",
+      ),
+    );
+    await told(fresh);
+    const arrival = source.lineIn("code-arrival");
+    await expect(fresh.locator("#code-arrival .lf-code-line")).toHaveCount(12);
+    await expect(arrival).toHaveAttribute("data-lf-line", "1550");
+    await rendered(fresh);
+    expect(
+      await arrival.evaluate(
+        (line) =>
+          line.getBoundingClientRect().top -
+          line.closest("#sort-source")!.getBoundingClientRect().bottom,
+      ),
+    ).toBeGreaterThanOrEqual(0);
+    expect(await source.scrolled()).toBe(0);
+
+    // The film's next line is one the first excerpt quotes too; drawn, it would take
+    // the pane there.
+    await fresh.locator("#code-merge-sort").evaluate((block) => {
+      block.style.display = "none";
+    });
+    await seek(fresh, times.second);
+    await expect(arrival).toHaveAttribute("data-lf-line", "1555");
+    await expect(arrival).toBeInViewport({ ratio: 1 });
+    expect(await source.scrolled()).toBeGreaterThan(0);
+  });
+});
+
+test("the sort source stays under a thread the reader goes to", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serveExample(serve, isolatedSession.env, "rust-sort", {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        anchor: { element: "sort-source-note" },
+        text: "Why six?",
+      },
+    ],
+  });
+  const page = await openPage(await browser.newPage(FILM), served.url);
+  const { marked, scrub, scrolled } = sourcePane(page);
+  const seekPortion = async (portion: number) => {
+    const line = (await marked.getAttribute("data-lf-line"))!;
+    const end = await scrub.evaluate((node) => Number((node as HTMLInputElement).max));
+    await seek(page, end * portion);
+    await expect(marked).not.toHaveAttribute("data-lf-line", line);
+    await rendered(page);
+  };
+
+  await openThreads(page);
+  await page.locator(".lf-fp-thread").click();
+  const card = page.locator(".lf-margin-preview");
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await scrollSettled(page, "#sort-source");
+  const held = await scrolled();
+  await seekPortion(0.5);
+  await expect(marked).not.toBeInViewport();
+  expect(await scrolled()).toBe(held);
+  await page.keyboard.type("Because");
+  await seekPortion(0.7);
+  await expect(marked).not.toBeInViewport();
+  await expect(card).toBeInViewport({ ratio: 1 });
+  expect(await scrolled()).toBe(held);
+
+  await scrub.press("ArrowRight");
+  await seekPortion(0.5);
+  await expect(marked).toBeInViewport({ ratio: 1 });
+});
+
+test("the sort film fits its pane where the panes stand side by side", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  // 720px is the narrowest width at which the page sets its panes side by side.
+  const page = await browser.newPage({
+    ...FILM,
+    viewport: { width: 720, height: 900 },
+  });
+  await openPage(
+    page,
+    (await serveExample(serve, isolatedSession.env, "rust-sort")).url,
+  );
+  const overruns = await page.locator("#sort-stage-pane").evaluate((pane) => {
+    const overrun = () =>
+      pane.querySelector("#sort-film .sort-stats")!.getBoundingClientRect().bottom -
+      pane.getBoundingClientRect().bottom;
+    const atRest = overrun();
+    const scrub = pane.querySelector<HTMLInputElement>(".sort-scrub")!;
+    // The last step's summary is longer.
+    scrub.value = scrub.max;
+    scrub.dispatchEvent(new Event("input", { bubbles: true }));
+    return [atRest, overrun()];
+  });
+  expect(Math.max(...overruns)).toBeLessThanOrEqual(0);
+});
+
+test("ship-review's summary is addressable and aligned on its baseline", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await openPage(
+    page,
+    (await serveExample(serve, isolatedSession.env, "ship-review", { log: false })).url,
+  );
+  const summary = page.locator("#off-facts");
+  await expect(summary).toBeVisible();
+  await expect(summary).toHaveCSS("align-items", "baseline");
+
+  await summary.scrollIntoViewIfNeeded();
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
+  const code = await summary.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const [nearest] = [
+      ...document.querySelectorAll<HTMLElement>(".lf-select-mode-hint"),
+    ]
+      .map((node) => {
+        const at = node.getBoundingClientRect();
+        return {
+          code: node.dataset["lfHintCode"]!,
+          distance: Math.hypot(
+            at.left + at.width / 2 - box.left,
+            at.top + at.height / 2 - box.top,
+          ),
+        };
+      })
+      .sort((a, b) => a.distance - b.distance);
+    if (!nearest || nearest.distance >= 30) throw new Error("the summary has no hint");
+    return nearest.code;
+  });
+  await page.keyboard.type(code);
+  await expect(page.locator(".lf-live")).toContainText("Chosen list: Beta");
+});
+
+// Another author's release, service or agent can be named by a path or an address,
+// which wraps in its place rather than widening the page or crossing its neighbour.
+const UNBROKEN =
+  "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1";
+for (const { example, names, held } of [
+  {
+    example: "live-progress",
+    names: [">Build and test v2<", ">deployer<"],
+    held: ["#lp-owners th[scope=row]"],
+  },
+  {
+    example: "orders-store",
+    names: [">Orders store<", ">checkout-api<", ">Writes<"],
+    held: ["#clients", "#note-s5"],
+  },
+]) {
+  test(`${example} with long names fits a phone`, async ({
+    browser,
+    isolatedSession,
+    serve,
+  }) => {
+    const served = await serveExample(serve, isolatedSession.env, example, {
+      edit: (html) =>
+        names.reduce((text, name) => {
+          expect(text).toContain(name);
+          return text.replaceAll(name, `>${UNBROKEN}<`);
+        }, html),
+    });
+    const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
+    expect(await rootOverflow(page)).toBeLessThanOrEqual(0);
+    for (const selector of held) {
+      const box = page.locator(selector).first();
+      await expect(box).toBeVisible();
+      expect(
+        await box.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+test("the queue page works from the number in its box", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serveExample(serve, isolatedSession.env, "queue")).url);
+  const work = page.getByRole("spinbutton", { name: "Average work per request" });
+  for (const [typed, shown] of [
+    ["20000", "20.0 s"],
+    ["0", "0.0 ms"],
+    ["200", "200 ms"],
+  ] as const) {
+    await work.fill(typed);
+    await expect(page.locator("#work-part")).toHaveText(shown);
+  }
+});
+
+const openOrders = async (page: Page, serve: ServeFixture, env: NodeJS.ProcessEnv) =>
+  openPage(page, (await serveExample(serve, env, "orders-store")).url);
+
+test("the next question opens the folded note it stands in", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await openOrders(page, serve, isolatedSession.env);
+  const note = page.locator("#note-s5");
+  const question = page.locator("#reports-route-q");
+  const fold = page.getByRole("button", {
+    name: "The agent’s note on s5’s replica lag",
+  });
+  await fold.click();
+  await expect(note).toBeHidden();
+  await page.keyboard.press("q");
+  await expect(question).toBeFocused();
+  await expect(question).toBeVisible();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await fold.click();
+  await expect(note).toBeHidden();
+});
+
+test("'Show each run' lists only the runs of its statement", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  // One client sends two kinds of query, and a row of "By statement" counts one.
+  await openOrders(page, serve, isolatedSession.env);
+  const log = page.locator("#log-table");
+  const press = (name: string) => log.getByRole("button", { name }).click();
+  await press("By statement");
+  await press("Show every run of set order status");
+  await press("Show each run");
+  const names = log.locator(".lrow.q .qname");
+  await expect(names).toHaveText(Array<string>(15).fill("set order status"));
+  await log.getByRole("combobox", { name: "Query" }).selectOption("All queries");
+  await expect(names).toHaveCount(100);
+});
+
+test("a log's long line scrolls inside it on a phone", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serveExample(serve, isolatedSession.env, "payment-retry");
+  const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
+  await page.locator("details:has(> #retry-test-new-code) > summary").click();
+  const log = page.locator("#retry-test-new-output");
+  await expect(log).toBeVisible();
+  expect(
+    await log.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeGreaterThan(0);
+  expect(await rootOverflow(page)).toBe(0);
+});

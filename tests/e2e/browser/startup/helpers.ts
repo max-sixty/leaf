@@ -3,10 +3,23 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Frame, type Locator, type Page } from "playwright/test";
+import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+
+/** One diagram of each supported type. */
+export const TYPED_PARTS_PAGE = leafPage(
+  "typed diagram parts",
+  `<h1 id="t">One runner</h1>
+<lf-diagram id="life"><pre>stateDiagram-v2\n  [*] --&gt; Queued\n  Queued --&gt; Working\n  state Working {\n    Fetch --&gt; Build\n  }\n  Working --&gt; Done</pre></lf-diagram>
+<lf-diagram id="shape"><pre>erDiagram\n  RUNNER {\n    string id PK\n    string name\n  }\n  RUNNER ||--o{ JOB : runs</pre></lf-diagram>
+<lf-diagram id="path"><pre>graph LR\n  A["Bold and plain"] --&gt; B[after]</pre></lf-diagram>
+<lf-diagram id="exchange"><pre>sequenceDiagram\n  participant User\n  participant Server\n  User-&gt;&gt;Server: Request</pre></lf-diagram>
+<lf-diagram id="model"><pre>classDiagram\n  class Job {\n    +run()\n  }\n  class Runner\n  Runner --&gt; Job</pre></lf-diagram>
+<lf-diagram id="trend"><pre>xychart-beta\n  title "Checks"\n  x-axis [One, Two, Three]\n  y-axis "Complete" 0 --&gt; 12\n  line [4, 9, 12]</pre></lf-diagram>`,
+);
 
 export const askedAgain = (url: string) =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;

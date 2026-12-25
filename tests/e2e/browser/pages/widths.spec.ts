@@ -1,0 +1,804 @@
+/** Who takes the room beside the text column, on a screen and on paper: blocks that
+ *  declare a width, the boxes that keep what they hold, and the chrome that takes none. */
+import { expect, test } from "../../harness/fixtures.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
+import {
+  heldFrames,
+  marginsLaidOut,
+  openPage,
+  resized,
+  rootOverflow,
+  waitForRevision,
+} from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { expectClose } from "../threads/support.ts";
+import {
+  type Box,
+  boxes,
+  CELLS,
+  DIRECTIONS,
+  PHONE,
+  ringFocus,
+  show,
+  wideWidth,
+} from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+const DESKTOP = { width: 1440, height: 900 } as const;
+
+function expectWithin(inner: Box, outer: Box, slack = 1): void {
+  expect(inner.left).toBeGreaterThanOrEqual(outer.left - slack);
+  expect(inner.right).toBeLessThanOrEqual(outer.right + slack);
+}
+
+test("authored blocks choose wide or available space", async ({ page, serve }) => {
+  // A widget read as text keeps the prose measure when nested in a wider section, and
+  // starts at the section's edge as the section's text does.
+  const source = leafPage(
+    "Authored block widths",
+    `
+<h1 id="title">Authored block widths</h1>
+<p id="prose">Standard prose.</p>
+<section id="wide" data-width="wide">
+  <table id="table" data-width="available"><thead><tr><th>Case</th><th>Result</th></tr></thead>
+    <tbody><tr><td>Native table</td><td>Uses its authored allocation.</td></tr></tbody></table>
+  <p id="nested-prose">Prose within wide evidence.</p>
+  <lf-group id="case" label="Which case?">
+    <lf-options id="options"><lf-option id="option">One</lf-option></lf-options>
+  </lf-group>
+</section>
+`,
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1726, 900);
+  const wide = page.locator("#wide");
+  await expect(wide).toHaveAttribute("data-lf-space", "wide");
+  await expect(page.locator("table#table")).toHaveAttribute(
+    "data-lf-space",
+    "available",
+  );
+  await expect(page.locator("#options")).not.toHaveAttribute("data-lf-space");
+  const at = await boxes(page, ["prose", "wide", "table", "nested-prose", "options"]);
+  expect(at.wide.width).toBeGreaterThan(at.prose.width);
+  expectClose(at.table.width, at.wide.width, 1);
+  expectClose(at.wide.left, at.prose.left, 1);
+  for (const id of ["nested-prose", "options"] as const) {
+    expectClose(at[id].width, at.prose.width, 1);
+    expectClose(at[id].left, at.wide.left, 1);
+  }
+  expect(await rootOverflow(page)).toBe(0);
+
+  await served.publish(
+    2,
+    source.replace(' data-width="wide"', ""),
+    "remove an authored width",
+  );
+  await waitForRevision(page, 2);
+  await expect(wide).not.toHaveAttribute("data-lf-space", "wide");
+  await resized(page, 540, 720);
+  expect((await wide.boundingBox())!.width).toBeLessThan(540);
+  expect(await rootOverflow(page)).toBe(0);
+});
+
+test(
+  "code blocks and tables take their content's width up to wide",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    // A block in the column or a flow starts at the prose's edge and grows to fit its
+    // longest line, a listing's long note aside, or its columns, and stops at wide. A
+    // block in a plain `div`, or in a flow a `div` holds, keeps its box.
+    const line = (chars: number) =>
+      `value = compute(${"x".repeat(chars)}`.slice(0, chars);
+    const row = (cells: number) =>
+      `<tr>${Array.from({ length: cells }, (_, i) => `<td>measured-value-${String(i).padStart(2, "0")}</td>`).join("")}</tr>`;
+    await show(
+      page,
+      serve,
+      leafPage(
+        "Code block and table widths",
+        `
+<h1 id="title">Code block and table widths</h1>
+<p id="prose">Standard prose.</p>
+<section id="blocks">
+  <pre id="short"><code>${line(40)}</code></pre>
+  <pre id="medium"><code>${line(100)}</code></pre>
+  <pre id="long"><code>${line(140)}</code></pre>
+  <figure id="figure"><pre id="figured"><code>${line(140)}</code></pre>
+    <figcaption id="caption">A caption under the block.</figcaption></figure>
+  <div><pre id="held"><code>${line(140)}</code></pre></div>
+</section>
+<section id="listings">
+  <lf-code id="short-listing" lines="8,90"><pre>${line(40)}
+${line(30)}</pre>
+    <lf-note at="8">${"A note says more than its line does. ".repeat(9)}</lf-note>
+    <lf-note at="50">${"A caption for the lines left out. ".repeat(9)}</lf-note></lf-code>
+  <lf-code id="medium-listing"><pre>${line(95)}</pre></lf-code>
+  <lf-code id="long-listing"><pre>${line(140)}</pre></lf-code>
+</section>
+<section id="tables">
+  <table id="short-table">${row(2)}</table>
+  <table id="long-table">${row(12)}</table>
+</section>
+<div id="wrapper"><section><table id="wrapped-table">
+  <caption>Route distances, with the numeric columns aligned on the right</caption>
+  ${row(2)}</table></section></div>
+`,
+      ),
+      DESKTOP,
+    );
+    const short = ["short", "short-listing", "short-table"] as const;
+    const medium = ["medium", "medium-listing"] as const;
+    const long = ["long", "figured", "long-listing", "long-table"] as const;
+    const at = await boxes(page, [
+      ...(["prose", "blocks", "figure", "listings", "tables"] as const),
+      ...(["caption", "held", "wrapper", "wrapped-table"] as const),
+      ...short,
+      ...medium,
+      ...long,
+    ]);
+    const wide = await wideWidth(page);
+    for (const id of short) expectClose(at[id].width, at.prose.width, 1);
+    for (const id of medium) {
+      expect(at[id].width).toBeGreaterThan(at.prose.width + 50);
+      expect(at[id].width).toBeLessThan(wide - 25);
+    }
+    for (const id of long) expectClose(at[id].width, wide, 1);
+    expect(at.long.height, "the longest line wraps").toBeGreaterThan(at.medium.height);
+    // Each flow reaches round its block, so a comment's card beside the flow stands
+    // clear of it.
+    for (const [flow, block] of [
+      ["blocks", "long"],
+      ["figure", "figured"],
+      ["listings", "long-listing"],
+      ["tables", "long-table"],
+    ] as const) {
+      expect(at[flow].right).toBeGreaterThanOrEqual(at[block].right - 1);
+    }
+    expectClose(at.caption.width, at.prose.width, 1);
+    expectClose(at.held.width, at.prose.width, 1);
+    expectClose(at["wrapped-table"].width, at.wrapper.width, 1);
+    for (const id of [...short, ...medium, ...long, "held"] as const) {
+      expectClose(at[id].left, at.prose.left, 1);
+    }
+    expect(await rootOverflow(page)).toBe(0);
+
+    // A listing turned to scroll takes the room rather than less than its lines had.
+    await page.locator("#long-listing .lf-code-source").click();
+    await page.keyboard.press("w");
+    await expect(page.locator("#long-listing .lf-code-line")).toHaveCSS(
+      "white-space",
+      "pre",
+    );
+    expectClose((await page.locator("#long-listing").boundingBox())!.width, wide, 1);
+  },
+);
+
+test("a board's minimum keeps to the room the column can grant", async ({
+  page,
+  serve,
+}) => {
+  const board = (count: number) =>
+    `<lf-board id="board-${count}">${Array.from(
+      { length: count },
+      (_, i) => `<lf-column id="col-${count}-${i}" label="Column ${i}"></lf-column>`,
+    ).join("")}</lf-board>`;
+  await show(
+    page,
+    serve,
+    leafPage(
+      "Boards in the column",
+      '<h1>Boards in the column</h1><section id="boards"><h2>Boards</h2>' +
+        '<div id="wide" data-width="wide">Wide evidence.</div>' +
+        '<div id="room" data-width="available">Available evidence.</div>' +
+        `${board(4)}${board(5)}${board(6)}</section>`,
+    ),
+  );
+  for (const width of [540, 840, 1040, 1440]) {
+    await test.step(`${width}px`, async () => {
+      await resized(page, width, 900);
+      const at = await boxes(page, ["room", "wide", "board-4", "board-5", "board-6"]);
+      for (const id of ["wide", "board-4", "board-5", "board-6"] as const) {
+        expectWithin(at[id], at.room);
+      }
+      expect(await rootOverflow(page)).toBe(0);
+      if (width === 540) {
+        // A board too narrow to share between columns stacks them.
+        for (const id of ["board-4", "board-5"]) {
+          expect(
+            await page
+              .locator(`#${id}`)
+              .evaluate((node) => node.scrollWidth - node.clientWidth),
+          ).toBe(0);
+        }
+      } else if (width === 1440) {
+        expectClose(at.wide.width, await wideWidth(page), 1);
+        expect(at.room.width).toBeGreaterThan(at.wide.width);
+      }
+    });
+  }
+});
+
+for (const direction of DIRECTIONS) {
+  test(
+    `a breakout grows only from a holder that spans the column (${direction})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      await show(
+        page,
+        serve,
+        leafPage(
+          "Native exhibit tracks",
+          '<h1>Evidence</h1><p id="prose">Reading measure.</p>' +
+            '<section><p id="beside">Beside the breakouts.</p>' +
+            '<div id="wide" data-width="wide">Wide</div>' +
+            '<div id="available" data-width="available">Available</div></section>' +
+            '<div id="holder" style="margin-inline-start:40px"><div id="nested" data-width="available">Contained</div></div>' +
+            '<div id="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">' +
+            '<p>Sibling</p><div id="cell" data-width="wide">In its track</div></div>',
+          { head: `<style>main {direction:${direction}}</style>` },
+        ),
+      );
+      for (const width of [1440, 390]) {
+        await resized(page, width, 900);
+        const at = await boxes(page, [
+          ...(["prose", "wide", "available", "holder", "nested"] as const),
+          ...(["grid", "cell"] as const),
+        ]);
+        expectClose(at.available.width, width - 48, 1);
+        expect(at.wide.width).toBeGreaterThanOrEqual(at.prose.width);
+        expectClose(at.nested.left, at.holder.left, 1);
+        expectClose(at.nested.right, at.holder.right, 1);
+        expectClose(at.cell.width, (at.grid.width - 16) / 2, 1);
+        expect(await rootOverflow(page)).toBe(0);
+      }
+      // Firefox can count a breakout moved by a relative offset at its place in flow
+      // once a ring restyles its holder, leaving the page wider than the window.
+      await resized(page, DESKTOP.width, DESKTOP.height);
+      await ringFocus(page, "beside");
+      expect(await rootOverflow(page)).toBe(0);
+    },
+  );
+}
+
+test(
+  "a column stated in font units gives every breakout the same room",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    // The Layout resolves the units on the column (tokens.css, `--lf-col`), not in
+    // each block's own font.
+    await show(
+      page,
+      serve,
+      leafPage(
+        "Font units",
+        "<p>Reading measure.</p>" +
+          '<div id="plain" data-width="available">Plain</div>' +
+          '<div id="small" data-width="available" style="font: 10px monospace">Small</div>' +
+          '<div id="large" data-width="available" style="font-size: 24px">Large</div>',
+        { head: "<style>:root { --lf-col: 50ch; --lf-col-pad: 2em; }</style>" },
+      ),
+      { width: 1600, height: 900 },
+    );
+    const { plain, small, large } = await boxes(page, ["plain", "small", "large"]);
+    for (const block of [small, large]) {
+      expectClose(block.left, plain.left, 1);
+      expectClose(block.right, plain.right, 1);
+    }
+    expect(await rootOverflow(page)).toBe(0);
+  },
+);
+
+test("a breakout a revision inserts deeper lands before it paints", async ({
+  page,
+  serve,
+}) => {
+  // It keeps to its list item from the first paint that shows it, since it is read in
+  // the microtask its insertion queues. Unread, it would grow out of the column as one
+  // in the page's flow does.
+  await show(
+    page,
+    serve,
+    leafPage(
+      "Indented holders",
+      "<h1>Holders</h1><p>A paragraph at the measure.</p>" +
+        '<ul><li>One<ol><li>Two<ul><li id="nested">Three' +
+        '<table id="nested-narrow" data-width="available"><tr><th>Plan</th><td>60</td></tr></table>' +
+        "</li></ul></li></ol></li></ul>",
+    ),
+    DESKTOP,
+  );
+  await marginsLaidOut(page);
+  const before = (await boxes(page, ["nested-narrow"]))["nested-narrow"];
+  const at = await heldFrames(page, () =>
+    page.evaluate(async () => {
+      // The next rendering update, read in a ResizeObserver made after the runtime's:
+      // after its frame callbacks, layout and the runtime's own observers, and before
+      // it paints.
+      const update = () =>
+        new Promise<void>((resolve) => {
+          const sentinel = document.createElement("div");
+          sentinel.style.cssText = "position: fixed; width: 1px; height: 1px";
+          document.body.append(sentinel);
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            sentinel.remove();
+            resolve();
+          });
+          observer.observe(sentinel);
+        });
+      // Frame callbacks are held, so after one update and a task none the runtime
+      // asked for before the change is left to run in the update that lays it out.
+      await update();
+      await new Promise((resolve) => setTimeout(resolve));
+      // As a revision replaces a passage: the list holding the holder, anew, with one
+      // more list inside.
+      const list = document.getElementById("nested")!.closest("main > ul")!;
+      const copy = list.cloneNode(true) as Element;
+      copy
+        .querySelector("#nested")!
+        .insertAdjacentHTML(
+          "beforeend",
+          '<ul><li id="late">Four' +
+            '<div id="late-wide" data-lf-space="wide">Wide.</div>' +
+            '<table id="late-narrow" data-lf-space="available"><tr><th>Plan</th>' +
+            "<td>60</td></tr></table></li></ul>",
+        );
+      list.replaceWith(copy);
+      await update();
+      const edges = (id: string) => {
+        const { left, right } = document.getElementById(id)!.getBoundingClientRect();
+        return { left, right };
+      };
+      const item = edges("late");
+      const style = getComputedStyle(document.getElementById("late")!);
+      return {
+        moved: edges("late-narrow"),
+        wide: edges("late-wide"),
+        holder: {
+          left: item.left + parseFloat(style.paddingLeft),
+          right: item.right - parseFloat(style.paddingRight),
+        },
+      };
+    }),
+  );
+  expect(at.moved.left, "the new list is deeper").toBeGreaterThan(before.left + 20);
+  expectClose(at.wide.left, at.holder.left, 1);
+  expectClose(at.wide.right, at.holder.right, 1);
+});
+
+test("a sample fills the room its authored width takes", async ({ page, serve }) => {
+  // A sample is a box with a stated width, which negative margins alone would move
+  // rather than widen, so each wide sample is measured against a plain block given the
+  // same width. One in a list item inside a wide section takes the item's width, not
+  // the section's surplus as well.
+  await show(
+    page,
+    serve,
+    leafPage(
+      "Sample widths",
+      `
+<h1 id="title">Sample widths</h1>
+<p id="prose">Standard prose.</p>
+<div id="block-wide" data-width="wide">A wide block.</div>
+<lf-sample id="sample-wide" data-width="wide"><p>A wide sample.</p></lf-sample>
+<div id="block-available" data-width="available">An available block.</div>
+<lf-sample id="sample-available" data-width="available"><p>An available sample.</p></lf-sample>
+<lf-sample id="sample-plain"><p>A plain sample.</p></lf-sample>
+<section data-width="wide"><ul><li id="item">
+  <p>A list item inside wide evidence.</p>
+  <lf-sample id="sample-nested"><p>A sample in that item.</p></lf-sample>
+</li></ul></section>
+`,
+    ),
+    DESKTOP,
+  );
+  const at = await boxes(page, [
+    ...(["prose", "block-wide", "sample-wide", "block-available"] as const),
+    ...(["sample-available", "sample-plain", "item", "sample-nested"] as const),
+  ]);
+  expect(at["block-wide"].width).toBeGreaterThan(at.prose.width + 100);
+  expect(at["block-available"].width).toBeGreaterThan(at["block-wide"].width);
+  for (const width of ["wide", "available"] as const) {
+    for (const edge of ["left", "right"] as const) {
+      expectClose(at[`sample-${width}`][edge], at[`block-${width}`][edge], 1);
+    }
+  }
+  expectClose(at["sample-plain"].width, at.prose.width, 1);
+  expectClose(at["sample-nested"].width, at.item.width, 1);
+  expect(await rootOverflow(page)).toBe(0);
+});
+
+test("a widget that declares a width takes the room on screen and not on paper", async ({
+  page,
+  serve,
+}) => {
+  // The board takes all the room and the diff the shared width from the prose's edge.
+  // The code block, which declares nothing, keeps the column.
+  await show(
+    page,
+    serve,
+    leafPage(
+      "room",
+      `
+<h1 id="t">Release</h1>
+<p id="prose">The board is as wide as its columns are; this sentence is not.</p>
+<lf-board id="sprint">
+  <lf-column id="col-todo" label="Todo">
+    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong> Wire the south feeder.</lf-card>
+  </lf-column>
+  <lf-column id="col-doing" label="Doing">
+    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
+  </lf-column>
+  <lf-column id="col-review" label="Review"></lf-column>
+  <lf-column id="col-done" label="Done"></lf-column>
+</lf-board>
+<lf-diff id="wide-patch"><pre>
+diff --git a/feeders/mount.py b/feeders/mount.py
+--- a/feeders/mount.py
++++ b/feeders/mount.py
+@@ -1,2 +1,2 @@
+ def bracket():
+-    return "plastic"
++    return "steel"
+</pre></lf-diff>
+<lf-code id="patch"><pre><code class="language-python">
+def bracket():
+    return "steel"
+</code></pre></lf-code>
+`,
+    ),
+  );
+  const read = async () => ({
+    ...(await boxes(page, ["t", "prose", "sprint", "wide-patch", "patch"])),
+    room: await page.locator("body").evaluate((body) => {
+      const { left, right } = body.getBoundingClientRect();
+      const style = getComputedStyle(body);
+      const start =
+        left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+      const end =
+        right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+      return { left: start, right: end, width: end - start };
+    }),
+  });
+
+  await test.step("paper keeps the column", async () => {
+    const screen = await read();
+    expect(screen.sprint.width).toBeGreaterThan(screen.prose.width + 1);
+    await page.emulateMedia({ media: "print" });
+    expectClose((await read()).sprint.width, screen.prose.width, 1);
+    await page.emulateMedia({ media: "screen" });
+  });
+
+  await test.step("on screen each exhibit grows and the column stays put", async () => {
+    const at = await read();
+    // The room is the body's box; a breakout stops at the shell's 24px gutter.
+    expectClose(at.sprint.left, at.room.left + 24, 1);
+    expectClose(at.sprint.right, at.room.right - 24, 1);
+    expectClose(at["wide-patch"].left, at.t.left, 1);
+    expect(at["wide-patch"].width).toBeGreaterThan(at.t.width);
+    expect(at["wide-patch"].width).toBeLessThan(at.room.width);
+    expectClose(at.patch.width, at.t.width, 1);
+    expectClose(at.prose.width, at.t.width, 1);
+    expect(await rootOverflow(page)).toBe(0);
+  });
+
+  await test.step("a window under the column's width has no room to take", async () => {
+    await resized(page, 700, 900);
+    const at = await read();
+    expect(at.t.width).toBeLessThan(720);
+    for (const exhibit of [at.sprint, at["wide-patch"]]) {
+      expectClose(exhibit.left, at.t.left, 1);
+      expectClose(exhibit.width, at.t.width, 1);
+    }
+    expect(await rootOverflow(page)).toBe(0);
+  });
+});
+
+test("the document holds no room for the chrome on screen or paper", async ({
+  page,
+  serve,
+}) => {
+  await show(page, serve, LONG_PAGE);
+  // What stands above the page's first block and what is left under its last, beside
+  // the floating panel's footprint at the window's foot.
+  const read = () =>
+    page.evaluate(() => {
+      const { scrollTop, scrollHeight } = document.scrollingElement!;
+      const box = document.querySelector("main")!.getBoundingClientRect();
+      const row = document.querySelector(".lf-fp-row")!.getBoundingClientRect();
+      return {
+        head: box.top + scrollTop,
+        foot: scrollHeight - (box.bottom + scrollTop),
+        panel: row.height ? innerHeight - row.top : 0,
+      };
+    });
+  for (const width of [DESKTOP.width, PHONE.width]) {
+    await resized(page, width, 844);
+    const room = await read();
+    expect(room.panel).toBeGreaterThan(0);
+    expect(Math.max(room.head, room.foot)).toBeLessThanOrEqual(1);
+  }
+  await page.emulateMedia({ media: "print" });
+  const printed = await read();
+  expect(Math.max(printed.head, printed.foot)).toBeLessThanOrEqual(1);
+});
+
+test("a wide widget keeps its margins and its entry lands on it", async ({
+  page,
+  serve,
+}) => {
+  // The rail claims no room, so a board grows into both margins at every width. The
+  // change above the board keeps the rail, and the one inside it stands on the board as
+  // a pin. What stops the boards' growth changes with the window, so read several.
+  await show(
+    page,
+    serve,
+    leafPage(
+      "rail band",
+      `
+<h1 id="t">Release</h1>
+<lf-suggestion id="sug-copy">
+  <lf-old><p id="old-line">Refill every feeder each morning.</p></lf-old>
+  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>
+</lf-suggestion>
+<lf-board id="plan">
+  <lf-column id="r1" label="Todo"><lf-card id="rk1" label="One">    <strong>One</strong> <lf-suggestion id="sug-card">
+      <lf-old><p>By hand.</p></lf-old>
+      <lf-new><p>On the timer.</p></lf-new>
+    </lf-suggestion></lf-card></lf-column>
+  <lf-column id="r2" label="Doing"></lf-column>
+  <lf-column id="r3" label="Done"></lf-column>
+</lf-board>
+<p id="gap" style="margin-block: 600px">Prose far enough below the changes that no row
+reaches this part of the page.</p>
+<lf-board id="later">
+  <lf-column id="l1" label="Todo"><lf-card id="lk1" label="Two"><strong>Two</strong></lf-card></lf-column>
+  <lf-column id="l2" label="Done"></lf-column>
+</lf-board>
+`,
+    ),
+  );
+  for (const width of [1000, 1200, 1400, 1600]) {
+    await test.step(`${width}px`, async () => {
+      await resized(page, width, 900);
+      await marginsLaidOut(page);
+      const at = await boxes(page, ["t", "plan", "later"]);
+      const rows = await page
+        .locator('[data-lf-margin-for="sug-copy"], [data-lf-margin-for="sug-card"]')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              (box.left + box.right) / 2,
+              (box.top + box.bottom) / 2,
+            );
+            const { lfMarginFor, lfPlace } = (node as HTMLElement).dataset;
+            return {
+              box: box.toJSON() as DOMRect,
+              place: `${lfMarginFor}: ${lfPlace}`,
+              pressable: node.contains(hit),
+            };
+          }),
+        );
+      expect(rows.map((row) => row.place).sort()).toEqual([
+        "sug-card: pin",
+        "sug-copy: rail",
+      ]);
+      expect(rows.every((row) => row.pressable)).toBe(true);
+      const pin = rows.find((row) => row.place === "sug-card: pin")!.box;
+      expect(pin.left).toBeGreaterThan(at.plan.left);
+      expect(pin.right).toBeLessThanOrEqual(at.plan.right + 1);
+      const pageRight = await page
+        .locator("body")
+        .evaluate(
+          (body) =>
+            body.getBoundingClientRect().right -
+            parseFloat(getComputedStyle(body).paddingRight),
+        );
+      for (const board of [at.plan, at.later]) {
+        expect(board.left).toBeLessThan(at.t.left - 1);
+        expect(board.right).toBeGreaterThan(at.t.right + 1);
+        expect(board.right).toBeLessThanOrEqual(pageRight + 1);
+      }
+      expect(await rootOverflow(page)).toBe(0);
+    });
+  }
+});
+
+const SMALL_FLOW = (id: string) => `<lf-diagram id="${id}"><pre>
+graph LR
+  A[request] --> B[queue]
+  B --> C[worker]
+</pre></lf-diagram>`;
+
+test("a wide widget stays inside a box that frames it", async ({ page, serve }) => {
+  // Only the column and the sections, articles and disclosures in its flow hand their
+  // room on (layouts.css), so a box that paints keeps what it holds whatever draws it.
+  // A plain section paints nothing, and a board in one takes the room.
+  await show(
+    page,
+    serve,
+    leafPage(
+      "framed",
+      `
+<h1 id="t">Framed</h1>
+<section>
+  <lf-board id="in-section">
+    <lf-column id="s1" label="Todo"><lf-card id="sk1" label="One"><strong>One</strong></lf-card></lf-column>
+    <lf-column id="s2" label="Done"></lf-column>
+  </lf-board>
+</section>
+<lf-sample id="quoted" label="a board">
+  <lf-board id="in-sample">
+    <lf-column id="q1" label="Todo"><lf-card id="qk1" label="One"><strong>One</strong></lf-card></lf-column>
+    <lf-column id="q2" label="Done"></lf-column>
+  </lf-board>
+</lf-sample>
+<lf-group id="pick-decision" label="Should the option include evidence?"><h2 id="pick-decision-h">Should the option include evidence?</h2>
+<lf-options id="pick">
+  <lf-option id="opt-a" label="With evidence"><strong>With evidence</strong> ${SMALL_FLOW("in-option")}
+  </lf-option>
+  <lf-option id="opt-b" label="Without"><strong>Without</strong></lf-option>
+</lf-options></lf-group>
+<lf-group id="row-pick-decision" label="Where should the cable run?"><h2 id="row-pick-decision-h">Where should the cable run?</h2>
+<lf-options id="row-pick">
+  <lf-option id="row-a">Along the fence line
+    <lf-diagram id="in-row"><pre>
+graph LR
+  A[house] --> B[shed]
+  B --> C[feeder]
+  C --> D[bath]
+  D --> E[gate]
+  E --> F[pole]
+  F --> G[box]
+</pre></lf-diagram>
+  </lf-option>
+  <lf-option id="row-b">Under the lawn in a trench</lf-option>
+</lf-options></lf-group>
+<lf-board id="evidence">
+  <lf-column id="e1" label="Todo"><lf-card id="ek1" label="With evidence"><strong>With evidence</strong> ${SMALL_FLOW("in-board-card")}
+  </lf-card></lf-column>
+  <lf-column id="e2" label="Done"></lf-column>
+</lf-board>
+<div class="cells" id="nums">
+  <section id="me1">
+    <dl><dt>p95, with the path it measures</dt><dd><strong>410ms</strong></dd></dl>
+    ${SMALL_FLOW("in-metric")}
+  </section>
+</div>
+<section id="plan">
+  <div class="nested-frame"><strong>Rebuild the feeders</strong>
+    <div id="t-inner" class="nested-frame"><strong>Fit the baffles</strong>
+      ${SMALL_FLOW("in-task")}
+    </div>
+  </div>
+</section>
+<lf-code id="walk" hi="2"><pre><code class="language-python">
+def bracket(temp):
+    if temp &lt; 0:
+        return "steel"
+    return "cedar"
+</code></pre>
+  <lf-note id="line-note" at="2">Freezing is the only threshold that matters.
+    ${SMALL_FLOW("in-note")}
+  </lf-note>
+</lf-code>
+<div id="own-box" style="border: 1px solid #999; padding: 10px; --lf-block-frame: 1">
+  ${SMALL_FLOW("in-own-box")}
+</div>
+`,
+      {
+        head: `${CELLS}<style>.nested-frame > .nested-frame { --lf-block-frame: 1; border-inline-start: 1px solid var(--lf-rule); padding-inline-start: 1rem; }</style>`,
+      },
+    ),
+    { width: 1280, height: 900 },
+  );
+  const at = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((node) => node.getBoundingClientRect().toJSON() as Box);
+  expect((await at("#in-section")).width).toBeGreaterThan((await at("#t")).width + 1);
+  for (const [held, frame] of [
+    ["#in-sample", "#quoted"],
+    ["#in-option", "#opt-a"],
+    ["#in-row", "#row-a"],
+    ["#in-board-card", "#ek1"],
+    ["#in-metric", "#me1"],
+    ["#in-task", "#t-inner"],
+    ["#in-note", "lf-code .lf-code-source lf-note"],
+    ["#in-own-box", "#own-box"],
+  ] as const) {
+    await test.step(`${held} in ${frame}`, async () => {
+      expectWithin(await at(held), await at(frame));
+    });
+  }
+  // The group clips to its own cells, so neither the row nor its pick may outgrow it.
+  const group = await at("#row-pick");
+  for (const part of ["#row-a", "#row-a .lf-pick"]) {
+    expect((await at(part)).right).toBeLessThanOrEqual(group.right + 1);
+  }
+});
+
+const WIDE_LINE = `+${"wide ".repeat(60)}`;
+for (const { id, tag, source } of [
+  {
+    id: "light",
+    tag: "lf-diagram",
+    source: `sankey-beta
+  POST /api/event {kind: "action", widget: "lf-board", detail: {unit: "card-heater"}},Board,1
+`,
+  },
+  {
+    id: "shadow",
+    tag: "lf-diff",
+    // A patch naming one file twice, with a line wider than the column.
+    source:
+      `diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n${WIDE_LINE}\n`.repeat(
+        2,
+      ),
+  },
+]) {
+  test(`a widget that failed soft claims no room (${id})`, async ({ page, serve }) => {
+    // What stands there is the message and the source the widget choked on, which is
+    // prose. A shadow widget shows its failure in its stage, where page layout can't
+    // look.
+    await show(
+      page,
+      serve,
+      leafPage(
+        "failed soft",
+        `<h1 id="t">Refused</h1>\n<${tag} id="bad"><pre>\n${source}</pre></${tag}>`,
+      ),
+    );
+    await consumeBrowserErrors(page, `<${tag} id="bad"> failed: `);
+    await resized(page, 1600, 900);
+    await expect(page.locator("#bad pre").filter({ visible: true })).toBeVisible();
+    const read = await page.locator("#bad").evaluate((bad) => {
+      const root = bad.shadowRoot ?? bad;
+      const pre = root.querySelector("pre")!;
+      pre.style.whiteSpace = "pre";
+      const longest = pre.scrollWidth;
+      pre.style.removeProperty("white-space");
+      return {
+        longest,
+        message: root.querySelector(".lf-error")!.getBoundingClientRect().width,
+        widget: bad.getBoundingClientRect().width,
+      };
+    });
+    const column = (await boxes(page, ["t"])).t.width;
+    expect(read.longest, "the source could widen the box").toBeGreaterThan(column);
+    expect(read.message).toBeLessThanOrEqual(column + 1);
+    expect(read.widget).toBeLessThanOrEqual(column + 1);
+  });
+}
+
+test("a scroller reclassifies when an ancestor changes its style", async ({
+  page,
+  serve,
+}) => {
+  await show(
+    page,
+    serve,
+    leafPage(
+      "Inherited scrollport",
+      '<div id="parent" style="--flow:auto">' +
+        '<div id="box" class="lf-scroll" ' +
+        'style="width:200px;overflow-x:var(--flow);white-space:nowrap">' +
+        '<span style="display:inline-block;width:600px">Wide content</span></div></div>',
+    ),
+  );
+  const box = page.locator("#box");
+  await expect(box).toHaveAttribute("data-lf-scroll-direction", "ltr");
+  await expect(box).toHaveAttribute("data-lf-more-after", "");
+  await box.evaluate((node) => {
+    const parent = node.parentElement!;
+    parent.style.direction = "rtl";
+    parent.style.setProperty("--flow", "hidden");
+    (node.firstElementChild as HTMLElement).style.width = "650px";
+  });
+  await expect(box).not.toHaveAttribute("data-lf-scroll-direction", "ltr");
+  await expect(box).not.toHaveAttribute("data-lf-more-after", "");
+});

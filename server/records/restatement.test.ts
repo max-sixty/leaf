@@ -31,9 +31,23 @@ beforeAll(async () => {
   ]);
 });
 
+const reading = (
+  documents: string | Readonly<Record<number, string>>,
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  viewRevision?: number,
+): ServedBrowser => foldReading(documents, events, defaultRegistry, viewRevision);
+
+const playgroundReading = (
+  documents: string | Readonly<Record<number, string>>,
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): ServedBrowser => foldReading(documents, events, playgroundRegistry);
+
 const group = (
   options = "abc",
-  opts: { readonly multiple?: boolean; readonly restated?: ReadonlyArray<string> } = {},
+  opts: {
+    readonly multiple?: boolean;
+    readonly restated?: ReadonlyArray<string>;
+  } = {},
 ): string => {
   const restated = new Set(opts.restated ?? []);
   const marked = (id: string) => (restated.has(id) ? " restated" : "");
@@ -52,7 +66,11 @@ const group = (
 
 const picked = (
   options: ReadonlyArray<string>,
-  opts: { readonly answered: boolean; readonly revision?: number; readonly id?: string },
+  opts: {
+    readonly answered: boolean;
+    readonly revision?: number;
+    readonly id?: string;
+  },
 ): Record<string, unknown> => ({
   kind: "action",
   widget: "choice",
@@ -157,33 +175,28 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       picked(["b"], { answered: true }),
       rewrote(["b"]),
     ];
-    const state = foldReading(documents, events, { registry: defaultRegistry });
+    const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toEqual([]);
     expect(asks(state)).toBe(true);
 
     const head = state.views["2"]!.undo[0]!;
     expect([head.event.id, head.newest]).toEqual(["e2", true]);
 
-    const undone = foldReading(
-      documents,
-      [...events, { kind: "undo", undoes: "e2", answered: true }],
-      { registry: defaultRegistry },
-    );
+    const undone = reading(documents, [
+      ...events,
+      { kind: "undo", undoes: "e2", answered: true },
+    ]);
     expect(standing(undone, CHOOSE)).toEqual(["a"]);
     expect(asks(undone)).toBe(true);
   });
 
   test("a rewritten option the user moved away from asks again with the current pick kept", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["a"] }) };
-    const state = foldReading(
-      documents,
-      [
-        picked(["a"], { answered: true }),
-        picked(["b"], { answered: true }),
-        rewrote(["a"]),
-      ],
-      { registry: defaultRegistry },
-    );
+    const state = reading(documents, [
+      picked(["a"], { answered: true }),
+      picked(["b"], { answered: true }),
+      rewrote(["a"]),
+    ]);
     expect(standing(state, CHOOSE)).toEqual(["b"]);
     expect(asks(state)).toBe(true);
   });
@@ -198,16 +211,12 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
         1: group("abc", { multiple: true }),
         2: group("abc", { multiple: true, restated: [rewritten] }),
       };
-      const state = foldReading(
-        documents,
-        [
-          picked(["a"], { answered: false }),
-          picked(["a", "b"], { answered: false }),
-          DONE_PRESS,
-          rewrote([rewritten]),
-        ],
-        { registry: defaultRegistry },
-      );
+      const state = reading(documents, [
+        picked(["a"], { answered: false }),
+        picked(["a", "b"], { answered: false }),
+        DONE_PRESS,
+        rewrote([rewritten]),
+      ]);
       expect(standing(state, CHOOSE)).toEqual([...kept]);
       expect(done(state)).toBe(false);
       expect(asks(state)).toBe(true);
@@ -272,7 +281,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       };
 
       const approved = (...events: ReadonlyArray<Record<string, unknown>>): boolean => {
-        const state = foldReading(documents, [flag, approval, ...events], { registry });
+        const state = foldReading(documents, [flag, approval, ...events], registry);
         const projection = projected(state, 2);
         const winners = new Set(projection.desired);
         const verbs = projection.entries
@@ -294,32 +303,23 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       1: group("abc", { multiple: true }),
       2: group("abc", { multiple: true, restated: ["b"] }),
     };
-    const state = foldReading(
-      documents,
-      [
-        picked(["a"], { answered: false }),
-        picked(["a", "b"], { answered: false }),
-        picked(["b"], { answered: false }),
-        rewrote(["b"]),
-      ],
-      { registry: defaultRegistry },
-    );
+    const state = reading(documents, [
+      picked(["a"], { answered: false }),
+      picked(["a", "b"], { answered: false }),
+      picked(["b"], { answered: false }),
+      rewrote(["b"]),
+    ]);
     expect(standing(state, CHOOSE)).toEqual([]);
     expect(asks(state)).toBe(true);
     expect(state.views["2"]!.undo.slice(0, 1).map((e) => e.event.id)).toEqual(["e3"]);
   });
 
   test("a pick changed after Done leaves the question answered", () => {
-    const documents = { 1: group("abc", { multiple: true }) };
-    const state = foldReading(
-      documents,
-      [
-        picked(["a"], { answered: false }),
-        DONE_PRESS,
-        picked(["a", "b"], { answered: true }),
-      ],
-      { registry: defaultRegistry },
-    );
+    const state = reading({ 1: group("abc", { multiple: true }) }, [
+      picked(["a"], { answered: false }),
+      DONE_PRESS,
+      picked(["a", "b"], { answered: true }),
+    ]);
     expect(answered(question(state, 1))).toBe(true);
   });
 
@@ -328,11 +328,11 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       1: group("ab", { multiple: true }),
       2: group("abc", { multiple: true }),
     };
-    const state = foldReading(
-      documents,
-      [picked(["a"], { answered: false }), DONE_PRESS, rewrote([])],
-      { registry: defaultRegistry },
-    );
+    const state = reading(documents, [
+      picked(["a"], { answered: false }),
+      DONE_PRESS,
+      rewrote([]),
+    ]);
     expect(answered(question(state))).toBe(true);
   });
 
@@ -341,54 +341,41 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       1: group("ab", { multiple: true }),
       2: group("abc", { multiple: true, restated: ["choice"] }),
     };
-    const state = foldReading(
-      documents,
-      [picked(["a", "b"], { answered: false }), DONE_PRESS, rewrote(["choice"])],
-      { registry: defaultRegistry },
-    );
+    const state = reading(documents, [
+      picked(["a", "b"], { answered: false }),
+      DONE_PRESS,
+      rewrote(["choice"]),
+    ]);
     expect(standing(state, CHOOSE)).toEqual(["a", "b"]);
     expect(done(state)).toBe(false);
     expect(asks(state)).toBe(true);
 
-    const reanswered = foldReading(
-      documents,
-      [
-        picked(["a", "b"], { answered: false }),
-        DONE_PRESS,
-        rewrote(["choice"]),
-        { ...DONE_PRESS, revision: 2 },
-      ],
-      { registry: defaultRegistry },
-    );
+    const reanswered = reading(documents, [
+      picked(["a", "b"], { answered: false }),
+      DONE_PRESS,
+      rewrote(["choice"]),
+      { ...DONE_PRESS, revision: 2 },
+    ]);
     expect(answered(question(reanswered))).toBe(true);
   });
 
   test("the last of two crossing gestures says whether the question is answered", () => {
-    const documents = { 1: group("abc", { multiple: true }) };
-    const state = foldReading(
-      documents,
-      [
-        picked(["a"], { answered: false }),
-        DONE_PRESS,
-        picked(["a"], { answered: false }),
-      ],
-      { registry: defaultRegistry },
-    );
+    const state = reading({ 1: group("abc", { multiple: true }) }, [
+      picked(["a"], { answered: false }),
+      DONE_PRESS,
+      picked(["a"], { answered: false }),
+    ]);
     expect(asks(state, 1)).toBe(true);
     expect(done(state, 1)).toBe(true);
   });
 
   test("a pick from a tab on the older version asks again", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["choice"] }) };
-    const state = foldReading(
-      documents,
-      [
-        rewrote(["choice"]),
-        picked(["c"], { answered: true, revision: 2 }),
-        picked(["a"], { answered: true }),
-      ],
-      { registry: defaultRegistry },
-    );
+    const state = reading(documents, [
+      rewrote(["choice"]),
+      picked(["c"], { answered: true, revision: 2 }),
+      picked(["a"], { answered: true }),
+    ]);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
     expect(asks(state)).toBe(true);
   });
@@ -398,11 +385,10 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       1: group("abc", { multiple: true }),
       2: group("abc", { multiple: true, restated: ["b"] }),
     };
-    const state = foldReading(
-      documents,
-      [rewrote(["b"]), picked(["a", "b"], { answered: false })],
-      { registry: defaultRegistry },
-    );
+    const state = reading(documents, [
+      rewrote(["b"]),
+      picked(["a", "b"], { answered: false }),
+    ]);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
     expect(asks(state)).toBe(true);
   });
@@ -419,51 +405,36 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     });
 
     const singleEvents = [...askedAgain, pickB, undo("e3")];
-    const state = foldReading(documents, singleEvents, { registry: defaultRegistry });
+    const state = reading(documents, singleEvents);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
     expect(asks(state)).toBe(true);
-    const before = foldReading(documents, singleEvents, {
-      registry: defaultRegistry,
-      viewRevision: 1,
-    });
+    const before = reading(documents, singleEvents, 1);
     expect(answered(question(before, 1))).toBe(true);
 
     // With two picks made since, first undo restores the other (answered), second leaves none.
     const twoEvents = [...askedAgain, pickC, pickB, undo("e4")];
-    const twoState = foldReading(documents, twoEvents, { registry: defaultRegistry });
+    const twoState = reading(documents, twoEvents);
     expect(standing(twoState, CHOOSE)).toEqual(["c"]);
     expect(answered(question(twoState))).toBe(true);
-    expect(
-      asks(
-        foldReading(documents, [...twoEvents, undo("e3")], {
-          registry: defaultRegistry,
-        }),
-      ),
-    ).toBe(true);
+    expect(asks(reading(documents, [...twoEvents, undo("e3")]))).toBe(true);
 
     // A pick of c from a tab on the older version stands, and is no answer either.
-    const lateEvents = [
+    const lateState = reading(documents, [
       ...askedAgain,
       pickB,
       picked(["c"], { answered: true }),
       undo("e3"),
-    ];
-    const lateState = foldReading(documents, lateEvents, { registry: defaultRegistry });
+    ]);
     expect(standing(lateState, CHOOSE)).toEqual(["c"]);
     expect(asks(lateState)).toBe(true);
 
     // Asked a second time, the question is open whichever earlier pick an undo takes back.
-    const twiceEvents = [
+    const twiceState = reading({ ...documents, 3: group("abc", { restated: ["b"] }) }, [
       ...askedAgain,
       pickB,
       rewrote(["b"], { revision: 3, version: 2 }),
       undo("e3"),
-    ];
-    const twiceState = foldReading(
-      { ...documents, 3: group("abc", { restated: ["b"] }) },
-      twiceEvents,
-      { registry: defaultRegistry },
-    );
+    ]);
     expect(standing(twiceState, CHOOSE, 3)).toEqual(["a"]);
     expect(asks(twiceState, 3)).toBe(true);
   });
@@ -498,15 +469,10 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
         evs: ReadonlyArray<Record<string, unknown>>,
       ) => {
         const maxRev = Math.max(...Object.keys(docs).map(Number));
-        const projection = projected(
-          foldReading(docs, evs, { registry: playgroundRegistry }),
-          maxRev,
-        );
+        const projection = projected(playgroundReading(docs, evs), maxRev);
         const winners = new Set(projection.desired);
         return projection.entries
-          .filter(
-            (entry) => winners.has(entry.event.id) && entry.event.verb === "tune",
-          )
+          .filter((entry) => winners.has(entry.event.id) && entry.event.verb === "tune")
           .map((entry) => entry.event.detail["values"]);
       };
 
@@ -537,15 +503,11 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
 <label>Tap <input name="tap" value="brass"></label><button>Send</button></form>
 <output name="summary">Build it.</output></lf-playground>`,
       );
-    const state = foldReading(
-      { 1: page(), 2: page(" restated") },
-      [
-        formAction("tune", SENT, 1, { answered: false }),
-        formAction("choose", SENT),
-        rewrote(["tops"]),
-      ],
-      { registry: playgroundRegistry },
-    );
+    const state = playgroundReading({ 1: page(), 2: page(" restated") }, [
+      formAction("tune", SENT, 1, { answered: false }),
+      formAction("choose", SENT),
+      rewrote(["tops"]),
+    ]);
     const projection = projected(state, 2);
     const winners = new Set(projection.desired);
     expect(
@@ -571,41 +533,35 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       detail: { outcome: "accept" },
       answered: true,
     };
-    const state = foldReading(
-      { 1: page(), 2: page(" restated") },
-      [accepted, rewrote(["may"])],
-      { registry: defaultRegistry },
-    );
+    const state = reading({ 1: page(), 2: page(" restated") }, [
+      accepted,
+      rewrote(["may"]),
+    ]);
     expect(projected(state, 2).desired).toEqual(["e1"]);
   });
 
   test("undoing a pick made on an older version leaves the question answered", () => {
     const documents = { 1: group(), 2: group() };
-    const pickA = picked(["a"], { answered: true, revision: 2 });
     const events = [
       rewrote([]),
-      pickA,
+      picked(["a"], { answered: true, revision: 2 }),
       picked(["b"], { answered: true }),
       { kind: "undo", undoes: "e3", answered: false },
     ];
-    const state = foldReading(documents, events, { registry: defaultRegistry });
+    const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
     expect(answered(question(state))).toBe(true);
 
-    const older = foldReading(documents, events, {
-      registry: defaultRegistry,
-      viewRevision: 1,
-    });
+    const older = reading(documents, events, 1);
     expect(standing(older, CHOOSE, 1)).toBeNull();
     expect(asks(older, 1)).toBe(true);
 
     expect(
       asks(
-        foldReading(
-          documents,
-          [...events, { kind: "undo", undoes: "e2", answered: false }],
-          { registry: defaultRegistry },
-        ),
+        reading(documents, [
+          ...events,
+          { kind: "undo", undoes: "e2", answered: false },
+        ]),
       ),
     ).toBe(true);
   });
@@ -621,14 +577,10 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
         picked(["b"], { answered: true, id: "second", revision }),
         { kind: "undo", undoes: "first", answered: true },
       ];
-      expect(
-        asks(foldReading(documents, events, { registry: defaultRegistry })),
-      ).toBe(false);
+      expect(asks(reading(documents, events))).toBe(false);
 
       events.push({ kind: "undo", undoes: "second", answered: false });
-      expect(
-        asks(foldReading(documents, events, { registry: defaultRegistry })),
-      ).toBe(true);
+      expect(asks(reading(documents, events))).toBe(true);
     },
   );
 });

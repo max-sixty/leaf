@@ -66,6 +66,7 @@ from interact_support import (
     page_publisher,
     read_page_data,
     read_record,
+    reader_snapshot,
     record_claim,
     refused_on,
     response_reference,
@@ -211,8 +212,6 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         )[0]
         == 401
     )
-    from interact_support import reader_snapshot
-
     assert news(server, pages=True)["pages"]
     assert (
         fetch(

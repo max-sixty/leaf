@@ -5,15 +5,16 @@
  * `server/agents/thread.ts`, `server/serving/page-server.ts`).
  */
 import { BunServices } from "@effect/platform-bun";
+import { describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
 import { Thread } from "../agents/thread";
 import { cmdInit } from "../pages/vendoring";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -138,27 +139,9 @@ const SUGGESTION_HOLDING_A_NAMESAKE = PAGE.replace(
     "5 minutes.</p></lf-new></lf-suggestion>\n</section>",
 );
 
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
-const makeLiveLayer = (stateHome: string) => {
-  const base = LiveAgentsLayer.pipe(
+const makeLiveLayer = (stateHome: string) =>
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+    Layer.provideMerge(LiveAgentsLayer),
     Layer.provideMerge(
       ConfigProvider.layer(
         ConfigProvider.fromEnvRecord({
@@ -170,12 +153,33 @@ const makeLiveLayer = (stateHome: string) => {
     ),
     Layer.provideMerge(BunServices.layer),
   );
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    NoopWakeLayer,
-    UnreadHandoverLayer,
-  ).pipe(Layer.provideMerge(base));
-};
+
+type LiveEnv = Layer.Success<ReturnType<typeof makeLiveLayer>>;
+
+const inPage = <A, E>(
+  prefix: string,
+  body: (
+    pageDir: string,
+  ) => Effect.Effect<A, E, LiveEnv | import("effect/Scope").Scope>,
+  options?: { readonly html?: string; readonly stamp?: boolean },
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix });
+    const stateHome = pathService.join(dir, "state");
+    return yield* Effect.gen(function* () {
+      const pageDir = pathService.join(dir, "page");
+      yield* cmdInit(pageDir, { selected: ["default"] });
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        options?.html ?? PAGE,
+      );
+      const canonical = yield* canonicalPath(pageDir);
+      if (options?.stamp) yield* cmdStamp(canonical, "v1");
+      return yield* body(canonical);
+    }).pipe(Effect.provide(makeLiveLayer(stateHome)));
+  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
 let defaultRegistry: ComposedRegistry;
 let diagramRegistry: ComposedRegistry;
@@ -186,6 +190,11 @@ beforeAll(async () => {
     modelLayer("diagram"),
   ]);
 });
+
+const reading = (
+  documents: string | Readonly<Record<number, string>>,
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+) => foldReading(documents, events, defaultRegistry);
 
 const appendCarriedLogRecord = Effect.fnUntraced(function* (
   pageDir: string,
@@ -208,7 +217,7 @@ const appendCarriedLogRecord = Effect.fnUntraced(function* (
     id: `seed-${nextSeq}`,
     seq: nextSeq,
     ts: FOLD_NOW,
-    attention: true,
+    attention: raw["author"] === "user",
     ...raw,
   };
   if (contract?.record?.required?.includes("revision") && !("revision" in record)) {
@@ -222,252 +231,194 @@ const appendCarriedLogRecord = Effect.fnUntraced(function* (
   return toEventRecord(record, nextSeq);
 });
 
-const setupPageDir = Effect.fnUntraced(function* (
-  dir: string,
-  options?: { readonly html?: string; readonly packages?: ReadonlyArray<string> },
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const pageDir = pathService.join(dir, "page");
-  yield* cmdInit(pageDir, { selected: options?.packages ?? ["default"] });
-  yield* fs.writeFileString(
-    pathService.join(pageDir, "index.html"),
-    options?.html ?? PAGE,
-  );
-  return yield* canonicalPath(pageDir);
-});
-
 const settlement = (...events: ReadonlyArray<Readonly<Record<string, unknown>>>) =>
-  servedThreads(foldReading(SETTLED, events, { registry: defaultRegistry }))["e1"]!
-    .resolved;
+  servedThreads(reading(SETTLED, events))["e1"]!.resolved;
 
 describe("records/thread-resolution (accept/reject/resolve/undo/membership contracts)", () => {
-  test("new words reopen a thread without settling a newer user turn", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
+  it.live("new words reopen a thread without settling a newer user turn", () =>
+    inPage(
+      "leaf-tr-reopen-",
+      (pageDir) =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-tr-reopen-",
+          const thread = yield* Thread;
+          const presence = yield* Presence;
+
+          yield* appendCarriedLogRecord(pageDir, {
+            kind: "comment",
+            id: "question",
+            author: "user",
+            text: "Why?",
           });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
+          yield* thread.cmdResolve(pageDir, "question");
+          yield* appendCarriedLogRecord(pageDir, {
+            kind: "reply",
+            parent: "question",
+            author: "agent",
+            text: "Delivery failed",
+            failure: "unavailable",
+            responds: "question",
+          });
 
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPageDir(dir);
-            yield* cmdStamp(pageDir, "v1");
-            const thread = yield* Thread;
-            const presence = yield* Presence;
+          let threads = buildThreads(yield* readEvents(pageDir), new Map());
+          expect(threads.get("question")!.resolved).not.toBeNull();
 
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "comment",
-              id: "question",
-              author: "user",
-              text: "Why?",
-            });
-            yield* thread.cmdResolve(pageDir, "question");
-            yield* appendCarriedLogRecord(pageDir, {
+          const answer = yield* thread.postReply(
+            pageDir,
+            { parent: "question", responds: "question" },
+            { text: "Here is the completed answer." },
+          );
+          expect(answer.kind === "reply" && answer.responds).toBe("question");
+
+          const eventsAfterAnswer = yield* readEvents(pageDir);
+          threads = buildThreads(eventsAfterAnswer, new Map());
+          expect(threads.get("question")!.resolved).toBeNull();
+          expect(updatesToAnswer(threads.get("question")!)).toEqual([]);
+          const workAfterAnswer = yield* presence.readWork(pageDir, eventsAfterAnswer);
+          expect(workAfterAnswer.work.answerByInput.size).toBe(0);
+
+          yield* thread.cmdResolve(pageDir, answer.id);
+          yield* appendCarriedLogRecord(pageDir, {
+            kind: "reply",
+            id: "correction",
+            author: "user",
+            parent: answer.id,
+            text: "Please address this correction too.",
+          });
+
+          const eventsAfterCorrection = yield* readEvents(pageDir);
+          threads = buildThreads(eventsAfterCorrection, new Map());
+          expect(threads.get("question")!.resolved).toBeNull();
+          const workAfterCorrection = yield* presence.readWork(
+            pageDir,
+            eventsAfterCorrection,
+          );
+          expect(Object.fromEntries(workAfterCorrection.work.answerByInput)).toEqual({
+            correction: {
               kind: "reply",
-              parent: "question",
-              author: "agent",
-              text: "Delivery failed",
-              failure: "unavailable",
-              responds: "question",
-            });
+              parent: "correction",
+              responds: "correction",
+            },
+          });
 
-            let threads = buildThreads(yield* readEvents(pageDir), new Map());
-            expect(threads.get("question")!.resolved).not.toBeNull();
+          const closed = yield* thread.cmdResolve(pageDir, "question");
+          threads = buildThreads(yield* readEvents(pageDir), new Map());
+          expect(threads.get("question")!.resolved?.id).toBe(closed.id);
+        }),
+      { stamp: true },
+    ),
+  );
 
-            const answer = yield* thread.postReply(
-              pageDir,
-              { parent: "question", responds: "question" },
-              { text: "Here is the completed answer." },
-            );
-            expect(answer.kind === "reply" && answer.responds).toBe("question");
+  it.live("a reaction leaves a closed thread closed and owing nothing", () =>
+    inPage(
+      "leaf-tr-reaction-",
+      (pageDir) =>
+        Effect.gen(function* () {
+          const thread = yield* Thread;
 
-            const eventsAfterAnswer = yield* readEvents(pageDir);
-            threads = buildThreads(eventsAfterAnswer, new Map());
-            expect(threads.get("question")!.resolved).toBeNull();
-            expect(updatesToAnswer(threads.get("question")!)).toEqual([]);
-            const workAfterAnswer = yield* presence.readWork(
-              pageDir,
-              eventsAfterAnswer,
-            );
-            expect(workAfterAnswer.work.answerByInput.size).toBe(0);
+          yield* appendCarriedLogRecord(pageDir, {
+            kind: "comment",
+            id: "question",
+            author: "user",
+            text: "Why?",
+          });
+          const note = yield* thread.postReply(
+            pageDir,
+            { parent: "question" },
+            { text: "The lede says." },
+          );
+          yield* thread.cmdResolve(pageDir, "question");
+          yield* appendCarriedLogRecord(pageDir, {
+            kind: "reply",
+            parent: note.id,
+            author: "user",
+            emoji: "👍",
+          });
 
-            yield* thread.cmdResolve(pageDir, answer.id);
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "reply",
-              id: "correction",
-              author: "user",
-              parent: answer.id,
-              text: "Please address this correction too.",
-            });
+          const threads = buildThreads(yield* readEvents(pageDir), new Map());
+          expect(threads.get("question")!.resolved).not.toBeNull();
+          expect(updatesToAnswer(threads.get("question")!)).toEqual([]);
+        }),
+      { stamp: true },
+    ),
+  );
 
-            const eventsAfterCorrection = yield* readEvents(pageDir);
-            threads = buildThreads(eventsAfterCorrection, new Map());
-            expect(threads.get("question")!.resolved).toBeNull();
-            const workAfterCorrection = yield* presence.readWork(
-              pageDir,
-              eventsAfterCorrection,
-            );
-            expect(
-              Object.fromEntries(workAfterCorrection.work.answerByInput),
-            ).toEqual({
-              correction: {
-                kind: "reply",
-                parent: "correction",
-                responds: "correction",
+  it.live("late answer to a thread widget reopens without repeating its question", () =>
+    inPage(
+      "leaf-tr-widget-",
+      (pageDir) =>
+        Effect.gen(function* () {
+          const thread = yield* Thread;
+          const presence = yield* Presence;
+
+          const question = yield* thread.cmdComment(
+            pageDir,
+            "Choose an option.\n\n" +
+              '<lf-group id="thread-ask" label="Choose one">\n<h2 id="thread-ask-h">Choose one</h2>' +
+              '<lf-options id="thread-picks"><lf-option id="thread-option">' +
+              "Thread option</lf-option></lf-options></lf-group>",
+            { title: "Choose" },
+          );
+
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const cookieHeader = `${server.cookieName}=${server.token}`;
+          const rev = latestRevision(yield* readEvents(pageDir));
+          expect(rev).not.toBeNull();
+
+          const res = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/event`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Cookie: cookieHeader,
+                Origin: server.origin,
               },
-            });
-
-            const closed = yield* thread.cmdResolve(pageDir, "question");
-            threads = buildThreads(yield* readEvents(pageDir), new Map());
-            expect(threads.get("question")!.resolved?.id).toBe(closed.id);
-          }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-        }).pipe(Effect.provide(BunServices.layer)),
-      ),
-    );
-  });
-
-  test("a reaction leaves a closed thread closed and owing nothing", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-tr-reaction-",
-          });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
-
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPageDir(dir);
-            yield* cmdStamp(pageDir, "v1");
-            const thread = yield* Thread;
-
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "comment",
-              id: "question",
-              author: "user",
-              text: "Why?",
-            });
-            const note = yield* thread.postReply(
-              pageDir,
-              { parent: "question" },
-              { text: "The lede says." },
-            );
-            yield* thread.cmdResolve(pageDir, "question");
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "reply",
-              parent: note.id,
-              author: "user",
-              emoji: "👍",
-            });
-
-            const threads = buildThreads(yield* readEvents(pageDir), new Map());
-            expect(threads.get("question")!.resolved).not.toBeNull();
-            expect(updatesToAnswer(threads.get("question")!)).toEqual([]);
-          }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-        }).pipe(Effect.provide(BunServices.layer)),
-      ),
-    );
-  });
-
-  test("late answer to a thread widget reopens without repeating its question", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-tr-widget-",
-          });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
-
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPageDir(dir);
-            yield* cmdStamp(pageDir, "v1");
-            const thread = yield* Thread;
-            const presence = yield* Presence;
-
-            const question = yield* thread.cmdComment(
-              pageDir,
-              "Choose an option.\n\n" +
-                '<lf-group id="thread-ask" label="Choose one">\n<h2 id="thread-ask-h">Choose one</h2>' +
-                '<lf-options id="thread-picks"><lf-option id="thread-option">' +
-                "Thread option</lf-option></lf-options></lf-group>",
-              { title: "Choose" },
-            );
-
-            const server = yield* startPageServer({ mode: "live", pageDir });
-            const cookieHeader = `${server.cookieName}=${server.token}`;
-            const rev = latestRevision(yield* readEvents(pageDir));
-            expect(rev).not.toBeNull();
-
-            const res = yield* Effect.promise(() =>
-              fetch(`${server.origin}${server.pageRoot}/api/event`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Cookie: cookieHeader,
-                  Origin: server.origin,
-                },
-                body: JSON.stringify({
-                  kind: "action",
-                  revision: rev,
-                  widget: "thread-picks",
-                  verb: "choose",
-                  detail: { value: ["thread-option"] },
-                  answered: true,
-                }),
+              body: JSON.stringify({
+                kind: "action",
+                revision: rev,
+                widget: "thread-picks",
+                verb: "choose",
+                detail: { value: ["thread-option"] },
+                answered: true,
               }),
-            );
-            const bodyText = yield* Effect.promise(() => res.text());
-            expect(res.status, bodyText).toBe(200);
-            const choice = (JSON.parse(bodyText) as { event: { id: string } }).event;
+            }),
+          );
+          const bodyText = yield* Effect.promise(() => res.text());
+          expect(res.status, bodyText).toBe(200);
+          const choice = (JSON.parse(bodyText) as { event: { id: string } }).event;
 
-            const eventsBeforeResolve = yield* readEvents(pageDir);
-            const workBeforeResolve = yield* presence.readWork(
-              pageDir,
-              eventsBeforeResolve,
-            );
-            expect(workBeforeResolve.work.answerByInput.has(choice.id)).toBe(true);
+          const eventsBeforeResolve = yield* readEvents(pageDir);
+          const workBeforeResolve = yield* presence.readWork(
+            pageDir,
+            eventsBeforeResolve,
+          );
+          expect(workBeforeResolve.work.answerByInput.has(choice.id)).toBe(true);
 
-            yield* thread.cmdResolve(pageDir, question.id);
-            const answer = yield* thread.postReply(
-              pageDir,
-              { parent: question.id, responds: choice.id },
-              { text: "I applied your choice." },
-            );
-            expect(answer.kind === "reply" && answer.responds).toBe(choice.id);
+          yield* thread.cmdResolve(pageDir, question.id);
+          const answer = yield* thread.postReply(
+            pageDir,
+            { parent: question.id, responds: choice.id },
+            { text: "I applied your choice." },
+          );
+          expect(answer.kind === "reply" && answer.responds).toBe(choice.id);
 
-            const eventsAfter = yield* readEvents(pageDir);
-            const threads = buildThreads(eventsAfter, new Map());
-            expect(threads.get(question.id)!.resolved).toBeNull();
-            const workAfter = yield* presence.readWork(pageDir, eventsAfter);
-            expect(workAfter.work.answerByInput.size).toBe(0);
-          }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-        }).pipe(Effect.provide(BunServices.layer)),
-      ),
-    );
-  });
+          const eventsAfter = yield* readEvents(pageDir);
+          const threads = buildThreads(eventsAfter, new Map());
+          expect(threads.get(question.id)!.resolved).toBeNull();
+          const workAfter = yield* presence.readWork(pageDir, eventsAfter);
+          expect(workAfter.work.answerByInput.size).toBe(0);
+        }),
+      { stamp: true },
+    ),
+  );
 
   test("an accept carries its thread resolution and a reject closes nothing", () => {
     const threads = servedThreads(
-      foldReading(
-        SETTLED,
-        [
-          ASKED,
-          { kind: "comment", text: "the other thing" },
-          PICKED,
-          { ...TURNED_DOWN, widget: "sug-b" },
-        ],
-        { registry: defaultRegistry },
-      ),
+      reading(SETTLED, [
+        ASKED,
+        { kind: "comment", text: "the other thing" },
+        PICKED,
+        { ...TURNED_DOWN, widget: "sug-b" },
+      ]),
     );
     const resolved = threads["e1"]!.resolved;
     expect(resolved?.kind).toBe("action");
@@ -496,86 +447,66 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     };
 
     const unread = (...events: ReadonlyArray<Readonly<Record<string, unknown>>>) => {
-      const thread = servedThreads(
-        foldReading(SETTLED, [ASKED, reply, ...events], {
-          registry: defaultRegistry,
-        }),
-      )["e1"]!;
+      const thread = servedThreads(reading(SETTLED, [ASKED, reply, ...events]))["e1"]!;
       return Object.values(thread.unread);
     };
 
     expect(unread()).toEqual(["e2"]);
     expect(unread(PICKED)).toEqual([]);
-    expect(
-      unread(PICKED, { kind: "undo", undoes: "e3", answered: false }),
-    ).toEqual(["e2"]);
-    expect(
-      unread(PICKED, { ...edit, text: "Try sug-a first." }, TURNED_DOWN),
-    ).toEqual(["e4"]);
+    expect(unread(PICKED, { kind: "undo", undoes: "e3", answered: false })).toEqual([
+      "e2",
+    ]);
+    expect(unread(PICKED, { ...edit, text: "Try sug-a first." }, TURNED_DOWN)).toEqual([
+      "e4",
+    ]);
   });
 
-  test("an answer the user took back leaves its thread open", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-tr-undo-open-",
-          });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
+  it.live("an answer the user took back leaves its thread open", () =>
+    inPage("leaf-tr-undo-open-", (pageDir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        yield* appendCarriedLogRecord(pageDir, {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          text: "which mounts?",
+        });
+        yield* appendCarriedLogRecord(pageDir, {
+          kind: "action",
+          id: "a1",
+          author: "user",
+          revision: 1,
+          widget: "picks",
+          verb: "choose",
+          detail: { value: ["flag-first"] },
+          meaning: {
+            scope: "page",
+            unit: "picks",
+            depends: ["flag-first", "picks"],
+            answer: "c1",
+          },
+        });
 
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPageDir(dir);
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "comment",
-              id: "c1",
-              author: "user",
-              text: "which mounts?",
-            });
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "action",
-              id: "a1",
-              author: "user",
-              revision: 1,
-              widget: "picks",
-              verb: "choose",
-              detail: { value: ["flag-first"] },
-              meaning: {
-                scope: "page",
-                unit: "picks",
-                depends: ["flag-first", "picks"],
-                answer: "c1",
-              },
-            });
+        const html = yield* fs.readFileString(pathService.join(pageDir, "index.html"));
+        const candidate = yield* readPageCandidate(pageDir);
+        const spk = createSourceReading(
+          parseSourceDocument(html),
+          candidate!.registry,
+        ).spoken;
+        let threads = buildThreads(yield* readEvents(pageDir), enclosingOf(spk));
+        expect(threads.get("c1")!.resolved?.id).toBe("a1");
 
-            const html = yield* fs.readFileString(
-              pathService.join(pageDir, "index.html"),
-            );
-            const candidate = yield* readPageCandidate(pageDir);
-            const spk = createSourceReading(
-              parseSourceDocument(html),
-              candidate!.registry,
-            ).spoken;
-            let threads = buildThreads(
-              yield* readEvents(pageDir),
-              enclosingOf(spk),
-            );
-            expect(threads.get("c1")!.resolved?.id).toBe("a1");
-
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "undo",
-              author: "user",
-              undoes: "a1",
-            });
-            threads = buildThreads(yield* readEvents(pageDir), enclosingOf(spk));
-            expect(threads.get("c1")!.resolved).toBeNull();
-          }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-        }).pipe(Effect.provide(BunServices.layer)),
-      ),
-    );
-  });
+        yield* appendCarriedLogRecord(pageDir, {
+          kind: "undo",
+          author: "user",
+          undoes: "a1",
+        });
+        threads = buildThreads(yield* readEvents(pageDir), enclosingOf(spk));
+        expect(threads.get("c1")!.resolved).toBeNull();
+      }),
+    ),
+  );
 
   test("a reject after an accept reopens the thread", () => {
     const first = settlement(ASKED, PICKED);
@@ -608,12 +539,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
   });
 
   test("another widget's answer holds a thread two widgets answered", () => {
-    const held = settlement(
-      ASKED,
-      { ...PICKED, widget: "sug-b" },
-      PICKED,
-      TURNED_DOWN,
-    );
+    const held = settlement(ASKED, { ...PICKED, widget: "sug-b" }, PICKED, TURNED_DOWN);
     expect(held?.kind === "action" ? held.widget : null).toBe("sug-b");
   });
 
@@ -628,22 +554,13 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     ).toBe(true);
   });
 
-  test("a thread answer reads the same wherever it is folded, isolating namesake page ids", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-tr-namesake-",
-          });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
-
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPageDir(dir, {
-              html: SUGGESTION_HOLDING_A_NAMESAKE,
-            });
+  it.live(
+    "a thread answer reads the same wherever it is folded, isolating namesake page ids",
+    () =>
+      inPage(
+        "leaf-tr-namesake-",
+        (pageDir) =>
+          Effect.gen(function* () {
             const document = parseSourceDocument(SUGGESTION_HOLDING_A_NAMESAKE);
             yield* appendCarriedLogRecord(pageDir, COMMENT);
             yield* appendCarriedLogRecord(pageDir, ACCEPT);
@@ -682,165 +599,143 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             for (const within of folds) {
               expect(buildThreads(events, within).get("c1")!.resolved).toBeNull();
             }
-          }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-        }).pipe(Effect.provide(BunServices.layer)),
+          }),
+        { html: SUGGESTION_HOLDING_A_NAMESAKE },
       ),
-    );
-  });
+  );
 
-  test("independent state does not reopen an answer even after retirement", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-tr-retire-",
-          });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
+  it.live("independent state does not reopen an answer even after retirement", () =>
+    inPage("leaf-tr-retire-", (pageDir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        // Extend `lf-suggestion` with an independent `label` verb in page/registry.json.
+        const sugDecl = structuredClone(
+          defaultRegistry["lf-suggestion"] as Record<string, unknown>,
+        );
+        const sugVerbs = (sugDecl["verbs"] ?? {}) as Record<string, unknown>;
+        sugVerbs["label"] = {
+          detail: {
+            properties: {
+              part: { type: "string" },
+              text: { type: "string" },
+            },
+            required: ["part", "text"],
+          },
+          unit: "part",
+        };
+        sugDecl["verbs"] = sugVerbs;
+        yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", "registry.json"),
+          JSON.stringify({ "lf-suggestion": sugDecl }),
+        );
 
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPageDir(dir);
-            // Extend `lf-suggestion` with an independent `label` verb in page/registry.json.
-            const sugDecl = structuredClone(
-              defaultRegistry["lf-suggestion"] as Record<string, unknown>,
-            );
-            const sugVerbs = (sugDecl["verbs"] ?? {}) as Record<string, unknown>;
-            sugVerbs["label"] = {
-              detail: {
-                properties: {
-                  part: { type: "string" },
-                  text: { type: "string" },
+        const snippet =
+          '<lf-suggestion id="proposal" resolves="c1"><lf-new>' +
+          '<p id="proposed">Ship after validation.</p><p id="dates">In May.</p>' +
+          "</lf-new></lf-suggestion>";
+        const source = PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>${snippet}`);
+        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), source);
+        yield* appendCarriedLogRecord(pageDir, COMMENT);
+        yield* cmdStamp(pageDir, "v1");
+
+        const revision = latestRevision(yield* readEvents(pageDir));
+        expect(revision).not.toBeNull();
+
+        const server = yield* startPageServer({ mode: "live", pageDir });
+        const cookieHeader = `${server.cookieName}=${server.token}`;
+
+        const send = (verb: string, detail: Record<string, unknown>, attempt: string) =>
+          Effect.gen(function* () {
+            const res = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}/api/event`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Cookie: cookieHeader,
+                  Origin: server.origin,
                 },
-                required: ["part", "text"],
-              },
-              unit: "part",
-            };
-            sugDecl["verbs"] = sugVerbs;
-            yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
-              recursive: true,
-            });
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "page", "registry.json"),
-              JSON.stringify({ "lf-suggestion": sugDecl }),
+                body: JSON.stringify({
+                  kind: "action",
+                  revision,
+                  widget: "proposal",
+                  verb,
+                  detail,
+                  answered: true,
+                  attempt,
+                }),
+              }),
             );
+            const text = yield* Effect.promise(() => res.text());
+            expect(res.status, text).toBe(200);
+            return toEventRecord(
+              (JSON.parse(text) as { event: Record<string, unknown> }).event,
+            );
+          });
 
-            const snippet =
-              '<lf-suggestion id="proposal" resolves="c1"><lf-new>' +
-              '<p id="proposed">Ship after validation.</p><p id="dates">In May.</p>' +
-              "</lf-new></lf-suggestion>";
-            const source = PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>${snippet}`);
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "index.html"),
-              source,
-            );
-            yield* appendCarriedLogRecord(pageDir, COMMENT);
-            yield* cmdStamp(pageDir, "v1");
+        const accepted = yield* send(
+          "decide",
+          { outcome: "accept" },
+          "accepted-proposal",
+        );
+        const labeled = yield* send(
+          "label",
+          { part: "dates", text: "proposed" },
+          "labelled-proposal",
+        );
+        expect(accepted.kind).toBe("action");
+        expect(labeled.kind).toBe("action");
+        if (accepted.kind === "action" && labeled.kind === "action") {
+          expect(accepted.meaning.answer).toBe("c1");
+          expect("answer" in labeled.meaning).toBe(false);
+          expect(labeled.meaning.depends).toEqual(["dates", "proposal"]);
+          // Literal text matching an id is not a dependency.
+          expect(
+            restatedUnder(
+              labeled,
+              new Map([["proposed", revision! + 1]]),
+              new Map([["proposal", new Set(["proposed"])]]),
+            ),
+          ).toEqual([]);
+        }
 
-            const revision = latestRevision(yield* readEvents(pageDir));
-            expect(revision).not.toBeNull();
+        let result = buildThreads(
+          yield* readEvents(pageDir),
+          enclosingIds(parseSourceDocument(source)),
+        );
+        expect(result.get("c1")!.resolved?.id).toBe(accepted.id);
 
-            const server = yield* startPageServer({ mode: "live", pageDir });
-            const cookieHeader = `${server.cookieName}=${server.token}`;
+        const retired = source.replace(
+          snippet,
+          '<p id="proposed">Ship after validation.</p>',
+        );
+        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), retired);
+        yield* cmdStamp(pageDir, "v2");
 
-            const send = (
-              verb: string,
-              detail: Record<string, unknown>,
-              attempt: string,
-            ) =>
-              Effect.gen(function* () {
-                const res = yield* Effect.promise(() =>
-                  fetch(`${server.origin}${server.pageRoot}/api/event`, {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      Cookie: cookieHeader,
-                      Origin: server.origin,
-                    },
-                    body: JSON.stringify({
-                      kind: "action",
-                      revision,
-                      widget: "proposal",
-                      verb,
-                      detail,
-                      answered: true,
-                      attempt,
-                    }),
-                  }),
-                );
-                const text = yield* Effect.promise(() => res.text());
-                expect(res.status, text).toBe(200);
-                return toEventRecord(
-                  (JSON.parse(text) as { event: Record<string, unknown> }).event,
-                );
-              });
+        result = buildThreads(
+          yield* readEvents(pageDir),
+          enclosingIds(parseSourceDocument(retired)),
+        );
+        expect(result.get("c1")!.resolved?.id).toBe(accepted.id);
 
-            const accepted = yield* send(
-              "decide",
-              { outcome: "accept" },
-              "accepted-proposal",
-            );
-            const labeled = yield* send(
-              "label",
-              { part: "dates", text: "proposed" },
-              "labelled-proposal",
-            );
-            expect(accepted.kind).toBe("action");
-            expect(labeled.kind).toBe("action");
-            if (accepted.kind === "action" && labeled.kind === "action") {
-              expect(accepted.meaning.answer).toBe("c1");
-              expect("answer" in labeled.meaning).toBe(false);
-              expect(labeled.meaning.depends).toEqual(["dates", "proposal"]);
-              // Literal text matching an id is not a dependency.
-              expect(
-                restatedUnder(
-                  labeled,
-                  new Map([["proposed", revision! + 1]]),
-                  new Map([["proposal", new Set(["proposed"])]]),
-                ),
-              ).toEqual([]);
-            }
-
-            let result = buildThreads(
-              yield* readEvents(pageDir),
-              enclosingIds(parseSourceDocument(source)),
-            );
-            expect(result.get("c1")!.resolved?.id).toBe(accepted.id);
-
-            const retired = source.replace(
-              snippet,
-              '<p id="proposed">Ship after validation.</p>',
-            );
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "index.html"),
-              retired,
-            );
-            yield* cmdStamp(pageDir, "v2");
-
-            result = buildThreads(
-              yield* readEvents(pageDir),
-              enclosingIds(parseSourceDocument(retired)),
-            );
-            expect(result.get("c1")!.resolved?.id).toBe(accepted.id);
-
-            // The immutable old command document still admits a reject, reopening the thread.
-            const rejected = yield* send(
-              "decide",
-              { outcome: "reject" },
-              "rejected-proposal",
-            );
-            expect(rejected.kind === "action" && rejected.meaning.answer).toBeNull();
-            result = buildThreads(
-              yield* readEvents(pageDir),
-              enclosingIds(parseSourceDocument(retired)),
-            );
-            expect(result.get("c1")!.resolved).toBeNull();
-          }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-        }).pipe(Effect.provide(BunServices.layer)),
-      ),
-    );
-  });
+        // The immutable old command document still admits a reject, reopening the thread.
+        const rejected = yield* send(
+          "decide",
+          { outcome: "reject" },
+          "rejected-proposal",
+        );
+        expect(rejected.kind === "action" && rejected.meaning.answer).toBeNull();
+        result = buildThreads(
+          yield* readEvents(pageDir),
+          enclosingIds(parseSourceDocument(retired)),
+        );
+        expect(result.get("c1")!.resolved).toBeNull();
+      }),
+    ),
+  );
 
   test("an independent verb leaves a decision's thread resolved and membership empty", () => {
     const registry = structuredClone(defaultRegistry);
@@ -959,21 +854,13 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
       new Map(),
       new Map(),
     );
-    expect([withdrawn.get("unaccept"), withdrawn.get("reject")]).toEqual([
-      ["c1"],
-      [],
-    ]);
+    expect([withdrawn.get("unaccept"), withdrawn.get("reject")]).toEqual([["c1"], []]);
 
     const restated = threadMemberships(
       seqEvents([
         ...comments,
         decide("accept", "accept", "c1"),
-        {
-          kind: "version",
-          id: "v2",
-          revision: 2,
-          restated: ["sug-a"],
-        },
+        { kind: "version", id: "v2", revision: 2, restated: ["sug-a"] },
         decide("again", "accept", "c2", 2),
       ]),
       names,
@@ -985,12 +872,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     const late = threadMemberships(
       seqEvents([
         ...comments,
-        {
-          kind: "version",
-          id: "v2",
-          revision: 2,
-          restated: ["sug-a"],
-        },
+        { kind: "version", id: "v2", revision: 2, restated: ["sug-a"] },
         decide("stale", "accept", "c1"),
         decide("again", "accept", "c2", 2),
       ]),
@@ -1006,12 +888,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
         ...comments,
         decide("accept", "accept", "c1"),
         decide("reject", "reject", null, 1, ["sug-a", "sug-note"]),
-        {
-          kind: "version",
-          id: "v2",
-          revision: 2,
-          restated: ["sug-note"],
-        },
+        { kind: "version", id: "v2", revision: 2, restated: ["sug-note"] },
       ]),
       names,
       new Map(),

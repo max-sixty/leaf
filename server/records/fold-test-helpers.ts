@@ -22,7 +22,6 @@ import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
-import { withdrawnIds } from "./threads";
 
 export const FOLD_NOW = "2026-09-19T12:00:00+00:00";
 
@@ -47,19 +46,10 @@ const UNCLAIMED_PRESENCE: PagePresence = {
   session_cwd: null,
 };
 
-const layerCache = new Map<string, ComposedRegistry>();
-
-/**
- * Compose the real shipped package registry for `packages` (plus `default`),
- * cached in memory for the test process.
- */
+/** Compose the real shipped package registry for `packages` (plus `default`). */
 export const modelLayer = async (
   ...packages: ReadonlyArray<string>
 ): Promise<ComposedRegistry> => {
-  const key = JSON.stringify(packages);
-  const cached = layerCache.get(key);
-  if (cached !== undefined) return cached;
-
   const composed = await Effect.runPromise(
     Effect.gen(function* () {
       const root = yield* pluginRoot();
@@ -74,63 +64,20 @@ export const modelLayer = async (
       });
     }).pipe(Effect.provide(BunServices.layer)),
   );
-  layerCache.set(key, composed.registry);
   return composed.registry;
 };
 
-export const leafPage = (
-  title: string,
-  body: string,
-  options?: {
-    readonly head?: string;
-    readonly layout?: "column" | "workspace" | null;
-  },
-): string => {
-  const layout = options?.layout === undefined ? "column" : options.layout;
-  const extraHead = options?.head ? `${options.head}\n` : "";
-  const main = layout !== null ? `<main class="layout-${layout}">` : "<main>";
-  return `<!doctype html>
+export const leafPage = (title: string, body: string): string =>
+  `<!doctype html>
 <html lang="en">
 <head>
 <title>${title}</title>
-${extraHead}
 </head>
 <body>
-${main}${body}</main>
+<main class="layout-column">${body}</main>
 </body>
 </html>
 `;
-};
-
-const overCurrentWords = (
-  events: ReadonlyArray<EventRecord>,
-  command: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> => {
-  if (
-    command["kind"] !== "edit" ||
-    (command["author"] ?? "user") !== "user" ||
-    "base" in command
-  ) {
-    return command;
-  }
-  const withdrawn = withdrawnIds(events);
-  const messageId = String(command["message"]);
-  const versions = events
-    .filter(
-      (event) =>
-        event.kind === "edit" &&
-        event.message === messageId &&
-        !withdrawn.has(event.id),
-    )
-    .map((event) => event.id);
-  const base = versions.length > 0 ? versions[versions.length - 1]! : messageId;
-  return { ...command, base };
-};
-
-export interface FoldReadingOptions {
-  readonly registry?: ComposedRegistry | undefined;
-  readonly viewRevision?: number | undefined;
-}
 
 /**
  * Admit `commands` in order against `documents` (auto-inserting `activation`
@@ -140,19 +87,15 @@ export interface FoldReadingOptions {
 export const foldReading = (
   documentsInput: string | Readonly<Record<number, string>>,
   commands: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  options?: FoldReadingOptions,
+  registry: ComposedRegistry,
+  viewRevision?: number,
 ): ServedBrowser => {
-  const registry = options?.registry;
-  if (registry === undefined) {
-    throw new Error("foldReading requires a composed registry (call modelLayer())");
-  }
   const documents: Record<number, string> =
     typeof documentsInput === "string" ? { 1: documentsInput } : { ...documentsInput };
   const revNumbers = Object.keys(documents)
-    .map((k) => Number(k))
+    .map(Number)
     .sort((a, b) => a - b);
 
-  const parsedDocs = new Map<number, ReturnType<typeof parseSourceDocument>>();
   const readings = new Map<number, SourceReading>();
   const revisionsForView = new Map<
     number,
@@ -164,36 +107,25 @@ export const foldReading = (
 
   for (const rev of revNumbers) {
     const doc = parseSourceDocument(documents[rev]!);
-    parsedDocs.set(rev, doc);
     readings.set(rev, createSourceReading(doc, registry));
     revisionsForView.set(rev, { document: doc, registry });
   }
 
   const view = createMemoryPageView({ revisions: revisionsForView });
   const kinds = registry.$events.kinds as Readonly<
-    Record<string, { readonly record?: { readonly properties?: Record<string, unknown> } }>
+    Record<
+      string,
+      { readonly record?: { readonly properties?: Record<string, unknown> } }
+    >
   >;
 
   const log: Array<EventRecord> = [];
   const pending = revNumbers.slice(1);
-  const explicitActivations = new Set<number>(
-    commands
-      .filter((cmd) => cmd["kind"] === "activation" && typeof cmd["revision"] === "number")
-      .map((cmd) => cmd["revision"] as number),
-  );
-
-  const replacedRecord = (revision: number) => {
-    const previous = Math.max(...revNumbers.filter((n) => n < revision));
-    return replaced(
-      pageReading(readings.get(previous)!, log, previous),
-      readings.get(revision)!,
-    );
-  };
 
   const activateThrough = (through: number): void => {
     while (pending.length > 0 && pending[0]! <= through) {
       const revision = pending.shift()!;
-      if (explicitActivations.has(revision)) continue;
+      const previous = Math.max(...revNumbers.filter((n) => n < revision));
       log.push(
         toEventRecord({
           id: `r${revision}`,
@@ -204,7 +136,10 @@ export const foldReading = (
           attention: false,
           revision,
           activation: `r${revision}-${"0".repeat(16)}`,
-          replaced: replacedRecord(revision),
+          replaced: replaced(
+            pageReading(readings.get(previous)!, log, previous),
+            readings.get(revision)!,
+          ),
         }),
       );
     }
@@ -229,20 +164,7 @@ export const foldReading = (
       ...command,
     };
 
-    if (kind === "activation") {
-      log.push(
-        toEventRecord({
-          attention: false,
-          replaced: replacedRecord(targetRevision),
-          ...stamped,
-        }),
-      );
-      continue;
-    }
-
-    const admitted = admitEvent(view, log, overCurrentWords(log, stamped), {
-      now: FOLD_NOW,
-    });
+    const admitted = admitEvent(view, log, stamped, { now: FOLD_NOW });
     if (Result.isFailure(admitted)) {
       throw new Error(
         `Command ${i + 1} (${kind}) refused [${admitted.failure.finding.code}]: ${admitted.failure.finding.text}`,
@@ -295,9 +217,7 @@ export const foldReading = (
     data: { version: "0".repeat(16), sources: {} },
     files: {},
     presence: UNCLAIMED_PRESENCE,
-    ...(options?.viewRevision !== undefined
-      ? { viewRevision: options.viewRevision }
-      : {}),
+    ...(viewRevision !== undefined ? { viewRevision } : {}),
   });
   return state.browser!;
 };
@@ -307,12 +227,10 @@ export const projected = (browser: ServedBrowser, revision: number): ServedProje
 
 export const servedThreads = (
   browser: ServedBrowser,
-  revision?: number,
 ): Readonly<Record<string, ServedThread>> => {
   const revKeys = Object.keys(browser.views)
     .map(Number)
     .sort((a, b) => a - b);
-  const rev = revision ?? revKeys[revKeys.length - 1]!;
-  const view = browser.views[String(rev)]!;
+  const view = browser.views[String(revKeys[revKeys.length - 1]!)]!;
   return Object.fromEntries(view.thread.threads.map((t) => [t.id, t]));
 };

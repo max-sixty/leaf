@@ -31,47 +31,45 @@ const snapshot = (
 });
 
 describe("records/reader", () => {
-  it.effect(
-    "replaces reader snapshot atomically and updates viewed_at",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-reader-" });
-        const instant = 1_760_000_000;
-        yield* TestClock.adjust(Duration.seconds(instant));
+  it.effect("replaces reader snapshot atomically and updates viewed_at", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-reader-" });
+      const instant = 1_760_000_000;
+      yield* TestClock.adjust(Duration.seconds(instant));
 
-        assert.isNull(yield* readReader(dir));
-        assert.isNull(yield* viewedAt(dir));
+      assert.isNull(yield* readReader(dir));
+      assert.isNull(yield* viewedAt(dir));
 
-        yield* observeReader(dir, snapshot({ width: 900, height: 700 }));
-        const first = yield* readReader(dir);
-        assert.deepStrictEqual(first, {
-          viewport: { width: 900, height: 700 },
-          color_scheme: "light",
-          user_agent: CHROME,
-          viewed: instant,
-        });
-        assert.strictEqual(yield* viewedAt(dir), instant);
+      yield* observeReader(dir, snapshot({ width: 900, height: 700 }));
+      const first = yield* readReader(dir);
+      assert.deepStrictEqual(first, {
+        viewport: { width: 900, height: 700 },
+        color_scheme: "light",
+        user_agent: CHROME,
+        viewed: instant,
+      });
+      assert.strictEqual(yield* viewedAt(dir), instant);
 
-        yield* TestClock.adjust(Duration.seconds(30));
-        yield* observeReader(
-          dir,
-          snapshot({
-            width: 1440,
-            height: 900,
-            color_scheme: "dark",
-            user_agent: "Firefox/160",
-          }),
-        );
-        const second = yield* readReader(dir);
-        assert.deepStrictEqual(second, {
-          viewport: { width: 1440, height: 900 },
+      yield* TestClock.adjust(Duration.seconds(30));
+      yield* observeReader(
+        dir,
+        snapshot({
+          width: 1440,
+          height: 900,
           color_scheme: "dark",
           user_agent: "Firefox/160",
-          viewed: instant + 30,
-        });
-        assert.strictEqual(yield* viewedAt(dir), instant + 30);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        }),
+      );
+      const second = yield* readReader(dir);
+      assert.deepStrictEqual(second, {
+        viewport: { width: 1440, height: 900 },
+        color_scheme: "dark",
+        user_agent: "Firefox/160",
+        viewed: instant + 30,
+      });
+      assert.strictEqual(yield* viewedAt(dir), instant + 30);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.effect("refuses invalid reader snapshots at ingress", () =>

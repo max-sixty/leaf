@@ -18,45 +18,16 @@ import { sha256Hex } from "../storage/state-home";
 import { cmdMedia } from "./media";
 import { startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
-import { HandoverRunner, WakeNotifier } from "./services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "./test-helpers";
 
-const PAGE = `<!doctype html>
-<html lang="en">
-<head>
-<title>t</title>
-</head>
-<body>
-<main>
-<lf-group id="plan-questions" label="Open questions"><section id="plan">
-  <h2>Plan</h2>
-  <p>The cutoff lives in <a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>.</p>
-</section></lf-group>
-</main>
-</body>
-</html>
-`;
+const PAGE =
+  '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>';
 
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
+const encoder = new TextEncoder();
 
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
-const makeLayer = (stateHome: string) => {
-  const base = LiveAgentsLayer.pipe(
+const makeLayer = (stateHome: string) =>
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+    Layer.provideMerge(LiveAgentsLayer),
     Layer.provideMerge(
       ConfigProvider.layer(
         ConfigProvider.fromEnvRecord({
@@ -68,111 +39,109 @@ const makeLayer = (stateHome: string) => {
     ),
     Layer.provideMerge(BunServices.layer),
   );
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    NoopWakeLayer,
-    UnreadHandoverLayer,
-  ).pipe(Layer.provideMerge(base));
-};
 
-const setupPage = Effect.fnUntraced(function* (dir: string, html = PAGE) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const pageDir = pathService.join(dir, "page");
-  yield* cmdInit(pageDir, { selected: ["default"] });
-  yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
-  return yield* canonicalPath(pageDir);
-});
+type MediaEnv = Layer.Success<ReturnType<typeof makeLayer>>;
 
-const encoder = new TextEncoder();
+const inPage = <A, E>(
+  prefix: string,
+  body: (
+    pageDir: string,
+    dir: string,
+  ) => Effect.Effect<A, E, MediaEnv | import("effect/Scope").Scope>,
+  options?: { readonly html?: string; readonly stamp?: boolean },
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix });
+    const stateHome = pathService.join(dir, "state");
+    return yield* Effect.gen(function* () {
+      const pageDir = pathService.join(dir, "page");
+      yield* cmdInit(pageDir, { selected: ["default"] });
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        options?.html ?? PAGE,
+      );
+      const canonical = yield* canonicalPath(pageDir);
+      if (options?.stamp) yield* cmdStamp(canonical, "v1");
+      return yield* body(canonical, dir);
+    }).pipe(Effect.provide(makeLayer(stateHome)));
+  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
 describe("serving/media & message media doors", () => {
   it.live(
     "names a file by its bytes, deduplicates case-insensitively, serves it, and hides events.jsonl",
     () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-media-serve-" });
-        const stateHome = pathService.join(dir, "state");
-        yield* fs.makeDirectory(stateHome, { recursive: true });
+      inPage(
+        "leaf-media-serve-",
+        (pageDir, dir) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const pngBytes = new Uint8Array([
+              0x89,
+              0x50,
+              0x4e,
+              0x47,
+              0x0d,
+              0x0a,
+              0x1a,
+              0x0a,
+              ...encoder.encode("pretend pixels"),
+            ]);
+            const shot = pathService.join(dir, "nav.png");
+            yield* fs.writeFile(shot, pngBytes);
 
-        yield* Effect.gen(function* () {
-          const pageDir = yield* setupPage(dir);
-          yield* cmdStamp(pageDir, "v1");
+            const [added] = yield* cmdMedia(pageDir, [shot]);
+            assert.isDefined(added);
+            const url = added!.path;
+            assert.match(url, /^\/media\/[a-f0-9]{16}\.png$/);
 
-          const pngBytes = new Uint8Array([
-            0x89,
-            0x50,
-            0x4e,
-            0x47,
-            0x0d,
-            0x0a,
-            0x1a,
-            0x0a,
-            ...encoder.encode("pretend pixels"),
-          ]);
-          const shot = pathService.join(dir, "nav.png");
-          yield* fs.writeFile(shot, pngBytes);
+            // Re-adding the same bytes returns the same path, regardless of suffix case.
+            const [again] = yield* cmdMedia(pageDir, [shot]);
+            assert.strictEqual(again!.path, url);
 
-          const [added] = yield* cmdMedia(pageDir, [shot]);
-          assert.isDefined(added);
-          const url = added!.path;
-          assert.match(url, /^\/media\/[a-f0-9]{16}\.png$/);
+            const loud = pathService.join(dir, "NAV.PNG");
+            yield* fs.writeFile(loud, pngBytes);
+            const [loudAdded] = yield* cmdMedia(pageDir, [loud]);
+            assert.strictEqual(loudAdded!.path, url);
 
-          // Re-adding the same bytes returns the same path, regardless of suffix case.
-          const [again] = yield* cmdMedia(pageDir, [shot]);
-          assert.strictEqual(again!.path, url);
+            const mediaEntries = yield* fs.readDirectory(
+              pathService.join(pageDir, "media"),
+            );
+            assert.strictEqual(mediaEntries.length, 1);
 
-          const loud = pathService.join(dir, "NAV.PNG");
-          yield* fs.writeFile(loud, pngBytes);
-          const [loudAdded] = yield* cmdMedia(pageDir, [loud]);
-          assert.strictEqual(loudAdded!.path, url);
+            const server = yield* startPageServer({ mode: "live", pageDir });
+            const cookieHeader = `${server.cookieName}=${server.token}`;
 
-          const mediaEntries = yield* fs.readDirectory(
-            pathService.join(pageDir, "media"),
-          );
-          assert.strictEqual(mediaEntries.length, 1);
+            const got = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}${url}`, {
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            assert.strictEqual(got.status, 200);
+            const body = new Uint8Array(yield* Effect.promise(() => got.arrayBuffer()));
+            assert.deepStrictEqual(body, pngBytes);
 
-          const server = yield* startPageServer({ mode: "live", pageDir });
-          const cookieHeader = `${server.cookieName}=${server.token}`;
-
-          const got = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}${url}`, {
-              headers: { Cookie: cookieHeader },
-            }),
-          );
-          assert.strictEqual(got.status, 200);
-          const body = new Uint8Array(
-            yield* Effect.promise(() => got.arrayBuffer()),
-          );
-          assert.deepStrictEqual(body, pngBytes);
-
-          // The event log is never a served path.
-          const logRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/events.jsonl`, {
-              headers: { Cookie: cookieHeader },
-            }),
-          );
-          assert.strictEqual(logRes.status, 404);
-        }).pipe(Effect.provide(makeLayer(stateHome)));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+            // The event log is never a served path.
+            const logRes = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}/events.jsonl`, {
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            assert.strictEqual(logRes.status, 404);
+          }),
+        { stamp: true },
+      ),
   );
 
   it.live(
     "refuses a digest collision and preserves the original bytes behind the existing name",
     () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-media-collision-",
-        });
-        const stateHome = pathService.join(dir, "state");
-        yield* fs.makeDirectory(stateHome, { recursive: true });
-
-        yield* Effect.gen(function* () {
-          const pageDir = yield* setupPage(dir);
+      inPage("leaf-media-collision-", (pageDir, dir) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
           const firstBytes = encoder.encode("first pixels");
           const secondBytes = encoder.encode("different pixels");
           const second = pathService.join(dir, "second.png");
@@ -192,73 +161,67 @@ describe("serving/media & message media doors", () => {
           assert.include(err.reason, "media digest collision");
 
           assert.deepStrictEqual(yield* fs.readFile(target), firstBytes);
-        }).pipe(Effect.provide(makeLayer(stateHome)));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        }),
+      ),
   );
 
   it.live(
     "reply door refuses an lf-shot picture the page directory has not got, matching the version door",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-media-reply-door-",
-        });
-        const stateHome = pathService.join(dir, "state");
-        yield* fs.makeDirectory(stateHome, { recursive: true });
+    () => {
+      const shot =
+        '<lf-shot id="ps-shot" alt="the panel before and after" ' +
+        'before="/media/0000000000000001.png" after="/media/0000000000000002.png">' +
+        "</lf-shot>";
+      return inPage(
+        "leaf-media-reply-door-",
+        (pageDir) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
 
-        yield* Effect.gen(function* () {
-          const shot =
-            '<lf-shot id="ps-shot" alt="the panel before and after" ' +
-            'before="/media/0000000000000001.png" after="/media/0000000000000002.png">' +
-            "</lf-shot>";
-          const pageDir = yield* setupPage(
-            dir,
-            PAGE.replace("</main>", `${shot}</main>`),
-          );
+            // Control: the version door refuses the same missing media.
+            const checked = yield* checkSource(pageDir, []);
+            assert.isTrue(
+              checked.errors.some(
+                (f) =>
+                  f.code === "missing-media" &&
+                  (f.values as Record<string, unknown> | undefined)?.["ref"] ===
+                    "/media/0000000000000001.png",
+              ),
+              "the version door stopped asking, so the comparison below is empty",
+            );
 
-          // Control: the version door refuses the same missing media.
-          const checked = yield* checkSource(pageDir, []);
-          assert.isTrue(
-            checked.errors.some(
-              (f) =>
-                f.code === "missing-media" &&
-                (f.values as Record<string, unknown> | undefined)?.["ref"] ===
-                  "/media/0000000000000001.png",
-            ),
-            "the version door stopped asking, so the comparison below is empty",
-          );
+            // Restore clean page, stamp v1, open thread, then reply with missing media.
+            yield* fs.writeFileString(pathService.join(pageDir, "index.html"), PAGE);
+            yield* cmdStamp(pageDir, "v1");
 
-          // Restore clean page, stamp v1, open thread, then reply with missing media.
-          yield* fs.writeFileString(pathService.join(pageDir, "index.html"), PAGE);
-          yield* cmdStamp(pageDir, "v1");
+            const thread = yield* Thread;
+            const opened = yield* thread.cmdComment(pageDir, "show me?", {
+              title: "Show me",
+            });
 
-          const thread = yield* Thread;
-          const opened = yield* thread.cmdComment(pageDir, "show me?", {
-            title: "Show me",
-          });
+            const err = yield* Effect.flip(
+              thread.postReply(
+                pageDir,
+                { parent: opened.id },
+                { text: `here:\n\n${shot}` },
+              ),
+            );
+            assert.instanceOf(err, RefusedError);
+            assert.include(
+              err.reason,
+              "/media/0000000000000001.png isn't in the page directory",
+            );
 
-          const err = yield* Effect.flip(
-            thread.postReply(
-              pageDir,
-              { parent: opened.id },
-              { text: `here:\n\n${shot}` },
-            ),
-          );
-          assert.instanceOf(err, RefusedError);
-          assert.include(
-            err.reason,
-            "/media/0000000000000001.png isn't in the page directory",
-          );
-
-          const events = yield* readEvents(pageDir);
-          assert.deepStrictEqual(
-            events.filter((e) => e.kind === "reply"),
-            [],
-          );
-        }).pipe(Effect.provide(makeLayer(stateHome)));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+            const events = yield* readEvents(pageDir);
+            assert.deepStrictEqual(
+              events.filter((e) => e.kind === "reply"),
+              [],
+            );
+          }),
+        { html: PAGE.replace("</main>", `${shot}</main>`) },
+      );
+    },
   );
 
   for (const [ref, code] of [
@@ -268,154 +231,107 @@ describe("serving/media & message media doors", () => {
     it.live(
       `reply door reads inline style background-image url(${ref}) and refuses with ${code}`,
       () =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: `leaf-media-style-${code}-`,
-          });
-          const stateHome = pathService.join(dir, "state");
-          yield* fs.makeDirectory(stateHome, { recursive: true });
+        inPage(
+          `leaf-media-style-${code}-`,
+          (pageDir) =>
+            Effect.gen(function* () {
+              const thread = yield* Thread;
+              const err = yield* Effect.flip(
+                thread.cmdComment(
+                  pageDir,
+                  `Look:\n\n<p style="background-image: url(${ref})">Shown</p>`,
+                  { title: "Inline style" },
+                ),
+              );
+              assert.instanceOf(err, RefusedError);
+              const findingCodes = (err.findings ?? []).map((f) => f.code);
+              assert.include(findingCodes, code);
 
-          yield* Effect.gen(function* () {
-            const pageDir = yield* setupPage(dir);
-            yield* cmdStamp(pageDir, "v1");
-
-            const thread = yield* Thread;
-            const err = yield* Effect.flip(
-              thread.cmdComment(
-                pageDir,
-                `Look:\n\n<p style="background-image: url(${ref})">Shown</p>`,
-                { title: "Inline style" },
-              ),
-            );
-            assert.instanceOf(err, RefusedError);
-            const findingCodes = (err.findings ?? []).map((f) => f.code);
-            assert.include(findingCodes, code);
-
-            const events = yield* readEvents(pageDir);
-            assert.deepStrictEqual(
-              events.filter((e) => e.kind === "comment"),
-              [],
-            );
-          }).pipe(Effect.provide(makeLayer(stateHome)));
-        }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+              const events = yield* readEvents(pageDir);
+              assert.deepStrictEqual(
+                events.filter((e) => e.kind === "comment"),
+                [],
+              );
+            }),
+          { stamp: true },
+        ),
     );
   }
 
   it.live(
     "text door refuses missing and unserved /media/ across Markdown forms while ignoring code and unused refs",
     () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-media-text-door-",
-        });
-        const stateHome = pathService.join(dir, "state");
-        yield* fs.makeDirectory(stateHome, { recursive: true });
+      inPage(
+        "leaf-media-text-door-",
+        (pageDir) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const thread = yield* Thread;
+            const missing = "/media/deadbeefdeadbeef.png";
 
-        yield* Effect.gen(function* () {
-          const pageDir = yield* setupPage(dir);
-          yield* cmdStamp(pageDir, "v1");
-          const thread = yield* Thread;
-          const missing = "/media/deadbeefdeadbeef.png";
-
-          // 1. Inline image pointing to missing media is refused and writes no comment.
-          const inlineErr = yield* Effect.flip(
-            thread.cmdComment(pageDir, `the panel now:\n\n![shot](${missing})`, {
-              title: "Agent thread",
-            }),
-          );
-          assert.instanceOf(inlineErr, RefusedError);
-          assert.include(
-            inlineErr.reason,
-            `${missing} isn't in the page directory`,
-          );
-          assert.deepStrictEqual(
-            (yield* readEvents(pageDir)).filter((e) => e.kind === "comment"),
-            [],
-          );
-
-          // 2. Inline code span mentioning the path is accepted prose.
-          yield* thread.cmdComment(
-            pageDir,
-            `write it as \`${missing}\` in the message`,
-            { title: "Agent thread" },
-          );
-
-          // 3. Fenced code block and unused reference definition render no media.
-          yield* thread.cmdComment(
-            pageDir,
-            `Here is the source:\n\n\`\`\`md\n![shot](${missing})\n\`\`\`\n\n[unused]: ${missing}`,
-            { title: "Agent thread" },
-          );
-
-          // 4. 4-space indented image still renders as an image (not code) and is refused.
-          const indentedErr = yield* Effect.flip(
-            thread.cmdComment(pageDir, `the panel now:\n\n    ![shot](${missing})`, {
-              title: "Agent thread",
-            }),
-          );
-          assert.instanceOf(indentedErr, RefusedError);
-          assert.include(
-            indentedErr.reason,
-            `${missing} isn't in the page directory`,
-          );
-
-          // 5. Angle-bracket link destination with title is refused.
-          const linkedErr = yield* Effect.flip(
-            thread.cmdComment(pageDir, `[the panel](<${missing}> "shot")`, {
-              title: "Agent thread",
-            }),
-          );
-          assert.instanceOf(linkedErr, RefusedError);
-          assert.include(
-            linkedErr.reason,
-            `${missing} isn't in the page directory`,
-          );
-
-          // 6. Reference-style image is refused.
-          const refErr = yield* Effect.flip(
-            thread.cmdComment(pageDir, `![shot][ref]\n\n[ref]: ${missing}`, {
-              title: "Agent thread",
-            }),
-          );
-          assert.instanceOf(refErr, RefusedError);
-          assert.include(refErr.reason, `${missing} isn't in the page directory`);
-
-          // 7. Hand-copied files with unserved names (non-digest or uppercase suffix) are refused.
-          const mediaDir = pathService.join(pageDir, "media");
-          yield* fs.makeDirectory(mediaDir, { recursive: true });
-          const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-          for (const unserved of ["screenshot.png", "deadbeefdeadbeef.PNG"]) {
-            const file = pathService.join(mediaDir, unserved);
-            yield* fs.writeFile(file, pngHeader);
-            const unnamedErr = yield* Effect.flip(
-              thread.cmdComment(pageDir, `look:\n\n![shot](/media/${unserved})`, {
-                title: "Agent thread",
-              }),
+            // All four Markdown destination forms pointing to missing media are refused.
+            const refusedForms = [
+              `the panel now:\n\n![shot](${missing})`,
+              `the panel now:\n\n    ![shot](${missing})`,
+              `[the panel](<${missing}> "shot")`,
+              `![shot][ref]\n\n[ref]: ${missing}`,
+            ];
+            for (const body of refusedForms) {
+              const err = yield* Effect.flip(
+                thread.cmdComment(pageDir, body, { title: "Agent thread" }),
+              );
+              assert.instanceOf(err, RefusedError);
+              assert.include(err.reason, `${missing} isn't in the page directory`);
+            }
+            assert.deepStrictEqual(
+              (yield* readEvents(pageDir)).filter((e) => e.kind === "comment"),
+              [],
             );
-            assert.instanceOf(unnamedErr, RefusedError);
-            assert.include(
-              unnamedErr.reason,
-              `/media/${unserved} isn't a name \`leaf page media\` gives`,
-            );
-            yield* fs.remove(file);
-          }
 
-          // 8. Present digest-named media file is accepted.
-          yield* fs.writeFile(
-            pathService.join(mediaDir, "deadbeefdeadbeef.png"),
-            pngHeader,
-          );
-          const answered = yield* thread.cmdComment(
-            pageDir,
-            `the panel now:\n\n![shot](${missing})`,
-            { title: "Agent thread" },
-          );
-          assert.strictEqual(answered.kind, "comment");
-        }).pipe(Effect.provide(makeLayer(stateHome)));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+            // Inline code, fenced code blocks, and unused reference definitions render no media.
+            for (const accepted of [
+              `write it as \`${missing}\` in the message`,
+              `Here is the source:\n\n\`\`\`md\n![shot](${missing})\n\`\`\`\n\n[unused]: ${missing}`,
+            ]) {
+              yield* thread.cmdComment(pageDir, accepted, { title: "Agent thread" });
+            }
+
+            // Hand-copied files with unserved names (non-digest or uppercase suffix) are refused.
+            const mediaDir = pathService.join(pageDir, "media");
+            yield* fs.makeDirectory(mediaDir, { recursive: true });
+            const pngHeader = new Uint8Array([
+              0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+            ]);
+            for (const unserved of ["screenshot.png", "deadbeefdeadbeef.PNG"]) {
+              const file = pathService.join(mediaDir, unserved);
+              yield* fs.writeFile(file, pngHeader);
+              const unnamedErr = yield* Effect.flip(
+                thread.cmdComment(pageDir, `look:\n\n![shot](/media/${unserved})`, {
+                  title: "Agent thread",
+                }),
+              );
+              assert.instanceOf(unnamedErr, RefusedError);
+              assert.include(
+                unnamedErr.reason,
+                `/media/${unserved} isn't a name \`leaf page media\` gives`,
+              );
+              yield* fs.remove(file);
+            }
+
+            // Present digest-named media file is accepted.
+            yield* fs.writeFile(
+              pathService.join(mediaDir, "deadbeefdeadbeef.png"),
+              pngHeader,
+            );
+            const answered = yield* thread.cmdComment(
+              pageDir,
+              `the panel now:\n\n![shot](${missing})`,
+              { title: "Agent thread" },
+            );
+            assert.strictEqual(answered.kind, "comment");
+          }),
+        { stamp: true },
+      ),
   );
 });

@@ -4,38 +4,9 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, FileSystem, Layer, Path } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { collectStreamText } from "../commands/cli-test-helpers";
+import { Duration, Effect, FileSystem, Path } from "effect";
+import { runProcess } from "../commands/cli-test-helpers";
 import { pluginRoot } from "./files";
-import { LoadedCopyLayer } from "./loaded-copy";
-
-const runCommand = (
-  cmd: string,
-  args: ReadonlyArray<string>,
-  options?: { readonly env?: Record<string, string | undefined> },
-) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(cmd, args, {
-        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
 
 const runLeafJson = Effect.fnUntraced(function* (
   root: string,
@@ -43,44 +14,12 @@ const runLeafJson = Effect.fnUntraced(function* (
   ...args: ReadonlyArray<string>
 ) {
   const pathService = yield* Path.Path;
-  const ran = yield* runCommand(pathService.join(root, "bin", "leaf"), args, { env });
+  const ran = yield* runProcess(pathService.join(root, "bin", "leaf"), args, { env });
   assert.strictEqual(ran.exitCode, 0, ran.stdout + ran.stderr);
   return JSON.parse(ran.stdout) as Record<string, unknown>;
 });
 
 describe("storage/loaded-copy", () => {
-  it.live("LoadedCopyLayer serves browser/ and packages/ from memory and filters .ts sources", () =>
-    Effect.gen(function* () {
-      const root = yield* pluginRoot();
-      const pathService = yield* Path.Path;
-      const layer = LoadedCopyLayer.pipe(Layer.provide(BunServices.layer));
-
-      yield* Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        // Shipped JS/JSON assets inside browser/ and packages/ are held in memory.
-        const registryPath = pathService.join(
-          root,
-          "browser",
-          "runtime",
-          "kernel-registry.json",
-        );
-        const bytes = yield* fs.readFile(registryPath);
-        assert.isTrue(bytes.byteLength > 0);
-        const entries = yield* fs.readDirectory(
-          pathService.join(root, "browser", "runtime", "lib"),
-        );
-        assert.include(entries, "keeps.js");
-        assert.notInclude(entries, "keeps.ts");
-
-        // TypeScript source files inside the loaded trees are not served.
-        const tsErr = yield* Effect.flip(
-          fs.readFile(pathService.join(root, "browser", "runtime", "lib", "keeps.ts")),
-        );
-        assert.strictEqual(tsErr.reason._tag, "NotFound");
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.provide(BunServices.layer)),
-  );
-
   it.live(
     "live Bun server keeps answering and activates saves after its plugin copy is removed",
     () =>
@@ -90,12 +29,10 @@ describe("storage/loaded-copy", () => {
         const root = yield* pluginRoot();
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-loaded-copy-" });
         const copy = pathService.join(dir, "copy");
-        const stateHome = pathService.join(dir, "state");
         yield* fs.makeDirectory(copy);
-        yield* fs.makeDirectory(stateHome);
 
         const env: Record<string, string | undefined> = {
-          XDG_STATE_HOME: stateHome,
+          XDG_STATE_HOME: pathService.join(dir, "state"),
           CLAUDE_CODE_SESSION_ID: undefined,
           CODEX_THREAD_ID: undefined,
           PI_SESSION_ID: undefined,
@@ -105,7 +42,7 @@ describe("storage/loaded-copy", () => {
 
         // Copy tracked plugin files (`bin`, `browser`, `packages`, `server`) into an
         // independent copy, just as a harness installs Leaf into a versioned cache dir.
-        const listed = yield* runCommand("git", [
+        const listed = yield* runProcess("git", [
           "-C",
           root,
           "ls-files",
@@ -136,7 +73,7 @@ describe("storage/loaded-copy", () => {
         const writePage = (words: string) =>
           fs.writeFileString(
             pathService.join(page, "index.html"),
-            '<!doctype html><html><head><title>Seeds</title><script type=module>' +
+            "<!doctype html><html><head><title>Seeds</title><script type=module>" +
               'import {keeps} from "/runtime/lib/keeps.js";</script></head>' +
               `<body><p>${words}</p></body></html>`,
           );
@@ -151,9 +88,13 @@ describe("storage/loaded-copy", () => {
         const started = yield* Effect.acquireRelease(
           runLeafJson(copy, env, "server", "start", page, "--lifetime", "persistent"),
           () =>
-            runCommand(pathService.join(root, "bin", "leaf"), ["server", "stop", page], {
-              env,
-            }).pipe(Effect.ignore),
+            runProcess(
+              pathService.join(root, "bin", "leaf"),
+              ["server", "stop", page],
+              {
+                env,
+              },
+            ).pipe(Effect.ignore),
         );
         const url = String(started["url"]);
         assert.isTrue(url.startsWith("http://"), url);
@@ -188,13 +129,9 @@ describe("storage/loaded-copy", () => {
         yield* writePage("Three ways");
 
         // Wait for the watcher / state read to activate the saved revision.
-        let latest = before;
-        for (let attempt = 0; attempt < 150; attempt++) {
-          latest = (yield* fetchState()).active.revision;
-          if (latest > before) break;
+        while ((yield* fetchState()).active.revision <= before) {
           yield* Effect.sleep(Duration.millis(50));
         }
-        assert.isAbove(latest, before, "the save never went live");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

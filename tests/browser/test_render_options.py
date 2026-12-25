@@ -3646,6 +3646,60 @@ def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
         assert picked_options(page, "nothing-picked") == "b"
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_finger_picks_by_an_option_s_words_only_with_its_mark_in_view(
+    engine, request, serve, subtests
+):
+    """A finger's tap on an option's words picks it, one just below a sticky heading
+    included. Far enough down a tall option that its mark has scrolled away, a tap picks
+    nothing, and a mouse's click there still picks."""
+    source = leaf_page(
+        "Tall options",
+        '<h1 id="top" style="position: sticky; top: 0; height: 60px; background: white">'
+        "Which sign?</h1>"
+        '<lf-group id="q" label="Which sign?"><lf-options id="pick">'
+        + "".join(
+            f'<lf-option id="pick-{one}" label="Sign {one}"><strong>Sign {one}</strong>'
+            f'<p id="near-{one}">Its first words.</p><div style="height: {tall}px"></div>'
+            f'<p id="far-{one}">Its last words.</p></lf-option>'
+            for one, tall in (("a", 40), ("b", 1400), ("c", 1400))
+        )
+        + '</lf-options></lf-group><div style="height: 900px"></div>',
+    )
+    browser = request.getfixturevalue(engine)
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(browser, serve(source), context=context)
+
+    def reach(selector, down):
+        words = page.locator(selector)
+        words.evaluate(
+            "(words, down) => scrollBy(0, words.getBoundingClientRect().top - down)",
+            down,
+        )
+        rendered(page)
+        box = words.bounding_box()
+        return box["x"] + 40, box["y"] + box["height"] / 2
+
+    with subtests.test("just below the sticky heading"):
+        mark = page.locator("#pick-a > .lf-pick")
+        reach("#pick-a > .lf-pick", 62)
+        assert mark.bounding_box()["y"] < 70
+        box = page.locator("#near-a").bounding_box()
+        page.touchscreen.tap(box["x"] + 40, box["y"] + box["height"] / 2)
+        assert picked_options(page, "pick") == "a"
+    with subtests.test("with the mark far above"):
+        page.touchscreen.tap(*reach("#far-b", 400))
+        rendered(page)
+        assert picked_options(page, "pick") == "a"
+        page.mouse.click(*reach("#far-c", 400))
+        assert picked_options(page, "pick") == "c"
+    with subtests.test("with the mark in view"):
+        page.touchscreen.tap(*reach("#near-b", 400))
+        assert picked_options(page, "pick") == "b"
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtests):
     """A double press on an option's mark or its empty ground, off its words, leaves the

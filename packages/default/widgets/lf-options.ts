@@ -37,6 +37,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   aimedAt,
+  alreadyShown,
   comparisonChanges,
   draft,
   focusDestination,
@@ -967,6 +968,15 @@ const ShowChoice = Mount.makeStream(
       // click stays the page's, so those words still open theirs.
       let picked: Element | null = null;
       let words = false;
+      // Whether a finger made the last press: Safari's click says "mouse" for its tap.
+      let finger = false;
+      host.addEventListener(
+        "pointerdown",
+        ({ pointerType }) => {
+          finger = pointerType === "touch";
+        },
+        { signal },
+      );
       host.addEventListener(
         "click",
         (event) => {
@@ -991,6 +1001,9 @@ const ShowChoice = Mount.makeStream(
           if (words && first === option) say(OptionsMessage.ReachedForWords());
           if (words || (aimed !== option && aimed !== mark)) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;
+          // A finger that misses a picture in a tall option lands on the option, so its
+          // tap there picks only while the mark that shows the pick is in view.
+          if (finger && aimed === option && !alreadyShown(mark)) return;
           event.preventDefault();
           if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");

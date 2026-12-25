@@ -1,0 +1,454 @@
+{
+  "lf-flat-hunt": {
+    "description": "A map of where two people could both live, given how far each will travel to work and what they'll pay, with the apartments that came to them standing on it. Reads a `flat-hunt-places` source. A comment on an apartment names it by its id as the `datum`, such as `orchard`, and a link to `#<id>:<apartment>` opens it. What the person decides is recorded by verb. `limits`: how far, how and on which days each travels, the most they'll pay a month all in, and the walking pace in minutes a mile. `pick`: an apartment to `see` on the viewing day, or only to `ask` about. `order`: the order the pair want to see places in. `strike`: an apartment struck out (`out`), why, and the `rule` learned from it, which puts out every apartment it holds for; the same strike without `rule` takes the rule back. `correction`: a fact the page misread, put right by hand. `compare`: the apartments held side by side. `letter`: a letter to one agent in the pair's own words (`text`, or null for the page's), made from the letter `basis`, after that many handovers. `handover`: letters to send now, each exactly as written, one an agent, holding only what is new, moved or called off since the handover before, which still stands; `round` is the whole viewing day, `standing` what every agent has been told so far, and `earlier` the letters of earlier handovers, which have gone and aren't to be sent again. Undoing a handover brings back the one before. `page/hunt.js` defines the facts and the rules, and `page/letters.js` what goes in a letter.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "hunt": {
+        "contract": "flat-hunt-places",
+        "source": "source",
+        "property": "hunt"
+      }
+    },
+    "verbs": {
+      "limits": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "says": {
+              "type": "string"
+            },
+            "pace": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 40
+            },
+            "people": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 60
+                  },
+                  "by": {
+                    "enum": ["train", "bike", "foot"]
+                  },
+                  "days": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    }
+                  }
+                },
+                "required": ["limit", "by", "days"],
+                "additionalProperties": false
+              }
+            },
+            "money": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 10000
+            }
+          },
+          "required": ["says", "pace", "people", "money"]
+        }
+      },
+      "pick": {
+        "unsent": true,
+        "unit": "place",
+        "detail": {
+          "properties": {
+            "place": {
+              "type": "string"
+            },
+            "what": {
+              "enum": ["see", "ask", "no"]
+            },
+            "says": {
+              "type": "string"
+            }
+          },
+          "required": ["place", "what", "says"]
+        }
+      },
+      "strike": {
+        "unit": "place",
+        "detail": {
+          "properties": {
+            "place": {
+              "type": "string"
+            },
+            "out": {
+              "type": "boolean"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
+          },
+          "required": ["place", "out", "says"]
+        }
+      },
+      "compare": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "says": {
+              "type": "string"
+            }
+          },
+          "required": ["places", "says"]
+        }
+      },
+      "correction": {
+        "unit": "fact",
+        "detail": {
+          "properties": {
+            "fact": {
+              "type": "string"
+            },
+            "place": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            }
+          },
+          "required": ["fact", "place", "value", "says"]
+        }
+      },
+      "letter": {
+        "unsent": true,
+        "unit": "agent",
+        "detail": {
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "text": {
+              "type": ["string", "null"]
+            },
+            "basis": {
+              "type": "string"
+            },
+            "after": {
+              "type": "integer"
+            },
+            "says": {
+              "type": "string"
+            }
+          },
+          "required": ["agent", "text", "basis", "after", "says"]
+        }
+      },
+      "handover": {
+        "attention": true,
+        "detail": {
+          "properties": {
+            "says": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer"
+            },
+            "letters": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "about": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "place": {
+                          "type": "string"
+                        },
+                        "what": {
+                          "enum": ["see", "move", "cancel", "ask", "more"]
+                        },
+                        "says": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["place", "what", "says"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["to", "by", "text", "about"],
+                "additionalProperties": false
+              }
+            },
+            "round": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "place": {
+                    "type": "string"
+                  },
+                  "street": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string"
+                  }
+                },
+                "required": ["place", "street", "time"],
+                "additionalProperties": false
+              }
+            },
+            "standing": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": ["integer", "null"]
+                  },
+                  "asks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "fee": {
+                    "type": "boolean"
+                  },
+                  "off": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["at", "asks", "fee"],
+                "additionalProperties": false
+              }
+            },
+            "earlier": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "about": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "place": {
+                          "type": "string"
+                        },
+                        "what": {
+                          "enum": ["see", "move", "cancel", "ask", "more"]
+                        },
+                        "says": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["place", "what", "says"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["to", "by", "text", "about"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["says", "count", "letters", "round", "standing"]
+        }
+      },
+      "order": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "says": {
+              "type": "string"
+            }
+          },
+          "required": ["places", "says"]
+        }
+      }
+    },
+    "example": "<lf-flat-hunt id=\"hunt\" source=\"hunt\"></lf-flat-hunt>"
+  },
+  "$data": {
+    "contracts": {
+      "flat-hunt-places": {
+        "description": "Two people, where each works (`at`: latitude, longitude), how far and how each travels, the days each goes in (1 is Monday), and every apartment that came to them by mail alert or that one of them pasted. `ad` is the advert in its own words, cut where something was read: a string is plain, and an object is a phrase with the fact read from it (`key`, `value`), `guess` where the reading is one. `page/hunt.js`, `FACTS`, lists the keys and their values. `heat` is the page's estimate of a month's heat by kind, for one, two and three bedrooms. `money` is the most the pair will pay a month all in. `looked` is when the mail was last read, `viewing` the day they can view, `keys` the day they need keys.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "looked": {
+              "type": "string"
+            },
+            "viewing": {
+              "type": "string",
+              "format": "date"
+            },
+            "keys": {
+              "type": "string",
+              "format": "date"
+            },
+            "pace": {
+              "type": "integer"
+            },
+            "heat": {
+              "type": "object"
+            },
+            "people": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "required": ["id", "name", "works", "at", "limit", "by", "days"]
+              }
+            },
+            "places": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+$"
+                  },
+                  "street": {
+                    "type": "string"
+                  },
+                  "block": {
+                    "type": "string"
+                  },
+                  "hood": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "beds": {
+                    "type": "integer"
+                  },
+                  "rent": {
+                    "type": "integer"
+                  },
+                  "came": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "gone": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "type": "object"
+                  },
+                  "ad": {
+                    "type": "array"
+                  },
+                  "said": {
+                    "type": "array"
+                  },
+                  "asked": {
+                    "type": "object"
+                  },
+                  "answer": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "street",
+                  "block",
+                  "hood",
+                  "at",
+                  "beds",
+                  "rent",
+                  "came",
+                  "via",
+                  "agent",
+                  "ad",
+                  "said"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "money": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "looked",
+            "viewing",
+            "keys",
+            "pace",
+            "heat",
+            "people",
+            "places",
+            "money"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

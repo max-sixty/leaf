@@ -25,10 +25,11 @@ import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { pageModeStands } from "../../dom/page-modes.js";
+import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
-import { closestAcross, innermostAt } from "../../lib/shadow-tree.js";
+import { closestAcross, innermostAt, under } from "../../lib/shadow-tree.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { pointInto } from "../../readings/pointed-place.js";
@@ -127,6 +128,19 @@ const nameOf = ({ anchor, element }: AimTarget) =>
 /** Have the aim read again what stands under the pointer. */
 export const refreshAim = () => invalidate(aimMoved);
 const aimMoved = invalidation();
+// The page's element at a point, whatever of Leaf's stands over it, inside the shadow
+// trees `elementFromPointAcross` enters.
+function pageElementAt(
+  x: number,
+  y: number,
+  root: Document | ShadowRoot,
+): Element | null {
+  const hit = root
+    .elementsFromPoint(x, y)
+    .find((at) => at.getRootNode() === root && !inChrome(at));
+  const inside = hit && declaredRoot(hit);
+  return (inside && pageElementAt(x, y, inside)) || hit || null;
+}
 // The aim over the page and what `margin` stands for on it, for as long as its Layer
 // stands (`aimLayer`).
 function aimOver(margin: MarginService) {
@@ -139,10 +153,16 @@ function aimOver(margin: MarginService) {
   //
   // The margin layer is chrome that stands over the page, and a row there is about the
   // page element it stands by, so over a row the aim is at that element: the row is the
-  // page's corner the user is pointing at, as it is in Design mode.
+  // page's corner the user is pointing at, as it is in Design mode. A row drawn over its
+  // element, as a pin on a picture is, covers one place in it, and the aim is at that
+  // place: a finger can't see that the pin would take the whole picture.
   function onPage(node: Element | null) {
-    const over = node && inChrome(node) ? margin.marginTargetAt(node) : node;
-    return over && !inChrome(over) ? over : null;
+    if (!node || !inChrome(node)) return node;
+    const target = margin.marginTargetAt(node);
+    if (!target || inChrome(target)) return null;
+    const { x, y } = pointerAt();
+    const covered = pageElementAt(x, y, document);
+    return covered && under(covered, target) ? covered : target;
   }
   function aimedTarget() {
     const pointer = pointerAt();

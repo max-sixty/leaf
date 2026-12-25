@@ -114,11 +114,9 @@ async function waitForSends(page: Page, count: number): Promise<void> {
 
 function draftSays(route: Route): string {
   const body = route.request().postDataJSON() as {
-    readonly expect: readonly string[];
     readonly record: { readonly text?: string };
   };
-  const words = body.record.text ?? "";
-  return body.expect.length > 1 ? `resent ${words}` : words;
+  return body.record.text ?? "";
 }
 
 async function land(route: Route): Promise<void> {
@@ -1262,12 +1260,13 @@ test("words typed while a write is out survive the page going away", async ({
   const restoreNews = await deafen(page);
   const words = "Fit the south bracket. Or the east.";
   const held: Route[] = [];
+  let leaving = false;
   const sawFirstOut = Promise.withResolvers<void>();
   const sawResend = Promise.withResolvers<void>();
   const draftRoute = await page.route("**/api/draft", (route) => {
     held.push(route);
     sawFirstOut.resolve();
-    if (draftSays(route) === `resent ${words}`) sawResend.resolve();
+    if (leaving && draftSays(route) === words) sawResend.resolve();
   });
 
   try {
@@ -1279,6 +1278,7 @@ test("words typed while a write is out survive the page going away", async ({
       record: { text: string };
     };
     expect(outJson.record.text).toBe("Fit the south bracket. O");
+    leaving = true;
     await refuse(out);
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide"));

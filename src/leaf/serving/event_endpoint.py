@@ -92,6 +92,7 @@ def accept_event(page_dir: Path, event: dict) -> EventResponse:
     # copies before validation prevents them from entering attempt identity too.
     for field in kernel_event_ownership()["browser_discard"]:
         event.pop(field, None)
+    event.pop("through_seq", None)  # Only the Bun server refuses an unread action.
     event["author"] = "page" if kind == "error" else "user"
     if error := browser_command_error(contracts[kind], event):
         return event_rejection(event, EventRefused(error, event))

@@ -41,7 +41,7 @@ a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests
   may still start a subprocess or a server.
 - `smoke/`: the browser journeys both landing gates keep, every run.
-- `browser/`: a browser, its pages and gestures; under 8 s, each push to main.
+- `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
 
@@ -50,8 +50,9 @@ and `process/` by its subject. Put new browser and journey tests in
 `tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
 `tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
 them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
-or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it on every push to
-`main` and changed-file pull request. Move a test earlier by making it cheaper.
+or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
+on `main` and on a pull request that changes its file. Move a test earlier by making it
+cheaper.
 
 Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
 every tier; both landing gates add the later-tier tests whose own source the change
@@ -87,10 +88,10 @@ deploy, `leaf-dev site verify website-worker`) run on a pull request and in
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
-doesn't cause, such as one main's latest finished run also shows (a newer push cancels
-main's waiting run; confirm by running the test on main by node id), blocks nothing and
-needs no rerun: name it in the pull request as inherited, check that someone is fixing
-it (`/developing-leaf`, "Land a change"), and land through the pull request, since
+doesn't cause, such as one main's latest finished run also shows (`gh run list -w
+main-suite`; confirm by running the test on main by node id), blocks nothing and needs
+no rerun: name it in the pull request as inherited, check that someone is fixing it
+(`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
 
 Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
@@ -137,7 +138,7 @@ reading.
 
 ### One page for the cases that can share it
 
-Opening a page until it is ready takes close to half of a push run's browser time, so a
+Opening a page until it is ready takes close to half of main's browser time, so a
 test's cases that can share a page run on it as subtests, which `suite_profile` budgets
 per case.
 

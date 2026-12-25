@@ -36,7 +36,11 @@ import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
-import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
+import {
+  FILE_BINDINGS_RECORD,
+  grantedFiles,
+  hostBindingsPath,
+} from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, loadRevision } from "../source/revisions";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
@@ -2020,6 +2024,43 @@ describe("what a live page's server answers", () => {
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
         }),
       bindNote,
+    ));
+
+  it("keeps the files a page binds in its own folder to that folder, links followed", () =>
+    onLivePage(
+      ({ ask, pageDir }) =>
+        Effect.gen(function* () {
+          const status = (path: string) =>
+            ask(`/api/files/${path}`).pipe(Effect.map((response) => response.status));
+          expect(yield* status("own")).toBe(200);
+          expect(yield* status("own/beside?path=beside.md")).toBe(200);
+          expect(yield* status("own/beside?path=../tool.py")).toBe(404);
+          expect(yield* status("later/beside?path=beside.md")).toBe(200);
+          expect(yield* json(yield* ask("/api/files/linked"))).toBeNull();
+          expect(yield* status("linked/beside?path=tool.py")).toBe(404);
+          const { linked } = yield* grantedFiles(pageDir);
+          expect(linked?.error).toContain("leaf file bind");
+        }),
+      (pageDir, tempRoot) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const inPage = (name: string) => pathService.join(pageDir, name);
+          yield* fs.writeFileString(pathService.join(tempRoot, "notes.md"), "# Note\n");
+          yield* fs.writeFileString(
+            pathService.join(tempRoot, "tool.py"),
+            "print(1)\n",
+          );
+          yield* fs.symlink(
+            pathService.join(tempRoot, "notes.md"),
+            inPage("linked.md"),
+          );
+          yield* fs.writeFileString(inPage("own.md"), "# Own\n");
+          yield* fs.writeFileString(inPage("beside.md"), "# Beside\n");
+          yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
+            bindings: { own: "own.md", later: "later.md", linked: "linked.md" },
+          });
+        }),
     ));
 
   it("serves a page's own folder whose name differs from Leaf's only in case", () =>

@@ -108,6 +108,7 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
+import { hasUnread } from "../../state/thread/model.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
@@ -390,10 +391,11 @@ export const leave = (key: string) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in and an open one whose card the user was in (`inCard`) stay open where
- *  the reading puts them. Any other open one closes, and a resolved or withdrawn one
- *  steps on to `next`, the thread now at its place, as Resolve does, for the reader the
- *  user asked for, or closes where there is none. */
+ *  being written in, and, where the user was in its card (`inCard`), an open one or one
+ *  the agent resolved with words they haven't read, stay open where the reading puts
+ *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
+ *  now at its place, as Resolve does, for the reader the user asked for, or closes where
+ *  there is none. */
 export const leaveMargin = (
   get: AtomRead,
   key: string,
@@ -404,7 +406,8 @@ export const leaveMargin = (
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
-  if (open && (inCard || editing)) return "stays";
+  const unread = thread?.resolved?.author === "agent" && hasUnread(thread);
+  if ((open && editing) || ((open || unread) && inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);

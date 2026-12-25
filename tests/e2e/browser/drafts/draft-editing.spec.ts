@@ -46,6 +46,7 @@ import {
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
+import { holdSelection } from "../navigation/helpers.ts";
 import { appendComment } from "../threads/support.ts";
 import { boxOf, HOLD_MOTION } from "../widgets/helpers.ts";
 import {
@@ -191,18 +192,6 @@ async function modClick(page: Page, x: number, y: number): Promise<void> {
   } finally {
     await page.keyboard.up("ControlOrMeta");
   }
-}
-
-async function holdSelection(
-  page: Page,
-  start: readonly [number, number],
-  end: readonly [number, number],
-  frameThePress = false,
-): Promise<void> {
-  await page.mouse.move(Math.floor(start[0]), Math.floor(start[1]));
-  await page.mouse.down();
-  if (frameThePress) await rendered(page);
-  await page.mouse.move(end[0], end[1], { steps: 8 });
 }
 
 async function composeIme(page: Page, words: string): Promise<void> {
@@ -1729,6 +1718,58 @@ test(
     expect(await page.evaluate(() => (window as DraftWindow).__open)).toBe(true);
     await expect(editor).toHaveCount(0);
     await page.waitForURL(/#kit$/);
+  },
+);
+
+test(
+  "the tick over a phone's keyboard saves a draft that a press in it or a frame leaves",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Draft notes",
+        '<h1>Draft notes</h1><lf-draft id="note"><pre>We meet at nine.</pre></lf-draft>' +
+          '<iframe title="Map" srcdoc="<input aria-label=Search>"></iframe>',
+      ),
+    );
+    const page = await openPage(await browser.newPage({ hasTouch: true }), served.url);
+    const editor = await openEdit(page, "note");
+    await writeField(editor, "We meet at ten.");
+    // Safari gives a pressed mark no focus and takes it from the editor all the same.
+    const discard = draftControl(page, "cancel", "note");
+    await discard.evaluate((mark) =>
+      mark.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        document.querySelector<HTMLElement>("#note leaf-text")!.blur();
+      }),
+    );
+    await discard.hover();
+    await page.mouse.down();
+    await page.evaluate(() => new Promise((done) => setTimeout(done)));
+    await page.mouse.up();
+    await expect(editor).toHaveCount(0);
+
+    await openEdit(page, "note");
+    await writeField(editor, "We meet at eleven.");
+    const search = page.frameLocator("iframe").getByLabel("Search");
+    await search.tap();
+    await expect(search).toBeFocused();
+    await roundTrip(page);
+    await expectVal(editor, "We meet at eleven.");
+    expect(await actionValues(served)).toEqual([]);
+
+    await writeField(editor, "We meet at noon.");
+    // The tick blurs the field and sends the page nothing else, so the words watch
+    // reports words that no press put away.
+    await sending(page, "the edit", () =>
+      editor.evaluate((field) => (field as HTMLElement).blur()),
+    );
+    await expect(editor).toHaveCount(0);
+    expect(await actionValues(served)).toEqual(["We meet at noon."]);
+    await consumeBrowserErrors(page, {
+      code: "words-left-screen",
+      words: "We meet at noon.",
+    });
   },
 );
 
@@ -3477,7 +3518,9 @@ test("a drag holds the draft preview until release", async ({ page, serve }) => 
   const expectedMarks = ["[", "](https://claude.com/resources/articles/1m-context-ga)"];
   expect(await syntaxMarks()).toEqual([]);
 
-  await holdSelection(page, [longer.x, longer.y], [march.x, march.y], true);
+  await holdSelection(page, [longer.x, longer.y], [march.x, march.y], {
+    frameThePress: true,
+  });
   const held = await readCaret(editor);
   expect(held[1]).toBeGreaterThan(linkStart);
   expect(held[1]).toBeLessThan(linkEnd);

@@ -56,6 +56,7 @@ import { Walks } from "./records/walks.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
+import { datumOf } from "./records/thread/outlets.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
 import {
@@ -290,12 +291,14 @@ function readThreadsWithComposing(get          , region               ) {
     get places() {
       return scoped.places;
     },
-    get outdated() {
-      const ids = new Set        ();
-      const sectionThreads = regionId ? threadsInSection(get, regionId) : [];
-      for (const thread of [...sectionThreads, ...scoped.threads])
-        if (placedThread(get, thread.id)?.status === "outdated") ids.add(thread.id);
-      return ids;
+    get datums() {
+      const datums = new Map                ();
+      for (const { id, anchor } of regionId ? threadsInSection(get, regionId) : []) {
+        const placement = placedThread(get, id);
+        const datum = anchor && datumOf(anchor, placement);
+        if (datum && placement?.status !== "outdated") datums.set(id, datum);
+      }
+      return datums;
     },
     get composing() {
       return readActiveComposition(get, region);

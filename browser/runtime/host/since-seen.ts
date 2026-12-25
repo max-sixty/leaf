@@ -8,9 +8,10 @@
    event naming the newest revision it showed them, with `keepalive` so a closing
    document's send arrives, and hands the same revision to the document a reload brings
    (tab storage, read once), so a reload does not count as unseen what the user watched
-   land. Whether the user saw a revision is a logged fact, not browser storage, for the
-   reason a message's read is: the page has one user, who reads it in more than one
-   browser and tab (`events.md`, "Read state").
+   land. Where Leaf reloads the page while they are there, the tab hands over the
+   revision the reload brings, as one they saw. Whether the user saw a revision is a
+   logged fact, not browser storage, for the reason a message's read is: the page has one
+   user, who reads it in more than one browser and tab (`events.md`, "Read state").
 
    The version the user last saw is the newest stamped one at or before the newest
    revision they saw: the higher of the server's `seen` (`read_state.seen_revision`),
@@ -93,7 +94,7 @@ import { counted } from "../lib/words.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page
-// that loads next in it.
+// that loads next in it, or the one Leaf's own reload brings a user who is there.
 const handedOn = tabValue("lf-seen-handoff");
 
 type Seen = ServedRevision;
@@ -230,10 +231,15 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
       }
 
       function leave() {
+        const watched = !arriving;
         arriving = true;
-        const { hasState, seen } = registry.get(seenContextAtom);
+        const { hasState, active, seen } = registry.get(seenContextAtom);
         if (!shown || !takesPart(hasState)) return;
-        registry.set(handedOn, shown);
+        const next = (watched && serverClient.leafReloads() && active) || shown;
+        // Unloading hides the page after `pagehide`, so this runs again as `arriving`
+        // and must keep the newer revision.
+        const held = read(handedOn) as Seen | undefined;
+        if (!held || held.revision <= next.revision) registry.set(handedOn, next);
         if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
           posted = shown.revision;
           markSeen(shown.revision);

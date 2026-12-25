@@ -10,6 +10,9 @@ on:
       key:
         description: The SSH public key to let in
         required: true
+      ios:
+        description: The iPhone's iOS, as in "27.2"
+        default: "27.3"
 
 permissions: {}
 
@@ -45,15 +48,19 @@ jobs:
           mkdir -p ~/door/public
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz | tar xz -C ~/door
 
-      # The runner has the newest Xcode without the iOS that goes with it.
-      - name: Download the newest iOS
+      # The runner has Xcode 27.3 without the iOS that goes with it.
+      - name: Download iOS 27.3
+        if: inputs.ios == '27.3'
         run: |
           sudo xcode-select --switch /Applications/Xcode_27.3.app
           xcodebuild -downloadPlatform iOS
 
       - name: Start the iPhone
+        env:
+          IOS: ${{ inputs.ios }}
         run: |
-          phone=$(xcrun simctl create "iPhone 17" "iPhone 17" iOS27.3)
+          phone=$(xcrun simctl create iPhone "iPhone 17" \
+            "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}")
           # Any command starts the driver's daemon, which gives up where it can't come up
           # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
           agent-device devices

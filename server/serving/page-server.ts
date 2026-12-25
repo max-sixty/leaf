@@ -40,8 +40,7 @@ import { StateHome } from "../storage/state-home";
 import {
   PageRequest,
   type PageRequestContext,
-  browserWords,
-  errorMessage,
+  browserFault,
   jsonError,
   notFound,
   requestedViewRevision,
@@ -210,7 +209,7 @@ const handleServerCause = (
   if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
   const error = Cause.squash(cause);
   return recordRequestFault(error, info).pipe(
-    Effect.andThen(jsonError(browserWords(errorMessage(error), info.pageDir), 500)),
+    Effect.andThen(jsonError(browserFault(error, info.pageDir), 500)),
   );
 };
 

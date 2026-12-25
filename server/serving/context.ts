@@ -5,7 +5,7 @@
 import { Context, type Deferred, Effect, Result, Schema } from "effect";
 import { type Headers, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { homeDir } from "../platform/fs-ops";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
@@ -112,19 +112,16 @@ export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> = js
   404,
 );
 
-/** What failed, with the cause it wraps, such as the system's "no space left on device". */
-export const errorMessage = (error: unknown): string => {
-  if (!(error instanceof Error)) return String(error);
-  const cause = error.cause === undefined ? "" : errorMessage(error.cause);
-  return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
-};
-
-/** An error's words as a browser reads them, which name no folder of the machine's. */
+/** An error's words as a browser reads them, naming the page by its folder's own name. */
 export const browserWords = (text: string, pageDir: string): string =>
   text
     .replaceAll(`${pageDir}/`, "")
-    .replaceAll(pageDir, "this page")
+    .replaceAll(pageDir, pageDir.slice(pageDir.lastIndexOf("/") + 1))
     .replaceAll(`${homeDir()}/`, "~/");
+
+/** What failed, as a browser reads it. */
+export const browserFault = (error: unknown, pageDir: string): string =>
+  browserWords(errorMessage(error), pageDir);
 
 export const catchRefused =
   (status = 400) =>

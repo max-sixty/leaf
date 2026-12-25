@@ -26,6 +26,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { StartLock } from "./file-lock";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
+import { errorMessage } from "./refusals";
 
 export const DETACHED_ANSWER_FD = 3;
 export const DETACHED_LOCK_FD = 4;
@@ -188,7 +189,7 @@ export const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
     return (err as { reason: string }).reason;
   }
   if (err instanceof Error && err.message.length > 0) {
-    return err.message;
+    return errorMessage(err);
   }
   return Cause.pretty(cause);
 };

@@ -39,9 +39,9 @@ import {
   SampleCreateResponseSchema,
   SamplePostSchema,
   SampleReleaseResponseSchema,
+  browserFault,
   browserWords,
   catchRefused,
-  errorMessage,
   jsonError,
   jsonOk,
   notFound,
@@ -200,9 +200,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }
           precomputed = [
             500,
-            {
-              error: browserWords(errorMessage(stateRes.failure), ctx.source.pageDir),
-            },
+            { error: browserFault(stateRes.failure, ctx.source.pageDir) },
           ];
         }
 
@@ -547,7 +545,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }
           const told = answer.ok
             ? answer
-            : { ...answer, error: browserWords(answer.error, ctx.source.pageDir) };
+            : (JSON.parse(
+                browserWords(JSON.stringify(answer), ctx.source.pageDir),
+              ) as typeof answer);
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
             heldBasis: request.headers["leaf-held-basis"],
@@ -563,7 +563,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             const error = Cause.squash(cause);
             const [status, body] = eventFault(
               posted,
-              browserWords(errorMessage(error), ctx.source.pageDir),
+              browserFault(error, ctx.source.pageDir),
             );
             return Effect.as(ctx.onFault?.(error) ?? Effect.void, jsonOk(body, status));
           }),

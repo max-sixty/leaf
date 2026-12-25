@@ -29,6 +29,7 @@ import {
 } from "../source/html";
 import {
   composePageFromSnapshots,
+  isShippedPackage,
   LAYER_FILE,
   type PackageSnapshot,
   packageStamp,
@@ -368,22 +369,14 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
 const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
-    assetsDir: string,
-    bundledPackagesDir: string,
   ): Effect.fn.Return<
     string,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const pathService = yield* Path.Path;
     const entries = new Map<string, Uint8Array>();
-    for (let index = 0; index < packages.length; index++) {
-      const pkg = packages[index]!;
-      const canonicalPkg = yield* canonicalPath(pkg.root);
-      const shipped =
-        canonicalPkg === assetsDir ||
-        pathService.dirname(canonicalPkg) === bundledPackagesDir;
-      if (shipped) {
+    for (const [index, pkg] of packages.entries()) {
+      if (yield* isShippedPackage(pkg.root)) {
         entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
       } else {
         const { bytes } = yield* readPackageBytes(pkg.root);
@@ -606,11 +599,7 @@ export class ServingRuntime extends Context.Service<
             });
             const baseRegistry = composed.registry;
 
-            const layerId = yield* computeLayerIdentity(
-              packages,
-              assetsDir,
-              bundledPackagesDir,
-            );
+            const layerId = yield* computeLayerIdentity(packages);
             const registry: ComposedRegistry = {
               ...baseRegistry,
               $layer: { packages: [...artifact.packages], identity: layerId },
@@ -741,11 +730,7 @@ export class ServingRuntime extends Context.Service<
               { packages: packageNames },
               canonicalDir,
             );
-            const id = yield* computeLayerIdentity(
-              packages,
-              assetsDir,
-              bundledPackagesDir,
-            );
+            const id = yield* computeLayerIdentity(packages);
             return { packages: [...packageNames], identity: id };
           }),
         );

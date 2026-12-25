@@ -37,7 +37,7 @@ import type { Presence } from "../../server/agents/presence";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
 import type { FileLockError, LockTimeoutError } from "../../server/platform/file-lock";
 import { SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../../server/platform/leases";
-import { RefusedError } from "../../server/platform/refusals";
+import { RefusedError, errorMessage } from "../../server/platform/refusals";
 import { readEnv } from "../../server/platform/util";
 import {
   type HeldActivation,
@@ -47,7 +47,7 @@ import {
 import { type EventRecord, readEvents } from "../../server/records/events";
 import type { EventRefusedError } from "../../server/records/findings";
 import type { DuplicateEventIdError } from "../../server/records/transaction";
-import { type PageRequestContext, errorMessage } from "../../server/serving/context";
+import type { PageRequestContext } from "../../server/serving/context";
 import { CACHE_CONTROL } from "../../server/serving/delivery";
 import {
   DRAFTS_RECORD,

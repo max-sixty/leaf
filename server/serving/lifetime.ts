@@ -6,10 +6,10 @@ import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
 import { FileLock } from "../platform/file-lock";
 import { SERVING_LOCK } from "../platform/leases";
+import { errorMessage } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
-import { errorMessage } from "./context";
 import { PageServices } from "./service-record";
 
 const ORPHAN_GRACE_MS = 1_000;

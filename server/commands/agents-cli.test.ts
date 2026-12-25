@@ -1,6 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Duration, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import {
+  Clock,
+  Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+  Schedule,
+} from "effect";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
@@ -1602,6 +1611,67 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       yield* leaf("task", "status", pageDir, task.id, "done");
       const reopened = yield* leaf("task", "status", pageDir, task.id, "later");
       assert.deepStrictEqual([reopened.exitCode, codes(reopened)], [1, ["ended-task"]]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait says why a page's server wouldn't start again, naming the page", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-refused-" });
+      const env = sessionEnv(pathService.join(dir, "state"), "refused");
+      const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+      const handedOver = (pageDir: string, waiting: Fiber.Fiber<unknown, unknown>) =>
+        Effect.gen(function* () {
+          while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handover")) {
+            assert.isUndefined(waiting.pollUnsafe(), "the wait ended early");
+            yield* Effect.sleep(Duration.millis(50));
+          }
+        });
+      const codes = (findings: ReadonlyArray<Record<string, any>>) =>
+        findings.map((finding) => [finding["code"], finding["values"].page]);
+      const down = [
+        ["revive-refused", page],
+        ["server-down", page],
+      ];
+
+      // The wait stands still while its page's server dies and loses the address.
+      const later = yield* Effect.forkChild(runMainCli(["wait", page], { env }));
+      yield* handedOver(page, later);
+      const signal = (name: string, pattern: string) =>
+        assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);
+      signal("STOP", ` wait ${page}`);
+      signal("KILL", `_serve.*${page}`);
+      yield* Effect.acquireRelease(
+        Effect.try(() =>
+          Bun.serve({
+            hostname: "127.0.0.1",
+            port: Number(new URL(url).port),
+            fetch: () => new Response("another program"),
+          }),
+        ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
+        (other) => Effect.promise(() => other.stop(true)),
+      );
+      signal("CONT", ` wait ${page}`);
+      const ended = yield* Fiber.join(later);
+      assert.strictEqual(ended.exitCode, 2, ended.stderr);
+      assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);
+
+      const first = yield* runMainCli(["wait"], { env });
+      assert.strictEqual(first.exitCode, 2, first.stderr);
+      assert.deepStrictEqual(codes(JSON.parse(first.stdout).findings), down);
+
+      const other = yield* stampedPage(env, pathService.join(dir, "other"));
+      yield* Effect.acquireRelease(
+        leafJson(env, "server", "start", other, "--alongside"),
+        () => runMainCli(["server", "stop", other], { env }).pipe(Effect.orDie),
+      );
+      const both = yield* Effect.forkChild(leafJson(env, "wait"));
+      yield* handedOver(other, both);
+      yield* comment(other, "Please look at this");
+      const delivered = yield* Fiber.join(both);
+      assert.strictEqual(delivered.batches[0].page, other);
+      assert.deepStrictEqual(codes(delivered.findings), down.slice(0, 1));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -73,8 +73,9 @@
  * Each of these draws as a row in the rail (`model.ts`, "What the user asks"). A
  * press on a listed page or session shows its result there at once, "End requested",
  * "Close requested" or "Page requested" on its row, and moves neither the list nor its
- * filter, since the user may be working down it; the request's own row joins as they
- * leave the sidebar. A launch has no such place, so its row draws at once, and the
+ * filter, since the user may be working down it. The agent's answer shows there too,
+ * and the row's `···` opens it, until the request's own row joins as they leave the
+ * sidebar. A launch has no such place, so its row draws at once, and the
  * list clears its filter and scrolls to it (`revealed`) as Start closes the dialog; a
  * refusal opens the dialog again on the
  * words. The agent
@@ -177,6 +178,7 @@ import {
   type RailGroup,
   railRows,
   type RailSection,
+  requestJoins,
   requestNeedsUser,
   type RowSubtitle,
   rowSubtitle,
@@ -1022,12 +1024,12 @@ function rowLines(
   ];
 }
 
-/** What a row says, in Leaf's words, of a request the user made of it until the agent
- *  answers. */
-const requestedLine = (text: string): RowSubtitle => ({
-  text,
-  voice: "leaf",
-  tone: "default",
+/** What a row says of a request: Leaf's `words` until the agent answers, and then the
+ *  agent's. */
+const requestLine = ({ line, failed }: FleetRequest, words: string): RowSubtitle => ({
+  text: line ?? words,
+  voice: line === null ? "leaf" : "agent",
+  tone: failed ? "danger" : "default",
   dated: false,
 });
 
@@ -1164,26 +1166,50 @@ const menuAct = (
     .on("click", () => (pending ? undefined : message))
     .children(words);
 
+/** The press of a menu that makes a request of Fleet's agent, and before it one that opens
+ *  the agent's answer to the `request` the row speaks for. */
+const requestActs = (
+  h: Html.H<FleetMessage>,
+  popId: string,
+  words: string,
+  message: FleetMessage,
+  {
+    exhibit,
+    request,
+  }: { readonly exhibit: boolean; readonly request: FleetRequest | undefined },
+) => [
+  request?.thread
+    ? menuAct(
+        h,
+        popId,
+        "Open answer",
+        FleetMessage.OpenAnswer({ thread: request.thread }),
+        { exhibit },
+      )
+    : null,
+  menuAct(h, popId, words, message, { exhibit, pending: request?.line === null }),
+];
+
 /** The presses of a menu that park an entry and end its session. */
 const entryActs = (
   h: Html.H<FleetMessage>,
   popId: string,
   { key, session, pages }: RailEntry,
   { parked, exhibit }: { readonly parked: boolean; readonly exhibit: boolean },
-  ending: boolean,
+  ending: FleetRequest | undefined,
 ) => [
   menuAct(h, popId, parked ? "Unpark" : "Park", FleetMessage.TogglePark({ key }), {
     exhibit,
   }),
-  session === null
-    ? null
-    : menuAct(
+  ...(session === null
+    ? []
+    : requestActs(
         h,
         popId,
         pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
         FleetMessage.EndSession({ key }),
-        { exhibit, pending: ending },
-      ),
+        { exhibit, request: ending },
+      )),
 ];
 
 const openTab = (h: Html.H<FleetMessage>, page: FleetPage) =>
@@ -1236,7 +1262,8 @@ type RowOptions = {
   readonly exhibit: boolean;
   // The keys of the shown page's row, which stand on its button alone.
   readonly shownRow: WidgetKeys;
-  // The user's requests, which a row they are about says it stands for.
+  // The user's requests that the row they are about speaks for: each until the agent
+  // answers it, and its answer until the request's own row joins the list.
   readonly requests: readonly FleetRequest[];
   readonly running: readonly FleetSession[];
 };
@@ -1250,13 +1277,11 @@ type EntryOptions = RowOptions & {
   readonly reason: string | null;
 };
 
-/** The user's request to end the entry's session, until the agent answers it. */
+/** The user's request to end the entry's session, while its row speaks for it. */
 const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
   requests.find(
-    ({ verb, about, line }) =>
-      verb === "end" &&
-      line === null &&
-      entry.pages.some((page) => page.page_key === about),
+    ({ verb, about }) =>
+      verb === "end" && entry.pages.some((page) => page.page_key === about),
   );
 
 /** What the session holding the entry has changed, as the machine's list says of the id
@@ -1279,18 +1304,17 @@ function renderPageRow(
     options;
   const active = selectedKey === page.page_key;
   const popoverOpen = popoverKey === page.page_key;
-  const ending = entry && endingOf(entry.entry, requests);
+  const ending = entry ? endingOf(entry.entry, requests) : undefined;
   const changes = entry ? changesOf(entry.entry, options.running) : [];
   const closing = requests.find(
-    ({ verb, about, line }) =>
-      verb === "close" && about === page.page_key && line === null,
+    ({ verb, about }) => verb === "close" && about === page.page_key,
   );
   const subtitle: RowSubtitle | null = entry
     ? ending
-      ? requestedLine("End requested")
+      ? requestLine(ending, "End requested")
       : rowSubtitle(page, group, entry.options.reason)
     : closing
-      ? requestedLine("Close requested")
+      ? requestLine(closing, "Close requested")
       : null;
   const meta = rowTooltipDetail(page);
   const age = liveAge(h, page.activity.ts);
@@ -1351,13 +1375,13 @@ function renderPageRow(
         .class("lf-fleet-pop-foot")
         .children(
           entry
-            ? entryActs(h, menu.popId, entry.entry, entry.options, Boolean(ending))
-            : menuAct(
+            ? entryActs(h, menu.popId, entry.entry, entry.options, ending)
+            : requestActs(
                 h,
                 menu.popId,
                 "Close page",
                 FleetMessage.ClosePage({ pageKey: page.page_key }),
-                { exhibit, pending: Boolean(closing) },
+                { exhibit, request: closing },
               ),
           openTab(h, page),
         ),
@@ -1405,7 +1429,7 @@ function renderSession(
         unread: 0,
         counters: [],
         subtitle: ending
-          ? requestedLine("End requested")
+          ? requestLine(ending, "End requested")
           : rowSubtitle(lead, group, options.reason),
         ts: ending?.asked ?? lead.activity.ts,
         changes,
@@ -1437,7 +1461,7 @@ function renderSession(
         menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")
-          .children(entryActs(h, menu.popId, entry, options, Boolean(ending))),
+          .children(entryActs(h, menu.popId, entry, options, ending)),
       ),
     ),
     ...entry.pages.map((page) => renderPageRow(h, page, lead, null, options)),
@@ -1458,9 +1482,7 @@ function renderUnpaged(
   const key = sessionKey(session);
   const name = sessionName(session);
   const popoverOpen = popoverKey === key;
-  const asking = requests.find(
-    ({ verb, about, line }) => verb === "ask" && about === key && line === null,
-  );
+  const asking = requests.find(({ verb, about }) => verb === "ask" && about === key);
   const place = sessionPlace(session);
   const menu = rowMenu(h, key, name, { open: popoverOpen, exhibit });
   return rowShell(h, key, {
@@ -1475,7 +1497,7 @@ function renderUnpaged(
         unread: 0,
         counters: [],
         subtitle: asking
-          ? requestedLine("Page requested")
+          ? requestLine(asking, "Page requested")
           : { text: place, voice: "interface", tone: "default", dated: false },
         ts: asking?.asked ?? null,
         changes: session.changes,
@@ -1486,7 +1508,7 @@ function renderUnpaged(
       menuHead(h, name, [place]),
       menuChanges(h, session.changes),
       h.div.class("lf-fleet-pop-foot").children(
-        menuAct(
+        requestActs(
           h,
           menu.popId,
           "Ask for a page",
@@ -1495,7 +1517,7 @@ function renderUnpaged(
             session: session.session,
             name,
           }),
-          { exhibit, pending: Boolean(asking) },
+          { exhibit, request: asking },
         ),
       ),
     ),
@@ -1521,12 +1543,7 @@ function renderRequest(
     title,
     unread: unread ? 1 : 0,
     counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
-    subtitle: {
-      text: line ?? "Requested",
-      voice: line === null ? "leaf" : "agent",
-      tone: failed ? "danger" : "default",
-      dated: false,
-    },
+    subtitle: requestLine(request, "Requested"),
     ts: asked,
   });
   if (thread === null) {
@@ -2399,7 +2416,11 @@ const Fleet = Html.component({
         popoverKey: activePopoverKey,
         exhibit,
         shownRow,
-        requests,
+        requests: requests.filter(
+          (request) =>
+            request.line === null ||
+            !requestJoins(request, heldFor(model)?.requests ?? null),
+        ),
         running: runningSessions(h.props),
       };
       const drawEntry = (entry: RailEntry) => {

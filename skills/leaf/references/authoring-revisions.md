@@ -28,10 +28,14 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 
 ## Revisions and user-owned words
 
-- **Wording the user has seen and might prefer to keep**, such as a passage they approved:
-  put the change up as an `lf-suggestion`, linked to its thread where one asked for it.
-- **A passage whose wording is theirs**: a draft they edit, such as `lf-draft`. Their saved
-  words stay in effect across revisions.
+- **Wording that is the user's own, or that they have seen and might prefer to keep**, such
+  as a letter they handed you or a passage they approved: from the first version on, keep
+  their words as they stand and put up each change of yours as an `lf-suggestion` around
+  only the words it changes. A change they asked for goes up the same way, linked to its
+  thread; only words they gave you go straight in. Where a file holds the words too, read
+  it before you revise the page or write to it, since they may have edited it.
+- **A passage they are writing**: a draft they edit, such as `lf-draft`. Their saved words
+  stay in effect across revisions.
 - **Anything else**, new content and corrections included: write it directly, and name a
   rewrite in the version note.
 
@@ -65,14 +69,17 @@ heading. Remove those marks in the next revision you hand over.
 ## Keep the current page current
 
 [SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
-goal: the page is the one you would write now for a reader arriving now. It keeps open
-only what that reader needs for the current work, however true the rest remains, and
-shows each result on something that still exists. The rest goes, such as a concluded
-run, a superseded section or material about something since removed, or is collapsed
-where the current work still rests on it. Restructuring the page is an ordinary
-revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
-so a passage you keep keeps its id wherever it moves, and moving it needs neither a
-suggestion nor `restated`.
+goal: the page is the one you would write now for this user. When their request or their
+comments brought new work, such as a second version of a change they reviewed, it opens
+on what became of each thing they asked for and what else changed, and shows the
+difference between the two versions rather than the whole again. What they have read and
+still holds folds to one line. It keeps open only what they need for the current work,
+however true the rest remains, and shows each result on something that still exists. The
+rest goes, such as a concluded run, a superseded section or material about something
+since removed, or is collapsed where the current work still rests on it. Restructuring
+the page is an ordinary revision. Threads and user state follow ids
+(`page-authoring.md`, "Stable anchors"), so a passage you keep keeps its id wherever it
+moves, and moving it needs neither a suggestion nor `restated`.
 
 When a revision removes a passage a thread quotes, `threads.md`, "Preserve revised
 anchors", says where the thread goes and how to move it onto the passage's replacement.

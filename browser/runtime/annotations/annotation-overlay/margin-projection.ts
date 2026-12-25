@@ -1853,6 +1853,8 @@ export function createMarginProjection({
               postBatch = () => {
                 if (decision.moved)
                   retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+                if (decision.kind === "advance" && decision.travels)
+                  void openPageThread(decision.intent.threadKey);
                 if (decision.landing === "opener") {
                   const nextEntry = entryNamed(decision.intent.entryKey);
                   if (nextEntry && entryMarkOutlet(nextEntry)) {

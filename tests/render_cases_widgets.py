@@ -147,10 +147,6 @@ def visual_widgets(tag="lf-test-visual"):
 
 
 GENERIC_VISUAL_WIDGETS = visual_widgets()
-# The visual drawn in two steps (`staged`, tests/fixtures/widgets/visual-fixture.ts).
-STAGED_VISUAL_PAGE = GENERIC_VISUAL_PAGE.replace(
-    '<lf-test-visual id="visual">', '<lf-test-visual id="visual" staged>'
-)
 
 
 def prefixed_visual_layer(*prefixes):
@@ -159,13 +155,6 @@ def prefixed_visual_layer(*prefixes):
     return {"lf-test-visual": {**entry, "visual": {"prefixes": list(prefixes)}}}
 
 
-SHADOW_VISUAL_PAGE = leaf_page(
-    "shadow visual clipping",
-    """
-<h1 id="title">Shadow visual clipping</h1>
-<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>
-""",
-)
 SHADOW_VISUAL_LAYER = {
     "lf-test-shadow-visual": {
         "description": "A clipped shadow-root visual used to exercise Leaf's package contract.",
@@ -278,20 +267,6 @@ xychart-beta
   x-axis [One, Two, Three]
   y-axis "Complete" 0 --&gt; 12
   line [4, 9, 12]
-</pre></lf-diagram>
-""",
-)
-PART_DIAGRAM_V2 = leaf_page(
-    "diagram parts",
-    """
-<h1 id="t">Request path</h1>
-<lf-diagram id="flow"><pre>
-graph LR
-  U[Result]
-  H[Handle request]
-  S[Start request]
-  S --> H
-  H --> U
 </pre></lf-diagram>
 """,
 )

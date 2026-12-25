@@ -361,8 +361,8 @@ const shown = (region: ReadingRegion | undefined) =>
   region?.host.checkVisibility() && !region.host.closest(CLOSED_DIALOG)
     ? region
     : undefined;
-// A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the
-// one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
+// A region the reading keys chose for the user (panel/reading-steps.js, `regionForStep`) is
+// the one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
 // keys' choice rather than the user's until the user next acts, which the keys read to
 // keep the page ahead of it.
 export const chooseReadingRegion = (region: ReadingRegion) => {

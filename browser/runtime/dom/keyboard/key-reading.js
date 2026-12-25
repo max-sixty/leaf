@@ -184,7 +184,9 @@ export function checkedScope(scope          )           {
     );
   for (const row of scope.rows) {
     if (!COMMAND_ID.test(row.command))
-      throw new Error(`leaf: ${where} names ${row.command}, which is not a command id`);
+      throw new Error(
+        `leaf: ${where} names ${row.command}, which is not a command id, such as panel.close`,
+      );
     if (commands.has(row.command))
       throw new Error(`leaf: ${where} declares ${row.command} twice`);
     commands.add(row.command);
@@ -195,7 +197,7 @@ export function checkedScope(scope          )           {
         `leaf: ${row.command} takes misses in a scope that claims no key`,
       );
     for (const key of row.keys) {
-      const canonical = canonicalBinding(key);
+      const canonical = canonicalBinding(key, row.command);
       if (key !== canonical)
         throw new Error(
           `leaf: ${row.command} binds ${key}; write the canonical ${canonical}`,

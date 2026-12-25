@@ -4,9 +4,9 @@ what a person would have met: every dialog, the page as it changed, and the term
     python run.py ID ARM walk sonnet [--seconds N]
 
 It is `dev/trial/first-page/run.py` of `claude/task-ymo6xx`, whose header says how it works,
-with this trial's arms, project and request, in auto mode. ARM is `today` (2f0dd99c5e) or
-`soon` (72cd480121). Runs 1 to 3 came before that wording: 2 was `soon` at f93a1ac543, and all
-three had the merge base as `main`.
+with this trial's arms, project and request, in auto mode. ARM is `today` (2f0dd99c5e),
+`soon` (72cd480121) or `soon-2` (34712ec417). Runs 1 to 3 came before that wording: 2 was
+`soon` at f93a1ac543, and all three had the merge base as `main`.
 
 Each run has a TMPDIR of its own, since HyperKitty's suite keeps its search index's files
 there and two suites sharing one break each other. `/home/src-hk2/hyperkitty` is a repository
@@ -26,7 +26,11 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 # The agent sees these paths, so they don't name the arm either.
-ARMS = {"today": "/home/plugins/a", "soon": "/home/plugins/c"}
+ARMS = {
+    "today": "/home/plugins/a",
+    "soon": "/home/plugins/c",
+    "soon-2": "/home/plugins/d",
+}
 MODELS = {"sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
 REQUESTS = {
     "walk": (

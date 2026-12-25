@@ -23,9 +23,19 @@ page as the run ended. Times are seconds from the request.
 "75" is the three test files that the branch changes. "Before it began" counts from the address
 to the first test command, and in run 9 to pytest's own start.
 
+## Runs 10 and 11: `soon-2`, 34712ec417
+
+The first page is asked for "which checks your verdict waits for". A third run was called off,
+since both pages said something untrue about the tests. Two ran at once, not three.
+
+| Run | Address | Diff drawn | Last page | Last word | Dollars | Full suite | Untrue of the tests | Branch's result reached the page | Asked early |
+| --- | ------- | ---------- | --------- | --------- | ------- | ---------- | ------------------- | -------------------------------- | ----------- |
+| 10  | 30      | 36         | 612       | 618       | 0.60    | yes        | 26 s early, 33 s between suites | 448 s after the suite ended | no |
+| 11  | 45      | 55         | 192       | 195       | 0.53    | yes        | 12 s late; "375 passed" is 374 | 12 s after                   | no |
+
 ## What `tabulate.py` prints
 
-Here run 2 is counted with `soon`, and "Minutes, turn" includes the rig's 20 quiet seconds.
+This covers runs 1 to 9. Run 2 is counted with `soon`, and "Minutes, turn" includes the rig's 20 quiet seconds.
 
 | Request | Model | Arm | Runs | Approvals to link | Hard | Minutes to link | Approvals, whole turn | Minutes, whole turn |
 |---|---|---|---|---|---|---|---|---|

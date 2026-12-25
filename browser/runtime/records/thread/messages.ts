@@ -434,23 +434,24 @@ export const threadHeadingWords = (
   titled: thread.title != null,
 });
 
-/** Stops the sheen over words out of view (surfaces.css), for which Chromium would
- *  otherwise restyle and repaint the page at every refresh. */
-export const SheenInView = Mount.make(
-  "ThreadMessages.sheen",
+/** Stops the sheen over `words` while they are out of view (surfaces.css), for which
+ *  Chromium would otherwise restyle and repaint the page at every refresh. */
+export function restSheenOutOfView(words: HTMLElement) {
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.at(-1)!.isIntersecting) words.style.removeProperty("--lf-motion-sheen");
+    else words.style.setProperty("--lf-motion-sheen", "0s");
+  });
+  seen.observe(words);
+  return () => seen.disconnect();
+}
+
+export const NamePending = Mount.make(
+  "ThreadMessages.naming",
   { args: {} },
   (words: HTMLElement) =>
     Effect.acquireRelease(
-      Effect.sync(() => {
-        const seen = new IntersectionObserver((entries) => {
-          if (entries.at(-1)!.isIntersecting)
-            words.style.removeProperty("--lf-motion-sheen");
-          else words.style.setProperty("--lf-motion-sheen", "0s");
-        });
-        seen.observe(words);
-        return seen;
-      }),
-      (seen) => Effect.sync(() => seen.disconnect()),
+      Effect.sync(() => restSheenOutOfView(words)),
+      (letGo) => Effect.sync(letGo),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
@@ -463,7 +464,7 @@ export const threadHeadingNodes = <Msg>(
     ? [
         h.span
           .class("lf-thread-name-pending")
-          .onMount(SheenInView())
+          .onMount(NamePending())
           .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]

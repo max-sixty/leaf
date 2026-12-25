@@ -5531,7 +5531,7 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     Leaf icon as the field stood, the Leaf icon keeping its place; the ✕ leaves the
     mode. A press on the field leaves the caret where it was and moves neither the field
     nor its ✕, and `c`, which would write there, leaves it too. Opening Threads exits
-    the mode cleanly (`leavePageModes`). Annotations
+    the mode cleanly (`PageModes`, `leaveAll`). Annotations
     also lists Select mode for a mouse, with the `s` that reaches it from the keyboard,
     since selecting words picks no widget or picture. The row previews nothing: it
     shows its words and key whole, and how the mode works is the command reference's

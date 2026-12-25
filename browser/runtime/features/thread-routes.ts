@@ -99,7 +99,7 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey, type FocusKey } from "../records/carry.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
 import { presented } from "../dom/geometry.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
 import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
@@ -165,6 +165,7 @@ export type Navigation = {
 /** Anchor travel's steps a route takes inside its own navigation, and the scope travel
  *  stands in, which a passive move's route outlives the move in (`outlive`). */
 export type TravelSteps = {
+  modes: PageModesService;
   navigate: (retained: UserIntent, thread: string | null) => Navigation;
   travellingTo: (id?: string) => boolean;
   arrive: (...step: Parameters<Arrive>) => Effect.Effect<boolean>;
@@ -188,7 +189,15 @@ export type TravelSteps = {
 
 export function createThreadRoutes(
   opening: Opening,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }: TravelSteps,
+  {
+    modes,
+    navigate,
+    travellingTo,
+    arrive,
+    scrollToThread,
+    revealThread,
+    scope,
+  }: TravelSteps,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name: string) =>
@@ -1119,7 +1128,7 @@ export function createThreadRoutes(
         const name = opening.returnNow();
         if (name === null) return;
         sayRan(row, binding);
-        leavePageModes();
+        modes.leaveAll();
         void openPageThread(name, { part: "thread" });
       },
     );

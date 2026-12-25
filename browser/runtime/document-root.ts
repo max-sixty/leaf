@@ -80,6 +80,7 @@ import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { pressesMarkPage } from "./annotations/composing/aim.js";
+import { DrawKeys } from "./annotations/composing/drawing.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
@@ -106,7 +107,8 @@ import { BlockControls } from "./records/block-controls.js";
 import { GoToJumps } from "./panel/page-keys/go-to-jumps.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { goToWords } from "./panel/page-keys/go-to-state.js";
-import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
+import { PickerKeys } from "./annotations/composing/page-search.js";
+import { PickerHints } from "./annotations/composing/select-mode.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
@@ -348,6 +350,7 @@ const ChromeRoot = Html.component({
         CommentMarks(h, {}),
         CommentNotes(h, {}),
         VisualActions(h, {}),
+        DrawKeys(h, {}),
       ),
 });
 

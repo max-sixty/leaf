@@ -93,7 +93,7 @@
 }
 /* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, element-marks.css)
    answers which item a press takes, and the hand over it that a press takes one.
-   Derived at the paint from what refreshAim resolved, so cursor and mark cannot
+   Both are painted from one reading (`Aim.pointed`), so cursor and mark cannot
    disagree. The hand stands on the element under the pointer (annotations/composing/aim.js), so
    arming and a crossing restyle only what that element holds. Between the items an item
    holds, the element under the pointer is the outer item itself, and a press there takes
@@ -104,7 +104,7 @@
    still takes the article. An arrow there would say a press takes nothing. A hand on a
    Leaf element under the pointer would cost less, but every reading of what lies under
    the pointer would then have to look through that element. Elsewhere a press takes
-   nothing (claimPress) and the page keeps its own cursor, the I-beam over words no item
+   nothing and the page keeps its own cursor, the I-beam over words no item
    holds: an arrow declared on the body for them would restyle every element each time
    the page arms or disarms, which can take Firefox over a second on a page of large text
    documents. A control keeps its own cursor while armed. Only an armed page or
@@ -117,7 +117,7 @@ body [data-lf-over-item] {
 }
 /* One finger's drag is the capture's, or the stroke's. Draw mode lasts while the user
    moves about the page, so two fingers still pan and zoom it there; a second finger
-   landing takes back the stroke the first began (drawing.js, `begin`). Each mode
+   landing takes back the stroke the first began (pointer-claim.js). Each mode
    states it on the root alone: a rule for `body` beneath the root's attribute made
    Firefox visit every element each time the mode changed. Firefox still updates every
    box of the page as the root's touch-action changes (browser/browser-support.md, "A

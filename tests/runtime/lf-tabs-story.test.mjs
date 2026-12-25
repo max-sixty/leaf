@@ -9,7 +9,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -399,7 +399,7 @@ test("horizontal TabViews watches its strip's rows", () =>
       scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {
+test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and longer lists", (t) => {
   const main = document.createElement("main");
   main.innerHTML =
     '<lf-tabs id="page-parts" list="side">' +
@@ -459,7 +459,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     registry.mount(otherAtom),
   ];
   // What the page's search says, as Select mode's reading of its own state would say it
-  // (select-mode.js, `PageSearch`), set on the reading's node so the counts follow it.
+  // (page-search.js, `PageSearch`), set on the reading's node so the counts follow it.
   /** @param {import("/runtime/state/page-search.js").PageSearchState} state */
   const showSearch = (state) =>
     registry.getNodes().get(PageSearch.atom)?.setValue(state);
@@ -476,13 +476,13 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     rangeOn(/** @type {Node} */ (main.querySelector("#b-prose")?.firstChild)),
   ];
 
-  // First streaming slice: matches 0..3
+  // Stepping hands over the same list.
+  const firstFour = allMatches.slice(0, 4);
   showSearch({
     open: true,
     query: "copper",
-    finding: true,
     active: 2,
-    matches: allMatches.slice(0, 4),
+    matches: firstFour,
   });
   assert.deepEqual(registry.get(partsAtom), {
     open: true,
@@ -497,29 +497,26 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   showSearch({
     open: true,
     query: "copper",
-    finding: true,
     active: 3,
-    matches: allMatches.slice(0, 4),
+    matches: firstFour,
   });
   assert.equal(registry.get(innerAtom), innerAt2);
 
-  // Second streaming slice appends shadow match in inactive tab-3.
+  // A longer list ends with a shadow match in inactive tab-3.
   showSearch({
     open: true,
     query: "copper",
-    finding: true,
     active: 4,
     matches: allMatches.slice(0, 5),
   });
   const innerAt4 = registry.get(innerAtom);
   assert.deepEqual(innerAt4, { open: true, counts: [2, 0, 1], active: 2 });
 
-  // Third streaming slice appends match in inactive part-b (outside inner-tabs):
-  // partsAtom updates while innerAtom keeps the exact same state reference.
+  // One more match in inactive part-b, outside inner-tabs: partsAtom updates, and
+  // innerAtom keeps the exact same state reference.
   showSearch({
     open: true,
     query: "copper",
-    finding: false,
     active: 4,
     matches: allMatches,
   });
@@ -535,7 +532,6 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   showSearch({
     open: true,
     query: "copper",
-    finding: false,
     active: 5,
     matches: allMatches,
   });

@@ -61,7 +61,8 @@ const noPanel = FloatingPanel.toLayer(
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, none here, as on a page that presents its own annotations
 // (annotations/margin-chrome.js), and the floating panel, none here.
-const withChrome = (layer) => Layer.mergeAll(layer, noMarginChrome, noPanel);
+const withChrome = (layer) =>
+  Layer.mergeAll(layer, noMarginChrome, noPanel, PageModes.layer);
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
@@ -69,6 +70,7 @@ const unframed = {
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { PageModes } from "/runtime/dom/page-modes.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountRoot, withDevToolsFrame } from "/runtime/readings/effect-root.js";

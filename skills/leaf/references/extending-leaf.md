@@ -344,19 +344,19 @@ Words drawn inside a control are left out of comments and search unless the elem
 
 ### Commands and keyboard routes
 
-Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so that Leaf lists
-them and resolves clashes. Each row has `id`, `title`, `keys` and the `message` the
-matching button sends, and `when: false` while that button is disabled. Put
-`keys.scope(element)` on the part where they work, or `at: "host"` for the whole widget,
-and `keys.control(button, id)` on the button. A text field keeps Enter and the keys that
-edit from the scopes around it, so for Enter or such a key put the scope on the field.
-`keys.badge(element, id)` shows the key on an element. For a field that a library makes in
-a Mount, set `keys.field`'s attributes on it. In an editor of existing content, `Mod+s`
-saves.
+Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so Leaf lists them and
+resolves clashes. Each row has `id`, `title`, `keys` and the `message` the matching
+button sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
+on the part where they work, or `at: "host"` for the whole widget, and
+`keys.control(button, id)` on the button. A text field keeps Enter and editing keys from
+the scopes around it, so for such a key put the scope on the field.
+`keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
+`keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
-Those keys work only while focus is in that part. Where the widget is the page's one tool,
-use `at: "host"` and write `<lf-name autofocus tabindex="-1">`, so that they work as the page
-opens and after a press on the widget's own words. Escape or a press outside it ends that.
+Those keys work once the user has focused or clicked in that part, until they focus or
+click elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
+`<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
+on the widget's own words. Escape or a press outside it ends that.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the

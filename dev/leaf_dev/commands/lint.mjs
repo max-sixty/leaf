@@ -31,7 +31,7 @@ const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
 
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([
-  // The one placement, and the one handing on an arrival in progress.
+  // The one placement.
   "browser/runtime/dom/focus.js",
   // The text field's own `focus()`, which the placement calls, hands on to the
   // editor its shadow tree holds.

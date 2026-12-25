@@ -166,7 +166,6 @@ import {
   needsAttention,
   normalizePages,
   questionTotal,
-  PAGE_PARAM,
   pageAfterPark,
   pageMetaParts,
   type ParkedMap,
@@ -204,7 +203,7 @@ import type {
   DataFleetSessions,
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
-import { type FocusSurface, makeStageMount } from "./stage.js";
+import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 
 const LivePages = UiAtom.share(
   Atom.make((get) => {
@@ -369,6 +368,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   PointerInRail: { inside: Schema.Boolean },
   FocusInRail: { inside: Schema.Boolean },
   ReturnedFromPage: {},
+  AddressChanged: { id: Schema.String },
   DismissOverlayOrSearch: {},
   OpenComposer: {},
   CloseComposer: {},
@@ -645,6 +645,7 @@ const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
 const StageMount = makeStageMount<FleetMessage>({
   onReturn: () => FleetMessage.ReturnedFromPage(),
   onFocus: (surface: FocusSurface) => FleetMessage.FocusChanged({ surface }),
+  onAddress: (id) => FleetMessage.AddressChanged({ id }),
 });
 
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
@@ -1869,7 +1870,7 @@ const Fleet = Html.component({
   },
 }).make({
   init: ({ props }): FleetModel => ({
-    addressed: new URL(location.href).searchParams.get(PAGE_PARAM),
+    addressed: addressedId(),
     selectedKey: null,
     target: null,
     thread: null,
@@ -2162,6 +2163,10 @@ const Fleet = Html.component({
     },
     PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
+    AddressChanged: ($, { id }) => {
+      const named = addressedPage($.reads.pages ?? NO_PAGES, id);
+      return named ? $.evolve(showing($.model, named.page_key)) : $.model;
+    },
     ReturnedFromPage: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
         FocusHostCmd.make({ cause: "return" }),

@@ -11,6 +11,9 @@ the ones listed before it:
   disclosure's, and the features built on the reading: Go-to, the command reference and
   the touch rows.
 
+All of them ask `dom/focus.ts` where the user is, which answers the same after a script,
+a revision or a closed layer moves focus.
+
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
 `key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` the one door for
@@ -42,8 +45,8 @@ drawn. A new place in Escape's order or among the modes takes its place in
 Report every key whose action Leaf lists, offers through another control, or orders
 against another scope. A focused control may handle its own editing and navigation
 locally. A page's own code may answer a key itself, with a listener on its own element
-that prevents it. That key works while focus is in the element, but gets none of what a
-reported row gets, and the command reference still lists Leaf's own command for it there.
+that prevents it, though the command reference still lists Leaf's own command for it
+there.
 
 The command reference lists only what works where `?` was pressed: each key it shows
 beside a command is one whose press there runs it, so a scope's commands appear once the
@@ -51,17 +54,13 @@ user is in it (`panel/page-keys/command-reference.ts`).
 
 ## Scopes and places
 
-Leaf determines the user's current key scopes by starting at the focused element and
-walking up its DOM ancestors: each element with `data-lf-key-scope` lists the scopes
-active there, ordered from nearest to farthest (`key-location.ts`). The names in the
-list are separated by spaces, so each scope's name is one word, such as `draw-mode`. The
-type check refuses a place named with a space (`key-reading.ts`, `PLACES`). Because
-scopes follow the DOM tree, a thread rendered in the margin, the panel, or a widget
-inherits whatever scopes surround it, and moving focus notifies only the scopes entered
-or left. When one logical scope appears in several places (such as a question whose
-number keys work from its thread, its Questions card, and the authored group around the
-widget), each of those elements names that scope in `data-lf-key-scope`. One exception
-reaches outside the DOM climb, from a selected tab to its panel's question
+Leaf determines the user's current key scopes by starting at the focused element, or at
+the control they last pressed where the browser gave it no focus, and walking up its DOM
+ancestors: each element with `data-lf-key-scope` lists the scopes active there by
+one-word names, nearest first (`key-location.ts`). So a thread rendered in the margin,
+the panel or a widget inherits whatever scopes surround it. When one scope appears in
+several places, such as a question whose digits work from its thread, its Questions card
+and the authored group around the widget, each of those elements names it. One exception reaches outside the climb, from a selected tab to its panel's question
 (`key-location.ts` header).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
@@ -70,7 +69,8 @@ header defines the innermost-first lookup order across all scopes and explains w
 nearer scope retains a key even while its command is disabled. To give one of a focused
 control's own editing keys an action (such as making Enter submit a comment field; see
 `key-reading.ts`, `controlKeeps`, for the keys controls reserve), declare that command in
-a scope on the control itself. A surface that captures the entire keyboard declares `claims: "all"`.
+a scope on the control itself. A surface that captures the entire keyboard declares
+`claims: "all"`.
 
 Leaf hears a key aimed at the page's content on the document, as Effect UI does
 (`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each

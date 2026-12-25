@@ -15,12 +15,7 @@ import {
   type FocusDestination,
 } from "./focus-targets.js";
 import { inputCount } from "./user-inputs.js";
-import {
-  focusDestination,
-  focused,
-  getPlacements,
-  publishReadingLanding,
-} from "./focus.js";
+import { arriveWhereFocusIs, focusDestination, focused, lastPlace } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 
 // Where a layer hands the user back when it closes: the control they had focused as it
@@ -66,14 +61,19 @@ export function declareReading(read: typeof readingBlock) {
   readingBlock = read;
 }
 
-// `releaseFocus` is the same pair on the body, which carries no tab stop of its own. The
-// body borrows the stop for the focus that moves the starting point to the top and gives
-// it back on the blur, so it never becomes the focusable ancestor of every word: Chrome
-// starts Space, PageDown and the arrows from the focused element, and a click on a pane's
-// text would then scroll the root, which a held workspace keeps still, not the pane.
+// `releaseFocus` is the same pair on the body, which is lent a stop for the one focus that
+// moves the starting point to the top. With a stop of its own it would be the focusable
+// ancestor of every word, so a click on a pane's words would focus it, and Space, PageDown
+// and the arrows would scroll the page rather than the pane.
+// It is a landing on the page as a whole, which `handBack` is no part of while it waits.
 export function releaseFocus() {
+  leaveFocus();
+  landedAt(document.body);
+}
+function leaveFocus() {
   focusDestination(document.body, "move");
   document.body.blur();
+  arriveWhereFocusIs();
 }
 
 // Letting go of what the user is on, the current scope's Escape, is a landing that
@@ -111,34 +111,38 @@ export const onLanding = (read: (at: Element) => unknown) => {
   landingReaders.add(read);
   return () => landingReaders.delete(read);
 };
+const landedAt = (at: Element) => {
+  for (const read of landingReaders)
+    try {
+      read(at);
+    } catch (error) {
+      reportError(error);
+    }
+};
 // The landing alone: the user at nothing, with Tab starting from the block read on
 // screen beside `from`, as a move, so no hold takes the node they left for a place a
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
-export function landAtReading(from: Element | null = null) {
+// Where they `stay` in what they pressed, it is still theirs, and Tab starts from it.
+export function landAtReading(from: Element | null = null, stay = false) {
+  const pressed = stay ? lastPlace().pressed : null;
   const held = focused(readAtom) as HTMLElement | null;
-  const block = readingBlock(from);
+  const block = stay && from && placeable(from) ? from : readingBlock(from);
   // Focus `block` so Tab starts there, then blur it. The readers hear only the script's
   // last move, the user at nothing (dom/focus.js, `onCurrentLocation`). No platform
   // call sets where Tab starts without a focus: a selection collapsed into the block
   // moves it in Firefox alone, and drops the user's selection there.
-  let landedAt: Element | null = null;
   try {
     const landed = block?.isConnected ? focusDestination(block, "move") : null;
     if (landed) {
       nativeFocusTarget(landed).blur();
-      landedAt = block!;
-    } else {
-      releaseFocus();
-      landedAt = document.body;
-    }
+      landedAt(block!);
+    } else releaseFocus();
     // A page an open modal holds inert takes no focus, so the landing above moved
     // nothing.
     held?.blur();
   } finally {
-    // A landing that throws still moves the readings to where it left the user, and
-    // tells the landing's readers only where it landed.
-    publishReadingLanding(landingReaders, landedAt);
+    arriveWhereFocusIs(pressed);
   }
 }
 
@@ -153,24 +157,21 @@ export function landAtReading(from: Element | null = null) {
 // it hidden. So where none lands but one is still there, the list is read once more on
 // the next frame. A destination then gone or hidden is gone for good — the layer it
 // was in closed while this one was up — and the user lands where `letGo` puts them,
-// which is also where a closer that names nothing sends them. Focus placed anywhere in
-// that frame keeps its place: a user who moved on, or a caller that landed them itself,
-// said the newer word. That is the placement count every hold reads, so a move between
-// two nodes of one shadow tree counts as well.
+// which is also where a closer that names nothing sends them. A user who acted or moved
+// in that frame, or a caller that landed them itself, said the newer word.
 export function handBack(...destinations: (FocusDestination | null | undefined)[]) {
   const places = destinations.flatMap((place) =>
     place && focusElement(place) !== document.body ? [place] : [],
   );
-  // A reader of a landing that moved the user elsewhere said a newer word, and no
-  // later destination lands over it.
+  // A reader of a landing that moved the user elsewhere said a newer word, and no later
+  // destination lands over it.
   const landed = () => {
-    const at = getPlacements();
-    return places.some((place) => {
-      if (getPlacements() !== at) return true;
-      return (
-        placeable(focusElement(place)) && Boolean(focusDestination(place, "return"))
-      );
-    });
+    const at = lastPlace();
+    return places.some(
+      (place) =>
+        lastPlace() !== at ||
+        (placeable(focusElement(place)) && focusDestination(place, "return")),
+    );
   };
   if (landed()) return;
   if (!places.some((place) => focusElement(place).isConnected)) {
@@ -179,18 +180,10 @@ export function handBack(...destinations: (FocusDestination | null | undefined)[
   }
   // The close has already hidden its focused control. Give the next key the page
   // while a connected return target has one frame to become focusable again.
-  const yielded = !drawn(deepFocus());
-  if (yielded) releaseFocus();
-  const began = getPlacements();
-  const pendingInput = inputCount();
+  if (!drawn(deepFocus())) leaveFocus();
+  const at = lastPlace();
+  const inputs = inputCount();
   nextRender(() => {
-    if (
-      inputCount() !== pendingInput ||
-      getPlacements() !== began ||
-      (yielded && deepFocus() !== document.body) ||
-      landed()
-    )
-      return;
-    letGo();
+    if (inputCount() === inputs && lastPlace() === at && !landed()) letGo();
   });
 }

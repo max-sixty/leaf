@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { View } from "effect/ui";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
@@ -886,7 +885,6 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   );
   const reading = { value, origin: null };
   const scene = Scene.start(Diff, { ...props, value: reading });
-  scene.shared(InKeyScope, false);
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, Busy).length, 1);
@@ -899,7 +897,6 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     collapsed: true,
     kept: { folds: { "app.py": true } },
   });
-  opened.shared(InKeyScope, false);
   opened.shared(ScopeBindings, {});
   opened.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(opened.view, Busy).length, 1);

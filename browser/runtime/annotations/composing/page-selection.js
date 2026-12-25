@@ -28,7 +28,7 @@ import {
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
-import { currentLocationIn, focused, focusLost, heldByLabel } from "../../dom/focus.js";
+import { currentLocationIn, focused, focusLost } from "../../dom/focus.js";
 import { landAtReading } from "../../dom/focus-layers.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
@@ -134,11 +134,11 @@ export const barePassage = (get          ) => {
 // completes, so no box or offer stands for them meanwhile. Not under a finger, whose
 // offer follows the selection: Safari on iOS 27 holds back the release of a finger that
 // dragged a selection's handle until the next one lands.
-// A press on a label holds the user where they were until its click (dom/focus.js,
-// `heldByLabel`), so focus still there doesn't end the press's intent.
+// A press leaves the user where they were until it takes focus somewhere (dom/focus.js,
+// `focused`), so focus still there doesn't end the press's intent.
 const selecting = createStateAtom                   (null);
 const selectFrom = (source             ) =>
-  selecting.set(retainUserIntent({ source, fallback: heldByLabel() }));
+  selecting.set(retainUserIntent({ source, fallback: focused(readAtom) }));
 export const pressSelecting = (get          ) =>
   !coarsePointer.matches && Boolean(get(selecting.atom)?.());
 

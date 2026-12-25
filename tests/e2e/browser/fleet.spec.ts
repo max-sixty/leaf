@@ -732,6 +732,81 @@ test(
   },
 );
 
+test(
+  "Back returns to the page shown before, as the user left it",
+  { tag: ["@webkit", "@firefox"] },
+  async ({ page, serve }) => {
+    const words = "<p>The plan keeps the old route until the new one is up.</p>";
+    const long = (title: string) =>
+      serve(
+        leafPage(
+          title,
+          `<h1>${title}</h1><p><a href="#end">To the end</a></p>${words.repeat(80)}<h2 id="end">The end</h2>`,
+        ),
+        { lifetime: "persistent" },
+      );
+    const film = await long("Cut the film");
+    const baffles = await long("Fit the baffles");
+    const fleet = await serve(FLEET, {
+      packages: ["ui", "fleet"],
+      reading: false,
+      lifetime: "persistent",
+    });
+    const [first, second] = sessionPages(new URL(fleet.url).origin, {
+      "Cut the film": {},
+      "Fit the baffles": {},
+    });
+    await listPages(page, [
+      { ...first, url: film.baseUrl },
+      { ...second, url: baffles.baseUrl },
+    ]);
+    await openPage(page, fleet.url);
+
+    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
+    const at = () => left.locator("html").evaluate(() => location.hash);
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+    await left.getByRole("link", { name: "To the end" }).click();
+    await expect(left.locator("#end")).toBeInViewport();
+    await page
+      .locator("lf-fleet .lf-fleet-row", { hasText: "Fit the baffles" })
+      .click();
+    await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(shown).toBeFocused();
+
+    await page.evaluate(() => history.back());
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(shown).toBeFocused();
+    await expect(left.locator("#end")).toBeInViewport();
+    expect(await at()).toBe("#end");
+
+    await page.evaluate(() => history.back());
+    await expect.poll(at).toBe("");
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+
+    await page.evaluate(() => history.forward());
+    await expect.poll(at).toBe("#end");
+    await page.evaluate(() => history.forward());
+    await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(shown).toBeFocused();
+
+    // A user stepping through the rows stays on them.
+    const row = shownRow(page).last();
+    await row.focus();
+    await page.keyboard.press("k");
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+    await page.evaluate(async () => {
+      history.back();
+      await new Promise((applied) =>
+        addEventListener("popstate", applied, { once: true }),
+      );
+      await window.navigation?.transition?.finished;
+    });
+    await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(shown).not.toBeFocused();
+  },
+);
+
 const question = (id: string, asks: string) =>
   `<lf-group id="${id}-ask"><h2>${asks}</h2><lf-options id="${id}">` +
   ["One", "Two"]

@@ -28,9 +28,9 @@ def tab_strips(count):
 
 
 def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
-    """Moving between two of a page's forty tab strips reports the strip entered and
-    redraws the two strips, and does no more work than the same move on a page of eight:
-    no other strip reports or draws, and neither does the page's root."""
+    """Moving between two of a page's forty tab strips redraws the two strips, and does no
+    more work than the same move on a page of eight: no strip reports its keys again, no
+    other strip draws, and neither does the page's root."""
 
     def moved(count):
         page = open_page(browser, serve(tab_strips(count)))
@@ -58,10 +58,8 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
         return counted
 
     few, many = moved(8), moved(TABS)
-    # Each change to what reports asks every reporter standing for its report again,
-    # the chrome's own among them, and the strips entered and left draw again, for the
-    # tab focused and for the keys it now names.
-    for name in ["key-scopes.js:report", "key-scopes.js:view", "lf-tabs.js:strip"]:
-        assert many[name] == few[name], (name, few[name], many[name])
-    assert many["lf-tabs.js:strip"] <= 4
-    assert "document-root.js:view" not in many
+    # The strips entered and left draw again, for the tab focused and for the keys it now
+    # names.
+    assert few["lf-tabs.js:strip"] == many["lf-tabs.js:strip"] <= 4
+    for name in ["key-scopes.js:report", "key-scopes.js:view", "document-root.js:view"]:
+        assert name not in many

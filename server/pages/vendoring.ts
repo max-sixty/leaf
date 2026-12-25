@@ -28,7 +28,11 @@ import {
 } from "../platform/file-lock";
 import { homeDir } from "../platform/fs-ops";
 import { Leases, type ServerChangingError } from "../platform/leases";
-import { RefusedError, toStructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  toStructuredFinding,
+} from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
@@ -86,6 +90,7 @@ interface PageInitPlan {
   readonly copies: ReadonlyMap<string, LocalPackageCopy>;
   readonly changed: boolean;
   readonly dropped: ReadonlyArray<string>;
+  readonly advice: ReadonlyArray<StructuredFinding>;
 }
 
 const mapsBytesEqual = (
@@ -218,15 +223,13 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     packages,
     yield* Effect.forEach(unshipped, ({ root }) => readPackageBytes(root)),
   );
-  for (const pkg of packages) {
+  const advice = packages.flatMap((pkg) => {
     const path = pathService.join(pkg.root, "registry.json");
     const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
-    if (Result.isSuccess(declared)) {
-      yield* noteFindings(
-        ...declarationAdvice(declared.success, registry, path).map(toStructuredFinding),
-      );
-    }
-  }
+    return Result.isSuccess(declared)
+      ? declarationAdvice(declared.success, registry, path).map(toStructuredFinding)
+      : [];
+  });
 
   // Build local copies map for path-selected packages.
   const copiesBySelector = new Map<string, LocalPackageCopy>();
@@ -289,6 +292,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     copies: copiesByName,
     changed,
     dropped,
+    advice,
   };
 });
 
@@ -506,6 +510,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         ),
       );
     yield* hideFromGit(canonicalDir);
+    yield* noteFindings(...plan.advice);
     return {
       ...(instructions !== null ? { user_instructions: instructions } : {}),
       page: canonicalDir,
@@ -542,6 +547,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   );
   if (!prePlan.changed) {
     yield* hideFromGit(canonicalDir);
+    yield* noteFindings(...prePlan.advice);
     return {
       ...(instructions !== null ? { user_instructions: instructions } : {}),
       page: canonicalDir,
@@ -566,6 +572,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   );
 
   yield* hideFromGit(canonicalDir);
+  yield* noteFindings(...plan.advice);
   return {
     ...(instructions !== null ? { user_instructions: instructions } : {}),
     page: canonicalDir,

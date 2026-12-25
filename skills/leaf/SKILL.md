@@ -210,7 +210,12 @@ page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to
 its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
-current"). Stamp checkpoints and end the page as `references/page-checkpoints.md` says.
+current").
+Work the user agreed to opens on that agreement: each decision in a line, theirs and any
+of yours they might have made differently, with their reason where they went against your
+advice. When something turns out different from it, say there what was agreed, what is
+true instead, what you changed and what still stands.
+Stamp checkpoints and end the page as `references/page-checkpoints.md` says.
 
 ## Stay responsive
 

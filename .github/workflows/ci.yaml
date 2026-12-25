@@ -264,6 +264,9 @@ jobs:
       - name: 🧪 Python developer-tool tests
         timeout-minutes: 60
         run: uv run pytest dev/tests -n 3 -v
+      - name: 🧪 TypeScript developer-tool tests
+        if: ${{ !cancelled() }}
+        run: pnpm run test:dev
       - name: 🧪 Node developer-tool tests
         if: ${{ !cancelled() }}
         run: pnpm run test:dev-node

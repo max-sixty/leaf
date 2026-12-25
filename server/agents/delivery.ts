@@ -958,7 +958,7 @@ type DeliveryInfraError =
   | FileLockError
   | LockTimeoutError;
 
-type DeliveryWriteError =
+export type DeliveryWriteError =
   | DeliveryInfraError
   | EventRefusedError
   | DuplicateEventIdError

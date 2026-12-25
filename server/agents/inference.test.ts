@@ -56,6 +56,16 @@ const DeadHttpLayer = Layer.succeed(
   ),
 );
 
+const titleOf = (pageDir: string, thread: string) =>
+  readEvents(pageDir).pipe(
+    Effect.map(
+      (events) =>
+        events.find(
+          (event) => event.kind === "thread_title" && event["thread"] === thread,
+        )?.["title"],
+    ),
+  );
+
 const makeInferenceLayer = (env: Record<string, string | undefined>) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
@@ -438,6 +448,26 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
           const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
           assert.strictEqual(fb, "Verify release checklist before shipping");
 
+          const c3 = yield* withPageTransaction(pageDir, {}, (txn) =>
+            txn
+              .appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Say which cases this covers",
+              })
+              .pipe(Effect.map((r) => r.record)),
+          );
+          // A title the page's log refuses, such as an empty one, is replaced too.
+          yield* titles.runTitleTask(
+            () => Effect.succeed({ title: "" }),
+            pageDir,
+            c3.id,
+            harness.session,
+            () => Effect.void,
+          );
+          assert.strictEqual(yield* titleOf(pageDir, c3.id), c3["text"]);
+
           // A session whose hooks module isn't running answers no request, so the
           // thread takes its title from the comment's first words.
           yield* titles.namePageMessage(pageDir, c2.id);
@@ -451,13 +481,10 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
             failed: true,
             error: "no reply",
           });
-          let named: string | undefined;
+          let named: unknown;
           while (named === undefined) {
             yield* Effect.sleep(Duration.millis(25));
-            const title = (yield* readEvents(pageDir)).find(
-              (event) => event.kind === "thread_title" && event["thread"] === c2.id,
-            );
-            if (title !== undefined) named = String(title["title"]);
+            named = yield* titleOf(pageDir, c2.id);
           }
           assert.strictEqual(named, "Verify release checklist before shipping");
         }).pipe(Effect.provide(layer));

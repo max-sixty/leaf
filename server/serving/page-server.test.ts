@@ -1685,11 +1685,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               yield* fs.copy(away, pageDir);
             }),
           };
-          // Save twice after each replacement so the second save may recover via
-          // the periodic stamp re-read even if the replacement itself emitted events.
+          // The replacement's own events can tell of the first saves, so save more often
+          // than it has events left to tell.
           for (const [replaced, replace] of Object.entries(replacements)) {
             yield* replace;
-            for (let save = 1; save <= 2; save++) {
+            for (let save = 1; save <= 10; save++) {
               yield* fs.writeFileString(
                 style,
                 `/* ${replaced}: ${"+".repeat(save)} */`,

@@ -7,11 +7,24 @@
  *   fallback, and clean handle release on scope close.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, Exit, FileSystem, Path, Queue, Scope, Stream } from "effect";
+import {
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Queue,
+  Scope,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
-import { pluginRoot } from "../storage/files";
-import { isPageInput, openWatchFeed } from "./page-inputs";
+import { pluginRoot, statIfExists } from "../storage/files";
+import { WATCH_FALLBACK_INTERVAL, isPageInput, openWatchFeed } from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
   it("classifies watched page inputs vs UNWATCHED noise and staged files", async () => {
@@ -233,7 +246,7 @@ describe("server/serving/page-inputs", () => {
             const next = performance.now() + 0.7;
             while (performance.now() < next);
             fs.appendFileSync(${JSON.stringify(log)}, "b");`;
-          for (const written of [2, 4]) {
+          for (const written of [2, 4, 6, 8, 10]) {
             yield* spawner.spawn(
               ChildProcess.make(process.execPath, ["--no-install", "-e", writeTwice], {
                 stdin: "ignore",
@@ -247,6 +260,128 @@ describe("server/serving/page-inputs", () => {
           }
         }),
       ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("re-arms native watches when folders are replaced in place without waiting for the 2s look, and skips redundant look wakes after native events", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-rearm-",
+          });
+          const pageDir = pathService.join(dir, "trip");
+          const files = pathService.join(pageDir, "page");
+          const parts = pathService.join(files, "parts");
+          const style = pathService.join(parts, "style.css");
+          const copied = pathService.join(dir, "copied");
+          yield* realFs.makeDirectory(parts, { recursive: true });
+          yield* realFs.writeFileString(style, "");
+          yield* realFs.copy(files, copied);
+
+          const dirId = (target: string) =>
+            statIfExists(target).pipe(
+              Effect.provideService(FileSystem.FileSystem, realFs),
+              Effect.map((info) =>
+                info === undefined
+                  ? null
+                  : [
+                      info.dev,
+                      Option.getOrUndefined(info.ino),
+                      Option.getOrUndefined(info.birthtime)?.getTime(),
+                    ].join(":"),
+              ),
+              Effect.orElseSucceed(() => null),
+            );
+
+          // Models Linux inotify inode-pinned watches: an open watch receives events
+          // only while the path still resolves to the folder identity it opened on.
+          const openWatches = new Set<{
+            readonly watched: string;
+            readonly id: string | null;
+            readonly events: Queue.Queue<FileSystem.WatchEvent>;
+          }>();
+          const inodePinnedFs = FileSystem.FileSystem.of({
+            ...realFs,
+            watch: (watched, options) =>
+              Stream.unwrap(
+                Effect.gen(function* () {
+                  const id = yield* dirId(watched);
+                  const events = yield* Queue.unbounded<FileSystem.WatchEvent>();
+                  const handle = { watched, id, events };
+                  openWatches.add(handle);
+                  options?.onReady?.();
+                  return Stream.fromQueue(events).pipe(
+                    Stream.ensuring(
+                      Effect.sync(() => {
+                        openWatches.delete(handle);
+                      }),
+                    ),
+                  );
+                }),
+              ),
+          });
+          const emitOnCurrentInode = (watched: string, relPath: string) =>
+            Effect.gen(function* () {
+              const cur = yield* dirId(watched);
+              for (const handle of openWatches) {
+                if (handle.watched === watched && handle.id === cur) {
+                  yield* Queue.offer(handle.events, { _tag: "Update", path: relPath });
+                }
+              }
+            });
+          const awaitNative = Effect.gen(function* () {
+            const waiting = yield* Effect.forkChild(
+              feed.awaitChange(Duration.millis(50)),
+            );
+            yield* TestClock.adjust(Duration.millis(10));
+            yield* TestClock.adjust(Duration.millis(10));
+            yield* TestClock.adjust(Duration.millis(40));
+            return yield* Fiber.join(waiting);
+          });
+
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Effect.provideService(FileSystem.FileSystem, inodePinnedFs),
+          );
+
+          // 1. Rename-swap: moving `page/` aside and moving another in re-arms `parts/`
+          //    on the parent wake so the next save wakes via native watch (no 2s look).
+          yield* realFs.rename(files, pathService.join(dir, "aside"));
+          yield* realFs.rename(copied, files);
+          yield* emitOnCurrentInode(pageDir, "page");
+          expect(yield* awaitNative).toBe(true);
+
+          yield* realFs.writeFileString(style, "after-rename-swap");
+          yield* emitOnCurrentInode(parts, "style.css");
+          expect(yield* awaitNative).toBe(true);
+
+          // 2. rm + mkdir: removing and recreating `page/parts/` re-arms `parts/`
+          //    immediately so the next save wakes via native watch (no 2s look).
+          yield* realFs.remove(parts, { recursive: true });
+          yield* realFs.makeDirectory(parts);
+          yield* emitOnCurrentInode(files, "parts");
+          expect(yield* awaitNative).toBe(true);
+
+          yield* realFs.writeFileString(style, "after-rm-mkdir");
+          yield* emitOnCurrentInode(parts, "style.css");
+          expect(yield* awaitNative).toBe(true);
+
+          // 3. No redundant wake on the next 2s `look` after a native wake already
+          //    delivered the save; a dropped write still wakes on the following `look`.
+          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
+          yield* TestClock.withLive(Effect.sleep("50 millis"));
+          expect(yield* awaitNative).toBe(false);
+
+          yield* realFs.writeFileString(style, "dropped-event-write");
+          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
+          yield* TestClock.withLive(Effect.sleep("50 millis"));
+          expect(yield* awaitNative).toBe(true);
+        }),
+      ).pipe(
+        Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BunServices.layer))),
+      ),
     );
   });
 

@@ -48,6 +48,7 @@ import {
   isAbsentError,
   isWithinDir,
   recordName,
+  statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
@@ -69,6 +70,13 @@ const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
 /** Periodic stamp re-read and failed-watch retry interval. */
 export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(2);
+
+/**
+ * How long a native watch wake waits before notifying. On Linux, Bun drops an event
+ * landing within 2 ms of the previous one on the same file (oven-sh/bun#45954), so
+ * waiting 5 ms lets a rapid write burst settle without stalling until the 2 s check.
+ */
+const WATCH_BURST_SETTLE: Duration.Duration = Duration.millis(5);
 
 /**
  * Whether an absolute path under (or enclosing) `pageDir` is a relevant page
@@ -180,16 +188,38 @@ const pageWatchRoots = Effect.fnUntraced(function* (
 });
 
 /**
+ * What the file system says is at `dir`. The time it was made is part of it because a
+ * folder made after another is removed is often given the same inode.
+ */
+const folderIdentity = (
+  dir: string,
+): Effect.Effect<string | null, never, FileSystem.FileSystem> =>
+  statIfExists(dir).pipe(
+    Effect.map((info) =>
+      info === undefined
+        ? null
+        : [
+            info.dev,
+            Option.getOrUndefined(info.ino),
+            Option.getOrUndefined(info.birthtime)?.getTime(),
+          ].join(":"),
+    ),
+    Effect.orElseSucceed(() => null),
+  );
+
+/**
  * Open a scoped filesystem change feed backed by non-recursive `FileSystem.watch`
  * and a bounded coalescing `Queue.sliding<void>(1)`.
  *
  * Every initial directory (and every directory added later via `sync`) awaits
  * `FileSystem.watch`'s `onReady` registration before returning, so callers that
  * open or sync before reading never miss writes landing during the read pass.
+ * Each wake re-checks watched directory identities (`folderIdentity`) so folders
+ * replaced in place (rename-swap, rm+mkdir) re-arm onto the new inode immediately.
  * When native watching fails (missing directory, `EMFILE`, or unsupported FS),
  * that entry retries on `WATCH_FALLBACK_INTERVAL` (2 s). A periodic 2 s file-stamp
  * re-read recovers from dropped OS events, refused/silent watches, and replaced
- * folders.
+ * page roots.
  */
 export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   options: WatchFeedOptions = {},
@@ -200,7 +230,10 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
-  const entries = new Map<string, Scope.Closeable>();
+  const entries = new Map<
+    string,
+    { readonly scope: Scope.Closeable; readonly folder: string | null }
+  >();
   const syncLock = yield* Semaphore.make(1);
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
@@ -300,7 +333,13 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           ) {
             return onDrafts;
           }
-          return accepts(ev.path) ? Queue.offer(queue, undefined) : Effect.void;
+          return accepts(ev.path)
+            ? Queue.offer(queue, undefined).pipe(
+                Effect.delay(WATCH_BURST_SETTLE),
+                Effect.forkIn(parentScope),
+                Effect.asVoid,
+              )
+            : Effect.void;
         }),
         Effect.exit,
         Effect.andThen(Effect.sync(markReady)),
@@ -328,10 +367,11 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       desired.set(`files:${dir}`, [null, dir]);
     }
 
-    for (const [key, entryScope] of [...entries]) {
-      if (!desired.has(key)) {
+    for (const [key, entry] of [...entries]) {
+      const wanted = desired.get(key);
+      if (wanted === undefined || (yield* folderIdentity(wanted[1])) !== entry.folder) {
         entries.delete(key);
-        yield* Scope.close(entryScope, Exit.void);
+        yield* Scope.close(entry.scope, Exit.void);
       }
     }
 
@@ -339,13 +379,11 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
     yield* Effect.forEach(
       toAdd,
       ([key, [pageDir, watchDir]]) =>
-        startEntry(pageDir, watchDir, key.startsWith("files:")).pipe(
-          Effect.tap((entryScope) =>
-            Effect.sync(() => {
-              entries.set(key, entryScope);
-            }),
-          ),
-        ),
+        Effect.gen(function* () {
+          const folder = yield* folderIdentity(watchDir);
+          const scope = yield* startEntry(pageDir, watchDir, key.startsWith("files:"));
+          entries.set(key, { scope, folder });
+        }),
       { concurrency: "unbounded", discard: true },
     );
   }).pipe(
@@ -387,7 +425,16 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
     (timeout === undefined
       ? Queue.take(queue).pipe(Effect.as(true))
       : Queue.take(queue).pipe(Effect.timeoutOption(timeout), Effect.map(Option.isSome))
-    ).pipe(Effect.tap((woke) => (woke ? syncWatches : Effect.void)));
+    ).pipe(
+      Effect.tap((woke) =>
+        woke
+          ? Effect.gen(function* () {
+              yield* syncWatches;
+              lastStamps = yield* feedStamps;
+            })
+          : Effect.void,
+      ),
+    );
 
   return {
     sync,

@@ -1409,6 +1409,34 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  /** The report of a repair fork that began at `page`'s first revision. */
+  const repairReport = (page: string) => ({
+    done: "repair:1",
+    basis: {
+      kind: "repair",
+      page,
+      findings: [{ kind: "stale", page, summary: "Old", quote: "" }],
+      revision: 1,
+    },
+  });
+
+  it.live(
+    "names the file to compare the page with where a repair's report failed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { fork, hook, page } = yield* heldPage("cli-repair-failed");
+        const authored = yield* fs.readFileString(`${page}/index.html`);
+        yield* fork({ ...repairReport(page), failed: "timed out", step_failed: true });
+        const told = yield* hook("PostToolBatch");
+        const file = /compare index\.html with (\S+) before you build on it\./.exec(
+          told,
+        );
+        assert.isNotNull(file, told);
+        assert.strictEqual(yield* fs.readFileString(file![1]!), authored);
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live(
     "sends the agent back to the skill at a path it can open after a compaction",
     () =>

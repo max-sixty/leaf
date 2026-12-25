@@ -1113,10 +1113,20 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
       { ...run, outcome: "failed", failed },
       "page_repair",
     );
+    const compare =
+      startRevision === null
+        ? "."
+        : yield* loadRevision(pageDir, startRevision).pipe(
+            Effect.map(
+              ({ htmlRelPath }) =>
+                `: compare index.html with ${pageDir}/${htmlRelPath} before you build on it.`,
+            ),
+            Effect.orElseSucceed(() => "."),
+          );
     const line =
       `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
       `revision ${String(startRevision)} and couldn't read what came of it ` +
-      `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated.`;
+      `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated${compare}`;
     yield* queueAgentLines(sessionId, [line]).pipe(Effect.ignore);
     return { changed: [], told: [line], log: `the page repair: ${failed}` };
   }

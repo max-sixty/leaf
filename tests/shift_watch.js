@@ -1059,13 +1059,14 @@ export function watchShifts({
   for (const type of ["resize", "scroll"])
     window.visualViewport?.addEventListener(type, announce);
   // Emulated media changes style with no event but its query's.
+  const print = matchMedia("print");
   const presentationMedia = [
-    "print",
-    "(prefers-color-scheme: dark)",
-    "(prefers-reduced-motion: reduce)",
-    "(forced-colors: active)",
-    "(prefers-contrast: more)",
-  ].map((query) => matchMedia(query));
+    print,
+    matchMedia("(prefers-color-scheme: dark)"),
+    matchMedia("(prefers-reduced-motion: reduce)"),
+    matchMedia("(forced-colors: active)"),
+    matchMedia("(prefers-contrast: more)"),
+  ];
   for (const query of presentationMedia) query.addEventListener("change", announce);
   // A tap's `:active` comes and goes on the browser's timer, after the pointer's last
   // event, on what stood under the finger when the browser took the tap: the node the
@@ -1917,8 +1918,9 @@ export function watchShifts({
     wasDrawn = drawn;
     seenAnimations = animations;
     // A page still changing before it presents leaves its changes unread for the
-    // first frame where it rests ("Unpresented frames" above).
-    const deferred = frame && active && unpresented();
+    // first frame where it rests ("Unpresented frames" above). A page laid out for paper,
+    // where nobody aims and every tab shows at once, leaves them for its return.
+    const deferred = frame && (print.matches || (active && unpresented()));
     if (deferred) unread = deferring = true;
     const verifying = !deferred && !changing && frame && ++quiet % VERIFY === 0;
     if (deferred || (!changing && !verifying)) {

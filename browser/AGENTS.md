@@ -163,7 +163,8 @@ page and never in a tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only the sheen on work in progress runs on. Script plays
+- An animation ends by itself. Only a mark of work in progress runs on: the sheen, or
+  the turning ring in Fleet. Script plays
   motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
   setting.
 

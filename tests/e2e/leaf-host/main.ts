@@ -15,23 +15,44 @@
  * on Node's IPC channel, and the process ends when the channel closes.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Cause, ConfigProvider, Effect, Exit, Layer, Scope } from "effect";
+import {
+  Cause,
+  ConfigProvider,
+  DateTime,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Path,
+  Scope,
+} from "effect";
 import { Command } from "effect/cli";
 import type { HostAnswer, HostRequest, HostSessionEnv } from "./messages.ts";
+import { Claims } from "../../../server/agents/claims.ts";
+import { Delivery, presented } from "../../../server/agents/delivery.ts";
+import { Sessions } from "../../../server/agents/sessions.ts";
+import { Thread } from "../../../server/agents/thread.ts";
 import { dataCommand } from "../../../server/commands/data.ts";
 import { pageCommand } from "../../../server/commands/page-events.ts";
+import { taskCommand } from "../../../server/commands/task.ts";
 import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
+import { Leases } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
+import { randomHex, shellQuote } from "../../../server/platform/util.ts";
 import { initialTailState, readTail } from "../../../server/records/events.ts";
+import { readObservations } from "../../../server/records/observations.ts";
+import { withPageTransaction } from "../../../server/records/transaction.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { WakeNotifier } from "../../../server/serving/services.ts";
+import { canonicalPath } from "../../../server/storage/files.ts";
 import { LoadedCopyLayer } from "../../../server/storage/loaded-copy.ts";
+import { StateHome } from "../../../server/storage/state-home.ts";
 
 const leafCommand = Command.make("leaf").pipe(
-  Command.withSubcommands([pageCommand, dataCommand]),
+  Command.withSubcommands([pageCommand, dataCommand, taskCommand]),
 );
 
 const PageLayer = WakeNotifier.liveLayer.pipe(Layer.provideMerge(LiveLayer));
@@ -59,7 +80,14 @@ const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>)
     Effect.provideContext(shared),
   );
 
+const withLive = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.provide(LiveLayer), (provided) => inSession(env, provided));
+
 const servers = new Map<string, Scope.Closeable>();
+const heldClaims = new Map<
+  string,
+  { readonly scope: Scope.Closeable; readonly env: HostSessionEnv }
+>();
 
 const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
   switch (request.op) {
@@ -91,6 +119,10 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         request.env,
         readTail(`${request.pageDir}/events.jsonl`, initialTailState(), 0),
       ).pipe(Effect.map(({ events }) => JSON.stringify(events)));
+    case "observations":
+      return inSession(request.env, readObservations(request.pageDir)).pipe(
+        Effect.map((records) => JSON.stringify(records)),
+      );
     case "serve": {
       const scope = Scope.makeUnsafe();
       const start = renewForCommand(request.pageDir).pipe(
@@ -110,6 +142,122 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
     }
     case "stop":
       return Scope.close(servers.get(request.url)!, Exit.void).pipe(Effect.as(""));
+    case "postReply":
+      return withLive(
+        request.env,
+        Effect.gen(function* () {
+          const thread = yield* Thread;
+          const record = yield* thread.postReply(request.pageDir, request.address, {
+            ...request.options,
+            text: request.text,
+          });
+          return JSON.stringify({ id: record.id, ts: record.ts });
+        }),
+      );
+    case "failAnswer":
+      return withLive(
+        request.env,
+        Effect.gen(function* () {
+          const thread = yield* Thread;
+          const record = yield* thread.failAnswer(
+            request.pageDir,
+            request.responds,
+            request.failure,
+            request.text,
+            { attempt: request.attempt },
+          );
+          if (record === null) {
+            return yield* Effect.fail("failAnswer recorded no receipt");
+          }
+          return JSON.stringify({ id: record.id, ts: record.ts });
+        }),
+      );
+    case "freezeEvent":
+      return withLive(
+        request.env,
+        Effect.gen(function* () {
+          const delivery = yield* Delivery;
+          const canonical = yield* canonicalPath(request.pageDir);
+          const batch = yield* withPageTransaction(canonical, {}, (txn) =>
+            Effect.gen(function* () {
+              const ev = txn.events.find((e) => e.id === request.eventId);
+              if (ev === undefined) {
+                return yield* Effect.fail(`unknown event ${request.eventId}`);
+              }
+              return yield* delivery.batchData(canonical, txn, [ev]);
+            }),
+          );
+          const payload = yield* delivery.recordDelivery([batch]);
+          const ack =
+            `Before any other work, run \`leaf delivery ack ${payload.id}\` to acknowledge ` +
+            `it. Once the batch is handled, run \`leaf wait ${shellQuote(canonical)}\`.`;
+          return JSON.stringify(
+            presented(
+              { id: payload.id, batches: payload.batches.map((b) => ({ ...b })) },
+              ack,
+            ),
+          );
+        }),
+      );
+    case "claimCodex": {
+      const scope = Scope.makeUnsafe();
+      const acquire = Effect.gen(function* () {
+        const sessions = yield* Sessions;
+        const claims = yield* Claims;
+        const leases = yield* Leases;
+        const home = yield* StateHome;
+        const pathService = yield* Path.Path;
+        const session = yield* sessions.ensure("codex-thread", {
+          kind: "pid",
+          pid: process.pid,
+        });
+        yield* sessions.promptTurn("codex-thread", "turn-1");
+        const canonical = yield* canonicalPath(request.pageDir);
+        yield* claims.publish(request.pageDir, {
+          page: canonical,
+          id: "codex-thread",
+          harness: "codex",
+          agent: "Codex",
+          cwd: pathService.resolve("."),
+          ts: yield* DateTime.now,
+          generation: session.generation,
+          acquisition: randomHex(16),
+        });
+        const lease = yield* leases.takeLease(
+          home.sessionLeasePath("codex-thread", "wait"),
+        );
+        if (Option.isNone(lease)) {
+          return yield* Effect.fail("codex-thread wait lease already held");
+        }
+        yield* withPageTransaction(canonical, {}, (txn) =>
+          txn.appendAdmitted(
+            { kind: "handover", author: "agent" },
+            { voice: { agent: "Codex", session: "codex-thread" } },
+          ),
+        );
+        const token = randomHex(8);
+        heldClaims.set(token, { scope, env: request.env });
+        return token;
+      });
+      return Layer.buildWithScope(LiveLayer, scope).pipe(
+        Effect.flatMap((services) => Effect.provideContext(acquire, services)),
+        Scope.provide(scope),
+        (claiming) => inSession(request.env, claiming),
+      );
+    }
+    case "releaseClaim": {
+      const entry = heldClaims.get(request.token);
+      if (entry === undefined) return Effect.succeed("");
+      heldClaims.delete(request.token);
+      return withLive(
+        entry.env,
+        Sessions.use((sessions) => sessions.endSession("codex-thread")),
+      ).pipe(
+        Effect.ignore,
+        Effect.andThen(Scope.close(entry.scope, Exit.void)),
+        Effect.as(""),
+      );
+    }
   }
 };
 

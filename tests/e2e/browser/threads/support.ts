@@ -1,19 +1,18 @@
 /** Shared thread fixtures, seeding helpers, route gates, and surface drivers for
  *  `tests/e2e/browser/threads/`. */
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import type { Locator, Page } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
+import type { LeafHost } from "../../harness/leaf-host.ts";
 import {
   leafPage,
   runLeaf,
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
   goToVersions,
@@ -321,55 +320,18 @@ export function exampleMediaBytes(filename: string): Buffer {
   return fs.readFileSync(path.join(exampleMediaDir(), filename));
 }
 
-const CLAIM_CODEX_PY = `import os, secrets, sys
-from pathlib import Path
-from leaf.base import harness, leases, service, sessions, state
-from leaf.records import transaction
-from leaf.records.event_contracts import hand_over
-d = Path(sys.argv[1])
-turn = {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
-s = sessions.write_session({**sessions.ensure_session("codex-thread", {"pid": os.getpid()}), **turn})
-service.publish_claim(d, {"page": str(d.resolve()), "id": "codex-thread", "harness": harness.HARNESSES["codex"].name, "agent": "Codex", "cwd": str(Path.cwd()), "ts": state.now_iso(), "generation": s["generation"], "acquisition": secrets.token_hex(16)})
-lp = leases.waiter_lease_path(d, service.page_claim(d)["id"])
-lease = leases.take_wait_lease(lp)
-assert lease
-with transaction.PageTransaction(d) as tx: hand_over(tx)
-print("ready", flush=True)
-sys.stdin.read()`;
-
 /** Hold a live Codex claim and wait lease on `pageDir` while `body` runs. */
 export async function withCodexClaim(
+  host: LeafHost,
   pageDir: string,
   env: NodeJS.ProcessEnv,
   body: () => Promise<void>,
 ): Promise<void> {
-  const child = spawn(VENV_PYTHON, ["-P", "-c", CLAIM_CODEX_PY, pageDir], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const errChunks: string[] = [];
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk: string) => errChunks.push(chunk));
-  const exited = new Promise<number | null>((resolve) =>
-    child.once("exit", (code) => resolve(code)),
-  );
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (line) =>
-      line.trim() === "ready" ? resolve() : reject(new Error(line)),
-    );
-    child.once("error", reject);
-    void exited.then((code) =>
-      reject(new Error(`claimForCodex (${String(code)}):\n${errChunks.join("")}`)),
-    );
-  });
-  lines.close();
+  const held = await host.claimCodex(pageDir, env);
   try {
     await body();
   } finally {
-    child.stdin.end();
-    await exited;
+    await held.release();
   }
 }
 

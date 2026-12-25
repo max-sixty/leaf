@@ -1,6 +1,5 @@
 /** Playgrounds: first paint from authored defaults, the working state and contributor
  *  drafts, sending a choice, quoted playgrounds, and their layout in a workspace. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
@@ -27,7 +26,7 @@ import {
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
   copiedText,
@@ -266,20 +265,6 @@ function readExample(name: string) {
     },
   };
 }
-
-const FREEZE_EVENT_PY = `
-import json, sys
-from pathlib import Path
-from leaf.agents import delivery
-from leaf.commands import session
-from leaf.records import transaction
-d, eid = Path(sys.argv[1]), sys.argv[2]
-with transaction.PageTransaction(d) as tx:
-    ev = next(e for e in tx.events if e["id"] == eid)
-    batch = delivery.batch_data(d, tx, [ev])
-payload = delivery.record_delivery([batch])
-print(json.dumps(delivery.presented(payload, session.wait_acknowledgement(None, d, payload["id"]))))
-`;
 
 test.use({ watchShifts: false });
 
@@ -824,6 +809,7 @@ test("a playground keeps one typed working state until the user chooses", async 
 
 test("a secret typed in a playground stays in its field", async ({
   isolatedSession,
+  leafHost,
   page,
   serve,
 }) => {
@@ -895,10 +881,10 @@ test("a secret typed in a playground stays in its field", async ({
     text: "This one?",
     anchor: { element: "account" },
   });
-  const frozen = execFileSync(
-    VENV_PYTHON,
-    ["-P", "-c", FREEZE_EVENT_PY, served.pageDir, asked.id],
-    { cwd: REPO_ROOT, env: isolatedSession.env, encoding: "utf8" },
+  const frozen = await leafHost.freezeEvent(
+    served.pageDir,
+    asked.id,
+    isolatedSession.env,
   );
   await onlyInTheirFields(frozen);
 

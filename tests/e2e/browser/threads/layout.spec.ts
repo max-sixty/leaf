@@ -14,6 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import type { LeafHost } from "../../harness/leaf-host.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import {
   addTestWidgetPackage,
@@ -65,6 +66,7 @@ interface EditorRootsWin extends Window {
 }
 
 async function namedInPlace(
+  host: LeafHost,
   page: Page,
   served: ServedPage,
   env: NodeJS.ProcessEnv,
@@ -89,7 +91,7 @@ async function namedInPlace(
   await cardAtRest(page);
   const before = await where();
 
-  await withCodexClaim(served.pageDir, env, async () => {
+  await withCodexClaim(host, served.pageDir, env, async () => {
     await told(page);
     await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
     await rendered(page);
@@ -226,6 +228,7 @@ for (const [touch, surface] of [
 
 test("a sent comment's card stays put until its title comes", async ({
   isolatedSession,
+  leafHost,
   page,
   serve,
 }) => {
@@ -244,11 +247,18 @@ test("a sent comment's card stays put until its title comes", async ({
   await roundTrip(page);
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
-  await namedInPlace(page, served, isolatedSession.env, String(comments[0]!["id"]));
+  await namedInPlace(
+    leafHost,
+    page,
+    served,
+    isolatedSession.env,
+    String(comments[0]!["id"]),
+  );
 });
 
 test("a card's head line keeps its height in large type", async ({
   isolatedSession,
+  leafHost,
   page,
   serve,
 }) => {
@@ -263,7 +273,7 @@ test("a card's head line keeps its height in large type", async ({
   });
   await rendered(page);
   await markerFor(page, "h-how").click();
-  await namedInPlace(page, served, isolatedSession.env, root);
+  await namedInPlace(leafHost, page, served, isolatedSession.env, root);
 });
 
 test("a later message copies its markdown from the card's edge", async ({

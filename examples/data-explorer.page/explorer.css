@@ -572,8 +572,10 @@ lf-planet-explorer .bin i {
 lf-planet-explorer .bin.out i {
   background: var(--track);
 }
+/* The bar the reading says is marked under the axis, where a mark can't be read as a
+   count, as one behind an empty bar can. */
 lf-planet-explorer .bin.aimed {
-  background: light-dark(rgb(0 0 0 / 0.13), rgb(255 255 255 / 0.22));
+  box-shadow: 0 3px var(--lf-ink);
 }
 lf-planet-explorer .run {
   position: absolute;

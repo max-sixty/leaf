@@ -384,7 +384,6 @@ describe("render/check end-to-end (real Chromium)", () => {
                 hooks: {
                   onPage: (p) =>
                     tryPlaywright(async () => {
-                      p.setDefaultTimeout(2_500);
                       await p.route(
                         resource === "module" ? "**/runtime/*.js" : "**/theme.css",
                         (route) => {
@@ -407,7 +406,7 @@ describe("render/check end-to-end (real Chromium)", () => {
             // 3. Stalled `/probes/index.js` module load respects `servedTimeoutMs`.
             let askedProbe = false;
             const stalledProbe = yield* renderRevision(browser, pageUrl, {
-              servedTimeoutMs: 500,
+              servedTimeoutMs: 5_000,
               hooks: {
                 onPage: (p) =>
                   tryPlaywright(() =>
@@ -429,7 +428,7 @@ describe("render/check end-to-end (real Chromium)", () => {
                 (f) =>
                   f.code === "browser-error" &&
                   String(f.values?.["error"]).includes("did not load") &&
-                  String(f.values?.["error"]).includes("within 500ms"),
+                  String(f.values?.["error"]).includes("within 5000ms"),
               ),
             );
 

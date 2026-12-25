@@ -20,7 +20,11 @@ import { FileLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import type { Leases } from "../platform/leases";
 import type { SourceFinding } from "../platform/refusals";
-import type { CanonicalActivity, ServedAnswer } from "../records/activity";
+import {
+  type CanonicalActivity,
+  type ServedAnswer,
+  holdingStart,
+} from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import { type EventRecord, readPageLog } from "../records/events";
 import { type OwnTaskRecord, waitsOnStep } from "../records/tasks-workflows";
@@ -290,7 +294,7 @@ export class HookTransport extends Context.Service<
                 (item) =>
                   item.seq <= log.cursor &&
                   !item.queued &&
-                  item.state !== "running" &&
+                  holdingStart(item, work.presence) === undefined &&
                   !redelivered.has(item.input),
               );
               const batch =
@@ -452,7 +456,7 @@ export class HookTransport extends Context.Service<
                     const { work } = yield* presence.readWork(txn.pageDir, txn.events);
                     const stillOwed = new Set(
                       work.answers
-                        .filter((a) => a.state !== "running")
+                        .filter((a) => holdingStart(a, work.presence) === undefined)
                         .map((a) => a.input),
                     );
                     const stillDue = new Set(

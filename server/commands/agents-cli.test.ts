@@ -1727,6 +1727,49 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("names an update as owed unless a start came after it was handed over", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { hook, page, run, comment } = yield* heldPage("cli-early-start");
+      const transcript_path = `${page}/../transcript.jsonl`;
+      yield* fs.writeFileString(transcript_path, "");
+      /** Run a hook and enter what it says in the transcript, as Claude Code does. */
+      const hear = (event: string, payload: Record<string, unknown> = {}) =>
+        hook(event, { transcript_path, ...payload }).pipe(
+          Effect.tap((told) => {
+            const attachment = {
+              type: "hook_additional_context",
+              content: [told],
+              hookName: event,
+            };
+            const row = JSON.stringify({ type: "attachment", attachment });
+            return fs.writeFileString(transcript_path, `${row}\n`, { flag: "a" });
+          }),
+        );
+      const start = (id: string) =>
+        run("task", "status", page, id, "running", "--text=looking it up");
+      yield* hear("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
+      yield* start(comment);
+      const { record } = yield* withPageTransaction(page, {}, (txn) =>
+        txn.appendAdmitted({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Which hinge?",
+        }),
+      );
+      yield* start(record.id);
+      assert.include(yield* hear("PostToolBatch"), "Which hinge?");
+      yield* hear("Stop");
+      const told = yield* hear("UserPromptSubmit", { prompt: "go", prompt_id: "p2" });
+      assert.include(
+        told,
+        `1 acknowledged user update with no answer (\`leaf thread reply ${record.id}:`,
+      );
+      assert.include(told, `settle it: ${comment} `);
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("a message whose diagram doesn't draw is refused before it posts", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);

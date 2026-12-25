@@ -26,7 +26,7 @@ import {
   type PresenceReading,
   type ServedAnswer,
   type WorkState,
-  startHolds,
+  holdingStart,
   answerCommand,
   workState,
 } from "../records/activity";
@@ -1350,12 +1350,7 @@ export const runningWorkItems = (work: WorkState): ReadonlyArray<RunningItem> =>
   const session = work.presence.claim_session;
   const found = new Map<string, RunningItem>();
   for (const owed of work.answers) {
-    const start = owed.started_by.find(
-      (entry) =>
-        entry.session === session &&
-        entry.seq >= (owed.handed_seq ?? owed.seq) &&
-        startHolds(entry, work.presence),
-    );
+    const start = holdingStart(owed, work.presence);
     if (start !== undefined) {
       found.set(start.item, { item: start.item, text: start.text, ts: start.ts });
     }

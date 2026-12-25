@@ -23,7 +23,7 @@ import {
 import { retryDelaySeconds } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
-import { type ServedAnswer, nudgeDue } from "../records/activity";
+import { type ServedAnswer, holdingStart, nudgeDue } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
@@ -353,7 +353,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const sessionId = holder.claim.id;
           const updates = work.answers.filter(
             (item) =>
-              item.state !== "running" &&
+              holdingStart(item, work.presence) === undefined &&
               item.answer.ref !== undefined &&
               !reminded(txn.events, itemIdsFor(item), sessionId),
           );

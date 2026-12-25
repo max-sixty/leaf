@@ -240,6 +240,21 @@ export const startHolds = (
   );
 };
 
+/**
+ * The start of the claimant's session that holds this update now: one written since the
+ * update was first handed toward the session.
+ */
+export const holdingStart = (
+  owed: ServedAnswer,
+  present: PresenceReading,
+): WorkflowStartEntry | undefined =>
+  owed.started_by.find(
+    (start) =>
+      start.session === present.claim_session &&
+      start.seq >= (owed.handed_seq ?? owed.seq) &&
+      startHolds(start, present),
+  );
+
 export const claimantTurn = (
   present: PresenceReading,
   events: ReadonlyArray<EventRecord>,

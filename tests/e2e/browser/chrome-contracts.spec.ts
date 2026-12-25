@@ -2436,7 +2436,18 @@ test(
     await panel.locator(".lf-thread-reply leaf-text").tap();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await rendered(page);
-    // The tap takes focus from the box before its click, in WebKit for the page's body.
+    // Safari gives no button focus: a tap moves it from the box to the page's body before
+    // its click.
+    await page.evaluate(() =>
+      addEventListener(
+        "mousedown",
+        (event) => {
+          event.preventDefault();
+          document.body.focus();
+        },
+        { once: true },
+      ),
+    );
     await panel.locator(".lf-fp-back").tap();
     await expect(thread).toBeHidden();
   },

@@ -6,7 +6,7 @@
  *   `threadOutlet`, all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
- * - `questions.ts`: `applyTaskGates`
+ * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks-workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
@@ -90,9 +90,12 @@ import {
   pageReading,
   replacedBindings,
   stateProjection,
+  threadMarkupReading,
   translatedRanks,
 } from "./projection";
+import { discussedBy, heldBy } from "./questions";
 import {
+  type WorkRecord,
   answered,
   collection,
   ended,
@@ -111,6 +114,7 @@ import {
   goalSteps,
   ownTaskIds,
   pageWork,
+  unreadContent,
   waitsOnStep,
 } from "./tasks-workflows";
 import {
@@ -123,6 +127,7 @@ import {
   settle,
   threadNames,
   threadOutlet,
+  threadStructure,
 } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000+00:00";
@@ -353,6 +358,31 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     const threads = buildThreads(events, new Map());
     const sums = activeSummaries(events, threads).get("m1")!;
     expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
+  });
+
+  test("the user's reply reads what came before it, and their edit reads nothing", () => {
+    const thread = [
+      { id: "c1", kind: "comment", author: "user", text: "Which first?" },
+      { id: "a1", kind: "reply", author: "agent", parent: "c1", text: "The mounts." },
+      { id: "r1", kind: "reply", author: "user", parent: "a1", text: "Thanks." },
+      { id: "a2", kind: "reply", author: "agent", parent: "r1", text: "Done." },
+    ];
+    const unread = (log: ReadonlyArray<Record<string, unknown>>) => {
+      const events = log.map((record, at) =>
+        ev({ seq: at + 1, revision: 1, ...record }),
+      );
+      const structure = threadStructure(events);
+      const threads = buildThreads(events, new Map(), structure);
+      const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
+      return Object.fromEntries(unreadContent(events, threads, reading).get("c1")!);
+    };
+    expect(unread(thread)).toEqual({ a2: "a2" });
+    const edit = { kind: "edit", author: "user", base: "r1", text: "Thank you." };
+    expect(unread([...thread, { ...edit, id: "e1", message: "r1" }])).toEqual({
+      a2: "a2",
+    });
+    const resolve = { id: "s1", kind: "resolve", author: "user", thread: "c1" };
+    expect(unread([...thread, resolve])).toEqual({});
   });
 
   test("preserves exact log insertion order for all-digit 8-hex thread IDs", () => {
@@ -1360,3 +1390,47 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
 void AuthoredOrders;
 void WorkReading;
+
+describe("questions a thread holds", () => {
+  const within = new Map([
+    ["choice", ["case", "choice"]],
+    ["option", ["case", "choice", "option"]],
+    ["chart", ["case", "chart"]],
+  ]);
+  const choice: WorkRecord = {
+    id: "widget:choice",
+    source: { kind: "widget", id: "choice", tag: "lf-options" },
+    thread: null,
+    message: null,
+    prompt: { text: "Which?", target: "case" },
+    answer: null,
+    end: null,
+    ...on("user"),
+  };
+
+  test.each([
+    {
+      at: "a row the asking widget draws",
+      element: "choice",
+      datum: "1",
+      holds: false,
+    },
+    {
+      at: "a part the asking widget draws",
+      element: "choice",
+      part: "1",
+      holds: false,
+    },
+    { at: "words in the asking widget", element: "choice", quote: "Two", holds: true },
+    { at: "a row in one of its options", element: "option", datum: "1", holds: true },
+    {
+      at: "a row of the evidence beside it",
+      element: "chart",
+      datum: "1",
+      holds: true,
+    },
+  ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
+    expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
+    expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
+  });
+});

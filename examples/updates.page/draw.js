@@ -175,6 +175,16 @@ export const outside = (message) =>
     ),
   );
 
+/* When keyboard placement moves a row into or out of Drop, keep focus on it. */
+export const followRow = (message) =>
+  Mount.makeStream("lf-updates/FollowRow", {}, (el) =>
+    listenEvents((send) => {
+      el.focus();
+      el.scrollIntoView({ block: "nearest" });
+      send(message);
+    }),
+  );
+
 /* A press on one of a package's three places puts it there. Its block can be dragged
  * sideways to another place, and a stroke down the places puts every package from the first
  * to the one under the hand in the same one. Off the places the stroke holds nothing, and

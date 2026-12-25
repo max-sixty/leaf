@@ -83,9 +83,9 @@ questions and tasks, and of the lists that show them, the work lists. `src/leaf/
 | **Standing** | Where a piece of work stands: its next actor, state, reason and outcome | | |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” | *whose move* |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
-| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting in the terminal”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
+| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in the terminal” | |
+| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in Claude” | |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |

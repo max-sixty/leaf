@@ -263,7 +263,56 @@ describe("storage/state-home and storage/records", () => {
         // remove clears this shape.
         yield* SAMPLE.remove(logical);
         assert.isUndefined(yield* SAMPLE.read(logical));
+
+        // Duplicate record kinds throw at declaration time.
+        assert.throws(
+          () => defineRecord({ kind: "sample", since: 43, schema: SampleSchema }),
+          /already declared/,
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("reads a record again only once its file has changed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-kept-" });
+      const logical = pathService.join(dir, "one.json");
+      const target = SAMPLE.file(logical, pathService);
+      let reads = 0;
+      const read = SAMPLE.read(logical).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: (path, encoding) => {
+            reads += 1;
+            return fs.readFileString(path, encoding);
+          },
+        }),
+      );
+
+      yield* SAMPLE.write(logical, { name: "a", count: 1 });
+      yield* fs.utimes(target, 1_000, 1_000);
+      assert.deepStrictEqual(yield* read, { name: "a", count: 1 });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 1 });
+      assert.strictEqual(reads, 1);
+
+      yield* SAMPLE.write(logical, { name: "a", count: 2 });
+      yield* fs.utimes(target, 2_000, 2_000);
+      assert.deepStrictEqual(yield* read, { name: "a", count: 2 });
+      const text = yield* fs.readFileString(target);
+      yield* fs.writeFileString(target, text.replace(`"count": 2`, `"count": 33`));
+      assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
+      assert.strictEqual(reads, 3);
+
+      // Dated after now, as just after a write, when another could leave the same stamp.
+      yield* fs.utimes(target, 4e9, 4e9);
+      assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
+      assert.strictEqual(reads, 5);
+
+      yield* fs.remove(target);
+      assert.isUndefined(yield* read);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

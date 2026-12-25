@@ -250,7 +250,10 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (woke.returncode, woke.stdout) == (2, ""), woke.stderr
     assert woke.stderr.startswith(f"{claimed} has new input")
 
-    # The wake quotes the user whole, past what a pipe holds at once.
+    # The turn that wake opened ends. The next quotes the user whole, past what a pipe
+    # holds at once.
+    sessions_model.open_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     pasted = "seed " * 40_000 + "but not on Sunday"
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": pasted}
@@ -500,7 +503,8 @@ def _write_stub(path, body):
 def _write_bun_stub(path, version="1.4.5", body='echo "bun:$*"'):
     return _write_stub(
         path,
-        f'case "$*" in *"--print Bun.version") echo "{version}"; exit 0 ;; esac\n{body}',
+        f'case "$*" in --version | *"--print Bun.version") echo "{version}"; exit 0 ;; '
+        f"esac\n{body}",
     )
 
 
@@ -550,20 +554,9 @@ def test_a_host_without_bun_is_told_how_to_install_or_upgrade_it(
         assert "~/.bun/bin" in refused.stderr
         assert "uv" not in refused.stderr
 
-    # 2. Old bun (1.3.5): under WSL (or multi-bun PATH) the launcher itself probes
-    #    `--print Bun.version` and refuses with `bun upgrade`. (On native macOS/Linux
-    #    with a single bun, `bin/leaf` execs it directly and `server/main.ts` enforces
-    #    `Bun.version >= 1.4.5` before importing Effect.)
+    # 2. Old bun (1.3.5): refuses with `bun upgrade`.
     _write_bun_stub(bun_path, version="1.3.5")
-    old_bun = subprocess.run(
-        [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
-        input="{}",
-        env=without_tools | {"WSL_DISTRO_NAME": "Ubuntu"},
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=False,
-    )
+    old_bun = leaf("--version")
     assert (old_bun.returncode, old_bun.stdout) == (127, "")
     assert old_bun.stderr.count("\n") == 1
     assert "1.4.5" in old_bun.stderr and "1.3.5" in old_bun.stderr
@@ -591,10 +584,7 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
 
     def run_with_path(*dirs, extra_env=None):
         path = os.pathsep.join([*(str(d) for d in dirs), without_tools["PATH"]])
-        # Under WSL, bin/leaf probes candidates upfront to pass over Windows or older
-        # copies. On native macOS/Linux, bin/leaf execs the first bun directly and
-        # server/platform/fast-entry.ts handles fallback if that copy is < 1.4.5.
-        env = without_tools | {"PATH": path, "WSL_DISTRO_NAME": "Ubuntu"}
+        env = without_tools | {"PATH": path}
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
@@ -618,8 +608,9 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     # one under WSL says that none is installed.
     windows = tmp_path / "windows"
     _write_stub(windows / "bun", '[ "$1" = --version ] && echo 1.4.5 || exit 1')
-    assert run_with_path(windows, good_later).stdout == "good-later\n"
-    only_windows = run_with_path(windows)
+    wsl = {"WSL_DISTRO_NAME": "Ubuntu"}
+    assert run_with_path(windows, good_later, extra_env=wsl).stdout == "good-later\n"
+    only_windows = run_with_path(windows, extra_env=wsl)
     assert (only_windows.returncode, only_windows.stdout) == (127, "")
     assert INSTALL_BUN in only_windows.stderr
 
@@ -638,6 +629,52 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
         "home-bun\n",
         "",
     )
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        # What a Bun from before 1.1.30 does with a bundled copy: nothing. Reading what is
+        # handed to it can't take a message from Leaf.
+        'cat; [ "$1" = --version ] && echo 1.1.20; exit 0',
+        # A version manager's shim, with no version set for the folder.
+        'echo "No version is set for command bun" >&2; exit 126',
+    ],
+    ids=["old", "shim"],
+)
+def test_a_command_runs_whichever_bun_comes_first(tmp_path, without_tools, first):
+    _write_stub(tmp_path / "first/bun", first)
+    _write_bun_stub(tmp_path / "home/.bun/bin/bun", body="cat")
+    ran = subprocess.run(
+        [str(PLUGIN_ROOT / "bin/leaf"), "thread", "reply"],
+        input="replied\n",
+        env=without_tools
+        | {"PATH": f"{tmp_path / 'first'}{os.pathsep}{without_tools['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "replied\n", "")
+
+
+def test_a_signal_to_the_launcher_reaches_leaf_past_an_older_bun(
+    tmp_path, without_tools, spawn
+):
+    """A harness ends a `leaf wait` by the process id it started, so Leaf runs as that
+    process, whichever `bun` comes first on PATH."""
+    good = tmp_path / "good/bun"
+    _write_bun_stub(good, body="echo $$")
+    _write_bun_stub(tmp_path / "old/bun", version="1.3.5", body=f'"{good}" "$@"')
+    path = f"{tmp_path / 'old'}{os.pathsep}{good.parent}"
+    waiting = spawn(
+        [str(PLUGIN_ROOT / "bin/leaf"), "wait"],
+        env=without_tools | {"PATH": f"{path}{os.pathsep}{without_tools['PATH']}"},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    printed, _ = waiting.communicate(timeout=STATED_TIMEOUT)
+    assert printed == f"{waiting.pid}\n"
 
 
 def test_without_bun_a_harness_hears_why_from_its_hooks(tmp_path, without_tools):
@@ -683,7 +720,7 @@ def test_without_bun_a_harness_hears_why_from_its_hooks(tmp_path, without_tools)
         ["/bin/sh", "-c", _registered_hook_command("codex", "SessionStart")],
         input=json.dumps({"hook_event_name": "SessionStart", "session_id": "s"}),
         cwd=PLUGIN_ROOT,
-        env=without_tools | {"WSL_DISTRO_NAME": "Ubuntu"},
+        env=without_tools,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -1177,7 +1214,7 @@ def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path, spaw
     bun = tmp_path / "bun"
     bun.write_text(
         "#!/bin/sh\n"
-        'case "$*" in *"--print Bun.version") exec '
+        'case "$*" in --version | *"--print Bun.version") exec '
         f'"{real_bun}" "$@" ;; esac\n'
         f'while [ ! -e "{returned}" ]; do sleep 0.05; done\n'
         f'exec "{real_bun}" "$@"\n'

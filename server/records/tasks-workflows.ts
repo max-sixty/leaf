@@ -547,7 +547,8 @@ export const unreadContent = (
       }
       continue;
     }
-    if (event.author !== "user" || withdrawn.has(event.id)) continue;
+    if (event.author !== "user" || event.kind === "edit" || withdrawn.has(event.id))
+      continue;
     for (const threadId of eventThreads(
       event,
       reading.threadByName,
@@ -726,14 +727,30 @@ export const agentInputs = (work: WorkReading): Set<string> => {
   return out;
 };
 
+/**
+ * For page actions: the latest seq that changed each coordinate, an action or the undo of
+ * one; the latest seq at which an undo there withdrew an action the agent knew of, and so
+ * may have acted on; and the latest `done` that settled an action on each widget.
+ */
 const pageActionClocks = (
   events: ReadonlyArray<EventRecord>,
   byId: ReadonlyMap<string, EventRecord>,
-): readonly [Map<string, number>, Map<string, number>] => {
+): {
+  readonly coordSeq: ReadonlyMap<string, number>;
+  readonly reopenedSeq: ReadonlyMap<string, number>;
+  readonly settledWidgetSeq: ReadonlyMap<string, number>;
+} => {
   const coordSeq = new Map<string, number>();
+  const reopenedSeq = new Map<string, number>();
   const settledWidgetSeq = new Map<string, number>();
+  const known = new Set<string>();
 
   for (const event of events) {
+    if (event.kind === "pickup" && event.phase !== "failed") {
+      for (const id of event.events) known.add(id);
+    } else if (event.kind === "start" || event.kind === "task_status") {
+      known.add(event.item);
+    }
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {
@@ -747,18 +764,26 @@ const pageActionClocks = (
       action.author === "user" &&
       action.meaning.scope === "page"
     ) {
-      coordSeq.set(coordinateKey(eventCoordinate(action)), event.seq);
+      const coordinate = coordinateKey(eventCoordinate(action));
+      coordSeq.set(coordinate, event.seq);
+      if (event.kind === "undo" && known.has(action.id)) {
+        reopenedSeq.set(coordinate, event.seq);
+      }
     }
   }
-  return [coordSeq, settledWidgetSeq];
+  return { coordSeq, reopenedSeq, settledWidgetSeq };
 };
 
+/**
+ * Whether a press the agent owes on a page widget was made since its widget's latest
+ * `done`, or brought back since from one the agent knew of.
+ */
 const pageActionUnsettled = (
   source: EventMap["action"],
-  coordSeq: ReadonlyMap<string, number>,
+  reopenedSeq: ReadonlyMap<string, number>,
   settledWidgetSeq: ReadonlyMap<string, number>,
 ): boolean =>
-  (coordSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
+  Math.max(source.seq, reopenedSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
   (settledWidgetSeq.get(source.widget) ?? 0);
 
 export const pageActionBatches = (work: WorkReading): Map<string, string> => {
@@ -969,7 +994,7 @@ const handedOver = (params: {
     }
   }
 
-  const [coordSeq, settledWidgetSeq] = pageActionClocks(events, byId);
+  const { coordSeq, reopenedSeq, settledWidgetSeq } = pageActionClocks(events, byId);
   const owedPage = new Map<string, Array<EventMap["action"]>>();
   const inThread = new Map<
     string | undefined,
@@ -988,7 +1013,7 @@ const handedOver = (params: {
     const byIdPage = page!.document.byId;
     if (!byIdPage.has(source.meaning.unit) && !owed && spec["record"]) continue;
     if (owed) {
-      if (pageActionUnsettled(source, coordSeq, settledWidgetSeq)) {
+      if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
         getOrInsert(owedPage, source.widget, () => []).push(source);
       }
     } else if (byIdPage.has(source.widget) && !stamped.has(source.id)) {

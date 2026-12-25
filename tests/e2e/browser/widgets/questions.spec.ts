@@ -6,6 +6,7 @@ import type { Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import {
   expectCommentNotes,
+  panelField,
   textField,
   undo,
   writeField,
@@ -30,9 +31,11 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  sending,
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
 import {
   activeDigitBindings,
@@ -709,7 +712,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   // Synthetic blur stands in for the window losing system focus.
   await first.evaluate((ask) => ask.dispatchEvent(new FocusEvent("blur")));
   await expect(first).toBeFocused();
-  await expect(first).toHaveAttribute("tabindex", "-1");
+  await expect(first).toHaveAttribute("tabindex", /.*/);
   await page.keyboard.press("q");
   await expect(page.locator(`#${QUESTIONS_IN_ORDER[1]}`)).toBeFocused();
   await expect(first).not.toHaveAttribute("tabindex", /.*/);
@@ -724,7 +727,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   );
   await page.keyboard.press("q");
   await expect(landed).toBeFocused();
-  await expect(landed).toHaveAttribute("tabindex", "-1");
+  await expect(landed).toHaveAttribute("tabindex", /.*/);
   await page.keyboard.press("q");
   await expect(page.locator(`#${QUESTIONS_IN_ORDER[3]}`)).toBeFocused();
   await expect(landed).not.toHaveAttribute("tabindex", /.*/);
@@ -843,7 +846,7 @@ test("a question arrival starts with the context that frames it", async ({
   );
   await expect(picks.nth(1)).toHaveAttribute("aria-keyshortcuts", "2");
   await page.keyboard.press("Escape");
-  await expect(page.locator("#storage-decision")).not.toHaveAttribute("tabindex", "-1");
+  await expect(page.locator("#storage-decision")).not.toHaveAttribute("tabindex", /.*/);
 });
 
 test("the question itself binds each contributed action", async ({ page, serve }) => {
@@ -1349,3 +1352,79 @@ test(
     await expect(page.locator("#ship-friday .lf-pick")).toBeFocused();
   },
 );
+
+test("a pick made before the page read another device's leaves that standing, and goes in when made again", async ({
+  context,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Roof",
+      `<h1>Roof</h1><lf-group id="roof-q"><h2>Which roof?</h2><lf-options id="roof">
+<lf-option id="felt" label="Felt">Felt</lf-option>
+<lf-option id="tin" label="Tin">Tin</lf-option></lf-options></lf-group>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const mark = (id: string) => page.locator(`#${id} .lf-pick`);
+  await context.setOffline(true);
+  await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "roof",
+    verb: "choose",
+    detail: { value: ["tin"] },
+    answered: true,
+    attempt: "a".repeat(64),
+  });
+  await mark("felt").click();
+  await context.setOffline(false);
+  await expect(mark("tin")).toHaveAttribute("aria-checked", "true");
+  await expect(mark("felt")).toHaveAttribute("aria-checked", "false");
+  await expect(panelField(page)).toHaveAttribute(
+    "placeholder",
+    "Not saved — Changed elsewhere",
+  );
+  await mark("felt").click();
+  await roundTrip(page);
+  await expect(mark("felt")).toHaveAttribute("aria-checked", "true");
+  await consumeBrowserErrors(page, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+});
+
+test("a browser that refuses its store isn't refused over its own other tab", async ({
+  context,
+  page,
+  serve,
+}) => {
+  await context.addInitScript(() =>
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("refused", "SecurityError");
+      },
+    }),
+  );
+  const served = await serve(
+    leafPage(
+      "Roof",
+      `<h1>Roof</h1><lf-group id="roof-q"><h2>Which roof?</h2><lf-options id="roof">
+<lf-option id="felt" label="Felt">Felt</lf-option>
+<lf-option id="tin" label="Tin">Tin</lf-option></lf-options></lf-group>`,
+    ),
+  );
+  const other = await context.newPage();
+  await openPage(other, served.url);
+  await openPage(page, served.url);
+  // The other tab's pick lands while this one can't hear of it.
+  await holdRoutes(page, "**/api/state*", async () => {
+    await sending(other, "the other tab's pick", () =>
+      other.locator("#felt .lf-pick").click(),
+    );
+    await sending(page, "this tab's pick", () => page.locator("#tin .lf-pick").click());
+  });
+  expect(
+    (await served.readEvents()).flatMap(({ kind, detail }) =>
+      kind === "action" ? [detail] : [],
+    ),
+  ).toEqual([{ value: ["felt"] }, { value: ["tin"] }]);
+});

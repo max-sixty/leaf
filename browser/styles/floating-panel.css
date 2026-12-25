@@ -119,11 +119,10 @@
      box on the page, it would take the room that box and its words need, so it stays
      behind the keyboard, however far Safari pans the window up. A press on one of its
      controls takes focus from its words before the click, which has to find the control
-     where it was. A press that puts focus in a box on the page lifts nothing, though
-     Chromium keeps `:active` for a while after a tap; WebKit gives a tap on a button's
-     focus to the page's body, which is no box. */
+     where it was. A press that puts focus in a box on the page lifts nothing
+     (`data-lf-yields`), though Chromium keeps `:active` for a while after a tap. */
   .lf-floating-panel:not(:focus-within, :active),
-  body:focus-within:not(:focus) & .lf-floating-panel:not(:focus-within) {
+  .lf-floating-panel[data-lf-yields] {
     --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
     --lf-fp-shown: 100dvh;
     bottom: calc(
@@ -308,21 +307,21 @@
   /* The Leaf icon is a symbol (controls.css), a line tall, its mark a size up from an
      action's symbol. It stands centred in the room the field leaves at the row's end,
      the row's padding from the field's edge as from the panel's, its margin making up
-     the row's gap. So its dots, which hang past its top-left corner (below), stay
-     clear of the field's ring, which stands inside the field's edge while the user
-     writes. Its focus ring stands on its edge rather than inside it, where its badges
+     the row's gap. Its focus ring stands on its edge rather than inside it, where its badges
      would cover the ring's corners, and so stands clear of the panel's edge by the
      row's padding less the ring. */
   .lf-fp-leaf {
     --lf-icon-action-face: var(--lf-line);
     --lf-ring-at: 0px;
     --lf-motion-leaf-pose: 400ms;
+    --lf-leaf-size: 19px;
+    --lf-leaf-at: calc(var(--lf-leaf-size) / 2 + 2px);
     flex: none;
     margin-inline-start: calc(var(--lf-thread-pad) - 2px);
   }
   .lf-fp-leaf > svg[data-lf-icon="leaf"] {
-    inline-size: 19px;
-    block-size: 19px;
+    inline-size: var(--lf-leaf-size);
+    block-size: var(--lf-leaf-size);
     transition:
       rotate var(--lf-motion-leaf-pose) ease-in-out,
       scale var(--lf-motion-leaf-pose) ease-in-out;
@@ -351,9 +350,11 @@
   }
   /* The Leaf icon's badges (`.lf-badges`, controls.css): its count of what waits on the
      user, a dot for news, faint grey for a put-away draft where nothing has news, and a
-     dot for an error. Folded, they stand on the corners of the Leaf icon's tile (below). In
-     the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
-     line past the Leaf icon's top edge and the count over its mark: the panel's card clips
+     dot for an error. Folded, they stand on the corners of the Leaf icon's tile (below).
+     Elsewhere the button draws no box, so a dot stands on the top-left corner of the leaf
+     itself (`--lf-leaf-at`, that corner from the button's middle), where a dot on the
+     button's own corner floats beside the leaf. In the row the count stands clear inside
+     the panel's corner (`--lf-clear`), over the leaf: the panel's card clips
      what crosses its edge, which an open view's corners rely on. A fold or an unfold
      moves them between the two places with the Leaf icon. The row stands in
      the Leaf icon's padding box, so each inset also takes back the Leaf icon's 1px border. The
@@ -365,8 +366,27 @@
   }
   .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-leaf > .lf-badges {
     inset: calc(var(--lf-clear) - var(--lf-thread-pad) - 1px)
-      calc(var(--lf-clear) - var(--lf-thread-pad) - 1px) auto;
+      calc(var(--lf-clear) - var(--lf-thread-pad) - 1px) 50%
+      calc(50% - var(--lf-leaf-at));
     --lf-badge-reach: 0px;
+  }
+  :is(
+      .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-leaf,
+      .lf-fp-leaf[data-lf-seated]
+    )
+    > .lf-badges
+    > :not(.lf-fp-badge) {
+    align-self: end;
+    margin-block-end: calc(var(--lf-leaf-at) - var(--lf-badge-dot));
+  }
+  /* An error's dot stands beside news's, outside the leaf, so news keeps its corner. */
+  :is(
+      .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-leaf,
+      .lf-fp-leaf[data-lf-seated]
+    )
+    > .lf-badges
+    > .lf-fp-error-dot:has(+ [data-lf-shown]) {
+    margin-inline-start: -9px;
   }
   /* On a right-to-left page the row's Leaf icon stands at the panel's left edge, so badges
      wider than the Leaf icon run past its right end, into the panel, rather than its left. */
@@ -2369,6 +2389,17 @@
       opacity: 0;
     }
   }
+  /* Its words take a press where the notice opens something (transport/notifications.ts,
+     `opens`). */
+  .lf-fp-peek[data-lf-presses] {
+    pointer-events: auto;
+    cursor: pointer;
+    @media (hover: hover) {
+      &:hover {
+        color: var(--lf-ink);
+      }
+    }
+  }
 
   @media screen and (width <= 30rem) {
     .lf-floating-panel {
@@ -2430,7 +2461,7 @@
     inset: 0;
   }
   .lf-fp-leaf[data-lf-seated] > .lf-badges {
-    inset: var(--lf-clear) var(--lf-clear) auto;
+    inset: var(--lf-clear) var(--lf-clear) 50% calc(50% - var(--lf-leaf-at));
     --lf-badge-reach: 0px;
   }
   .lf-fp-leaf[data-lf-seated] > .lf-badges > * {

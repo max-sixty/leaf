@@ -10,6 +10,7 @@ import {
   Path,
   Schedule,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
@@ -23,7 +24,7 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
@@ -70,6 +71,18 @@ const servedPage = Effect.fnUntraced(function* (
     () => runMainCli(["server", "stop", page], { env }).pipe(Effect.orDie),
   );
   return { page, url: String(server.url) };
+});
+
+const untilAnswers = Effect.fnUntraced(function* (url: string, wanted: boolean) {
+  const answers = Effect.tryPromise(() => fetch(url)).pipe(
+    Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }),
+  );
+  while ((yield* answers) !== wanted) yield* Effect.sleep(Duration.millis(20));
+});
+
+const killServer = Effect.fnUntraced(function* (page: string, url: string) {
+  assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", `_serve ${page}`]).success);
+  yield* untilAnswers(url, false);
 });
 
 /** What a prompt's hook prints for the agent. */
@@ -1028,13 +1041,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-revive-" });
         const env = sessionEnv(pathService.join(dir, "state"), "reviving");
         const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
-        const answers = Effect.tryPromise(() => fetch(url)).pipe(
-          Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }),
-        );
-        assert.isTrue(yield* answers);
         const asked = yield* comment(page, "Please look at this");
-        assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", page]).success);
-        while (yield* answers) yield* Effect.sleep(Duration.millis(20));
+        yield* killServer(page, url);
 
         const delivered = yield* leafJson(env, "wait");
         assert.strictEqual(delivered.batches[0].events[0].id, asked.id);
@@ -1042,8 +1050,126 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           delivered.findings.map((finding: { code: string }) => finding.code),
           ["server-restarted"],
         );
-        assert.isTrue(yield* answers, "the page answers at the address it had");
+        yield* untilAnswers(url, true);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "where hooks run, the agent hears of the restart at its next step, not in the delivery",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-noted-" });
+        const env = {
+          ...sessionEnv(`${dir}/state`, "noted"),
+          LEAF_DELIVERS: String(process.pid),
+        };
+        const { page, url } = yield* servedPage(env, `${dir}/page`);
+        yield* promptHook(env, "noted");
+        yield* comment(page, "Please look at this");
+        yield* killServer(page, url);
+
+        const delivered = yield* leafJson(env, "wait");
+        assert.notProperty(delivered, "findings");
+        assert.include(
+          yield* promptHook(env, "noted"),
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait says at once that it started a page's server again", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-said-" });
+      const env = sessionEnv(`${dir}/state`, "said");
+      const { page, url } = yield* servedPage(env, `${dir}/page`);
+      yield* killServer(page, url);
+
+      const said = `${dir}/said`;
+      const waiting = yield* spawner.spawn(
+        ChildProcess.make(
+          "sh",
+          ["-c", 'exec "$@" 2>"$0"', said, process.execPath, yield* getMainTs, "wait"],
+          { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
+        ),
+      );
+      while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
+        assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+        yield* Effect.sleep(Duration.millis(50));
+      }
+      assert.strictEqual(
+        yield* fs.readFileString(said),
+        `${page}: server had died; restarted at ${url}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a wait starts the page's server again each time it dies, and says so once",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-dies-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "dying");
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        yield* killServer(page, url);
+        const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
+        yield* untilAnswers(url, true);
+        yield* killServer(page, url);
+        yield* untilAnswers(url, true);
+
+        yield* comment(page, "Still there?");
+        const { exitCode, stdout } = yield* Fiber.join(waiting);
+        assert.strictEqual(exitCode, 0, stdout);
+        assert.deepStrictEqual(codes(JSON.parse(stdout)), ["server-restarted"]);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a page whose port was taken comes back once it is free, by its watch", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-port-" });
+      const env = sessionEnv(pathService.join(dir, "state"), "blocked");
+      const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+      yield* promptHook(env, "blocked");
+      yield* killServer(page, url);
+      const { hostname, port } = new URL(url);
+      const blocker = Bun.serve({
+        hostname,
+        port: Number(port),
+        fetch: () => new Response(null, { status: 503 }),
+      });
+
+      const waited = yield* runMainCli(["wait"], { env });
+      assert.strictEqual(waited.exitCode, 2, waited.stdout);
+      assert.deepStrictEqual(codes(JSON.parse(waited.stdout)), [
+        "revive-refused",
+        "server-down",
+      ]);
+
+      const refusals = readObservations(page, { types: ["leaf_command"] }).pipe(
+        Effect.map(
+          (seen) => seen.filter((o) => o["command"] === "server _serve").length,
+        ),
+      );
+      const refusedBefore = yield* refusals;
+      yield* Effect.forkChild(
+        runMainCliWithStdin(
+          ["hook", "--harness", "claude-code", "--watch"],
+          JSON.stringify({ session_id: "blocked", hook_event_name: "Stop" }),
+          { env },
+        ),
+      );
+      while ((yield* refusals) === refusedBefore) {
+        yield* Effect.sleep(Duration.millis(50));
+      }
+      yield* Effect.promise(() => blocker.stop(true));
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>
@@ -1426,6 +1552,33 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("says how to make a page again when this Leaf lacks its earlier files", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { env, hook, page } = yield* heldPage("cli-remake");
+      yield* fs.writeFileString(
+        `${page}/layer.json`,
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+          packages: [],
+        }),
+      );
+      for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
+        if (name.endsWith(".json")) yield* fs.remove(`${page}/revisions/${name}`);
+      }
+      const told = [yield* hook("UserPromptSubmit", { prompt: "go" })];
+      for (const command of [["page", "state"], ["page", "check"], ["wait"]]) {
+        const { exitCode, stdout } = yield* runMainCli([...command, page], { env });
+        assert.strictEqual(exitCode, 1, command.join(" "));
+        told.push(stdout);
+      }
+      for (const words of told) {
+        assert.include(words, "make it again at the address the user has");
+        assert.notInclude(words, "leaf page init");
+      }
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
   it.live("refuses a page with no <head> without printing a crash", () =>
@@ -1989,6 +2142,22 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.deepStrictEqual(
         [refused.exitCode, refused.error],
         [1, `no active revision; write ${pageDir}/index.html first`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("an edit from outside a session is told the field it lacks", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const { exitCode, stdout } = yield* runMainCli(
+        ["thread", "edit", pageDir, id, "--text=y"],
+        { env: sessionEnv(env["XDG_STATE_HOME"]!, undefined) },
+      );
+      assert.strictEqual(exitCode, 1);
+      assert.include(
+        JSON.parse(stdout).error,
+        'Instance does not have required property "agent"; or /author "agent" does not match "user"',
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -6,7 +6,8 @@
    panel's seat for passing words, whose own words come back when the notice's time is
    up (panel/field-readings.js). A step's position appears in words for that
    moment on the folded icon (`answerStep`). The open field shows pips. A
-   notice is text, but for the one press it may carry (`press`): after the user's own
+   notice is text, but for the one press it may carry, at its end (`press`) or on its
+   words (`opens`): after the user's own
    gesture, the press that matters most next, such as the next open thread after a
    Resolve or the undo that takes a gesture back (records/thread/folding.js, `nextStep`; records/undo.js,
    `offerUndo`), and with news, the press that shows what it reports, as Show changes
@@ -23,6 +24,8 @@
    one written into them would stand where it makes no press, as on a touchscreen or with
    the caret in a box. The one exception is a shortcut-miss notice, which echoes the
    attempted shortcut as inline keycaps (`KeyPart`) after a keyboard press itself.
+   `opens` is for news that names one place, as a draft's first words do
+   (panel/left-drafts.ts), and acts on the field and the folded icon's peek alike.
    A notice of a gesture stands no longer than its gesture does, so its press never
    acts for anything else. Any notice stands no longer than what its words say holds
    (`stands`), shown or waiting: news that a comparison would show changes goes once a
@@ -37,7 +40,7 @@
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
      the notice offers a press, which those words don't. The folded Leaf icon's peek covers
-     part of the page and offers no press, so it leaves out what the user watched
+     part of the page and shows no press of its own, so it leaves out what the user watched
      happen, as a thread closes where they resolved it.
    - Anything else is a notice on every surface: why a press did nothing ("No open
      threads"), what a press did out of sight ("Draft kept", "Link copied"), which
@@ -53,7 +56,8 @@
    alone, whose subject only the panel's own controls reach. There is no second surface
    for news, so nothing floats in a corner to become a stale pointer target. A failure
    is no news: it goes through errors.js, which keeps it until the user has dealt with
-   it.
+   it. One that lost nothing, whose press can be made again, is a notice, as a refused
+   copy is (transport/copy-control.js).
 
    The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
@@ -121,6 +125,10 @@ import { onUserInput } from "../dom/user-inputs.js";
 
 
 
+
+
+
+
 // How long a notice holds its seat before the seat's own words come back: long
 // enough to read a recorded acknowledgement, short enough that the state behind it is
 // never far away.
@@ -144,10 +152,12 @@ export const NOTICE_MS = 4000;
 
 
 
+
 const IDLE_NOTICE                = Object.freeze({
   message: "",
   visible: false,
   press: null                      ,
+  opens: null,
   about: null                 ,
   news: false,
   held: false,
@@ -195,7 +205,7 @@ function premisesHold(
 // time. One answering the user's own gesture with a press, or one its caller holds
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
-// from under a hand on its way there. The folded Leaf icon's peek draws no press, so it drops
+// from under a hand on its way there. The folded Leaf icon's peek draws no press at its end, so it drops
 // the notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending
@@ -308,6 +318,7 @@ export class Notifications extends Context.Service
           const {
             background = false,
             press = null,
+            opens = null,
             stands = null,
             about = null,
             holds = false,
@@ -321,7 +332,14 @@ export class Notifications extends Context.Service
             stopWatching: null,
           };
           seat = current;
-          const reading = { message, visible: true, press, about, news: background };
+          const reading = {
+            message,
+            visible: true,
+            press,
+            opens,
+            about,
+            news: background,
+          };
           runSeatTimer(
             Effect.sleep(NOTICE_MS).pipe(
               Effect.andThen(
@@ -333,6 +351,7 @@ export class Notifications extends Context.Service
             ),
           );
           presentNotice({ ...reading, held: false });
+          options.shown?.();
           if (!background) gestureInLayer("notice");
           const premises = [stands, press?.stands].filter((premise) => premise != null);
           if (seat === current && premises.length) {
@@ -357,7 +376,10 @@ export class Notifications extends Context.Service
           if (!premisesHold(readInRegistry, stands ?? null, press ?? null)) return;
           if (speak) announceInLayer(message);
           const replaces =
-            seat.kind === "notice" && seat.news && !seat.news.options.press;
+            seat.kind === "notice" &&
+            seat.news &&
+            !seat.news.options.press &&
+            !seat.news.options.opens;
           if (
             background &&
             (registry.get(yields) || (seat.kind !== "idle" && !replaces))

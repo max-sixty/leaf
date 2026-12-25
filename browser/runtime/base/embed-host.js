@@ -6,13 +6,16 @@
    page's or shares loopback (`localhost`, `127.0.0.1`, `[::1]`). Never sends with `"*"`.
 
    The bridge carries only what can't reach the host another way: Escape returning focus
-   (`return`) and focused-slice control (`focus`) for switching decisions or toggling
-   full-page view without reloading the frame. */
+   (`return`), focused-slice control (`focus`) for switching decisions or toggling
+   full-page view without reloading the frame, and whether the host shows the frame
+   (`shown`, base/frame-visibility.js). */
 import { createStateAtom,               } from "./state-atom.js";
+import { hearHostShows } from "./frame-visibility.js";
 import { inSample } from "./sample-port.js";
 
 /** The names a machine has for itself. */
 export const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 
 
 
@@ -36,6 +39,7 @@ function isParentEmbedMessage(data         )                             {
   const record = data                           ;
   if (record.type !== "leaf-embed") return false;
   if (record.kind === "hello") return true;
+  if (record.kind === "shown") return typeof record.shown === "boolean";
   if (record.kind === "focus") {
     return (
       (record.target === null || typeof record.target === "string") &&
@@ -71,6 +75,10 @@ if (!inSample) {
       return;
     }
     if (embedParentOrigin() !== trusted) return;
+    if (event.data.kind === "shown") {
+      hearHostShows(event.data.shown);
+      return;
+    }
     parentFocus.set({ ...event.data });
   });
 }

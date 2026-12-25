@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Duration, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
@@ -8,6 +9,61 @@ import { FileLock } from "../platform/file-lock";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+
+const SERVED_PAGE =
+  '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
+
+const sessionEnv = (stateHome: string, session: string | undefined) => ({
+  XDG_STATE_HOME: stateHome,
+  CLAUDE_CODE_SESSION_ID: session,
+  CLAUDE_PID: session === undefined ? undefined : String(process.pid),
+  LEAF_SESSION_ID: undefined,
+  CODEX_THREAD_ID: undefined,
+  PI_SESSION_ID: undefined,
+  ANTIGRAVITY_CONVERSATION_ID: undefined,
+});
+
+/** Run a command that must succeed, and return the JSON it prints. */
+const leafJson = Effect.fnUntraced(function* (
+  env: Record<string, string | undefined>,
+  ...args: ReadonlyArray<string>
+) {
+  const ran = yield* runMainCli(args, { env });
+  assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
+  return JSON.parse(ran.stdout);
+});
+
+const stampedPage = Effect.fnUntraced(function* (
+  env: Record<string, string | undefined>,
+  pageDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  yield* leafJson(env, "page", "init", "--no-packages", pageDir);
+  yield* fs.writeFileString(pathService.join(pageDir, "index.html"), SERVED_PAGE);
+  yield* leafJson(env, "page", "stamp", pageDir, "--text", "First");
+  return yield* canonicalPath(pageDir);
+});
+
+const servedPage = Effect.fnUntraced(function* (
+  env: Record<string, string | undefined>,
+  pageDir: string,
+) {
+  const page = yield* stampedPage(env, pageDir);
+  const server = yield* Effect.acquireRelease(
+    leafJson(env, "server", "start", page),
+    () => runMainCli(["server", "stop", page], { env }).pipe(Effect.orDie),
+  );
+  return { page, url: String(server.url) };
+});
+
+const comment = (pageDir: string, text: string) =>
+  withPageTransaction(pageDir, {}, (txn) =>
+    txn.appendAdmitted({ kind: "comment", author: "user", revision: 1, text }),
+  ).pipe(
+    Effect.map(({ record }) => record),
+    Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
+  );
 
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
   it.live(
@@ -740,5 +796,46 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,
+  );
+
+  it.live(
+    "a wait that blocks hands the page over, so its running task reads as waiting",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-handover-",
+        });
+        const env = sessionEnv(pathService.join(dir, "state"), "handing");
+        const { page } = yield* servedPage(env, pathService.join(dir, "page"));
+        const asked = yield* comment(page, "Please look at this");
+        const delivered = yield* leafJson(env, "wait");
+        yield* leafJson(env, "delivery", "read", delivered.id);
+        const running = [
+          "task",
+          "status",
+          page,
+          asked.id,
+          "running",
+          "--text",
+          "On it",
+        ];
+        yield* leafJson(env, ...running);
+        const before = yield* leafJson(env, "page", "state", page);
+        assert.strictEqual(before.tasks[0].state, "running");
+
+        const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
+          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handover");
+          yield* Effect.sleep(Duration.millis(50));
+        }
+        const after = yield* leafJson(env, "page", "state", page);
+        assert.strictEqual(after.tasks[0].state, "waiting");
+        assert.isString(after.handover.ts);
+
+        yield* comment(page, "And at this");
+        assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

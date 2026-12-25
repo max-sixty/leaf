@@ -207,6 +207,9 @@ const checkServerState = (
     return { lost: state === "lost", revive };
   });
 
+const asRefusal = (err: Error): RefusedError =>
+  err instanceof RefusedError ? err : new RefusedError({ reason: err.message });
+
 export interface CmdWaitResult {
   readonly exitCode: number;
   readonly delivery?: Readonly<Record<string, unknown>> | undefined;
@@ -431,20 +434,22 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
 
         if (harness !== null && !handedOver) {
           handedOver = true;
+          const voice = { agent: harness.agent, session: harness.session };
           for (const p of livePages) {
-            const refusal = yield* writeRefusal(p).pipe(
-              Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-              Effect.orElseSucceed(() => null),
-            );
-            if (refusal !== null) continue;
             yield* withPageTransaction(p, {}, (txn) =>
               Effect.gen(function* () {
                 const holder = yield* claims.holder(txn.pageDir);
-                if (claimantMatches(holder?.claim, harness)) {
-                  yield* txn.appendAdmitted({ kind: "handover", author: "page" });
-                }
+                if (!claimantMatches(holder?.claim, harness)) return;
+                if ((yield* writeRefusal(txn.pageDir)) !== null) return;
+                yield* txn.appendAdmitted(
+                  { kind: "handover", author: "agent" },
+                  { voice },
+                );
               }),
-            ).pipe(Effect.ignore);
+            ).pipe(
+              Effect.catchIf(isAbsentError, () => Effect.void),
+              Effect.mapError(asRefusal),
+            );
           }
         }
 

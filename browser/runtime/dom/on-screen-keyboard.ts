@@ -31,10 +31,12 @@ import {
   visualViewport,
 } from "./geometry.js";
 
-// A page in a frame says nothing of what it has focused, so a frame counts as typing.
+// What keeps the keyboard up. A page in a frame says nothing of what it has focused, so a
+// frame counts. A tap on a control moves focus to it before its click, which has to find
+// it where it was.
 const typingAtom = Atom.make((get) => {
   const at = focused(get);
-  return typesText(at) || at instanceof HTMLIFrameElement;
+  return typesText(at) || at instanceof HTMLIFrameElement || clickOwed(get);
 });
 
 export function watchOnScreenKeyboard() {
@@ -61,8 +63,7 @@ export function watchOnScreenKeyboard() {
     const { right, bottom } = layoutWindow();
     const height = windowHeight();
     up = height < bottom;
-    // A tap on a control moves focus to it before its click, which has to find it there.
-    const stands = up && (registry.get(typingAtom) || clickOwed());
+    const stands = up && registry.get(typingAtom);
     cancelAnimation(frame);
     if (stands) frame = nextAnimation(follow);
     // About a second after the keyboard rises, iOS 27.2 gives the height above it again as

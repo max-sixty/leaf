@@ -31,7 +31,6 @@ type Press = {
   // What waits for the click a finger's tap owes (`onPressAway`).
   atClick: (() => void)[];
   released: boolean;
-  clicked: boolean;
   clickClaimed: boolean;
 };
 
@@ -70,10 +69,12 @@ type PressLifecycleHooks = {
 // widget's listener runs first.
 let press: Press | null = null;
 export const pressing = () => press;
-/** Whether the press has let go and its click is still to come, as while a tap's
- *  `mousedown` moves focus. */
-export const clickOwed = () => press !== null && press.released && !press.clicked;
 const held = createStateAtom(false);
+const owed = createStateAtom(false);
+/** Whether a finger has let go and its click is still to come, read through `get`, as
+ *  while a tap's `mousedown` moves focus. It holds until the press is over where the
+ *  browser owes no click. */
+export const clickOwed = (get: AtomRead) => get(owed.atom);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
  *  iPhone sends none for a tap on plain words. */
@@ -124,6 +125,7 @@ function overPress(ended: Press) {
   runAtClick(ended);
   press = null;
   held.set(false);
+  owed.set(false);
   for (const over of ended.overs) over();
 }
 const runAtClick = ({ atClick }: Press) => {
@@ -214,7 +216,10 @@ function endPress(event: Event, completed: boolean) {
   }
   if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
     overSoon(ended);
-  else held.set(false);
+  else {
+    held.set(false);
+    owed.set(event.type !== "click");
+  }
 }
 
 let started = false;
@@ -259,7 +264,7 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       (event) => {
         if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
         if (type === "click") endPress(event, true);
-        press.clicked = true;
+        owed.set(false);
         runAtClick(press);
         if (press.released) overSoon(press);
       },
@@ -288,7 +293,6 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
         overs: [],
         atClick: [],
         released: false,
-        clicked: false,
         clickClaimed: false,
       };
       press = begun;

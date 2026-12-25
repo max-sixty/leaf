@@ -24,9 +24,9 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     install_payload,
+    reader_snapshot,
     state_json,
 )
-from model.test_reader import snapshot as reader_snapshot
 from model_folds import CELLS
 from PIL import Image, ImageStat
 from playwright.sync_api import expect

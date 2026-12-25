@@ -7,11 +7,15 @@ from types import SimpleNamespace
 
 import pytest
 from interact_support import (
+    CHROME,
     PAGE,
     append_command,
     fresh_process,
     model_layer,
     stamp_version,
+)
+from interact_support import (
+    reader_snapshot as snapshot,
 )
 
 from leaf.base.findings import Finding, Rejected
@@ -36,7 +40,6 @@ from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
 from leaf.source.browser_judged import places_judged_widget
 from leaf.source.structure import SourceDocument
-from model.test_reader import CHROME, snapshot
 
 
 @pytest.mark.parametrize(

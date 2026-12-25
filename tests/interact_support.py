@@ -3618,6 +3618,21 @@ def unlisted_dependencies(
     }
 
 
+# A Chrome user agent, as `navigator.userAgent` reports it.
+CHROME = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    " (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+)
+
+
+def reader_snapshot(width=900, height=700, color_scheme="light", user_agent=CHROME):
+    return {
+        "viewport": {"width": width, "height": height},
+        "color_scheme": color_scheme,
+        "user_agent": user_agent,
+    }
+
+
 @cache
 def _runtime_dependency_of() -> dict[str, str]:
     """Each top-level module of Leaf's runtime dependencies, mapped to the name its

@@ -158,6 +158,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       yield* fs.writeFileString(
         pathService.join(kit, "scripts", "echo.ts"),
         [
+          'import "node:os";',
           'import { status } from "./lib/status.ts";',
           "const argv: readonly string[] = process.argv.slice(2);",
           "const { LEAF_BIN: leaf_bin, LEAF_TEST_DOTENV: dotenv = null } = process.env;",
@@ -243,7 +244,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         UV: undefined,
         LEAF_TEST_DOTENV: undefined,
       };
-      // A project's own `.env` and `bunfig.toml` say nothing to the script.
+      // A project's own `.env`, `bunfig.toml` and `tsconfig.json` say nothing to the script.
       const project = pathService.join(tmp, "project");
       yield* fs.makeDirectory(project);
       yield* fs.writeFileString(
@@ -253,6 +254,14 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       yield* fs.writeFileString(
         pathService.join(project, "bunfig.toml"),
         'preload = ["./absent.ts"]\n',
+      );
+      yield* fs.writeFileString(
+        pathService.join(project, "tsconfig.json"),
+        '{"compilerOptions": {"baseUrl": ".", "paths": {"*": ["./boom.ts"]}}}\n',
+      );
+      yield* fs.writeFileString(
+        pathService.join(project, "boom.ts"),
+        'throw new Error("boom");\n',
       );
       for (const args of [
         ["--help", "-n", "5", "--", "--flag"],

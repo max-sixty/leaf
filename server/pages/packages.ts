@@ -786,6 +786,7 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
         "--no-install",
         "--no-env-file",
         "--config=/dev/null",
+        "--tsconfig-override=/dev/null",
         path,
         "--",
       ]

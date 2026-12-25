@@ -48,9 +48,9 @@ growth fits; the timing passes, which take most of a run's time, report levels o
   `AGENTS.md` holds to BUDGET_MS. Each frame is timed as it is laid out, just before
   it paints (`leaf_dev.painted`). Each counts the requests and bytes it caused
   (`Traffic`).
-- `server` times the server's paths on each generated page in this process, with no
-  browser, on this checkout only, and counts the lines of Python each runs
-  (`measure_server`).
+- `server` starts this checkout's Bun server via `bin/leaf` on each generated page,
+  with no browser, and measures CPU time and growth for `state`, `append`, `delivery`,
+  and `cold` (`measure_server`).
 
 Each pass reads a POST its own way. The count and CPU passes read it from the page's
 Resource Timing, which every engine keeps and which adds no work to the main thread
@@ -177,7 +177,7 @@ SIZES = (32, 64, 128, 256)
     "--rounds",
     type=click.IntRange(1),
     help="Measure every page this many times, interleaved, and report each reading's "
-    "lowest [default: 1, or for the server 3; the count pass takes at least 2].",
+    "lowest [default: 1, or for the server 2; the count pass takes at least 2].",
 )
 @engine_option
 @base_option()

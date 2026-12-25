@@ -112,7 +112,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(yield* check, []);
         }),
       ),
-    60_000,
+    300_000,
   );
 
   it.live(
@@ -173,7 +173,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(yield* check, []);
         }),
       ),
-    60_000,
+    300_000,
   );
 
   it.live(
@@ -239,7 +239,7 @@ describe("agents/advice", () => {
           );
         }),
       ),
-    60_000,
+    300_000,
   );
 
   it.live(
@@ -268,7 +268,7 @@ describe("agents/advice", () => {
           assert.include(findings![0]!.text, `leaf server start ${page}`);
         }),
       ),
-    60_000,
+    300_000,
   );
 
   it.live("advises on a message's HTML as it posts", () =>

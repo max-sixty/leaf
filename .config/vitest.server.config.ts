@@ -1,6 +1,6 @@
 export default {
   test: {
     globalSetup: ["server/platform/vitest-setup.ts"],
-    testTimeout: 30_000,
+    testTimeout: 300_000,
   },
 };

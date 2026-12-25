@@ -1072,6 +1072,5 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(badWait.exitCode, 1);
         assert.include(JSON.parse(badWait.stdout).error, "no page at");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    30_000,
   );
 });

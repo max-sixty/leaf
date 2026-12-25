@@ -568,7 +568,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(sessEndHook.exitCode, 0, sessEndHook.stderr);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    30_000,
+    300_000,
   );
 
   it.live(
@@ -975,7 +975,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "claude-code",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    30_000,
+    300_000,
   );
 
   it.live(

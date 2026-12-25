@@ -692,7 +692,7 @@ test("priorityCounters shows >_ beside Questions, counts alike while running, an
       activity: { state: "running", intervention: "terminal" },
     }),
     [
-      { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+      { kind: "terminal", text: ">_", title: "Question waiting in Claude" },
       { kind: "questions", text: "1", title: "1 question" },
     ],
   );
@@ -701,7 +701,7 @@ test("priorityCounters shows >_ beside Questions, counts alike while running, an
       ...unread,
       activity: { state: "running", intervention: "terminal" },
     }),
-    [{ kind: "terminal", text: ">_", title: "Question waiting in the terminal" }],
+    [{ kind: "terminal", text: ">_", title: "Question waiting in Claude" }],
   );
   // The count only counts, and a running page's tooltip says the word for its ring.
   const running = { ...unread, questions, activity: { state: "running" } };
@@ -832,7 +832,7 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
       ["a", "a2", "a2", null],
     ],
   );
-  assert.equal(stops[0].label, "Question waiting in the terminal");
+  assert.equal(stops[0].label, "Question waiting in Claude");
 
   // A stop is answered once its question leaves Questions, or its terminal stops
   // waiting.

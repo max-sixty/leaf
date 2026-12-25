@@ -13,6 +13,7 @@ import {
   Result,
 } from "effect";
 import { type CommandObservationSummary } from "../platform/cli-presenter";
+import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import {
@@ -29,28 +30,21 @@ import {
   answerCommand,
   workState,
 } from "../records/activity";
-import {
-  type EventMap,
-  type EventRecord,
-  type ServedAnchor,
-  loggedIds,
-} from "../records/events";
+import { type EventMap, type EventRecord, loggedIds } from "../records/events";
+import { PLACEMENTS } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import {
-  type SourceCheck,
   checkedText,
   loggedId,
   messageMarkupFindings,
-  revisionMoves,
 } from "../records/source-checks";
 import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {
   type FoldedThread,
   InForce,
-  buildThreads,
   exchange,
   idSubject,
   settle,
@@ -183,8 +177,6 @@ const KEEPS_IN_THREAD = "each thread event carries only what its kind allows";
 const KEEPS_HELD = "a thread opened from a widget stays on the widget it was sent from";
 const KEEPS_OWED = "a resolved thread holds no unanswered question";
 const KEEPS_PLACED = "a thread moved by a rewrite lands on the passage the agent names";
-const PLACEMENTS =
-  '`--quote "<words>"` for a passage, `--element <id>` for an element, or `--detach` to leave it in Threads';
 
 const makeStructuredFinding = (
   code: string,
@@ -873,6 +865,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
       `the HTML in the ${kind} doesn't validate${drawnLines(markup, errors)}`,
     );
   }
+  yield* noteFindings(...markupErrs);
 
   return {
     hasAskingWidget: widgetAsks(frag, registry),
@@ -1045,70 +1038,6 @@ export const newestInputPlace = (
   }
   return { places: walked.places, newest: maxPlace };
 };
-
-/**
- * Open threads relocated by revisions after `after` (or by activating `checked`)
- * that still stand where the move left them (`source.moved_threads`).
- */
-export const movedThreadEntries = Effect.fn("pageOps.movedThreadEntries")(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-  after: number,
-  checked: SourceCheck,
-): Effect.fn.Return<
-  ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const names = threadNames(events);
-  const placed = new Map<
-    string,
-    { readonly event: EventRecord; readonly anchor: ServedAnchor | null }
-  >();
-  for (const event of events) {
-    if (event.kind === "comment" && event.anchor !== undefined) {
-      placed.set(event.id, { event, anchor: event.anchor });
-    } else if (event.kind === "reply" && Object.hasOwn(event, "anchor")) {
-      const tid = names.get(event.id);
-      if (tid !== undefined) placed.set(tid, { event, anchor: event.anchor ?? null });
-    }
-    if (event.moved !== undefined) {
-      for (const [tid, anchor] of Object.entries(event.moved)) {
-        placed.set(tid, { event, anchor });
-      }
-    }
-  }
-  const checkedMoves = yield* revisionMoves(
-    pageDir,
-    events,
-    checked.reading,
-    checked.revision,
-  );
-  const threads = buildThreads(events, new Map());
-  const combined = new Map<string, ServedAnchor | null>();
-  for (const [tid, { event, anchor }] of placed) {
-    const rev = event.revision ?? 0;
-    const thread = threads.get(tid);
-    if (
-      rev > after &&
-      event.moved !== undefined &&
-      Object.hasOwn(event.moved, tid) &&
-      !Object.hasOwn(checkedMoves, tid) &&
-      thread !== undefined &&
-      thread.resolved === null
-    ) {
-      combined.set(tid, anchor);
-    }
-  }
-  for (const [tid, anchor] of Object.entries(checkedMoves)) {
-    combined.set(tid, anchor);
-  }
-  return [...combined.entries()].map(([thread, anchor]) => ({
-    thread,
-    element:
-      anchor !== null && Predicate.isString(anchor.element) ? anchor.element : null,
-  }));
-});
 
 /** Render `passages` with one block per line using UTF-16 `passages.breaks` (`page_repair.lines`). */
 export const passagesLines = (passages: Passages): string => {

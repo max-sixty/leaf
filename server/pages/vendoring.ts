@@ -7,19 +7,12 @@
  * fresh creation, restarts any running server across re-initialization, and
  * re-activates valid saved source under the new layer.
  */
-import {
-  type Duration,
-  Effect,
-  Equal,
-  FileSystem,
-  Path,
-  type PlatformError,
-} from "effect";
+import { Effect, Equal, FileSystem, Path, Result, type Duration, type PlatformError } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Claims, claimantMatches } from "../agents/claims";
-import { type HarnessInstance, Harnesses } from "../agents/harnesses/index";
+import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
 import { agentFindings } from "../agents/page-ops";
-import { actingOn } from "../platform/command-result";
+import { actingOn, noteFindings } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
@@ -27,7 +20,7 @@ import {
 } from "../platform/file-lock";
 import { homeDir } from "../platform/fs-ops";
 import { Leases, type ServerChangingError } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
@@ -47,7 +40,7 @@ import {
   writeLayerRecord,
 } from "../source/layer";
 import { composeLayerFiles, readPackageBytes } from "../source/layer-sheets";
-import { kernelEventKinds } from "../source/registry";
+import { declarationAdvice, kernelEventKinds, parseRegistryDeclarations } from "../source/registry";
 import {
   type RevisionCache,
   manifestPath,
@@ -205,7 +198,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     baseDir,
   );
   // Validate composition (registry + sheets) before committing anything.
-  yield* composePageFromSnapshots({
+  const { registry } = yield* composePageFromSnapshots({
     packages,
     packageNames: selected,
     pageRegistryPath: "page/registry.json",
@@ -213,6 +206,15 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     layerPath: pathService.join(pageDir, "layer.json"),
   });
   yield* composeLayerFiles(packages);
+  for (const pkg of packages) {
+    const path = pathService.join(pkg.root, "registry.json");
+    const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
+    if (Result.isSuccess(declared)) {
+      yield* noteFindings(
+        ...declarationAdvice(declared.success, registry, path).map(toStructuredFinding),
+      );
+    }
+  }
 
   // Build local copies map for path-selected packages.
   const copiesBySelector = new Map<string, LocalPackageCopy>();

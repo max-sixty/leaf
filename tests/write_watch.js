@@ -163,7 +163,20 @@
         node.nodeType === Node.ELEMENT_NODE ||
         (node.nodeType === Node.TEXT_NODE && node.data !== ""),
     );
-  const restored = (target, records, readings) => {
+  // Pointing at an option of a playground pictures each option of its setting: in one
+  // script the page's own form is set to each and put back, and the page's scripts draw
+  // the preview each time (packages/playground/widgets/lf-playground.ts, `picture`), since
+  // nothing else can draw what a script would. So in the script that hangs the pictures, a
+  // place may pass through other values on its way back to the one it had. A write that
+  // restates a value outright is still reported.
+  const pictures = (records) =>
+    records.some(
+      ({ target, addedNodes }) =>
+        addedNodes.length &&
+        target.nodeType === 1 &&
+        target.matches(".lf-playground-picture"),
+    );
+  const restored = (target, records, readings, pictured) => {
     const frameRecords = new Set(
       records.filter((record) =>
         [...record.removedNodes, ...record.addedNodes].some(hasFrame),
@@ -185,6 +198,7 @@
       })
     )
       return true;
+    if (pictured) return false;
     // Undo the native records once, then replay their actual sequence. A restored
     // interval is still redundant when a later record adds meaningful content.
     const current = [...target.childNodes];
@@ -496,7 +510,7 @@
   // The first write to each place in this script, with each value the place passed
   // through after it.
   const started = new Map();
-  const judge = () => {
+  const judge = (pictured) => {
     for (const write of started.values()) {
       const { record, through } = write;
       if (
@@ -504,7 +518,8 @@
         !reflected(record) &&
         !nativeTransition(record) &&
         !(record.type === "characterData" && nativeReset(record)) &&
-        !(through.length && putBack(write))
+        !(through.length && putBack(write)) &&
+        !(pictured && through.some((value) => value !== record.oldValue))
       )
         report(record.attributeName ?? "text", record.target);
     }
@@ -514,6 +529,7 @@
   };
   const watch = (records) => {
     const children = new Map();
+    const pictured = pictures(records);
     for (const record of records) {
       const key = JSON.stringify([
         number(record.target),
@@ -545,10 +561,10 @@
     if (children.size) {
       const readings = batchReadings(records);
       for (const [target, changed] of children)
-        if (restored(target, changed, readings) && !nativeReset({ target }))
+        if (restored(target, changed, readings, pictured) && !nativeReset({ target }))
           report("children", target);
     }
-    judge();
+    judge(pictured);
   };
   const observer = new MutationObserver(watch);
   const options = {

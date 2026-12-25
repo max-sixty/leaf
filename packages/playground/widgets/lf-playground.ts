@@ -78,7 +78,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
-import { type Appearance, hang, takeCopy } from "./pictures.js";
+import { type Appearance, canPicture, hang, placeOf, takeCopy } from "./pictures.js";
 
 type Json = Schema.Json;
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -453,64 +453,73 @@ const reading = (
 
       // Pictures the preview with each of `outcomes` set. In this one task each is set, the
       // page's scripts draw it and it is copied, and the form is put back, so none of it
-      // is painted or recorded. A script may redraw what the user is in, so none is told
-      // while they have focus or a selection in the preview.
-      const picture = (outcomes: readonly string[]) => {
+      // is painted or recorded.
+      const picture = (outcomes: readonly string[]): boolean => {
+        // A script may redraw what the user is in: what has focus, or words they selected.
+        const at = getSelection()!;
+        const theirs = [document.activeElement, at.isCollapsed ? null : at.focusNode];
+        if (
+          theirs.some(
+            (node) =>
+              node !== host &&
+              host.contains(node) && !forms().some((form) => form.contains(node)),
+          ) ||
+          !canPicture(host, outcomes.length)
+        )
+          return false;
+        const place = placeOf(host);
         const standing = values();
         const { scrollX, scrollY } = window;
-        const theirs = [document.activeElement, getSelection()?.focusNode].some(
-          (node) =>
-            node && host.contains(node) && !forms().some((form) => form.contains(node)),
-        );
-        const hear = theirs ? () => {} : tell;
-        const put = (next: Values) => {
+        const draw = (next: Values) => {
           const fields = fieldsIn(host);
-          return Object.entries(next).flatMap(([name, value]) =>
-            write(fields.get(name) ?? [], value),
+          tell(
+            Object.entries(next).flatMap(([name, value]) =>
+              write(fields.get(name) ?? [], value),
+            ),
           );
-        };
-        const draw = (settings: Values) => {
-          const next = { ...standing, ...settings };
-          const moved = put(next);
-          // What stands is drawn anew too, since a 3D canvas can be read only in the task
-          // that drew it.
-          const own = [...fieldsIn(host)].find(([name]) => name in settings)?.[1] ?? [];
-          hear(
-            moved.length ? moved : own.filter((each) => !unpicked(each)).slice(0, 1),
-          );
-          // A script may work one field out from another, which the user had since set.
-          if (same(next, standing)) hear(put(standing));
           last = values();
           say();
         };
-        const copies = outcomes.map((query) => {
-          const fields = [...fieldsIn(host)].map(([name, all]) => ({
-            name,
-            kind: kindOf(all),
-            options: optionsIn(all),
-          }));
-          draw(settingsOf(query, fields));
-          return takeCopy(
+        const fields = [...fieldsIn(host)].map(([name, all]) => ({
+          name,
+          kind: kindOf(all),
+          options: optionsIn(all),
+        }));
+        const looks = outcomes.map((query) => ({
+          ...standing,
+          ...settingsOf(query, fields),
+        }));
+        const copy = () =>
+          takeCopy(
             host,
             appearanceOf(
               fields.map((field) => ({ ...field, value: last[field.name]! })),
             ),
           );
+        const copies = looks.map((next) => {
+          if (same(next, standing)) return null;
+          draw(next);
+          return copy();
         });
-        draw({});
+        draw(standing);
+        // A script may work one field out from another, which the user had since set.
+        if (!same(last, standing)) draw(standing);
+        // What stands is copied once it is drawn again, since a 3D canvas can be read only
+        // in the task that drew it.
+        const all = copies.map((each) => each ?? copy());
         if (window.scrollX !== scrollX || window.scrollY !== scrollY)
           window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
-        const frames = [
-          ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
-        ];
-        let shows = false;
         try {
-          shows = hang(host, frames, copies);
+          return hang(
+            place,
+            [...host.querySelectorAll<HTMLElement>(".lf-playground-picture")],
+            all,
+          );
         } catch (error) {
           // Such as a canvas that holds another site's picture, which can't be read.
           reportError(error);
+          return false;
         }
-        send(Message.Pictured({ shows }));
       };
 
       let shown = args.mine;
@@ -547,7 +556,8 @@ const reading = (
           Effect.sync(() =>
             onPress((start) => {
               const range = start.composedPath()[0];
-              if (!(range instanceof HTMLInputElement) || range.type !== "range") return;
+              if (!(range instanceof HTMLInputElement) || range.type !== "range")
+                return;
               if (!ours(start)) return;
               const { value } = range;
               return ({ type }) => {
@@ -729,7 +739,7 @@ const reading = (
           const redrawn = next.children !== args.children;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
           args = next;
-          if (aimed) picture(aimed);
+          if (aimed) send(Message.Pictured({ shows: picture(aimed) }));
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           shown = next.mine;
           const writing = document.activeElement;

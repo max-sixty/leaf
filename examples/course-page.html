@@ -593,7 +593,7 @@
 
       const plateOf = (draw, flat, scale) => {
         const small = new OffscreenCanvas(width * scale, height * scale);
-        const plate = small.getContext("2d", { willReadFrequently: true });
+        const plate = small.getContext("2d");
         plate.scale(scale, scale);
         draw(plate, (x, y, radius, light, dark, from = 0) => {
           if (flat) return dark > 0.8 ? "#000" : "transparent";
@@ -605,57 +605,61 @@
         return small;
       };
 
-      // Lay ink through a screen of dots or lines, turned so that the two never line up.
-      function screen(draw, ink, turn, lines) {
+      // A plate through a screen of dots or lines, turned so that the two never line up.
+      function screened(draw, turn, lines) {
         const scale = 1 / 4;
-        const plate = plateOf(draw, false, scale);
-        const tones = plate
+        const tones = plateOf(draw, false, scale);
+        const { data } = tones
           .getContext("2d")
-          .getImageData(0, 0, plate.width, plate.height).data;
+          .getImageData(0, 0, tones.width, tones.height);
         const step = lines ? 14 : 15;
         const along = lines ? 4 : step;
         const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
         const reach = Math.hypot(width, height) / 2;
-        print.fillStyle = ink;
-        print.beginPath();
+        const screen = new OffscreenCanvas(width, height);
+        const marks = screen.getContext("2d");
         for (let v = -reach; v < reach; v += step)
           for (let u = -reach; u < reach; u += along) {
             const x = width / 2 + u * cos - v * sin;
             const y = height / 2 + u * sin + v * cos;
             if (x < 0 || y < 0 || x >= width || y >= height) continue;
             const tone =
-              tones[
-                (Math.floor(y * scale) * plate.width + Math.floor(x * scale)) * 4 + 3
+              data[
+                (Math.floor(y * scale) * tones.width + Math.floor(x * scale)) * 4 + 3
               ] / 255;
             if (tone < 0.06) continue;
-            if (lines) {
-              const thick = (step * tone) / 2;
-              print.moveTo(x + thick, y);
-              print.arc(x, y, thick, 0, 7);
-            } else {
-              const radius = step * 0.72 * Math.sqrt(tone);
-              print.moveTo(x + radius, y);
-              print.arc(x, y, radius, 0, 7);
-            }
+            const radius = lines ? (step * tone) / 2 : step * 0.72 * Math.sqrt(tone);
+            marks.moveTo(x + radius, y);
+            marks.arc(x, y, radius, 0, 7);
           }
-        print.fill();
+        marks.fill();
+        return screen;
       }
 
+      // Each look's two plates are made once, and then only inked.
+      const made = {};
+      const platesFor = (how) =>
+        (made[how] ??= plates.map((draw, at) =>
+          how === "flat"
+            ? plateOf(draw, true, 1)
+            : screened(draw, at ? 1.31 : 0.26, how === "line"),
+        ));
+      const inked = new OffscreenCanvas(width, height).getContext("2d");
+
       function draw() {
-        const inks = form.elements.inks.value;
         const how = form.elements.print.value;
         print.clearRect(0, 0, width, height);
         print.globalCompositeOperation = "multiply";
-        for (const [at, ink] of INKS[inks].entries())
-          if (how === "flat") {
-            const plate = plateOf(plates[at], true, 1);
-            const tint = plate.getContext("2d");
-            tint.setTransform(1, 0, 0, 1, 0, 0);
-            tint.globalCompositeOperation = "source-in";
-            tint.fillStyle = ink;
-            tint.fillRect(0, 0, width, height);
-            print.drawImage(plate, at * 7, at * -5);
-          } else screen(plates[at], ink, at ? 1.31 : 0.26, how === "line");
+        for (const [at, plate] of platesFor(how).entries()) {
+          inked.globalCompositeOperation = "copy";
+          inked.drawImage(plate, 0, 0);
+          inked.globalCompositeOperation = "source-in";
+          inked.fillStyle = INKS[form.elements.inks.value][at];
+          inked.fillRect(0, 0, width, height);
+          // Cut paper is laid by hand, a little out of line.
+          const slip = how === "flat" ? at : 0;
+          print.drawImage(inked.canvas, slip * 7, slip * -5);
+        }
       }
       form.addEventListener("input", draw);
       draw();

@@ -10,8 +10,7 @@
  * script drew by then, a canvas's pixels included, is in the copy. `hang` finds what
  * differs between the copies and shows that part of each, all at one scale: as large as
  * fits, and never larger than life. It shows nothing where they all look the same, as
- * where a script draws later, or where a frame holds the preview, since no copy can show
- * another document. */
+ * where a script draws later. */
 
 
 
@@ -36,21 +35,37 @@ const sheetOf = (text        , options                    ) => {
   return sheet;
 };
 
+// A sheet the page links to, such as Leaf's theme, stays as it was served, and copying one
+// so long takes time, so each is copied once.
+const linked = new WeakMap                              ();
+const copyOf = (sheet               ) => {
+  const text = Array.from(sheet.cssRules, ({ cssText }) => cssText).join("\n");
+  const { href, media, disabled } = sheet;
+  return sheetOf(text, { baseURL: href ?? document.baseURI, media, disabled });
+};
+
 /** The page's style sheets, as a shadow root can take them. */
 const pageSheets = () =>
   [...document.styleSheets, ...document.adoptedStyleSheets].flatMap((sheet) => {
-    let rules             ;
     try {
-      rules = sheet.cssRules;
+      const copy = linked.get(sheet) ?? copyOf(sheet);
+      if (sheet.href) linked.set(sheet, copy);
+      return [copy];
     } catch {
       return []; // Another site's sheet can't be read.
     }
-    const text = Array.from(rules, ({ cssText }) => cssText).join("\n");
-    const { media, disabled } = sheet;
-    return [
-      sheetOf(text, { baseURL: sheet.href ?? document.baseURI, media, disabled }),
-    ];
   });
+
+// How many elements the pictures of a setting may hold between them. The slower engine,
+// Firefox, draws and compares this many in about 100 ms on a slow machine, the longest that
+// what a reader does may wait for its answer (`AGENTS.md`, "Responsiveness").
+const MOST = 1500;
+
+/** Whether `times` copies of `host` can show it, and soon enough. No copy can show another
+ *  document, so a preview in a frame has none. */
+export const canPicture = (host             , times        ) =>
+  !host.querySelector("iframe") &&
+  host.querySelectorAll(":not(form, form *)").length * times <= MOST;
 
 /** The preview of `host` as it stands now, wearing `appearance`. */
 export function takeCopy(host             , appearance            )              {
@@ -67,24 +82,24 @@ export function takeCopy(host             , appearance            )             
   return copy;
 }
 
-// `copy` inside shallow copies of what `host` stands in. Only a query container has a box,
-// the size of the page's, so the page's rules answer in the copy as they do outside it.
-function seat(host             , copy             )              {
-  copy.style.cssText += `;margin: 0; inline-size: ${host.offsetWidth}px;`;
-  let seated = copy;
+/** What `host` stands in: a shallow copy of each element round it, from the inside out, and
+ *  its width. Only a query container has a box, the size of the page's, so the page's rules
+ *  answer in a copy as they do outside it. Read before the form is set, while the page's
+ *  layout stands. */
+export function placeOf(host             ) {
+  const around                = [];
   for (let at = host.parentElement; at; at = at.parentElement) {
-    const around = at.cloneNode()               ;
+    const shell = at.cloneNode()               ;
     const { containerType, width, height } = getComputedStyle(at);
-    around.style.cssText +=
+    shell.style.cssText +=
       containerType === "normal"
         ? ";display: contents !important;"
         : `;display: block; box-sizing: content-box; inline-size: ${width};
            block-size: ${height}; min-inline-size: 0; max-inline-size: none;
            margin: 0; padding: 0; border: 0;`;
-    around.append(seated);
-    seated = around;
+    around.push(shell);
   }
-  return seated;
+  return { around, inline: host.offsetWidth };
 }
 
 
@@ -137,14 +152,17 @@ const bare = (node         , style                     ) =>
   style.backgroundImage === "none" &&
   style.borderTopStyle === "none";
 
-const paintOf = (node         ) =>
-  [undefined, "::before", "::after"]
-    .map((part) => {
-      const style = getComputedStyle(node, part);
-      return part && ["none", "normal"].includes(style.content)
-        ? ""
-        : PAINT.map((name) => style.getPropertyValue(name)).join();
-    })
+// How `node` is painted, or with `parts` how what CSS puts before and after its words is.
+const paintOf = (node         , style                     , parts         ) =>
+  (parts
+    ? ["::before", "::after"].map((part) => {
+        const drawn = getComputedStyle(node, part);
+        return ["none", "normal"].includes(drawn.content)
+          ? ""
+          : PAINT.map((name) => drawn.getPropertyValue(name)).join();
+      })
+    : PAINT.map((name) => style.getPropertyValue(name))
+  )
     .concat(node instanceof HTMLCanvasElement && node.width ? thumb(node) : [])
     .join("|");
 
@@ -163,53 +181,62 @@ const apart = (all                   ) => Math.max(...all) - Math.min(...all) >=
  *  it, the room it takes across them all. What only follows from that doesn't count: what
  *  the change pushes along, and a box that grew round it. Words a script rewrites count
  *  where nothing else differs, since a caption that names the option is beside the point
- *  where the option shows. */
-function changesIn(copies                    , corners                    )        {
+ *  where the option shows. `parts` looks at what CSS puts before and after an element,
+ *  which takes Firefox longer than all the rest. */
+function changesIn(
+  copies                    ,
+  corners                    ,
+  parts         ,
+)        {
   const looks        = [];
   const words        = [];
   const visit = (each                    , before                )                 => {
     const styles = each.map((node) => getComputedStyle(node));
-    if (styles.every(({ opacity }) => opacity === "0")) return before;
     const boxless = styles.every(({ display }) => display === "contents");
     const boxes = boxless ? before : boxesOf(each, corners);
     const said = each.map(ownWords);
-    const plain = each.map((node, at) => bare(node, styles[at] ));
     // Words with no box of their own to show take only their own room, as a short line does
     // in a wide paragraph.
-    const drawn = boxesOf(
-      each,
-      corners,
-      (at) => plain[at]  && /\S/.test(said[at] ),
-    ).filter((box, at) => areaOf(box) && styles[at] .visibility === "visible");
+    const room = () =>
+      boxesOf(
+        each,
+        corners,
+        (at) => bare(each[at] , styles[at] ) && /\S/.test(said[at] ),
+      ).filter((box, at) => areaOf(box) && styles[at] .visibility === "visible");
     const [look, word] = [looks.length, words.length];
     const kids = each.map(partsOf);
     const other = differ(
       kids.map((all) => all.map(({ localName }) => localName).join()),
     );
     let last = boxes;
-    if (differ(said)) words.push(...(drawn.length ? [spanOf(drawn)] : []));
-    else if (!other)
+    if (differ(said)) {
+      const drawn = room();
+      if (drawn.length) words.push(spanOf(drawn));
+    } else if (!other)
       for (const at of kids[0] .keys())
         last = visit(
           kids.map((all) => all[at] ),
           last,
         );
     if (boxless) return last;
-    if (!drawn.length) return before;
+    if (!boxes.some(areaOf)) return before;
     // Whether it starts as far from one edge of what is before it in every copy.
     const holds = (start                , end                    ) =>
       [start, end].some(
         (edge) => !apart(boxes.map((box, at) => box[start] - before[at] [edge])),
       );
-    const within = looks.length > look || words.length > word;
     if (
       other ||
-      (differ(each.map(paintOf)) && !(within && plain.every(Boolean))) ||
+      differ(each.map((node, at) => paintOf(node, styles[at] , parts))) ||
       !holds("left", "right") ||
       !holds("top", "bottom") ||
-      (!within && (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))))
-    )
-      looks.splice(look, 0, spanOf(drawn));
+      (looks.length === look &&
+        words.length === word &&
+        (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))))
+    ) {
+      const drawn = room();
+      if (drawn.length) looks.splice(look, Infinity, spanOf(drawn));
+    }
     return boxes;
   };
   const corner = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -224,13 +251,13 @@ function changesIn(copies                    , corners                    )     
 const TALL = 220;
 const ROOM = 14;
 
-/** Hang `copies` of `host` in `frames`, one each, and say whether they show anything. */
+/** Hang `copies` of a playground in `frames`, one each, placed as it is, and say whether
+ *  they show anything. */
 export function hang(
-  host             ,
+  { around, inline }                            ,
   frames                        ,
   copies                        ,
 )          {
-  if (copies.some((copy) => copy.querySelector("iframe"))) return false;
   const sheets = [...pageSheets(), sheetOf(STILL)];
   const stages = copies.map((copy, at) => {
     const screen = document.createElement("div");
@@ -238,16 +265,25 @@ export function hang(
     root.adoptedStyleSheets = sheets;
     const stage = document.createElement("div");
     stage.className = "lf-playground-stage";
-    stage.append(seat(host, copy));
+    copy.style.cssText += `;margin: 0; inline-size: ${inline}px;`;
+    stage.append(
+      around.reduce((inner, shell) => {
+        const outer = shell.cloneNode()               ;
+        outer.append(inner);
+        return outer;
+      }, copy),
+    );
     root.append(stage);
     frames[at] .replaceChildren(screen);
     return stage;
   });
   const corners = stages.map((stage) => stage.getBoundingClientRect());
-  const changes = changesIn(copies, corners);
+  let changes = changesIn(copies, corners, false);
+  if (!changes.length) changes = changesIn(copies, corners, true);
   if (!changes.length) return false;
 
-  const whole = spanOf(
+  // The preview, and the room that keeps what stands at its edge clear of the frame.
+  const all = spanOf(
     copies.flatMap((copy, at) =>
       boxesOf(
         partsOf(copy),
@@ -255,6 +291,12 @@ export function hang(
       ).filter(areaOf),
     ),
   );
+  const whole = {
+    left: all.left - ROOM,
+    top: all.top - ROOM,
+    right: all.right + ROOM,
+    bottom: all.bottom + ROOM,
+  };
 
   // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
   // so small that the preview leaves the frame's sides bare.
@@ -267,15 +309,11 @@ export function hang(
       Math.min(1, across, Math.max(down, across / 2)),
     );
   };
-  // The first change, and each later one that costs it no size or that, with it, fills a
-  // third of the picture. One far off, such as a caption, would shrink both to nothing.
-  let filled = areaOf(changes[0] );
+  // The first change, and each later one that leaves it at least half as large. One far off,
+  // such as a caption, would shrink both to nothing.
   const part = changes.reduce((sofar, next) => {
     const both = spanOf([sofar, next]);
-    if (scaleOf(both) < scaleOf(sofar) && (filled + areaOf(next)) * 3 < areaOf(both))
-      return sofar;
-    if (areaOf(both) > areaOf(sofar)) filled += areaOf(next);
-    return both;
+    return scaleOf(both) * 2 < scaleOf(changes[0] ) ? sofar : both;
   });
   const scale = scaleOf(part);
   const tall = Math.min(

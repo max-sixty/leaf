@@ -6,7 +6,7 @@
  *   fallback without hanging.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Path, Stream } from "effect";
+import { Duration, Effect, FileSystem, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "vitest";
 import { pluginRoot } from "../storage/files";
@@ -192,6 +192,45 @@ describe("server/serving/page-inputs", () => {
             Effect.provideService(FileSystem.FileSystem, replacingFs),
           );
           expect(replaced).toBe(true);
+          for (let save = 1; save <= 10; save++) {
+            yield* fs.writeFileString(style, "+".repeat(save));
+            yield* feed.awaitChange();
+          }
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("hears a folder that is replaced when only its removal is told", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-told-" });
+          const pageDir = pathService.join(dir, "trip");
+          const files = pathService.join(pageDir, "page");
+          const style = pathService.join(files, "style.css");
+          yield* fs.makeDirectory(files, { recursive: true });
+
+          const told = yield* Queue.unbounded<FileSystem.WatchEvent>();
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Effect.provideService(
+              FileSystem.FileSystem,
+              FileSystem.FileSystem.of({
+                ...fs,
+                watch: (watched, options) =>
+                  watched === pageDir
+                    ? Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
+                        Stream.flatMap(() => Stream.fromQueue(told)),
+                      )
+                    : fs.watch(watched, options),
+              }),
+            ),
+          );
+          yield* fs.rename(files, pathService.join(dir, "aside"));
+          yield* fs.makeDirectory(files);
+          yield* Queue.offer(told, { _tag: "Remove", path: "page" });
           for (let save = 1; save <= 10; save++) {
             yield* fs.writeFileString(style, "+".repeat(save));
             yield* feed.awaitChange();

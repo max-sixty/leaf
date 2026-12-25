@@ -241,7 +241,8 @@ let heard = false;
  * open or sync before reading never miss writes landing during the read pass.
  * A watch stays on the folder it was set on when another takes its path, so an event
  * naming a folder, or the page folder in its parent, sets the watches again wherever
- * the folder has changed.
+ * the folder has changed. So does one naming a path that is gone, since a folder made
+ * there at once can go untold (`WATCH_BURST_SETTLE`).
  * When native watching fails (missing directory, `EMFILE`, or unsupported FS),
  * that entry falls back to `WATCH_FALLBACK_INTERVAL` (1s) and retries native
  * watching rather than spinning or polling unconditionally.
@@ -327,12 +328,12 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
                   }
                 }
                 if (!accepts(ev.path)) return;
-                if ((pageDir !== null || filesOnly) && ev._tag !== "Remove") {
+                if (pageDir !== null || filesOnly) {
                   const info = yield* statIfExists(resolveChanged(ev.path)).pipe(
                     Effect.provideService(FileSystem.FileSystem, fs),
                     Effect.orElseSucceed(() => undefined),
                   );
-                  if (info?.type === "Directory") {
+                  if (info === undefined || info.type === "Directory") {
                     yield* Queue.offer(folders, undefined);
                     return;
                   }
@@ -435,8 +436,8 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   yield* sync(options);
 
   yield* Queue.take(folders).pipe(
-    Effect.andThen(reconcile),
     Effect.andThen(Effect.sleep(WATCH_BURST_SETTLE)),
+    Effect.andThen(reconcile),
     Effect.andThen(Queue.offer(queue, undefined)),
     Effect.forever,
     Effect.forkIn(parentScope),

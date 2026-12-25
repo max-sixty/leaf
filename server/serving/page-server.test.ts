@@ -1615,6 +1615,10 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               yield* fs.rename(files, pathService.join(tempRoot, "aside"));
               yield* fs.rename(copied, files);
             }),
+            "a folder in page/ removed and made again": Effect.gen(function* () {
+              yield* fs.remove(pathService.dirname(style), { recursive: true });
+              yield* fs.makeDirectory(pathService.dirname(style));
+            }),
             "the page's folder moved away and copied back": Effect.gen(function* () {
               const away = pathService.join(tempRoot, "away");
               yield* fs.rename(pageDir, away);

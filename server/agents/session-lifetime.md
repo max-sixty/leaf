@@ -20,7 +20,8 @@ way Leaf can't see, such as a background job that `claude stop` stopped. A sessi
 owner outlives the process only has its turn closed, and it goes on holding its pages.
 Codex's word that a session ended can reach Leaf seconds late, after the user has
 resumed that session, so it ends nothing once a later turn has opened. In a session
-whose host starts the turns through Codex's App Server, only the host closes a turn.
+whose host starts the turns through Codex's App Server, that word does nothing, and the
+host or Codex's Stop hook closes each turn.
 
 A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
 by what Leaf reads in Codex's transcript, and takes the harness's own id for it where
@@ -36,8 +37,8 @@ A page has at most one **claim** (`claims.ts`), which names the session and gene
 that receive its input. `leaf server start` from an agent harness, `leaf page claim`,
 the prompt hook and the start hook of a session that a conversation was moved to publish
 one. It stops counting when the page is closed or released, another session claims the
-page, or its generation or owner ends. Ending a generation ends every claim the session
-holds. A page with a persistent server is often held by nobody, and its input then waits
+page, or its generation or owner ends. Ending a generation is one write to the session's
+record, so it ends every claim the session holds without touching a page. A page with a persistent server is often held by nobody, and its input then waits
 until a session claims it.
 
 `isActive` says whether a claim may take new input. Recording that the session took or
@@ -54,11 +55,12 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The agent's word**: a `start` event says it has an item in hand, and a `handover`
   that it has put everything down ("Workflows and tasks").
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
-  handover or start of the session's own, since an interrupt runs no hook to close it.
+  handover or start of the session's own, and on Codex after each tool call, since
+  Claude Code runs no hook when the user interrupts.
   Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
-  the session's adapter last heard), which adds what no hook sees: an interrupt, a
-  dialog open in the agent's terminal, and a session still busy after its turn closed.
+  the session's adapter last heard), which adds what no hook sees: an interrupt on
+  Claude Code, a dialog open in the agent's terminal, and a session still busy after its turn closed.
   No harness says which input a step was for, so its word that the session is busy
   counts for the page and never for a message. An interrupt or a dialog does reach
   messages: an unanswered update that the interrupted turn took in and hadn't started
@@ -67,10 +69,21 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
-  running it speaks this page protocol, since another can't read the page.
+  running it speaks this page protocol or a later one, since an older one can't read the
+  page.
 - **Pickups** prove how far a delivery got, and never that work began.
 
-The page reads `running`, `stalled`, `waiting` or `idle`. Beside that, `presence` says
+The page reads one of four states, the first that holds:
+
+- `running`: a session holds the page, and it has an item in hand, is busy or at a
+  dialog, or has taken an update into its running turn.
+- `stalled`: an update's turn has gone silent, or an update is stopped or undelivered
+  and nothing takes input.
+- `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
+  neither set for later nor waiting on a step.
+- `idle`: none of these.
+
+Beside that, `presence` says
 whether anyone would take input (`here`, `away` between turns, or `gone` when no session
 holds the page), and `intervention` names what only the user can do: answer a dialog in
 the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
@@ -127,7 +140,8 @@ updates that the session holding the page before took and left unanswered.
 - **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
   prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
-  watch wakes the session for the input the turn left. A plain `claude --print` run has
+  watch wakes the session for the input the turn left. It is a hook because Claude Code
+  stops a background command after two hours and a hook only at its own `timeout`. A plain `claude --print` run has
   no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
   starts and, in place of the last, as each run settles.
@@ -202,7 +216,8 @@ owner that has gone. Resuming it is enough to bring the pages back. On Claude Co
 start hook takes up the generation the session left, now owned by the new process, and
 starts the server of each page the session still means to serve (`reconnect.ts` says
 which those are). It publishes no claim, since the session's own claims count again, and
-opens no turn, so the page reads as held by a session between turns. The page's server
+opens no turn, so the page reads as held by a session between turns. The hook runs
+beside the resuming session, so nothing waits for the servers. The page's server
 then wakes the session for input that never reached it ("Nudging a session with no
 watcher"). The server retires when that process ends.
 
@@ -225,7 +240,7 @@ harnesses the prompt alone does.
 A nudge is a message to a session that nothing is watching (`wake.ts`). Leaf sends one
 only once something saw the session's turn end, since a turn it merely stopped believing
 in may be in the middle of a long step. It sends one when input arrives that nothing
-else will carry, when an interrupt, which runs no hook, or the session's end leaves
+else will carry, when an interrupt or the session's end leaves
 input behind, or, on a harness with no watch, when a turn ends with something still
 owed. What a Claude Code turn took and left unanswered as it was interrupted or its
 session ended waits for the user's next prompt, since they may have stopped it on
@@ -358,9 +373,9 @@ no delivery.
 Preparing a harness's delivery comes before every lock below, except that the prompt
 hook, which takes back pages already its session's, claims them first. On Codex it takes
 the adapter's start lock (`preparingAdapter`) and keeps it until the claim is published,
-so that the adapter doesn't retire because the session owns no page yet. The adapter can
-take a page's serving lock while it holds its start lock, so taking the two the other
-way round can deadlock.
+so that the adapter doesn't retire because the session owns no page yet. A command that
+claims a page takes the page's serving lock while it holds this one, so taking the two
+the other way round can deadlock.
 
 Then locks are taken in this order, and nothing is taken under the last:
 

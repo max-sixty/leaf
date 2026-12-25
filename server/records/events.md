@@ -15,6 +15,9 @@ that session's `agent` and `session`. An `id` is an opaque string, matched whole
 Admission mints eight hex characters unique within the page's log, so an id names an
 event only together with its page.
 
+A line that isn't JSON is what a crash left of an append whose sender saw it fail, so
+every reading skips it.
+
 ## Event kinds
 
 Said in threads:
@@ -119,7 +122,8 @@ An anchor on something other than authored words uses other fields:
 - **`part`** names a declared part of a picture.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
-  has no id, by its words, `title` or `data-` values, or else by its place, as
+  has no id, by its words, `title` or `data-` values and, where those don't tell it
+  from the element's other marks of its tag, its place among them, as
   `circle 14 of 62`, as the page stood then. It doesn't identify the target, so unless
   the target has an id of its own or a quote places it, the comment is on the whole
   `element`. What a user has typed into a native input or `textarea` never goes into a
@@ -167,7 +171,7 @@ it:
 - **`replaced`**, what the old revision held that the new one lacks and, where the new
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
-  held, so no reader has to parse an earlier revision .
+  held, so no reader has to parse an earlier revision.
 - **`restated`**, the ids the new revision marks `restated` and the old one didn't,
   which take back the user's decisions resting on them ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it

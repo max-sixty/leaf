@@ -13,8 +13,9 @@ resolved path.
 In the page directory:
 
 - `index.html` — the saved source, which the author edits. Leaf validates a save before
-  activating it and never serves this file. A save that doesn't validate leaves the last
-  good revision live, and page state and the browser show what is wrong with it.
+  activating it and never serves this file. A save that doesn't validate makes no revision
+  and leaves the last good one live, and page state and the browser show what is wrong
+  with it.
 
 - `page/` — the page's own modules, styles, assets, `page/registry.json` and
   `page/widgets/`. Each revision captures every file here but hidden ones, and delivery
@@ -29,16 +30,18 @@ In the page directory:
   the page selected. The log says which revisions there are: an event puts one live by
   naming it `rN-H` ([events.md](../records/events.md), "Revisions"). Its files are
   durable before that event, and nothing changes or removes one. A file no event leads
-  to is left from an activation that never landed and means nothing. The Leaf serving
-  the page supplies the runtime and the layer.
+  to is left from an activation that never landed and means nothing. A save that changes
+  nothing makes no new revision. The Leaf serving the page supplies the runtime and the
+  layer.
 
 - `events.jsonl` — the append-only log ([events.md](../records/events.md)). An event's
   seq is its line number from 1. A stored line also holds `context`, the harness's own
   details of the session that wrote it, which every reader but the page's diagnostics
   gets without. The agent's acknowledgements are events in the log too.
 
-- `media/` — media shared by all revisions, each named by its content. Every host serves
-  media at the page root.
+- `media/` — media shared by all revisions, each named by its content, in the form
+  `SERVED_MEDIA_RE` gives (`source/urls.ts`). `page check` and the message commands
+  refuse any other name. Every host serves media at the page root.
 
 - `data/` — one file per data source, `<source>.json`, which `leaf data set` replaces
   and `leaf data clear` removes. The page holds a source exactly while its file exists,
@@ -66,8 +69,9 @@ In the page directory:
 - `drafts.lock` — serializes writes to `drafts.json`.
 
 - `reader.json` — the browser that last showed the page to a person: when, its window,
-  color scheme and engine. `page check --render` reads the page as that browser draws
-  it. Nothing else about the page depends on it.
+  color scheme and engine. Every browser run draws the page as that browser does, and
+  `leaf page state` gives its time as `viewed`. No question, task or widget state rests
+  on it.
 
 - `observations.jsonl` — the page's private diagnostic trace ("Recording outcomes"). It
   is never served and never enters page state. A browser row says which kind of control
@@ -136,18 +140,18 @@ In the state home:
 
 - `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
   (`agents/delivery.ts`). It is outside pages because one can carry input from several.
-  It never changes. `leaf delivery read` gives the events as the page's log now has
-  them, and any update since that owes the answer in their place.
+  It never changes. `leaf delivery read` gives the events, with their threads, as the
+  page's log now has them, and any update since that owes the answer in their place.
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files
 ([session-lifetime.md](../agents/session-lifetime.md), "A session's files").
 
-`page init` on a new page removes any claim, connection grant and render reading that an
-earlier page at the same path left behind. A claim or delivery whose pages are all gone
+`page init` on a new page removes any claim, connection grant, file grant, render reading
+and drawn visual that an earlier page at the same path left behind. A claim or delivery whose pages are all gone
 is removed by the next Leaf of its shape that lists it.
 
-Each JSON record but the page listing is declared with `defineRecord` in the module that
+Each JSON record but the page listing and `layer.json` is declared with `defineRecord` in the module that
 owns it, and only that module's functions write it. The names above leave out the number
 of the record's shape. Every such record but `layer.json` has it before the suffix, as
 in `drafts@<since>.json` or `data/<source>@<since>.json`, so two versions of Leaf with
@@ -165,8 +169,9 @@ patch keeps.
 
 ## Page state
 
-`leaf page state` takes the reading that `/api/state` serves and prints it arranged for
-an agent. It doesn't repeat the document, which an agent reads at `active.file`.
+`leaf page state` folds the log with the functions that `/api/state` uses (`workState`)
+and arranges the result for an agent in `commands/page-state.ts`, so a change to
+`serving/served-page.ts` doesn't reach it. It doesn't repeat the document, which an agent reads at `active.file`.
 `event_seq` is the last event the reading took in, which is what
 `leaf page events --after` takes, and it isn't the acknowledgement cursor. Element ids
 and event ids share one space of names, so `page check` refuses an authored id that an
@@ -190,6 +195,8 @@ A query must allow for this:
   proves nothing. Time or tokens nobody measured are unknown rather than zero.
 - What entered the agent's conversation is in the harness's transcript. The trace says
   only what Leaf offered.
+- The trace stores what was observed. A time, distribution or total worked out from
+  those values belongs in the query that needs it.
 
 `records/observations.ts` writes and reads the trace, `leaf page observations` prints
 one page's, and `leaf-dev logs` answers questions of timing and usage. What leaf.page

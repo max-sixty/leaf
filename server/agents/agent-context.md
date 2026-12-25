@@ -85,10 +85,3 @@ leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
 or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a
 thread in a fork's prompt, the user's `instructions` or a whole page's state.
-
-## Budget and wording review
-
-`tests/model/test_agent_context.py` records the words and sizes in one snapshot. When a
-change alters any, regenerate it and read its diff. Its sections are `budget_summary`,
-`delivery_clauses_index`, `delivery_framing`, `lifecycle_notices`, `remedies`, `wakes`
-and `fork_prompts`.

@@ -10,11 +10,13 @@ directly:
 - **The HTML in an agent's message**, by `messageMarkupFindings`, which holds it to the
   same vocabulary as the page. The user's words never draw HTML.
 - **A layer**, by `page init` and by each Leaf process that serves, checks or exports
-  with it, but not where a page is only read ([layer-registry.md](layer-registry.md)).
+  with it. Where a page is only read, just its vocabulary is validated
+  ([layer-registry.md](layer-registry.md)).
 - **What only a browser can see**, by the browser runs below.
 
-A check reports a finding's code and values, and the words are kept apart from the
-check, in `records/findings.ts` and `render/format-finding.ts`. A finding either refuses
+A check reports a finding's code and values, and one table per area holds the words for
+each code: `records/findings.ts`, `render/format-finding.ts`, and `source/registry.ts`
+for a layer's findings. A finding either refuses
 the input, or lets it through and is printed as advice with the command's result.
 
 ## Static validation
@@ -50,7 +52,8 @@ validation". These are the decisions behind its rules:
   rules own the document's markup. The capture, which collects the document and every
   file it names into a revision, owns whatever delivery couldn't deliver: a file that
   doesn't exist, or CSS that delivery's own reader can't parse. A message has no
-  capture, so its gate asks the same through `uncapturedErrors` (`revisions.ts`).
+  capture, so its gate (`uncapturedErrors` in `revisions.ts`) checks its CSS and that its
+  `/media/` files exist, but not a `/page/` file it names.
 - **A live sample**, a working page inside another, **is checked as a page of its own**
   against the log it will start with, whether its template is in a page or a message. A
   sample can ask to start with threads from its parent's log. If that log doesn't hold

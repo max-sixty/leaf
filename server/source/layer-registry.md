@@ -23,8 +23,9 @@ comes from the Leaf serving it and may change with that Leaf.
 settled before anything is written, so a refused change, like one that changes nothing,
 leaves the page and its server as they were. A change that goes through restarts the
 server. If the page's own declarations or source fail the checks under the new layer,
-the command says so, and the page makes no new revision until they pass. What the user
-decided and the agent reported never blocks a change. Each records the operation it was
+the command says so, and the page makes no new revision until they pass. Running
+`page init` again keeps the selection unless `--package` or `--no-packages` replaces it.
+What the user decided and the agent reported never blocks a change. Each records the operation it was
 admitted under ([events.md](../records/events.md), "Admission", `meaning.state`), so one
 the new layer still accepts goes on applying, and any other stays in the log and sets
 nothing.
@@ -71,7 +72,8 @@ so that a Leaf which would misread it doesn't try.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
   state, the verbs a package declares. Neither number moves, because no older reader
   meets it. Public package APIs don't move one either while Leaf is in alpha, even where
-  a change breaks a package's modules. Once Leaf is released, only a protocol bump may
+  a change breaks a package's modules (`page check --render` and
+  `package check --render` report that). Once Leaf is released, only a protocol bump may
   break an existing page.
 
 The build compares every schema with `build/browser/protocol-baseline.json` and refuses
@@ -93,9 +95,8 @@ checks it before reading anything else in the record (`readLayerRecord`).
   command neither renews the page nor touches its server, and if it needs the layer it
   refuses the page and names `page init` as the repair.
 
-Renewal keeps the log and the selection. It refuses a log with a line it can't read or
-an event kind it doesn't know, since every reading would otherwise skip that event, and
-a page that lacks the files of a revision its log names. It decides both with the page
+Renewal keeps the log and the selection. It refuses a log with an event kind it doesn't
+know, since every reading would otherwise skip that event, and a page that lacks the files of a revision its log names. It decides both with the page
 still served, so the user's tab keeps the server it has, and what they send there lands
 in the log. The session's hooks and watch then skip the page, and the prompt hook names
 it to the agent, which moves the directory aside and makes the page again in its place,
@@ -129,8 +130,8 @@ run side by side. What a file of another shape means depends on the record:
 ## Layer identity
 
 An open tab has to notice when the layer it runs under has been replaced. The layer's
-identity digests the names of the composed packages, in order, with the files of each
-package that Leaf doesn't ship. A package Leaf ships adds only its name, because its
+identity digests the names of the composed packages, in order, with the files a browser
+receives of each package that Leaf doesn't ship, which is all but its `instructions/`. A package Leaf ships adds only its name, because its
 files change only with Leaf, which the runtime identity covers. The identity is stored
 nowhere, so installing a package again, or replacing a page's copy of one, changes it
 under a server that is already running.
@@ -153,7 +154,9 @@ where the site's release does that job (`Leaf-Release`). A tab opened before a r
 under another Leaf rejects the new server's state and reloads, rather than read a newer
 server's state with older code. A page that failed to start can't compare answers, so
 `browser/runtime/bootstrap.ts` asks the server instead, and reloads the page when the
-server, its layer or the site's release is a new one.
+server, its layer or the site's release is a new one. If something the page needs didn't
+load, it also reloads once from the same server; if that reload still can't start, it
+stops asking and leaves reloading to the user.
 
 The server checks an event from a tab running an older layer or runtime as it checks any
 other: against the vocabulary of the event's revision

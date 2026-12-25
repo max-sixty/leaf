@@ -32,6 +32,7 @@ built with Effect v4 (`effect@4.2.1`) on Bun (`@effect/platform-bun@4.2.1`).
 - `commands/`: CLI subcommands wired in `server/main.ts`. Each parses its arguments,
   calls the module that owns the work and prints the result.
 
+`platform/`, `storage/`, `source/` and `records/` import nothing from the other folders.
 Each module owns one concern and states its contract in its header, so find an owner by
 its header and import it directly.
 
@@ -45,8 +46,8 @@ its header and import it directly.
   `records/activation.ts`.
 - Every finding a check reports or note a command prints is a `StructuredFinding`.
 - Every JSON record Leaf keeps outside a page's log and document is declared with
-  `defineRecord` (`storage/records.ts`), except a page's listing, which a Leaf reads
-  whichever one wrote it (`readPageListing`).
+  `defineRecord` (`storage/records.ts`), except `layer.json` and a page's listing, which
+  a Leaf reads whichever one wrote it (`readPageListing`).
 - Ask `isSessionLive`, `isTurnOpen` and `isTurnClosed` (`agents/sessions.ts`) whether a
   session's lifecycle record has ended and whether its turn is open or closed. Ask
   `Harnesses.ownerLives` whether its lifetime owner still lives, or `Claims.isActive` for
@@ -84,8 +85,8 @@ Each boundary shared across modules or runtimes has its reference beside the cod
   reactions;
 - `source/layer-registry.md`: composition, the layer record and the page protocol;
 - `agents/session-lifetime.md`: claims, watchers and service lifetime;
-- `agents/agent-context.md`: every path that puts text into an agent's context, its
-  bounds, and the context budget catalogue;
+- `agents/agent-context.md`: every path that puts text into an agent's context, and its
+  bounds;
 - `source/validation.md`: where each input is validated, static and browser checks, and
   file-side passages.
 

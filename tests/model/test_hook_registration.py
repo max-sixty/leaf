@@ -882,8 +882,9 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
 
 def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     """A `git archive HEAD` install has no `node_modules`, no `.venv`, no
-    `server/tsconfig.json`, and no `server/**/*.test.ts`, and runs Leaf commands
-    through `bin/leaf` on Bun with empty stderr and zero `.venv` bootstrap."""
+    `server/tsconfig.json`, no `server/**/*.test.ts`, and no `src/leaf/**/*.py`,
+    and runs Leaf commands through `bin/leaf` on Bun with empty stderr and zero
+    `.venv` bootstrap."""
     from leaf.base.schema import kernel_registry
 
     installed = tmp_path / "plugin"
@@ -897,6 +898,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     assert not (installed / "node_modules").exists()
     assert not (installed / "server/tsconfig.json").exists()
     assert list((installed / "server").rglob("*.test.ts")) == []
+    assert list((installed / "src/leaf").rglob("*.py")) == []
 
     page = tmp_path / "page"
     page.mkdir()

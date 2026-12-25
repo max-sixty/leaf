@@ -4,10 +4,10 @@
  */
 import { Data, Effect, FileSystem, Path } from "effect";
 import type * as Playwright from "playwright-core";
+import { elementAt } from "../platform/refusals";
 import { StateHome } from "../storage/state-home";
 import { answerPresses, collectPageErrors, servedJson } from "./console";
 import {
-  elementAt,
   formatConsoleFinding,
   makeFinding,
   type OutputReading,

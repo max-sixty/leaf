@@ -1,9 +1,10 @@
 /**
  * Canonical typed render/browser finding and output-reading records.
  *
- * Finding wording and severity live once in Python (`src/leaf/base/findings.py`),
- * and widget output contracts live once in Python (`src/leaf/source/data_contracts.py`);
- * TypeScript emits structured records and raw outputs and deduplicates with
+ * Finding wording and severity live in `server/render/format-finding.ts`, and
+ * widget data/output contracts live in `server/source/data.ts` and
+ * `server/source/registry.ts`. This module defines the raw pre-format
+ * `RenderFinding` and `OutputReading` schemas and deduplicates findings with
  * Effect's structural `Equal`.
  */
 import { Array as Arr, Equal, Schema } from "effect";
@@ -28,10 +29,6 @@ export const OutputReadingSchema = Schema.Struct({
 });
 
 export type OutputReading = typeof OutputReadingSchema.Type;
-
-/** How `locate.js` names an element known by its tag and authored id. */
-export const elementAt = (tag: string, id = ""): string =>
-  id ? `<${tag} id=${id}>` : `<${tag}>`;
 
 export const makeFinding = (
   code: string,

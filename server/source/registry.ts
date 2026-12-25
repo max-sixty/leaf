@@ -15,6 +15,7 @@
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { KERNEL_PROTOCOL } from "../platform/leases";
 import {
   RefusedError,
   type SourceFinding,
@@ -132,7 +133,7 @@ export interface PageRegistry {
 
 // --- Kernel facts & shared vocabulary constants ---
 
-export const KERNEL_PROTOCOL: number = defaultKernelRegistry.$events.protocol;
+export { KERNEL_PROTOCOL };
 export const HTML_NAME: string = defaultKernelRegistry.$names.html;
 export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
 export const ELEMENT_ID = "[A-Za-z0-9][A-Za-z0-9_-]*";
@@ -185,7 +186,7 @@ export const EMPTY_COMPOSED_REGISTRY: ComposedRegistry = {
   ...(structuredClone(defaultKernelRegistry) as RegistryObject),
   $events: {
     ...(structuredClone(defaultKernelRegistry.$events) as RegistryObject),
-    protocol: defaultKernelRegistry.$events.protocol,
+    protocol: KERNEL_PROTOCOL,
     kinds: defaultKernelRegistry.$events.kinds as Readonly<
       Record<string, KernelEventKindSpec>
     >,

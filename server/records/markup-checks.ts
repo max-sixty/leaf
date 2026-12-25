@@ -14,7 +14,7 @@ import {
   Result,
 } from "effect";
 import type * as parse5 from "parse5";
-import { formatQuoted } from "../platform/refusals";
+import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
@@ -56,7 +56,6 @@ import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
   conflictToCheckFinding,
-  elementAt,
   makeCheckFinding,
 } from "./findings";
 import { getOrInsert } from "./events";

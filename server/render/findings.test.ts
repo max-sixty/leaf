@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { elementAt } from "../platform/refusals";
 import { servedJson } from "./console";
 import {
   dedupeFindings,
-  elementAt,
   formatConsoleFinding,
   hasFinding,
   makeFinding,

@@ -3,14 +3,13 @@
  * thread checks, and screen summary formatting for browser render checks.
  */
 import { Path, Predicate, Schema } from "effect";
-import { formatQuoted, type SourceFinding } from "../platform/refusals";
+import { elementAt, formatQuoted, type SourceFinding } from "../platform/refusals";
 import type { DrawnVisual } from "../records/render-reading";
 import type { FoldedThread } from "../records/threads";
 import { payloadError } from "../source/data";
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
   dedupeFindings,
-  elementAt,
   makeFinding,
   type OutputReading,
   type RenderFinding,

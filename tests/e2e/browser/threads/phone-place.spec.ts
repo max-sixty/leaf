@@ -1,7 +1,7 @@
 /** Where a thread in the panel stands on a phone: at the end of the window its words
  *  aren't in, with the keyboard up and without it. */
 import type { Browser, Locator, Page } from "playwright/test";
-import { writeField } from "../../harness/actions.ts";
+import { selectionField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import {
   leafPage,
@@ -108,12 +108,13 @@ function expectStands(
   shown: Edges = { top: 0, bottom: HEIGHT },
 ) {
   const said = JSON.stringify(at);
-  expect(end === "top" ? at.card.top - shown.top : shown.bottom - at.card.bottom, said)
-    .toBe(14);
+  expect(
+    end === "top" ? at.card.top - shown.top : shown.bottom - at.card.bottom,
+    said,
+  ).toBe(14);
   expect(at.close.top, said).toBeGreaterThanOrEqual(shown.top);
   expect(at.field.bottom, said).toBeLessThanOrEqual(shown.bottom);
-  if (end === "top")
-    expect(at.words.top, said).toBeGreaterThanOrEqual(at.card.bottom);
+  if (end === "top") expect(at.words.top, said).toBeGreaterThanOrEqual(at.card.bottom);
   else expect(at.words.bottom, said).toBeLessThanOrEqual(at.card.top);
 }
 
@@ -172,8 +173,8 @@ test(
           if (typing.words.top >= left.bottom)
             expect(typing.card.bottom).toBe(left.bottom - 14);
         }
-        // Safari pans the window up behind the keyboard, which goes on Android with the
-        // caret still in the reply, as Back puts it away.
+        // Safari can pan the window up behind the keyboard, and Android's Back puts the
+        // keyboard away with the caret still in the reply.
         await cover(page, KEYBOARD, 100);
         expectStands(await standing(about), types, {
           top: 100,
@@ -181,7 +182,7 @@ test(
         });
         await cover(page, 0);
         const after = await standing(about);
-        expectStands(after, types);
+        expectStands(after, opens);
         expect(after.scrolled).toBe(scrolled);
         await page.locator(CLOSE).tap();
         await panelSettled(page, false);
@@ -246,6 +247,34 @@ test(
   },
 );
 
+test(
+  "a comment written over a phone's keyboard opens its thread for the whole window",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const page = await openPhone(browser, served.url);
+    const about = page.locator("#p10");
+    // In the lower half of what the keyboard leaves, and the upper half of the window.
+    await about.evaluate((node) => {
+      scrollBy(0, node.getBoundingClientRect().top - 330);
+      const text = node.firstChild!;
+      getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 10.".length);
+    });
+    await selectionField(page).tap();
+    const box = page.locator(".lf-anchored-comment-box");
+    await expect(box.locator("leaf-text")).toBeFocused();
+    await cover(page, KEYBOARD);
+    await page.keyboard.insertText("Is this one right?");
+    await sending(page, "the comment", () =>
+      box.getByRole("button", { name: "Comment", exact: true }).tap(),
+    );
+    await rendered(page);
+    await cover(page, 0);
+    await panelSettled(page, true, "thread");
+    expectStands(await standing(about), "foot");
+  },
+);
+
 const CHART_PAGE = leafPage(
   "The walk",
   `<h1>The walk</h1>${"<p>Before the chart.</p>".repeat(12)}<lf-chart id="climb" data-height="200"><pre>{
@@ -303,9 +332,7 @@ test(
     const { id: mine } = appendUserReply(served, root, "And the south one?");
     const page = await openPhone(browser, served.url);
     const about = page.locator("#p20");
-    await about.evaluate((node) =>
-      scrollBy(0, node.getBoundingClientRect().top - 480),
-    );
+    await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 480));
     await rendered(page);
     await page.touchscreen.tap(60, 492);
     await threadOpens(page, root);
@@ -359,9 +386,7 @@ test(
     });
     const page = await openPhone(browser, served.url);
     const about = page.locator("#p10");
-    await about.evaluate((node) =>
-      scrollBy(0, node.getBoundingClientRect().top - 340),
-    );
+    await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 340));
     await rendered(page);
     await page.touchscreen.tap(60, 352);
     await threadOpens(page, root);

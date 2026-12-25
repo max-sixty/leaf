@@ -1275,7 +1275,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
 
 def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     """`/api/state`, the state an event's answer carries and `/api/view` hold
-    `served_state/state.schema.json`: before the page has a revision, whose `active`
+    `server/serving/state.schema.json`: before the page has a revision, whose `active`
     and `browser` are null, and once it has one, with a neighbor beside it, a claim
     on it, a thread and a published version."""
     index = page_dir / "index.html"

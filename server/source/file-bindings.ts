@@ -195,7 +195,8 @@ export const hostBindingsPath = Effect.fnUntraced(function* (
 
 /**
  * Each binding the page's `files@50.json` names, sorted by binding id, paired
- * with its resolved path and whether this page is granted access
+ * with its resolved path and whether this page is granted access: any file really in
+ * its own folder, links followed, and another only where this machine gave it that one
  * (`file_bindings._named`).
  */
 export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
@@ -215,7 +216,12 @@ export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   for (const binding of keys) {
     const raw = own[binding]!;
     const resolved = pathService.resolve(root, raw);
-    const granted = isWithinDir(resolved, root) || given[binding] === resolved;
+    const granted =
+      given[binding] === resolved ||
+      (yield* canonicalPath(resolved).pipe(
+        Effect.map((real) => isWithinDir(real, root)),
+        Effect.orElseSucceed(() => false),
+      ));
     out.set(binding, { path: resolved, granted });
   }
   return out;

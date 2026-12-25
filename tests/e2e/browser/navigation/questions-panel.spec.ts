@@ -815,7 +815,7 @@ const tabToNext = async (page: Page) => {
   await expect(next).toBeFocused();
 };
 
-for (const way of ["words", "an answer", "an answer by key", "Escape"])
+for (const way of ["an answer", "an answer by key", "Escape"])
   for (const press of ["mouse", "keyboard"])
     test(`a tally goes on from the question last stood on (${way}, ${press})`, async ({
       page,
@@ -827,8 +827,7 @@ for (const way of ["words", "an answer", "an answer by key", "Escape"])
       await expect(page.locator("#q1")).toBeFocused();
       await page.locator("#q4").scrollIntoViewIfNeeded();
       await scrollSettled(page);
-      if (way === "words") await page.locator("#q4-h").click();
-      else if (way === "an answer") await page.locator("#a4").click();
+      if (way === "an answer") await page.locator("#a4").click();
       else {
         await page.locator("#a4 .lf-pick").focus();
         await page.keyboard.press(way === "Escape" ? "Escape" : "Space");
@@ -843,32 +842,42 @@ for (const way of ["words", "an answer", "an answer by key", "Escape"])
       await expect(page.locator("#q5")).toBeFocused();
     });
 
-test("a tally goes on from a question clicked before a heading outside its region", async ({
+test("a tally forgets the question walked to once the user goes to a thread", async ({
   page,
   serve,
 }) => {
-  const served = await serve(talliedPage("0"));
-  await openPage(page, served.url);
-  await nextButton(page).click();
-  await expect(page.locator("#q1")).toBeFocused();
-  await page.locator("#a4").click();
-  await page.getByRole("heading", { name: "Queue", exact: true }).click();
-  await clickMiddle(page, nextButton(page));
-  await expect(page.locator("#q5")).toBeFocused();
-});
-
-test("a tally starts from what the window shows once its last question is out of sight", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(talliedPage("90vh"));
+  // Its thread shows neither the question before it nor the one walked to.
+  const aside = '<div style="height: 150vh"></div><p id="aside">We ship on Friday.</p>';
+  const served = await serve(
+    talliedPage("90vh").replace('<lf-group id="q4"', `${aside}$&`),
+    { events: [userComment("Is that firm?", { element: "aside" })] },
+  );
   await openPage(page, served.url);
   await page.keyboard.press("q");
   await expect(page.locator("#q1")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await page.locator("#q4").evaluate((node) => node.scrollIntoView({ block: "start" }));
-  await scrollSettled(page);
-  await clickMiddle(page, nextButton(page));
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  // By the letter `g` draws on it, which takes the user nowhere on the way.
+  await page.keyboard.press("g");
+  const hints = page.locator(".lf-go-to-hint");
+  await expect(hints.first()).toBeVisible();
+  const next = (await nextButton(page).boundingBox())!;
+  const codes = await hints.evaluateAll(
+    (drawn, { x, y, height }) =>
+      drawn
+        .map((hint) => {
+          const box = hint.getBoundingClientRect();
+          const off = Math.hypot(
+            box.x + box.width / 2 - x,
+            box.y + box.height / 2 - y - height / 2,
+          );
+          return { off, code: hint.getAttribute("data-lf-hint-code")! };
+        })
+        .sort((a, b) => a.off - b.off)
+        .map(({ code }) => code),
+    next,
+  );
+  await page.keyboard.type(codes[0]!);
   await expect(page.locator("#q4")).toBeFocused();
 });
 

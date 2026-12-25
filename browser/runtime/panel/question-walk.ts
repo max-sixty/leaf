@@ -14,12 +14,8 @@
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
 import type { Arrive } from "../dom/arrival-plan.js";
-import { MODIFIER_KEYS } from "../dom/control-selectors.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
-import { seenAtRest } from "../dom/geometry.js";
-import { pressing } from "../dom/press.js";
+import { onCurrentLocation } from "../dom/focus.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { onUserInput } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, under } from "../lib/shadow-tree.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
@@ -41,7 +37,6 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { StopMark } from "../records/walk-pips.js";
 import { retireWalk } from "../records/walk-position.js";
 import {
-  currentLocationOrigin,
   locationAt,
   walkOrigin,
   type Stop,
@@ -250,29 +245,20 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     return Boolean(await openPageThread(stop.message ?? stop.id, { part, intent }));
   }
 
-  // The last question the user stood on, which a tally's step goes on from, since the
-  // press takes them off it. They stand on one they went to by any way but Tab, which
-  // passes over what it crosses, or one they act in.
+  // The question the user last went to, which a tally's step goes on from, or null once
+  // they went anywhere else. Tab passes over what it crosses, so it changes neither.
   let last: { key: string | null; place: WeakRef<Element> } | null = null;
-  const follow = () => {
-    const at = currentLocationOrigin();
-    // Beside the questions a thread asks, as on a tally there, they are on none.
-    if (!at?.place || questionAsked(readAtom, at.node)) return;
-    const key = QUESTION_WALK.on(readAtom, at);
-    if (key || questionAt(readAtom, at.node))
-      last = { key, place: new WeakRef(at.place) };
-  };
   yield* registered(() =>
-    onCurrentLocation((_node, cause) => {
-      if (cause !== "step") follow();
-    }),
-  );
-  yield* registered(() =>
-    onUserInput((event) => {
-      const key = event instanceof KeyboardEvent ? event.key : "";
-      // The first Tab off a caret, which no focus told of, leaves where it stands.
-      if (!MODIFIER_KEYS.includes(key) && (key !== "Tab" || !focused(readAtom)))
-        follow();
+    onCurrentLocation((node, cause) => {
+      if (cause === "step" || !node) return;
+      const place = placeOf(readAtom, node);
+      const key = QUESTION_WALK.on(readAtom, locationAt(node, place));
+      // A thread's card can hand the user back to its passage, which is on no stop.
+      if (!key && place && last?.place.deref() === place) return;
+      last =
+        place && (key || questionAt(readAtom, node))
+          ? { key, place: new WeakRef(place) }
+          : null;
     }),
   );
   const arriving = (walk: StandingWalk): Walk<PlacedStop> => ({
@@ -311,9 +297,7 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     const on = here.kind === "current-location" || here.kind === "enter";
     if (on && under(here.place, region)) return step(here);
     const place = last?.place.deref();
-    // A pointer presses what the window shows. Tab to the control may have scrolled the
-    // question away.
-    if (last && place && (!pressing() || seenAtRest(place))) {
+    if (last && place) {
       const { key } = last;
       if (key && readAtom(inRegion.stops).some((stop) => stop.key === key))
         return step({ stop: key });

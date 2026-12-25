@@ -147,7 +147,7 @@ function* locations(get: AtomRead): Generator<
 }
 
 /** The user's current location, or null where nothing names one on the page. */
-export function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
+function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
   for (const { node, place, thread } of locations(get)) {
     if (!place?.isConnected && !closestAcross(node, PLACELESS)) continue;
     const tab = place?.closest('[role="tab"][aria-selected="true"]');

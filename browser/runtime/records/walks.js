@@ -147,7 +147,7 @@ function* locations(get          )
 }
 
 /** The user's current location, or null where nothing names one on the page. */
-export function currentLocationOrigin(get           = readAtom)                    {
+function currentLocationOrigin(get           = readAtom)                    {
   for (const { node, place, thread } of locations(get)) {
     if (!place?.isConnected && !closestAcross(node, PLACELESS)) continue;
     const tab = place?.closest('[role="tab"][aria-selected="true"]');

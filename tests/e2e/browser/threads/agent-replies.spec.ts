@@ -1261,6 +1261,7 @@ test.describe("agent replies", () => {
       });
       await told(page);
       await rendered(page);
+      await panelSettled(page, true, "thread");
       expect
         .soft(
           await byEvent(thread, answer.id).isVisible(),

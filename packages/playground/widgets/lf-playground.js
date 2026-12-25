@@ -238,6 +238,10 @@ function holdsInstead({ options, input }       , value      ) {
 }
 
 const enabled = (control         ) => !control.matches(":disabled");
+/** Whether an option can be picked in its own right. Chromium matches `:disabled` on every
+ *  option of a disabled select, whose value stands all the same. */
+const offered = (option                   ) =>
+  !option.disabled && !option.closest("optgroup")?.disabled;
 
 /** What a field's controls hold, typed, as the browser would send them: a disabled one
  *  holds nothing unless all are. */
@@ -245,7 +249,7 @@ function read(kind               , all                         )       {
   const controls = all.some(enabled) ? all.filter(enabled) : all;
   const picked = () =>
     optionsOf(controls)
-      .filter((option) => option.selected && enabled(option))
+      .filter((option) => option.selected && offered(option))
       .map((option) => option.value);
   switch (kind) {
     case "radios":
@@ -362,9 +366,12 @@ function holds(field       , value         ) {
 }
 
 /** What a field holds of a value: all it can, the picks a list still has, or else what it
- *  starts on. */
+ *  starts on. A select whose pick a page's script disables or takes away reads as "", and
+ *  holds that: put back on what it starts on, which it may not be able to pick either, it
+ *  would read as "" again, and the form and the model would go round without end. */
 function fitted(field       , value         )       {
-  if (holds(field, value)) return value        ;
+  if (holds(field, value) || (field.kind === "select" && value === ""))
+    return value        ;
   const { kind, options, initial } = field;
   const left =
     (kind === "checkboxes" || kind === "multiple") && Array.isArray(value)

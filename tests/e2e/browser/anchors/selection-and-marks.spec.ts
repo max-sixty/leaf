@@ -2,7 +2,7 @@
  *  lifecycle across revisions, and element/row anchor detachment. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import { openPanelThread, PANEL_THREAD, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
@@ -28,6 +28,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
 import {
@@ -2047,5 +2048,101 @@ test(
     await dwelt(page);
     await expect(hand).toHaveCount(0);
     await expect(preview).toBeHidden();
+  },
+);
+
+const KITE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60"/></svg>',
+)}`;
+const POINTED_PAGE = leafPage(
+  "Kites",
+  `<h1 id="t">Kites over the bay</h1>
+<p id="words">The red kite flew over the harbour wall all afternoon.</p>
+<p><button id="press" type="button"><img src="${KITE}" alt="Press"></button>
+<span id="guarded" onmousedown="event.preventDefault()">Guarded</span></p>
+<figure><img id="picture" src="${KITE}" alt="A kite"><figcaption>A kite</figcaption></figure>
+<svg width="120" height="60" role="img" aria-label="A shape"><rect id="shape" width="120" height="60"/></svg>
+<p><canvas id="canvas" width="120" height="60"></canvas>
+<video id="video" width="120" height="60"></video>
+<span id="unselectable" style="user-select: none; -webkit-user-select: none">Badge</span></p>`,
+);
+
+test(
+  "a plain click or tap lets go of the words selected before it unless a control takes it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, page, serve }) => {
+    const served = await serve(POINTED_PAGE);
+    await openPage(page, served.url);
+    const selected = (on: Page) => on.evaluate(() => getSelection()?.toString() ?? "");
+    const choose = async () => {
+      await page.locator("#t").click();
+      const { x, right, y, height } = await wordBox(page.locator("#words"), "red kite");
+      await select(page, [x + 1, y + height / 2], [right - 1, y + height / 2]);
+      await rendered(page);
+      expect(await selected(page)).toBe("red kite");
+    };
+    const click = (id: string, options?: Parameters<Locator["click"]>[0]) => () =>
+      page.locator(id).click(options);
+    const cases: readonly [string, string, () => Promise<void>][] = [
+      ["a picture", "", click("#picture")],
+      ["a drawn shape", "", click("#shape")],
+      ["a canvas", "", click("#canvas")],
+      ["a video", "", click("#video")],
+      ["words that can't be selected", "", click("#unselectable")],
+      ["a picture in a button", "red kite", click("#press")],
+      ["a press the page cancels", "red kite", click("#guarded")],
+      ["a Shift-click", "red kite", click("#picture", { modifiers: ["Shift"] })],
+      [
+        "Leaf's control",
+        "red kite",
+        click(".lf-anchored-comment-box .lf-response-trigger"),
+      ],
+    ];
+    for (const [name, left, press] of cases)
+      await test.step(name, async () => {
+        await choose();
+        await press();
+        expect.soft(await selected(page), name).toBe(left);
+      });
+
+    await test.step("what c quotes, and where Tab goes on from", async () => {
+      await choose();
+      await page.locator("#press").click();
+      await page.keyboard.press("c");
+      await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+        "“red kite”",
+      );
+      await page.keyboard.press("Escape");
+      await choose();
+      await page.locator("#picture").click();
+      if (browserName === "firefox") {
+        await page.keyboard.press("Tab");
+        await expect(page.locator("#video")).toBeFocused();
+        await choose();
+        await page.locator("#picture").click();
+      }
+      await page.keyboard.press("c");
+      await expect(page.getByLabel("Comment on the page")).toBeFocused();
+      await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+    });
+
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    await openPage(phone, served.baseUrl);
+    for (const [id, left] of [
+      ["#picture", ""],
+      ["#press", "red kite"],
+    ] as const)
+      await test.step(`a tap on ${id}`, async () => {
+        await phone.evaluate(() => {
+          const words = document.querySelector("#words")!.firstChild!;
+          getSelection()!.setBaseAndExtent(words, 4, words, 12);
+        });
+        await phone.locator(id).tap();
+        await rendered(phone);
+        expect.soft(await selected(phone), `a tap on ${id}`).toBe(left);
+      });
   },
 );

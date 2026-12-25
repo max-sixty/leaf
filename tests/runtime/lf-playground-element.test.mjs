@@ -207,6 +207,21 @@ test("a page script's words in the output stand while the readings beside them f
   }
 });
 
+test("a playground with Leaf's controls reads a form inside the author's own wrapper", async () => {
+  const pg = await playground(
+    "wrapped-form",
+    '<div><form><input name="tone" value="quiet"><button>Use it</button></form></div>',
+    'controls="top"',
+  );
+  try {
+    assert.deepEqual(valuesOf(pg.host), { tone: "quiet" });
+    await set(pg.host, "tone", "loud");
+    assert.deepEqual(valuesOf(pg.host), { tone: "loud" });
+  } finally {
+    pg.close();
+  }
+});
+
 test("a second form reaches the preview and stays out of what is sent", async () => {
   const pg = await playground(
     "scene-form",

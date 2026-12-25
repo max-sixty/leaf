@@ -800,13 +800,14 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
 
 
 def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
-    chromium_browser, serve
+    browser, serve
 ):
     """At the same instant of Back and Forward, the incoming card stands equally far
-    to either side. Answering brings the next card in like Forward, with focus on it.
-    The outgoing card's exit is a `display` transition, which only Chromium draws:
-    Firefox hides that card at once (`packages/deck/defaults.css`)."""
-    page = open_page(clocked(chromium_browser), serve(DECK_PAGE))
+    to either side. Answering keeps the answered card on top for a brief beat with
+    the picked option highlighted and unselected options dimmed before dealing it off,
+    while landing focus on the next card. Once the move settles, the landed card
+    returns to an immediate spring-back transition with no answer delay."""
+    page = open_page(clocked(browser), serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
@@ -871,12 +872,84 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
 
     page.keyboard.press("1")
     expect(beta).to_be_focused()
-    assert frame(beta, 1) == pytest.approx(forward_frame)
+    page.wait_for_function(FLYING)
+    # During the 120 ms hold beat, the answered card stays opaque on top showing the
+    # picked option highlighted and its siblings dimmed while the next card waits
+    # transparent underneath.
+    beat = page.evaluate("""() => {
+      const store = document.querySelector('#store-ask');
+      const beta = document.querySelector('#beta-ask');
+      const yes = document.querySelector('#store-yes');
+      const no = document.querySelector('#store-no');
+      const write = document.querySelector('#store-choice > [part~="write"]');
+      for (const el of [store, beta, no, write]) {
+        for (const a of el.getAnimations()) {
+          a.pause();
+          a.currentTime = 45;
+        }
+      }
+      const ss = getComputedStyle(store);
+      const bs = getComputedStyle(beta);
+      return {
+        storeZ: ss.zIndex,
+        betaZ: bs.zIndex,
+        storeOp: Number(ss.opacity),
+        betaOp: Number(bs.opacity),
+        yesSel: yes.hasAttribute('selected'),
+        yesOp: Number(getComputedStyle(yes).opacity),
+        noOp: Number(getComputedStyle(no).opacity),
+        writeOp: Number(getComputedStyle(write).opacity),
+      };
+    }""")
+    assert beat["storeZ"] == "2" and beat["betaZ"] == "1"
+    assert beat["storeOp"] == 1 and beat["betaOp"] == 0
+    assert beat["yesSel"] and beat["yesOp"] == 1
+    assert beat["noOp"] < 0.8 and beat["writeOp"] < 0.8
+
+    # Past the hold beat, the answered card deals off left on top while dissolving
+    # cleanly as the next card rises into place underneath.
+    glide = page.evaluate("""() => {
+      const store = document.querySelector('#store-ask');
+      const beta = document.querySelector('#beta-ask');
+      for (const el of [store, beta]) {
+        for (const a of el.getAnimations()) {
+          a.pause();
+          a.currentTime = 180;
+        }
+      }
+      const ss = getComputedStyle(store);
+      const bs = getComputedStyle(beta);
+      return {
+        storeZ: ss.zIndex,
+        exitX: parseFloat(ss.translate),
+        exitTilt: parseFloat(ss.rotate),
+        departing: Number(ss.opacity),
+        arriving: Number(bs.opacity),
+      };
+    }""")
+    assert glide["storeZ"] == "2"
+    assert glide["exitX"] < 0 and glide["exitTilt"] < 0
+    assert 0 < glide["departing"] < 1 and 0 < glide["arriving"] < 1
+
     page.keyboard.press("Shift+Tab")
     expect(page.locator("lf-deck .lf-deck-forward")).to_be_focused()
     settle()
     expect(store).to_be_hidden()
     expect(store).to_have_attribute("inert", "")
+    # Once settled, the answered attribute clears so a touch drag on the landed card
+    # springs back immediately with both translate and rotate rather than hanging on
+    # the answer-beat delay.
+    expect(deck).not_to_have_attribute("data-lf-deck-answered", "")
+    settled_transition = beta.evaluate("""el => {
+      const style = getComputedStyle(el);
+      return {
+        properties: style.transitionProperty.split(",").map(s => s.trim()),
+        delays: style.transitionDelay.split(",").map(s => parseFloat(s)),
+      };
+    }""")
+    assert "translate" in settled_transition["properties"]
+    assert "rotate" in settled_transition["properties"]
+    assert all(d == 0 for d in settled_transition["delays"]), settled_transition
 
     # The recap occupies the same place as a card at the end of a pass.
     page.keyboard.press("ArrowRight")
@@ -892,13 +965,10 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     settle()
 
 
-def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
-    chromium_browser, serve
-):
+def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, serve):
     """An authoritative reveal of card C while A -> B is mid-exit cancels A's exit
-    cleanup so C stays visible and active even after held animations settle. Only
-    Chromium draws the exit, a `display` transition; Firefox hides A at once."""
-    page = open_page(chromium_browser, serve(DECK_PAGE))
+    cleanup so C stays visible and active even after held animations settle."""
+    page = open_page(browser, serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     card_a = page.locator("#store-ask")
     card_b = page.locator("#beta-ask")
@@ -1056,8 +1126,28 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
 
     drag(0, 1)
     assert page.evaluate(OPEN) == "store-ask"
+    # On a committed flick, the leaving card's exit transitions start from its dragged
+    # coordinates (-30px, -1deg) rather than snapping back to 0 first.
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate(HOLD_DECK_TRANSITIONS)
     drag(1, 0.05)
     page.wait_for_function(f"() => ({OPEN})() !== 'store-ask'")
+    page.wait_for_function(FLYING)
+    exit_start = page.evaluate("""() => {
+      const store = document.querySelector('#store-ask');
+      const byProp = Object.fromEntries(
+        store.getAnimations()
+          .filter(a => a instanceof CSSTransition)
+          .map(a => [a.transitionProperty, a.effect.getKeyframes()[0][a.transitionProperty]])
+      );
+      return {
+        x: parseFloat(byProp.translate),
+        tilt: parseFloat(byProp.rotate),
+      };
+    }""")
+    assert exit_start["x"] <= -20 and exit_start["tilt"] < 0, exit_start
+    page.evaluate(FINISH_DECK_TRANSITIONS)
+    page.wait_for_function(LANDED)
 
 
 def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):

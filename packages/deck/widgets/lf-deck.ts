@@ -19,9 +19,14 @@
  * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
  *   children via `drawSource`, toggling `hidden` and `inert` synchronously on `open`
  *   alongside `data-lf-view`, `tabindex`, and `data-lf-deck-settling`.
- * - Card and recap transitions run purely in CSS (`defaults.css`) via
- *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
- *   `data-lf-deck-dir` (and `data-lf-deck-swipe` on touch swipe) on `<lf-deck>`.
+ * - Card and recap transitions run in CSS (`defaults.css`) via `@starting-style`,
+ *   driven by `data-lf-deck-dir` (plus `data-lf-deck-answered` while an answer move is
+ *   in flight so the outgoing card holds on top for a brief beat before dealing off,
+ *   and `data-lf-deck-swipe` on touch swipe) on `<lf-deck>`. Because Firefox does not
+ *   animate `display ... allow-discrete` (browser/browser-support.md, bug 1834877),
+ *   the view holds an inline `display` on the open/leaving card and on a leaving recap
+ *   until the transition ends so all three engines draw the same exit while `hidden`
+ *   and `inert` stay synchronous.
  * - `DeckReading` derives per-card and deck questions purely over `Source` via
  *   `readWork(get, cardSource)` and triggers `Msg.ReadingChanged` via `reads.onChange`.
  * - `WatchDeck`, the single Mount on `<lf-deck>`, handles direction (`:dir(rtl)`),
@@ -93,8 +98,9 @@ const FLICK = 0.11;
 const REST_MS = 100;
 // Rapid-step suppression window, matching `--lf-motion-fold`'s 220 ms card transition.
 const RAPID_MS = 220;
-// Brief pointer-shield window after an answer so a double-click doesn't answer the next card.
-const SETTLE_MS = 250;
+// Brief pointer-shield and exit-completion fallback window after an answer, matching
+// `--lf-motion-disclosure` (120 ms hold) + `--lf-motion-fold` (220 ms deal-off).
+const SETTLE_MS = 340;
 const EMPTY_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 type CardMark = "" | "waiting" | "agent" | "done";
 const PIP_STATES: Record<CardMark, string> = {
@@ -325,7 +331,6 @@ export const DeckMessage = UiSchema.TaggedEnum({
   HeldFloor: { floor: Schema.NullOr(Schema.Number) },
   Cooled: { id: Schema.Number },
   EndedMoving: { id: Schema.Number },
-  EndedSettling: { id: Schema.Number },
   FocusReady: { id: Schema.Number },
 });
 const Msg = DeckMessage;
@@ -415,6 +420,7 @@ const WatchDeck = Mount.makeStream(
       open: Index,
       waiting: Schema.Boolean,
       move: Schema.NullOr(MoveAt),
+      moving: Schema.Boolean,
       floor: Schema.NullOr(Schema.Number),
     },
   },
@@ -703,6 +709,8 @@ const WatchDeck = Mount.makeStream(
                     available: () => aimed,
                   });
                   const above = host.getBoundingClientRect().top < 0;
+                  if (next.moving && !slideRunning())
+                    send(Msg.EndedMoving({ id: move.id }));
                   const selection = getSelection();
                   if (
                     selection?.rangeCount &&
@@ -730,28 +738,13 @@ const WatchDeck = Mount.makeStream(
                     });
                   yield* FiberHandle.run(
                     timers,
-                    Effect.all(
-                      [
-                        Effect.sleep(RAPID_MS).pipe(
-                          Effect.tap(() =>
-                            Effect.sync(() => {
-                              send(Msg.Cooled({ id: move.id }));
-                              if (!slideRunning())
-                                send(Msg.EndedMoving({ id: move.id }));
-                            }),
-                          ),
-                        ),
-                        answered && nextCard
-                          ? Effect.sleep(SETTLE_MS).pipe(
-                              Effect.tap(() =>
-                                Effect.sync(() =>
-                                  send(Msg.EndedSettling({ id: move.id })),
-                                ),
-                              ),
-                            )
-                          : Effect.void,
-                      ],
-                      { concurrency: "unbounded", discard: true },
+                    Effect.sleep(answered ? SETTLE_MS : RAPID_MS).pipe(
+                      Effect.tap(() =>
+                        Effect.sync(() => {
+                          send(Msg.Cooled({ id: move.id }));
+                          if (!slideRunning()) send(Msg.EndedMoving({ id: move.id }));
+                        }),
+                      ),
                     ),
                   );
                 }),
@@ -990,11 +983,10 @@ export const Deck = Html.component({
       );
     },
     HeldFloor: ($, { floor }) => $.evolve({ floor }),
-    Cooled: ($, { id }) => ($.model.move?.id === id ? $.evolve({ cooling: false }) : $),
+    Cooled: ($, { id }) =>
+      $.model.move?.id === id ? $.evolve({ cooling: false, settling: false }) : $,
     EndedMoving: ($, { id }) =>
       $.model.move?.id === id && $.model.moving ? $.evolve({ moving: false }) : $,
-    EndedSettling: ($, { id }) =>
-      $.model.move?.id === id ? $.evolve({ settling: false }) : $,
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
       const open = indexOfKey(cardNodesOf($.props.children), $.model.open);
@@ -1163,6 +1155,8 @@ export const Deck = Html.component({
         forwardPress(keys),
       );
 
+    const moving = dir !== null && model.moving;
+    const leaving = moving ? move?.previous : undefined;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
       if (!isCardNode(child)) return drawSource(h, child);
@@ -1176,6 +1170,10 @@ export const Deck = Html.component({
       return drawSource(h, child, {
         attrs: {
           "data-lf-view": "",
+          ...(!exhibit &&
+            (isOpen || leaving === idx) && {
+              style: `${child.attrs.style ? `${child.attrs.style};` : ""}display: block !important`,
+            }),
           hidden: isOpen ? undefined : "",
           inert: isOpen ? undefined : "",
           ...(tabindex !== undefined && { tabindex }),
@@ -1208,6 +1206,7 @@ export const Deck = Html.component({
       .ref(End)
       .attrs(offerAttributes("div", "lf-deck-end"))
       .attr("tabindex", "-1")
+      .attr("style", leaving === null ? "display: flex !important" : undefined)
       .attr("hidden", open === null ? undefined : "")
       .attr("inert", open === null ? undefined : "")
       .attr("data-lf-complete", left === 0 ? "" : undefined)
@@ -1238,7 +1237,11 @@ export const Deck = Html.component({
         .ref(DeckRoot)
         .attr("data-lf-deck-behind", String(Math.min(behind, 2)))
         .attr("data-lf-deck-dir", dir !== null ? String(dir) : undefined)
-        .attr("data-lf-deck-moving", dir !== null && model.moving ? "" : undefined)
+        .attr(
+          "data-lf-deck-answered",
+          moving && move?.reason === "answer" ? "" : undefined,
+        )
+        .attr("data-lf-deck-moving", moving ? "" : undefined)
         .attr("data-lf-deck-swipe", dir !== null && move?.swipe ? "" : undefined)
         .style(floor === null ? {} : { minBlockSize: `${floor}px` })
         .onMount(
@@ -1247,6 +1250,7 @@ export const Deck = Html.component({
             open,
             waiting: Boolean(open !== null && reading?.cards[open]?.waiting),
             move,
+            moving,
             floor,
           }),
         )

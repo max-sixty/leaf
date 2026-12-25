@@ -1,6 +1,6 @@
 # Mended on `claude/bun-mend-wait`
 
-- hold 1: taken
+- hold 1: mended in 4d599f4d2f
 - hold 2: taken
 - hold 3: taken
 - hold 4: taken

@@ -371,6 +371,12 @@ lf-playground[controls="rail"] {
   }
 }
 
+.lf-playground-said-with {
+  margin: var(--lf-sp-2) 0 0;
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+}
+
 /* On paper, which has no button to press, they stand under the others. */
 @media print {
   .lf-playground-said {

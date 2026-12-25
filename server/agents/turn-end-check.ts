@@ -6,7 +6,11 @@
 import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  errorMessage,
+} from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
@@ -726,7 +730,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                         Effect.succeed({
                           ok: false as const,
                           owed: false as const,
-                          reason: err instanceof Error ? err.message : String(err),
+                          reason: errorMessage(err),
                         }),
                       ),
                     );
@@ -804,7 +808,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
           return Effect.void;
         }),
         Effect.catch((err) => {
-          hereError = err instanceof Error ? err.message : String(err);
+          hereError = errorMessage(err);
           lastError = hereError;
           return Effect.void;
         }),

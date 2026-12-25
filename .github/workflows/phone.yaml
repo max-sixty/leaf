@@ -61,17 +61,22 @@ jobs:
         run: |
           phone=$(xcrun simctl create iPhone "iPhone 17" \
             "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}")
+          # The first start of an iPhone, and then of its Safari, keeps some hundred
+          # processes busy. Meanwhile the driver gives up on a command after 15 seconds, the
+          # tunnel drops and a tap takes half a minute.
+          settled() {
+            until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
+              sleep 10
+            done
+          }
           # Any command starts the driver's daemon, which gives up where it can't come up
           # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
           agent-device devices
           xcrun simctl bootstatus "$phone" -b
+          settled
           agent-device prepare ios-runner --udid "$phone" --timeout 900000
           xcrun simctl openurl "$phone" https://leaf.page/
-          # The first start of an iPhone, and then of its Safari, keeps some hundred
-          # processes busy, and meanwhile the tunnel drops and a tap takes half a minute.
-          until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
-            sleep 10
-          done
+          settled
 
       - name: Open the door
         env:

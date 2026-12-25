@@ -645,6 +645,14 @@ lf-flat-hunt > .side {
   padding: 7px 0 8px;
   border-bottom: 1px solid var(--rule);
 }
+/* A finger held on a listing selects its words, as on any others here: Leaf gives a
+   button's own words no selection. A mouse's drag still only presses it. */
+@media (pointer: coarse) {
+  .row .open {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
 .rows {
   margin-top: 4px;
 }

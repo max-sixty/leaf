@@ -1539,7 +1539,6 @@ const Rehearsal = Html.component({
       const next = $.evolve({
         letters: on,
         turns: [],
-        sheet: "",
         notes: () => withoutLetters($.model),
       });
       return on
@@ -1595,11 +1594,9 @@ const Rehearsal = Html.component({
         ? `Handed over again. Changed: ${names(changed) || "nothing"}.${gone.length ? ` No longer wanted: ${names(gone)}.` : ""}`
         : `Handed over ${all.length} letters: ${names(all)}.`;
       const notes = withoutLetters($.model);
-      const turns = [
-        ...turned($, ...pendingOf($.model).map(([to]) => to)),
-        { verb: "handover" },
-      ];
-      return $.evolve({ notes: () => notes, turns }).run(
+      // The button it was opened from says what was handed over, and what the agent
+      // answers shows on the page, which the open window would cover.
+      return $.evolve({ letters: false, notes: () => notes, turns: [] }).run(
         ...putDown($),
         keepNotes($, notes, $.model.writing),
         record(
@@ -1611,6 +1608,7 @@ const Rehearsal = Html.component({
           },
           "the handover",
         ),
+        HtmlCommand.focus(HandButton, noop, { preventScroll: true }),
       );
     },
     Travelled: ($, { id, key }) => {

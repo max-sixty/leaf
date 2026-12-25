@@ -63,8 +63,8 @@ back. Where one press decides, make each answer a button with the same `name` an
 CSS can draw a preview from `--lf-playground-field-NAME` and
 `data-lf-playground-field-NAME` on `lf-playground`; a name may have hyphens. A script
 draws once as it starts and again on the form's `input` event, which Leaf also sends
-when it fills a field in or pictures an option. What it draws in a later frame isn't in
-the picture. Fill a field as the script starts, before any `await`, `fetch` or timer,
+when it fills a field in. Draw at once: Leaf compares the pictures of a setting's
+options as soon as each is set. Fill a field as the script starts, before any `await`, `fetch` or timer,
 for example from JSON in the page. A value a script sets later counts as the reader's
 edit, and replaces theirs after a reload.
 

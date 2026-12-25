@@ -79,7 +79,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
-import {                  canPicture, hang, placeOf, takeCopy } from "./pictures.js";
+import {                  hang, openPages } from "./pictures.js";
 
 
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -125,6 +125,9 @@ const pick = (values        , names                   ) =>
 // ---------- the form ----------
 
 
+// A control may belong to a picture's page, whose classes aren't this page's.
+const isSelect = (control                     )                               =>
+  control?.localName === "select";
 
 const Field = Schema.Struct({
   name: Schema.String,
@@ -142,7 +145,7 @@ const Field = Schema.Struct({
 
 
 const kindOf = ([first, ...others]                    )                => {
-  if (first instanceof HTMLSelectElement)
+  if (isSelect(first))
     return first.multiple ? "boxes" : others.length ? "texts" : "one";
   if (first?.type === "radio") return "one";
   // A box with a `value` is one of a list, though its author has taken the others away.
@@ -163,9 +166,9 @@ const offered = (option                   ) =>
 
 const chosenIn = (controls                    ) =>
   controls.flatMap((control) =>
-    control instanceof HTMLSelectElement
+    isSelect(control)
       ? [...control.selectedOptions].filter(offered).map((option) => option.value)
-      : control instanceof HTMLInputElement && control.checked
+      : "checked" in control && control.checked
         ? [control.value]
         : [],
   );
@@ -176,7 +179,7 @@ const optionsIn = (controls                    ) =>
   kindOf(controls) !== "boxes"
     ? []
     : controls.flatMap((control) =>
-        control instanceof HTMLSelectElement
+        isSelect(control)
           ? [...control.options].map((option) => option.value)
           : [control.value],
       );
@@ -189,7 +192,7 @@ function read(all                    )       {
   const [first] = controls;
   switch (kindOf(all)) {
     case "one":
-      return chosenIn(controls)[0] ?? (first instanceof HTMLSelectElement ? "" : null);
+      return chosenIn(controls)[0] ?? (isSelect(first) ? "" : null);
     case "box":
       return (first                    ).checked;
     case "boxes":
@@ -211,7 +214,7 @@ const write = (controls                    , value      ) =>
     const own = Array.isArray(value) ? value[at] : value;
     const on = (option        ) =>
       Array.isArray(value) ? value.includes(option) : value === option;
-    if (control instanceof HTMLSelectElement) {
+    if (isSelect(control)) {
       const picks = control.multiple ? on : (option        ) => option === own;
       const moved = [...control.options].filter(
         (each) => each.selected !== picks(each.value),
@@ -457,81 +460,33 @@ const reading = (
         telling = false;
       };
 
-      // Pictures the preview with each of `outcomes` set. In this one task each is set, the
-      // page's scripts draw it and it is copied, and the form is put back, so none of it
-      // is painted or recorded.
-      const picture = (outcomes                   )          => {
-        // A script may redraw what the user is in or has filled in: what has focus, words
-        // they selected, or a field of the preview's own.
-        const at = getSelection() ;
-        const theirs = [
-          document.activeElement,
-          at.isCollapsed ? null : at.focusNode,
-          ...host.querySelectorAll(":user-valid, :user-invalid"),
+      // Pictures the preview with each of `outcomes` set, in a copy of the page for each.
+      const picture = async (outcomes                   ) => {
+        const frames = [
+          ...host.querySelectorAll             (".lf-playground-picture"),
         ];
-        if (
-          theirs.some(
-            (node) =>
-              node !== host &&
-              host.contains(node) &&
-              !forms().some((form) => form.contains(node)),
-          ) ||
-          !canPicture(host, outcomes.length)
-        )
-          return false;
-        const place = placeOf(host);
+        const copies = await openPages(host, frames);
+        // The user may have gone on to another setting.
+        if (!frames.every(({ isConnected }) => isConnected)) return;
         const standing = values();
-        const { scrollX, scrollY } = window;
-        const draw = (next        ) => {
-          const fields = fieldsIn(host);
-          tell(
-            Object.entries(next).flatMap(([name, value]) =>
-              write(fields.get(name) ?? [], value),
-            ),
+        for (const [at, copy] of copies.entries()) {
+          const fields = fieldsIn(copy);
+          const kinds = [...fields].map(([name, all]) => ({
+            name,
+            kind: kindOf(all),
+            options: optionsIn(all),
+          }));
+          const next = { ...standing, ...settingsOf(outcomes[at] , kinds) };
+          tell([...fields].flatMap(([name, all]) => write(all, next[name] ?? null)));
+          const { attributes, properties } = appearanceOf(
+            kinds.map((field) => ({ ...field, value: read(fields.get(field.name) ) })),
           );
-          last = values();
-          say();
-        };
-        const fields = [...fieldsIn(host)].map(([name, all]) => ({
-          name,
-          kind: kindOf(all),
-          options: optionsIn(all),
-        }));
-        const looks = outcomes.map((query) => ({
-          ...standing,
-          ...settingsOf(query, fields),
-        }));
-        const copy = () =>
-          takeCopy(
-            host,
-            appearanceOf(
-              fields.map((field) => ({ ...field, value: last[field.name]  })),
-            ),
-          );
-        const copies = looks.map((next) => {
-          if (same(next, standing)) return null;
-          draw(next);
-          return copy();
-        });
-        draw(standing);
-        // A script may work one field out from another, which the user had since set.
-        if (!same(last, standing)) draw(standing);
-        // What stands is copied once it is drawn again, since a 3D canvas can be read only
-        // in the task that drew it.
-        const all = copies.map((each) => each ?? copy());
-        if (window.scrollX !== scrollX || window.scrollY !== scrollY)
-          window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
-        try {
-          return hang(
-            place,
-            [...host.querySelectorAll             (".lf-playground-picture")],
-            all,
-          );
-        } catch (error) {
-          // Such as a canvas that holds another site's picture, which can't be read.
-          reportError(error);
-          return false;
+          for (const [name, value] of Object.entries(attributes))
+            copy.setAttribute(name, value);
+          for (const [name, value] of Object.entries(properties))
+            copy.style.setProperty(name, value);
         }
+        send(Message.Pictured({ shows: copies.length > 0 && hang(frames, copies) }));
       };
 
       let shown = args.mine;
@@ -740,7 +695,7 @@ const reading = (
         host.addEventListener(
           "lf-layout",
           (event) => {
-            if (telling || event.target === host || same(values(), last)) return;
+            if (event.target === host || same(values(), last)) return;
             fill();
             report("page");
           },
@@ -753,7 +708,12 @@ const reading = (
           const redrawn = next.children !== args.children;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
           args = next;
-          if (aimed) send(Message.Pictured({ shows: picture(aimed) }));
+          if (aimed)
+            void picture(aimed).catch((error         ) => {
+              // Such as a canvas that holds another site's picture, which can't be read.
+              reportError(error);
+              send(Message.Pictured({ shows: false }));
+            });
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           shown = next.mine;
           const writing = document.activeElement;
@@ -1156,7 +1116,8 @@ const Model = Schema.Struct({
   pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
-  pictured: Schema.Boolean,
+  /** Whether the pictures of the setting aimed at show a difference, once drawn. */
+  pictured: Schema.NullOr(Schema.Boolean),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
 });
@@ -1364,7 +1325,7 @@ export const Playground = Html.component({
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
       tip: null,
-      pictured: false,
+      pictured: null,
       deck: null,
     };
   },
@@ -1468,7 +1429,7 @@ export const Playground = Html.component({
     AimedOption: ($, { tip }) =>
       $.evolve({
         tip,
-        pictured: $.model.pictured || tip?.setting !== $.model.tip?.setting,
+        pictured: tip?.setting === $.model.tip?.setting ? $.model.pictured : null,
       }),
     Pictured: ($, { shows }) => $.evolve({ pictured: shows }),
     // The reading that follows says what the reset left.
@@ -1548,7 +1509,7 @@ export const Playground = Html.component({
     ),
     !props.exhibit && model.unsent && leaving,
     model.tip &&
-      model.pictured &&
+      model.pictured !== false &&
       HtmlSubscription.shortcuts([
         {
           key: "Escape",
@@ -1729,6 +1690,7 @@ export const Playground = Html.component({
         .class("lf-ui lf-playground-pictures")
         .attr("data-lf-runtime", "")
         .attr("aria-hidden", "true")
+        .attr("data-lf-playground-drawn", pictured ? "" : undefined)
         .style({ "--lf-playground-pictures": String(options.length) })
         .popover("manual", true)
         .children(
@@ -1838,7 +1800,7 @@ export const Playground = Html.component({
 
     const { mine, acted, seen, sampleFocused } = model;
     const outcomes =
-      pictured && options.length ? options.map(({ query }) => query) : null;
+      pictured !== false && options.length ? options.map(({ query }) => query) : null;
     const args = { interactive, children, mine, acted, seen, sampleFocused, outcomes };
     return drawRoot(h, (root) => {
       const box = root

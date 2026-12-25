@@ -267,6 +267,18 @@ async function authoredDocument(url        , signal              ) {
   return parsed;
 }
 
+/** The page as its author wrote it, inert, with the scripts and styles a frame needs to run
+ *  it apart from this one (as its `srcdoc`) and none of Leaf's own scripts, so nothing in
+ *  that frame reaches this page or its log. Leaf's elements stay undrawn there. */
+export async function authoredPage()                    {
+  const page = await authoredDocument("/");
+  for (const script of page.querySelectorAll(
+    'script[data-lf-runtime]:not([type="importmap"])',
+  ))
+    script.remove();
+  return page;
+}
+
 const authoredDocumentEffect = (
   url        ,
 )                                            =>

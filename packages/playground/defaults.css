@@ -646,6 +646,10 @@ lf-playground[controls] > .lf-playground-pictures {
   font: var(--lf-font-small);
   overflow: clip;
   pointer-events: none;
+
+  &:not([data-lf-playground-drawn]) {
+    visibility: hidden;
+  }
 }
 @container (width >= 44rem) {
   lf-playground[controls="rail"]
@@ -678,6 +682,13 @@ lf-playground[controls] > .lf-playground-pictures {
   --lf-ground: var(--lf-paper);
   background: var(--lf-ground);
 
+  & > iframe {
+    position: absolute;
+    inset: 0 auto auto 0;
+    max-inline-size: none;
+    border: 0;
+    transform-origin: 0 0;
+  }
   [data-lf-pointed] > & {
     border-color: var(--lf-accent);
     border-style: dashed;

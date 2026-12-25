@@ -4588,23 +4588,8 @@ test("aiming at an option pictures every option, and leaves the page as it was",
   await expect(calm).toBeFocused();
 });
 
-// Words the reader selected in the preview would go as its script draws it again.
-test("words selected in the preview stay selected as the reader aims at an option", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
-  await page.clock.install();
-  await openPage(page, served.url);
-  await page.locator("#said").dblclick({ position: { x: 8, y: 8 } });
-  await page.locator("#loud").hover();
-  await dwelt(page);
-  await expect(page.locator(PREVIEW)).toHaveText("loud means this");
-  await expect(page.locator(PICTURES)).toHaveCount(0);
-  expect(await page.evaluate(() => getSelection()!.toString())).toBe("calm");
-});
-
-test("words typed in the preview stay as the reader aims at an option", async ({
+// A script that draws its preview over as it hears a setting would lose all of this.
+test("aiming at an option leaves alone what the reader has in the page", async ({
   page,
   serve,
 }) => {
@@ -4612,27 +4597,89 @@ test("words typed in the preview stay as the reader aims at an option", async ({
     lookPage(
       '<div id="said"></div>',
       `const draw = () => {
-        document.querySelector("#said").innerHTML = "<input aria-label=Name>" + tone.value;
+        document.body.className = tone.value;
+        document.querySelector("#said").innerHTML = "<p>" + tone.value + "</p>"
+          + "<ul id=list><li>One<li>Two<li>Three<li>Four<li>Five</ul>"
+          + "<details><summary>More</summary>Told</details><div id=note contenteditable>Note</div>";
       };
-      form.addEventListener("input", draw);
-      draw();`,
-      GOLD,
+      form.addEventListener("input", () => {
+        globalThis.heard += 1;
+        if (document.body.className !== tone.value) draw();
+      });
+      draw();
+      globalThis.heard = 0;`,
+      `#list { block-size: 40px; overflow: auto } .loud #said { background: gold }
+      .plain #said { font-weight: 900 }`,
+    ).replace(
+      "<button>Use it</button>",
+      `<label>Price <input name="price" type="number" step="any"></label>
+      <label>Headline <input name="headline" value="Review the copy"></label>
+      <button>Use it</button>`,
     ),
   );
   await page.clock.install();
   await openPage(page, served.url);
-  await page.locator("#loud").hover();
-  await dwelt(page);
-  await expect(page.locator(PICTURES)).toHaveCount(3);
-  await page.getByLabel("Name").fill("Ada");
-  await page.keyboard.press("Tab");
-  await page.locator("h1").hover();
-  await dwelt(page);
-  await page.locator("#loud").hover();
-  await dwelt(page);
-  await expect(page.locator(PREVIEW)).toHaveText("loud means this");
-  await expect(page.locator(PICTURES)).toHaveCount(0);
-  await expect(page.getByLabel("Name")).toHaveValue("Ada");
+  await page.getByText("More").click();
+  await page.locator("#note").fill("My note");
+  await page.locator("#list").evaluate((list) => (list.scrollTop = 30));
+  await page.evaluate(() => {
+    Object.assign(globalThis, { heard: 0, moved: 0 });
+    new MutationObserver((all) => {
+      (globalThis as unknown as { moved: number }).moved += all.length;
+    }).observe(document.querySelector("#said")!, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  const pictures = page.locator(PICTURES);
+  const pictured = async () => {
+    await page.locator("h1").hover();
+    await dwelt(page);
+    await expect(pictures).toHaveCount(0);
+    await page.locator("#loud").hover();
+    await dwelt(page);
+    await expect(pictures.first()).toBeVisible();
+  };
+
+  await pictured();
+  const shots = [];
+  for (const picture of await pictures.all())
+    shots.push((await picture.screenshot()).toString("base64"));
+  expect(new Set(shots).size).toBe(3);
+  expect(
+    await page.evaluate(() => {
+      const { heard, moved } = globalThis as unknown as Record<string, number>;
+      return {
+        heard,
+        moved,
+        scrolled: document.querySelector("#list")!.scrollTop,
+        open: document.querySelector("details")!.open,
+        note: document.querySelector("#note")!.textContent,
+        body: document.body.classList.contains("calm"),
+      };
+    }),
+  ).toEqual({
+    heard: 0,
+    moved: 0,
+    scrolled: 30,
+    open: true,
+    note: "My note",
+    body: true,
+  });
+
+  // The reader goes on typing where they were.
+  const price = page.getByLabel("Price");
+  await price.pressSequentially("1.00");
+  await pictured();
+  await page.keyboard.type("5");
+  await expect(price).toHaveValue("1.005");
+  const headline = page.getByLabel("Headline");
+  await headline.focus();
+  await headline.evaluate((input: HTMLInputElement) => input.setSelectionRange(12, 15));
+  await pictured();
+  await page.keyboard.type("y!");
+  await expect(headline).toHaveValue("Review the cy!");
 });
 
 const WORDS_CASES = {
@@ -4650,7 +4697,7 @@ const WORDS_CASES = {
     }, 50));`,
   ),
   "too big to draw quickly": lookPage(
-    `<div id="said">${"<i>word</i> ".repeat(501)}</div>`,
+    `<div id="said">${"<i>word</i> ".repeat(2000)}</div>`,
     "",
     GOLD,
   ),

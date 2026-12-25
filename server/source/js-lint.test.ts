@@ -172,8 +172,6 @@ describe("source/js-lint", () => {
       js('this.attachShadow({ mode: "open" });').map((f) => f.code),
       ["js-widget-component"],
     );
-    // A picture of content that stands elsewhere, which nobody reaches into.
-    assert.deepStrictEqual(js('screen.attachShadow({ mode: "closed" });'), []);
     assert.deepStrictEqual(
       js(
         'customElements.define("lf-plain", class extends HTMLElement { connectedCallback() {} });',

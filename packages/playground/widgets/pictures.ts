@@ -1,23 +1,22 @@
 /* Pictures of a playground's preview, one for each option of a setting, drawn with that
  * option set and everything else as it stands.
  *
- * A picture is a live copy of the playground in a shadow root, under the page's own style
- * sheets and shallow copies of what the playground stands in, so CSS draws it as it draws
- * the page. The root is closed, which keeps the copy's ids and nodes from the page's
- * scripts and from Leaf's readings of the page.
- *
- * `takeCopy` runs in the task that set the form (`picture`, lf-playground.ts), so what a
- * script drew by then, a canvas's pixels included, is in the copy. `hang` finds what
- * differs between the copies and shows that part of each, all at one scale: as large as
- * fits, and never larger than life. It shows nothing where they all look the same, as
- * where a script draws later. */
+ * Each picture is a frame that runs the page again as its author wrote it (`openPages`),
+ * so its styles and scripts draw the option as they would on the page, which hears and
+ * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `hang` then
+ * finds what differs between them and shows that part of each, all at one scale: as large
+ * as fits, and never larger than life. It shows nothing where they all look the same. */
+
+import { hasArea, shifted, union } from "/runtime/lib/rect.js";
+import { authoredPage } from "/runtime/widget-api.js";
 
 export type Appearance = Readonly<{
   attributes: Readonly<Record<string, string>>;
   properties: Readonly<Record<string, string>>;
 }>;
 
-// A copy starts where the page has got to, so its animations have run and nothing eases.
+// A picture starts where the page has got to, so its animations have run and nothing
+// eases, and the form, which may stick over the preview, keeps its room unseen.
 const STILL = `
   *, ::before, ::after {
     animation-delay: 0s !important;
@@ -25,88 +24,59 @@ const STILL = `
     animation-iteration-count: 1 !important;
     transition: none !important;
   }
-  lf-playground > form { display: none !important; }
-  .lf-playground-stage { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+  lf-playground > form { visibility: hidden !important; }
 `;
 
-const sheetOf = (text: string, options?: CSSStyleSheetInit) => {
-  const sheet = new CSSStyleSheet(options);
-  sheet.replaceSync(text);
-  return sheet;
-};
+// How many elements the pages of a setting's pictures may hold between them. Chromium and
+// Firefox each run and compare this many in about 0.2 s, soon enough to answer an aim.
+const MOST = 6000;
 
-// A sheet the page links to, such as Leaf's theme, stays as it was served, and copying one
-// so long takes time, so each is copied once.
-const linked = new WeakMap<CSSStyleSheet, CSSStyleSheet>();
-const copyOf = (sheet: CSSStyleSheet) => {
-  const text = Array.from(sheet.cssRules, ({ cssText }) => cssText).join("\n");
-  const { href, media, disabled } = sheet;
-  return sheetOf(text, { baseURL: href ?? document.baseURI, media, disabled });
-};
-
-/** The page's style sheets, as a shadow root can take them. */
-const pageSheets = () =>
-  [...document.styleSheets, ...document.adoptedStyleSheets].flatMap((sheet) => {
-    try {
-      const copy = linked.get(sheet) ?? copyOf(sheet);
-      if (sheet.href) linked.set(sheet, copy);
-      return [copy];
-    } catch {
-      return []; // Another site's sheet can't be read.
-    }
-  });
-
-// How many elements the pictures of a setting may hold between them. The slower engine,
-// Firefox, draws and compares this many in about 100 ms on a slow machine, the longest that
-// what a reader does may wait for its answer (`AGENTS.md`, "Responsiveness").
-const MOST = 1500;
-
-/** Whether `times` copies of `host` can show it, and soon enough. No copy can show another
- *  document, so a preview in a frame has none. */
-export const canPicture = (host: HTMLElement, times: number) =>
-  !host.querySelector("iframe") &&
-  host.querySelectorAll(":not(form, form *)").length * times <= MOST;
-
-/** The preview of `host` as it stands now, wearing `appearance`. */
-export function takeCopy(host: HTMLElement, appearance: Appearance): HTMLElement {
-  const copy = host.cloneNode(true) as HTMLElement;
-  const drawn = host.querySelectorAll("canvas");
-  for (const [at, canvas] of copy.querySelectorAll("canvas").entries())
-    if (canvas.width && canvas.height)
-      canvas.getContext("2d")!.drawImage(drawn[at]!, 0, 0);
-  for (const each of copy.querySelectorAll(".lf-ui")) each.remove();
-  for (const [name, value] of Object.entries(appearance.attributes))
-    copy.setAttribute(name, value);
-  for (const [name, value] of Object.entries(appearance.properties))
-    copy.style.setProperty(name, value);
-  return copy;
+/** The page, run again in each of `frames`, with `host` as wide as it stands. None where
+ *  no copy could show the preview: Leaf's own elements are drawn by its modules, which no
+ *  copy runs, and a page too big would take too long to run for each. */
+export async function openPages(
+  host: HTMLElement,
+  frames: readonly HTMLElement[],
+): Promise<HTMLElement[]> {
+  if (
+    host.querySelector("iframe") ||
+    [...host.querySelectorAll(":not(form *)")].some(({ localName }) =>
+      localName.startsWith("lf-"),
+    )
+  )
+    return [];
+  const page = await authoredPage();
+  const own = page.getElementById(host.id);
+  if (!own || page.querySelectorAll("*").length * frames.length > MOST) return [];
+  own.style.cssText += `;margin-inline: 0; inline-size: ${host.offsetWidth}px;`;
+  // What Leaf and the user have set on the root, such as the colour scheme.
+  for (const { name, value } of document.documentElement.attributes)
+    page.documentElement.setAttribute(name, value);
+  const still = page.createElement("style");
+  still.textContent = STILL;
+  page.head.append(still);
+  const source = `<!doctype html>${page.documentElement.outerHTML}`;
+  return Promise.all(
+    frames.map(
+      (frame) =>
+        new Promise<HTMLElement>((resolve) => {
+          const view = document.createElement("iframe");
+          view.inert = true;
+          view.width = String(innerWidth);
+          view.height = String(innerHeight);
+          view.onload = () =>
+            resolve(view.contentDocument!.getElementById(host.id) as HTMLElement);
+          view.srcdoc = source;
+          frame.replaceChildren(view);
+        }),
+    ),
+  );
 }
 
-/** What `host` stands in: a shallow copy of each element round it, from the inside out, and
- *  its width. Only a query container has a box, the size of the page's, so the page's rules
- *  answer in a copy as they do outside it. Read before the form is set, while the page's
- *  layout stands. */
-export function placeOf(host: HTMLElement) {
-  const around: HTMLElement[] = [];
-  for (let at = host.parentElement; at; at = at.parentElement) {
-    const shell = at.cloneNode() as HTMLElement;
-    const { containerType, width, height } = getComputedStyle(at);
-    shell.style.cssText +=
-      containerType === "normal"
-        ? ";display: contents !important;"
-        : `;display: block; box-sizing: content-box; inline-size: ${width};
-           block-size: ${height}; min-inline-size: 0; max-inline-size: none;
-           margin: 0; padding: 0; border: 0;`;
-    around.push(shell);
-  }
-  return { around, inline: host.offsetWidth };
-}
-
-type Box = Readonly<{ left: number; top: number; right: number; bottom: number }>;
+type Box = ReturnType<typeof shifted>;
 
 const wideOf = ({ left, right }: Box) => right - left;
 const tallOf = ({ top, bottom }: Box) => bottom - top;
-const areaOf = (box: Box) => wideOf(box) * tallOf(box);
 /** Where each of `nodes` stands, or its contents, from the corner of its own copy. */
 const boxesOf = (
   nodes: readonly Element[],
@@ -116,18 +86,9 @@ const boxesOf = (
   nodes.map((node, at): Box => {
     const inside = document.createRange();
     inside.selectNodeContents(node);
-    const { left, top, right, bottom } = (
-      contents(at) ? inside : node
-    ).getBoundingClientRect();
     const { x, y } = corners[at]!;
-    return { left: left - x, top: top - y, right: right - x, bottom: bottom - y };
+    return shifted((contents(at) ? inside : node).getBoundingClientRect(), -x, -y);
   });
-const spanOf = (boxes: readonly Box[]): Box => ({
-  left: Math.min(...boxes.map(({ left }) => left)),
-  top: Math.min(...boxes.map(({ top }) => top)),
-  right: Math.max(...boxes.map(({ right }) => right)),
-  bottom: Math.max(...boxes.map(({ bottom }) => bottom)),
-});
 
 const PAINT = (
   "color background-color background-image border-top-color border-top-style " +
@@ -137,8 +98,10 @@ const PAINT = (
   "stroke-width stroke-dasharray d content"
 ).split(" ");
 
-// A canvas's marks, small enough to compare at once.
+// A canvas's marks, small enough to compare at once. The nodes compared belong to other
+// pages, so none is an instance of this one's classes.
 const thumb = (canvas: HTMLCanvasElement) => {
+  if (!canvas.width || !canvas.height) return [];
   const small = document.createElement("canvas");
   small.width = small.height = 48;
   small.getContext("2d")!.drawImage(canvas, 0, 0, 48, 48);
@@ -147,7 +110,7 @@ const thumb = (canvas: HTMLCanvasElement) => {
 
 // Whether a box has no ground or edge of its own, so that only what is in it shows.
 const bare = (node: Element, style: CSSStyleDeclaration) =>
-  !(node instanceof SVGElement) &&
+  !("ownerSVGElement" in node) &&
   style.backgroundColor === "rgba(0, 0, 0, 0)" &&
   style.backgroundImage === "none" &&
   style.borderTopStyle === "none";
@@ -163,7 +126,7 @@ const paintOf = (node: Element, style: CSSStyleDeclaration, parts: boolean) =>
       })
     : PAINT.map((name) => style.getPropertyValue(name))
   )
-    .concat(node instanceof HTMLCanvasElement && node.width ? thumb(node) : [])
+    .concat(node.matches("canvas") ? thumb(node as HTMLCanvasElement) : [])
     .join("|");
 
 // What stands in `node`, without the forms, which no picture shows.
@@ -171,7 +134,9 @@ const partsOf = (node: Element) =>
   [...node.children].filter((child) => !child.matches("lf-playground > form"));
 
 const ownWords = (node: Element) =>
-  [...node.childNodes].map((child) => (child instanceof Text ? child.data : "")).join();
+  [...node.childNodes]
+    .map((child) => (child.nodeType === Node.TEXT_NODE ? child.nodeValue : ""))
+    .join();
 
 const differ = <T>(all: readonly T[]) => all.some((each) => each !== all[0]);
 const apart = (all: readonly number[]) => Math.max(...all) - Math.min(...all) >= 1;
@@ -202,7 +167,7 @@ function changesIn(
         each,
         corners,
         (at) => bare(each[at]!, styles[at]!) && /\S/.test(said[at]!),
-      ).filter((box, at) => areaOf(box) && styles[at]!.visibility === "visible");
+      ).filter((box, at) => hasArea(box) && styles[at]!.visibility === "visible");
     const [look, word] = [looks.length, words.length];
     const kids = each.map(partsOf);
     const other = differ(
@@ -211,7 +176,7 @@ function changesIn(
     let last = boxes;
     if (differ(said)) {
       const drawn = room();
-      if (drawn.length) words.push(spanOf(drawn));
+      if (drawn.length) words.push(union(drawn));
     } else if (!other)
       for (const at of kids[0]!.keys())
         last = visit(
@@ -219,7 +184,7 @@ function changesIn(
           last,
         );
     if (boxless) return last;
-    if (!boxes.some(areaOf)) return before;
+    if (!boxes.some(hasArea)) return before;
     // Whether it starts as far from one edge of what is before it in every copy.
     const holds = (start: "left" | "top", end: "right" | "bottom") =>
       [start, end].some(
@@ -235,7 +200,7 @@ function changesIn(
         (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))))
     ) {
       const drawn = room();
-      if (drawn.length) looks.splice(look, Infinity, spanOf(drawn));
+      if (drawn.length) looks.splice(look, Infinity, union(drawn));
     }
     return boxes;
   };
@@ -251,44 +216,24 @@ function changesIn(
 const TALL = 220;
 const ROOM = 14;
 
-/** Hang `copies` of a playground in `frames`, one each, placed as it is, and say whether
- *  they show anything. */
+/** Show in `frames` what differs between `copies` of a playground, each in its own frame's
+ *  page, and say whether anything does. */
 export function hang(
-  { around, inline }: ReturnType<typeof placeOf>,
   frames: readonly HTMLElement[],
   copies: readonly HTMLElement[],
 ): boolean {
-  const sheets = [...pageSheets(), sheetOf(STILL)];
-  const stages = copies.map((copy, at) => {
-    const screen = document.createElement("div");
-    const root = screen.attachShadow({ mode: "closed" });
-    root.adoptedStyleSheets = sheets;
-    const stage = document.createElement("div");
-    stage.className = "lf-playground-stage";
-    copy.style.cssText += `;margin: 0; inline-size: ${inline}px;`;
-    stage.append(
-      around.reduce((inner, shell) => {
-        const outer = shell.cloneNode() as HTMLElement;
-        outer.append(inner);
-        return outer;
-      }, copy),
-    );
-    root.append(stage);
-    frames[at]!.replaceChildren(screen);
-    return stage;
-  });
-  const corners = stages.map((stage) => stage.getBoundingClientRect());
+  const corners = copies.map((copy) => copy.getBoundingClientRect());
   let changes = changesIn(copies, corners, false);
   if (!changes.length) changes = changesIn(copies, corners, true);
   if (!changes.length) return false;
 
   // The preview, and the room that keeps what stands at its edge clear of the frame.
-  const all = spanOf(
+  const all = union(
     copies.flatMap((copy, at) =>
       boxesOf(
         partsOf(copy),
         partsOf(copy).map(() => corners[at]!),
-      ).filter(areaOf),
+      ).filter(hasArea),
     ),
   );
   const whole = {
@@ -312,31 +257,33 @@ export function hang(
   // The first change, and each later one that leaves it at least half as large. One far off,
   // such as a caption, would shrink both to nothing.
   const part = changes.reduce((sofar, next) => {
-    const both = spanOf([sofar, next]);
+    const both = union([sofar, next]);
     return scaleOf(both) * 2 < scaleOf(changes[0]!) ? sofar : both;
   });
   const scale = scaleOf(part);
   const tall = Math.min(
     TALL,
     tallOf(whole) * scale,
+    innerHeight * scale,
     Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
   );
   // The window on each copy: about the middle of what changes, and within the preview.
+  const [across, down] = [wide / scale, tall / scale];
   const x = Math.max(
     whole.left,
-    Math.min((part.left + part.right - wide / scale) / 2, whole.right - wide / scale),
+    Math.min((part.left + part.right - across) / 2, whole.right - across),
   );
   const y = Math.max(
     whole.top,
-    Math.min(
-      (part.top + part.bottom - tall / scale) / 2,
-      part.top - ROOM,
-      whole.bottom - tall / scale,
-    ),
+    Math.min((part.top + part.bottom - down) / 2, part.top - ROOM, whole.bottom - down),
   );
-  for (const [at, stage] of stages.entries()) {
+  for (const [at, copy] of copies.entries()) {
+    const page = copy.ownerDocument.defaultView!;
+    const [left, top] = [corners[at]!.left + x, corners[at]!.top + y];
+    page.scrollTo({ left, top, behavior: "instant" });
     frames[at]!.style.blockSize = `${tall}px`;
-    stage.style.transform = `scale(${scale}) translate(${-x}px, ${-y}px)`;
+    (page.frameElement as HTMLElement).style.transform =
+      `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
   }
   return true;
 }

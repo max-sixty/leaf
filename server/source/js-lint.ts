@@ -46,14 +46,6 @@ const VENDOR_REVEAL_IMPORTS: ReadonlySet<string> = new Set([
   "HtmlCommand",
 ]);
 
-const isClosedRoot = (node: unknown): boolean =>
-  isAstNode(node) &&
-  node.type === "ObjectExpression" &&
-  (node["properties"] as ReadonlyArray<AstNode>).some(
-    ({ key, value }) =>
-      isAstNode(key) && key["name"] === "mode" && stringValue(value) === "closed",
-  );
-
 const isFunctionNode = (node: AstNode): boolean =>
   node.type === "FunctionDeclaration" ||
   node.type === "FunctionExpression" ||
@@ -419,7 +411,7 @@ const formatJsLintText = (
     case "js-widget-component":
       return v["kind"] === "lit-class"
         ? `${file}:${line}: write drawing widgets with \`defineWidget\` rather than \`${String(v["name"])}\``
-        : `${file}:${line}: widgets draw in light DOM via \`defineWidget\`; use \`shadowStage\` when wrapping a library that requires a shadow root, and \`attachShadow({ mode: "closed" })\` only for a picture of content that stands elsewhere, since the user can't comment on what is in it`;
+        : `${file}:${line}: widgets draw in light DOM via \`defineWidget\`; use \`shadowStage\` when wrapping a library that requires a shadow root`;
     case "js-widget-state":
       return `${file}:${line}: keep persistent user state in Leaf (\`verbs\` + \`RecordAction\`) and tab view state in \`kept\` members rather than \`${String(v["name"])}\``;
     case "js-widget-keyboard":
@@ -715,11 +707,8 @@ export const lintJs = (
         }
       }
 
-      // js-widget-component (`attachShadow`). Leaf dresses and watches a stage so that
-      // the user can comment on its words and move through its controls, and an open root
-      // made any other way shows words Leaf can't reach. A closed root says that nobody
-      // reaches in, as is right for a picture of content that stands elsewhere.
-      if (isPackage && propName === "attachShadow" && !args.some(isClosedRoot)) {
+      // js-widget-component (`attachShadow`)
+      if (isPackage && propName === "attachShadow") {
         add("js-widget-component", line, {
           kind: "attach-shadow",
           name: "attachShadow",

@@ -6,8 +6,8 @@
    comes to draws it afresh: Effect UI places a node only in the view that draws it, and a
    widget draws its own outlet (the maintainer's pick).
 
-   The box draws what box.js holds, and says what the user did there (`BoxEvents`), each
-   event one entry of the acts (`acts`). It draws its field while it stands open, whose
+   The box draws what box.js holds, and says what the user did there (`BoxMessage`),
+   which `BoxAct` does. It draws its field while it stands open, whose
    editor takes up the words, caret and undo history the last held
    (records/comment-field.js, `CommentField`), so an empty page builds no editor.
 
@@ -30,9 +30,9 @@
    floating frame reserves, which only the floating presentation has. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
-
   Effect,
   Equal,
   Html,
@@ -46,11 +46,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { anchorKey } from "../../base/anchor-coordinate.js";
-import {                readAtom } from "../../base/state-atom.js";
+
 import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
-import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -68,36 +66,24 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField,                   } from "../../records/comment-field.js";
 import { leaveCommand } from "../../records/dialog-opening.js";
 import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
-
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
-
 import { Margin } from "../overlay.js";
-import { boxChoices, reactOnBox } from "../reactions.js";
+import { boxChoices, reactHere } from "../reactions.js";
 import {
   box,
+  boxAnchor,
   boxDraftAtom,
-  closeOptions,
+  boxField,
+  CommentBox,
   commentKeys,
   commentSeatAtom,
-  draftNow,
   placement,
   responseOffer,
-  restingOn,
-  stood,
+  resting,
+  standsBy,
 } from "./box.js";
-import {
-  admits,
-  commentOnTarget,
-  leaveOptions,
-  refuseSeat,
-  saveWords,
-  send,
-  standBox,
-  toggleOptions,
-  toggleSuggest,
-} from "./box-acts.js";
 import { Draw } from "./drawing.js";
 import { drawingPicture } from "./drawing-context.js";
 
@@ -114,18 +100,17 @@ const COMMENT_FIELD = "lf-comment-field";
 
 // The name of what `anchor` points at, as the box says it, without the section sign a
 // heading's name starts with.
-const targetName = (get          , anchor        , about               ) =>
-  inlineText(anchorLabelWith(get, anchor, about)).replace(/^§\s*/, "");
+const targetName = (label        ) => label.replace(/^§\s*/, "");
 // The face the box rests with beside its resting target: the target's name, the words of
 // a draft kept there, since `c` opens the box on them, and the keys that open it.
 const restFace = (get          ) => {
-  const target = get(restingOn.atom);
+  const target = get(resting);
   const key = target ? commentKeys(get).join(" ") : "";
   if (!target || !key) return null;
   const ctx = anchoredCommentBoxCtx(target.anchor);
   const draft = get(draftsAtom).find(({ context }) => context === ctx);
   return {
-    label: targetName(get, target.anchor, null),
+    label: targetName(inlineText(anchorLabelWith(get, target.anchor, null))),
     words: draft ? draftWords(draft, get) : "",
     key,
   };
@@ -140,10 +125,9 @@ const openBox = (get          ) => {
   const draft = get(boxDraftAtom);
   if (!on || !draft) return null;
   const { anchor, about, suggest, drawing } = draft;
-  const label = anchor ? targetName(get, anchor, about) : "";
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
-    label,
+    label: targetName(quote),
     quote,
     suggest,
     reactions: offlineInteractive
@@ -167,17 +151,14 @@ const openBox = (get          ) => {
 };
 const boxAtom = Atom.make((get) => {
   const { on } = get(box.atom);
-  const resting = get(restingOn.atom);
-  const at = on ?? resting;
+  const at = on ?? get(resting);
   const target = at?.anchor?.element ? elementById(at.anchor.element) : null;
   const placed = get(placement.atom)?.placed;
   return {
     open: openBox(get),
     rest: restFace(get),
     offer: responseOffer(get),
-    // What the floating box stands by (`FloatingPlace`): the open box's draft, else the
-    // target it rests at.
-    subject: on ? on.draft : resting ? anchorKey(resting.anchor) : null,
+    subject: standsBy(get),
     // The plane the box paints in, its target's.
     plane: at && (target && inChrome(target) ? "chrome" : "page"),
     // Whether the floating box stands under what it is about.
@@ -205,8 +186,8 @@ const DrawingShelf = UiAtom.share(
 
 /** What the user did in the box: a press on the box at rest; its field's words, sends and
  *  the drawing's presses in its shelf; and Other responses, opened by the ⋯ with the
- *  pointer or key it names, closed, left, or answered. */
-const BoxEvents = UiSchema.TaggedEnum({
+ *  pointer or key it names, walked, closed, left, or answered. */
+const BoxMessage = UiSchema.TaggedEnum({
   PressedRest: {},
   Edited: { draft: Schema.String, value: Schema.String },
   Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
@@ -217,58 +198,57 @@ const BoxEvents = UiSchema.TaggedEnum({
   LeftOptions: {},
   PressedSuggest: {},
   PressedReaction: { emoji: Schema.String },
+  SteppedOption: { binding: Schema.String },
+  ReachedReactions: {},
 });
-
-
-
-
-
-const acts
-
-
-
-
-  = {
-  // A press on the box at rest, which leaves focus on its target until the press opens
-  // the field.
-  PressedRest: () => {
-    const target = restingOn.peek();
-    if (target) commentOnTarget(target);
-  },
-  Edited: ({ draft, value }) => saveWords(draft, value),
-  Sending: ({ raw, alternate, lands }, { threads }) =>
-    void send(raw, { alternate, lands }, threads),
-  // Taking the last stroke off returns the user to the words.
-  UndidStroke: (_event, { draw }) => {
-    draw.undo(draftNow()?.anchor ?? null);
-    const input = stood.peek()?.input;
-    if (input && !draftNow()?.drawing) focusDestination(input, "return");
-  },
-  RemovedDrawing: (_event, { draw }) => draw.remove(draftNow()?.anchor ?? null),
-  PressedTrigger: ({ method }) => toggleOptions(method),
-  ClosedOptions: () => closeOptions(),
-  LeftOptions: () => leaveOptions(readAtom),
-  PressedSuggest: toggleSuggest,
-  PressedReaction: ({ emoji }, { threads }) => reactOnBox(emoji, threads),
-};
-class Hear extends Command.Service      ()("leaf/AnchoredCommentBox.hear", {
-  args: { event: BoxEvents },
-}) {}
-/** What the user did in the box, done by the acts above, with the page's thread acts that
- *  a send and a reaction post by, for as long as the document's root stands. */
-export const boxActsLayer = Hear.toLayer(
-  Effect.gen(function* () {
-    const { threadActions: threads } = yield* ThreadActions;
-    const services = { threads, draw: yield* Draw };
-    return ({ event }) =>
-      Effect.sync(() =>
-        (acts[event._tag]                                                     )(
-          event,
-          services,
-        ),
-      );
-  }),
-);
+/** Does what the user did, but for the steps the view takes itself. */
+export class BoxAct extends Command.Service        ()("leaf/AnchoredCommentBox.act", {
+  args: { message: BoxMessage },
+}) {
+  static          layer = this.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const { threadActions: threads } = yield* ThreadActions;
+      const comment = yield* CommentBox;
+      const draw = yield* Draw;
+      const get           = (atom) => registry.get(atom);
+      const act = (message                             )          => {
+        switch (message._tag) {
+          // The box at rest leaves focus on its target until the press opens the field.
+          case "PressedRest": {
+            const target = get(resting);
+            return target && comment.commentOn(target);
+          }
+          case "Edited":
+            return comment.saveWords(message.draft, message.value);
+          case "Sending":
+            return comment.send(message.raw, message, threads);
+          // Taking the last stroke off returns the user to the words.
+          case "UndidStroke": {
+            draw.undo(boxAnchor(get));
+            const input = get(boxField);
+            return input && !get(boxDraftAtom)?.drawing
+              ? focusDestination(input, "return")
+              : null;
+          }
+          case "RemovedDrawing":
+            return draw.remove(boxAnchor(get));
+          case "PressedTrigger":
+            return comment.toggleOptions(message.method);
+          case "ClosedOptions":
+            return comment.closeOptions();
+          case "LeftOptions":
+            return comment.leaveOptions();
+          case "PressedSuggest":
+            return comment.toggleSuggest();
+          case "PressedReaction":
+            return reactHere(message.emoji, boxAnchor(get), { threads, comment });
+        }
+      };
+      return ({ message }) => Effect.sync(() => void act(message));
+    }),
+  );
+}
 
 /** Whether the box stands open, which the chrome reads to hear a close put the box away
  *  (document-root.js, `ChromeRoot`). The chrome does it rather than the box, since a box
@@ -280,57 +260,23 @@ export const BoxStands = UiAtom.share(
 );
 /** Hands on the user whom the close that put the box away let go of. The draw took the
  *  field that held them, so the landing names no layer to blur. */
-export const LeaveBox = leaveCommand(
-  "AnchoredCommentBox.leave",
-  () => box.peek().leaving,
-);
+export const LeaveBox = leaveCommand("AnchoredCommentBox.leave", () => {
+  const at = box.peek();
+  return at.on ? null : at.leaving;
+});
 
-// The box's field stands, once its `.lf-anchored-comment-box-draft` wrapper is drawn with
-// it: an outlet judges whether it takes the box, and one that turns it away leaves it at
-// its home.
-const StandBox = Mount.make(
-  "AnchoredCommentBox.standBox",
-  { args: { inline: Schema.Boolean } },
-  (wrapper             , { inline }) =>
-    Effect.gen(function* () {
-      const element =
-        wrapper.closest             (".lf-anchored-comment-box") ?? wrapper;
-      const input = wrapper.querySelector                          (
-        `:scope ${TEXT_FIELD}`,
-      );
-      if (inline && !admits(element)) refuseSeat(element);
-      else if (input)
-        yield* Effect.acquireRelease(
-          Effect.sync(() => standBox(element, input, inline)),
-          (go) => Effect.sync(go),
-        );
-      return Component.noop;
-    }),
-);
-// The floating box's placement, which the overlay makes for it as the box stands and lets
-// go of as it goes. A draw that gives the box another subject has it stand afresh, which
-// supersedes a placement still under way, and one that leaves it none lets go of where it
-// stood, so the box stands where it stood until the draw that closes or moves it; the same
-// subject drawn again changes nothing.
+// The overlay places the floating box for as long as it stands. A draw that gives the box
+// another subject, or none, tells the placement, so the box stands where it stood until
+// then.
 const FloatingPlace = Mount.make(
   "AnchoredCommentBox.float",
   { args: { subject: Schema.NullOr(Schema.String) } },
-  (element             , first, changes) =>
+  (element             , _first, changes) =>
     Effect.gen(function* () {
       const { placeComment } = yield* Margin;
-      const placement = yield* Effect.acquireRelease(
-        Effect.sync(() => placeComment(element)),
-        ({ letGo }) => Effect.sync(letGo),
-      );
-      let standing = first.subject;
+      const stand = yield* placeComment(element);
       return yield* Stream.runForEach(changes, ({ subject }) =>
-        Effect.sync(() => {
-          if (subject === standing) return;
-          standing = subject;
-          if (subject === null) return placement.clear();
-          placement.restart();
-          placement.place();
-        }),
+        Effect.sync(() => stand(subject)),
       ).pipe(Effect.as(Component.noop));
     }),
 );
@@ -339,13 +285,7 @@ const FloatingPlace = Mount.make(
 // The box
 // ---------------------------------------------------------------------------
 
-const BoxMessage = UiSchema.TaggedEnum({
-  Did: { event: BoxEvents },
-  // A key of Other responses while they stand open.
-  PressedKey: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
-});
 
-const did = (event           ) => BoxMessage.Did({ event });
 
 
 
@@ -460,8 +400,24 @@ const optionKeys = (h   , reactions                      ) => {
       does: "runs",
     },
   ];
-  const pressed = ({ command, binding }                                             ) =>
-    BoxMessage.PressedKey({ command, binding });
+  // A digit presses its reaction as a pointer would, and an arrow steps on.
+  const pressed = ({
+    command,
+    binding,
+  }
+
+
+   ) => {
+    if (command === "response.close") return BoxMessage.ClosedOptions();
+    if (command === "reaction.open") return BoxMessage.ReachedReactions();
+    if (command === "response.move" && binding)
+      return BoxMessage.SteppedOption({ binding });
+    const chip =
+      command === "response.reaction.choose"
+        ? reactions?.chips[Number(binding) - 1]
+        : null;
+    return chip ? BoxMessage.PressedReaction({ emoji: chip.emoji }) : undefined;
+  };
   return [
     KeyScopeRows(h, {
       key: "options-keys",
@@ -533,14 +489,14 @@ const field = (
       },
     },
     onEmit: {
-      Edited: ({ value }) => did(BoxEvents.Edited({ draft: open.draft, value })),
+      Edited: ({ value }) => BoxMessage.Edited({ draft: open.draft, value }),
       RequestedSend: ({ raw, alternate, lands }) =>
-        did(BoxEvents.Sending({ raw, alternate, lands })),
+        BoxMessage.Sending({ raw, alternate, lands }),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,
-      RequestedUndoStroke: () => did(BoxEvents.UndidStroke()),
-      RequestedRemoveDrawing: () => did(BoxEvents.RemovedDrawing()),
+      RequestedUndoStroke: () => BoxMessage.UndidStroke(),
+      RequestedRemoveDrawing: () => BoxMessage.RemovedDrawing(),
     },
     slots: {
       trailing: actionPress(
@@ -558,16 +514,14 @@ const field = (
             .on(
               "click",
               ({ pointerType }) =>
-                did(
-                  BoxEvents.PressedTrigger({
-                    method:
-                      pointerType === ""
-                        ? "keyboard"
-                        : pointerType === "touch" || pointerType === "pen"
-                          ? pointerType
-                          : "mouse",
-                  }),
-                ),
+                BoxMessage.PressedTrigger({
+                  method:
+                    pointerType === ""
+                      ? "keyboard"
+                      : pointerType === "touch" || pointerType === "pen"
+                        ? pointerType
+                        : "mouse",
+                }),
               { preventDefault: "always" },
             ),
       ),
@@ -586,23 +540,12 @@ export const AnchoredCommentBox = Html.component({
   reads: { box: BoxReading, drawing: DrawingShelf },
 }).make({
   init: () => null,
-  update: {
-    Did: ($, { event }) => $.run(Hear.make({ event })),
-    // A digit presses its reaction as a pointer would, and an arrow steps on.
-    PressedKey: ($, { command, binding }) => {
-      if (command === "response.close")
-        return $.run(Hear.make({ event: BoxEvents.ClosedOptions() }));
-      if (command === "response.move" && binding)
-        return $.run(StepOption.make({ binding }));
-      if (command === "reaction.open")
-        return $.run(HtmlCommand.focus(ReactionsRef, noop));
-      const chip =
-        command === "response.reaction.choose" &&
-        $.reads.box.open?.reactions?.chips[Number(binding) - 1];
-      return chip
-        ? $.run(Hear.make({ event: BoxEvents.PressedReaction({ emoji: chip.emoji }) }))
-        : $.model;
-    },
+  update: ($, message) => {
+    if (message._tag === "SteppedOption")
+      return $.run(StepOption.make({ binding: message.binding }));
+    if (message._tag === "ReachedReactions")
+      return $.run(HtmlCommand.focus(ReactionsRef, noop));
+    return $.run(BoxAct.make({ message }));
   },
   view: (h) => {
     const { surface } = h.props;
@@ -638,7 +581,6 @@ export const AnchoredCommentBox = Html.component({
             .key(`draft:${open.draft}`)
             .class("lf-ui lf-anchored-comment-box-draft")
             .attr("id", "lf-anchored-comment-box-draft")
-            .onMount(StandBox({ inline: surface === "inline" }))
             .children(
               // Never shown: the words the field's description reads (`field`). lf-ui on
               // the element itself, since "which section is this in" is asked as
@@ -661,7 +603,7 @@ export const AnchoredCommentBox = Html.component({
         .attr("tabindex", "-1")
         .attr("aria-description", rest?.label ? `Comment on ${rest.label}` : undefined)
         .on("mousedown", () => undefined, { preventDefault: "always" })
-        .on("click", did(BoxEvents.PressedRest()))
+        .on("click", BoxMessage.PressedRest())
         .onMount(TitleWhereCut({}))
         .children(
           rest
@@ -699,13 +641,11 @@ export const AnchoredCommentBox = Html.component({
         onEmit: {
           RequestedOpen: () => undefined,
           // The options stay open while the user goes back to the box's field, and go as
-          // focus leaves the box (box-acts.js, `leaveOptions`).
+          // focus leaves the box (box.js, `leaveOptions`).
           RequestedClose: ({ reason }) =>
-            did(
-              reason === "focus-out"
-                ? BoxEvents.LeftOptions()
-                : BoxEvents.ClosedOptions(),
-            ),
+            reason === "focus-out"
+              ? BoxMessage.LeftOptions()
+              : BoxMessage.ClosedOptions(),
           Settled: () => undefined,
         },
         view: (popover) =>
@@ -730,7 +670,7 @@ export const AnchoredCommentBox = Html.component({
                   )
                     .key("suggest")
                     .attr("hidden", offer.suggest ? undefined : "")
-                    .on("click", did(BoxEvents.PressedSuggest())),
+                    .on("click", BoxMessage.PressedSuggest()),
                   reactions
                     ? (offer.open?.focus === "reaction"
                         ? popover.initialFocus(reactionList)
@@ -749,14 +689,14 @@ export const AnchoredCommentBox = Html.component({
                               reactions.does === "runs" ? undefined : "true",
                             )
                             .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
-                            .on("click", did(BoxEvents.PressedReaction({ emoji }))),
+                            .on("click", BoxMessage.PressedReaction({ emoji })),
                         ),
                         reactions.chips.map(({ emoji }) =>
                           KeyScopeHere(h, {
                             key: `keys:${emoji}`,
                             props: { scope: reactionScope(emoji, reactions.does) },
                             onEmit: {
-                              Pressed: () => did(BoxEvents.PressedReaction({ emoji })),
+                              Pressed: () => BoxMessage.PressedReaction({ emoji }),
                             },
                           }),
                         ),

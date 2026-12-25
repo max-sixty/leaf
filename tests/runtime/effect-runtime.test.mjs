@@ -307,7 +307,7 @@ const floatingPanel = (register = () => () => {}) =>
     moveThread: () => {},
     supplyClearance: () => () => {},
     resumeDraft: () => Promise.resolve(),
-    commentOnTarget: () => {},
+    comment: { commentOn: () => {} },
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });

@@ -17,7 +17,7 @@ import {
 import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
 import type { PlanStepProps } from "./work-list-view.js";
-import { Atom, Option } from "/vendor/effect-ui.js";
+import { Atom, type Context, Option } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf, type WordPart } from "../base/voice.js";
@@ -27,7 +27,7 @@ import type { createUndo } from "../records/undo.js";
 import type { createWorkListActions } from "../state/work-list-api.js";
 import { inlineText, joinInline, type Inline } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
-import { commentOnTarget } from "../annotations/composing/box-acts.js";
+import type { CommentBox } from "../annotations/composing/box.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -269,10 +269,12 @@ const walkedStop = (get: AtomRead = readAtom) => {
 };
 
 export function createWorkLists({
+  commentOn,
   workListActions,
   withdraw,
   hasPrimaryReader,
 }: {
+  commentOn: Context.Service.Shape<typeof CommentBox>["commentOn"];
   workListActions: ReturnType<typeof createWorkListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   // Whether the page's threads are drawn by the panel's own reader (thread.js).
@@ -842,7 +844,7 @@ export function createWorkLists({
       const node = elementById(target);
       const at = node ? aimTargetAt(node) : null;
       closePanel();
-      if (at) commentOnTarget(at);
+      if (at) commentOn(at);
     });
   const show = (key: string) => arrive(key, closePanel);
   function undo(key: string) {

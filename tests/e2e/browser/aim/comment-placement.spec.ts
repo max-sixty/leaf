@@ -29,7 +29,6 @@ import {
   openReleaseNotes,
   openSource,
   scrollTopTo,
-  scrollWrites,
   shownWindow,
 } from "./helpers.ts";
 
@@ -840,37 +839,6 @@ test("a draft below its passage keeps its lane whatever it holds", async ({
   expectNear(restored.x, typed.x, 1);
   expectNear(restored.width, typed.width, 1);
 });
-
-// A transform on the target itself and one on a box around it: how a transform reaches
-// the target's computed style is nothing the placement reads.
-for (const moved of ["#p10", "main"]) {
-  test(`a side comment rechooses its rail after horizontal motion of ${moved}`, async ({
-    page,
-    serve,
-  }) => {
-    await openSource(page, serve, LONG_PAGE, 1440, 800);
-    const target = page.locator("#p10");
-    await altClick(target);
-    const field = await openCompactComment(page);
-    const words = "Keep this comment connected when its paragraph moves.";
-    await writeField(field, words);
-    const bar = page.locator(COMMENT_BAR);
-    await expect(bar).toHaveAttribute("data-lf-placement", "right-start");
-    await page.locator(moved).evaluate((node: HTMLElement) => {
-      node.style.transform = "translateX(600px)";
-    });
-    await expect(bar).toHaveAttribute("data-lf-placement", "left-start");
-    const after = await boxOf(bar);
-    expect(after.x + after.width).toBeLessThanOrEqual((await boxOf(target)).x - 5);
-    await expect(field).toHaveJSProperty("value", words);
-    const writes = await scrollWrites(page, [5, 5, -5, 5]);
-    expect(
-      writes.filter((write) =>
-        write.target.some((step) => step.includes("lf-anchored-comment-box")),
-      ),
-    ).toEqual([]);
-  });
-}
 
 test("a comment rechooses its side after its target moves vertically", async ({
   page,

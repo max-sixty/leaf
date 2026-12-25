@@ -1,5 +1,5 @@
 /* Where a comment's surfaces stand: the comment box the user types in
-   (annotations/composing/box-acts.js) and the thread card the sent comment becomes
+   (annotations/composing/box.js) and the thread card the sent comment becomes
    (margin-card.js). They are one comment at two moments, so one rule places
    both, and Send changes the surface without moving the place. What a reader sees
    them do is stated rule by rule in `placement-rules.json`, beside this module; this

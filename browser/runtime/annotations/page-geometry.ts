@@ -23,7 +23,7 @@
  * browser moves them with every scroll, so a scroll finds nothing to write unless it
  * changed what the paint stands over.
  */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { invalidate, invalidation } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -31,59 +31,36 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
-import { box } from "./composing/box.js";
-import { refreshBox } from "./composing/box-acts.js";
 
 export const pageMoved = invalidation();
 export const pageLaidOut = invalidation();
 /** The usable reading boundary changed shape (`refreshLayout`). */
 export const roomChanged = invalidation();
 
-// The one placement frame of the floating comment box.
-let boxFrame = 0;
 const pageScrolled = () => {
   invalidate(pageMoved);
   geometryChanged();
 };
-// The box follows a scroll and a shift in the next frame's pass.
-const queueBox = () => {
-  if (boxFrame || !box.peek().on) return;
-  boxFrame = nextRender(() => {
-    boxFrame = 0;
-    refreshBox();
-  });
-};
-const shift = () => {
-  pageScrolled();
-  invalidate(pageLaidOut);
-};
 /** Layout moved what the page's paint and floating chrome stand on. */
 export const pageShifted = () => {
-  shift();
-  queueBox();
+  pageScrolled();
+  invalidate(pageLaidOut);
 };
 /** The usable reading boundary changed shape, by a resize, a body width change or a
  *  revision swap: floating controls live in the viewport plane, so they are placed again
  *  against their durable anchors at once, so none overhangs the shell. */
-export function refreshLayout() {
-  if (boxFrame) cancelRender(boxFrame);
-  boxFrame = 0;
-  invalidate(roomChanged);
-  refreshBox();
-  shift();
-}
+export const refreshLayout = () =>
+  Atom.batch(() => {
+    invalidate(roomChanged);
+    pageShifted();
+  });
 
 /** The doors, for as long as a live page's root stands. */
 export const pageGeometryLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     // Scroll does not bubble: one door hears the root, nested page scrollers such as
     // boards and code blocks, and scrollers inside a widget's shadow stage.
-    yield* registered(() =>
-      watchScrolls(() => {
-        pageScrolled();
-        queueBox();
-      }),
-    );
+    yield* registered(() => watchScrolls(pageScrolled));
     const signal = yield* Effect.abortSignal;
     document.addEventListener(LAYOUT, pageShifted, { signal });
     addEventListener("resize", refreshLayout, { passive: true, signal });
@@ -109,9 +86,8 @@ export const pageGeometryLayer = Layer.effectDiscard(
       layoutSizes.observe(document.body);
       return () => {
         layoutSizes.disconnect();
-        cancelRender(boxFrame);
         cancelRender(widthFrame);
-        boxFrame = widthFrame = 0;
+        widthFrame = 0;
       };
     });
   }),

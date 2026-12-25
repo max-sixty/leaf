@@ -32,7 +32,7 @@ import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { PageNavigation } from "../../host/app-services.js";
-import type { Anchor } from "../../readings/anchor-resolution.js";
+import type { Anchor, CapturedAnchor } from "../../readings/anchor-resolution.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
@@ -59,6 +59,19 @@ const drawn = (sel: Selection | null): sel is Selection =>
 export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
+};
+export type Quoted = Anchor & { quote: string };
+/** Whether a selection stores page words: even a one-character quote carries its section
+ *  and exact context, so the resolver finds its occurrence without guessing from length. */
+export const hasQuote = (anchor: Anchor | CapturedAnchor | null): anchor is Quoted =>
+  Boolean(anchor?.quote?.trim());
+/** The words selected on the page, as the passage a comment on them quotes, or null while
+ *  none are or anchoring can't quote them yet. */
+export const selectedWords = (get: AtomRead) => {
+  get(selectionAtom);
+  const selection = anchoringIsReady(get) ? pageSelection() : null;
+  const anchor = selection && selectionAnchor(selection);
+  return hasQuote(anchor) ? anchor : null;
 };
 // Whether the page holds a selection of its words, as the browser has it now; a reading
 // through `get` reads it again as the selection moves (dom/native-selection.js,

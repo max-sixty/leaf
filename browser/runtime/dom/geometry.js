@@ -1206,7 +1206,7 @@ export const seenAtRest = (node                 ) =>
 
 // Whether `box` stands wholly above or below the visible viewport, where none of it is
 // in front of the user. It answers for a box with no height too, such as an empty
-// outlet a comment box would stand in (annotations/composing/box-acts.js, `admits`).
+// outlet a comment box would stand in (annotations/composing/box.js, `admits`).
 export function outOfWindow({ top, bottom }     ) {
   const { offsetTop, height } = visibleWindow();
   return bottom <= offsetTop || top >= offsetTop + height;

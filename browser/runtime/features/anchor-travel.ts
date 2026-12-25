@@ -579,14 +579,13 @@ function createAnchorTravel({
 
   // A remembered editor starts from its authored place, before a hidden editor is
   // materialized. Its owner opens without focus; the ordinary arrival owns surface
-  // clearance, disclosure, presentation, caret and reading placement. A materializer
-  // may return its keyed focus-handoff release, retired after this landing. Opening
-  // supplies geometry without moving the viewport: the final arrival places editor and
-  // passage together, taking over any scroll still in progress. With
-  // `onFrame`, the arrival puts the user on the box the editor stands in rather than in
-  // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
-  // the editor drops them (annotations/composing/box-acts.js, `commentOnTarget`), so the box is
-  // where the user is and where `c` writes.
+  // clearance, disclosure, presentation, caret and reading placement. Opening supplies
+  // geometry without moving the viewport: the final arrival places editor and passage
+  // together, taking over any scroll still in progress. With `onFrame`, the arrival
+  // puts the user on the box the editor stands in rather than in it (`frame`), and
+  // answers with that box. Words selected elsewhere go, as focusing the editor drops
+  // them (annotations/composing/box.js, `commentOn`), so the box is where
+  // the user is and where `c` writes.
   function arriveEditor(
     resolve: () => EditorDestination | null | undefined,
     {
@@ -609,7 +608,6 @@ function createAnchorTravel({
         // An editor opened where the user stands (`travel: false`) is no departure.
         const departure = travel ? prepareNavigationStep() : null;
         departure?.plan(destination.where);
-        let release = () => {};
         yield* arrive(
           () => {
             const current = resolve();
@@ -644,11 +642,7 @@ function createAnchorTravel({
             present: Effect.promise(async () => {
               const current = resolve();
               if (!current) return;
-              if (current.open)
-                mayArrive.handoff(() => {
-                  const opened = current.open?.();
-                  if (opened) release = opened;
-                });
+              if (current.open) mayArrive.handoff(() => current.open?.());
               await current.present?.();
               // Stepping onto a draft frame leaves any open margin card before history
               // records the new entry, so the entry carries no stale `?thread=`.
@@ -658,7 +652,7 @@ function createAnchorTravel({
               }
             }),
           },
-        ).pipe(Effect.ensuring(Effect.sync(() => release())));
+        );
         if (!mayArrive()) return undefined;
         const arrived = resolve();
         return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;

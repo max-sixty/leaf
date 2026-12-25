@@ -66,23 +66,16 @@ import { ThreadsHere } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
+  boxField,
   boxHoldsWork,
+  CommentBox,
   commentKeys,
   commentSeatAtom,
   placement,
   responseOffer,
-  restingOn,
-  restOn,
-  stood,
+  resting,
 } from "./box.js";
-import {
-  commentOnTarget,
-  focusBox,
-  letGoOfRest,
-  putAway,
-  toggleOptions,
-} from "./box-acts.js";
-import { selectsPageWords } from "./capture.js";
+import { selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
 import {
   barePassage,
@@ -92,7 +85,6 @@ import {
   holdsSelectedWords,
   offeredWords,
   pressSelecting,
-  selectedWords,
 } from "./page-selection.js";
 
 /** The page's own comment field, the floating panel's, which the panel opens. */
@@ -101,8 +93,10 @@ export class PageField extends Context.Service
 
  ()("leaf/PageField") {}
 
-// What a destination's press acts by: the page's field, and the thread acts that open a
-// thread's reply.
+
+// What a destination's press acts by: the comment box, the page's field, and the thread
+// acts that open a thread's reply.
+
 
 
 
@@ -140,7 +134,7 @@ function focusedPlace(get          , here      , now         ) {
 }
 function commentDestination(get          , threads      , now = false)              {
   const anchor = boxAnchor(get);
-  const field = get(stood.atom)?.input ?? null;
+  const field = get(boxField);
   // Words selected on the page outrank where the user stands, and a comment on them opens
   // beside them. The box standing for those words carries c: the panel's field while it
   // quotes them, or the box beside them. Words a mouse is still selecting have no box,
@@ -157,7 +151,7 @@ function commentDestination(get          , threads      , now = false)          
           return holdsDraft(get, PAGE_DRAFT) ? null : pageField();
         return sameAnchor(words, anchor) ? field : null;
       },
-      go: () => commentOnWords(),
+      go: ({ comment }) => commentOnWords(comment),
     };
   const { here, threadId, reply } = focusedPlace(get, threads, now);
   // The thread drawn with the user's place, such as the card beside it, is one place with
@@ -191,13 +185,13 @@ function commentDestination(get          , threads      , now = false)          
         anchor.quote ? "selection" : kindWord(elementById(anchor.element)) || "element",
       ),
       box: field,
-      go: focusBox,
+      go: ({ comment }) => comment.enter(),
     };
   if (reply || continues)
     return {
       ...commenting("thread"),
       box: reply,
-      go: async ({ threads }) => {
+      go: async ({ comment, threads }) => {
         const at =
           reply ??
           (await threads.threadActions.open(threadId , {
@@ -205,7 +199,7 @@ function commentDestination(get          , threads      , now = false)          
             travel: false,
           }));
         if (!at) return;
-        putAway();
+        comment.standDown();
         landInThread(at);
       },
     };
@@ -216,7 +210,7 @@ function commentDestination(get          , threads      , now = false)          
       ...commenting(here.anchor.datum ? "item" : kindWord(here.element)),
       box: anchor ? null : field,
       rest: here,
-      go: () => commentOnTarget(here),
+      go: ({ comment }) => comment.commentOn(here),
     };
   return {
     ...commenting("page"),
@@ -315,7 +309,7 @@ const boxKeys = Atom.make((get)                      => {
           title: boxHoldsWork(get) ? "close — draft kept" : "close",
           does: options.open ? "unavailable" : "runs",
         },
-        ...(focused(get) === get(stood.atom)?.input
+        ...(focused(get) === get(boxField)
           ? [
               {
                 command: "comment.options",
@@ -347,9 +341,9 @@ const presses                                                          = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
   "comment.page": (_here, { field }) => field.open(),
-  "comment.options": () => toggleOptions(),
-  "comment.box.close": dismissSelection,
-  "selection.dismiss": dismissSelection,
+  "comment.options": (_here, { comment }) => comment.toggleOptions(),
+  "comment.box.close": (_here, { comment }) => dismissSelection(comment),
+  "selection.dismiss": (_here, { comment }) => dismissSelection(comment),
 };
 
 // The draft the box stands on, or last stood on.
@@ -372,7 +366,11 @@ export const commentLayer = Layer.effectDiscard(
       }),
     );
     const here = yield* ThreadsHere;
-    const acting = { field: yield* PageField, threads: yield* ThreadActions };
+    const acting = {
+      comment: yield* CommentBox,
+      field: yield* PageField,
+      threads: yield* ThreadActions,
+    };
     for (const keys of [pageKeysFrom(here), boxKeys])
       yield* registered(() =>
         declareKeys(keys, (row, _scope, binding) => {
@@ -406,7 +404,7 @@ const shownFrom = weakFamily((here      ) =>
       !boxAnchor(get) &&
       !selectsPageWords(get) &&
       !get(openedChangeAtom) &&
-      (!pressHeld(get) || sameTarget(rest, get(restingOn.atom)));
+      (!pressHeld(get) || sameTarget(rest, get(resting)));
     return { hint: { box, label }, rest: rests ? rest : null };
   }).pipe(
     Atom.withEquality       (
@@ -419,9 +417,8 @@ const shownFrom = weakFamily((here      ) =>
 );
 // The box at rest beside `next` while the user can see it, else let go of. The draw that
 // moves it to another target places it there (box-view.js, `FloatingPlace`).
-function letBoxRest(next                           ) {
-  if (!next || !seenRect(next.element, new Map())) return letGoOfRest();
-  restOn(next);
+function letBoxRest(comment         , next                           ) {
+  comment.rest(next && seenRect(next.element, new Map()) ? next : null);
 }
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it
  *  enters, which that box's placeholder says (records/comment-field.js,
@@ -439,6 +436,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const here = yield* ThreadsHere;
+    const comment = yield* CommentBox;
     const reach = reachFrom(here);
     const shown = shownFrom(here);
     let frame = 0;
@@ -464,7 +462,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
         const now = registry.get(shown);
         publishInputHint(now.hint);
         watch(now.rest?.element ?? null);
-        letBoxRest(now.rest);
+        letBoxRest(comment, now.rest);
       } finally {
         frame = 0;
       }
@@ -478,7 +476,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
           frame = 0;
           watch(null);
           publishInputHint(null);
-          letBoxRest(null);
+          letBoxRest(comment, null);
         }),
     );
   }),

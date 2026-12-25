@@ -11,7 +11,7 @@
    opened. Prose keeps the browser's selection, since words are still the way to point at
    words, and a plain click on prose comments on the block it is in. Every comment opened
    while it stands carries `about: "design"`, which is how the agent tells design intent
-   from a remark about the page's words (composing/box-acts.js, `openBox`).
+   from a remark about the page's words (composing/box.js, `open`).
 
    Whether it stands is the page's modes' to say (dom/page-modes.js); the mode's keys, its
    legend and the name under the pointer are views the chrome draws from that reading

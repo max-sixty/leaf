@@ -25,23 +25,24 @@ and the separate chrome roots are gone. The floating panel, the comment box, thr
 opening and navigation, the margin's cards and layout, Versions, page search and the page
 modes have each been rebuilt whole.
 
+`CommentBox` (`annotations/composing/box.ts`) is the comment box's one owner. Its state is
+atoms, every gesture that opens or closes the box goes through the service, and a widget's
+seat is judged before the box moves there.
+
 ## What's left
 
 In order.
 
 1. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
-   `let` state left (the comment box's is `unfollow` and `waiting`, and Design mode's
-   tags are `tags` and `queueTags` in `annotations/design.ts`), unscoped registrations, `getService()` lookups, and imperative `atom-read` sites. A read that
-   something drawn or kept depends on becomes a derived Atom, a view's read or a
+   `let` state left (Design mode's tags are `tags` and `queueTags` in
+   `annotations/design.ts`), unscoped registrations, `getService()` lookups, and
+   imperative `atom-read` sites, which `leaf-dev effect-census` lists by file. A read
+   that something drawn or kept depends on becomes a derived Atom, a view's read or a
    Subscription, and the copy it kept in step goes. A read taken once, as the user acts,
    becomes `registry.get` in the service that does the act. Renaming a read without
-   taking out what it kept in step doesn't count. The census misses two reads of the
-   floating box's `data-lf-placement` attribute in `floating-response.ts`, the size
-   observer's guard and the `ready` that `box-acts.ts` calls. Both should read `placed`.
-2. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
-   synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
-   have a widget seat's reading refuse a comment box before the box moves there
-   (`StandBox`).
+   taking out what it kept in step doesn't count.
+2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
+   into `Layer.effect` only when their internals are rebuilt.
 3. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 

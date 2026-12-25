@@ -194,37 +194,6 @@ export const takeWrites = (page: Page): Promise<ScrollWrite[]> =>
     return writes;
   });
 
-/** Scroll the page by each of `steps`, waiting for every repaint a step queues, and
- *  return each DOM write the scroll caused. The pointer moves off the page's controls
- *  first, so the scroll brings nothing new under it. */
-export async function scrollWrites(
-  page: Page,
-  steps: readonly number[],
-): Promise<ScrollWrite[]> {
-  await page.mouse.move(2, 300);
-  await rendered(page);
-  const start = await page.evaluate(() => {
-    const win = window as WriteWindow;
-    win.lfWrites = [];
-    win.lfWriteStep = null;
-    return document.scrollingElement!.scrollTop;
-  });
-  for (const [index, step] of steps.entries()) {
-    await page.evaluate(
-      ([at, by]) => {
-        (window as WriteWindow).lfWriteStep = at;
-        document.scrollingElement!.scrollBy(0, by);
-      },
-      [index, step] as const,
-    );
-    await rendered(page);
-  }
-  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(
-    start + steps.reduce((sum, step) => sum + step, 0),
-  );
-  return takeWrites(page);
-}
-
 /** Read every pixel of a whole-pixel `clip` of the window, row by row. */
 export async function regionPixels(
   page: Page,

@@ -98,6 +98,24 @@ test.describe("by touch", () => {
     await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
     expect(await page.locator("#scroller").evaluate((node) => node.scrollLeft)).toBe(0);
   });
+
+  test("a stroke's box ends the offer of the words still selected", async ({
+    page,
+    serve,
+  }) => {
+    await openPage(page, (await serve(WORDS)).url);
+    const at = await wordPoint(page.locator("#one"), "needle");
+    await page.mouse.dblclick(at.x, at.y);
+    await page.keyboard.press("w");
+    const offer = page.locator(".lf-fp-row").getByText(/“needle\.?”/);
+    await expect(offer).toBeVisible();
+    await dragOver(page, "two");
+    await page.mouse.up();
+    await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+    await rendered(page);
+    await expect(offer).toHaveCount(0);
+    expect(await page.evaluate(() => String(getSelection()))).toContain("needle");
+  });
 });
 
 test("Escape from a capture opened in the Leaf menu returns the user to the page's control", async ({
@@ -403,21 +421,4 @@ test.describe("a box that stands late", () => {
       await expect(field).toHaveJSProperty("value", "Kept");
     });
   }
-});
-
-test("a stroke's box ends the offer of the words still selected", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(WORDS)).url);
-  const at = await wordPoint(page.locator("#one"), "needle");
-  await page.mouse.dblclick(at.x, at.y);
-  await page.keyboard.press("w");
-  const offer = page.locator(".lf-fp-row").getByText(/“needle\.?”/);
-  await expect(offer).toBeVisible();
-  await dragOver(page, "two");
-  await page.mouse.up();
-  await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
-  await expect(offer).toHaveCount(0);
-  expect(await page.evaluate(() => String(getSelection()))).toContain("needle");
 });

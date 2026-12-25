@@ -85,6 +85,7 @@ import {
   type PageSearchState,
 } from "../../state/page-search.js";
 import { Notifications, type FieldPress } from "../../transport/notifications.js";
+import { CommentBox } from "./box.js";
 import { raiseSelection } from "./page-selection.js";
 import {
   pickerMeasureLayer,
@@ -402,6 +403,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const walk = yield* PageWalk;
       const modes = yield* PageModes;
       const selectMode = yield* SelectMode;
+      const comment = yield* CommentBox;
       const travel = yield* AnchorTravel;
       const say = yield* Notifications;
       // The travel to a match, which running `Effect.void` there stops.
@@ -525,7 +527,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         // clears it.
         landAtReading(renderedParent(first.node));
         selectEnds([first.node, first.start], [last.node, last.end]);
-        raiseSelection();
+        raiseSelection(comment);
         return beginMatchWalk(NEXT_MATCH);
       };
       // Stands the search on the match at `index`, with the user on it where it `lands`.

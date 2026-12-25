@@ -105,9 +105,8 @@ import {
 import { RevisionHost, Versions,                      } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
-import { boxAnchor, commentSeatAtom } from "./annotations/composing/box.js";
-import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.js";
-import { boxActsLayer } from "./annotations/composing/box-view.js";
+import { boxAnchor, CommentBox, commentSeatAtom } from "./annotations/composing/box.js";
+import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
   commentBox,
@@ -313,11 +312,6 @@ const trafficWatchLayer = Layer.effectDiscard(
 );
 // The gestures this tab has sent that the log hasn't answered, read through `get`.
 const pendingEntries = (get          ) => get(runtimeAtoms.unresolved);
-const composition = {
-  open: commentOnTarget,
-  // The outlet the open box stands in, by the id its element wears.
-  outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
-};
 // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
 // until the page has drawn the answer, so no place of the thread takes the gesture's
 // own logged words for news to hold back (records/thread/held-news.js). Every surface
@@ -403,6 +397,7 @@ export function applicationLayer({
       const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
+      const comment = yield* CommentBox;
       const serverClient = yield* ServerClient;
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
@@ -538,8 +533,16 @@ export function applicationLayer({
         read,
         openThread: openPageThread,
       };
-      const threadPresenter = createThreadPresentation({ composition, attachPrimary });
+      const threadPresenter = createThreadPresentation({
+        composition: {
+          open: comment.commentOn,
+          // The outlet the open box stands in, by the id its element wears.
+          outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
+        },
+        attachPrimary,
+      });
       const floatingPanel = createPanel({
+        comment,
         modes,
         read,
         threadActions,
@@ -575,12 +578,12 @@ export function applicationLayer({
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
-            composeThreadAt(caller, datum, commentOnTarget),
+            composeThreadAt(caller, datum, comment.commentOn),
           pressMark: margin.pressMark,
           registerThreadPresentation: threadPresenter.registerThreadPresentation,
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
           // user on the thread it starts as a send from Leaf's own comment box does
-          // (annotations/composing/box-acts.js), with the page left where it stands, and
+          // (annotations/composing/box.js), with the page left where it stands, and
           // only while the user hasn't moved on.
           startThread: (command               ) => {
             const intent = retainUserIntent();
@@ -640,7 +643,7 @@ export function applicationLayer({
         restoreSelectionLayer,
         commentLayer,
         threadKeysLayer,
-        boxActsLayer,
+        BoxAct.layer,
         reactionsLayer,
         writingResume.layer,
         trafficWatchLayer,
@@ -681,7 +684,7 @@ export function applicationLayer({
         }),
         openThreadLayer,
         pressMapItemLayer(actOn),
-        visualActionsLayer(commentOnTarget),
+        visualActionsLayer(comment.commentOn),
         walkKeysLayer(threadWalk, questionWalk.walk),
         pickerLayer,
         searchMarksLayer,
@@ -693,7 +696,7 @@ export function applicationLayer({
                 floatingPanel.yieldToMode();
                 margin.closeCard();
               }
-              standDownBox();
+              comment.standDown();
               putAwayReactions(true);
             }),
           ),

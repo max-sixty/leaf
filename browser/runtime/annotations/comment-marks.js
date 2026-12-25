@@ -105,10 +105,9 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { boxDraftAtom } from "./composing/box.js";
+import { boxDraftAtom, CommentBox } from "./composing/box.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
-import { commentOnTarget } from "./composing/box-acts.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
 import {
@@ -467,7 +466,7 @@ const surfaceLayer = Layer.effect(
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
     // holds. A class on `body` ran a margin pass at each change and restyled the whole
     // body. It stands only where a press opens the thread: a control or editing region
-    // keeps its own press there (composing/box-acts.js, the page's click), and so its
+    // keeps its own press there (composing/box.js, the page's click), and so its
     // own cursor.
     const hand                  = (element) =>
       Effect.acquireRelease(
@@ -667,11 +666,12 @@ const surfaceLayer = Layer.effect(
     // come with), and the record would answer for wherever the pointer is parked, so that
     // one reads the event.
     const { threadActions } = yield* ThreadActions;
+    const comment = yield* CommentBox;
     const click = (event            ) => {
       if (!clicksPage(event)) return;
       if (designStands()) {
         const target = designTarget(eventSource(event), margin);
-        if (target) commentOnTarget(target);
+        if (target) comment.commentOn(target);
         return;
       }
       const target = eventSource(event);

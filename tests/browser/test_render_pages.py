@@ -5,6 +5,7 @@ import json
 import math
 import re
 import shutil
+from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -52,6 +53,7 @@ from render_harness import (
     LONG_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
+    clocked,
     consume_browser_errors,
     expect_open_threads,
     expect_preview_words,
@@ -391,6 +393,40 @@ def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, ser
         }"""
     )
     assert all(overrun <= 0 for overrun in overruns), overruns
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_sort_film_waits_while_the_source_is_read(request, serve, engine):
+    """Jumping to the source pane on a phone stops the off-screen film from starting
+    on its own, while staying on the film still plays it, even on a short screen."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("rust-sort"))
+
+    phone_browser = clocked(
+        SimpleNamespace(
+            new_context=lambda **kw: eng.new_context(
+                **{
+                    **kw,
+                    "viewport": {"width": 411, "height": 659},
+                    "reduced_motion": "no-preference",
+                }
+            )
+        ),
+        native_frames=True,
+    )
+    page = open_page(phone_browser, url)
+    page.locator('a.sort-source-link[href="#sort-source-pane"]').click()
+    scroll_settled(page)
+    page.clock.run_for(2500)
+    rendered(page)
+    expect(page.locator("#sort-film .sort-play")).to_have_text("Play")
+    expect(page.locator("#sort-film .sort-moment-count")).to_have_text("1")
+
+    # Control: staying on the film still plays it on a short phone screen.
+    watching = open_page(phone_browser, url)
+    watching.clock.run_for(2500)
+    rendered(watching)
+    expect(watching.locator("#sort-film .sort-play")).to_have_text("Pause")
 
 
 def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve):
@@ -1155,6 +1191,43 @@ def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
     expect(names).to_have_text(["set order status"] * 15)
     log.get_by_role("combobox", name="Query").select_option("All queries")
     expect(names).to_have_count(100)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_orders_store_shards_keep_lag_sparklines_and_headers_under_zoom(
+    request, serve, engine
+):
+    """At 150% phone zoom (274px wide), the shards table puts each sparkline on its
+    own row so Replica lag never prints over Now and every sparkline stays readable."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("orders-store")),
+        context=eng.new_context(viewport={"width": 274, "height": 538}),
+    )
+    measured = page.evaluate(
+        """() => {
+          const grid = document.querySelector('#sgrid');
+          const lag = grid.querySelector('.shead .c-lag').getBoundingClientRect();
+          const now = grid.querySelector('.shead .c-now').getBoundingClientRect();
+          const sparks = [...grid.querySelectorAll('.shard .spark')]
+            .map(el => Math.round(el.getBoundingClientRect().width));
+          const overlap =
+            lag.left < now.right && now.left < lag.right &&
+            lag.top < now.bottom && now.top < lag.bottom;
+          return {
+            overflow: grid.scrollWidth - grid.clientWidth,
+            lagWidth: Math.round(lag.width),
+            overlap,
+            sparks,
+          };
+        }"""
+    )
+    assert measured["overflow"] <= 0, measured
+    assert measured["lagWidth"] > 0 and not measured["overlap"], measured
+    assert len(measured["sparks"]) == 8 and all(w >= 120 for w in measured["sparks"]), (
+        measured
+    )
 
 
 def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
@@ -2066,6 +2139,39 @@ def test_a_log_s_long_line_scrolls_inside_it_on_a_phone(browser, serve):
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_payment_retry_unpins_result_card_in_short_viewports(request, serve, engine):
+    """In a landscape phone window, the result card scrolls with the page so the code
+    listing stays tappable; upright, it stays sticky."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("payment-retry"))
+
+    page = open_page(
+        eng, url, context=eng.new_context(viewport={"width": 839, "height": 316})
+    )
+    page.locator("#retry-pr-28").scroll_into_view_if_needed()
+    rendered(page)
+    assert page.evaluate(
+        """() => {
+          const line = document.querySelector('#retry-pr-28');
+          const r = line.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && line.contains(hit);
+        }"""
+    )
+
+    # Control: an upright phone still keeps the compact result card pinned at the top.
+    upright = open_page(
+        eng, url, context=eng.new_context(viewport={"width": 411, "height": 806})
+    )
+    upright.locator("#retry-pr-28").scroll_into_view_if_needed()
+    rendered(upright)
+    assert (
+        upright.locator(".retry-result").evaluate("el => getComputedStyle(el).position")
+        == "sticky"
+    )
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells
@@ -2219,7 +2325,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
       </fieldset>
     <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
-    <lf-playground-output>Narrow output</lf-playground-output>
+    <output name="summary">Narrow output</output>
   </lf-playground>
 </lf-group>
 

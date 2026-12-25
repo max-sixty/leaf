@@ -485,7 +485,7 @@ function replacementFile(files: readonly [ParsedFile, ...ParsedFile[]]): ParsedF
 }
 
 // What the widget can present, which it alone judges: the diff package's
-// `patch_manifest.py` preserves the evidence, and an entry refused here reports when
+// `patch_manifest.ts` preserves the evidence, and an entry refused here reports when
 // its listing appears, even when its textual file stays closed.
 // `tests/diff_patch_cases.json` is the table of cases.
 function parsedFiles(source: string): { file: ParsedFile; text: string }[] {
@@ -2593,6 +2593,7 @@ function fileRows(
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
+    .class("lf-diff-code")
     .attr("data-lf-focus-face", "over")
     .children(
       h.code

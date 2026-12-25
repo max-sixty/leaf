@@ -341,6 +341,29 @@ export const primaryReading =                  (entry              ) =>
   railChoices(entry)[0] ?? null;
 export const threadReading =                  (entry              ) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
+
+// Matches an inventory thread item by its logged id, stable root key, or item id.
+const matchesThread = (candidate            , idOrKey        ) =>
+  candidate.thread.id === idOrKey ||
+  candidate.thread.key === idOrKey ||
+  candidate.id === idOrKey;
+
+/** Finds the margin row, thread choice, item, and index holding `idOrKey`. */
+export function findThreadEntry                     (
+  inventory              ,
+  idOrKey        ,
+)                                                                             {
+  for (const entry of inventory) {
+    const choice = threadReading(entry);
+    if (!choice) continue;
+    const index = choice.items.findIndex((candidate) =>
+      matchesThread(candidate, idOrKey),
+    );
+    const item = index >= 0 ? choice.items[index] : undefined;
+    if (item) return { entry, choice, item, index };
+  }
+  return null;
+}
 const secondaryReadings =                  (
   entry              ,
   primaryControl                   ,

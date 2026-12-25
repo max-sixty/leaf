@@ -523,7 +523,9 @@ export function watchHeld(
 // A box standing on its foot beside a field that writes into it, as a thread's view in
 // the panel stands on its field, keeps what stands at its foot as the field takes room
 // from it or gives it back: the box gives way at its top, so the message the user is
-// answering stays beside their words. A reading in which what the box holds changed size
+// answering stays beside their words. What they are using in the box itself (`inUse`),
+// such as a message they edit, stays in sight, though a phone's keyboard takes more room
+// than stands above it. A reading in which what the box holds changed size
 // too keeps nothing, leaving that change to the code that places it, a reply drawn or a
 // send. Where the foot stood is read at each of the box's scrolls and readings, before
 // the next change of its room. Read when that change is answered, by a keystroke's
@@ -537,14 +539,25 @@ export function watchHeld(
 // Home takes it to its top, leaves the reader there, and a move Leaf starts in the box
 // meanwhile (`startScroll`), as `g g` does, takes it somewhere of its own: either
 // cancels the debt, which paid after it took the reader back down from the top.
-export function keepFoot(box: HTMLElement): () => void {
+export function keepFoot(
+  box: HTMLElement,
+  inUse: () => Element | null | undefined,
+): () => void {
   let foot: { room: number; top: number } | null = null;
+  // As much of the move `by` as leaves in sight what the user is using, if it was.
+  const leaving = (by: number, before: number, room: number) => {
+    const at = inUse()?.getBoundingClientRect();
+    if (!at || at.height > room) return by;
+    const top = at.top - box.getBoundingClientRect().top - box.clientTop;
+    const seen = top + at.height > 0 && top < before;
+    return seen ? Math.min(top, Math.max(by, top + at.height - room)) : by;
+  };
   // The move the box owes, and how many moves Leaf had started in it when it began to.
   let owed: { by: number; starts: number } | null = null;
   const stopWatching = watchHeld(box, (entries) => {
     const room = box.clientHeight;
     if (foot && room !== foot.room && entries.every(({ target }) => target === box)) {
-      const by = foot.top + foot.room - room - box.scrollTop;
+      const by = leaving(foot.top + foot.room - room - box.scrollTop, foot.room, room);
       if (readerScrolls(box))
         owed = {
           by: (owed?.by ?? 0) + by,

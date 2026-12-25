@@ -55,7 +55,11 @@ function isUsers(event       ) {
 // this realm's Event and reaches no document; and entering a child frame blurs this
 // window while its document still holds input through that child, so only leaving the
 // document is a blur here.
-function hearInputs(read                        , signal             , types = INPUTS) {
+export function hearInputs(
+  read                        ,
+  signal             ,
+  types = INPUTS,
+) {
   const hear = (event       ) => {
     if (
       event instanceof Event &&

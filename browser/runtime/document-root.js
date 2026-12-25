@@ -67,10 +67,12 @@ import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
-import { recentPlaceInput, steppedOnto } from "./dom/focus.js";
+import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { pressLayer } from "./dom/press.js";
+import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
-import { keyCaretsLayer } from "./dom/focus-targets.js";
+import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
@@ -103,12 +105,9 @@ import { PageKeys } from "./panel/page-keys/page.js";
 import { capturedKeys } from "./panel/page-keys/controller.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
-import {
-  GoToHints,
-  GoToJumps,
-  GoToKeys,
-  goToWords,
-} from "./panel/page-keys/go-to-sequence.js";
+import { GoToJumps } from "./panel/page-keys/go-to-jumps.js";
+import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
@@ -340,7 +339,7 @@ export const ChromeRoot = Html.component({
         LiveRegion(h, {}),
         // A live page's status, which paints the tab (panel/page-status.js), and the
         // page's jumps to its top and bottom, ahead of Go-to's chips, which name them
-        // (panel/page-keys/go-to-sequence.js). An export has neither.
+        // (panel/page-keys/go-to-jumps.js). An export has neither.
         offlineInteractive ? null : PageStatus(h, {}),
         offlineInteractive ? null : GoToJumps(h, {}),
         // Capture area's way in and the capture standing
@@ -689,12 +688,16 @@ export async function acquireEnvironment                        (
 }
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
- *  root provides as the page shows: the count, the scroll an input aims and
- *  the carets a key goes down at. */
-export const pageInputsLayer = Layer.mergeAll(
+ *  root provides as the page shows: the press under way, where the user is, what names the
+ *  place they look at, the count, the scroll an input aims and the carets a key goes down
+ *  at. */
+const pageInputsLayer = Layer.mergeAll(
+  pressLayer,
+  currentLocationLayer,
+  placeInputLayer,
   userInputsLayer,
   scrollAimLayer,
-  keyCaretsLayer,
+  fieldCaretsLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root

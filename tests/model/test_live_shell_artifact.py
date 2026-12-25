@@ -14,7 +14,7 @@ from leaf.source.registry.contract import browser_registry
 from leaf.source.revision_artifact import read_artifact
 from leaf.source.runtime_selection import executing
 from leaf.source.vocabulary import load_registry, page_layer
-from leaf_website.live_shell import write_live_shell
+from leaf_dev.website import write_live_shell
 
 
 @pytest.mark.parametrize(

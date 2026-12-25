@@ -16,6 +16,7 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
+await import("./page-inputs.mjs");
 const { boxStands, openBox, standBox } =
   await import("/runtime/annotations/composing/box-acts.js");
 const { placedBy } = await import("/runtime/annotations/composing/box.js");

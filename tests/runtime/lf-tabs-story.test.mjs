@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import { Locator, Story } from "effect/ui/testing";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
@@ -316,7 +315,6 @@ test("Tabs marks matching and active-match panels in a Scene, grouped side lists
       ],
     });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
-    scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
@@ -393,7 +391,6 @@ test("horizontal TabViews watches its strip's rows", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({ side: false });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
-    scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);

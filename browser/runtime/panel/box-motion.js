@@ -48,7 +48,8 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { afterPress, pressing } from "../dom/press.js";
 import {
   announceRoom,
   declareCover,
@@ -62,16 +63,24 @@ import { atLayoutPrecision } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnNow } from "../records/thread/destination.js";
+import { inRewrite } from "../records/thread/message-edit.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
-// The height a view stands at, which a hold writes back as its `height`: in the view's
-// own layout pixels, fraction included (dom/element-axes.js, `elementBorderFrame`). The
-// view stands on its foot, so a height off by any amount carries all it holds by that
-// much as the hold takes: `offsetHeight`'s whole pixel by up to half of one, a device
-// pixel on a screen of two to the CSS pixel, and a bounding rect's height by the page's
-// `zoom`.
+// The height a view holds in its own layout pixels (`elementBorderFrame`). When CSS
+// `max-height` clamps an overflowing view (`scrollHeight > clientHeight + 1`), hold
+// its full content height instead: `max-height: 100%` keeps it capped while the
+// window is short and lets it expand once the window grows or the keyboard closes,
+// while still holding its height against newly arrived rows. When it fits whole, keep
+// the fractional border-box height so taking the hold moves nothing by a sub-pixel
+// (`offsetHeight` rounds by up to half a pixel, and a bounding rect scales by `zoom`).
+const viewHeight = (view             , height        )         =>
+  view.scrollHeight > view.clientHeight + 1
+    ? view.scrollHeight + (view.offsetHeight - view.clientHeight)
+    : height;
 const heightOf = (view                )                =>
-  view instanceof HTMLElement ? elementBorderFrame(view).height : null;
+  view instanceof HTMLElement
+    ? viewHeight(view, elementBorderFrame(view).height)
+    : null;
 
 export const contentTop = (node         , view             )         =>
   node.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
@@ -84,9 +93,6 @@ const holding = (view             )         =>
       (child) => contentTop(child, view) + child.getBoundingClientRect().height,
     ),
   );
-
-const inRewrite = (node             )          =>
-  Boolean(node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"));
 
 // What the box reads of its nodes: whether CSS Anchor Positioning flipped an open anchored
 // panel below its seat, where the pointer is over the box, and whether the draft in the
@@ -202,10 +208,6 @@ export function standBox({ host, card, restBox, field }            , read       
       easing: "linear",
     });
 
-  // The open thread's view's height as last drawn, which the caret entering a rewrite
-  // holds, and the view it is read from.
-  let stood                = null;
-  let observed                 = null;
   // What the box stood at as the last draw left it (`shapeOf`), and the motion a later
   // draw owes from there: its kind and the opening the box stood for, whose replacement
   // the motion waits on to stand (`playPending`), with the box as it stood.
@@ -482,22 +484,6 @@ export function standBox({ host, card, restBox, field }            , read       
     getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);
 
-  // Leaf's reader draws into the open thread's view on its own schedule; keep the
-  // resting height and cover reach current without resizing an ancestor inside the
-  // ResizeObserver delivery. The view read is the one a draw left open (`followView`).
-  const fit = sizeObserver(() => {
-    if (!heightMotion.active()) stood = heightOf(threadView());
-    announceReach();
-  });
-  const followView = () => {
-    const view = threadView();
-    if (view === observed) return;
-    fit.disconnect();
-    observed = view;
-    const outlet = view?.querySelector(".lf-fp-messages");
-    if (view) fit.observe(view);
-    if (outlet) fit.observe(outlet);
-  };
   const follow = sizeObserver(() => {
     readPointer();
     announceReach();
@@ -565,9 +551,9 @@ export function standBox({ host, card, restBox, field }            , read       
     });
   }
 
-  // The hold a reply the user is in takes (`onCurrentLocation` below), at the height the
-  // view stands at once no container motion is moving it: the caret can land in the
-  // reply as the view opens.
+  // The hold that words the user is typing take (`followCaret`), at the height the view
+  // stands at once no container motion is moving it: the caret can land in them as the
+  // view opens.
   const holdWriting = () => {
     if (heldNow(read)?.writing && !pending && !heightMotion.active())
       holdThread(heightOf(threadView()), true);
@@ -658,8 +644,8 @@ export function standBox({ host, card, restBox, field }            , read       
   // rewrite behind the modal and on the way back.
   const overPanel = (node                )          =>
     Boolean(node && nativeModalAdmits(node) && !nativeModalAdmits(host));
-  const unhear = onCurrentLocation((node, cause) => {
-    if (!panelTop()?.thread || cause === "drop" || overPanel(node)) return;
+  const followCaret = (node                ) => {
+    if (!panelTop()?.thread || overPanel(node)) return;
     const view = threadView();
     const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
     // A panel opening down from its seat has its top edge fixed, so the view's growth
@@ -671,31 +657,36 @@ export function standBox({ host, card, restBox, field }            , read       
       flipped.peek() &&
       Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
     if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
-    if (rewriting) {
-      holdThread(stood, true);
-    } else if (replying) {
+    if (rewriting || replying) {
       if (heldHeight() === null) hold(null, true);
       holdWriting();
-    } else {
-      held.set(null);
-    }
+    } else if (pressing()) afterPress(() => followCaret(focused(read)));
+    else held.set(null);
+  };
+  const unhear = onCurrentLocation((node, cause) => {
+    if (cause !== "drop") followCaret(node);
   });
 
   // A list takes its room as soon as it stands at what it fits: in the paint that
   // first draws it, or the frame after the draw that changes what it shows settles
   // (`refit`), and never before what it
   // lists has arrived (`listed`), so a list opened before the page's state came stands
-  // at its rows rather than at the line saying it loads. Taking it then writes only
-  // the height the list already stands at, and before news can arrive: Chromium suspends
+  // at its rows rather than at the line saying it loads. Taking it then leaves the
+  // list's rendered height unchanged, and before news can arrive: Chromium suspends
   // the view's scroll anchoring for a layout in which the view's `height` changes, even
   // to the height it stands at, so the room written in the paint that adds a row above
   // the rows in sight would move every row in sight by the row's height.
   // The frame a refit takes its room in, which the box going cancels.
   let refitting = 0;
+  let heldWidth = 0;
   function holdRoom() {
     const at = panelTop();
     if (!at || at.thread || heldHeight() !== null || refitting) return;
-    if (viewStands(read) && listArrived(at.view)) hold(heightOf(shownView()));
+    const view = viewStands(read) && listArrived(at.view) ? shownView() : null;
+    if (!view) return;
+    const { width, height } = elementBorderFrame(view);
+    heldWidth = width;
+    hold(viewHeight(view, height));
   }
 
   // A tab, filter or search the user presses changes what the list shows, which it
@@ -708,7 +699,7 @@ export function standBox({ host, card, restBox, field }            , read       
       refitting = 0;
       if (heightMotion.active()) {
         // Wait for the height transition to settle before locking the list's room so
-        // `heightOf(view)` reads the resting height rather than a mid-tween frame.
+        // `holdRoom` reads the resting height rather than a mid-tween frame.
         waitRoom = true;
         return;
       }
@@ -717,8 +708,23 @@ export function standBox({ host, card, restBox, field }            , read       
     });
   }
 
+  // A viewport resize that changes the panel's width re-wraps a list's items, so release
+  // the held height and re-lock it at the new width on the next frame. A height-only
+  // resize (such as an on-screen keyboard, split-screen change, or browser bar) keeps the
+  // hold; CSS `max-height` already clamps and expands `viewHeight`'s uncapped height.
+  const onResize = () => {
+    announceReach();
+    if (panelTop(read)?.thread || heldHeight(read) === null || !heldWidth) return;
+    const view = shownView();
+    if (!view) return;
+    const { width } = elementBorderFrame(view);
+    if (!width || Math.abs(width - heldWidth) < 0.5) return;
+    refit();
+    held.set(null);
+  };
+
   follow.observe(card);
-  addEventListener("resize", announceReach, { signal });
+  addEventListener("resize", onResize, { signal });
 
   // The box goes: what it held and what it heard go with it.
   function release() {
@@ -729,7 +735,6 @@ export function standBox({ host, card, restBox, field }            , read       
     unflip();
     length.disconnect();
     follow.disconnect();
-    fit.disconnect();
     cancelMotion();
     if (roomFrame) cancelRender(roomFrame);
     roomFrame = 0;
@@ -769,7 +774,6 @@ export function standBox({ host, card, restBox, field }            , read       
       holdRoom();
       if (fresh) flipped.set(flips());
       playPending();
-      followView();
       judgePress();
     },
     release,

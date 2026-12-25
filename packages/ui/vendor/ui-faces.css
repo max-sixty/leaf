@@ -45,7 +45,6 @@
   border-radius: var(--lf-r);
   color: var(--lf-muted);
   cursor: pointer;
-  user-select: none;
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;
@@ -524,7 +523,7 @@ td {
 blockquote {
   margin: 18px 0;
   padding: 2px var(--lf-quote-inset);
-  border-left: var(--lf-quote-rule);
+  border-inline-start: var(--lf-quote-rule);
   color: var(--lf-muted);
   font-style: var(--lf-quote-style);
   --lf-block-frame: 1;

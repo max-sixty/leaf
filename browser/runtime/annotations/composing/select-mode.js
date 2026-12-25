@@ -70,6 +70,7 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
+
   hintChips,
   hintState,
   hintWalkRows,
@@ -519,8 +520,9 @@ const pickerScopes = Atom.make((get)                      => {
           },
           wayOut(get),
           searchDoor(get),
-          // A printed key no hint begins with says so, any other key the picker has no
-          // use for does only what the browser does with it, and the hints stay.
+          // A printed key no hint begins with says so, Enter does nothing, any other key
+          // the picker has no use for does only what the browser does with it, and the
+          // hints stay.
           {
             command: "select.mode.hint.miss",
             title: "say no hint begins with the key",
@@ -682,7 +684,7 @@ const sameVisibleBox = (a     , b     ) =>
 
 /** Every target the user can see, as the mode they are in names them, with the box each
  *  shows. */
-export function visibleTargets() {
+export function visibleTargets(held            = new Map()) {
   const reading = room();
   const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
   // Every element the test of view reads, before it, so a target out of view is heard
@@ -717,7 +719,7 @@ export function visibleTargets() {
           sameVisibleBox(outer.rect, inner.rect),
       ),
   );
-  return codedHints(unique);
+  return codedHints(unique, hintElement, held);
 }
 
 // A direct slash opens the shared mode in page search, without a target map: search

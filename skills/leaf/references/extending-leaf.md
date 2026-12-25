@@ -59,7 +59,7 @@ part is optional:
 | `chrome.css`                 | how Leaf's own panel, cards and comment box look              |
 | `widget-shadow.css`          | rules for widgets that draw in a shadow root too              |
 | `instructions/<audience>.md` | what each audience needs to know, with no top heading         |
-| `vendor/`, `scripts/`        | libraries it ships, and what `leaf package run` runs          |
+| `vendor/`, `scripts/`        | libraries; `leaf package run` runs `.ts`, or `.py` with `uv`  |
 
 `leaf package list` shows the first paragraph of `instructions/author.md`, so say there
 when to use the package. Whatever their selectors, `theme.css` ranks below every
@@ -258,6 +258,9 @@ then, or its rows aren't data. Then:
   `user-select: all`, with `-webkit-user-select` for Safari, makes a selection take the
   whole part, but then the user can't copy less.
 - Put the marks before your own `aria-description`, which their `label` would replace.
+- Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
+  after a press on a row that can't take it, `c` comments on whatever holds the row, or
+  on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
@@ -341,19 +344,19 @@ Words drawn inside a control are left out of comments and search unless the elem
 
 ### Commands and keyboard routes
 
-Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so that Leaf lists
-them and resolves clashes. Each row has `id`, `title`, `keys` and the `message` the
-matching button sends, and `when: false` while that button is disabled. Put
-`keys.scope(element)` on the part where they work, or `at: "host"` for the whole widget,
-and `keys.control(button, id)` on the button. A text field keeps Enter and the keys that
-edit from the scopes around it, so for Enter or such a key put the scope on the field.
-`keys.badge(element, id)` shows the key on an element. For a field that a library makes in
-a Mount, set `keys.field`'s attributes on it. In an editor of existing content, `Mod+s`
-saves.
+Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so Leaf lists them and
+resolves clashes. Each row has `id`, `title`, `keys` and the `message` the matching
+button sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
+on the part where they work, or `at: "host"` for the whole widget, and
+`keys.control(button, id)` on the button. A text field keeps Enter and editing keys from
+the scopes around it, so for such a key put the scope on the field.
+`keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
+`keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
-Those keys work only while focus is in that part. Where the widget is the page's one tool,
-use `at: "host"` and write `<lf-name autofocus tabindex="-1">`, so that they work as the page
-opens and after a press on the widget's own words. Escape or a press outside it ends that.
+Those keys work once the user has focused or clicked in that part, until they focus or
+click elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
+`<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
+on the widget's own words. Escape or a press outside it ends that.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
@@ -441,7 +444,8 @@ the current one, with `step` raised at each landing.
 From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a row's
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
-`ComposeThread.make({ datum })` opens the comment box. From `effect-widget.js`,
+`ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
+id of a drawing that declares its parts in `visual`. From `effect-widget.js`,
 `.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
 take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
 resolved threads under one line, which you style by `.lf-resolved-threads` and

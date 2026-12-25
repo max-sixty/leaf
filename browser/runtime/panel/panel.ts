@@ -283,7 +283,7 @@ import { type ThreadCommands } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
+import { drawn } from "../dom/focus-targets.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -358,6 +358,7 @@ import {
   ShowItem,
   ShowNews,
   ShowThreadOnPage,
+  StepThread,
   ToggleGroup,
   UndoAnswer,
 } from "./presses.js";
@@ -393,9 +394,10 @@ import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
-  getLastLocation,
+  lastPlace,
   onCurrentLocation,
   PRESS_FOCUSES,
+  documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
@@ -883,7 +885,7 @@ function panelCore({
       // moves and judges the press in the view the draw shows (box-motion.js), and a card
       // On opened in a draw of a new reading fits (work-lists.js, `fitter`).
       after() {
-        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
+        const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
         void keep?.(
@@ -926,6 +928,13 @@ function panelCore({
         ),
         ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
         ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),
+        StepThread.toLayer(
+          Effect.gen(function* () {
+            const registry = yield* AtomRegistry.AtomRegistry;
+            return ({ delta }) =>
+              Effect.sync(() => thread.stepThread(delta, (atom) => registry.get(atom)));
+          }),
+        ),
         LandOnReply.toLayer(() => Effect.sync(thread.replySent)),
         ResumeDraft.toLayer(({ context }) =>
           Effect.sync(() => threads.resume(context)),
@@ -970,7 +979,7 @@ function panelCore({
     // Leaf icon, and nothing while a search's own ✕ stands there (`modeOwnsExit`). Read
     // from the dispatcher, as `modeSays` is, so it answers in the task that arms a mode,
     // before the row draws it. Go-to, itself a mode, leaves these controls out of its
-    // map (page-keys/go-to-sequence.js), since each would only end it.
+    // map (page-keys/go-to-targets.ts), since each would only end it.
     heldByMode: (element: Element) =>
       modeSays(readAtom) !== null &&
       modeOwnsExit(panelSearch()) &&

@@ -97,18 +97,51 @@ export const astChildren = (node: AstNode): Array<readonly [string, AstNode]> =>
 };
 
 /**
+ * Extract literal import/export specifier spans `[start, end]` from JavaScript
+ * source in document order for static imports, re-exports, and literal dynamic
+ * `import("...")` expressions.
+ */
+export const extractJsImportSpans = (
+  source: string,
+): ReadonlyArray<readonly [start: number, end: number]> => {
+  const { program } = parseProgramResult(source);
+  if (program === undefined) return [];
+
+  const found: Array<readonly [number, number]> = [];
+  const stack: Array<AstNode> = [program];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (
+      node.type === "ImportDeclaration" ||
+      node.type === "ExportNamedDeclaration" ||
+      node.type === "ExportAllDeclaration" ||
+      node.type === "ImportExpression"
+    ) {
+      if (isStringLiteral(node.source)) {
+        found.push([node.source.start, node.source.end]);
+      }
+    }
+
+    const children = astChildren(node);
+    for (let i = children.length - 1; i >= 0; i--) {
+      stack.push(children[i]![1]);
+    }
+  }
+
+  found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  return found;
+};
+
+/**
  * Extract literal import/export specifiers from JavaScript source in document
  * order that name a file (`/`, `./`, `../`) or `http(s):` URL, leaving package
  * names, other schemes (such as `node:`), and escaped or computed specifiers
  * to the browser.
  */
 export const extractJsImports = (source: string): ReadonlyArray<string> => {
-  const { program } = parseProgramResult(source);
-  if (program === undefined) return [];
-
-  const found: Array<readonly [number, number, string]> = [];
-  const recordLiteral = (lit: AstNode & { readonly value: string }): void => {
-    let specifier = source.slice(lit.start + 1, lit.end - 1);
+  const found: Array<string> = [];
+  for (const [start, end] of extractJsImportSpans(source)) {
+    let specifier = source.slice(start + 1, end - 1);
     const absolute = URL.parse(specifier);
     if (
       absolute !== null &&
@@ -120,33 +153,9 @@ export const extractJsImports = (source: string): ReadonlyArray<string> => {
       !specifier.startsWith("./") &&
       !specifier.startsWith("../")
     ) {
-      return;
+      continue;
     }
-    found.push([lit.start, lit.end, specifier]);
-  };
-
-  const stack: Array<AstNode> = [program];
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (
-      node.type === "ImportDeclaration" ||
-      node.type === "ExportNamedDeclaration" ||
-      node.type === "ExportAllDeclaration" ||
-      node.type === "ImportExpression"
-    ) {
-      if (isStringLiteral(node.source)) {
-        recordLiteral(node.source);
-      }
-    }
-
-    // Push child nodes in reverse order so document-order traversal stays
-    // stack-safe on deeply nested bundles.
-    const children = astChildren(node);
-    for (let i = children.length - 1; i >= 0; i--) {
-      stack.push(children[i]![1]);
-    }
+    found.push(specifier);
   }
-
-  found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-  return found.map(([, , specifier]) => specifier);
+  return found;
 };

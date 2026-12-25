@@ -131,7 +131,7 @@ carries the input hands over the same delivery
 holding what `delivery.deliverable` says the session may take. That includes updates
 that the session holding the page before took and left unanswered.
 
-- **Claude Code**: a background hook (`hooks/scripts/background-watch.py`) that each
+- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
   prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch wakes the session for the input the turn left. It is a hook because Claude Code
@@ -301,7 +301,8 @@ new copy's while the turn runs (`reconnect`), as does the first hook of any kind
 a copy at another path. Where an update has Codex ask the user to trust the plugin's
 hooks again, no hook runs until they do, so the move waits for the prompt after that. A
 move leaves alone a server that some other git checkout started, and a developer
-preview's. The server keeps its address. A page no session holds stays on the Leaf that
+preview's. The server keeps its address. A page the new copy can't serve stays with the
+server it has, and the prompt says why. A page no session holds stays on the Leaf that
 serves it until `leaf server start` or a session claims it.
 
 **Whose page it is to change.** Only the session holding a page serves it or changes its

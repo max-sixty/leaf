@@ -41,8 +41,8 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
+await import("./page-inputs.mjs");
 const { onCurrentLocation, midUse } = await import("/runtime/dom/focus.js");
-const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
@@ -166,7 +166,6 @@ test("a press that takes the user out of a field counts as typing until its clic
 
 test("a user between one press and the next is still in the middle of something", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const stopInputs = provideDocumentLayer(document, userInputsLayer);
   const now = Atom.make(midUse);
   const stop = documentRuntime.registry.mount(now);
   const busy = () => documentRuntime.registry.get(now);
@@ -197,7 +196,6 @@ test("a user between one press and the next is still in the middle of something"
     assert.equal(busy(), false);
   } finally {
     stop();
-    stopInputs();
   }
 });
 

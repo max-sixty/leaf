@@ -1,5 +1,5 @@
 """The Effect UI ratchet counts remaining imperative bridges and anti-idioms and refuses
-growth past the base revision without requiring a committed inventory file."""
+a total past the base revision's without requiring a committed inventory file."""
 
 import subprocess
 
@@ -39,6 +39,8 @@ MORE = (
     "export function pumpMore(atom) {\n"
     "  documentRuntime.registry.subscribe(atom, () => {});\n}\n"
 )
+PUMP = "  documentRuntime.registry.subscribe(atom, () => current(atom));\n"
+VARIABLE = "let seen = 0;\nexport const seenNow = () => seen;\n"
 
 
 def run(*args: str):
@@ -87,8 +89,30 @@ def test_census_ratchet_refuses_growth_and_allows_moves(tmp_path, monkeypatch):
     module.write_text(OWNER.replace("createOwner", "makeOwner"))
     moved = run("--check")
     assert moved.exit_code == 0
-    assert "atom-pump\tbrowser/runtime/owner.ts\tmakeOwner\t+1" in moved.output
-    assert "atom-read\tbrowser/runtime/owner.ts\tmakeOwner\t+1" in moved.output
+    assert moved.output.splitlines() == [
+        "Total: +0",
+        "  atom-pump: +0",
+        "    browser/runtime/owner.ts\tmakeOwner\t+1",
+        "  atom-read: +0",
+        "    browser/runtime/owner.ts\tmakeOwner\t+1",
+    ]
+
+    # One class may grow where the others fall by as much, and no further.
+    traded = OWNER.replace(PUMP, "") + VARIABLE
+    module.write_text(traded)
+    even = run("--check")
+    assert even.exit_code == 0
+    assert even.output.splitlines() == [
+        "Total: +0",
+        "  atom-pump: -1",
+        "  atom-read: -1",
+        "  module-read: +1",
+        "    browser/runtime/owner.ts\tseenNow\t+1",
+        "  module-state: +1",
+        "    browser/runtime/owner.ts\tseen\t+1",
+    ]
+    module.write_text(traded + "export const seenAgain = () => seen;\n")
+    assert run("--check").exit_code == 1
 
 
 ENTRY = """\
@@ -172,8 +196,8 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / module).write_text(source)
     # Counts imperative bridges and Effect UI anti-idioms across browser/ and
-    # packages/*/widgets/, including `peek()` among atom reads and module-level `let`
-    # state. DOM reads/writes, function-local `let`, stateful Mounts that use their
+    # packages/*/widgets/, including `peek()` among atom reads, module-level `let`
+    # state and its reads. DOM reads/writes, function-local `let`, stateful Mounts that use their
     # element, `invalidation()` calls, `app.mountChrome()` method calls, open events
     # (`lf-startup-fault`, `lf-error`), shadowed parameters, and `typeof` queries are
     # ignored.
@@ -193,6 +217,7 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         ("headless-mount", bridges, "Parked"): 1,
         ("headless-mount", bridges, "NoParam"): 1,
         ("module-state", "packages/rows/widgets/lf-rows.ts", "made"): 1,
+        ("module-read", "packages/rows/widgets/lf-rows.ts", "Rows"): 1,
         ("ref-escape", bridges, "RefSchema"): 1,
         ("ref-escape", bridges, "FnSchema"): 1,
         ("bus", "browser/runtime/boot.ts", "stored"): 1,
@@ -284,6 +309,7 @@ def test_census_tracks_module_state_service_lookup_and_effect_atom_reads(tmp_pat
         ("module-state", mod, "second"): 1,
         ("module-state", mod, "exported"): 1,
         ("module-state", "browser/runtime/iife_state.ts", "bootFlag"): 1,
+        ("module-read", "browser/runtime/iife_state.ts", "<module>"): 1,
         ("service-lookup", mod, "directLookup"): 1,
         ("service-lookup", mod, "aliasedLookup"): 1,
         ("service-lookup", mod, "SyncCommand"): 1,

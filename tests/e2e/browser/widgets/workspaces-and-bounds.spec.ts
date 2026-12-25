@@ -1339,9 +1339,9 @@ test("a log follows text it gains and opens at its end once drawn", async ({
 });
 
 test(
-  "a log that drops a line for each it gains follows its end, and holds the line being dragged over",
+  "a log that drops a line for each it gains follows its end until the reader scrolls back",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
     const served = await serve(
       leafPage(
         "Run log",
@@ -1377,59 +1377,22 @@ test(
       }
     });
 
-    for (const grows of [false, true])
-      await test.step(`a drag while it ${grows ? "grows" : "keeps its length"}`, async () => {
-        const dragged = newest - 3;
-        const words = (await line(dragged).boundingBox())!;
-        const y = words.y + words.height / 2;
-        await page.mouse.move(words.x + 40, y);
-        await page.mouse.down();
-        await page.mouse.move(words.x + 60, y);
-        const at = await top(dragged);
-        await publish(grows);
-        expect(Math.abs((await top(dragged)) - at)).toBeLessThan(1);
-        await page.mouse.move(words.x + 80, y);
-        expect(await page.evaluate(() => String(getSelection()))).not.toContain("\n");
-        await page.mouse.up();
-        await waitForAtEnd(page, box);
-        await publish(grows);
-        expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
-        await page.getByRole("heading", { name: "Run log" }).click();
-      });
-
-    await test.step("a finger's tap that iOS follows with no click", async () => {
-      await line(newest - 3).evaluate((row) => {
-        for (const type of ["pointerdown", "pointerup"])
-          row.dispatchEvent(
-            new PointerEvent(type, {
-              bubbles: true,
-              isPrimary: true,
-              pointerId: 9,
-              pointerType: "touch",
-            }),
-          );
-      });
-      await publish(true);
-      expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
-    });
-
-    await test.step("a drag the reader scrolls back in", async () => {
+    // Chromium focuses the box that scrolls a log as the user selects its words.
+    await test.step("while words in it are selected", async () => {
       const words = (await line(newest - 3).boundingBox())!;
       await page.mouse.move(words.x + 40, words.y + words.height / 2);
       await page.mouse.down();
-      await page.mouse.wheel(0, -300);
-      await scrollSettled(page, box);
-      await publish(false);
+      await page.mouse.move(words.x + 80, words.y + words.height / 2);
       await page.mouse.up();
-      await rendered(page);
-      expect(await page.locator(box).evaluate(isAtEnd)).toBe(false);
-      await page.keyboard.press("Escape");
-      await page.getByRole("heading", { name: "Run log" }).click();
-      await page.locator(box).hover();
-      await page.mouse.wheel(0, 3000);
-      await waitForAtEnd(page, box);
+      for (const grows of [false, false, true]) {
+        await publish(grows);
+        expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
+      }
     });
 
+    // WebKit anchors no scroll while the floating panel shows (browser-support.md, "An
+    // anchored box ends scroll anchoring in WebKit").
+    if (browserName === "webkit") return;
     await test.step("a reader who scrolled back", async () => {
       await page.locator(box).hover();
       await page.mouse.wheel(0, -300);

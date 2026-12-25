@@ -28,10 +28,6 @@
    asks for no scroll, but the browser's scroll anchoring would hold the line at its top
    and carry the reader back a line each time. So the box takes no anchoring while the
    reader stands at its end (`anchor`). Away from it, anchoring is what keeps their line.
-   A mouse's press on a log at its end, as a drag over its words begins, turns both
-   round until the button lifts: anchoring holds the line under the pointer and nothing
-   follows. The log then returns to its end, unless the reader scrolled it meanwhile. A
-   finger's press doesn't, since iOS can keep its release back.
 
    The box that scrolls is the bounded element, unless a descendant wears
    `data-lf-bound-box` — a captured document scrolls its listing under a caption that
@@ -61,13 +57,7 @@ import { skipped } from "../lib/shadow-tree.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { inlineStyle, keeps } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { onPress } from "../dom/press.js";
-import {
-  followEnd,
-  scrollChoices,
-  scrollToEnd,
-  steeredSince,
-} from "../dom/scrolling.js";
+import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";
 
 
@@ -106,15 +96,9 @@ export function holdBound(
 ) {
   const held       = { bounded, box: null, follow: null };
   let stopRegion                      = null;
-  let pressed = false;
   const anchor = () => {
     if (held.box)
       inlineStyle(held.box).overflowAnchor = held.follow?.standsAtEnd() ? "none" : "";
-  };
-  const follow = (box         ) => {
-    held.follow = followEnd(box);
-    box.addEventListener("scroll", anchor, { passive: true });
-    anchor();
   };
   const stopFollowing = () => {
     held.follow?.stop();
@@ -151,7 +135,7 @@ export function holdBound(
       }
       return;
     }
-    if (bound !== "end" || pressed) return;
+    if (bound !== "end") return;
     // What the log holds changed, or its size: the keeper reads it at once.
     if (held.follow) {
       held.follow.check();
@@ -161,7 +145,9 @@ export function holdBound(
     // drawn, when its size observation next asks.
     if (!box.checkVisibility()) return;
     scrollToEnd(box);
-    follow(box);
+    held.follow = followEnd(box);
+    box.addEventListener("scroll", anchor, { passive: true });
+    anchor();
   };
   const resize = sizeObserver(() => sync(true));
   resize.observe(bounded);
@@ -182,23 +168,8 @@ export function holdBound(
     characterData: true,
     subtree: true,
   });
-  const stopPresses = onPress(({ pointerType }, path) => {
-    const { box } = held;
-    if (pointerType !== "mouse" || !box || !path.includes(box)) return;
-    if (!held.follow?.standsAtEnd()) return;
-    const choices = scrollChoices();
-    pressed = true;
-    stopFollowing();
-    return () => {
-      pressed = false;
-      if (box !== held.box) return;
-      if (steeredSince(choices)) follow(box);
-      else sync(false);
-    };
-  });
   sync(false);
   return () => {
-    stopPresses();
     contents.disconnect();
     resize.disconnect();
     letGo();

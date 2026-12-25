@@ -361,9 +361,10 @@ function follow(
   let current = -1;
   let fitted = "";
   let frame                    ;
-  // The lens's pose at every scroll offset, the animation's time being the offset. It is
-  // set at each scroll event rather than by a `ScrollTimeline`, since Firefox composites
-  // every frame while one of those runs, whether or not the page scrolls.
+  // The lens's pose at every scroll offset, the animation's time being the offset. It never
+  // plays: `read` sets its time at each scroll event. A `ScrollTimeline` would set it
+  // without a script, but Firefox composites every frame while one runs, whether or not
+  // the page scrolls.
   let poses                       ;
 
   const read = () => {
@@ -409,8 +410,9 @@ function follow(
     const frames = stops
       .sort((a, b) => a - b)
       .map((at) => ({ offset: at / reach, transform: pose(at) }));
-    poses = lens.animate(frames, { fill: "both", duration: reach });
-    poses.pause();
+    poses = new Animation(
+      new KeyframeEffect(lens, frames, { fill: "both", duration: reach }),
+    );
   };
 
   const measure = () => {

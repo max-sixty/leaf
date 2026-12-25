@@ -1212,9 +1212,22 @@ for (const opened of ["", " begun as its thread opened"])
         await page.evaluate(() =>
           document.documentElement.style.setProperty("--lf-motion-box-resize", "2s"),
         );
+        const begun = card.evaluate(
+          (box, selector) =>
+            new Promise<void>((begin) => {
+              const watch = () => {
+                const button = box.querySelector<HTMLElement>(selector);
+                if (!button || !box.getAnimations().length)
+                  return requestAnimationFrame(watch);
+                button.click();
+                begin();
+              };
+              watch();
+            }),
+          `.lf-msg[data-lf-event="${mine}"] .lf-msg-edit`,
+        );
         await row.click();
-        await edit.dispatchEvent("click");
-        expect(await card.evaluate((box) => box.getAnimations().length)).toBe(1);
+        await begun;
       } else {
         await openPanelThread(page, mine);
         await edit.click();

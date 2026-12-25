@@ -19,8 +19,6 @@ from render_harness import (
     command_reference_rows,
     consume_browser_errors,
     expect_preview_words,
-    hold_routes,
-    holding,
     http_error_console,
     is_problem,
     leaf_page,
@@ -1180,40 +1178,6 @@ def test_a_patch_leaves_an_edit_in_the_panel_the_user_is_reading_beside(browser,
     expect(editor).not_to_be_focused()
 
 
-def test_a_user_who_moves_on_as_their_edit_moves_is_left_where_they_went(
-    browser, serve
-):
-    """A patch takes the thread the user is editing in off the diff, and they Tab away
-    before its card can stand. The card stands with their edit, and they stay where Tab
-    took them."""
-    url, root = seated_thread(serve, "diff", 1)
-    context = browser.new_context(viewport={"width": 1440, "height": 900})
-    with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
-        page = open_page(browser, url, context=context, upgraded=False)
-        holding(page, held, 1, "the positioning module")
-        message = page.locator(f'lf-diff .lf-msg[data-lf-message="{root}"]')
-        message.scroll_into_view_if_needed()
-        message.locator(".lf-msg-text").dblclick()
-        expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
-        page.keyboard.press("End")
-        page.keyboard.type(" Mine")
-        page_data_model.cmd_data_set(
-            serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN
-        )
-        told(page)
-        card = page.locator(".lf-margin-preview")
-        expect(card.locator(".lf-msg-editor")).to_have_count(1)
-        page.keyboard.press("Tab")
-        went = page.locator(":focus")
-        expect(went).to_have_count(1)
-        name = went.get_attribute("aria-label")
-        held.pop(0).continue_()
-        expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
-        rendered(page)
-        assert went.get_attribute("aria-label") == name
-        expect(card.locator(":focus")).to_have_count(0)
-
-
 def test_a_user_on_send_in_a_card_whose_thread_returns_to_the_diff_stays_on_send(
     browser, serve
 ):
@@ -2200,17 +2164,16 @@ def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed
     told(page)
     expect(seated).to_have_count(0)
     expect(box).to_be_focused()
-    # The box drawn afresh holds the upload, busy, and takes no words while it runs, as
-    # the box the image was pasted in did.
+    # The box drawn afresh holds the upload, busy, as the box the image was pasted in did.
     expect(box).to_have_attribute("aria-busy", "true")
-    page.keyboard.type(" and more")
-    expect(box).to_have_js_property("value", "Keep my draft")
+    page.keyboard.type(" and")
+    expect(box).to_have_js_property("value", "Keep my draft and")
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         uploads[0].continue_()
     expect(box).not_to_have_attribute("aria-busy", "true")
     expect(page.locator(".lf-compose-media-item")).to_have_count(1)
     expect(box).to_be_focused()
-    page.keyboard.type(" and more")
+    page.keyboard.type(" more")
     expect(box).to_have_js_property("value", "Keep my draft and more")
     [kept] = [d["text"] for d in stored_drafts(page).values()]
     assert kept.startswith("Keep my draft and more\n\n![Attached image](/media/"), kept

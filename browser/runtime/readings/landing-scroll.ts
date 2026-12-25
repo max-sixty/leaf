@@ -21,7 +21,7 @@
  * reveals a tall destination's closing edge through enclosing reading regions. Every
  * script reveal comes through here, a reveal bounded to one box included: a
  * hand-rolled `scrollTop` sum is one more reading of the band that can disagree with
- * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
+ * this one (`server/source/js-lint.ts`, `js-scroll-write`).
  *
  * Finish drawing the destination and the content around it before asking to
  * scroll. A walk glides to its last placement in the reading band (dom/arrivals.js,
@@ -550,8 +550,8 @@ function scrollIntoReadingBand(
           ? (readingBandMoves(target, block, through).moves.find((m) => m.box === box)
               ?.local ?? null)
           : null;
-      glideTo(box, box.scrollTop + local, deepFocus(), aim);
-      startScroll(box);
+      glideTo(box, box.scrollTop + local, aim);
+      startScroll(box, { glides });
     } else land(box, { top: local }, { kept, held });
   }
 }

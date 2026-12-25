@@ -165,8 +165,10 @@ def append_user_reply(page_dir, parent, text):
     )
 
 
-def append_agent_reply(page_dir, parent, text, markup=None):
-    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply` reads it."""
+def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
+    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply`
+    reads it. The agent still owes the thread an answer unless `responds` names the
+    message this one answers."""
     event = {
         "kind": "reply",
         "author": "agent",
@@ -176,6 +178,8 @@ def append_agent_reply(page_dir, parent, text, markup=None):
         "revision": 1,
         "text": text if markup is None else f"{text}\n\n{markup}",
     }
+    if responds is not None:
+        event["responds"] = responds
     return append_carried_log_record(page_dir, event)
 
 
@@ -198,21 +202,6 @@ def paste_image(field, pixels, *, count=1):
     ):
         dispatch_paste(field, pixels, count=count)
     expect(field).not_to_have_attribute("aria-busy", "true")
-
-
-def paste_from_clipboard(page, pixels):
-    """Paste the PNG `pixels` as the user does, from the clipboard with the keyboard."""
-    allow_clipboard(page.context)
-    page.evaluate(
-        """async encoded => {
-      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-      await navigator.clipboard.write([
-        new ClipboardItem({"image/png": new Blob([bytes], {type: "image/png"})}),
-      ]);
-    }""",
-        base64.b64encode(pixels).decode(),
-    )
-    page.keyboard.press("ControlOrMeta+v")
 
 
 def dispatch_paste(field, pixels, *, count=1):
@@ -366,28 +355,6 @@ LANDING_WORDS = (
 )
 
 
-def seed_panel_threads(page_dir, threads, long_index=None, messages=12):
-    """`threads` panel threads of two turns each, the one at `long_index` with
-    `messages` turns, so it stands taller than the list's scrollport."""
-    roots = []
-    for i in range(threads):
-        root = panel_comment(page_dir, f"Thread {i} opening. " + LANDING_WORDS)
-        roots.append(root)
-        for turn in range(1, messages if i == long_index else 2):
-            agent = turn % 2 == 1
-            append_carried_log_record(
-                page_dir,
-                {
-                    "kind": "reply",
-                    "author": "agent" if agent else "user",
-                    **({"agent": "Codex"} if agent else {}),
-                    "parent": root,
-                    "text": f"Turn {turn} of thread {i}. " + LANDING_WORDS,
-                },
-            )
-    return roots
-
-
 def reply_by_keyboard(page, root):
     """Open the thread in the panel, stand on its view and press `c` into its reply,
     the panel's field; return the view."""
@@ -400,21 +367,6 @@ def reply_by_keyboard(page, root):
     expect(reply).to_have_attribute("name", "reply")
     rendered(page)
     return view
-
-
-# Where a node stands against the open panel view's landing band: its scrollport less
-# the scroll padding the focus ring takes.
-IN_LANDING_BAND = """node => {
-  const list = document.querySelector('.lf-fp-view');
-  const shown = list.getBoundingClientRect();
-  const style = getComputedStyle(list);
-  const band = [shown.top + (parseFloat(style.scrollPaddingTop) || 0),
-                shown.bottom - (parseFloat(style.scrollPaddingBottom) || 0)];
-  const box = node.getBoundingClientRect();
-  return {inside: box.top >= band[0] - 1 && box.bottom <= band[1] + 1,
-          box: [Math.round(box.top), Math.round(box.bottom)],
-          band: band.map(Math.round)};
-}"""
 
 
 SEAT_FILLER = "".join(

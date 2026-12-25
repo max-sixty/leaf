@@ -4,11 +4,6 @@ import io
 import json
 
 import pytest
-from browser.widgets.test_playgrounds import (
-    FILTERS_PAGE,
-    _field_values,
-    playground_values,
-)
 from interact_support import wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
@@ -35,11 +30,56 @@ from render_harness import (
 )
 
 from browser.widgets import PLAYGROUND_PAGE
+from journeys import _field_values
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+FILTERS_PAGE = leaf_page(
+    "query configuration",
+    """
+<lf-group id="query-ask" label="Choose the alert query"><h1 id="query-ask-h">Choose the alert query</h1>
+<lf-playground id="query-config" controls="top">
+  <form>
+  <lf-playground-preset id="preset-checkout-stream" label="Checkout stream">
+    <lf-playground-setting for="stream" value="checkout"></lf-playground-setting>
+  </lf-playground-preset>
+
+  <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
+  <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
+  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
+  <p>Preview</p>
+  <lf-playground-output><span id="task"></span></lf-playground-output>
+</lf-playground></lf-group>
+<script type="module">
+  const form = document.querySelector("#query-config form");
+  const editor = document.getElementById("region-filter");
+  const say = (node, words) => {
+    if (node.textContent !== words) node.textContent = words;
+  };
+  function draw() {
+    const { region } = JSON.parse(form.elements.filters.value);
+    if (editor.value !== region) editor.value = region;
+    say(
+      document.getElementById("task"),
+      `Implement ${form.elements.stream.value} alerts for region ${region}.`,
+    );
+  }
+  editor.addEventListener("input", () => {
+    const { filters } = form.elements;
+    filters.value = JSON.stringify({ region: editor.value });
+    filters.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // The editor's own event bubbles through the form ahead of the field's.
+  form.addEventListener("input", ({ target }) => target !== editor && draw());
+  draw();
+</script>
+""",
+)
 
 
 def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
@@ -82,7 +122,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
         failure="the edit made while the page started was never recorded",
     )
 
-    values = {**playground_values(page), "radius": 40}
+    values = {**_field_values(page.locator("#card-playground")), "radius": 40}
     response = post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -141,8 +181,11 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "Implement checkout alerts for region us-east-1."
     )
     field.press("ArrowLeft")
-    playground.get_by_role("radio", name="Billing", exact=True).click()
-    expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_focused()
+    billing = playground.get_by_role("radio", name="Billing", exact=True)
+    # The radio is a dot at its option's corner; a user presses the words.
+    option = playground.locator("#stream-billing")
+    option.click()
+    expect(billing).to_be_focused()
     expect(field).to_have_value("us-east-1")
     assert _values(playground)["filters"]["region"] == "us-east-1"
 
@@ -156,7 +199,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     }
 
     playground.get_by_role("button", name="Undo preset").click()
-    expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_checked()
+    expect(billing).to_be_checked()
     expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(field).to_have_value("eu-west-1")
@@ -241,8 +284,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         },
     )
     expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
-    billing = playground.get_by_role("radio", name="Billing", exact=True)
-    billing.click()
+    option.click()
     expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     round_trip(page)
     undo(page)

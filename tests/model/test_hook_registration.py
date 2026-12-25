@@ -477,7 +477,7 @@ def _write_stub(path, body):
 def _write_bun_stub(path, version="1.4.5", body='echo "bun:$*"'):
     return _write_stub(
         path,
-        f'if [ "${{1:-}}" = "--version" ]; then echo "{version}"; exit 0; fi\n{body}',
+        f'case "$*" in *"--print Bun.version") echo "{version}"; exit 0 ;; esac\n{body}',
     )
 
 
@@ -601,6 +601,15 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
         "good-later\n",
         "",
     )
+
+    # A bun that can't run here, as Windows's in WSL -> uses the later bun, and without
+    # one says that none is installed.
+    windows = tmp_path / "windows"
+    _write_stub(windows / "bun", '[ "$1" = --version ] && echo 1.4.5 || exit 1')
+    assert run_with_path(windows, good_later).stdout == "good-later\n"
+    only_windows = run_with_path(windows)
+    assert (only_windows.returncode, only_windows.stdout) == (127, "")
+    assert INSTALL_BUN in only_windows.stderr
 
     # Only older buns on PATH -> refuses naming the first older version seen.
     only_old = run_with_path(old_first, old_second)
@@ -832,15 +841,56 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         f"{project}/server/main.ts",
     ]
 
-    # 1. `page events` and `page observations` bypass SANDBOX_RUNTIME and uv.
+    # 1. Switched `page` and read-only `package` commands bypass SANDBOX_RUNTIME and uv.
     for cmd in (
         ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
+        ("page", "inspect", "/tmp/demo", "--revision", "1"),
+        ("page", "_lint-packages", "/tmp/demo"),
         ("page", "observations", "/tmp/demo", "--type", "event"),
+        ("page", "reference", "/tmp/demo"),
+        ("package", "list"),
+        ("package", "check", "/tmp/kit"),
     ):
         res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
         assert (res.returncode, res.stderr) == (0, "")
         assert res.stdout.splitlines() == [*expected_prefix, *cmd]
     assert not uv_log.exists()
+
+    # 1b. `package init`, `package install`, and `package run` use the bridge under SANDBOX_RUNTIME=1
+    #     (workspace/state-home writes and uv script execution) and run directly on Bun outside it.
+    for cmd in (
+        ("package", "init", "/tmp/kit", "--widget", "lf-demo"),
+        ("package", "install", "/tmp/kit"),
+        ("package", "run", "playwright", "import_trace.py", "--help"),
+    ):
+        bridged = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
+        assert (bridged.returncode, bridged.stderr) == (0, "")
+        assert (
+            bridged.stdout.strip()
+            == f"bridge:-I -m leaf.base.bridge run {' '.join(cmd)}"
+        )
+        direct = run(*cmd)
+        assert (direct.returncode, direct.stderr) == (0, "")
+        assert direct.stdout.splitlines() == [*expected_prefix, *cmd]
+    assert not uv_log.exists()
+
+    # 1c. `package check --render` stays on Python/bridge until Stage 3C-1 lands.
+    for cmd in (
+        ("package", "check", "--render", "/tmp/kit"),
+        ("package", "check", "/tmp/kit", "--render"),
+    ):
+        bridged = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
+        assert (bridged.returncode, bridged.stderr) == (0, "")
+        assert (
+            bridged.stdout.strip()
+            == f"bridge:-I -m leaf.base.bridge run {' '.join(cmd)}"
+        )
+        direct = run(*cmd)
+        assert direct.returncode == 0
+        assert uv_log.read_text().splitlines() == [
+            f"uv:|run -q --no-dev --project {project} python -P -m leaf {' '.join(cmd)}"
+        ]
+        uv_log.unlink()
 
     # 2. `page list` stays on the bridge under SANDBOX_RUNTIME=1 and uv outside it.
     bridged_list = run("page", "list", extra_env={"SANDBOX_RUNTIME": "1"})
@@ -879,12 +929,34 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         assert warm.stdout.splitlines() == [*expected_prefix, *cmd]
     assert not uv_log.exists()
 
+    # Direct Python invocation (`python -P -m leaf` / `.venv/bin/leaf`) hands off
+    # ported `page` and `package` subcommands to `bin/leaf` (Bun), `--help` included.
+    for group, subcmd in (
+        ("page", "events"),
+        ("page", "observations"),
+        ("package", "list"),
+        ("package", "init"),
+        ("package", "install"),
+        ("package", "run"),
+    ):
+        handed = subprocess.run(
+            [sys.executable, "-P", "-m", "leaf", group, subcmd, "--help"],
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (handed.returncode, handed.stderr) == (0, "")
+        assert f"leaf {group} {subcmd}" in handed.stdout
+
 
 def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     """A `git archive HEAD` install has no `node_modules`, no `server/tsconfig.json`,
-    and no `server/**/*.test.ts`, and runs all four switched Stage 1 commands
-    (`--root`, `page events`, `page observations`, `mcp`) through `bin/leaf` with
-    empty stderr."""
+    and no `server/**/*.test.ts`, and runs all switched Bun commands (`--root`,
+    `page events`, `page inspect`, `page observations`, `page reference`, `mcp`)
+    through `bin/leaf` with empty stderr."""
+    from leaf.base.schema import kernel_registry
+
     installed = tmp_path / "plugin"
     installed.mkdir()
     archive = subprocess.check_output(
@@ -915,6 +987,16 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
         json.dumps({"ts": "2026-05-04T09:00:00Z", "type": "command", "argv": ["test"]})
         + "\n"
     )
+    protocol = kernel_registry()["$events"]["protocol"]
+    (page / "layer.json").write_text(
+        json.dumps({"format": f"leaf-layer/{protocol}", "packages": ["reading"]}) + "\n"
+    )
+    (page / "index.html").write_text(
+        "<!doctype html><html><head><title>Archive</title>"
+        "<style>p { color: navy; }</style></head>"
+        '<body><main><p id="p">One two three four five six seven eight nine ten eleven twelve.</p>'
+        '<script type="module">import "https://esm.sh/lit";</script></main></body></html>\n'
+    )
     env = os.environ | {"XDG_STATE_HOME": str(tmp_path / "state")}
     leaf = str(installed / "bin/leaf")
 
@@ -943,6 +1025,65 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     assert (obs.returncode, obs.stderr) == (0, "")
     obs_rows = [json.loads(line) for line in obs.stdout.splitlines()]
     assert any(row.get("type") == "command" for row in obs_rows)
+
+    ref = subprocess.run(
+        [leaf, "page", "reference", str(page)],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ref.returncode, ref.stderr) == (0, "")
+    ref_json = json.loads(ref.stdout)
+    assert "lf-options" in ref_json
+    assert "reading" in ref_json["$instructions"]["author"]
+
+    insp = subprocess.run(
+        [leaf, "page", "inspect", str(page)],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (insp.returncode, insp.stderr) == (0, "")
+    insp_json = json.loads(insp.stdout)
+    assert insp_json["css"]["page"]["rules"] == 1
+    assert insp_json["words"]["shown"] == 12
+
+    pkg_list = subprocess.run(
+        [leaf, "package", "list"],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (pkg_list.returncode, pkg_list.stderr) == (0, "")
+    assert any(
+        each["name"] == "default" and each["always"]
+        for each in json.loads(pkg_list.stdout)["packages"]
+    )
+
+    pkg_check = subprocess.run(
+        [leaf, "package", "check", str(installed / "packages/default")],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (pkg_check.returncode, pkg_check.stderr) == (0, "")
+    assert json.loads(pkg_check.stdout) == {
+        "status": 0,
+        "findings": [],
+        "browser": None,
+    }
     assert not (installed / ".venv").exists()
 
     root_out = subprocess.run(
@@ -957,6 +1098,34 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     assert (root_out.returncode, root_out.stderr) == (0, "")
     assert root_out.stdout.strip() == str(installed.resolve())
     assert (installed / ".venv/bin/leaf").is_file()
+
+    # A symlinked `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` resolves the same
+    # plugin root and runs both Bun (`--root`) and Python (`--version`) offline.
+    linked = tmp_path / "usr-local-bin/leaf"
+    linked.parent.mkdir()
+    linked.symlink_to(installed / "bin/leaf")
+    linked_root = subprocess.run(
+        [str(linked), "--root"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (linked_root.returncode, linked_root.stderr) == (0, "")
+    assert linked_root.stdout.strip() == str(installed.resolve())
+    linked_ver = subprocess.run(
+        [str(linked), "--version"],
+        cwd=tmp_path,
+        env=env | {"UV_OFFLINE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert linked_ver.returncode == 0, linked_ver.stderr
+    assert linked_ver.stdout.startswith("leaf ")
 
     mcp_input = (
         "\n".join(
@@ -1211,10 +1380,9 @@ def test_the_hook_transport_imports_no_page_model():
     assert unlisted_dependencies(imported, EVERY_TURN_DEPENDENCIES) == {}
 
 
-# The browser run (`render_check/page_code.py`), and the Codex transport, whose import
-# registers an exit handler: a step that draws nothing in a browser and asks Codex
-# nothing loads neither.
-UNASKED = ("leaf.pages.render_check.page_code", "leaf.agents.codex")
+# Playwright and the Codex transport, whose import registers an exit handler: a step
+# that draws nothing in a browser and asks Codex nothing loads neither.
+UNASKED = ("playwright", "leaf.agents.codex")
 
 
 @pytest.mark.parametrize(

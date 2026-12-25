@@ -2037,8 +2037,8 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
     """Threads fits the rows it lists, growing from its top edge as the user turns to it
     from Questions, so the Threads tab just pressed and Close, among the controls at its
     foot, stay under the pointer; a thread arriving after that moves none of its rows,
-    waiting behind a notice. A reply that arrives while its thread is open
-    waits behind the thread's notice."""
+    waiting behind a notice. A reply that arrives while its thread is open, and
+    that the user isn't waiting for, waits behind the thread's notice."""
     url = serve(LONG_PAGE, comments=3)
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     append_carried_log_record(
@@ -2049,6 +2049,7 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
             "agent": "Claude",
             "parent": root,
             "revision": 1,
+            "responds": root,
             "text": "Forty-eight hours covers the first cohort.",
         },
     )
@@ -2629,9 +2630,9 @@ def risen(before, after, by):
 
 
 def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
-    """Work under way below the view's foot waits behind New message; the reply that
-    follows it takes the press over, which then says New reply. Shift+Tab from the reply
-    box reaches the press, and Enter on it brings the reply's start into sight, with the
+    """Work under way below the view's foot is no news, so nothing stands there for it;
+    the reply that follows it waits behind New reply. Shift+Tab from the reply box
+    reaches the press, and Enter on it brings the reply's start into sight, with the
     user on the thread."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which jobs are left?")
@@ -2658,7 +2659,9 @@ def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
 
     press = view.locator(".lf-new-reply")
     say("Reading the jobs, the mounts and the frost dates. " * 80, ephemeral=True)
-    expect(press).to_have_text("New message")
+    expect(view.locator(".lf-thread-working")).to_be_attached()
+    settled(page)
+    expect(press).to_have_count(0)
     say("The mounts come first. " + "They need the frost to lift. " * 120)
     expect(press).to_have_text("New reply")
     field(page).click()
@@ -6893,7 +6896,7 @@ def test_a_thread_whose_words_are_gone_keeps_its_quotation_in_the_panel(browser,
     )
     assert quote.evaluate("el => el.scrollHeight > el.clientHeight")
     status = view.locator(".lf-quote-label .lf-anchor-status")
-    expect(status).to_have_text("Not found")
+    expect(status).to_have_text("Not on the page now")
     expect(status).to_be_visible()
     disclosure = view.locator(".lf-quote-label").get_by_role("button")
     expect(disclosure).to_be_visible()

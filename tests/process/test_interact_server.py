@@ -71,6 +71,7 @@ from interact_support import (
     response_reference,
     retire_test_services,
     revision_root,
+    run_leaf,
     running_http_server,
     served_state_error,
     serving,
@@ -104,7 +105,6 @@ from leaf.log import events as event_folds_model
 from leaf.log import observation_log as observation_model
 from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.render_check.command import browser_check
@@ -936,7 +936,7 @@ def test_a_tab_opened_before_a_package_changed_sends_what_the_new_one_takes(page
     reload."""
     package = page_dir.parent / "ui"
     selection = (*page_packages(), "./ui")
-    packages_model.cmd_package_init(package, ("lf-signal",))
+    run_leaf("package", "init", package, "--widget", "lf-signal")
     vendoring_model.cmd_init(page_dir, selection)
     signal = '<lf-signal id="signal"></lf-signal></main>'
     (page_dir / "index.html").write_text(PAGE.replace("</main>", signal))
@@ -1129,7 +1129,7 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
         (
             {"Content-Type": "image/jpeg"},
             png,
-            "image bytes do not match image/jpeg",
+            "the file isn’t a JPEG image",
         ),
         (
             {"Content-Type": "image/svg+xml"},
@@ -1548,7 +1548,7 @@ def test_an_open_page_takes_the_users_words_once_its_package_is_gone(
     _select_another_layer(page_dir)
     package = page_dir / schema_model.PACKAGES_DIR / "extra"
     if installed:
-        packages_model.cmd_package_install(page_dir.parent / "extra")
+        run_leaf("package", "install", page_dir.parent / "extra")
         vendoring_model.cmd_init(page_dir, (*page_packages(), "extra"))
         package = (machine_model.package_store() / "names" / "extra").resolve()
     assert revisioning_model.activate_source(page_dir).error is None
@@ -3945,8 +3945,7 @@ def test_a_comment_carrying_line_separators_survives_the_log(server, page_dir):
     assert status == 200
     events = [e for e in event_model.read_events(page_dir) if e["kind"] == "comment"]
     assert [e["text"] for e in events] == [text]
-    # One physical line per event under any line-splitting reader, so what
-    # `wait` and `page events` print stays one event per line for every consumer.
+    # One physical line per event in `events.jsonl` under any line-splitting reader.
     raw = (page_dir / "events.jsonl").read_text()
     assert raw.splitlines() == raw.rstrip("\n").split("\n")
 
@@ -4399,28 +4398,39 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
     """A slow read-only check neither blocks writers nor incorporates their changes."""
     from leaf.agents import thread as thread_model
     from leaf.pages.render_check import command as browser_command
-    from leaf.pages.render_check.version import RenderReading
     from leaf.pages.validation.command import cmd_check
 
     started, release = threading.Event(), threading.Event()
 
-    def held_browser(browser, url, **kwargs):
-        state_url = urllib.parse.urlsplit(url)._replace(path="/api/state").geturl()
+    def held_run(payload):
+        state_url = (
+            urllib.parse.urlsplit(payload["url"])._replace(path="/api/state").geturl()
+        )
         status, before = fetch(state_url, token=None)
         assert status == 200
         started.set()
         assert release.wait(COMPOSITE_TIMEOUT)
         assert fetch(state_url, token=None) == (200, before)
-        return RenderReading([], [])
+        return {
+            "ok": True,
+            "browser": "held browser",
+            "page_code": [],
+            "render": {
+                "findings": [],
+                "arrangement": [],
+                "complete": True,
+                "visuals": {},
+                "has_questions": False,
+            },
+            "screens": None,
+        }
 
     monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
-        "starting_browser",
-        lambda engine: nullcontext(lambda read: (read(None), "held browser")),
+        "starting_render_check",
+        lambda engine: nullcontext(held_run),
     )
-    monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:

@@ -290,10 +290,11 @@ const Keys = Schema.Array(Schema.String);
 const decodeKeys = Schema.decodeUnknownOption(Keys);
 const keptClosed = ({ kept }: CallDiffProps) =>
   Option.getOrElse(decodeKeys(kept?.closed), () => []);
-const keepClosed = (props: CallDiffProps, closed: readonly string[]) => {
-  const id = props.id ?? props.attrs?.id ?? "";
-  return id ? Kept.set({ id, name: "closed", scope: props.scope }, closed) : null;
-};
+const keepClosed = (props: CallDiffProps, closed: readonly string[]) =>
+  Kept.set(
+    { id: props.id ?? props.attrs?.id ?? "", name: "closed", scope: props.scope },
+    closed,
+  );
 
 const CallDiffModel = Schema.Struct({
   capture: CaptureRef,
@@ -382,8 +383,7 @@ export const CallDiff = Html.component({
         if (owner) closed = closed.filter((key) => key !== owner.root.key);
       }
       const next = $.evolve({ capture: () => capture, closed });
-      const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
-      return write ? next.run(write) : next;
+      return closed === $.model.closed ? next : next.run(keepClosed($.props, closed));
     },
     ClickedToggleAll: ($) => {
       const roots = $.model.capture?.groups.map(({ root }) => root.key) ?? [];
@@ -392,13 +392,12 @@ export const CallDiff = Html.component({
       const closed = open
         ? $.model.closed.filter((key) => !rootSet.has(key))
         : [...new Set([...$.model.closed, ...roots])];
-      const next = $.evolve({ closed }).run(
+      return $.evolve({ closed }).run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} all call trees`,
         }),
+        keepClosed($.props, closed),
       );
-      const write = keepClosed($.props, closed);
-      return write ? next.run(write) : next;
     },
     ToggledGroup: ($, { key, open }) => {
       const isClosed = $.model.closed.includes(key);
@@ -406,9 +405,7 @@ export const CallDiff = Html.component({
       const closed = open
         ? $.model.closed.filter((item) => item !== key)
         : [...$.model.closed, key];
-      const next = $.evolve({ closed });
-      const write = keepClosed($.props, closed);
-      return write ? next.run(write) : next;
+      return $.evolve({ closed }).run(keepClosed($.props, closed));
     },
     ClickedLocation: ($, { key, text }) =>
       $.run(

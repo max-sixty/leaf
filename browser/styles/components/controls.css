@@ -720,7 +720,7 @@ input[data-lf-voice="leaf"]::placeholder {
   transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
- * role (`offerAction`), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
+ * role (lib/controls.js), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
  * place a role's classes are spelled and says what each role is for. Each face holds
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states
@@ -1948,6 +1948,9 @@ input[data-lf-voice="leaf"]::placeholder {
   field-sizing: content;
   max-height: 50vh;
   overflow-y: auto;
+  &:state(slot-held) {
+    overflow: visible;
+  }
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select design (3.16), drawn in Leaf's tokens: the field's frame a line tall
@@ -2276,6 +2279,7 @@ input[data-lf-voice="leaf"]::placeholder {
    height. Tones distinguish Questions (`user`) and Threads (`thread`) from neutral
    actions, each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
+  min-height: 24px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
   border-radius: var(--lf-r-s);

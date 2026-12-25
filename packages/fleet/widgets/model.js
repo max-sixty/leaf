@@ -658,6 +658,27 @@ export function syncRailOrder(
   return { order: next, seq: nextSeq };
 }
 
+/** The keys `j` and `k` step through. Answering the shown page's last question moves its
+ *  row away, so from there they go on from where it stood as the reader went into the
+ *  page (`entered`): after the nearest page above it then that is still listed. */
+export function steppingOrder(
+  visible                      ,
+  shown               ,
+  entered                          ,
+)                    {
+  const keys = visible.map((page) => page.page_key);
+  const needed = visible.some(
+    (page) => page.page_key === shown && needsAttention(page),
+  );
+  if (shown === null || entered === null || needed) return keys;
+  const others = keys.filter((key) => key !== shown);
+  const above = entered
+    .slice(0, entered.indexOf(shown))
+    .findLast((key) => others.includes(key));
+  const at = above === undefined ? 0 : others.indexOf(above) + 1;
+  return others.toSpliced(at, 0, shown);
+}
+
 const compareEntries = (a           , b           ) => {
   const byTitle = a.title.localeCompare(b.title);
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
@@ -957,10 +978,12 @@ export function priorityCounters(
   }
   const count = page.questions.length;
   if (count > 0) {
+    const running = lead.standing.mark === "running";
+    const questions = counted(count, "question");
     counters.push({
-      kind: lead.standing.mark === "running" ? "questions-running" : "questions",
+      kind: running ? "questions-running" : "questions",
       text: String(count),
-      title: counted(count, "question"),
+      title: running ? `${questions} · Working` : questions,
     });
   }
   return counters;
@@ -1030,14 +1053,13 @@ export function pageMetaParts(page           )                    {
   return parts;
 }
 
-/** The lines a row's tooltip adds to its title: where the page is and what waits on
- *  the user there. The view ends the first line with the page's live age. */
-export function rowTooltipDetail(page           )                    {
-  const meta = [...pageMetaParts(page)];
-  if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
-  if (page.questions.length > 0) meta.push(counted(page.questions.length, "question"));
+/** The line a row's tooltip adds to its title: where the page is and what waits on the
+ *  user there. The view ends it with the page's live age. */
+export function rowTooltipDetail(page           , lead           )         {
+  const counters = priorityCounters(page, lead);
+  const meta = [...pageMetaParts(page), ...counters.map(({ title }) => title)];
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  return [meta.join(" · ")];
+  return meta.join(" · ");
 }
 
 /** What waits on the user across the rail's pages but those `parked`

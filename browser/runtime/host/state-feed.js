@@ -196,8 +196,7 @@ export const documentRead
 
   = Effect.gen(function* () {
   const config = yield* DocumentConfig;
-  if (config.offlineInteractive)
-    return { state: yield* config.offlineState, fault: null };
+  if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const { answer, body } = yield* Effect.try({
     try: () => {
       const carried = document.querySelector                   (
@@ -490,11 +489,14 @@ export class StateFeed extends Context.Service                             ()(
           // user's drafts move, and, while a reader follows the machine's other live
           // pages, when those do (host/live-pages.js). State still travels through the
           // coalesced read above, and an unchanged reading does not replay or repaint
-          // the page. A hidden tab ends its stream and opens another once shown. A page
-          // in a frame can't tell its frame is hidden (base/frame-visibility.js), so it
-          // keeps its stream, and reads each change while hidden. A sample holds
-          // none: it changes only through its own gestures, whose answers carry its
-          // state, and a stream in each would hold its host's connections.
+          // the page. A hidden tab ends its stream and opens another once shown, since six
+          // streams leave a seventh tab of the page no connection to load over. Meanwhile
+          // it asks for state every `HIDDEN_LOOK_MS`, so that its title counts what comes
+          // to wait on the user. A page in a frame can't tell its frame is hidden
+          // (base/frame-visibility.js), so it keeps its stream, and reads each change
+          // while hidden. A sample holds none: it changes only through its own gestures,
+          // whose answers carry its state, and a stream in each would hold its host's
+          // connections.
           const pageIsVisible = () => document.visibilityState !== "hidden";
           let ear           = { phase: "booting" };
           const stopListening = () => {
@@ -698,9 +700,17 @@ export class StateFeed extends Context.Service                             ()(
                   ),
               ),
             );
+            const lookWhileHidden = Effect.sync(() => {
+              if (!inSample && !pageIsVisible() && serverClient.sessionIsActive())
+                item();
+            });
             runClock(
-              Effect.schedule(runClockTick, Schedule.spaced(TICK_MS)).pipe(
-                Effect.asVoid,
+              Effect.all(
+                [
+                  Effect.schedule(runClockTick, Schedule.spaced(TICK_MS)),
+                  Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
+                ],
+                { concurrency: "unbounded", discard: true },
               ),
             );
             // A revision a hold kept out asks for a fresh read as its hold ends
@@ -739,6 +749,11 @@ export class StateFeed extends Context.Service                             ()(
 // next transition. The browser decides only when to ask; the returned projection decides
 // what the agent is doing.
 const TICK_MS = 2000;
+
+// How often a hidden page, which holds no news stream, asks for state, so its title can
+// say that a question waits. Chrome runs a page's timers once a minute at most from five
+// minutes after it was hidden.
+const HIDDEN_LOOK_MS = 30_000;
 
 // How long the news stream may say nothing, not even the comment line its server says
 // at each look that finds nothing new, every two seconds (news.py), before the page

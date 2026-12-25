@@ -54,8 +54,6 @@ budget_summary:
     turn_end_check_owed: 303
     summary_fork_told: 281
     summary_fork_handed: 170
-    status_reminder_with_line: 203
-    status_reminder_without_line: 192
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
@@ -384,14 +382,6 @@ lifecycle_notices:
     Leaf's fork couldn't summarize the earlier discussion in thread t1 on <page>
     (fork timed out). Summarize it as you would for a delivery's `summary_hint`
     of m1 through m4.
-  status_reminder_with_line: >-
-    Leaf: your status on <page> has read "Running integration tests" for 4 min.
-    Restate it with `leaf task status <page> u1 running --text "<what you are doing
-    now>"`, in new words if your work has moved on.
-  status_reminder_without_line: >-
-    Leaf: <page> has shown no status line from you for 4 min while you work on its
-    updates. Say what you are doing with `leaf task status <page> <update id> running
-    --text "<what you are doing>"`.
 
 remedies:
   attention_opening: >-

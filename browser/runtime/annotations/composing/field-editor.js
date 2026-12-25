@@ -261,6 +261,7 @@ export function fieldState(words            , field                    ) {
       livePreview,
       Prec.high(keymap.of(lineSteps)),
       EditorView.lineWrapping,
+      EditorView.perLineTextDirection.of(true),
       editable.of(EditorState.readOnly.of(field.readOnly)),
       attributes.of(EditorView.contentAttributes.of(field.attributes)),
     ],

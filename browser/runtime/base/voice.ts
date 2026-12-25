@@ -120,6 +120,11 @@ export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
         : "keys" in part
           ? part.keys.join(" ")
           : "since" in part
-            ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
-            : h.span.attr("data-lf-voice", part.voice).children(part.text),
+            ? h.span
+                .class("lf-phrasing")
+                .children(" · ", h.el("lf-age").attr("datetime", part.since))
+            : h.span
+                .class("lf-phrasing")
+                .attr("data-lf-voice", part.voice)
+                .children(part.text),
   );

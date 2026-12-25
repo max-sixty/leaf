@@ -22,6 +22,7 @@ import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
+import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
 import { registry } from "../state/registry.js";
@@ -43,7 +44,7 @@ const BoundFile = Schema.Struct({
 });
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the
- *  verb's draft (`draft(id, verb).read()?.attempt`) whose words the action records:
+ *  verb's draft (`draft(id, verb, unit).read()?.attempt`) whose words the action records:
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
@@ -397,12 +398,18 @@ export const leafServicesLayer = (
           // refusal, the words it gives back are that generation again.
           return Effect.promise(async () => {
             if (!identity.id) return "unrecorded" as const;
-            const ctx = widgetDraft(identity.id, action.verb);
-            const holds = () => loadDraft(ctx)?.attempt === attempt;
+            const verb = registry[identity.tag]?.verbs?.[action.verb];
+            // Words that begin a new unit, as a launch's do, were written before it had a
+            // name, so they stand in the verb's own draft.
+            const own = widgetDraft(identity.id, action.verb);
+            const holding = (draft: string) => loadDraft(draft)?.attempt === attempt;
+            const ctx = holding(own)
+              ? own
+              : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
+            const holds = () => holding(ctx);
             // Words beside a record are composed apart from the next ones, as a
             // message's are (draft-delivery.js, `sendDraft`).
-            const apart = Boolean(registry[identity.tag]?.verbs?.[action.verb]?.words);
-            if (await sendDraft(ctx, holds, dispatch, apart))
+            if (await sendDraft(ctx, holds, dispatch, Boolean(verb?.words)))
               return "admitted" as const;
             return holds() ? ("refused" as const) : ("unrecorded" as const);
           });

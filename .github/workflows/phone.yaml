@@ -1,0 +1,98 @@
+name: phone
+
+# A simulated iPhone on a Mac, for one agent to look at and touch over SSH (`uv run
+# leaf-dev phone`). This repository's runs and logs are public, so the run is given a
+# public key and lets in only its holder, carries no secret and no permission on the
+# repository, and ends five minutes after the last connection closes or after an hour.
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        description: The SSH public key to let in
+        required: true
+
+permissions: {}
+
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      UV_PYTHON: "3.14"
+      AGENT_DEVICE_PLATFORM: ios
+      AGENT_DEVICE_DAEMON_STARTUP_TIMEOUT_MS: "900000"
+      AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS: "0"
+      AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+          no-cache: true
+
+      - name: Install Leaf, the phone's driver and the tunnel
+        run: |
+          ln -s "$PWD" ~/leaf
+          uv sync --frozen
+          pnpm install --frozen-lockfile
+          npm install --global agent-device@0.22.5
+          mkdir -p ~/door/public
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz | tar xz -C ~/door
+
+      - name: Start the iPhone
+        run: |
+          phone=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
+          # Any command starts the driver's daemon, which gives up where it can't come up
+          # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
+          agent-device devices
+          xcrun simctl bootstatus "$phone" -b
+          agent-device prepare ios-runner --udid "$phone" --timeout 900000
+          xcrun simctl openurl "$phone" https://leaf.page/
+          # The first start of an iPhone, and then of its Safari, keeps some hundred
+          # processes busy, and meanwhile the tunnel drops and a tap takes half a minute.
+          until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
+            sleep 10
+          done
+
+      - name: Open the door
+        env:
+          KEY: ${{ inputs.key }}
+        run: |
+          cd ~/door
+          ssh-keygen -q -t ed25519 -N '' -C '' -f host
+          echo "$KEY" > keys
+          cat > sshd <<END
+          Port 2222
+          ListenAddress 127.0.0.1
+          HostKey $PWD/host
+          AuthorizedKeysFile $PWD/keys
+          AuthenticationMethods publickey
+          ClientAliveInterval 15
+          PidFile $PWD/pid
+          Subsystem sftp internal-sftp
+          SetEnv $(env | grep -E '^(PATH|UV_PYTHON|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
+          END
+          /usr/sbin/sshd -f "$PWD/sshd"
+          ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel.log 2>&1 &
+          until host=$(grep -oE '[a-z0-9.-]+\.trycloudflare\.com ' tunnel.log); do kill -0 $!; sleep 1; done
+          echo "$host$(cat host.pub)" > public/known_hosts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: door
+          path: ~/door/public
+          retention-days: 1
+
+      - name: Wait until nobody has been connected for five minutes
+        run: |
+          last=0
+          while ((SECONDS < 3600 && SECONDS - last < 300)); do
+            if pgrep -P "$(cat ~/door/pid)" > /dev/null; then last=$SECONDS; fi
+            sleep 5
+          done

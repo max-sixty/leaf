@@ -1112,6 +1112,63 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
 
 
+@pytest.mark.parametrize("fits", [True, False], ids=["fits", "overflows"])
+@pytest.mark.parametrize("box", ["pre", "table"])
+def test_a_box_in_a_card_takes_a_sideways_drag_only_where_it_scrolls(
+    browser, serve, box, fits
+):
+    """A code block or a table may scroll sideways, so the browser takes a finger's drag
+    on one. Where all it holds shows, the drag is the card's; where it holds more, the
+    box scrolls and the card stays. The swipe adds no Back step, since the user is still
+    in the deck."""
+    words = "redis" if fits else "redis" * 40
+    markup = {
+        "pre": f'<pre id="box" style="white-space: pre"><code>{words}</code></pre>',
+        "table": f'<table id="box"><tr><td>Store</td><td style="white-space: nowrap">'
+        f"{words}</td></tr></table>",
+    }[box]
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A box in a card",
+                '<h1>A box in a card</h1><lf-deck id="deck">'
+                + card("store", "Keep Redis?").replace("</h3>", f"</h3>{markup}", 1)
+                + card("beta", "Ship the beta?")
+                + "</lf-deck>",
+            )
+        ),
+        context=context,
+    )
+    open_card(page, "store-ask")
+    page.wait_for_function(LANDED)
+    steps = page.evaluate("() => history.length")
+    at = page.locator("#box").bounding_box()
+    x, y = min(at["x"] + at["width"], 370) - 20, at["y"] + at["height"] / 2
+    cdp = devtools(page)
+    for dx in range(0, -201, -20):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove" if dx else "touchStart",
+                "touchPoints": [{"x": x + dx, "y": y, "id": 0}],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    if fits:
+        page.wait_for_function(f"() => ({OPEN})() === 'beta-ask'")
+        expect(page.locator("#beta-ask")).to_be_visible()
+        page.wait_for_function(LANDED)
+        assert page.evaluate("() => history.length") == steps
+    else:
+        page.wait_for_function("() => document.querySelector('#box').scrollLeft > 0")
+        rendered(page)
+        assert page.evaluate(OPEN) == "store-ask"
+
+
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
     """Text a card's content marks `contenteditable="false"`, as a diff's rows are, is
     no control, so a swipe begun on it holds the card as one begun on plain text does."""
@@ -1454,3 +1511,40 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     }""",
         arg=before["boxX"],
     )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_pick_is_taken_under_the_bar_a_screen_reader_scrolled_it_to(
+    request, serve, engine
+):
+    """A screen reader scrolls each control it reads to the window's top, where the
+    deck's bar covers it, and Space there picks as it does in sight."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Deck",
+                '<lf-deck id="deck">'
+                + card("store", "Keep Redis?")
+                + card("beta", "Ship the beta?")
+                + '</lf-deck><div style="height:2000px"></div>',
+            )
+        ),
+    )
+    open_card(page, "store-ask")
+    option = page.locator("#store-no [role=checkbox]")
+    option.focus()
+    rendered(page)
+    option.evaluate(
+        "node => scrollBy({top: node.getBoundingClientRect().top, behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    assert option.evaluate(
+        """node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          return !node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }"""
+    ), "nothing covers the option"
+    page.keyboard.press("Space")
+    expect(page.locator("#store-no")).to_have_attribute("selected", "")
+    round_trip(page)

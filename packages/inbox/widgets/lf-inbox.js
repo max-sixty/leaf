@@ -8,7 +8,7 @@
  *
  * The active pane never swaps away while the user is reading or writing in it: if its
  * question leaves the open list (answered or withdrawn), the pane stays open with a
- * quiet `Settled` badge and a `Next` control, and `Escape` returns focus cleanly to the
+ * quiet `Left queue` badge and a `Next` control, and `Escape` returns focus cleanly to the
  * queue list so `j`/`k`/`Enter` stay alive. */
 import {
   Atom,
@@ -51,8 +51,7 @@ import {
   prefetchCandidates,
   provenanceLabel,
   toggleSnoozed,
-
-
+  InboxDecision,
 
 
 } from "./inbox-model.js";
@@ -68,25 +67,11 @@ const LivePagesAtom = UiAtom.share(
 const LayoutSchema = Schema.Literals(["queue", "split"]);
 const ViewModeSchema = Schema.Literals(["queue", "focus"]);
 
-const DecisionSchema = Schema.Struct({
-  key: Schema.String,
-  pageKey: Schema.String,
-  pageTitle: Schema.String,
-  url: Schema.String,
-  agent: Schema.String,
-  sessionName: Schema.NullOr(Schema.String),
-  id: Schema.String,
-  kind: Schema.String,
-  title: Schema.String,
-  target: Schema.NullOr(Schema.String),
-  thread: Schema.NullOr(Schema.String),
-});
-
 const InboxModel = Schema.Struct({
   layout: LayoutSchema,
   view: ViewModeSchema,
   selectedKey: Schema.NullOr(Schema.String),
-  shown: Schema.NullOr(DecisionSchema),
+  shown: Schema.NullOr(InboxDecision),
   afterShownKey: Schema.NullOr(Schema.String),
   expanded: Schema.Boolean,
   search: Schema.String,
@@ -104,7 +89,7 @@ const InboxProps = Schema.Struct({
 const InboxMessage = UiSchema.TaggedEnum({
   SyncOpen: {},
   SetLayout: { layout: LayoutSchema },
-  OpenDecision: { decision: DecisionSchema },
+  OpenDecision: { decision: InboxDecision },
   Step: { delta: Schema.Number },
   OpenSelected: {},
   OpenNext: {},
@@ -113,14 +98,10 @@ const InboxMessage = UiSchema.TaggedEnum({
   SetSearch: { value: Schema.String },
   ClearSearch: {},
   ToggleSnoozedBand: {},
-  SnoozeDecision: { decision: DecisionSchema },
+  SnoozeDecision: { decision: InboxDecision },
   FrameReturn: {},
 });
 
-
-function hostBase()           {
-  return { protocol: location.protocol, hostname: location.hostname };
-}
 
 function readSnoozed(props            )             {
   const reading = props.state?.snooze;
@@ -134,9 +115,7 @@ function keepSetting(
   name                            ,
   value         ,
 ) {
-  return props.id
-    ? Kept.set({ id: props.id, name, scope: props.scope }, value)
-    : undefined;
+  return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
 }
 
 const SearchFieldMount = Mount.make(
@@ -181,31 +160,52 @@ const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   placeholder: "Filter decisions…",
 });
 
-function currentPartition(
-  pages                                                                         ,
-  props            ,
-  search        ,
-) {
-  const all = pages ? flattenLiveDecisions(pages) : [];
-  const snoozed = readSnoozed(props);
-  return { all, snoozed, ...partitionDecisions(all, snoozed, search) };
+/** The listed decisions, in the open and snoozed lists the filter leaves, and `walk`, the
+ *  rows drawn, in order. */
+function partitionOf({
+  model,
+  props,
+  reads,
 }
+
+
+
+ ) {
+  const all = reads.livePages ? flattenLiveDecisions(reads.livePages) : [];
+  const snoozed = readSnoozed(props);
+  const { open, snoozedItems } = partitionDecisions(all, snoozed, model.search);
+  const walk = model.snoozedOpen ? [...open, ...snoozedItems] : open;
+  return { all, snoozed, open, snoozedItems, walk };
+}
+
+/** The Model's fields while the pane shows `decision`, or nothing. */
+const showing = (open                          , decision                      ) => ({
+  selectedKey: decision?.key ?? null,
+  shown: () => decision,
+  afterShownKey: decision && nextKeyAfter(open, decision.key),
+});
+
+/** The Model's fields as the user opens `decision` and goes into its page. */
+const opening = (
+  model            ,
+  open                          ,
+  decision               ,
+) => ({
+  ...showing(open, decision),
+  view: "focus"         ,
+  expanded: false,
+  focusSeq: model.focusSeq + 1,
+});
 
 function resolveNextOpen(
   open                          ,
-  shownKey               ,
-  afterShownKey               ,
+  { shown, selectedKey, afterShownKey }            ,
 )                       {
-  if (open.length === 0) return null;
-  if (shownKey && open.some((d) => d.key === shownKey)) {
-    const key = nextKeyAfter(open, shownKey);
-    return open.find((d) => d.key === key) ?? null;
-  }
-  if (afterShownKey) {
-    const remembered = open.find((d) => d.key === afterShownKey);
-    if (remembered) return remembered;
-  }
-  return open[0] ?? null;
+  const shownKey = shown?.key ?? selectedKey;
+  const listed = (key               ) => open.find((d) => d.key === key) ?? null;
+  return listed(shownKey)
+    ? listed(nextKeyAfter(open, shownKey))
+    : (listed(afterShownKey) ?? open[0] ?? null);
 }
 
 const Inbox = Html.component({
@@ -242,30 +242,18 @@ const Inbox = Html.component({
 
   update: {
     SyncOpen: ($) => {
-      const { open } = currentPartition($.reads.livePages, $.props, $.model.search);
-      if ($.model.shown === null) {
-        if ($.model.layout === "split" && open.length > 0) {
-          const first = open[0] ;
-          return $.evolve({
-            selectedKey: first.key,
-            shown: () => first,
-            afterShownKey: nextKeyAfter(open, first.key),
-          });
-        }
-        return $.model;
-      }
-      const liveShown = open.find((d) => d.key === $.model.shown .key);
-      if (liveShown) {
-        return $.evolve({
-          shown: () => liveShown,
-          afterShownKey: nextKeyAfter(open, liveShown.key),
-        });
-      }
-      return $.model;
+      const { open } = partitionOf($);
+      const { shown, selectedKey, layout } = $.model;
+      if (shown === null)
+        return layout === "split" && open[0]
+          ? $.evolve(showing(open, open[0]))
+          : $.model;
+      const live = open.find((d) => d.key === shown.key);
+      return live ? $.evolve({ ...showing(open, live), selectedKey }) : $.model;
     },
 
     SetLayout: ($, { layout }) => {
-      const { open } = currentPartition($.reads.livePages, $.props, $.model.search);
+      const { open } = partitionOf($);
       const shown =
         layout === "split" && $.model.shown === null
           ? (open[0] ?? null)
@@ -276,103 +264,57 @@ const Inbox = Html.component({
           : shown && $.model.view === "focus"
             ? "focus"
             : "queue";
-      const cmd = keepSetting($.props, "layout", layout);
-      const next = $.evolve({
+      return $.evolve({
         layout,
         view,
         shown: () => shown,
         selectedKey: $.model.selectedKey ?? shown?.key ?? null,
         afterShownKey:
           $.model.afterShownKey ?? (shown ? nextKeyAfter(open, shown.key) : null),
-      });
-      return cmd ? next.run(cmd) : next;
+      }).run(keepSetting($.props, "layout", layout));
     },
 
-    OpenDecision: ($, { decision }) => {
-      const { open } = currentPartition($.reads.livePages, $.props, $.model.search);
-      return $.evolve({
-        selectedKey: decision.key,
-        shown: () => decision,
-        afterShownKey: nextKeyAfter(open, decision.key),
-        view: "focus",
-        expanded: false,
-        focusSeq: $.model.focusSeq + 1,
-      });
-    },
+    OpenDecision: ($, { decision }) =>
+      $.evolve(opening($.model, partitionOf($).open, decision)),
 
     Step: ($, { delta }) => {
-      const { open, snoozedItems } = currentPartition(
-        $.reads.livePages,
-        $.props,
-        $.model.search,
-      );
-      const list = [...open, ...($.model.snoozedOpen ? snoozedItems : [])];
-      if (list.length === 0) return $.model;
-      const curIdx = list.findIndex((d) => d.key === $.model.selectedKey);
-      const nextIdx =
-        curIdx === -1
+      const { open, walk } = partitionOf($);
+      const at = walk.findIndex((d) => d.key === $.model.selectedKey);
+      const to =
+        at < 0
           ? delta > 0
             ? 0
-            : list.length - 1
-          : Math.max(0, Math.min(list.length - 1, curIdx + delta));
-      const next = list[nextIdx];
+            : walk.length - 1
+          : Math.max(0, Math.min(walk.length - 1, at + delta));
+      const next = walk[to];
       if (!next || next.key === $.model.selectedKey) return $.model;
       return $.evolve({
+        ...($.model.layout === "split" ? showing(open, next) : {}),
         selectedKey: next.key,
-        shown: $.model.layout === "split" ? () => next : $.model.shown,
-        afterShownKey:
-          $.model.layout === "split"
-            ? nextKeyAfter(open, next.key)
-            : $.model.afterShownKey,
         expanded: false,
         shellFocusSeq: $.model.shellFocusSeq + 1,
       });
     },
 
     OpenSelected: ($) => {
-      const { open, snoozedItems } = currentPartition(
-        $.reads.livePages,
-        $.props,
-        $.model.search,
-      );
-      const list = [...open, ...($.model.snoozedOpen ? snoozedItems : [])];
-      const target = list.find((d) => d.key === $.model.selectedKey) ?? list[0] ?? null;
-      if (!target) return $.model;
-      return $.evolve({
-        selectedKey: target.key,
-        shown: () => target,
-        afterShownKey: nextKeyAfter(open, target.key),
-        view: "focus",
-        expanded: false,
-        focusSeq: $.model.focusSeq + 1,
-      });
+      const { open, walk } = partitionOf($);
+      const target = walk.find((d) => d.key === $.model.selectedKey) ?? walk[0];
+      return target ? $.evolve(opening($.model, open, target)) : $.model;
     },
 
     OpenNext: ($) => {
-      const { open } = currentPartition($.reads.livePages, $.props, $.model.search);
-      const next = resolveNextOpen(
-        open,
-        $.model.shown?.key ?? $.model.selectedKey,
-        $.model.afterShownKey,
+      const { open } = partitionOf($);
+      const next = resolveNextOpen(open, $.model);
+      return $.evolve(
+        next
+          ? opening($.model, open, next)
+          : {
+              ...showing(open, null),
+              view: "queue",
+              expanded: false,
+              shellFocusSeq: $.model.shellFocusSeq + 1,
+            },
       );
-      if (!next) {
-        return $.evolve({
-          selectedKey: null,
-          shown: null,
-          afterShownKey: null,
-          view: "queue",
-          expanded: false,
-          shellFocusSeq: $.model.shellFocusSeq + 1,
-        });
-      }
-      return $.evolve({
-        selectedKey: next.key,
-        shown: () => next,
-        afterShownKey: nextKeyAfter(open, next.key),
-        view: "focus",
-        expanded: false,
-        focusSeq: $.model.focusSeq + 1,
-      });
     },
 
     BackToQueue: ($) =>
@@ -390,17 +332,13 @@ const Inbox = Html.component({
 
     ToggleSnoozedBand: ($) => {
       const snoozedOpen = !$.model.snoozedOpen;
-      const cmd = keepSetting($.props, "snoozedOpen", snoozedOpen);
-      const next = $.evolve({ snoozedOpen });
-      return cmd ? next.run(cmd) : next;
+      return $.evolve({ snoozedOpen }).run(
+        keepSetting($.props, "snoozedOpen", snoozedOpen),
+      );
     },
 
     SnoozeDecision: ($, { decision }) => {
-      const { open, snoozed } = currentPartition(
-        $.reads.livePages,
-        $.props,
-        $.model.search,
-      );
+      const { open, snoozed } = partitionOf($);
       const { next, nowSnoozed } = toggleSnoozed(snoozed, decision);
       const nextKey = nowSnoozed ? nextKeyAfter(open, decision.key) : decision.key;
       const nextItem =
@@ -408,9 +346,7 @@ const Inbox = Html.component({
       const view =
         nowSnoozed && !nextItem && $.model.layout === "queue" ? "queue" : $.model.view;
       return $.evolve({
-        selectedKey: nextItem?.key ?? null,
-        shown: () => nextItem,
-        afterShownKey: nextItem ? nextKeyAfter(open, nextItem.key) : null,
+        ...showing(open, nextItem),
         view,
         expanded: false,
         shellFocusSeq:
@@ -427,18 +363,10 @@ const Inbox = Html.component({
     },
 
     FrameReturn: ($) => {
-      const { open } = currentPartition($.reads.livePages, $.props, $.model.search);
-      const shownStillOpen =
-        $.model.shown !== null && open.some((d) => d.key === $.model.shown?.key);
-      const nextSelected = shownStillOpen
-        ? $.model.shown .key
-        : (resolveNextOpen(
-            open,
-            $.model.shown?.key ?? $.model.selectedKey,
-            $.model.afterShownKey,
-          )?.key ?? null);
+      const { open } = partitionOf($);
+      const shown = open.find((d) => d.key === $.model.shown?.key);
       return $.evolve({
-        selectedKey: nextSelected,
+        selectedKey: (shown ?? resolveNextOpen(open, $.model))?.key ?? null,
         view: $.model.layout === "queue" ? "queue" : $.model.view,
         expanded: false,
         shellFocusSeq: $.model.shellFocusSeq + 1,
@@ -451,11 +379,11 @@ const Inbox = Html.component({
     const exhibit = Boolean(props.exhibit);
     const livePages = h.reads.livePages;
     const loading = !exhibit && livePages === null;
-    const { all, snoozed, open, snoozedItems } = currentPartition(
-      livePages,
+    const { all, snoozed, open, snoozedItems, walk } = partitionOf({
+      model,
       props,
-      model.search,
-    );
+      reads: h.reads,
+    });
 
     const liveMatchForShown = model.shown
       ? (all.find((d) => d.key === model.shown .key) ?? null)
@@ -478,7 +406,6 @@ const Inbox = Html.component({
         ? null
         : (open[0]?.key ?? snoozedItems[0]?.key ?? null);
 
-    const base = hostBase();
     const iconNodes = (props.children ?? []).filter(
       (node) => typeof node !== "string" && node.tag === "lf-leaf-icon",
     );
@@ -493,7 +420,7 @@ const Inbox = Html.component({
           title: "Next decision",
           keys: ["j", "ArrowDown"],
           repeat: true,
-          when: openCount > 0 || (model.snoozedOpen && snoozedItems.length > 0),
+          when: walk.length > 0,
           message: InboxMessage.Step({ delta: 1 }),
         },
         {
@@ -501,14 +428,14 @@ const Inbox = Html.component({
           title: "Previous decision",
           keys: ["k", "ArrowUp"],
           repeat: true,
-          when: openCount > 0 || (model.snoozedOpen && snoozedItems.length > 0),
+          when: walk.length > 0,
           message: InboxMessage.Step({ delta: -1 }),
         },
         {
           id: "inbox.open",
           title: "Open focused decision",
           keys: ["Enter"],
-          when: openCount > 0 || (model.snoozedOpen && snoozedItems.length > 0),
+          when: walk.length > 0,
           message: InboxMessage.OpenSelected(),
         },
         {
@@ -534,7 +461,6 @@ const Inbox = Html.component({
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
         .attr("data-lf-muted", muted ? "1" : undefined)
-        .attr("data-lf-decision-key", decision.key)
         .on("click", InboxMessage.OpenDecision({ decision }))
         .children(
           h.div.class("lf-inbox-row-top").children(
@@ -559,15 +485,15 @@ const Inbox = Html.component({
 
     const prefetch = exhibit
       ? []
-      : prefetchCandidates(open, active?.key ?? null, 2).map((item) => ({
+      : prefetchCandidates(open, active?.key ?? null).map((item) => ({
           pageKey: item.pageKey,
           title: item.pageTitle,
-          url: buildFocusUrl(item, base),
+          url: buildFocusUrl(item, location),
           target: focusTargetFor(item),
         }));
 
-    const activeFocusUrl = active ? buildFocusUrl(active, base) : null;
-    const openPageUrl = active ? buildOpenPageUrl(active, base) : null;
+    const activeFocusUrl = active ? buildFocusUrl(active, location) : null;
+    const openPageUrl = active ? buildOpenPageUrl(active, location) : null;
 
     return withKeys(h, inboxKeys, (keys) =>
       drawRoot(h, (root) =>
@@ -583,13 +509,13 @@ const Inbox = Html.component({
             .attr("autofocus", exhibit ? undefined : "")
             .onMount(ShellFocusMount({ seq: model.shellFocusSeq }))
             .children(
+              hasSeat
+                ? h.div
+                    .class("lf-inbox-seat")
+                    .attr("data-lf-authored", "")
+                    .children(drawSource(h, iconNodes))
+                : null,
               h.header.class("lf-inbox-bar").children(
-                hasSeat
-                  ? h.div
-                      .class("lf-inbox-seat")
-                      .attr("data-lf-authored", "")
-                      .children(drawSource(h, iconNodes))
-                  : null,
                 h.div.class("lf-inbox-brand").children(
                   iconSvg(h, "inbox", "lf-action-icon"),
                   h.span.class("lf-inbox-title").children("Decision Inbox"),

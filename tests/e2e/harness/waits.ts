@@ -10,10 +10,14 @@ import {
   type Frame,
   type Locator,
   type Page,
+  type Request,
   type Route,
 } from "playwright/test";
+import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as PanelSeat from "../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
+import type * as Landing from "../../in_page/landing.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
 import { inPage } from "./in-page.ts";
 import {
@@ -47,11 +51,22 @@ const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
   rendering: "the page's rendering never settled",
 };
 
+const layoutPassesInPage = inPage<typeof LayoutPasses>(
+  "dev/leaf_dev/in_page/layout_passes.js",
+);
 const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
   "tests/in_page/copy_outcomes.js",
 );
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
+const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
+const panelSeatInPage = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
+
+export const PREVIEW = ".lf-preview";
+const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
+
+export const REST_MS = 600;
+const LEAVE_MS = 300;
 
 interface WatchGlobals extends Window {
   lfInputRenderingOpen?: () => boolean;
@@ -279,6 +294,14 @@ export async function waitForRevision(page: Page, revision: number): Promise<voi
   await told(page);
 }
 
+/** Announce a layout change and wait for the margin's own placement delivery. */
+export async function marginsLaidOut(page: Page): Promise<void> {
+  await layoutPassesInPage.call("layOut", page);
+  await layoutPassesInPage.waitFor("passesCounted", page, {
+    timeout: SERVED_TIMEOUT_MS,
+  });
+}
+
 /** Resize `page` and wait for its resize listeners and next rendering update. */
 export async function resized(
   page: Page,
@@ -332,6 +355,95 @@ export async function holdRoutes(
   }
 }
 
+interface HeldFetchWindow extends Window {
+  lfHeldFetch?: {
+    readonly seen: PromiseWithResolvers<void>;
+    readonly release: PromiseWithResolvers<void>;
+    readonly fetch: typeof fetch;
+  };
+}
+
+/** Hold the page's `fetch` calls whose URL ends with `suffix` while `body` runs, the
+ *  way `holdRoutes` holds routes, but inside the page. A page route turns on the
+ *  browser's request interception, under which Chromium 161 refetches an image it has
+ *  already decoded rather than drawing it at once, so a test of what a picture draws
+ *  when its upload ends holds the upload here. Removing a route doesn't turn it off,
+ *  since adding any route also routes `/__lf_in_page/` for the page's life (watches.ts). */
+export async function holdFetches(
+  page: Page,
+  suffix: string,
+  body: (held: Promise<void>) => Promise<void>,
+): Promise<void> {
+  await page.evaluate((suffix) => {
+    const win = window as HeldFetchWindow;
+    const hold = {
+      seen: Promise.withResolvers<void>(),
+      release: Promise.withResolvers<void>(),
+      fetch: window.fetch,
+    };
+    win.lfHeldFetch = hold;
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith(suffix)) return hold.fetch.call(window, input, init);
+      hold.seen.resolve();
+      return hold.release.promise.then(() => hold.fetch.call(window, input, init));
+    };
+  }, suffix);
+  const held = page.evaluate(
+    () => (window as HeldFetchWindow).lfHeldFetch?.seen.promise,
+  );
+  try {
+    await body(held);
+  } finally {
+    if (!page.isClosed()) {
+      await page.evaluate(() => {
+        const win = window as HeldFetchWindow;
+        const hold = win.lfHeldFetch;
+        if (!hold) return;
+        window.fetch = hold.fetch;
+        delete win.lfHeldFetch;
+        hold.release.resolve();
+      });
+    }
+  }
+}
+
+/** Intercept matching requests on `page` in arrival order so the caller can inspect,
+ *  fulfill, or release each route individually. */
+export async function holdMatching(
+  page: Page,
+  match: (request: Request) => boolean,
+  pattern: string = "**/api/event",
+) {
+  const queued: Route[] = [];
+  const waiters: Array<(route: Route) => void> = [];
+  const disposable = await page.route(pattern, (route) => {
+    if (!match(route.request())) return route.continue();
+    const wake = waiters.shift();
+    if (wake) wake(route);
+    else queued.push(route);
+  });
+  return {
+    get pending(): number {
+      return queued.length;
+    },
+    next(): Promise<Route> {
+      const ready = queued.shift();
+      return ready
+        ? Promise.resolve(ready)
+        : new Promise<Route>((resolve) => {
+            waiters.push(resolve);
+          });
+    },
+    async release(): Promise<void> {
+      if (!page.isClosed()) await disposable.dispose().catch(() => {});
+      for (const route of queued.splice(0)) {
+        await route.continue().catch(() => {});
+      }
+    },
+  };
+}
+
 /** Drag and release a real pointer selection from `start` to `end`. The start point is
  *  floored because a fractional start across a glyph caret boundary drops the selection. */
 export async function select(
@@ -346,26 +458,50 @@ export async function select(
   await page.mouse.up();
 }
 
-/** Center coordinates of the first drawn occurrence of `word` inside `locator`. */
-export function wordPoint(
-  locator: Locator,
-  word: string,
-): Promise<{ readonly x: number; readonly y: number }> {
+export interface WordBox {
+  readonly x: number;
+  readonly right: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Bounding box of the first drawn occurrence of `word` inside `locator` (walking its
+ *  open shadow root when present and skipping `<style>` text). */
+export function wordBox(locator: Locator, word: string): Promise<WordBox> {
   return locator.evaluate((node, sought: string) => {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const root = node instanceof Element ? (node.shadowRoot ?? node) : node;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let current = walker.nextNode(); current; current = walker.nextNode()) {
-      const start = (current.textContent ?? "").indexOf(sought);
+      const text = current as Text;
+      if (text.parentElement?.localName === "style") continue;
+      const start = text.data.indexOf(sought);
       if (start < 0) continue;
-      range.setStart(current, start);
-      range.setEnd(current, start + sought.length);
+      range.setStart(text, start);
+      range.setEnd(text, start + sought.length);
       const box = range.getBoundingClientRect();
       if (box.width) {
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        return {
+          x: box.left,
+          right: box.right,
+          y: box.top,
+          width: box.width,
+          height: box.height,
+        };
       }
     }
     throw new Error(`no drawn ${sought}`);
   }, word);
+}
+
+/** Center coordinates of the first drawn occurrence of `word` inside `locator`. */
+export async function wordPoint(
+  locator: Locator,
+  word: string,
+): Promise<{ readonly x: number; readonly y: number }> {
+  const box = await wordBox(locator, word);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 /** Grant clipboard read/write permissions on Chromium; Firefox allows async clipboard via
@@ -376,10 +512,14 @@ export async function allowClipboard(context: BrowserContext): Promise<void> {
   }
 }
 
-/** Click `control`, wait for its copy event to settle, and read clipboard. */
-export async function copiedText(control: Locator): Promise<string> {
+/** Press `control`, or run `press`, wait for `control` to hear the copy settle, and
+ *  read the clipboard. */
+export async function copiedText(
+  control: Locator,
+  press: () => Promise<void> = () => control.click(),
+): Promise<string> {
   await copyOutcomesInPage.call("hear", control);
-  await control.click();
+  await press();
   await copyOutcomesInPage.waitFor("count", control.page());
   return control.page().evaluate(() => navigator.clipboard.readText());
 }
@@ -407,7 +547,7 @@ interface TrafficReading extends Checks.TrafficLedger {
 
 const EVAL_TRAFFIC = `(${READ_TRAFFIC_SOURCE.replace(/;$/, "")})()`;
 
-async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
+export async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
   return (await target.evaluate(EVAL_TRAFFIC)) as TrafficReading;
 }
 
@@ -517,6 +657,26 @@ export function draftControl(
   );
 }
 
+/** Press a draft's toolbar control as a pointer reaches it: hover into view so the
+ *  toolbar becomes interactive, then click. */
+export async function pressDraftControl(
+  scope: Page | Locator,
+  key: "edit" | "save" | "cancel" | "retry",
+  draftId: string,
+): Promise<void> {
+  const page = "mainFrame" in scope ? scope : scope.page();
+  const control = draftControl(scope, key, draftId);
+  await control.scrollIntoViewIfNeeded();
+  const box = await control.boundingBox();
+  if (!box) throw new Error(`draft control ${key} for ${draftId} has no bounding box`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(scope.locator(`lf-draft[id="${draftId}"] .lf-draft-tools`)).toHaveCSS(
+    "pointer-events",
+    "auto",
+  );
+  await control.click();
+}
+
 /** Return commands available where focus stands after pending repaints settle. */
 export async function availableCommands(page: Page): Promise<Record<string, string[]>> {
   await rendered(page);
@@ -533,11 +693,21 @@ export async function panelSettled(
   });
 }
 
-async function pressVisible(page: Page, control: Locator): Promise<void> {
+export async function pressVisible(
+  page: Page,
+  control: Locator,
+  options?: { readonly touch?: boolean },
+): Promise<void> {
   await expect(control).toBeInViewport();
   const box = await control.boundingBox();
   if (!box) throw new Error("control has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (options?.touch) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.click(x, y);
+  }
 }
 
 async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
@@ -583,11 +753,64 @@ export async function panelMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** Open the Leaf menu and return its visible control row `key`. */
-export async function panelControl(page: Page, key: string): Promise<Locator> {
-  const control = (await panelMenu(page)).locator(`.lf-fp-item[data-lf-row="${key}"]`);
+/** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
+export async function panelControl(
+  page: Page,
+  key: string,
+  at?: "annotate" | "navigate",
+): Promise<Locator> {
+  const menu = await panelMenu(page);
+  let scope = menu;
+  if (at !== undefined) {
+    await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
+    await panelSettled(page, true, "group");
+    scope = page.locator(panelView("group"));
+  }
+  const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
+}
+
+/** Wait until `pane`'s body overflows as `"bounded"` or `"flow"`. */
+export async function paneScrollBehavior(
+  pane: Locator,
+  behavior: "bounded" | "flow",
+): Promise<void> {
+  await expect
+    .poll(() =>
+      pane.evaluate((node) => {
+        const body = [...node.children].find((c) => !c.matches("header, footer"));
+        if (!body) return null;
+        return /auto|scroll/.test(getComputedStyle(body).overflowY)
+          ? "bounded"
+          : "flow";
+      }),
+    )
+    .toBe(behavior);
+}
+
+/** Return the go-to hint code drawn for `(kind, target, marginEntry?)`. */
+export async function addressCode(
+  page: Page,
+  kind: string,
+  target: string,
+  marginEntry?: string,
+): Promise<string> {
+  const selector = await page.evaluate(
+    (pairs) =>
+      ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]" +
+      pairs.map(([k, v]) => `[${k}="${CSS.escape(v)}"]`).join(""),
+    [
+      ["data-lf-go-to-kind", kind],
+      ["data-lf-go-to-target", target],
+      ...(marginEntry ? [["data-lf-go-to-margin-entry", marginEntry]] : []),
+    ] as [string, string][],
+  );
+  const chip = page.locator(selector);
+  await expect(chip).toHaveCount(1);
+  const code = await chip.getAttribute("data-lf-hint-code");
+  if (!code) throw new Error(`missing data-lf-hint-code on ${selector}`);
+  return code;
 }
 
 /** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */
@@ -596,12 +819,35 @@ export async function closePanelMenu(page: Page): Promise<void> {
   await panelSettled(page, false);
 }
 
-/** Mark what changed since the previous version through Versions (`g V`). */
-export async function compareWith(page: Page): Promise<void> {
+/** Wait until the floating panel's passing-words seat includes (or excludes) `words`. */
+export async function expectPanelSays(
+  page: Page,
+  words: string,
+  says = true,
+): Promise<void> {
+  await panelSeatInPage.waitFor("says", page, [words, says], {
+    polling: PROBE_POLL_MS,
+  });
+}
+
+/** Open Versions through `g V` and return its settled view. */
+export async function goToVersions(page: Page): Promise<Locator> {
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await panelSettled(page, true, "versions");
-  await page.locator(panelView("versions")).locator(".lf-fp-compare").first().click();
+  return page.locator(panelView("versions"));
+}
+
+/** Mark what changed since `version`, or since the previous version, through Versions. */
+export async function compareWith(page: Page, version?: number): Promise<void> {
+  const versions = await goToVersions(page);
+  const press =
+    version === undefined
+      ? versions.locator(".lf-fp-compare").first()
+      : versions.getByRole("button", {
+          name: new RegExp(`\\b(?:Compare with|Hide changes since) v${version}( |,|$)`),
+        });
+  await press.click();
 }
 
 /** Open the anchored comment box on a passage as a user does (triple-click + `c`). */
@@ -613,4 +859,243 @@ export async function compose(page: Page, passage: string): Promise<void> {
   await expect(page.locator(".lf-response-control:focus")).toHaveCount(0);
   await page.keyboard.press("c");
   await expect(page.locator(".lf-response-control")).toBeFocused();
+}
+
+/** Advance a page whose fake clock is installed (`page.clock.install()`) past tooltip
+ *  open/leave delays and wait for pending repaints before and after. */
+export async function dwelt(page: Page): Promise<void> {
+  await rendered(page);
+  await page.clock.runFor(REST_MS + LEAVE_MS);
+  await rendered(page);
+}
+
+/** Step onto `target` with Tab/Shift+Tab so keyboard focus modality and tooltips fire
+ *  in every engine. */
+export async function tabOnto(target: Locator): Promise<void> {
+  const page = target.page();
+  await target.focus();
+  await landingInPage.call("landOn", target);
+  let back = "Tab";
+  await page.keyboard.press("Shift+Tab");
+  if (await page.evaluate(() => document.activeElement === document.body)) {
+    await target.focus();
+    back = "Shift+Tab";
+    await page.keyboard.press("Tab");
+  }
+  for (let i = 0; i < 4; i += 1) {
+    await page.keyboard.press(back);
+    if (
+      await target.evaluate(
+        (node) => (node.getRootNode() as Document | ShadowRoot).activeElement === node,
+      )
+    ) {
+      break;
+    }
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Dismiss a standing tooltip/preview with Escape and wait for close-request sync. */
+export async function putPreviewAway(page: Page): Promise<void> {
+  const preview = page.locator(PREVIEW);
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await rendered(page);
+}
+
+/** Read a control's tooltip/preview lines via pointer hover or keyboard Tab arrival. */
+export async function previewParts(
+  target: Locator,
+  route: "pointer" | "focus" = "pointer",
+): Promise<string[]> {
+  const page = target.page();
+  const tip = page.locator(PREVIEW);
+  if (route === "focus") {
+    await tabOnto(target);
+  } else {
+    await page.mouse.move(2, 2);
+    await target.hover();
+  }
+  await expect(tip).toBeVisible();
+  const parts = (await page.locator(PREVIEW_LINES).allTextContents()).filter(Boolean);
+  if (route === "pointer") {
+    await page.mouse.move(2, 2);
+    await expect(tip).toHaveCount(0);
+  }
+  return parts;
+}
+
+const PROBE_ROUTE = "/probes/index.js";
+
+/** Invoke one named export from Leaf's served browser probe module
+ *  (`src/leaf/source/render-probes/index.js`). */
+export async function evaluateProbe<T>(
+  target: ReadyTarget,
+  name: string,
+  ...args: readonly unknown[]
+): Promise<T> {
+  let loaded = await target.evaluate(
+    (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
+    PROBE_ROUTE,
+  );
+  if (loaded === null) {
+    await ensureRenderDriver(target);
+    loaded = await target.evaluate(
+      (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
+      PROBE_ROUTE,
+    );
+  }
+  if (!loaded) {
+    const handle = await target.waitForFunction(
+      (route: string) => {
+        try {
+          return globalThis.__leafRenderDriver.load(route);
+        } catch {
+          return true;
+        }
+      },
+      PROBE_ROUTE,
+      { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
+    );
+    await handle.dispose();
+    await target.evaluate(
+      (route: string) => globalThis.__leafRenderDriver.load(route),
+      PROBE_ROUTE,
+    );
+  }
+  return (await target.evaluate(
+    (request: { readonly name: string; args: unknown[] }) =>
+      globalThis.__leafRenderDriver.call(request),
+    { name, args: [...args] },
+  )) as T;
+}
+
+/** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
+ *  in `src/leaf/source/render-probes/layout.js`). */
+export function rootOverflow(page: Page): Promise<number> {
+  return evaluateProbe<number>(page, "rootOverflow");
+}
+
+/** Simulate Android's back gesture (an Escape keydown bypassing page listeners so the
+ *  browser's `CloseWatcher` handles it). */
+export async function backGesture(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            addEventListener(
+              "keydown",
+              (event) => {
+                if (event.key === "Escape") event.stopImmediatePropagation();
+              },
+              { capture: true, once: true },
+            );
+            resolve();
+          }),
+        ),
+      ),
+  );
+  await page.keyboard.press("Escape");
+}
+
+/** Hold `requestAnimationFrame` and `performance.now` while `body` runs, exposing a
+ *  deterministic `step(frames)` stepper that advances 1/60s per frame, and restoring
+ *  real frames on exit. */
+export async function heldFrames<T>(
+  page: Page,
+  body: (step: (frames?: number) => Promise<void>) => Promise<T>,
+): Promise<T> {
+  await page.evaluate(() => {
+    const frame = requestAnimationFrame.bind(window);
+    const cancel = cancelAnimationFrame.bind(window);
+    let clock = performance.now();
+    const held = new Map<number, FrameRequestCallback>();
+    let handle = 1e6;
+    const perf = performance as Performance & { now: () => number };
+    const origNow = perf.now.bind(perf);
+    perf.now = () => clock;
+    window.requestAnimationFrame = (callback) => {
+      held.set(++handle, callback);
+      return handle;
+    };
+    window.cancelAnimationFrame = (id) => {
+      held.delete(id);
+    };
+    Object.assign(window, {
+      __lfStepFrame: () =>
+        new Promise<void>((resolve) =>
+          frame(() => {
+            clock += 1000 / 60;
+            const due = [...held.values()];
+            held.clear();
+            for (const callback of due) {
+              try {
+                callback(clock);
+              } catch (error) {
+                reportError(error);
+              }
+            }
+            resolve();
+          }),
+        ),
+      __lfReleaseFrames: () => {
+        perf.now = origNow;
+        window.requestAnimationFrame = frame;
+        window.cancelAnimationFrame = cancel;
+        for (const callback of held.values()) frame(callback);
+        held.clear();
+      },
+    });
+  });
+  try {
+    return await body(async (frames: number = 1) => {
+      await page.evaluate(async (count: number) => {
+        const win = window as Window & { __lfStepFrame?: () => Promise<void> };
+        for (let i = 0; i < count; i += 1) {
+          await win.__lfStepFrame?.();
+        }
+      }, frames);
+    });
+  } finally {
+    if (!page.isClosed()) {
+      await page.evaluate(() => {
+        const win = window as Window & { __lfReleaseFrames?: () => void };
+        win.__lfReleaseFrames?.();
+      });
+    }
+  }
+}
+
+/** The document `iframe` holds now. */
+export async function contentFrameOf(iframe: Locator): Promise<Frame> {
+  const handle = await iframe.elementHandle();
+  try {
+    const frame = await handle.contentFrame();
+    if (!frame) throw new Error("iframe has no contentFrame");
+    return frame;
+  } finally {
+    await handle.dispose();
+  }
+}
+
+interface LiveRegionWindow extends Window {
+  __lfLiveRegionChanges?: string[];
+}
+
+/** Record every mutation of `.lf-live` from now on and return a reader for the
+ *  collected announcements. */
+export async function observeLiveRegion(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const live = document.querySelector(".lf-live");
+    if (!live) throw new Error("missing .lf-live");
+    const changes: string[] = [];
+    (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
+    new MutationObserver(() => {
+      changes.push(live.textContent ?? "");
+    }).observe(live, { childList: true, characterData: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as LiveRegionWindow).__lfLiveRegionChanges ?? []);
 }

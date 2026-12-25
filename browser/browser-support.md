@@ -32,7 +32,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   or shown, the page can jump by its height; before Safari 27, so can anything above that
   grows or shrinks.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
+  Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
+  keyboard opens.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
   page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -43,9 +44,11 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 - **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
   the heading below it, and a comment box opened from that button doesn't follow its
-  question as the page scrolls. On 18.2, which is older than Leaf supports, the panel
-  stands at the foot of the page, so selected words can't be commented on, and a
-  question's comment box opens at the top of it. The versions between were not tried.
+  question as the page scrolls. The grey behind options joined in one strip runs on past
+  them where the heading over them is longer. On 18.2, which is older than Leaf
+  supports, the panel stands at the foot of the page, so selected words can't be
+  commented on, and a question's comment box opens at the top of it. The versions
+  between were not tried.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -606,8 +609,8 @@ an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
 2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
 measures the keyboard from the visible viewport (`windowHeight` in
-`browser/runtime/lib/scroll-range.ts`, `browser/runtime/dom/on-screen-keyboard.ts`), which
-can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
+`browser/runtime/lib/scroll-range.ts`, `watchOnScreenKeyboard` in
+`browser/runtime/dom/on-screen-keyboard.ts`), which can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
 as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
@@ -722,11 +725,12 @@ user's place in both.
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
 
-### `hashchange` for an intercepted step
+### `hashchange` and `:target` for an intercepted traversal
 
-Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so
-`records/history.ts` fires it; its header lists what each engine does. Recheck: log
-`popstate` and `hashchange` on a page that intercepts every `navigate` event.
+Chromium 160 and WebKit 27.2 leave `hashchange` out of a traversal
+`NavigateEvent.intercept()` takes, so `records/history.ts` fires it. Chromium also moves
+no `:target` there, which Leaf leaves as it is. Recheck: log `popstate`, `hashchange` and
+`document.querySelector(":target")` on a page that intercepts every `navigate` event.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 

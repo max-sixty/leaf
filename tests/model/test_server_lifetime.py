@@ -20,7 +20,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-import psutil
 import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
@@ -38,6 +37,7 @@ from interact_support import (
     page_publisher,
     read_record,
     record_claim,
+    server_processes,
     serving,
     vendored_at_another_protocol,
     wait_for,
@@ -309,12 +309,11 @@ def test_a_refused_start_holds_the_page_until_its_process_has_gone(page_dir):
         holder.bind(("127.0.0.1", 0))
         holder.listen()
         fixture_service(page_dir, holder.getsockname()[1])
-        others = psutil.Process().children()
         # A command writes its trace as it exits, and waits for the trace's lock.
         with cleanup_model.flocked(page_dir / schema_model.OBSERVATIONS_FILE):
             with pytest.raises(Refused, match="already in use"):
                 hosting_model.revive(page_dir, None)
-            [refused] = [p for p in psutil.Process().children() if p not in others]
+            [refused] = server_processes(page_dir)
             with (
                 pytest.raises(leases_model.ServerChanging),
                 leases_model.serving_locked(page_dir, deadline=0),
@@ -343,7 +342,6 @@ def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir):
     def begin():
         hosting_model.revive(page_dir, None, deadline=0)
 
-    others = psutil.Process().children()
     # Either start needs this lock to finish.
     with cleanup_model.flocked(page_dir / schema_model.SERVER_LOCK):
         with pytest.raises(StillStarting):
@@ -351,7 +349,7 @@ def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir):
         for _ in range(2):
             with pytest.raises(leases_model.ServerChanging):
                 begin()
-        [left] = [p for p in psutil.Process().children() if p not in others]
+        [left] = server_processes(page_dir)
         assert left.is_running()
     after = wait_for(
         lambda: server_model.running_server(page_dir),
@@ -563,10 +561,9 @@ def test_a_replacement_that_cannot_serve_leaves_the_server_serving(
 def test_a_server_s_command_line_holds_no_key(page_dir, persistent_server):
     """Any account on the machine can read a process's command line."""
     persistent_server(page_dir)
-    others = psutil.Process().children()
     with leases_model.serving_locked(page_dir) as lock:
         hosting_model.move_server(page_dir, lock)
-        [moved] = [p for p in psutil.Process().children() if p not in others]
+        [moved] = server_processes(page_dir)
         command = " ".join(moved.cmdline())
     assert str(page_dir) in command
     assert server_model.host_key() not in command

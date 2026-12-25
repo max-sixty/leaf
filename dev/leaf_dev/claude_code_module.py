@@ -8,6 +8,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 
 from leaf.agents import completions
+from leaf.base.leases import release_lease, take_lane
 from leaf.commands.hooks import cmd_fork
 
 _CLAUDE_CODE_USAGE = {
@@ -36,6 +37,7 @@ def _follower(
 ):
     asked = []
     done = threading.Event()
+    lane = take_lane(session)
     queued = completions.watch(session)
 
     def answer() -> None:
@@ -76,6 +78,7 @@ def _follower(
         done.set()
         worker.join()
         queued.close()
+        release_lease(lane)
 
 
 @contextmanager

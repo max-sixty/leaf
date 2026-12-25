@@ -143,7 +143,7 @@ import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { unsentStore, writingEntry } from "../state/storage.js";
+import { pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -1005,13 +1005,14 @@ export const commentContext = (key        ) => PREFIX.comment + key;
 export const replyContext = (key        ) => PREFIX.reply + key;
 export const rewriteContext = (id        ) => PREFIX.rewrite + id;
 // The words a widget's verb will record, while the user writes them, are kept under
-// the widget's id and the verb, named here rather than by the widget, so taking the
-// action back can give its words back to the box they were written in
-// (records/undo.js, `writtenIn`). The prefix keeps a verb named like a message part,
-// such as `reply`, out of the message drafts; a verb name holds no colon, so the
-// context names one widget and verb.
-export const widgetDraft = (widget        , verb        ) =>
-  `${PREFIX.widget}${verb}:${widget}`;
+// the widget's id, the verb and, for a verb that keeps a state for each unit, the unit,
+// named here rather than by the widget, so taking the action back can give its words
+// back to the box they were written in (records/undo.js, `writtenIn`). The prefix keeps
+// a verb named like a message part, such as `reply`, out of the message drafts; a verb
+// name holds no colon and an id no space, so the context names one box.
+export const widgetDraft = (widget        , verb        , unit         ) =>
+  `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0] ;
 
 
 
@@ -1283,10 +1284,14 @@ export const draftsAtom = Atom.make((get) => {
   const standing = get(widgets.atom);
   return drafts.filter(
     ({ part, name }) =>
-      part !== "widget" ||
-      (standing && !standing.has(name.slice(name.indexOf(":") + 1))),
+      part !== "widget" || (standing && !standing.has(widgetIn(name))),
   );
 }).pipe(Atom.withEquality(sameFields));
+/** The contexts of the drafts holding words the user wrote in widget `id`. */
+export const draftsOfWidget = (get          , id        ) =>
+  get(listed.atom)
+    .filter(({ part, name }) => part === "widget" && widgetIn(name) === id)
+    .map(({ context }) => context);
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
@@ -1369,7 +1374,7 @@ export const draftSends = (draft             ) =>
 // as identity. The stack holds the current place first followed by up to eight earlier
 // places, one per context, so a place whose words are put away hands Resume writing
 // back to the latest earlier one still holding words or a drawing. The entry lives in
-// `writingEntry` (state/storage.js), so every tab in this browser reads and updates one
+// `pageEntry` (state/storage.js), so every tab in this browser reads and updates one
 // live stack across `storage` events, though the words are every device's.
 const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
 const CaretSchema = Schema.Tuple([
@@ -1385,7 +1390,7 @@ const WritingPlaceSchema = Schema.Struct({
 });
 
 const writingPlaces = stateOf(
-  writingEntry({
+  pageEntry({
     key: "lf-writing-place",
     schema: Schema.Array(WritingPlaceSchema),
     defaultValue: () => [],

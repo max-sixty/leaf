@@ -14,9 +14,8 @@ from pathlib import Path
 
 from playwright.sync_api import Page
 
-from leaf.source.package_lint import local_packages
-from leaf.source.registry.contract import package_declarations
 from leaf.source.render_probes import rendered
+from leaf_dev.page_io import local_package_roots, package_declarations
 from leaf_dev.serving import ServedPage
 from leaf_dev.widget_operate import Verdict, grade_widget
 
@@ -43,15 +42,18 @@ def _package_declaration(page: Path) -> tuple[bool, bool, bool]:
     declared = False
     bound_end = False
     container_query = False
-    for package in local_packages(page):
-        entry = package_declarations(package).get("lf-event-feed")
+    for package_root in local_package_roots(page):
+        entry = package_declarations(package_root).get("lf-event-feed")
         if entry is not None:
             declared = True
             if entry.get("bound") == "end":
                 bound_end = True
-            for rel, data in package.files.items():
-                if rel.endswith(".css") and "vendor" not in Path(rel).parts:
-                    if _CONTAINER_QUERY.search(data.decode("utf-8", errors="replace")):
+            for css_file in sorted(package_root.rglob("*.css")):
+                rel = css_file.relative_to(package_root)
+                if "vendor" not in rel.parts:
+                    if _CONTAINER_QUERY.search(
+                        css_file.read_text(encoding="utf-8", errors="replace")
+                    ):
                         container_query = True
     return declared, bound_end, container_query
 

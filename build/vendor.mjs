@@ -220,6 +220,18 @@ const codemirrorAdaptations = (fullViewport = false) => [
     for (let cur = following(node); cur; cur = following(cur)) {
         let tile = Tile.get(cur);`,
       ],
+      // On Android, CodeMirror 6.44.3 leaves the drawn caret alone for a second once the
+      // user drags one end of a selection, which it tells by a selection read from the
+      // page that shares an end with its own. Its own caret read back passes for one, as
+      // when a box takes focus back: a letter typed in that second leaves the drawn caret
+      // before it, the editor then reads the caret there as the user's, and the letters
+      // after it go in ahead of it. Only a selection that differs from the editor's is a
+      // drag. 6.44.4 asks the same, but can loop for ever reading a change from the page,
+      // which 6.44.5 mends.
+      [
+        "!domChange.domChanged && domChange.newSel &&",
+        "!domChange.domChanged && domChange.newSel &&\n            !domChange.newSel.main.eq(startState.selection.main) &&",
+      ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
       // lines, where the cursor and selection stand, a gutter's height, the width of
@@ -241,6 +253,15 @@ const codemirrorAdaptations = (fullViewport = false) => [
         `        this.view.inputState.runHandlers("scroll", e);
         if (this.intersecting)
             this.view.requestMeasure();`,
+      ],
+      // On Chrome for Android, CodeMirror holds Enter and Backspace until the next frame,
+      // for the DOM changes the keyboard makes around them, and drops the held key when
+      // an edit lands first. Under EditContext the keyboard changes no DOM, so the hold
+      // only loses the line break of someone who types on within the frame.
+      // CodeMirror 6.44.5.
+      [
+        "        if (browser.android && browser.chrome && !event.synthetic &&",
+        "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
       ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
@@ -764,6 +785,11 @@ const bundles = {
   // inside a transformed block. The core's overflow then divides by the scale that
   // conversion gave, since `getScale` leaves the box's own zoom out. Floating UI 1.8.1,
   // not filed.
+  //
+  // In Safari, where a pinch or the keyboard pans the window, it adds that pan to each
+  // box it reads for a fixed surface but takes it off a boundary given as a rectangle,
+  // which held a comment box up over its own words. The last edit adds it there too.
+  // Floating UI 1.8.1, not filed.
   "floating-ui": () => ({
     out: `${assets}/vendor/floating-ui.esm.js`,
     entryPoints: [input("entries/floating-ui/entry.mjs")],
@@ -793,6 +819,14 @@ const bundles = {
           [
             "const zoom = isElement(offsetParent) ? 1 : getCurrentCSSZoom(floating);",
             "const zoom = getRelativeZoom(floating, offsetParent);",
+          ],
+          [
+            "    const visualOffsets = getVisualOffsets(element);\n    rect = {\n" +
+              "      x: clippingAncestor.x - visualOffsets.x,\n" +
+              "      y: clippingAncestor.y - visualOffsets.y,",
+            "    const visualOffsets = shouldAddVisualOffsets(element, strategy === 'fixed', getOffsetParent(element)) ? getVisualOffsets(element) : noOffsets;\n    rect = {\n" +
+              "      x: clippingAncestor.x + visualOffsets.x,\n" +
+              "      y: clippingAncestor.y + visualOffsets.y,",
           ],
         ],
       },
@@ -1233,59 +1267,92 @@ export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 const isThirdPartySpecifier = (specifier) =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
 
+const SERVER_VENDOR_ENTRIES = ["server/main.ts"];
+
 /**
- * Tree-shaken server vendor outputs under `server/vendor/`: bundles `server/main.ts`
- * with `packages: "external"` to discover reachable third-party imports, writes one
- * minified ESM bundle (`effect.js`) for disjoint named imports, one standalone bundle
- * per namespace-imported package (e.g. `parse5.js`), `tsconfig.json` for Bun's
- * `--tsconfig-override`, and `<name>.LICENSES.txt` notices.
+ * Tree-shaken server vendor outputs under `server/vendor/`: bundles the server
+ * entry points with `packages: "external"` to discover reachable third-party
+ * imports, validates dynamic imports against the original reachable TypeScript
+ * inputs, writes one minified ESM bundle (`effect.js`) for disjoint named
+ * imports, one standalone bundle per namespace-imported package (e.g.
+ * `parse5.js`), `tsconfig.json` for Bun's `--tsconfig-override`, and
+ * `<name>.LICENSES.txt` notices.
  */
-export async function serverVendorOutputs(directory = root) {
+export async function serverVendorOutputs(
+  directory = root,
+  entries = SERVER_VENDOR_ENTRIES,
+) {
   const traced = await build({
     absWorkingDir: directory,
-    entryPoints: ["server/main.ts"],
+    entryPoints: entries.map((entry) => path.join(directory, entry)),
+    outdir: path.join(directory, ".traced"),
     bundle: true,
     format: "esm",
     platform: "node",
     packages: "external",
     external: ["bun", "bun:*", "node:*"],
+    metafile: true,
     write: false,
     logLevel: "warning",
   });
-  const { module: facts, errors } = parseSync(
-    "server/main.ts",
-    traced.outputFiles[0].text,
-  );
-  if (errors.length) throw new Error(`server/main.ts: ${errors[0].message}`);
-  if (facts.dynamicImports.length > 0)
-    throw new Error(
-      "server/vendor does not support dynamic import() yet; extend build/vendor.mjs",
-    );
+
+  const allowedDynamicImports = new Set(["playwright-core"]);
+  /** @type {Set<string>} */
+  const lazySpecs = new Set();
+  for (const relInput of Object.keys(traced.metafile.inputs).sort()) {
+    if (!/\.(?:[cm]?[jt]s|tsx|jsx)$/.test(relInput)) continue;
+    const absInput = path.resolve(directory, relInput);
+    const sourceText = await readFile(absInput, "utf8");
+    const { module: inputFacts, errors: inputErrors } = parseSync(relInput, sourceText);
+    if (inputErrors.length) throw new Error(`${relInput}: ${inputErrors[0].message}`);
+    for (const imp of inputFacts.dynamicImports) {
+      const raw = sourceText
+        .slice(imp.moduleRequest.start, imp.moduleRequest.end)
+        .trim();
+      const literal = /^(["'])([^"']+)\1$/.exec(raw);
+      if (!literal || !allowedDynamicImports.has(literal[2]))
+        throw new Error(
+          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal import("playwright-core") is allowed`,
+        );
+      lazySpecs.add(literal[2]);
+    }
+  }
 
   /** @type {Map<string, Set<string>>} */
   const namedBySpec = new Map();
   /** @type {Set<string>} */
   const namespaces = new Set();
+  /** @type {Set<string>} */
+  const defaults = new Set();
 
-  for (const imp of facts.staticImports) {
-    const spec = imp.moduleRequest.value;
-    if (!isThirdPartySpecifier(spec)) continue;
-    if (imp.entries.length === 0)
-      throw new Error(`Unsupported side-effect import "${spec}" in server/`);
-    for (const entry of imp.entries) {
-      if (entry.importName.kind === "NamespaceObject") {
-        namespaces.add(spec);
-        namedBySpec.delete(spec);
-      } else if (entry.importName.kind === "Name") {
-        if (!namespaces.has(spec)) {
-          let set = namedBySpec.get(spec);
-          if (!set) namedBySpec.set(spec, (set = new Set()));
-          set.add(entry.importName.name);
+  for (const outputFile of traced.outputFiles) {
+    const outputName = path.relative(directory, outputFile.path);
+    const { module: facts, errors } = parseSync(outputName, outputFile.text);
+    if (errors.length) throw new Error(`${outputName}: ${errors[0].message}`);
+
+    for (const imp of facts.staticImports) {
+      const spec = imp.moduleRequest.value;
+      if (!isThirdPartySpecifier(spec)) continue;
+      if (imp.entries.length === 0)
+        throw new Error(`Unsupported side-effect import "${spec}" in server/`);
+      for (const entry of imp.entries) {
+        if (entry.importName.kind === "NamespaceObject") {
+          namespaces.add(spec);
+          namedBySpec.delete(spec);
+        } else if (entry.importName.kind === "Default") {
+          defaults.add(spec);
+          namedBySpec.delete(spec);
+        } else if (entry.importName.kind === "Name") {
+          if (!namespaces.has(spec) && !defaults.has(spec)) {
+            let set = namedBySpec.get(spec);
+            if (!set) namedBySpec.set(spec, (set = new Set()));
+            set.add(entry.importName.name);
+          }
+        } else {
+          throw new Error(
+            `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.mjs`,
+          );
         }
-      } else {
-        throw new Error(
-          `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.mjs`,
-        );
       }
     }
   }
@@ -1299,9 +1366,14 @@ export async function serverVendorOutputs(directory = root) {
     paths[spec] = ["./effect.js"];
   }
 
+  // @cfworker/json-schema declares MIT in package.json but keeps LICENSE.md at its
+  // monorepo root instead of inside the published package tarball.
+  const serverLicenseFallbacks = {
+    "@cfworker/json-schema": input("entries/cfworker-json-schema.LICENSE.txt"),
+  };
   /** @type {Map<string, Buffer>} */
   const outputs = new Map();
-  const bundleOne = async (stem, contents) => {
+  const bundleOne = async (stem, contents, extra = {}) => {
     const result = await build({
       absWorkingDir: directory,
       stdin: { contents, resolveDir: directory, loader: "js" },
@@ -1311,32 +1383,108 @@ export async function serverVendorOutputs(directory = root) {
       platform: "node",
       minify: true,
       legalComments: "inline",
-      external: ["bun", "bun:*", "node:*"],
+      external: ["bun", "bun:*", "node:*", ...(extra.external ?? [])],
+      plugins: extra.plugins ?? [],
       metafile: true,
       write: false,
       logLevel: "warning",
       banner: {
-        js: `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
+        js:
+          extra.banner ??
+          `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
       },
     });
     outputs.set(
       `server/vendor/${stem}.js`,
       Buffer.from(result.outputFiles[0].contents),
     );
+    const baseNotices = licenseNotices(
+      stem,
+      bundledPackages(result.metafile, directory),
+      serverLicenseFallbacks,
+    );
+    const extraSections = (extra.extraNotices ?? []).map(
+      ({ header, filePath }) =>
+        `\n===== ${header} =====\n${readFileSync(filePath, "utf8").replaceAll("\r\n", "\n").trim()}\n`,
+    );
     outputs.set(
       `server/vendor/${stem}.LICENSES.txt`,
-      Buffer.from(licenseNotices(stem, bundledPackages(result.metafile, directory))),
+      Buffer.from(baseNotices + extraSections.join("")),
     );
   };
 
   if (effectLines.length > 0) await bundleOne("effect", `${effectLines.join("\n")}\n`);
 
-  for (const spec of [...namespaces].sort()) {
+  for (const spec of [...new Set([...namespaces, ...defaults])].sort()) {
     const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
     if (stem === "effect" || outputs.has(`server/vendor/${stem}.js`))
       throw new Error(`Server vendor filename collision for "${spec}" (${stem}.js)`);
-    await bundleOne(stem, `export * from ${JSON.stringify(spec)};\n`);
+    const lines = [];
+    if (defaults.has(spec))
+      lines.push(`export { default } from ${JSON.stringify(spec)};`);
+    if (namespaces.has(spec)) lines.push(`export * from ${JSON.stringify(spec)};`);
+    await bundleOne(stem, `${lines.join("\n")}\n`);
     paths[spec] = [`./${stem}.js`];
+  }
+
+  if (lazySpecs.has("playwright-core")) {
+    const pwRoot = path.join(directory, "node_modules", "playwright-core");
+    const pwPkg = JSON.parse(readFileSync(path.join(pwRoot, "package.json"), "utf8"));
+    const pwBrowsers = JSON.parse(
+      readFileSync(path.join(pwRoot, "browsers.json"), "utf8"),
+    );
+    await bundleOne(
+      "playwright-core",
+      'export * from "playwright-core";\nexport { default } from "playwright-core";\n',
+      {
+        external: [
+          "chromium-bidi",
+          "chromium-bidi/*",
+          "electron",
+          "electron/*",
+          "bufferutil",
+          "utf-8-validate",
+        ],
+        plugins: [
+          adapt([
+            {
+              file: /playwright-core[/\\]lib[/\\]coreBundle\.js$/,
+              edits: [
+                [
+                  'packageJSON = require(import_path8.default.join(packageRoot, "package.json"));',
+                  `packageJSON = ${JSON.stringify(pwPkg)};`,
+                ],
+                [
+                  'registry = new Registry(require(import_path19.default.join(packageRoot, "browsers.json")));',
+                  `registry = new Registry(${JSON.stringify(pwBrowsers)});`,
+                ],
+              ],
+            },
+          ]),
+        ],
+        banner:
+          "/*! Leaf server vendor bundle (playwright-core) — licenses: playwright-core.LICENSES.txt */\n" +
+          'import { createRequire as __leafCreateRequire } from "node:module";\n' +
+          "const require = __leafCreateRequire(import.meta.url);\n" +
+          "const __dirname = import.meta.dirname;\n" +
+          "const __filename = import.meta.filename;",
+        extraNotices: [
+          {
+            header: "playwright-core: ThirdPartyNotices.txt",
+            filePath: path.join(pwRoot, "ThirdPartyNotices.txt"),
+          },
+          {
+            header: "playwright-core: lib/utilsBundle.js.LICENSE",
+            filePath: path.join(pwRoot, "lib", "utilsBundle.js.LICENSE"),
+          },
+          {
+            header: "playwright-core: lib/webp_codec.LICENSE",
+            filePath: path.join(pwRoot, "lib", "webp_codec.LICENSE"),
+          },
+        ],
+      },
+    );
+    paths["playwright-core"] = ["./playwright-core.js"];
   }
 
   const sortedPaths = Object.fromEntries(

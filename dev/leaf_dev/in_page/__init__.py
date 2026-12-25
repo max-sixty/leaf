@@ -72,7 +72,7 @@ call. A module follows them, though the checks don't all hold them:
   declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
-  `tests/browser/margin/test_status.py`, `render_aim` for
+  `tests/e2e/browser/margin/status.spec.ts`, `render_aim` for
   `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
   `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
@@ -80,8 +80,9 @@ call. A module follows them, though the checks don't all hold them:
   `navigation_threads` imports `beforeLandingFrame` from `landing`.
 - A runtime-reaching script being converted becomes the cheapest proof of the same
   claim rather than a line-for-line port: an existing module call, a reading of the
-  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diff_landing`
-  hands a DOM-only reading the band's top from `landing.band`, and `left_alone` asks the
+  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diffLanding`
+  in `tests/e2e/browser/widgets/diffs.spec.ts` hands a DOM-only reading the band's top
+  from `landing.band`, and `left_alone` asks the
   product's own `render_probes.leaf_frame`. Page execution stays, in a module, where
   layout, ordering, identity or several owners working together is the claim. There
   one call reads all that one assertion compares, and awaits each step the script

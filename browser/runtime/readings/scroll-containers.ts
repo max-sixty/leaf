@@ -9,7 +9,11 @@ import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
-import { userScrollsDown } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  userScrollsAcross,
+  userScrollsDown,
+} from "../lib/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import {
   aimedTop,
@@ -98,10 +102,13 @@ export function* carriersOf(node: Node | Range | null): Generator<Element> {
 // answers here as it does for the browser: a box out of flow passes its scroll to what
 // places it (dom/geometry.js, `placedBy`), so a fixed one passes it to the page, wherever
 // its anchor stands.
-export function* scrollChainOf(node: Element | null): Generator<Element> {
+export function* scrollChainOf(
+  node: Element | null,
+  scrolls = userScrollsDown,
+): Generator<Element> {
   for (let at = node; at && at !== pageScroller;) {
     const style = getComputedStyle(at);
-    if (userScrollsDown(at, style)) yield at;
+    if (scrolls(at, overflowStyle(at, style))) yield at;
     const placer = placedBy(at, style);
     at = placer === undefined ? renderedParent(at) : placer;
   }
@@ -112,10 +119,15 @@ export function* scrollChainOf(node: Element | null): Generator<Element> {
 // where it lands, the first that can still move the wheel's way, or that its gesture has
 // already carried that way (`carriedToward`), since a wheel the browser scrolled before
 // the page heard it finds the box at the end it reached. So a pane at its end passes the
-// wheel to the page around it, unless it contains its overscroll. A wheel nothing can
-// follow, and every other input, aims at the innermost box.
+// wheel to the page around it, unless it contains its overscroll. A wheel that moves
+// across aims at the innermost box that scrolls that way, where there is one. A wheel
+// nothing can follow, and every other input, aims at the innermost box.
 export const inputScroller = (element: Element | null | undefined, event: Event) => {
   if (!element) return pageScroller;
+  if (event instanceof WheelEvent && wheelAxis(event) === "left") {
+    const box = scrollChainOf(element, userScrollsAcross).next().value;
+    if (box !== pageScroller) return box;
+  }
   const wheel = event instanceof WheelEvent ? event.deltaY : 0;
   let innermost: Element | null = null;
   for (const box of scrollChainOf(element)) {

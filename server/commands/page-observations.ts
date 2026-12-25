@@ -1,6 +1,6 @@
 /**
  * `leaf page observations PAGE [--tab ID] [--since ISO_TIME] [--until ISO_TIME] [--type TYPE]...`
- * CLI command (`src/leaf/commands/cli.py:observations`,
+ * CLI command (shares the on-disk contract with
  * `src/leaf/log/observation_log.py:read_observations`).
  *
  * Prints host-ordered diagnostics oldest first, one JSON record a line:
@@ -82,6 +82,6 @@ export const pageObservationsCommand = linesCommand(
 ).pipe(
   printsItself,
   Command.withDescription(
-    "Print diagnostics, oldest first, one JSON record a line: gestures in the user's browser, request timings, `leaf` commands and, as type `event`, the page's event log.",
+    "Print diagnostics, oldest first, one JSON record a line: gestures in the user's browser, request timings, `leaf` commands and, as type `event`, the page's event log. This acknowledges no update. A gesture's record holds typed, pasted or selected text only if `full_trace = true` stood in ~/.config/leaf/config.toml when it was written.",
   ),
 );

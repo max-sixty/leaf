@@ -6,8 +6,10 @@
  * handoff). Returning to a loaded frame with no deep-link leaves `iframe.src` untouched
  * so scroll position and in-frame state stay intact; passing `target` or `thread` writes
  * only the hash-updated URL for a same-document jump (including re-clicking the same
- * deep link, detected via `focusSeq`, while leaving unrelated page updates alone); a
- * changed origin (such as a server restart on a new port) reloads with the fresh URL.
+ * deep link, detected via `focusSeq`, while leaving unrelated page updates alone), and
+ * going to a `target` asks the page to put the user on that question
+ * (`base/embed-host.ts`, `land`); a changed origin (such as a server restart on a new
+ * port) reloads with the fresh URL.
  * A shown page that leaves the list, as while its server restarts, comes with no title
  * or URL, and its frame stands as it is.
  *
@@ -35,15 +37,7 @@ const StageArgs = {
   focusSeq: Schema.Number,
 };
 
-type StageArgsValue = {
-  readonly pageKey: string | null;
-  readonly title: string;
-  readonly url: string;
-  readonly target: string | null;
-  readonly thread: string | null;
-  readonly isGone: boolean;
-  readonly focusSeq: number;
-};
+type StageArgsValue = Schema.Struct.Type<typeof StageArgs>;
 
 function nameShownPage(key: string) {
   const url = new URL(location.href);
@@ -91,9 +85,7 @@ export function makeStageMount<Msg>(callbacks: {
 
             nameShownPage(key);
 
-            const base = { protocol: location.protocol, hostname: location.hostname };
-            const hasDeepLink = args.target !== null || args.thread !== null;
-            const initialUrl = buildPageTargetUrl(url, base, {
+            const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
               thread: args.thread,
               stripQuery: false,
@@ -104,30 +96,35 @@ export function makeStageMount<Msg>(callbacks: {
               title: args.title,
               url: initialUrl,
               evictFirst: args.isGone,
-              onSameOrigin: (entry) => {
-                if (!hasDeepLink) return;
-                const targetUrl = buildPageTargetUrl(url, base, {
-                  target: args.target,
-                  thread: args.thread,
-                  stripQuery: entry.loaded,
-                });
-                if (targetUrl !== entry.url || args.focusSeq !== lastFocusSeq) {
-                  entry.url = targetUrl;
-                  entry.iframe.src = targetUrl;
-                }
-              },
             });
 
             pool.activate(key);
 
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
-              pool.focusActive(active);
+              const { target, thread } = args;
+              // A framed page takes focus only once its document has it, so the jump
+              // follows the focus.
+              pool.focusActive(active, (entry) => {
+                if (existing && (target !== null || thread !== null)) {
+                  entry.url = buildPageTargetUrl(url, location, {
+                    target,
+                    thread,
+                    stripQuery: entry.loaded,
+                  });
+                  entry.iframe.src = entry.url;
+                }
+                if (target !== null && thread === null)
+                  pool.postFocus(entry, { target, expanded: true, land: true });
+              });
             }
           };
 
-          const stopLocation = onCurrentLocation((node) => {
-            send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
+          // A user who lets go of what they were on stands at nothing, where Fleet's keys
+          // don't answer, so they return to Fleet as from a page.
+          const stopLocation = onCurrentLocation((node, cause) => {
+            if (node === null && cause !== "drop") send(callbacks.onReturn());
+            else send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
           });
 
           sync(initial);

@@ -14,7 +14,22 @@ export const REPO_ROOT = path.resolve(
   "../../..",
 );
 
-const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
+export const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
+
+export function exampleMediaDir(): string {
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, ".config", "leaf-assets.json"), "utf8"),
+  ) as { revision: string };
+  const cacheRoot = process.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
+  return path.join(
+    cacheRoot,
+    "leaf-dev",
+    "leaf-assets",
+    lock.revision,
+    "examples",
+    "media",
+  );
+}
 
 /** Canonical Leaf CLI command (matching `dev/leaf_dev/__init__.py:LEAF_COMMAND`):
  *  uses `.venv/bin/python -P -m leaf` directly so tests never trigger `bin/leaf`'s
@@ -58,7 +73,7 @@ export interface IsolatedSession {
 }
 
 export function createIsolatedSession(): IsolatedSession {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-e2e-"));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-e2e-")));
   const stateDir = path.join(dir, "state");
   const configDir = path.join(dir, "config");
   const codexDir = path.join(dir, "codex");

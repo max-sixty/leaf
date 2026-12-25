@@ -59,6 +59,9 @@ def start_detached(
     `answering` takes, in a session of its own, and return its answer. `-P` keeps the
     caller's working directory off the child's module path, as `bin/leaf` does.
 
+    The shell that starts the child exits at once, so the child is no descendant of its
+    caller: a harness that stops its background watch may stop every descendant of it.
+
     Detached children outlive their caller and run in `state_home()` rather than
     inheriting the caller's working directory, which a hook running inside a
     replaceable plugin tree or a removed worktree can unlink under them.
@@ -70,8 +73,9 @@ def start_detached(
     with open(reader, "rb") as answer:
         try:
             with open(log or os.devnull, "wb", buffering=0) as output:
-                subprocess.Popen(
+                subprocess.run(
                     [
+                        *("/bin/sh", "-c", '"$@" &', "leaf"),
                         *(sys.executable, "-P", "-m", "leaf"),
                         *arguments,
                         *("--starter", str(writer), str(lock)),
@@ -83,6 +87,7 @@ def start_detached(
                     stderr=output,
                     start_new_session=True,
                     pass_fds=(writer, lock),
+                    check=True,
                 )
         finally:
             os.close(writer)

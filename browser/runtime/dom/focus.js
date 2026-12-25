@@ -55,8 +55,9 @@ import {
   RUNTIME_PROJECTED_ATTRIBUTE,
 } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
+import { composingKey } from "../lib/keys.js";
 import { MODIFIER_KEYS, TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
-import { eventSource, pointerAt } from "../base/pointer.js";
+import { coarsePointer, eventSource, pointerAt } from "../base/pointer.js";
 import {
   eachRenderedElement,
   hostIn,
@@ -547,6 +548,9 @@ export const resumePress = () => setPressedPath([]);
 // instead; this follows the inputs alone. Its turn can change where the user's focus
 // shows with focus staying put, so a painter of focus hears it (`onPressTurn`).
 const pressLedState = createStateAtom(false);
+/** Whether the user's latest input was a finger's press. */
+export const fingerLed = (get          ) =>
+  get(pressLedState.atom) && coarsePointer.matches;
 const pressTurnReaders = new Set               ();
 export const onPressTurn = (read               ) => {
   pressTurnReaders.add(read);
@@ -1114,7 +1118,7 @@ addEventListener(
     const types = typesText(at) && event.key !== "Tab";
     if (at !== document.body && (types || focusIsPlace())) namePlace("focus");
     const recovering = labelPress;
-    if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
+    if (!recovering || composingKey(event) || MODIFIER_KEYS.includes(event.key)) return;
     // The return to the held element lands the press, as any placement during the press
     // does (`readFocusEvent`). So the reading goes straight from the held element to
     // where the key leaves the user, and never shows the body, where the press left focus.

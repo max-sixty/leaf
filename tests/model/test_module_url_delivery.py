@@ -5,6 +5,7 @@ from dataclasses import replace
 from types import MappingProxyType
 
 import pytest
+from render_harness import export_bundle
 
 from leaf.source.runtime_selection import ServingRuntime
 
@@ -336,11 +337,7 @@ def test_authored_module_entry_exports_through_its_one_import_map_url(tmp_path, 
         1,
         {},
     )
-    select_one_result = SourceDocument(exported).tree.select_one(
-        "script[data-lf-export]"
-    )
-    assert select_one_result is not None
-    bundle = json.loads(select_one_result.text)
+    bundle = export_bundle(exported)
     composed = SourceDocument(bundle["document"])
     select_one_result_2 = composed.tree.select_one('script[type="importmap"]')
     assert select_one_result_2 is not None

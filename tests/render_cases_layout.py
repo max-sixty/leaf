@@ -9,7 +9,6 @@ import zlib
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
-from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -495,14 +494,6 @@ ONE_QUESTION = (
 )
 
 
-def with_one_question(html):
-    """The page with `ONE_QUESTION` at the foot of its main, where it moves nothing above it."""
-    assert html.count("</main>") == 1, (
-        "the fixture has no single main to add the question to"
-    )
-    return html.replace("</main>", ONE_QUESTION + "</main>")
-
-
 def toggle_questions(page, open=True):
     """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
     wait for it to stand or go."""
@@ -885,30 +876,6 @@ def button_radius(page):
     )
 
 
-def glyph_action_face(control):
-    """What a user sees of a glyph action, as one reading both its tests share.
-
-    Send and Add option are the same face: a bare glyph in the action's own ink over a
-    disc that stays clear at rest and takes the action's tint under the pointer.
-    The press paints nothing of its own in either state, so `press` is the claim that
-    the disc is the whole of the paint. `discWidth` measures that face separately from
-    the hit box around it.
-    """
-    return control.evaluate(
-        """el => {
-             const press = getComputedStyle(el);
-             const disc = getComputedStyle(el, '::before');
-             return {
-               press: press.backgroundColor,
-               glyph: press.color,
-               disc: disc.backgroundColor,
-               discWidth: disc.width,
-               discRadius: disc.borderRadius,
-             };
-           }"""
-    )
-
-
 def mark_edges(page, ident, ink, outset=None):
     """How wide the mark is painted on each side of an element, in device pixels.
 
@@ -1030,25 +997,6 @@ def mark_edges(page, ident, ink, outset=None):
     }
 
 
-# Native values and prose paths must remain readable in a narrow column.
-UNBREAKABLE_PAGE = leaf_page(
-    "unbreakable",
-    """
-<h1 id="h">Nothing to break on</h1>
-<div class="cells" id="numbers">
-  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
-</div>
-<p id="p-token">The one it fails on is
-gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>
-<pre id="tree">
-gateway/
-  middleware/
-    authentication/
-      token_bucket_refill_strategy.py    +6 -2
-</pre>
-""",
-    head=CELLS,
-)
 # One line past any phone column, so the box a diff renders in has to scroll and the
 # rule is the one on trial rather than the fit.
 WIDE_DIFF_PAGE = leaf_page(
@@ -1064,16 +1012,6 @@ diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 +  const clash = theirs.find((t) =&gt; t.field === edit.field &amp;&amp; t.at &gt; edit.at);
 </pre></lf-diff>
 """,
-)
-# The same diff, arriving the other way a widget reaches a user: on a reply, into a
-# column narrower than any page's. A message reads HTML by CommonMark's rules, so the
-# opening tag stands alone on its line to start a block that keeps the `<pre>` whole.
-PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
-    WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
-    + len("</lf-diff>")
-].replace(
-    '<lf-diff id="wide-diff"><pre>',
-    '<lf-diff id="rp-diff">\n<pre>',
 )
 
 

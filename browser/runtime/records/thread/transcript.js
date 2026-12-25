@@ -1187,11 +1187,18 @@ function wordsView(h          , message                , missing                
         .children(h.span.class("lf-react-said").children(body.emoji)),
     ];
   if (body.kind === "suggestion")
-    return [h.div.key("suggestion").class("lf-msg-text").children(body.text)];
+    return [
+      h.div
+        .key("suggestion")
+        .class("lf-msg-text")
+        .attr("dir", "auto")
+        .children(body.text),
+    ];
   return [
     h.div
       .key("words")
       .class("lf-msg-text")
+      .attr("dir", "auto")
       .onMount(MarkdownWords({ markup: body.html, missing })),
     body.codeBlocks.length
       ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
@@ -1514,7 +1521,7 @@ const ThreadMessageNoDeps = Html.component({
                       key: "authored",
                       view: (drawing) =>
                         drawing
-                          .body(h.div.class("lf-msg-text"))
+                          .body(h.div.class("lf-msg-text").attr("dir", "auto"))
                           .children(drawNodes(h, authoredNodes)),
                     }),
                     MessageCopies(h, {
@@ -1595,7 +1602,7 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   working: Schema.NullOr(WorkingSchema),
   surface: Schema.String,
   arrived: Schema.Boolean,
-  awaited: Schema.NullOr(Schema.Struct({ label: Schema.String })),
+  awaited: Schema.Boolean,
   // The reading region the transcript scrolls, where its surface scrolls it alone.
   region: Schema.NullOr(Schema.String),
   // The scope the messages' copy keys report under, the thread they act in, and the
@@ -1752,7 +1759,9 @@ function summaryView(
                 ),
           ),
         ),
-        html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
+        html !== null
+          ? h.div.class("lf-summary-text").attr("dir", "auto").prop("innerHTML", html)
+          : null,
       ),
     );
 }
@@ -1898,7 +1907,7 @@ export const ThreadMessages = Html.component({
                   press
                     .attr("data-lf-news", "")
                     .on("click", ThreadMessagesMessage.ClickedNewReply())
-                    .children(iconSvg(h, "down", "lf-action-icon"), awaited.label),
+                    .children(iconSvg(h, "down", "lf-action-icon"), "New reply"),
               ),
             )
         : null,

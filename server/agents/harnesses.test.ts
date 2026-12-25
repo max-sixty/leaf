@@ -12,7 +12,11 @@ import {
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
+import {
+  HARNESS_IDENTITY_ENV_VARS,
+  HARNESS_SESSION_ENV_VARS,
+  SANDBOX_ENV_VARS,
+} from "../platform/env";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { canonicalPath } from "../storage/files";
@@ -147,7 +151,10 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         const venvPython = pathService.join(repoRoot, ".venv", "bin", "python");
         const query =
           "import json; from leaf.base import harness, machine; " +
-          "print(json.dumps({'identity': list(harness.IDENTITY_VARIABLES), 'sandbox': list(machine.SANDBOX_REMEDIES)}))";
+          "print(json.dumps({" +
+          "'identity': list(harness.IDENTITY_VARIABLES), " +
+          "'session': [v for h in harness._ENVIRONMENT_HARNESSES for v in h.session_variables], " +
+          "'sandbox': list(machine.SANDBOX_REMEDIES)}))";
         const command = (yield* fs.exists(venvPython))
           ? ChildProcess.make(venvPython, ["-P", "-c", query], { cwd: repoRoot })
           : ChildProcess.make(
@@ -170,11 +177,13 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           Schema.fromJsonString(
             Schema.Struct({
               identity: Schema.Array(Schema.String),
+              session: Schema.Array(Schema.String),
               sandbox: Schema.Array(Schema.String),
             }),
           ),
         )(raw);
         assert.deepStrictEqual([...HARNESS_IDENTITY_ENV_VARS], [...parsed.identity]);
+        assert.deepStrictEqual([...HARNESS_SESSION_ENV_VARS], [...parsed.session]);
         assert.deepStrictEqual([...SANDBOX_ENV_VARS], [...parsed.sandbox]);
       }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -668,14 +677,18 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         const mockState = Layer.succeed(
           StateHome,
           StateHome.of({
+            root: "/state/leaf",
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",
+            packagesDir: "/state/leaf/packages",
             accessPath: "/state/leaf/access.json",
             sessionFile: (sid, suffix) => `/state/leaf/sessions/${sid}.${suffix}`,
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
             sessionClaimsDir: (sid) => `/state/leaf/claims/${sid}`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
+            pageFiles: (kind, name, p) =>
+              `/state/leaf/${kind}/${name}-${p.slice(0, 12)}`,
           }),
         );
         const deniedClaims = yield* heldClaims().pipe(

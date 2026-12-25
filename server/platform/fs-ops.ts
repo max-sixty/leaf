@@ -7,6 +7,7 @@
 import { Effect, PlatformError, Schema } from "effect";
 import * as fs from "node:fs";
 import * as os from "node:os";
+import * as tty from "node:tty";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -78,6 +79,9 @@ export const writeFdLine = Effect.fnUntraced(function* (
   }
 });
 
+/** Whether fd 1 (stdout) is attached to a terminal (`tty.isatty(1)`). */
+export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(1));
+
 /** Whether fd 1 (stdout) and fd 2 (stderr) point to different `(dev, ino)` targets. */
 export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   try {
@@ -88,3 +92,41 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
     return false;
   }
 });
+
+/** Synchronously `fsync(2)` a directory descriptor so creates/renames survive a crash. */
+export const fsyncDirectorySync = (dirPath: string): void => {
+  const dirFd = fs.openSync(
+    dirPath,
+    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
+  );
+  try {
+    fs.fsyncSync(dirFd);
+  } finally {
+    try {
+      fs.closeSync(dirFd);
+    } catch {
+      // Descriptor already closed during unwind.
+    }
+  }
+};
+
+/** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
+export const fsyncDirectories = (
+  dirPaths: Iterable<string>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.forEach(
+    new Set(dirPaths),
+    (dirPath) =>
+      Effect.try({
+        try: () => fsyncDirectorySync(dirPath),
+        catch: (cause) =>
+          PlatformError.systemError({
+            _tag: "Unknown",
+            module: "FileSystem",
+            method: "fsyncDirectory",
+            pathOrDescriptor: dirPath,
+            cause,
+          }),
+      }),
+    { discard: true },
+  );

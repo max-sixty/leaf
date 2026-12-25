@@ -400,7 +400,8 @@ export function createQuestionView({
   // clear of the window's head too.
   // When a widget hands focus to a question inside itself (`within`, as a deck or
   // wizard advancing in place does), the user is already working in that container:
-  // keep the page still while the question's start stands inside the visible band
+  // the arrival takes no departure (records/history.js, `prepareNavigationStep`), and
+  // the page keeps still while the question's start stands inside the visible band
   // rather than pulling a taller card's bottom above the floating panel.
   function alreadyArrived(
     region: Element,
@@ -548,7 +549,7 @@ export function createQuestionView({
               : [],
         };
       },
-      { intent: mayArrive, departure },
+      { intent: mayArrive, departure: within ? null : departure },
     );
     return arrived;
   }

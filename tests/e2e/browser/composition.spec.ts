@@ -1,9 +1,12 @@
-/** Independent packages compose behavior, typed data, and nested presentation. */
+/** Independent packages compose behavior, typed data, invoker commands, and nested
+ *  presentation. */
 import fs from "node:fs";
 import path from "node:path";
+import { undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { openPage, roundTrip } from "../harness/waits.ts";
+import { openPage, roundTrip, sending, told } from "../harness/waits.ts";
 
 const COMPOSITION_HTML = fs.readFileSync(
   path.join(REPO_ROOT, "tests", "fixtures", "composition.html"),
@@ -75,4 +78,86 @@ test("independent packages keep their actions, data, and nested styles", async (
       }),
     )
     .toBeGreaterThanOrEqual(15);
+});
+
+const SHORTLIST_PAIR = (candidates: readonly (readonly [string, string])[]) => {
+  const rows = candidates
+    .map(
+      ([key, name]) =>
+        `<li><button type="button" commandfor="hires" command="--toggle" value="${key}">${name}</button></li>`,
+    )
+    .join("");
+  return (
+    `<lf-shortlist id="hires"><ul>${rows}</ul></lf-shortlist>` +
+    '<lf-finalists id="finalists" for="hires"></lf-finalists>'
+  );
+};
+
+const ADA = ["ada", "Ada Lovelace"] as const;
+const GRACE = ["grace", "Grace Hopper"] as const;
+const KATHERINE = ["katherine", "Katherine Johnson"] as const;
+
+test("a second package edits the owner's answer across undo and a live revision", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Final round", SHORTLIST_PAIR([ADA, GRACE])), {
+    packages: [
+      "./tests/fixtures/packages/shortlist",
+      "./tests/fixtures/packages/finalists",
+    ],
+  });
+  await openPage(page, served.baseUrl);
+
+  const hires = page.locator("#hires");
+  const finalists = page.locator("#finalists");
+  const pick = (name: string) => hires.getByRole("button", { name });
+  const drop = (name: string) =>
+    finalists.getByRole("button", { name: `Drop ${name}` });
+
+  await expect(finalists).toContainText("Nobody is picked");
+  await pick("Ada Lovelace").click();
+  await pick("Grace Hopper").click();
+  await expect(drop("Ada Lovelace")).toBeVisible();
+  await expect(drop("Grace Hopper")).toBeVisible();
+
+  await sending(page, "the drop", () => drop("Ada Lovelace").click());
+  await expect(pick("Ada Lovelace")).toHaveAttribute("aria-pressed", "false");
+  await expect(finalists).not.toContainText("Ada Lovelace");
+
+  const actions = (await served.readEvents())
+    .filter((event) => event.kind === "action")
+    .map((event) => [event["widget"], event["verb"], event["detail"]]);
+  expect(actions).toEqual([
+    ["hires", "pick", { candidate: "ada", picked: true }],
+    ["hires", "pick", { candidate: "grace", picked: true }],
+    ["hires", "pick", { candidate: "ada", picked: false }],
+  ]);
+
+  await undo(page);
+  await expect(pick("Ada Lovelace")).toHaveAttribute("aria-pressed", "true");
+  await expect(drop("Ada Lovelace")).toBeVisible();
+
+  const before = await finalists.elementHandle();
+  try {
+    fs.writeFileSync(
+      path.join(served.pageDir, "index.html"),
+      leafPage("Final round", SHORTLIST_PAIR([ADA, GRACE, KATHERINE])),
+      "utf8",
+    );
+    await told(page);
+    await expect(pick("Katherine Johnson")).toBeVisible();
+    expect(
+      await before.evaluate((node) => node === document.getElementById("finalists")),
+    ).toBe(true);
+  } finally {
+    await before.dispose();
+  }
+
+  await expect(drop("Ada Lovelace")).toBeVisible();
+  await expect(drop("Grace Hopper")).toBeVisible();
+  await pick("Katherine Johnson").click();
+  await expect(drop("Katherine Johnson")).toBeVisible();
+  await drop("Grace Hopper").click();
+  await expect(pick("Grace Hopper")).toHaveAttribute("aria-pressed", "false");
 });

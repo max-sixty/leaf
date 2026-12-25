@@ -1,5 +1,18 @@
 /** Shared authored HTML fixtures reused across Playwright browser and journey specs. */
-import { leafPage } from "./serve.ts";
+import crypto from "node:crypto";
+import { leafPage, type ServeFixture } from "./serve.ts";
+import { postUserEvent } from "./actions.ts";
+
+export const solidSvg = (width: number, height: number, fill: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
+
+export const mediaPath = (svg: string): string =>
+  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
+
+/** Widget markup and module pattern held back by tests probing pre-ready arrivals. */
+export const HELD_WIDGET =
+  '<section id="held-queue"><p>Queued.</p></section><lf-tally id="held-tally" for="held-queue"></lf-tally>';
+export const HELD_WIDGET_MODULE = "**/widgets/lf-tally.js";
 
 export const PANEL_PAGE = leafPage(
   "panel",
@@ -31,3 +44,209 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 </section>
 `,
 );
+
+export const QUESTION_PAGE = leafPage(
+  "question",
+  `
+<h1 id="h">Three jobs</h1>
+<lf-group id="jobs-decision" label="Which jobs are worth starting?"><h2 id="jobs-decision-h">Which jobs are worth starting?</h2>
+<lf-options id="jobs" multiple>
+  <lf-option id="job-mounts" for="sec-mounts">Replace the <code>M8</code> mounts</lf-option>
+  <lf-option id="job-heater" for="sec-heater"><small class="lf-tag ok">reversible</small>Heat the bird bath</lf-option>
+  <lf-option id="job-camera">Neither — the camera first</lf-option>
+</lf-options></lf-group>
+<section id="sec-mounts"><h2>The mounts</h2><p id="mounts-p">Plastic, and one came
+down in January.</p></section>
+<section id="sec-heater"><h2>The bird bath</h2><p id="heater-p">Frozen eleven
+mornings last winter.</p></section>
+<lf-group id="bracket-decision" label="Which bracket should we use?"><h2 id="bracket-decision-h">Which bracket should we use?</h2>
+<lf-options id="bracket">
+  <lf-option id="br-steel" label="Steel"><strong>Steel</strong> Galvanised, drop-in.</lf-option>
+  <lf-option id="br-cedar" label="Cedar"><strong>Cedar</strong> Cheap; needs sealing.</lf-option>
+</lf-options></lf-group>
+<lf-group id="tools-decision" label="Which tools should we bring?"><h2 id="tools-decision-h">Which tools should we bring?</h2>
+<lf-options id="tools" multiple>
+  <lf-option id="tl-clamp" label="Bar clamp"><strong>Bar clamp</strong> Holds the rail while it sets.</lf-option>
+  <lf-option id="tl-torque" label="Torque wrench"><strong>Torque wrench</strong> The mounts are rated.</lf-option>
+</lf-options></lf-group>
+`,
+);
+
+export const SUGGESTION_PAGE = leafPage(
+  "suggestions",
+  `
+<h1 id="h">Feeder notes</h1>
+<p id="replace">The camera survey found two dead zones.
+  <lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion></p>
+<p id="insert">Seed mix stays through the migration.
+  <lf-suggestion id="sug-thistle">
+    <lf-new>Switch the north feeder to thistle in autumn.</lf-new>
+  </lf-suggestion></p>
+<lf-board id="feeders">
+  <lf-column id="col-todo" label="To do">
+    <lf-card id="card-heater" label="Heated perch">      <strong>Heated perch</strong> <lf-suggestion id="sug-in-card">
+        <lf-old>Wire the south feeder.</lf-old>
+        <lf-new>Wire the south feeder to the porch circuit.</lf-new>
+      </lf-suggestion></lf-card>
+  </lf-column>
+  <lf-column id="col-done" label="Done"></lf-column>
+</lf-board>
+`,
+);
+
+export const NESTED_PROPOSAL_PAGE = leafPage(
+  "nested proposal",
+  `
+<h1 id="title">Workshop</h1>
+<lf-suggestion id="nested-change">
+  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
+  <lf-new>
+    <p>Take the practice walk outside.</p>
+    <lf-group id="route-ask" label="Which route should the walk follow?">
+      <h4 id="route-ask-h">Which route should the walk follow?</h4>
+      <lf-options id="route">
+        <lf-option id="route-garden">Through the garden</lf-option>
+        <lf-option id="route-river">Along the river</lf-option>
+      </lf-options>
+    </lf-group>
+  </lf-new>
+</lf-suggestion>
+`,
+);
+
+export const QUESTIONS_PAGE = leafPage(
+  "questions",
+  `
+<h1 id="h">What is still open</h1>
+<lf-group id="live-question-decision" label="Where should sessions live?"><h2 id="live-question-decision-h">Where should sessions live?</h2>
+<lf-options id="live-question">
+  <lf-option id="lq-keep" label="Keep the store"><strong>Keep the store</strong> Sessions stay where they are.</lf-option>
+  <lf-option id="lq-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
+</lf-options></lf-group>
+<lf-suggestion id="sug-refill">
+  <lf-old><p id="refill-was">Refill every feeder each morning.</p></lf-old>
+  <lf-new><p id="refill-now">Refill a feeder when its camera says so.</p></lf-new>
+</lf-suggestion>
+<lf-test-tasks id="plan">
+  <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
+  <lf-test-task id="t-baffles" status="review" owner="finch"><strong>Fit squirrel baffles</strong>
+    <lf-group id="t-baffles-decision" label="Are the baffles ready?"><h2 id="t-baffles-decision-h">Are the baffles ready?</h2>
+      <lf-options id="t-baffles-review">
+        <lf-option id="t-baffles-approve" label="Approve"><strong>Approve</strong></lf-option>
+        <lf-option id="t-baffles-revise" label="Request changes"><strong>Request changes</strong></lf-option>
+      </lf-options>
+    </lf-group>
+  </lf-test-task>
+  <lf-test-task id="t-bath" status="blocked"><strong>Heat the bird bath</strong>
+    <lf-group id="t-bath-decision" label="How should the bath proceed?"><h2 id="t-bath-decision-h">How should the bath proceed?</h2>
+      <lf-options id="t-bath-choice">
+        <lf-option id="t-bath-wait" label="Wait for the transformer"><strong>Wait for the transformer</strong></lf-option>
+        <lf-option id="t-bath-skip" label="Leave it unheated"><strong>Leave it unheated</strong></lf-option>
+      </lf-options>
+    </lf-group>
+  </lf-test-task>
+  <lf-test-task id="t-camera" status="active"><strong>Mount the camera</strong></lf-test-task>
+</lf-test-tasks>
+<lf-group id="honored-decision" label="Which gate design?"><h2 id="honored-decision-h">Which gate design?</h2>
+<lf-options id="honored">
+  <lf-option id="hon-tiers" label="Two-tier gates"><strong>Two-tier gates</strong></lf-option>
+  <lf-option id="hon-one" label="One gate"><strong>One gate</strong></lf-option>
+</lf-options></lf-group>
+<section id="retired-decision"><h2>Which cookie policy?</h2>
+<lf-options id="retired" settled>
+  <lf-option id="ret-lax" label="Lax cookie"><strong>Lax cookie</strong></lf-option>
+</lf-options></section>
+<ol id="rail">
+  <li id="m-survey"><small>done</small> <strong>Survey the sites</strong></li>
+  <li id="m-build"><small>active</small> <strong>Build the feeders</strong></li>
+  <li id="m-install"><small>blocked</small> <strong>Install and watch</strong></li>
+</ol>
+<lf-sample id="spec" label="a decision">
+  <lf-options id="spec-opts">
+    <lf-option id="spec-paper" label="Paper maps"><strong>Paper maps</strong></lf-option>
+  </lf-options>
+</lf-sample>
+`,
+);
+
+export const SENTENCE =
+  "The version stamp never lands, so migration 0041 replays on every deploy.";
+export const DRAFT_TEXT = "Run the migration before deploying.\nIt is online.";
+export const DRAFT_EDITED =
+  "Run the migration before deploying. It takes about a minute.";
+export const JOURNEY_CARD =
+  '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>';
+
+const journeyPage = (before: string, after: string) =>
+  leafPage(
+    "journey",
+    `<h1 id="t">Journey</h1>${before}<lf-board id="board"><lf-column id="col-todo" label="Todo">${JOURNEY_CARD}</lf-column>` +
+      `<lf-column id="col-done" label="Done"></lf-column></lf-board>` +
+      `<lf-draft id="draft-ops"><pre>${DRAFT_TEXT}</pre></lf-draft><h2 id="notes">Notes</h2>${after}`,
+  );
+
+const JOURNEY_PASSAGE = `<p id="intro">${SENTENCE}</p>`;
+export const JOURNEY_V1 = journeyPage(JOURNEY_PASSAGE, "<p id='p-filler'>Filler.</p>");
+export const JOURNEY_V2 = journeyPage("<p id='p-filler'>Filler.</p>", JOURNEY_PASSAGE);
+
+export function regionsSideBySide(regions: string, columns = "1fr 1fr"): string {
+  return `<style>
+#${regions} { display: grid; grid-template-columns: ${columns}; }
+@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
+</style>`;
+}
+
+export const NOTED_PAGE = leafPage(
+  "noted",
+  `<h1 id="t">Noted</h1>
+<p id="p1">The first passage under discussion, with words enough for two separate remarks to land in it.</p>
+<p id="p2">A short second passage.</p>
+<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>`,
+);
+
+export const FOLDING_PAGE = leafPage(
+  "a folded pin",
+  '<h1 id="t">Notes</h1>' +
+    // Justified to 300px, every line but the last ends 324px into a 390px window, which
+    // leaves room right of the column for one 44px control but not for a pair.
+    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north ' +
+    "field, the south field and the orchard, and found the same two dead zones in " +
+    "each of them over the three weeks it ran. The status column is the " +
+    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>' +
+    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>" +
+    ", and the rest of the release is internal work that nobody should see at all, " +
+    "so the notes say nothing about it beyond the one line in the changelog that " +
+    "links the pull request for anyone who wants to read the diff.</p>",
+);
+
+export const REPORT_PAGE = leafPage(
+  "reports",
+  `
+<h1 id="h">The feeders</h1>
+<lf-test-tasks id="plan">
+  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
+    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
+    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
+  </lf-test-task>
+</lf-test-tasks>
+`,
+);
+
+export async function serveQuestions(
+  serve: ServeFixture,
+  options?: Parameters<ServeFixture>[1],
+) {
+  const served = await serve(QUESTIONS_PAGE, options);
+  await postUserEvent(served.baseUrl, {
+    kind: "action",
+    revision: 1,
+    widget: "honored",
+    verb: "choose",
+    detail: { value: ["hon-tiers"] },
+    answered: true,
+  });
+  return served;
+}

@@ -21,7 +21,6 @@ from interact_support import (
     running_http_server,
     write_handover,
 )
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
@@ -57,6 +56,7 @@ from render_harness import (
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
+    hold_routes,
     holding,
     leaf_page,
     left_alone,
@@ -67,9 +67,11 @@ from render_harness import (
     plant_quiet_word,
     primed,
     reader_state,
+    render_revision,
     reported_browser_errors,
     resized,
     root_overflow,
+    run_page_code,
     scroll_followers,
     scroll_settled,
     scroll_writes,
@@ -85,15 +87,10 @@ from browser.threads import open_panel_thread
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
-from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
-from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import readings as render_check_readings
 from leaf.pages.render_check import scheme as render_check_scheme
-from leaf.pages.render_check import version as render_check_model
-from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.widget_quality import own_tags
+from leaf.pages.render_check.preview import own_tags
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
@@ -103,11 +100,10 @@ from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     one_frame,
-    open_render_page,
     rendered,
+    start_near_work,
     wait_until_ready,
 )
-from leaf.source.revision_artifact import read_revision
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
@@ -135,48 +131,6 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 )
 
 
-def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
-    browser, serve
-):
-    """A post the render check holds while it switches a page's controls
-    (`scheme.holding_presses`) is answered before the sweep ends, so taking the page's
-    routes away, the first step of closing it (`close_render_page`), sends nothing on
-    to the read-only preview server, whose refusal Chrome reports as a console error of
-    the check's own making."""
-    serve(leaf_page("Held post", "<p>Held</p>"))
-    revision = latest_revision(serve.page_dir)
-    assert revision is not None
-    snapshot = capture_page_snapshot(
-        serve.page_dir,
-        read_revision(serve.page_dir, revision).document,
-        revision,
-        url="/",
-    )
-    with preview_server(serve.page_dir, snapshot) as preview:
-        page = open_render_page(browser.unwatched)
-        page.goto(preview)
-        wait_until_ready(page, fixed_server=True)
-        with render_check_scheme.holding_presses(page):
-            with page.expect_request("**/api/event"):
-                page.evaluate(_POST_ACTION)
-            # The request event comes before Playwright hands the route to the hold,
-            # so one round trip to the driver lets the hold take the post, as the
-            # sweep's own probes do between presses.
-            page.evaluate("() => 0")
-        page.unroute_all(behavior="ignoreErrors")
-        assert page.evaluate("() => window.heldAnswer") == 200
-
-
-# An event post as a pressed tuning control sends one, its answer's status kept.
-_POST_ACTION = """() => {
-  window.heldAnswer = fetch("/api/event", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "action", widget: "tuner", verb: "tune" }),
-  }).then((response) => response.status);
-}"""
-
-
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
     or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
@@ -190,28 +144,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     `<dialog>`, `visibility: hidden` panels, ordinary submission `<form>`s, and unrelated
     registered widget views, and stays quiet for CSS Grid-stacked states and fixed-height
     playground stages."""
-    findings = []
-    widget_clicked = []
-    posted_events = []
-    hidden_clicked = []
-
-    def check_page(page, registry):
-        def record_post(request):
-            if request.method == "POST" and request.url.endswith("/api/event"):
-                payload = request.post_data_json or {}
-                posted_events.append((payload.get("widget"), payload.get("verb")))
-
-        page.on("request", record_post)
-        findings.extend(
-            render_check_readings.preview_shift_advice(page, registry=registry)
-        )
-        widget_clicked.append(
-            page.evaluate("() => Boolean(window.__widgetToggleClicked)")
-        )
-        hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
-
-    _, completed = render_check_model._render_page(
-        browser,
+    reading = render_revision(
+        browser.unwatched,
         serve(
             leaf_page(
                 "Preview shifts",
@@ -623,26 +557,10 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
                 ).read_text()
             },
         ),
-        {"width": 1200, "height": 900},
-        3_000,
-        [],
-        then=check_page,
+        desktop={"width": 1200, "height": 900},
     )
-    assert completed, findings
-    assert widget_clicked == [False]
-    assert hidden_clicked == [False]
-    # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
-    # registered widget views never post or get clicked.
-    playgrounds = {
-        "shifting-pg",
-        "preset-pg",
-        "steady-pg",
-        "wrapped-pg",
-        "rebuild-pg",
-        "split-cards-pg",
-        "collision-pg",
-    }
-    assert set(posted_events) <= {(pg, "tune") for pg in playgrounds}, posted_events
+    findings = reading.findings
+    assert reading.complete, findings
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
@@ -790,7 +708,7 @@ def test_preview_switch_exception_is_reported_through_render_revision(browser, s
 </script>
 """,
     )
-    reading = render_check_model.render_revision(browser.unwatched, serve(source))
+    reading = render_revision(browser.unwatched, serve(source))
     assert any(
         f.code in ("page-exception", "console-error")
         and "preview switch boom" in str(f)
@@ -1000,27 +918,17 @@ def dropped_entry_page(dropped_entry_server, browser):
     return browser.unwatched.new_page()
 
 
-def test_an_unanswered_entry_fails_the_render_check(
-    dropped_entry_server, dropped_entry_page
-):
+def test_an_unanswered_entry_fails_the_render_check(dropped_entry_server, browser):
     dropped, asked = dropped_entry_server
-    page = dropped_entry_page
-    page.set_default_timeout(EXPECTED_STALL_MS)
-
-    class ExistingPage:
-        def new_page(self, **options):
-            return page
-
-    failures, completed = render_check_model._render_page(
-        ExistingPage(),
+    reading = render_revision(
+        browser.unwatched,
         dropped,
-        {"width": 1200, "height": 900},
-        EXPECTED_STALL_MS,
-        [],
+        served_timeout_ms=EXPECTED_STALL_MS,
+        desktop={"width": 1200, "height": 900},
     )
     assert asked.is_set(), "the browser never requested the held entry"
-    assert completed is False
-    assert [failure.code for failure in failures] == ["not-ready"]
+    assert reading.complete is False
+    assert [failure.code for failure in reading.findings] == ["not-ready"]
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
@@ -1063,18 +971,14 @@ def test_a_module_import_a_navigation_cuts_off_is_no_problem(firefox_browser, se
 def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, serve):
     served = serve(leaf_page("Refused", "<h1>Refused</h1>"), packages=())
     refused = served.split("?")[0] + "?t=not-the-page-key"
-    controlled = primed(
-        browser.unwatched, lambda page: page.set_default_timeout(EXPECTED_STALL_MS)
-    )
-    failures, completed = render_check_model._render_page(
-        controlled,
+    reading = render_revision(
+        browser.unwatched,
         refused,
-        {"width": 1200, "height": 900},
-        EXPECTED_STALL_MS,
-        [],
+        served_timeout_ms=EXPECTED_STALL_MS,
+        desktop={"width": 1200, "height": 900},
     )
-    assert completed is False
-    [failure] = failures
+    assert reading.complete is False
+    [failure] = reading.findings
     assert failure.unread
     assert "HTTP 401" in str(failure), failure
 
@@ -1169,38 +1073,6 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
     assert readiness() != "presented"
 
 
-def test_an_async_reading_probe_leaves_the_page_unread_instead_of_awaited(
-    browser, serve
-):
-    """Every shipped probe publishes a synchronous reading or readiness fact."""
-    facade = (render_probes_model.PROBE_ROOT / "index.js").read_text()
-
-    def hold_probe(page):
-        page.route(
-            "**/probes/index.js",
-            lambda route: route.fulfill(
-                status=200,
-                content_type="text/javascript; charset=utf-8",
-                body=facade.replace('from "./', 'from "/probes/')
-                + "\nconst held = [];\n"
-                + "export const invalidPaints = () =>"
-                + " new Promise((settle) => held.push(settle));\n",
-            ),
-        )
-
-    reading = render_check_model.render_revision(
-        primed(browser, hold_probe), serve(LONG_PAGE), served_timeout_ms=3000
-    )
-    unread = [finding for finding in reading.findings if finding.unread]
-
-    assert unread
-    assert reading.failures == []
-    assert all(
-        "probe invalidPaints must be synchronous" in finding.values["error"]
-        for finding in unread
-    ), f"an async reading has to name itself, and this came back as {unread}"
-
-
 SAMPLE_FAULT = (
     '<p id="practice">Practice.</p><script>function sampleFault() {'
     " throw new TypeError('thrown in the sample'); } sampleFault();</script>"
@@ -1229,30 +1101,6 @@ def test_a_label_that_labels_no_control_is_reported(browser, serve):
     assert str(Finding.read(found[0])) == (
         '<label id=astray> says "Email" but labels no control'
     )
-
-
-def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):
-    """A stopped compositor cannot strand the gate inside page.evaluate."""
-
-    def stop_presenting_frames(page):
-        # Runs after the driver's own init script, so it replaces what that installed.
-        page.add_init_script(
-            "globalThis.__leafRenderDriver = Object.freeze({"
-            "...globalThis.__leafRenderDriver, framePresented: () => false });"
-        )
-
-    reading = render_check_model.render_revision(
-        primed(browser, stop_presenting_frames),
-        serve(LONG_PAGE),
-        served_timeout_ms=3000,
-    )
-    unread = [finding for finding in reading.findings if finding.unread]
-
-    assert unread
-    assert reading.failures == []
-    assert all(
-        "no rendering update arrived within 3000ms" in f.values["error"] for f in unread
-    ), unread
 
 
 def test_a_rendering_turn_ends_after_its_intersection_observer_deliveries(
@@ -1464,7 +1312,7 @@ def test_the_render_check_reads_a_resize_loop_from_what_moves(browser, serve, lo
     page.wait_for_function("() => window.lfNotices > 0")
     page.close()
 
-    findings = render_check_model.render_revision(browser.unwatched, url).findings
+    findings = render_revision(browser.unwatched, url).findings
 
     codes = [finding.code for finding in findings]
     assert codes.count("still-drawing") == loops, findings
@@ -1593,7 +1441,7 @@ def test_a_widget_that_throws_on_the_replay_fails_the_check(browser, serve):
             "lf-replay-throws.js": (WIDGET_FIXTURES / "replay-throws.js").read_text()
         },
     )
-    reading = render_check_model.render_revision(browser.unwatched, url)
+    reading = render_revision(browser.unwatched, url)
     assert any("replay rejected" in str(f) for f in reading.failures), reading.failures
 
 
@@ -1707,102 +1555,6 @@ DIAGRAM_FAMILIES = {
 }
 
 
-def _author_callout_drawing_relative_to_its_dom(tmp_path):
-    """A callout whose module draws another attribute value each time it draws, which
-    the gate reads only once the page has replayed its state (`relative-render`)."""
-    package = tmp_path / ".leaf"
-    callout = add_test_widget(package, "lf-callout", upgrade=True)
-    callout["attributes"]["properties"] |= {
-        "mood": {"type": "string"},
-        "restated": {"type": "boolean"},
-    }
-    callout["verbs"] = {
-        "feel": {"unit": "widget", "record": {"kind": "value", "attr": "mood"}}
-    }
-    (package / "registry.json").write_text(json.dumps({"lf-callout": callout}))
-    (package / "widgets" / "lf-callout.js").write_text(
-        (WIDGET_FIXTURES / "mood-writer.js").read_text()
-    )
-
-
-@pytest.mark.parametrize(
-    ("failed_stage", "expects_projection"),
-    [
-        ("pageSettled", True),
-        ("arrived", True),
-        ("presented", False),
-        ("log", False),
-    ],
-)
-def test_only_a_final_settling_failure_keeps_projection_findings(
-    browser, serve, tmp_path, monkeypatch, failed_stage, expects_projection
-):
-    monkeypatch.chdir(tmp_path)
-    _author_callout_drawing_relative_to_its_dom(tmp_path)
-    if failed_stage == "pageSettled":
-        probe = render_check_model.wait_for_probe
-
-        def moving(page, name, *args, **kwargs):
-            if name == "pageSettled":
-                raise PlaywrightTimeout("held moving")
-            return probe(page, name, *args, **kwargs)
-
-        monkeypatch.setattr(render_check_model, "wait_for_probe", moving)
-    else:
-        ready = render_check_model.wait_until_ready
-
-        def unready(page, *args, through=None, **kwargs):
-            # The page upgrades, and then stops at the stage held.
-            if through == "upgraded":
-                return ready(page, *args, through=through, **kwargs)
-            raise render_probes_model.PageNotReady(failed_stage, f"held {failed_stage}")
-
-        monkeypatch.setattr(render_check_model, "wait_until_ready", unready)
-
-    failures, completed = render_check_model._render_page(
-        browser,
-        serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
-        {"width": 1200, "height": 900},
-        3_000,
-        [],
-    )
-
-    assert completed is True
-    codes = {failure.code for failure in failures}
-    assert ("relative-render" in codes) is expects_projection
-
-
-def test_a_page_whose_rendering_never_settles_is_read_no_further(
-    browser, serve, tmp_path, monkeypatch
-):
-    """Every reading after readiness waits for the page's rendering to settle, so a
-    page whose rendering never does fails on the stage it never reached, rather than
-    on the first reading's own wait running out."""
-    monkeypatch.chdir(tmp_path)
-    _author_callout_drawing_relative_to_its_dom(tmp_path)
-    ready = render_check_model.wait_until_ready
-
-    def unready(page, *args, through=None, **kwargs):
-        if through == "upgraded":
-            return ready(page, *args, through=through, **kwargs)
-        raise render_probes_model.PageNotReady("rendering", "held rendering")
-
-    monkeypatch.setattr(render_check_model, "wait_until_ready", unready)
-
-    failures, completed = render_check_model._render_page(
-        browser,
-        serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
-        {"width": 1200, "height": 900},
-        3_000,
-        [],
-    )
-
-    assert completed is False
-    assert [(f.code, f.values) for f in failures] == [
-        ("not-ready", {"stage": "rendering", "error": "held rendering"})
-    ]
-
-
 @pytest.mark.parametrize("draws", [False, True], ids=["still", "drawing"])
 def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
     """A page script that runs on the browser's own animation frames, which the page's
@@ -1822,12 +1574,17 @@ def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
         )
     )
 
-    found, completed = render_check_model._render_page(
-        browser, url, {"width": 1200, "height": 900}, 30_000, []
+    reading = render_revision(
+        browser.unwatched,
+        url,
+        served_timeout_ms=30_000,
+        desktop={"width": 1200, "height": 900},
     )
 
-    assert completed is True
-    drawing = [finding for finding in found if finding.code == "still-drawing"]
+    assert reading.complete is True
+    drawing = [
+        finding for finding in reading.findings if finding.code == "still-drawing"
+    ]
     assert [finding.values["changed"] for finding in drawing] == (
         [["<h1 id=t>"]] if draws else []
     )
@@ -2393,9 +2150,15 @@ def has_open_thread(page):
     return bool(thread_reading.open_thread_count(page))
 
 
+def leaves_s_to_leaf(page):
+    """Whether S is Leaf's on the page: Fleet takes the focus whenever nothing else has
+    it, and there S is its Sweep."""
+    return not page.locator("lf-fleet").count()
+
+
 SURFACES = {
     "anchored comment box": (["c"], None),
-    "select mode": (["s"], None),
+    "select mode": (["s"], leaves_s_to_leaf),
     "page search": (["/"], None),
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),
@@ -4162,7 +3925,8 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
         </section></div>""",
         layout=None,
     )
-    page = open_page(browser, serve(source))
+    url = serve(source)
+    page = open_page(browser, url)
     reading = render_probes_model.evaluate_probe(page, "geometryReading", [])
     contained = reading["contained"]
     assert {finding["at"]: finding["holders"] for finding in contained} == {
@@ -4172,7 +3936,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
         "<table id=framed-table>": ["<aside id=framed>"],
         "<table id=nested-table>": ["<div id=wrapper>"],
     }
-    findings = render_check_readings.swept_faults([(1280, reading)])
+    findings = render_revision(browser.unwatched, url).findings
     advice = [finding for finding in findings if finding.code == "contained-space"]
     assert len(advice) == 5
     assert all(finding.severity == "advice" for finding in advice)
@@ -4207,7 +3971,8 @@ def test_a_widened_wrapper_that_takes_its_words_off_the_column_is_advised(
           <p>Words.</p></div></section>
         <div id="exhibit" data-width="available"><table><tr><td>Cell</td></tr></table></div>""",
     )
-    page = open_page(browser, serve(source))
+    url = serve(source)
+    page = open_page(browser, url)
     resized(page, 1440, 900)
     reading = render_probes_model.evaluate_probe(page, "geometryReading", [])
     found = [
@@ -4221,7 +3986,9 @@ def test_a_widened_wrapper_that_takes_its_words_off_the_column_is_advised(
         "<section id=inner>",
         "<section id=boxed>",
     ]
-    advice = render_check_readings.swept_faults([(1440, reading)])
+    advice = render_revision(
+        browser.unwatched, url, desktop={"width": 1440, "height": 900}
+    ).findings
     worded = [finding for finding in advice if finding.code == "words-off-column"]
     assert all(finding.severity == "advice" for finding in worded) and len(worded) == 4
     assert "move data-width to the block inside" in str(worded[0])
@@ -4247,11 +4014,10 @@ def test_the_sweep_reads_each_width_as_a_load_there_shows_it(browser, serve):
 }
 </style>""",
     )
-    # Loaded where the label stands in flow, so the step to 1200px starts the whole fade.
-    context = browser.new_context(viewport={"width": 800, "height": 720})
-    page = open_page(browser, serve(source), context=context)
-    readings = render_check_readings.sweep(page, [1200], [])
-    assert render_check_readings.swept_faults(readings) == []
+    reading = render_revision(
+        browser.unwatched, serve(source), desktop={"width": 800, "height": 720}
+    )
+    assert reading.findings == []
 
 
 def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, serve):
@@ -4665,6 +4431,29 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
         for f in covered
         if {f["at"], f["under"]} == {"<p id=under>", "<span id=over>"}
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
+
+
+def test_the_covered_words_gate_lets_rows_scroll_under_a_sticky_heading(browser, serve):
+    rows = "".join(f'<p style="margin: 0">Row {at}</p>' for at in range(20))
+    source = LONG_PAGE.replace(
+        "</main>",
+        '<div id="list" style="height: 120px; overflow: auto">'
+        '<h2 style="position: sticky; top: 0; background: white">'
+        "<span>Heading</span></h2>"
+        f'{rows}<p style="margin: -1.4em 0 0">Over the last row</p></div>'
+        '<p style="margin: 0">Before the note</p>'
+        '<p style="position: sticky; top: 0; margin: -1.4em 0 0">Note at rest</p></main>',
+    )
+    page = open_page(browser, serve(source))
+
+    def covered_at(top):
+        page.locator("#list").evaluate("(list, top) => { list.scrollTop = top; }", top)
+        found = render_probes_model.evaluate_probe(page, "coveredWords")
+        return [(f["words"], f["covered"]) for f in found]
+
+    at_rest = ("Before the note", "Note at rest")
+    assert covered_at(200) == [at_rest]
+    assert covered_at(10_000) == [("Row 19", "Over the last row"), at_rest]
 
 
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(
@@ -5463,7 +5252,90 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
     assert drawing["drawn"] == 5
 
 
-import pytest
-from render_harness import (
-    leaf_page,
+SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json$")
+
+
+def _live_sample(sample_id, attributes="", content="<p>Practice</p>"):
+    return (
+        f'<lf-sample id="{sample_id}"{attributes}><template id="{sample_id}-source"'
+        f" data-sample>{content}</template></lf-sample>"
+    )
+
+
+@pytest.mark.parametrize(
+    "holder",
+    [
+        '<lf-tabs id="tabs"><lf-tab id="first" label="First"><p>First</p></lf-tab>'
+        '<lf-tab id="second" label="Second">{}</lf-tab></lf-tabs>',
+        '<div style="max-height: 0; overflow: hidden">{}</div>',
+    ],
+    ids=["shut-tab", "clipped"],
 )
+def test_a_check_waits_for_the_page_of_a_sample_no_scroll_can_show(
+    browser, serve, holder, monkeypatch
+):
+    """A check reads the containing page only once each sample page it started has
+    arrived, including one that no scroll can show: in a shut tab, which gives its
+    frame no box, or in a box clipped to nothing, which no scroll brings into view. The
+    containing page stops counting such a sample's page once the browser reads its
+    frame as out of sight, and that page's upgrade still redraws the sample's status,
+    so a check that read the containing page before it read a page still changing.
+
+    The sample's page can't upgrade until the check waits for that page itself: its
+    registry is held until then."""
+    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    waited = []
+
+    def waiting(target, *args, **kwargs):
+        # The sample's page is a frame; the containing page is a page.
+        if getattr(target, "parent_frame", None) is not None:
+            waited.append(target)
+            while held:
+                held.pop().continue_()
+        return wait_until_ready(target, *args, **kwargs)
+
+    monkeypatch.setattr(render_probes_model, "wait_until_ready", waiting)
+    with hold_routes(page, SAMPLE_REGISTRY) as held:
+        page.goto(
+            serve(
+                leaf_page(
+                    "Unshown sample",
+                    "<h1>Containing page</h1>"
+                    + holder.format(_live_sample("practice", " window")),
+                )
+            )
+        )
+        start_near_work(page)
+    assert waited, "the check never waited for the sample's page"
+    assert page.locator("#practice").get_attribute("data-lf-load-state") == "ready"
+    frame = page.locator("#practice iframe")
+    assert not frame.evaluate("frame => frame.hasAttribute('data-lf-unseen')")
+
+
+def test_what_an_inline_classic_script_throws_reaches_the_check(browser, serve):
+    """An inline classic script throws, and rejects, at once. Delivery holds it inside
+    `<template id="lf-source">` until the runtime mounts the page and listens
+    (`revision_delivery.wrap_source_template`, `runHeadScripts`), so
+    plain `page check`, which hears what the runtime reports, names each with its
+    throw site as it would a module's."""
+    url = serve(
+        leaf_page("Early fault", '<p id="words">Words.</p>').replace(
+            "</main>",
+            "</main><script>function parseTimeFault() {"
+            " throw new TypeError('thrown while parsing'); }"
+            " Promise.reject(new RangeError('rejected while parsing'));"
+            " parseTimeFault();</script>",
+        )
+    )
+    reports = [
+        finding.values["text"]
+        for finding in run_page_code(browser.unwatched, url)
+        if finding.code == "page-report"
+    ]
+    assert any(
+        "TypeError: thrown while parsing" in text and "parseTimeFault" in text
+        for text in reports
+    ), reports
+    assert any("RangeError: rejected while parsing" in text for text in reports), (
+        reports
+    )

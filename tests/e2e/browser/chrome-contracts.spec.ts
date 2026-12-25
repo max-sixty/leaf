@@ -2444,6 +2444,7 @@ test(
         "mousedown",
         (event) => {
           event.preventDefault();
+          document.body.tabIndex = -1;
           document.body.focus();
         },
         { once: true },

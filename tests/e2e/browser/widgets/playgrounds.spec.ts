@@ -558,7 +558,8 @@ test(
       leafPage(
         "Settings",
         `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
-<form>${rows}<footer><button>Send</button></footer></form>
+<form>${rows}<label><input type="radio" name="tone" value="calm"> Calm</label>
+<footer><button>Send</button></footer></form>
 <p>The preview. <input id="try" aria-label="Try it"></p></lf-playground>`,
       ),
     );
@@ -604,6 +605,12 @@ test(
 
     await test.step("a tap on another setting goes on typing there", async () => {
       await page.locator("#many [name=s5]").tap();
+      await expect(page.locator("#many [name=s5]")).toBeFocused();
+    });
+
+    await test.step("a tap on an option's words picks it and goes on typing", async () => {
+      await page.getByText("Calm").tap();
+      await expect(page.getByRole("radio", { name: "Calm" })).toBeChecked();
       await expect(page.locator("#many [name=s5]")).toBeFocused();
     });
 

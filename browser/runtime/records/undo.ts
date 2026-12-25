@@ -980,7 +980,7 @@ export function createUndo({
   // otherwise the delivery, which yields the admitted undo or null.
   function withdraw(event: UndoEvent, about: string | null = "undo") {
     if (!nameable(event)) {
-      getService(Errors).raiseError(WAIT);
+      getService(Notifications).notice(WAIT);
       return null;
     }
     const undone = undoSays(readAtom, "Undone", event);
@@ -1098,7 +1098,7 @@ export function createUndo({
   // replace the list.
   function settled() {
     if (!readAtom(stateApplying.atom) && !unaccountedGesture(readAtom)) return true;
-    getService(Errors).raiseError(WAIT);
+    getService(Notifications).notice(WAIT);
     return false;
   }
   // The landing a press of ⌘Z owes until it has run (`UndoShows`).

@@ -4,17 +4,13 @@
  * `server/records/admission.ts`, `server/records/projection.ts`,
  * `server/agents/thread.ts`, `server/serving/page-server.ts`).
  */
-import { BunServices } from "@effect/platform-bun";
 import { describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
+import { Effect, FileSystem, Path, Result } from "effect";
 import { beforeAll, expect, test } from "vitest";
-import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
 import { Thread } from "../agents/thread";
-import { cmdInit } from "../pages/vendoring";
 import { startPageServer } from "../serving/page-server";
-import { ServingRuntime } from "../serving/runtime";
-import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/test-helpers";
+import { makePageRunner } from "../serving/test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -25,7 +21,7 @@ import {
   kernelEventKinds,
 } from "../source/registry";
 import { latestRevision } from "../source/revisions";
-import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import { EVENTS_FILE } from "../storage/files";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
 import {
@@ -139,47 +135,13 @@ const SUGGESTION_HOLDING_A_NAMESAKE = PAGE.replace(
     "5 minutes.</p></lf-new></lf-suggestion>\n</section>",
 );
 
-const makeLiveLayer = (stateHome: string) =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
-    Layer.provideMerge(LiveAgentsLayer),
-    Layer.provideMerge(
-      ConfigProvider.layer(
-        ConfigProvider.fromEnvRecord({
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "thread-resolution-session",
-          LEAF_AGENT: "Tester",
-        }),
-      ),
-    ),
-    Layer.provideMerge(BunServices.layer),
-  );
-
-type LiveEnv = Layer.Success<ReturnType<typeof makeLiveLayer>>;
-
-const inPage = <A, E>(
-  prefix: string,
-  body: (
-    pageDir: string,
-  ) => Effect.Effect<A, E, LiveEnv | import("effect/Scope").Scope>,
-  options?: { readonly html?: string; readonly stamp?: boolean },
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix });
-    const stateHome = pathService.join(dir, "state");
-    return yield* Effect.gen(function* () {
-      const pageDir = pathService.join(dir, "page");
-      yield* cmdInit(pageDir, { selected: ["default"] });
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "index.html"),
-        options?.html ?? PAGE,
-      );
-      const canonical = yield* canonicalPath(pageDir);
-      if (options?.stamp) yield* cmdStamp(canonical, "v1");
-      return yield* body(canonical);
-    }).pipe(Effect.provide(makeLiveLayer(stateHome)));
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+const inPage = makePageRunner({
+  html: PAGE,
+  env: {
+    CLAUDE_CODE_SESSION_ID: "thread-resolution-session",
+    LEAF_AGENT: "Tester",
+  },
+});
 
 let defaultRegistry: ComposedRegistry;
 let diagramRegistry: ComposedRegistry;

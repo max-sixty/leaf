@@ -4,21 +4,18 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type PlatformError,
-} from "effect";
-import { LiveAgentsLayer } from "../agents/live-layer";
+import { Effect, FileSystem, Path, type PlatformError } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { cmdInit, renewPage } from "../pages/vendoring";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
+import {
+  SIMPLE_PAGE,
+  makeAgentsTestLayer,
+  makePageRunner,
+} from "../serving/test-helpers";
 import { FILE_BINDINGS_RECORD, bindFile } from "../source/file-bindings";
 import {
   manifestPath,
@@ -29,42 +26,10 @@ import {
   EVENTS_FILE,
   FILE_BINDINGS_FILE,
   REVISIONS_DIR,
-  canonicalPath,
   resolvePageDir,
 } from "../storage/files";
 
-const PAGE =
-  '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>';
-
-const makeEnvLayer = (stateHome: string) =>
-  LiveAgentsLayer.pipe(
-    Layer.provideMerge(
-      ConfigProvider.layer(ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome })),
-    ),
-    Layer.provideMerge(BunServices.layer),
-  );
-
-type BoundsEnv = Layer.Success<ReturnType<typeof makeEnvLayer>>;
-
-const inPage = <A, E>(
-  prefix: string,
-  body: (
-    pageDir: string,
-    dir: string,
-  ) => Effect.Effect<A, E, BoundsEnv | import("effect/Scope").Scope>,
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix });
-    const stateHome = pathService.join(dir, "state");
-    return yield* Effect.gen(function* () {
-      const pageDir = pathService.join(dir, "page");
-      yield* cmdInit(pageDir, { selected: ["default"] });
-      yield* fs.writeFileString(pathService.join(pageDir, "index.html"), PAGE);
-      return yield* body(yield* canonicalPath(pageDir), dir);
-    }).pipe(Effect.provide(makeEnvLayer(stateHome)));
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+const inPage = makePageRunner({ layer: makeAgentsTestLayer });
 
 const cliEnv = (stateHome: string): Record<string, string | undefined> => ({
   XDG_STATE_HOME: stateHome,
@@ -210,7 +175,7 @@ describe("storage/page-directory-bounds", () => {
             assert.strictEqual(done.exitCode, 0, done.stderr || done.stdout);
           }
 
-          yield* fs.writeFileString(pathService.join(page, "index.html"), PAGE);
+          yield* fs.writeFileString(pathService.join(page, "index.html"), SIMPLE_PAGE);
           const state = yield* runMainCli(["page", "state", page], { env });
           assert.strictEqual(state.exitCode, 0, state.stderr || state.stdout);
           const read = JSON.parse(state.stdout) as {
@@ -223,7 +188,7 @@ describe("storage/page-directory-bounds", () => {
           assert.strictEqual(read.files.notes.path, yield* fs.realPath(notes));
 
           const artifact = yield* readRevisionArtifact(page, 1);
-          assert.strictEqual(new TextDecoder().decode(artifact.html), PAGE);
+          assert.strictEqual(new TextDecoder().decode(artifact.html), SIMPLE_PAGE);
         }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     );
   }

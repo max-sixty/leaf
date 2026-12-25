@@ -3,70 +3,23 @@
  * picture the page directory lacks (`server/serving/media.ts`,
  * `server/records/source-checks.ts`, `server/agents/thread.ts`).
  */
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
-import { LiveAgentsLayer } from "../agents/live-layer";
+import { Effect, FileSystem, Path } from "effect";
 import { Thread } from "../agents/thread";
-import { cmdInit } from "../pages/vendoring";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
-import { canonicalPath } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { cmdMedia } from "./media";
 import { startPageServer } from "./page-server";
-import { ServingRuntime } from "./runtime";
-import { NoopWakeLayer, UnreadHandoverLayer } from "./test-helpers";
-
-const PAGE =
-  '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>';
+import { SIMPLE_PAGE, makePageRunner } from "./test-helpers";
 
 const encoder = new TextEncoder();
 
-const makeLayer = (stateHome: string) =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
-    Layer.provideMerge(LiveAgentsLayer),
-    Layer.provideMerge(
-      ConfigProvider.layer(
-        ConfigProvider.fromEnvRecord({
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "media-test-session",
-          LEAF_AGENT: "Tester",
-        }),
-      ),
-    ),
-    Layer.provideMerge(BunServices.layer),
-  );
-
-type MediaEnv = Layer.Success<ReturnType<typeof makeLayer>>;
-
-const inPage = <A, E>(
-  prefix: string,
-  body: (
-    pageDir: string,
-    dir: string,
-  ) => Effect.Effect<A, E, MediaEnv | import("effect/Scope").Scope>,
-  options?: { readonly html?: string; readonly stamp?: boolean },
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix });
-    const stateHome = pathService.join(dir, "state");
-    return yield* Effect.gen(function* () {
-      const pageDir = pathService.join(dir, "page");
-      yield* cmdInit(pageDir, { selected: ["default"] });
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "index.html"),
-        options?.html ?? PAGE,
-      );
-      const canonical = yield* canonicalPath(pageDir);
-      if (options?.stamp) yield* cmdStamp(canonical, "v1");
-      return yield* body(canonical, dir);
-    }).pipe(Effect.provide(makeLayer(stateHome)));
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+const inPage = makePageRunner({
+  env: { CLAUDE_CODE_SESSION_ID: "media-test-session", LEAF_AGENT: "Tester" },
+});
 
 describe("serving/media & message media doors", () => {
   it.live(
@@ -192,7 +145,10 @@ describe("serving/media & message media doors", () => {
             );
 
             // Restore clean page, stamp v1, open thread, then reply with missing media.
-            yield* fs.writeFileString(pathService.join(pageDir, "index.html"), PAGE);
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              SIMPLE_PAGE,
+            );
             yield* cmdStamp(pageDir, "v1");
 
             const thread = yield* Thread;
@@ -219,7 +175,7 @@ describe("serving/media & message media doors", () => {
               [],
             );
           }),
-        { html: PAGE.replace("</main>", `${shot}</main>`) },
+        { html: SIMPLE_PAGE.replace("</main>", `${shot}</main>`) },
       );
     },
   );

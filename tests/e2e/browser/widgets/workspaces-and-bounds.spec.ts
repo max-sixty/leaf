@@ -1405,6 +1405,39 @@ test(
         await page.getByRole("heading", { name: "Run log" }).click();
       });
 
+    await test.step("a finger's tap that iOS follows with no click", async () => {
+      await line(newest - 3).evaluate((row) => {
+        for (const type of ["pointerdown", "pointerup"])
+          row.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              isPrimary: true,
+              pointerId: 9,
+              pointerType: "touch",
+            }),
+          );
+      });
+      await publish(true);
+      expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
+    });
+
+    await test.step("a drag the reader scrolls back in", async () => {
+      const words = (await line(newest - 3).boundingBox())!;
+      await page.mouse.move(words.x + 40, words.y + words.height / 2);
+      await page.mouse.down();
+      await page.mouse.wheel(0, -300);
+      await scrollSettled(page, box);
+      await publish(false);
+      await page.mouse.up();
+      await rendered(page);
+      expect(await page.locator(box).evaluate(isAtEnd)).toBe(false);
+      await page.keyboard.press("Escape");
+      await page.getByRole("heading", { name: "Run log" }).click();
+      await page.locator(box).hover();
+      await page.mouse.wheel(0, 3000);
+      await waitForAtEnd(page, box);
+    });
+
     await test.step("a reader who scrolled back", async () => {
       await page.locator(box).hover();
       await page.mouse.wheel(0, -300);

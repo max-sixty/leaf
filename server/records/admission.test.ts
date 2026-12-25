@@ -253,6 +253,7 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
         {
           contract: "metrics",
           revision: "0123456789abcdef",
+          updated: NOW,
           value: { count: 42 },
         },
       ],
@@ -261,6 +262,7 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
         {
           contract: "metrics",
           revision: "fedcba9876543210",
+          updated: NOW,
           error: "invalid count",
         },
       ],
@@ -1428,3 +1430,99 @@ describe("Event admission refusal classes & enrichment", () => {
 });
 
 void stateDefinition;
+
+// Data written since the action may hold what it said, which only the agent can take
+// back. Data written before it, a source in error and work never sent leave the undo as
+// quiet as the action was.
+describe("an undo of an action the agent wasn't told of", () => {
+  const before = "2026-09-19T12:00:00+00:00";
+  const during = "2026-09-19T12:01:00+00:00";
+  const after = "2026-09-19T12:02:00+00:00";
+  const detail = { properties: { lesson: { type: "string" } } };
+  const registry: ComposedRegistry = {
+    ...TEST_REGISTRY,
+    "lf-lessons": {
+      content: "empty",
+      attributes: {
+        properties: { id: { type: "string" }, source: { type: "string" } },
+      },
+      inputs: { days: { source: "source", contract: "metrics" } },
+      verbs: {
+        move: { unit: "lesson", detail },
+        plan: { unit: "lesson", detail, unsent: true },
+      },
+    },
+  };
+  const lessons = '<lf-lessons id="lessons" source="days"></lf-lessons>';
+
+  test.each([
+    { data: "written since", updated: after, told: true },
+    { data: "written since, in a message", updated: after, said: true, told: true },
+    { data: "written before", updated: before, told: false },
+    { data: "in error", updated: after, value: { count: "gone" }, told: false },
+    { data: "written since work not sent", updated: after, verb: "plan", told: false },
+    { data: "never written", told: false },
+  ])(
+    "tells the agent ($told) with the widget's data $data",
+    ({ updated, value = { count: 1 }, verb = "move", said = false, told }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-undo-" });
+        yield* fs.makeDirectory(path.join(pageDir, "data"));
+        if (updated !== undefined) {
+          yield* fs.writeFileString(
+            path.join(pageDir, "data", "days@16.json"),
+            JSON.stringify({
+              format: "leaf-data-source/16",
+              contract: "metrics",
+              run: "r-1",
+              updated,
+              value,
+            }),
+          );
+        }
+        const reading = createSourceReading(
+          parseSourceDocument(`<main>${said ? "" : lessons}</main>`),
+          registry,
+        );
+        const admitted = Effect.fnUntraced(function* (
+          log: ReadonlyArray<EventRecord>,
+          event: Record<string, unknown>,
+        ) {
+          const view = yield* loadPageSnapshotView(pageDir, log, [event], {
+            candidate: { revision: 1, reading },
+          });
+          return yield* Effect.fromResult(
+            admitEvent(view, log, event, { now: during }),
+          );
+        });
+
+        const message = ev({
+          kind: "comment",
+          id: "c1",
+          seq: 1,
+          ts: before,
+          author: "agent",
+          revision: 1,
+          text: lessons,
+        });
+        const log = said ? [message] : [];
+        const move = yield* admitted(log, {
+          kind: "action",
+          author: "user",
+          revision: 1,
+          widget: "lessons",
+          verb,
+          detail: { lesson: "1" },
+        });
+        expect(move.attention).toBe(false);
+        const undo = { kind: "undo", author: "user", undoes: move.id };
+        expect((yield* admitted([...log, move], undo)).attention).toBe(told);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer)),
+        Effect.runPromise,
+      ),
+  );
+});

@@ -59,6 +59,9 @@
    so watching a revision land doesn't move what Versions names until they leave and
    come back.
 
+   As the page opens, the draft the user left on it is said after this count
+   (panel/left-drafts.ts).
+
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
    (transport/server-client.js), neither records nor is told. */
@@ -115,7 +118,17 @@ const seenContextAtom = Atom.make((get) => ({
 
 
 
-export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
+
+
+
+
+
+
+export const sinceSeenLayer = ({
+  markSeen,
+  versionsShown,
+  leftDraftTeller,
+}                  ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
@@ -123,6 +136,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
       const serverClient = yield* ServerClient;
       const notifications = yield* Notifications;
       const read           = (atom) => registry.get(atom);
+      const sayLeftDraft = yield* leftDraftTeller;
 
       // A load or a return the user hasn't yet been told about.
       let arriving = true;
@@ -167,33 +181,29 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
           mine === get(arrival.atom) &&
           !get(selectedBaseAtom) &&
           comparableAt(base.revision, get(runtimeAtoms.revision));
-        runTell(
-          Effect.gen(function* () {
-            if (!pagePresented())
-              yield* Effect.promise(() => afterPresentation(() => undefined));
-            if (!holds(read)) return;
-            const n = yield* changesSince(base);
-            if (n && holds(read))
-              notifications.notice(`${counted(n, "change")} since ${base.name}`, {
-                background: true,
-                stands: holds,
-                press: {
-                  action: "show-changes",
-                  // Versions' Compare key, `g V v`, which compares the version Versions
-                  // opens at, this one. While Versions stands, its `v` compares
-                  // whichever version the user is on, so the press names no command
-                  // and shows no keys there.
-                  get command() {
-                    return versionsShown(read)
-                      ? null
-                      : "panel.floating.versions.compare";
-                  },
-                  run: () => showComparison(base),
-                  stands: holds,
+        return Effect.gen(function* () {
+          if (!pagePresented())
+            yield* Effect.promise(() => afterPresentation(() => undefined));
+          if (!holds(read)) return;
+          const n = yield* changesSince(base);
+          if (n && holds(read))
+            notifications.notice(`${counted(n, "change")} since ${base.name}`, {
+              background: true,
+              stands: holds,
+              press: {
+                action: "show-changes",
+                // Versions' Compare key, `g V v`, which compares the version Versions
+                // opens at, this one. While Versions stands, its `v` compares
+                // whichever version the user is on, so the press names no command
+                // and shows no keys there.
+                get command() {
+                  return versionsShown(read) ? null : "panel.floating.versions.compare";
                 },
-              });
-          }).pipe(Effect.ignore),
-        );
+                run: () => showComparison(base),
+                stands: holds,
+              },
+            });
+        }).pipe(Effect.ignore);
       }
 
       function present() {
@@ -206,7 +216,6 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
           arriving = false;
           const mine = arrival.peek() + 1;
           arrival.set(mine);
-          runTell(Effect.void);
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
           const left = missed ? latestSeen : lastVisit;
@@ -225,7 +234,8 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
             if (since && comparableAt(since.revision, current))
               showComparison(revisionBase(since));
             else endComparison({ spoken: false });
-          if (since && missed) tell(revisionBase(since), mine);
+          const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
+          runTell(told.pipe(Effect.andThen(sayLeftDraft())));
         }
         if ((shown?.revision ?? 0) < current) shown = active;
       }

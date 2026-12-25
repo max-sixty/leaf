@@ -132,6 +132,8 @@ export interface Thread {
    * the revision that placed the thread on it read it
    * (`served_state.thread.gone_element`). */
   gone_element: ServedThread["gone_element"];
+  /** The version its drawing was made on, where the version shown doesn't show it. */
+  drawn_on: ServedThread["drawn_on"];
   resolved: CompleteUnion<
     | NonNullable<
         ServedState["browser"]

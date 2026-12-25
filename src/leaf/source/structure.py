@@ -698,6 +698,14 @@ class SourceDocument:
     def ids(self) -> set:
         return set(self.all_ids)
 
+    def rewritten_in(self, later: "SourceDocument", element: str | None) -> bool:
+        """Whether `later` writes `element` another way, or not at all; moving it whole
+        doesn't. An element this document didn't author has no source to compare."""
+        if element not in self.holders:
+            return False
+        found = later.tree.find(id=element)
+        return found is None or found.html != self.tree.find(id=element).html
+
     @property
     def by_id(self) -> dict:
         """id → its element record, for every id-bearing lf-* element."""

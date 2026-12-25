@@ -952,7 +952,6 @@ export function messageReading(
       plainText: authored
         ? message.body.text
         : (prose?.plainText ?? message.text ?? ""),
-      drawing: Boolean(message.drawing),
       emoji: message.emoji ?? "",
       authored,
     }),

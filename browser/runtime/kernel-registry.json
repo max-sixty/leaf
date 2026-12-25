@@ -315,7 +315,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 91,
+    "protocol": 92,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 54,
@@ -929,6 +929,11 @@
                   "required": ["tag", "name", "says"],
                   "additionalProperties": false
                 },
+                "undrawn": {
+                  "description": "On a drawing sent from a revision already replaced, the first later one that changed the element it was drawn on, as `undrawn` on that revision's activation would have said.",
+                  "type": "integer",
+                  "minimum": 2
+                },
                 "unsent": {
                   "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`event_contracts.unsent_work`).",
                   "type": "array",
@@ -1009,6 +1014,7 @@
             "parent": { "type": "string", "minLength": 1 },
             "revision": { "type": "integer", "minimum": 1 },
             "moved": { "$ref": "leaf:event/activation#/properties/moved" },
+            "undrawn": { "$ref": "leaf:event/activation#/properties/undrawn" },
             "activation": { "$ref": "leaf:event/activation#/properties/activation" },
             "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
             "restated": { "$ref": "leaf:event/activation#/properties/restated" },
@@ -1162,6 +1168,7 @@
             },
             "replaced": { "required": ["activation"] },
             "moved": { "required": ["activation"] },
+            "undrawn": { "required": ["activation"] },
             "ephemeral": {
               "required": ["text"],
               "properties": { "author": { "const": "agent" } },
@@ -1686,6 +1693,13 @@
                 "additionalProperties": false
               }
             },
+            "undrawn": {
+              "description": "The comments whose drawing this revision takes off the page, by changing the source of the element each was drawn on (`source_history.undrawn`).",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
             "activation": {
               "type": "string",
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
@@ -2026,6 +2040,7 @@
             "version": { "type": "integer", "minimum": 1 },
             "revision": { "type": "integer", "minimum": 1 },
             "moved": { "$ref": "leaf:event/activation#/properties/moved" },
+            "undrawn": { "$ref": "leaf:event/activation#/properties/undrawn" },
             "activation": { "$ref": "leaf:event/activation#/properties/activation" },
             "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
             "text": { "type": "string", "minLength": 1 },
@@ -2052,7 +2067,8 @@
           "dependentSchemas": {
             "activation": { "properties": { "author": { "const": "agent" } } },
             "replaced": { "required": ["activation"] },
-            "moved": { "required": ["activation"] }
+            "moved": { "required": ["activation"] },
+            "undrawn": { "required": ["activation"] }
           },
           "additionalProperties": false
         }

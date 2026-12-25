@@ -5,8 +5,9 @@ One event does it: the reply or `version` event that brings the revision, or an
 `activation` where a read finds the source changed. It names the revision's files, which
 are durable before it is appended (`revision_artifact.store_artifact`), and records
 everything the revision changes: what the one it replaces held that it doesn't
-(`replaced_revisions.replaced`), the ids it marks `restated`, and in `moved` where each
-open thread whose words it dropped now stands. So the log holds a revision with all of
+(`replaced_revisions.replaced`), the ids it marks `restated`, in `moved` where each
+open thread whose words it dropped now stands, and in `undrawn` the drawings whose
+element it changed. So the log holds a revision with all of
 that or not at all, and the last such event names the live page. A refused reply or
 stamp appends nothing, its revision included.
 
@@ -24,7 +25,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from leaf.base.files import latest_revision
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
-from leaf.records.authored_checks.source_history import revision_moves
+from leaf.records.authored_checks.source_history import revision_moves, undrawn
 from leaf.records.event_contracts import (
     OpenTransaction,
     admitted_events,
@@ -104,10 +105,12 @@ def _records(
             *follow,
         ],
     )
-    moved = revision_moves(
-        page_dir, [*log, first, *rest], checked.reading, checked.revision
-    )
-    return [{**first, "moved": moved} if moved else first, *rest]
+    read = page_dir, [*log, first, *rest], checked.reading, checked.revision
+    if moved := revision_moves(*read):
+        first = {**first, "moved": moved}
+    if ended := undrawn(*read):
+        first = {**first, "undrawn": ended}
+    return [first, *rest]
 
 
 def prospective_activation(

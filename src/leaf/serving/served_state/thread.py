@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from leaf.base.files import stamped_version
 from leaf.base.schema import agent_name
 from leaf.log.action_words import about_element, thread_element
 from leaf.log.events import (
@@ -78,6 +79,28 @@ def gone_element(thread: dict, held: dict) -> dict | None:
     return thread_element(thread)
 
 
+def drawn_on(thread: dict, events: list, revision: int) -> dict | None:
+    """The version a thread's drawing was made on, where the view of `revision` doesn't
+    show it: one from before the drawing, or from the first that changed its element
+    (`source_history.undrawn`) on. None where the view does."""
+    root = thread["root"]
+    if "drawing" not in root:
+        return None
+    drawn = root["revision"]
+    ended = root.get("facts", {}).get("undrawn") or next(
+        (event["revision"] for event in events if root["id"] in event.get("undrawn", ())),
+        revision + 1,
+    )
+    if drawn <= revision < ended:
+        return None
+    name = next(
+        event["activation"]
+        for event in events
+        if "activation" in event and event["revision"] == drawn
+    )
+    return {"url": f"/revisions/{name}.html", "version": stamped_version(events, drawn)}
+
+
 def browser_thread(work, runs: Callable[[dict], bool]) -> list[dict]:
     """Serialize the thread history shared by every view of this log.
     Messages and closing events carry their canonical display name; unread state
@@ -102,8 +125,9 @@ def browser_thread(work, runs: Callable[[dict], bool]) -> list[dict]:
         ends = progress_ends(thread, owed[0]["seq"] if owed else None, runs)
         messages = [
             {
-                # Where its revision moved threads is each moved thread's `anchor`.
-                **{k: v for k, v in _named(message).items() if k != "moved"},
+                # Where its revision moved threads is each moved thread's `anchor`, and
+                # the drawings it ended each say so in `drawn_on`.
+                **{k: v for k, v in _named(message).items() if k not in ("moved", "undrawn")},
                 **({"html": True} if message["id"] in fragments else {}),
                 "content_version": content_version(message),
                 **(

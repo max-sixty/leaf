@@ -111,6 +111,25 @@ def revision_moves(
     return moves
 
 
+def undrawn(
+    page_dir: Path, events: list, reading: SourceReading, revision: Transition
+) -> list[str]:
+    """The comments whose drawing a revision takes off the page, resolved ones
+    included, since the user can reopen a thread."""
+    if revision.unchanged or not revision.active:
+        return []
+    before = read_revision(page_dir, revision.active).document
+    ended = {comment for event in events for comment in event.get("undrawn", ())}
+    return [
+        event["id"]
+        for event in events
+        if "drawing" in event
+        and event["id"] not in ended
+        and "undrawn" not in event.get("facts", {})
+        and before.rewritten_in(reading.document, event["anchor"].get("element"))
+    ]
+
+
 def transition(page_dir: Path, artifact: RevisionArtifact | None) -> Transition:
     """What putting live a source captured as `artifact`, or None where no capture could
     be taken, would replace."""

@@ -309,7 +309,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const unownedPages: Array<string> = [];
 
         for (const candidate of pages) {
-          const readStep = yield* withPageTransaction(
+          const readPage = withPageTransaction(
             candidate,
             {},
             (txn: PageTransactionHandle) =>
@@ -322,9 +322,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 if (!owned) {
                   return { kind: "unowned" as const, holder };
                 }
+                const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
+                if (srv.revive) return { kind: "revive" as const };
                 const reading = yield* presence.readWork(txn.pageDir, txn.events);
                 const batch = yield* delivery.deliverable(txn, { reading });
-                const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
                 if (batch.length > 0) {
                   const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
                     reading,
@@ -348,7 +349,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                     ),
                   };
                 }
-                return { kind: "idle" as const, lost: srv.lost, revive: srv.revive };
+                return { kind: "idle" as const, lost: srv.lost };
               }),
           ).pipe(
             Effect.catchIf(isAbsentError, () =>
@@ -356,8 +357,29 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             ),
             Effect.orElseSucceed(() => ({ kind: "missing" as const })),
           );
+          let readStep = yield* readPage;
+          if (readStep.kind === "revive") {
+            const finding = yield* serverControl.revive(candidate, harness).pipe(
+              Effect.map((url) =>
+                url === undefined ? undefined : serverRestartedFinding(candidate, url),
+              ),
+              Effect.catch((refused) =>
+                Clock.currentTimeMillis.pipe(
+                  Effect.map((nowMs) => {
+                    servers.set(candidate, {
+                      dueMs: nowMs + REVIVAL_CHECK_SECONDS * 1000,
+                      state: "lost",
+                    });
+                    return agentFindings.reviveRefused(candidate, refused.reason);
+                  }),
+                ),
+              ),
+            );
+            if (finding !== undefined) findings.push(finding);
+            readStep = yield* readPage;
+          }
 
-          if (readStep.kind === "missing") continue;
+          if (readStep.kind === "missing" || readStep.kind === "revive") continue;
           if (readStep.kind === "unowned") {
             unownedPages.push(candidate);
             if (explicit.includes(candidate)) {
@@ -398,17 +420,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             }
             return { exitCode: 0, delivery: out, findings };
           }
-          if (readStep.revive) {
-            const url = yield* serverControl
-              .revive(candidate, harness)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (url !== undefined) {
-              findings.push(serverRestartedFinding(candidate, url));
-              livePages.push(candidate);
-            } else {
-              lostPages.push(candidate);
-            }
-          } else if (readStep.lost) {
+          if (readStep.lost) {
             lostPages.push(candidate);
             if (explicit.includes(candidate)) {
               findings.push(agentFindings.serverDown(candidate));

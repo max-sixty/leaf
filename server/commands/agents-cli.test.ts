@@ -838,4 +838,31 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "a wait that finds input starts the page's dead server before it hands the input over",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-revive-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "reviving");
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        const answers = Effect.tryPromise(() => fetch(url)).pipe(
+          Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }),
+        );
+        assert.isTrue(yield* answers);
+        const asked = yield* comment(page, "Please look at this");
+        assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", page]).success);
+        while (yield* answers) yield* Effect.sleep(Duration.millis(20));
+
+        const delivered = yield* leafJson(env, "wait");
+        assert.strictEqual(delivered.batches[0].events[0].id, asked.id);
+        assert.deepStrictEqual(
+          delivered.findings.map((finding: { code: string }) => finding.code),
+          ["server-restarted"],
+        );
+        assert.isTrue(yield* answers, "the page answers at the address it had");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

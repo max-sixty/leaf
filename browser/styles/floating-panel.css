@@ -425,12 +425,25 @@
     width: 12px;
     height: 12px;
   }
-  @media (width <= 26.25rem) {
+  @media (width <= 30rem) {
     .lf-fp-mode-word {
       display: none;
     }
     .lf-fp-mode-icon {
       display: block;
+    }
+    /* A comparison's stops and Next change name its mode already, so on a phone the
+       count takes the name's room, and the stops take about a quarter of the window. */
+    .lf-floating-panel:not([data-lf-search])
+      .lf-fp-field:has(.lf-stops[data-lf-walk="change"])
+      > .lf-fp-mode {
+      display: none;
+    }
+    .lf-fp-field .lf-stops[data-lf-walk="change"] {
+      --lf-stop-pitch: min(18px, calc(25vw / var(--lf-stops)));
+    }
+    .lf-fp-field .lf-stops[data-lf-walk="change"] > .lf-stops-track {
+      inline-size: 12vw;
     }
   }
   .lf-fp-actions {

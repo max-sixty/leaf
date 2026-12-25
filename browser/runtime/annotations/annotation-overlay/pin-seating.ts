@@ -593,7 +593,7 @@ function coverIn(
         paints(node, style) &&
         node.checkVisibility()
       )
-        cover.push(...shownOf(box, node));
+        for (const part of partsOf(node)) cover.push(...shownOf(part, node));
     }
   };
   visit(root, () => drawnChildren(root));

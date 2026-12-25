@@ -86,7 +86,7 @@ repos:
         pass_filenames: false
         files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
-      # in effect_census.py; changes may retire them but never add more.
+      # in effect_census.py, so no change may raise their total.
       - id: effect-census
         stages: [manual]
         name: Effect UI bridge and anti-idiom ratchet

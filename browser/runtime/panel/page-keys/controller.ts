@@ -14,7 +14,7 @@
    first (dom/focus-layers.js, `letGo`) and then acts from what they see: no Leaf command settles,
    chooses or toggles what they can't see, Space pages on from what they read and Tab
    moves on from it. The let-go lands on what they see, so it moves nothing, and they
-   are not beside what they let go of, so no walk comes back to it (records/current-target.js,
+   are not beside what they let go of, so no walk comes back to it (records/walks.js,
    `walkOrigin`). It is not Escape's release: a card open beside what they left stays
    open where it rides. Chromium and WebKit still apply a radio's, slider's or select's
    own arrows at the control the key was aimed at, wherever focus has gone

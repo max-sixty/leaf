@@ -147,12 +147,14 @@ export const layoutWindow = (doc: Document = document) => ({
 });
 // What the user sees of the window, in the coordinates `getBoundingClientRect` answers in.
 // Safari on a phone answers from the visible viewport's corner and other browsers from the
-// layout viewport's, so that corner is read off where the two stand on the page.
+// layout viewport's, so that corner is read off where the two stand on the page. It never
+// stands above the window: Safari before iOS 27.3 gives `pageTop` a frame late, so just
+// after a scroll down it reads as if it did.
 const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
-    offsetTop: keyboard.going ? 0 : Math.round(pageTop - scrollY),
+    offsetTop: keyboard.going ? 0 : Math.max(0, Math.round(pageTop - scrollY)),
     width,
     height: aboveKeyboard(height),
   };

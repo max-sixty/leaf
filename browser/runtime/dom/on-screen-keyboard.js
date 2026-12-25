@@ -15,9 +15,9 @@
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
  * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { registered } from "../lib/effect-helpers.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
@@ -40,62 +40,73 @@ const typingAtom = Atom.make((get) => {
 });
 const clickOwedAtom = Atom.make(clickOwed);
 
-export function watchOnScreenKeyboard() {
-  const { registry } = documentRuntime;
-  let frame = 0;
-  let up = false;
-  let stands = false;
-  const stated = new Map                       ();
-  // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
-  // window `dvh` gives, while `clientHeight` stays the shorter one.
-  const state = (name        , foot               ) => {
-    if (foot === (stated.get(name) ?? null)) return;
-    stated.set(name, foot);
-    const root = document.documentElement;
-    if (foot === null) removeRuntimeRootStyle(root, name);
-    else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
-  };
-  let least = Infinity;
-  let across = 0;
-  // The window's height before a keyboard shortened it.
-  let whole = 0;
-  // Safari can move the window behind the keyboard after the last event it sends, so while
-  // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
-  // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
-  // `scroll` on the visible viewport can take this loop's place.
-  const follow = () => {
-    const { right, bottom } = layoutWindow();
-    const height = windowHeight();
-    const typing = registry.get(typingAtom);
-    up = height < bottom;
-    // A tap on a control moves focus to it before its click, which has to find it where
-    // it was. A press as the keyboard goes brings nothing back.
-    stands = up && (typing || (stands && registry.get(clickOwedAtom)));
-    cancelAnimation(frame);
-    if (stands) frame = nextAnimation(follow);
-    // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
-    // if the bar Safari draws over the page there covered nothing. So the least height
-    // since the keyboard came up holds until it goes or the window turns.
-    least = up && right === across ? Math.min(least, height) : height;
-    whole = right === across && typing ? Math.max(whole, bottom) : bottom;
-    across = right;
-    setAboveKeyboard(stands ? least : Infinity, up && !stands);
-    state(
-      "--lf-keyboard",
-      stands ? Math.round(least + visualViewport.offsetTop) : null,
-    );
-    // No browser's own bars take a quarter of a window as they unfold.
-    const shortened = coarsePointer.matches && bottom < 0.75 * whole;
-    state(
-      "--lf-keyboard-height",
-      stands ? Math.round(least) : shortened ? 2 * bottom - whole : null,
-    );
-  };
-  visualViewport.addEventListener("resize", follow);
-  registry.subscribe(typingAtom, () => up && follow());
-  registry.subscribe(clickOwedAtom, () => stands && follow());
-  follow();
-}
+export const onScreenKeyboardLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    let frame = 0;
+    let up = false;
+    let stands = false;
+    const stated = new Map                       ();
+    // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
+    // window `dvh` gives, while `clientHeight` stays the shorter one.
+    const state = (name        , foot               ) => {
+      if (foot === (stated.get(name) ?? null)) return;
+      stated.set(name, foot);
+      const root = document.documentElement;
+      if (foot === null) removeRuntimeRootStyle(root, name);
+      else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
+    };
+    let least = Infinity;
+    let across = 0;
+    // The window's height before a keyboard shortened it.
+    let whole = 0;
+    // Safari can move the window behind the keyboard after the last event it sends, so while
+    // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
+    // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
+    // `scroll` on the visible viewport can take this loop's place.
+    const follow = () => {
+      const { right, bottom } = layoutWindow();
+      const height = windowHeight();
+      const typing = registry.get(typingAtom);
+      up = height < bottom;
+      // A tap on a control moves focus to it before its click, which has to find it where
+      // it was. A press as the keyboard goes brings nothing back.
+      stands = up && (typing || (stands && registry.get(clickOwedAtom)));
+      cancelAnimation(frame);
+      if (stands) frame = nextAnimation(follow);
+      // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
+      // if the bar Safari draws over the page there covered nothing. So the least height
+      // since the keyboard came up holds until it goes or the window turns.
+      least = up && right === across ? Math.min(least, height) : height;
+      whole = right === across && typing ? Math.max(whole, bottom) : bottom;
+      across = right;
+      setAboveKeyboard(stands ? least : Infinity, up && !stands);
+      state(
+        "--lf-keyboard",
+        stands ? Math.round(least + visualViewport.offsetTop) : null,
+      );
+      // No browser's own bars take a quarter of a window as they unfold.
+      const shortened = coarsePointer.matches && bottom < 0.75 * whole;
+      state(
+        "--lf-keyboard-height",
+        stands ? Math.round(least) : shortened ? 2 * bottom - whole : null,
+      );
+    };
+    yield* registered(() => {
+      visualViewport.addEventListener("resize", follow);
+      const stops = [
+        registry.subscribe(typingAtom, () => up && follow()),
+        registry.subscribe(clickOwedAtom, () => stands && follow()),
+      ];
+      follow();
+      return () => {
+        visualViewport.removeEventListener("resize", follow);
+        for (const stop of stops) stop();
+        cancelAnimation(frame);
+      };
+    });
+  }),
+);
 
 /** Keep the page still as the keyboard rises for `field`, whose `editable` is taking
  * focus.

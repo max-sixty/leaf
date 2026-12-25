@@ -58,6 +58,7 @@ import {
   afterPresentation,
   agentName,
   drawnFrom,
+  onPress,
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
@@ -470,6 +471,24 @@ const reading = (
             },
             { signal },
           );
+        // Chrome on Android moves a slider as a finger lands on it, and leaves it there when
+        // the finger goes on to scroll the page, which cancels the press.
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            onPress((start) => {
+              const range = start.composedPath()[0];
+              if (!(range instanceof HTMLInputElement) || range.type !== "range") return;
+              if (!ours(start)) return;
+              const { value } = range;
+              return ({ type }) => {
+                if (type !== "pointercancel" || range.value === value) return;
+                range.value = value;
+                range.dispatchEvent(new Event("input", { bubbles: true }));
+              };
+            }),
+          ),
+          (stop) => Effect.sync(stop),
+        );
         // A press on a setting leaves the user where they are in the preview, so they can
         // tune the look of what has focus there.
         const pressedFromPreview = (event       ) => {

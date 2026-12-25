@@ -2116,6 +2116,109 @@ test(
   },
 );
 
+// As its keyboard rises, an iPhone scrolls the page until the element that took focus
+// stands midway down what the keyboard leaves, as it stood when the tap ended, though the
+// panel is fixed to the window. The panel's field stands there until the next frame, a long
+// draft pressed flat enough to fit, so the page stays; that frame draws it in its place,
+// showing the same words. A field in the page is left to Safari.
+test(
+  "the panel's field stands where an iPhone would scroll it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await browser.newPage(IPHONE_15);
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "platform", { get: () => "iPhone" }),
+    );
+    await openPage(
+      page,
+      (
+        await serve(
+          leafPage(
+            "Phone",
+            '<h1>Phone</h1><p>One line.</p><leaf-text id="inline"></leaf-text>',
+          ),
+        )
+      ).url,
+    );
+    // The field's middle, its caret's height and its scroll: before a tap, as the tap
+    // focuses it and in the next frame. The words' box is as tall as the draft, and the
+    // caret flattens with the field.
+    const tapped = async (field: Locator) => {
+      const reading = await field.evaluateHandle((node) => {
+        const field = node as HTMLElement & { caretBox: DOMRect };
+        const read = () => {
+          const box = field.getBoundingClientRect();
+          const { top, bottom } = field.caretBox;
+          return {
+            middle: (box.top + box.bottom) / 2,
+            caret: bottom - top,
+            scrolled: field.scrollTop,
+          };
+        };
+        field.blur();
+        const rest = read();
+        type Reading = Record<"rest" | "taken" | "drawn", typeof rest>;
+        const seen = new Promise<Reading>((resolve) => {
+          const focused = () => {
+            const taken = read();
+            requestAnimationFrame(() => resolve({ rest, taken, drawn: read() }));
+          };
+          field.addEventListener("focusin", focused, { once: true });
+        });
+        return { seen };
+      });
+      await field.tap();
+      return reading.evaluate(({ seen }) => seen);
+    };
+    const middle = await page.evaluate(() => Math.floor(screen.height * 0.44) / 2);
+    const panel = page
+      .locator(".lf-floating-panel leaf-text")
+      .filter({ visible: true });
+    await panel.tap();
+    await writeField(panel, "A line.");
+    await rendered(page);
+    const short = await tapped(panel);
+    expect(short.rest.middle, "a field below the keyboard's top").toBeGreaterThan(
+      middle * 2,
+    );
+    expect(short.taken.middle).toBeCloseTo(middle, 0);
+    expect(short.taken.caret).toBeCloseTo(short.rest.caret, 0);
+    expect(short.drawn.middle).toBeCloseTo(short.rest.middle, 0);
+
+    await writeField(panel, `${"A line of a long draft.\n\n".repeat(40)}Its end.`);
+    await rendered(page);
+    const long = await tapped(panel);
+    expect(
+      long.rest.scrolled,
+      "a draft taller than what the keyboard leaves",
+    ).toBeGreaterThan(middle * 2);
+    expect(long.taken.caret).toBeLessThan(long.rest.caret / 2);
+    expect(long.taken.scrolled).toBe(long.rest.scrolled);
+    expect(long.drawn.middle).toBeCloseTo(long.rest.middle, 0);
+    expect(long.drawn.caret).toBeCloseTo(long.rest.caret, 0);
+    expect(long.drawn.scrolled).toBe(long.rest.scrolled);
+
+    // Focus that leaves and comes back before the frame finds the field held already.
+    const [once, again] = await panel.evaluate((node) => {
+      const field = node as HTMLElement;
+      const refocused = () => {
+        field.blur();
+        field.focus();
+        return field.getBoundingClientRect().top;
+      };
+      return [refocused(), refocused()];
+    });
+    expect(again).toBe(once);
+    await rendered(page);
+    expect(await panel.evaluate((node) => (node as HTMLElement).style.transform)).toBe(
+      "",
+    );
+
+    const inline = await tapped(page.locator("#inline"));
+    expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
+  },
+);
+
 test(
   "a comment's thread opens where Safari misreports the keyboard",
   { tag: "@webkit" },

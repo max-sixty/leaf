@@ -846,16 +846,6 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
   return errors;
 });
 
-/**
- * `css-dropped` advice for every sheet delivery rewrites in `document`,
- * excluding sheets refused for a syntax error whose later rules the parser misreads.
- */
-export const documentDrops = (document: SourceDocument): Array<StructuredFinding> =>
-  document.deliveredSheets().flatMap(({ css, sheet, declarations }) => {
-    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
-    return syntaxErrors.length > 0 ? [] : drops.map(toStructuredFinding);
-  });
-
 /** CSS syntax + unanswered media errors for uncaptured message markup (`revision_artifact.uncaptured_errors`). */
 export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function* (
   document: SourceDocument,
@@ -888,6 +878,29 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
   refused.push(...(yield* unansweredMedia(media, pageDir)));
   return refused;
 });
+
+/**
+ * `css-dropped` advice across `sheets`, excluding any sheet refused for a syntax
+ * error whose later rules the parser misreads.
+ */
+export const sheetDrops = (
+  sheets: Iterable<{
+    readonly css: string;
+    readonly sheet: string;
+    readonly declarations: boolean;
+  }>,
+): Array<StructuredFinding> => {
+  const found: Array<StructuredFinding> = [];
+  for (const { css, sheet, declarations } of sheets) {
+    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
+    if (syntaxErrors.length === 0) found.push(...drops.map(toStructuredFinding));
+  }
+  return found;
+};
+
+/** `css-dropped` advice for every sheet delivery rewrites in `document`. */
+export const documentDrops = (document: SourceDocument): Array<StructuredFinding> =>
+  sheetDrops(document.deliveredSheets());
 
 const storedPath = (
   pathService: Path.Path,

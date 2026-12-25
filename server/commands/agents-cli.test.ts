@@ -1143,6 +1143,43 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   it.live(
+    "a reply under a choice with no name comes with the words of the message that asks it",
+    () =>
+      Effect.gen(function* () {
+        const { env, leaf, pageDir } = yield* madePage("<p>Some words.</p>");
+        yield* leaf("page", "stamp", pageDir, "--text", "First");
+        yield* leaf("page", "claim", pageDir);
+        const text =
+          'Which feeder first?\n\n<lf-options id="feeder"><lf-option id="north" label="North">North</lf-option><lf-option id="south" label="South">South</lf-option></lf-options>';
+        const asked = yield* leaf(
+          "thread",
+          "create",
+          pageDir,
+          "--title",
+          "Feeders",
+          "--text",
+          text,
+        );
+        assert.strictEqual(asked.exitCode, 0, asked.error);
+        yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "reply",
+            author: "user",
+            parent: asked.id,
+            revision: 1,
+            text: "What does each cost?",
+          }),
+        ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
+
+        const delivered = yield* leafJson(env, "wait", pageDir);
+        const [reply] = delivered.batches[0].events;
+        const question = { id: "widget:feeder", text };
+        assert.deepStrictEqual(reply.waiting, [question]);
+        assert.deepStrictEqual(reply.discussed, [question]);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
     "a session that lost the page is told to claim it before it answers late",
     () =>
       Effect.gen(function* () {

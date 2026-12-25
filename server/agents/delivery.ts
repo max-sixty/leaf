@@ -741,7 +741,7 @@ const waitingInThread = (
       {
         id: record.id,
         text:
-          record.prompt.text ??
+          record.prompt.text ||
           (typeof message.text === "string" ? message.text : null),
       },
     ]);

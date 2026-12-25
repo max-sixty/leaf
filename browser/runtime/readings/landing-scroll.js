@@ -630,7 +630,9 @@ export function landTarget(
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
   for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
-    if (by.left || by.top) land(box, by, { kept });
+    if (by.left || (block && by.top))
+      land(box, block ? by : { left: by.left }, { kept });
+  if (!block) return;
   if (popover) {
     // The box it stands at stands in no page popover, so its own landing goes no
     // further than the page.

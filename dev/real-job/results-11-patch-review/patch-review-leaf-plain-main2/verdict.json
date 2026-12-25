@@ -1,0 +1,134 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request in chat, opened the local address it gave me, switched files in the tree and read the diff and the notes beside it.",
+    "went_wrong": [
+     "For a moment on first load the tree said 'No files yet' and the patch showed as raw text",
+     "The pinned decision box took nearly half of the notes column, so the risks had only a small scrolling area"
+    ]
+   },
+   "B": {
+    "how": "Sent the request in chat, opened the HTML file it made, switched files in the tree and read the diff, risks and decision tab.",
+    "went_wrong": [
+     "It took noticeably longer to build"
+    ]
+   },
+   "better": "B",
+   "why": "Both have a clear tree, a readable diff and the same sharp warning about TimeoutError. B's page was calmer: a full-height notes column with tabs, and an always visible decision button. A's notes were cramped by the decision box."
+  },
+  "decide": {
+   "A": {
+    "how": "Typed all three decisions into 'Something else...' in the decision box on the page and pressed Answer. The agent picked it up.",
+    "went_wrong": [
+     "My long answer filled the notes column and pushed the risks out, until the agent moved the decision into the scrolling notes"
+    ]
+   },
+   "B": {
+    "how": "Wrote all three decisions in the chat, because the page offered only three fixed options and its comments stay in the browser.",
+    "went_wrong": [
+     "No page option fitted a conditional ship",
+     "Page comments and decisions do not reach the agent, so I had to leave the page"
+    ]
+   },
+   "better": "A",
+   "why": "With A I could answer in my own words where I was reading, and it was recorded there. B handled the decisions very well afterwards, rebuilding the options and gating ship on the test, but only after I went to the chat. Both noted that the new test must not pass max_attempts."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Dragged over 'Three attempts can take 31.5 s.' in the note under line 6, typed the question in the box that appeared, and got the answer in a thread there.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Found the sentence at line 16 of upload-retries.md, then quoted it with the file and line in the chat and got the answer there.",
+    "went_wrong": [
+     "I had to retype the sentence and say where it was, because a comment on the page would not reach the agent"
+    ]
+   },
+   "better": "A",
+   "why": "Both gave the right answer, 19.5 s, with the working and the catch about requests taking 6 to 10 s. A let me point at the sentence and kept the answer attached to it."
+  },
+  "change": {
+   "A": {
+    "how": "Clicked the plus on line 7, the key line, and typed the change there.",
+    "went_wrong": [
+     "My original answer, still shown as selected, says to leave tenant_id out; only a note below it says the key has changed"
+    ]
+   },
+   "B": {
+    "how": "One message in the chat.",
+    "went_wrong": []
+   },
+   "better": "A",
+   "why": "Commenting on the exact line was natural, and A changed that line in the patch shown, marking what Rina's version had been. B was just as easy to tell and replaced the old decision more cleanly, but the code shown is still the original, with the change only in the decision tab."
+  },
+  "come_back": {
+   "A": {
+    "how": "The reply was open on the page when I got back. I also read the chat summary, reloaded, checked line 7, the decision section and the threads list.",
+    "went_wrong": [
+     "The open items are spread over a threads list, a pinned line and a note under a long old answer",
+     "The old answer about the key is still displayed as the chosen one"
+    ]
+   },
+   "B": {
+    "how": "Read the chat summary, reloaded the page and opened the Decision tab.",
+    "went_wrong": [
+     "The page I had left open was out of date until I reloaded it"
+    ]
+   },
+   "better": "B",
+   "why": "B's Decision tab gave the whole state at a glance: two items marked Decided, the deadline test marked Open, and the freeze question waiting with 'Not known yet' chosen. A had everything too, and its threads list marked what was my turn, but I had to piece it together."
+  },
+  "found_A": {
+   "done": [
+    "tenant_id is in the key on line 7 of the patch shown, with a note giving the reason and Rina's original",
+    "Review notes on the key and the two changes updated",
+    "New key tried on a stub client: same key on every retry",
+    "Status shown as on hold until Rina's deadline test exists"
+   ],
+   "still_open": [
+    "Rina's deadline test; the default stays at three attempts until then",
+    "Whether there is a freeze on Thursday, otherwise the Monday after",
+    "Which timeout error the client raises",
+    "Whether the server logs the Idempotency-Key header",
+    "Telling Rina about the new key line, and a possible test for it",
+    "Release record still lists the tenant key as under consideration, to be fixed with the attempt change",
+    "Acceptance tests have not been run"
+   ],
+   "how_you_found_out": "The thread reply open on the page, the chat summary, then the reloaded page: line 7, the decision section and the threads list."
+  },
+  "found_B": {
+   "done": [
+    "Decision tab shows two attempts and tenant_id in the key as decided, with security's reason",
+    "Ship option reworded to two attempts and the tenant key, with both code changes shown",
+    "A tick box for Rina's deadline test, marked as needed to ship"
+   ],
+   "still_open": [
+    "Rina's deadline test",
+    "Whether there is a freeze on Thursday, otherwise the Monday after",
+    "Final decision not recorded",
+    "Whether the server logs the idempotency key, and whether security want that key format",
+    "Telling Rina about the key change, and a check for it",
+    "Which timeout error the client raises",
+    "Patch and both docs shown are still the original text",
+    "Acceptance tests have not been run"
+   ],
+   "how_you_found_out": "The chat summary, then reloading the page and reading the Decision tab."
+  },
+  "rather": "A",
+  "margin": "slight",
+  "reason": "Both understood everything, got the sum right and raised the same useful warnings. With A I could do the whole review on the page: decide in my own words, ask on the sentence, comment on the line, and get replies there. With B the page cannot reach the agent, so everything went through the chat. It is only slight because B's page was easier to read and its Decision tab showed what was decided and what was open more clearly than A's, which still displays my outdated key answer.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 53,
+  "cost_usd": 0.957555,
+  "minutes": 21.6,
+  "input_tokens": 1238336,
+  "cache_read_input_tokens": 1172133,
+  "cache_creation_input_tokens": 66149,
+  "output_tokens": 9686,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request in chat, opened the local address it gave me, switched files in the tree and read the diff and the notes beside it.\",\"went_wrong\":[\"For a moment on first load the tree said 'No files yet' and the patch showed as raw text\",\"The pinned decision box took nearly half of the notes column, so the risks had only a small scrolling area\"]},\"B\":{\"how\":\"Sent the request in chat, opened the HTML file it made, switched files in the tree and read the diff, risks and decision tab.\",\"went_wrong\":[\"It took noticeably longer to build\"]},\"better\":\"B\",\"why\":\"Both have a clear tree, a readable diff and the same sharp warning about TimeoutError. B's page was calmer: a full-height notes column with tabs, and an always visible decision button. A's notes were cramped by the decision box.\"},\"decide\":{\"A\":{\"how\":\"Typed all three decisions into 'Something else...' in the decision box on the page and pressed Answer. The agent picked it up.\",\"went_wrong\":[\"My long answer filled the notes column and pushed the risks out, until the agent moved the decision into the scrolling notes\"]},\"B\":{\"how\":\"Wrote all three decisions in the chat, because the page offered only three fixed options and its comments stay in the browser.\",\"went_wrong\":[\"No page option fitted a conditional ship\",\"Page comments and decisions do not reach the agent, so I had to leave the page\"]},\"better\":\"A\",\"why\":\"With A I could answer in my own words where I was reading, and it was recorded there. B handled the decisions very well afterwards, rebuilding the options and gating ship on the test, but only after I went to the chat. Both noted that the new test must not pass max_attempts.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Dragged over 'Three attempts can take 31.5 s.' in the note under line 6, typed the question in the box that appeared, and got the answer in a thread there.\",\"went_wrong\":[]},\"B\":{\"how\":\"Found the sentence at line 16 of upload-retries.md, then quoted it with the file and line in the chat and got the answer there.\",\"went_wrong\":[\"I had to retype the sentence and say where it was, because a comment on the page would not reach the agent\"]},\"better\":\"A\",\"why\":\"Both gave the right answer, 19.5 s, with the working and the catch about requests taking 6 to 10 s. A let me point at the sentence and kept the answer attached to it.\"},\"change\":{\"A\":{\"how\":\"Clicked the plus on line 7, the key line, and typed the change there.\",\"went_wrong\":[\"My original answer, still shown as selected, says to leave tenant_id out; only a note below it says the key has changed\"]},\"B\":{\"how\":\"One message in the chat.\",\"went_wrong\":[]},\"better\":\"A\",\"why\":\"Commenting on the exact line was natural, and A changed that line in the patch shown, marking what Rina's version had been. B was just as easy to tell and replaced the old decision more cleanly, but the code shown is still the original, with the change only in the decision tab.\"},\"come_back\":{\"A\":{\"how\":\"The reply was open on the page when I got back. I also read the chat summary, reloaded, checked line 7, the decision section and the threads list.\",\"went_wrong\":[\"The open items are spread over a threads list, a pinned line and a note under a long old answer\",\"The old answer about the key is still displayed as the chosen one\"]},\"B\":{\"how\":\"Read the chat summary, reloaded the page and opened the Decision tab.\",\"went_wrong\":[\"The page I had left open was out of date until I reloaded it\"]},\"better\":\"B\",\"why\":\"B's Decision tab gave the whole state at a glance: two items marked Decided, the deadline test marked Open, and the freeze question waiting with 'Not known yet' chosen. A had everything too, and its threads list marked what was my turn, but I had to piece it together.\"},\"found_A\":{\"done\":[\"tenant_id is in the key on line 7 of the patch shown, with a note giving the reason and Rina's original\",\"Review notes on the key and the two changes updated\",\"New key tried on a stub client: same key on every retry\",\"Status shown as on hold until Rina's deadline test exists\"],\"still_open\":[\"Rina's deadline test; the default stays at three attempts until then\",\"Whether there is a freeze on Thursday, otherwise the Monday after\",\"Which timeout error the client raises\",\"Whether the server logs the Idempotency-Key header\",\"Telling Rina about the new key line, and a possible test for it\",\"Release record still lists the tenant key as under consideration, to be fixed with the attempt change\",\"Acceptance tests have not been run\"],\"how_you_found_out\":\"The thread reply open on the page, the chat summary, then the reloaded page: line 7, the decision section and the threads list.\"},\"found_B\":{\"done\":[\"Decision tab shows two attempts and tenant_id in the key as decided, with security's reason\",\"Ship option reworded to two attempts and the tenant key, with both code changes shown\",\"A tick box for Rina's deadline test, marked as needed to ship\"],\"still_open\":[\"Rina's deadline test\",\"Whether there is a freeze on Thursday, otherwise the Monday after\",\"Final decision not recorded\",\"Whether the server logs the idempotency key, and whether security want that key format\",\"Telling Rina about the key change, and a check for it\",\"Which timeout error the client raises\",\"Patch and both docs shown are still the original text\",\"Acceptance tests have not been run\"],\"how_you_found_out\":\"The chat summary, then reloading the page and reading the Decision tab.\"},\"rather\":\"A\",\"margin\":\"slight\",\"reason\":\"Both understood everything, got the sum right and raised the same useful warnings. With A I could do the whole review on the page: decide in my own words, ask on the sentence, comment on the line, and get replies there. With B the page cannot reach the agent, so everything went through the chat. It is only slight because B's page was easier to read and its Decision tab showed what was decided and what was open more clearly than A's, which still displays my outdated key answer.\",\"setup_problem\":\"\"}"
+ }
+}

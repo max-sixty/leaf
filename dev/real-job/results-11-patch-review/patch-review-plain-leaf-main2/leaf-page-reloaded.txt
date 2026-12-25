@@ -1,0 +1,139 @@
+Upload retry patch
+
+Tests not run
+Approved only if Rina adds the deadline test. Rollout date not set.
+
+4
+CHANGED FILES
+docs/releases/
+artifact-uploader.md
++11 −0 · added
+1
+# Artifact uploader retry proposal
+2
+3
+Status: awaiting review and acceptance tests
+4
+Owner: Rina
+5
+Earliest rollout: Thursday, after approval and passing tests
+6
+7
+The proposed uploader retries timeouts with a stable idempotency key.
+8
+Its default is two attempts.
+Lines 8, 10 and 11 changed on this page to match your decisions.
+9
+10
+The key includes the tenant ID so the security team can see it in server logs.
+11
+Approval requires a test that repeated timeouts end inside 22 seconds.
+Decisions
+Deadline
+Timeout type
+Checks
+Contracts
+Approved on one condition
+Ship with two attempts, if the test is added
+
+Rina must first add a test that a call which times out on every attempt still ends inside 22 seconds. Without it, the patch is on hold. You’ve asked Rina and have no reply yet.
+
+Has Rina added the deadline test?
+
+It’s added: approve the patch
+It won’t be added: hold the patch
+Add the tenant to the key
+
+The security team want to see the tenant when they read the server’s logs. This relies on the server logging the Idempotency-Key header, which nothing here confirms. Line 7
+
+Rollout date is open
+
+Thursday may fall in a release freeze. You’ll see the calendar tonight. If there is a freeze, rollout moves to the Monday after.
+
+Is there a release freeze on Thursday?
+
+No freeze: plan for Thursday
+Freeze: plan for the Monday after
+
+Your answers update this page and deploy nothing. Rollout still needs approval and passing tests.
+
+The patch shown is Rina’s with my edits for these decisions: the default, the key, the operations guide and the release note. They exist only on this page, so Rina’s copy still needs them.
+
+Why two attempts
+
+Someone uploads while the service is timing out. A third attempt would start at 21.5 seconds, half a second before the caller’s deadline, so it would have almost no chance to help. Stopping at two leaves 1.5 seconds to spare.
+
+22 s deadline
+Three attempts
+31.5 s
+1
+2
+3
+Two attempts
+20.5 s
+1
+2
+Worst case: each attempt uses its full 10 seconds, with waits of 0.5 and 1 second between them.
+Confirm the client’s timeout type
+
+The retry works only if client raises Python’s built-in TimeoutError. The requests and httpx libraries raise their own timeout classes, which line 16 would not catch, so nothing would be retried. The tests use a mock that raises the built-in, so they can’t show this. The patch doesn’t say which client it uses.
+
+Checks to review
+
+The first five are proposed acceptance checks. None has been run.
+
+Fast success
+
+One request; return the created object ID.
+
+Code, line 15
+Test, line 30
+
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+Code, line 12
+Test, line 36
+
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+This test checks the attempt count, not the 22-second limit.
+
+Code, line 17
+Test, line 48
+
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+Code, line 14
+Test, line 60
+
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+Code, line 7
+Test, line 69
+
+Ends inside the deadline not written
+
+A call that times out on every attempt still ends inside 22 seconds.
+
+You asked Rina for this test. Approval depends on it.
+
+What the review relies on
+A timeout can lose the response after the server has created the object. Only a retry with the same key recovers that object instead of creating another.
+Each job creates one object, and every retry carries the same payload.
+The server keeps keys for 24 hours. The same key on the same endpoint returns the original object ID, and different uploads need different keys.
+Only TimeoutError is retried. A 403 or any other HTTP failure propagates at once.
+Rina owns the change. Rollout needs approval and passing tests first.
+3 agent messages in 3 threads
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files
+Respond to figure · Worst case: each attempt uses its full 10 seconds, with waits of 0.5 and 1 second between them.

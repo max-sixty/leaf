@@ -123,6 +123,68 @@
    "dollars": 0.58
   }
  },
+ "patch-review-leaf-plain-main2": {
+  "leaf": {
+   "seconds": {
+    "instructions": 8.9,
+    "writing": 134.4,
+    "checks": 93.9,
+    "later": 122.1,
+    "hooks": 2.4
+   },
+   "dollars": {
+    "instructions": 0.572,
+    "writing": 0.68,
+    "checks": 0.132,
+    "later": 0.64,
+    "hooks": 0.29
+   },
+   "instruction_tokens": {
+    "added": 41750,
+    "carried": 822199
+   }
+  },
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 208.3,
+    "checks": 14.3,
+    "later": 117.8,
+    "hooks": 0.0
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 1.068,
+    "checks": 0.078,
+    "later": 0.536,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 11,
+    "carried": 153
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 8.9,
+    "writing": -73.9,
+    "checks": 79.6,
+    "later": 4.3,
+    "hooks": 2.4
+   },
+   "dollars": {
+    "instructions": 0.572,
+    "writing": -0.388,
+    "checks": 0.054,
+    "later": 0.104,
+    "hooks": 0.29
+   }
+  },
+  "measured": {
+   "seconds": 18,
+   "dollars": 0.63
+  }
+ },
  "patch-review-plain-leaf-bun1": {
   "plain": {
    "seconds": {
@@ -307,6 +369,68 @@
   "measured": {
    "seconds": 150,
    "dollars": 1.37
+  }
+ },
+ "patch-review-plain-leaf-main2": {
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 208.0,
+    "checks": 6.2,
+    "later": 81.8,
+    "hooks": 0.0
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 1.047,
+    "checks": 0.05,
+    "later": 0.431,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 11,
+    "carried": 109
+   }
+  },
+  "leaf": {
+   "seconds": {
+    "instructions": 9.8,
+    "writing": 139.8,
+    "checks": 92.1,
+    "later": 119.1,
+    "hooks": 3.3
+   },
+   "dollars": {
+    "instructions": 0.722,
+    "writing": 0.733,
+    "checks": 0.178,
+    "later": 0.615,
+    "hooks": 0.31
+   },
+   "instruction_tokens": {
+    "added": 53046,
+    "carried": 942789
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 9.8,
+    "writing": -68.2,
+    "checks": 85.9,
+    "later": 37.3,
+    "hooks": 3.3
+   },
+   "dollars": {
+    "instructions": 0.722,
+    "writing": -0.314,
+    "checks": 0.128,
+    "later": 0.184,
+    "hooks": 0.31
+   }
+  },
+  "measured": {
+   "seconds": 72,
+   "dollars": 1.03
   }
  }
 }

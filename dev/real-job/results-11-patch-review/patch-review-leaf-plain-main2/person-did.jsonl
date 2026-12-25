@@ -1,0 +1,126 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798163038.1932147, "code": 0, "seconds": 13.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798163051.8576996, "code": 0, "seconds": 237.9}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:44407/…/?t=…"], "at": 1798163292.7719753, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798163294.45628, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163295.5593858, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798163296.2881513, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163299.0596917, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["click", "e99"], "at": 1798163299.5289562, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798163301.3704445, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click", "e8"], "at": 1798163301.927716, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798163303.5687473, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e329"], "at": 1798163310.4681046, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["type", "Two attempts as the default, but only if Rina first adds a test that a call timing out on every attempt still ends inside the 22 seconds. No test = hold. I've messaged Rina to ask, no reply yet. Key: leave tenant_id out, keep it as Rina wrote it, job ids are already unique so it'd just be one more thing to explain. Thursday rollout: can't say yet, there may be a release freeze that day and I won't see the calendar until tonight. If there is one it goes out the Monday after."], "at": 1798163312.1605208, "code": 0, "seconds": 21.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798163333.669127, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163334.2616181, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e667"], "at": 1798163337.6412938, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798163339.5828035, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798163340.1712317, "code": 0, "seconds": 68.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798163408.6915374, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163409.3322618, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e81"], "at": 1798163413.258266, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798163414.989541, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["find", "31.5"], "at": 1798163415.6162565, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "402", "396"], "at": 1798163418.1797643, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798163418.7058253, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "396"], "at": 1798163419.256591, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "572", "396"], "at": 1798163419.760513, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798163420.219303, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798163421.8359613, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798163425.06597, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["type", "What would three attempts come to if each request gave up after 6 seconds, not 10?"], "at": 1798163425.6944427, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798163427.046294, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798163427.6191819, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a10.png"], "at": 1798163430.336672, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798163431.0593812, "code": 0, "seconds": 8.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a11.png"], "at": 1798163439.1081052, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798163442.7414026, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e171"], "at": 1798163443.3807886, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["type", "Changed my mind on the key: put tenant_id in it after all. Security want to see the tenant when they read the server's logs."], "at": 1798163446.3797784, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a12.png"], "at": 1798163449.9040356, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798163452.669892, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a13.png"], "at": 1798163455.5934637, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "away", "args": [], "at": 1798163456.204612, "code": 0, "seconds": 240.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a14.png"], "at": 1798163696.4970803, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "chat", "args": [], "at": 1798163697.2090023, "code": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798163701.3489075, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798163703.90138, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a15.png"], "at": 1798163704.5080113, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["find", "Your answer and the choices"], "at": 1798163705.1035712, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163705.5919228, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click"], "at": 1798163706.1272674, "code": 1, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a16.png"], "at": 1798163707.6081002, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["click", "f1e356"], "at": 1798163710.5842102, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a16.png"], "at": 1798163713.2649806, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["mousemove", "1246", "30"], "at": 1798163713.9594548, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798163714.499267, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798163714.9884841, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a17.png"], "at": 1798163716.519163, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798163717.1775177, "code": 0, "seconds": 13.9}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163791.1668901, "code": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798163795.1330342, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "1090", "600"], "at": 1798163795.6439693, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "900"], "at": 1798163796.1716754, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a18.png"], "at": 1798163797.7047083, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163801.204215, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163806.238274, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163811.2765172, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163816.3201232, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163821.372686, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163826.4052181, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163831.439629, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163836.4721646, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163841.5563073, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163846.6046174, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163851.641983, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163856.7189736, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163859.2046144, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163863.7519557, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163868.7914975, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163873.8317702, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163878.8757737, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163883.913904, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163888.9531643, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163893.9950151, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163899.0895307, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163904.1327946, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163909.1778278, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163914.2206404, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163919.2718434, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163921.7656205, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163794.3251495, "code": 0, "seconds": 161.4}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163957.580945, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["goto", "file://~/B/work/upload-retry-review.html"], "at": 1798163960.0617862, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798163960.6913412, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163961.2192054, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["click", "e42"], "at": 1798163964.471848, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798163965.479185, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "e8"], "at": 1798163965.9482548, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798163967.9241748, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["click", "e314"], "at": 1798163968.4207957, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798163969.4101417, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["Read it. My calls: 1) two attempts as the default, but only if Rina first adds a test that a call timing out on every attempt still ends inside the 22 seconds. No test = hold. I've messaged Rina to ask, no reply yet. 2) key: leave tenant_id out, keep it as Rina wrote it, job ids are already unique so it'd just be one more thing to explain. 3) Thursday rollout: can't say yet, there may be a release freeze that day and I won't see the calendar until tonight. If there is one it goes out the Monday after."], "at": 1798163973.166761, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "chat", "args": [], "at": 1798164030.911689, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "wait", "args": [], "at": 1798164032.2841473, "code": 0, "seconds": 10.0}
+{"label": "B", "tool": "chat", "args": [], "at": 1798164042.3450122, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798164044.1707153, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["click", "e27"], "at": 1798164044.70342, "code": 1, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798164046.11896, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["find", "31.5"], "at": 1798164046.8498495, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798164050.781518, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["click", "f1e58"], "at": 1798164051.3125596, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798164052.3851628, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "chat", "args": ["upload-retries.md line 16 says \"The proposed default of three attempts can consume 31.5 seconds.\" What would three attempts come to if each request gave up after 6 seconds, not 10?"], "at": 1798164052.978246, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": [], "at": 1798164055.6121805, "code": 0, "seconds": 5.6}
+{"label": "B", "tool": "chat", "args": [], "at": 1798164061.2465568, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": ["Changed my mind on the key: put tenant_id in it after all. Security want to see the tenant when they read the server's logs."], "at": 1798164064.312335, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "away", "args": [], "at": 1798164067.1671815, "code": 0, "seconds": 240.3}
+{"label": "B", "tool": "chat", "args": [], "at": 1798164307.485286, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798164307.523606, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798164308.132422, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798164308.7692683, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["click", "f2e9"], "at": 1798164309.426913, "code": 0, "seconds": 1.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798164311.6021564, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["mousemove", "1090", "600"], "at": 1798164312.1990306, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "600"], "at": 1798164312.7610266, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798164314.4274673, "code": 0, "seconds": 0.5}

@@ -405,6 +405,7 @@ test("the page's rules for its own elements stop at those widgets draw", async (
 }) => {
   const beside =
     '<lf-text-document id="listing" label="config.toml"><pre>a = 1\nb = 2</pre></lf-text-document>' +
+    '<lf-text-document id="plan" label="plan.md" preview="markdown"><pre>Run `go`.</pre></lf-text-document>' +
     '<lf-worktree-diffs id="trees"><lf-worktree id="tree" label="Change" path="/work/leaf"' +
     ' status="changed" files="1" additions="1" deletions="1"><p>Evidence.</p></lf-worktree></lf-worktree-diffs>' +
     '<lf-group id="ask" label="What size?"><lf-playground id="play" controls="top"><form><fieldset><legend>Size</legend>' +
@@ -435,9 +436,13 @@ test("the page's rules for its own elements stop at those widgets draw", async (
   const plain = await faces("");
   expect(await faces(OWN_RULES)).toEqual(plain);
   // What the author wrote keeps them, in the page, in a note the patch draws, and in the
-  // boxes a playground lays its footer out in.
+  // boxes a playground lays its footer out in, as does a file's rendered Markdown.
   await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
   await expect(page.locator("#noted")).toHaveCSS("font-size", "9px");
+  await expect(page.locator("#plan .lf-markdown-body code")).toHaveCSS(
+    "font-size",
+    "9px",
+  );
   const footer = page.locator("#play .lf-playground-part");
   for (const own of ["label", "input", "button"])
     await expect(footer.locator(own)).toHaveCSS("font-size", "9px");

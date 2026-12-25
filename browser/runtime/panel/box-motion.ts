@@ -49,6 +49,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
+import { onPress, pressing } from "../dom/press.js";
 import {
   announceRoom,
   declareCover,
@@ -233,6 +234,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       if (h === null) endExpandMotion();
       announceReach();
       if (h === null) {
+        stood = heightOf(threadView());
         holdWriting();
         if (waitRoom) {
           waitRoom = false;
@@ -665,6 +667,14 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   // rewrite behind the modal and on the way back.
   const overPanel = (node: Element | null): boolean =>
     Boolean(node && nativeModalAdmits(node) && !nativeModalAdmits(host));
+  // A press takes the caret from the words before its click, which has to find its
+  // control, such as the rewrite's Save, where it was. So the view lets go once the press
+  // is over.
+  let owedLetGo = false;
+  const unpress = onPress(() => () => () => {
+    if (owedLetGo) held.set(null);
+    owedLetGo = false;
+  });
   const unhear = onCurrentLocation((node, cause) => {
     if (!panelTop()?.thread || cause === "drop" || overPanel(node)) return;
     const view = threadView();
@@ -677,12 +687,15 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     const replying =
       flipped.peek() &&
       Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
+    owedLetGo = false;
     if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
     if (rewriting) {
       holdThread(stood, true);
     } else if (replying) {
       if (heldHeight() === null) hold(null, true);
       holdWriting();
+    } else if (pressing()) {
+      owedLetGo = true;
     } else {
       held.set(null);
     }
@@ -751,6 +764,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   function release() {
     listening.abort();
     unhear();
+    unpress();
     uncover();
     unclip();
     unflip();

@@ -1191,6 +1191,49 @@ test("a rewrite under a finger keeps its message head", async ({ browser, serve 
   }
 });
 
+test(
+  "a press on Save finds it where it was as an answer waits below",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const mine = appendComment(served, "Fit the north bracket.");
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, mine);
+    const message = thread.locator(`.lf-msg[data-lf-event="${mine}"]`);
+    await message.locator(".lf-msg-edit").click();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type(" And the south one.");
+    await rendered(page);
+    const height = async () => (await thread.boundingBox())!.height;
+    const held = await height();
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Indexer",
+      session: "worker-1",
+      parent: mine,
+      responds: mine,
+      revision: 1,
+      text: "Both brackets are fitted.\n\nThe bolts are in too.",
+    });
+    await expect(thread.getByText("The bolts are in too.")).toBeAttached();
+    await rendered(page);
+    expectClose(await height(), held, 0.5);
+
+    const save = message.getByRole("button", { name: "Save", exact: true });
+    const box = (await save.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await rendered(page);
+    expectClose((await save.boundingBox())!.y, box.y, 0.5);
+    await sending(page, "the rewrite", () => page.mouse.up());
+    await expect(message.locator(".lf-msg-text")).toHaveText(
+      "Fit the north bracket. And the south one.",
+    );
+    await expect.poll(height).toBeGreaterThan(held + 20);
+  },
+);
+
 test("a card's message controls cover its head", async ({ browser, serve }) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true });
   const {

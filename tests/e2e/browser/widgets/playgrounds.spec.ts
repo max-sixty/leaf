@@ -2467,6 +2467,35 @@ test("a playground field written in the preview stands beside its item", async (
   expect((await lastAction(served)).detail.values["latency-route"]).toBe("ticket");
 });
 
+test(
+  "alert-thresholds keeps the live totals clear of the sticky bar",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openExample(serve, page, "alert-thresholds");
+    const totals = page.locator(".alert-totals");
+
+    for (const [width, height] of [
+      [1440, 900],
+      [690, 686],
+    ] as const) {
+      await resized(page, width, height);
+      await page.locator("#alert-webhooks").scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollBy(0, 200));
+      await scrollSettled(page);
+      expect(await isUncovered(totals), `${width}x${height}`).toBe(true);
+    }
+
+    // In a short landscape viewport, the combined band stays unpinned so it does not
+    // fill the screen.
+    await resized(page, 754, 332);
+    expect(
+      await page
+        .locator(".alert-sticky")
+        .evaluate((el) => getComputedStyle(el).position),
+    ).toBe("static");
+  },
+);
+
 test("a preset sets data a page script draws as one gesture", async ({
   page,
   serve,

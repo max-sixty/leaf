@@ -502,6 +502,65 @@ test.describe("as the rows move", () => {
   });
 });
 
+test.describe("under a finger", () => {
+  // The finished answer moves its page's row with no input the shift watch hears.
+  test.use({
+    viewport: { width: 393, height: 659 },
+    hasTouch: true,
+    watchShifts: false,
+  });
+
+  test("an open drawer holds its rows until it closes", async ({ page, serve }) => {
+    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+    const pages: Record<string, unknown>[] = sessionPages(new URL(served.url).origin, {
+      "Cut the film": { questions: 1 },
+      "Fit the baffles": { questions: 1 },
+      "Mount the poles": { questions: 1 },
+    }).map((listed, n) => ({ ...listed, claim_session: `s${n}`, session_name: null }));
+    await listPages(page, pages);
+    await openPage(page, served.url);
+    const drawer = page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]");
+    const titles = page.locator("lf-fleet .lf-fleet-row-title");
+    const row = (title: string) =>
+      page.locator("lf-fleet .lf-fleet-row", { hasText: title });
+
+    await drawer.tap();
+    await expect(titles).toHaveText([
+      "Cut the film",
+      "Fit the baffles",
+      "Mount the poles",
+    ]);
+    // Its last question answered, the first row would go into the closed Quiet, and the
+    // rows beneath it would move up under the finger.
+    pages[0] = { ...pages[0], questions: [] };
+    await expect(row("Cut the film").locator(".lf-fleet-count")).toHaveCount(0);
+    await expect(titles).toHaveText([
+      "Cut the film",
+      "Fit the baffles",
+      "Mount the poles",
+    ]);
+
+    // The End request says so on the row, and its own row waits with the others.
+    const poles = page.locator("lf-fleet .lf-fleet-row-shell", {
+      hasText: "Mount the poles",
+    });
+    const [stood] = await boxes(poles);
+    await poles
+      .getByRole("button", { name: "Details and actions for Mount the poles" })
+      .tap();
+    await sending(page, "the end request", () =>
+      page.getByRole("button", { name: "End session" }).tap(),
+    );
+    await expect(poles).toContainText("End requested");
+    expect((await boxes(poles))[0]?.top).toBe(stood?.top);
+
+    await row("Fit the baffles").tap();
+    await drawer.tap();
+    await expect(page.locator("lf-fleet .lf-fleet-request")).toHaveCount(1);
+    await expect(row("Cut the film")).toHaveCount(0);
+  });
+});
+
 test("Fleet's keys go on working once there is nothing left to let go of", async ({
   page,
   serve,

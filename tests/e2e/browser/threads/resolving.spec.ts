@@ -29,6 +29,7 @@ import {
 import {
   appendAgentReply,
   appendComment,
+  cardAtRest,
   PANEL_NEWS,
   PANEL_REPLY,
   panelThread,
@@ -882,4 +883,66 @@ test("r leaves a thread the user scrolled away from", async ({ page, serve }) =>
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expectOpenThreads(page, 0);
   await expect(card).toBeHidden();
+});
+
+// The agent asks on a passage, the user answers in the card, and the agent's last word
+// and its resolve reach the page in one reading.
+const LAST_WORD = "Built. One thing the plan missed is fixed too.";
+async function answeredInCard(page: Page, serve: ServeFixture) {
+  const served = await serve(ATTACHED_THREAD_PAGE);
+  const root = appendComment(served, "Shall I build this?", {
+    author: "agent",
+    anchor: { element: "passage", quote: "latency budgets" },
+  });
+  await openPage(page, served.url);
+  await commentMarker(page).click();
+  const card = page.locator(".lf-margin-preview");
+  await card.locator(".lf-thread-reply leaf-text").click();
+  await page.keyboard.type("Yes, build it.");
+  await sending(page, "the go-ahead", () => page.keyboard.press("ControlOrMeta+Enter"));
+  await expect(card).toContainText("Yes, build it.");
+  return async () => {
+    appendAgentReply(served, root, LAST_WORD);
+    served.appendEvent({
+      kind: "resolve",
+      author: "agent",
+      agent: "Codex",
+      session: "playwright-summary",
+      thread: root,
+    });
+    await told(page);
+    await rendered(page);
+    // A closing card still shows its words as it fades.
+    await cardAtRest(page);
+  };
+}
+
+test("an answer the agent resolves with stays open to read", async ({
+  page,
+  serve,
+}) => {
+  const answerAndResolve = await answeredInCard(page, serve);
+  await answerAndResolve();
+  const shown = page
+    .locator(".lf-msg-text")
+    .filter({ hasText: LAST_WORD, visible: true });
+  expect(await shown.count(), "the answer is on screen").toBe(1);
+});
+
+test("an answer the agent resolves with leaves a comment being typed elsewhere alone", async ({
+  page,
+  serve,
+}) => {
+  const answerAndResolve = await answeredInCard(page, serve);
+  await page.locator(".lf-margin-preview .lf-msg-text").first().click();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+C");
+  const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await expect(field).toBeFocused();
+  await page.keyboard.type("One more ");
+  await expect(page.locator(".lf-margin-preview")).toContainText("Shall I build this?");
+  await answerAndResolve();
+  await page.keyboard.type("thing");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "One more thing");
 });

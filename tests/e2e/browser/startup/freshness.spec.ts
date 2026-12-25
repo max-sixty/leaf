@@ -200,6 +200,7 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
   expect(await trafficAsked(page)).toBe(asked + 1);
   const notice = page.locator(".lf-fp-joined .lf-thread-news");
   await expectPreviewWords(notice, "1 new thread");
+  await expect(page.locator(".lf-rows-empty")).toHaveCount(0);
   await notice.click();
   await expect(page.locator(".lf-fp-thread", { hasText: "News." })).toHaveCount(1);
   await page.keyboard.press("Escape");

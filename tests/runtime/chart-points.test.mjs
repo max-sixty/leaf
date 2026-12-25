@@ -55,12 +55,12 @@ test("a point shows Plot's rows in their original order and format", () => {
     stack.series.map((run) => run.map(said)),
     [
       [
-        { name: "kind features", detail: ["hours 21", "week w1"] },
-        { name: "kind features", detail: ["hours 18", "week w2"] },
+        { name: "features", detail: ["hours 21", "week w1"] },
+        { name: "features", detail: ["hours 18", "week w2"] },
       ],
       [
-        { name: "kind fixes", detail: ["hours 9", "week w1"] },
-        { name: "kind fixes", detail: ["hours 14", "week w2"] },
+        { name: "fixes", detail: ["hours 9", "week w1"] },
+        { name: "fixes", detail: ["hours 14", "week w2"] },
       ],
     ],
   );
@@ -84,17 +84,17 @@ test("a point shows Plot's rows in their original order and format", () => {
     [
       [
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-04", "hours to first review 31"],
         },
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-11", "hours to first review 26"],
         },
       ],
       [
         {
-          name: "team frontend",
+          name: "frontend",
           detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
         },
       ],
@@ -553,7 +553,7 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
   );
   assert.deepEqual(said(kind.points[0] ?? null), {
     name: "x 1",
-    detail: ["y 2", "kind fix"],
+    detail: ["y 2", "fix"],
   });
   assert.deepEqual(said(shape.points[0] ?? null), { name: "x 1", detail: ["y 2"] });
   // A format given alone is the title's.
@@ -944,6 +944,6 @@ test("crossing series lands at the nearest position along the plot's axis", () =
   });
   const from = reading.series[0][1];
   const across = cross(reading, from, 1);
-  assert.deepEqual(lines(across), ["kind fixes", "hours 14", "week w2"]);
+  assert.deepEqual(lines(across), ["fixes", "hours 14", "week w2"]);
   assert.equal(cross(reading, across, 0), from);
 });

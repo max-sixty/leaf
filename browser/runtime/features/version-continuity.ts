@@ -46,7 +46,7 @@ import {
   renderingState,
 } from "../base/rendering.js";
 import type { PreparationPhase } from "../base/rendering.js";
-import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
+import { readerScrolls, setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
@@ -691,7 +691,7 @@ export function createVersionContinuity({
       const region = regionForBox(box);
       if (region === undefined) continue;
       const place = placeFor(box, recorded, returning.has(box) ? null : before);
-      if (!place || readerChose(box, place.choices)) continue;
+      if (!place || readerScrolls(box) || readerChose(box, place.choices)) continue;
       restoreAndHold(box, place.reading, currentIntent);
     }
     // The layout is settling from here, so the holds are read under its window.

@@ -65,6 +65,40 @@ const comment = (pageDir: string, text: string) =>
     Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
   );
 
+/** A delivery to one session of a comment on each of two pages, recorded as one. */
+const deliveryOverTwo = Effect.fnUntraced(function* (dir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const stateHome = pathService.join(dir, "state");
+  const env = sessionEnv(stateHome, undefined);
+  const records = [];
+  for (const name of ["moved", "kept"]) {
+    const page = yield* stampedPage(env, pathService.join(dir, name));
+    yield* comment(page, `About ${name}`);
+    const { id } = yield* leafJson(env, "wait", page);
+    const deliveries = pathService.join(stateHome, "leaf", "deliveries");
+    const file = (yield* fs.readDirectory(deliveries)).find((entry) =>
+      entry.startsWith(id),
+    )!;
+    const path = pathService.join(deliveries, file);
+    records.push({
+      id: String(id),
+      page,
+      path,
+      record: JSON.parse(yield* fs.readFileString(path)),
+    });
+  }
+  const [first, second] = records as [(typeof records)[0], (typeof records)[0]];
+  yield* fs.writeFileString(
+    second.path,
+    JSON.stringify({
+      ...second.record,
+      batches: [...first.record.batches, ...second.record.batches],
+    }),
+  );
+  return { env, stateHome, moved: first.page, kept: second.page, delivery: second.id };
+});
+
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
   it.live(
     "executes thread, task, delivery, session, wait, and hook commands end-to-end via server/main.ts",
@@ -874,5 +908,48 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.strictEqual(ended.exitCode, 2, ended.stderr);
       assert.strictEqual(JSON.parse(ended.stdout).findings[0].code, "nothing-to-watch");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a delivery over two pages, one of which has gone, still reads the other",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-gone-" });
+        const { env, moved, kept, delivery } = yield* deliveryOverTwo(dir);
+        yield* fs.rename(moved, pathService.join(dir, "elsewhere"));
+
+        const unacknowledged = yield* leafJson(
+          env,
+          "delivery",
+          "read",
+          delivery,
+          "--no-ack",
+        );
+        assert.deepStrictEqual(
+          unacknowledged.batches.map((batch: { page: string }) => batch.page),
+          [kept],
+        );
+        assert.strictEqual(unacknowledged.findings[0].code, "delivery-page-unread");
+        assert.strictEqual(unacknowledged.findings[0].values.page, moved);
+
+        const read = yield* leafJson(env, "delivery", "read", delivery);
+        assert.deepStrictEqual(
+          read.batches.map((batch: { page: string }) => batch.page),
+          [kept],
+        );
+
+        yield* fs.rename(kept, pathService.join(dir, "elsewhere-too"));
+        for (const args of [
+          ["read", delivery],
+          ["read", delivery, "--no-ack"],
+          ["ack", delivery],
+        ]) {
+          const refused = yield* runMainCli(["delivery", ...args], { env });
+          assert.strictEqual(refused.exitCode, 1, refused.stderr);
+          assert.isString(JSON.parse(refused.stdout).error);
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -12,7 +12,8 @@ import {
   type Scope,
 } from "effect";
 import { actingOn } from "../platform/command-result";
-import { fsyncDirectories, homeDir } from "../platform/fs-ops";
+import { FileLockError } from "../platform/file-lock";
+import { errorCode, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 
@@ -174,8 +175,10 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
 });
 
 export const isAbsentError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) &&
-  (err.reason._tag === "NotFound" || err.reason._tag === "BadResource");
+  (PlatformError.isPlatformError(err) &&
+    (err.reason._tag === "NotFound" || err.reason._tag === "BadResource")) ||
+  (err instanceof FileLockError &&
+    ["ENOENT", "ENOTDIR"].includes(errorCode(err.cause) ?? ""));
 
 export const isWithinDir = (target: string, dir: string): boolean =>
   target === dir || target.startsWith(`${dir}/`);

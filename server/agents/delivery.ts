@@ -1456,10 +1456,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(
-                  batch.page,
-                  err instanceof Error ? err.message : String(err),
-                ),
+                agentFindings.deliveryPageUnread(batch.page, err.message),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1948,7 +1945,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: String(e) }),
+                Effect.succeed({ ok: false as const, error: e.message }),
               ),
             );
             if (outcome.ok) {

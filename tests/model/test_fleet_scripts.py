@@ -856,6 +856,21 @@ def sessions(bin_dir: Path, *arguments: str, stdin: str = "") -> tuple[int, dict
     return result.returncode, json.loads(result.stdout)
 
 
+@pytest.mark.parametrize("asked", [["watch", "--help"], ["send", "--help", "ID"]])
+def test_asking_a_sessions_command_for_help_only_prints_the_usage(
+    bin_dir: Path, asked: list[str]
+) -> None:
+    result = subprocess.run(
+        [*BUN, str(SCRIPTS / "sessions.ts"), *asked],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        stdin=subprocess.DEVNULL,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.startswith("usage: leaf package run fleet sessions.ts")
+
+
 def antigravity_app(home: Path, port: int, token: str = "token") -> None:
     """The Antigravity app's daemon file naming its language server on `port`."""
     daemon = home / ".gemini/antigravity/daemon"

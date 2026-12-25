@@ -420,16 +420,16 @@ export async function send(harness: string, session: string): Promise<number> {
 }
 
 export function main(args: readonly string[]): Promise<number | void> {
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(USAGE);
+    return Promise.resolve();
+  }
   const [command, first, second] = args;
   if (command === "list" && args.length === 1) return list();
   if (command === "watch" && first && args.length === 2)
     return watch(canonical(expandHome(first)));
   if (command === "send" && first && second && args.length === 3)
     return send(first, second);
-  if (args.includes("--help") || args.includes("-h")) {
-    console.log(USAGE);
-    return Promise.resolve();
-  }
   misused(USAGE, "it takes one of the commands above");
 }
 

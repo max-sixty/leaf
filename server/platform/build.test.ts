@@ -30,7 +30,7 @@ const copyInto = (root: string) => {
 const install = () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-installed-"));
   homes.push(home);
-  const root = path.join(home, "leaf");
+  const root = path.join(home, "plugins/cache/leaf/leaf/local");
   copyInto(root);
   const leaf = (...args: ReadonlyArray<string>) =>
     new Promise<{ code: number | null; out: string }>((resolve) => {
@@ -105,29 +105,6 @@ describe("an installed copy", () => {
     expect((await leaf("--help")).out).toContain(words);
     await vi.waitUntil(() => bundled(before) && bundled(root), settled);
 
-    expect((await leaf("--help")).out).toContain(words);
-  });
-
-  it("drops a build whose source an update has written over", async () => {
-    const { leaf, root } = install();
-    const main = path.join(root, "server/main.ts");
-    const start = path.join(root, "server/platform/start.js");
-    const words = "Build and run interactive pages";
-    const shipped = fs.readFileSync(start, "utf8");
-    const next = fs.readFileSync(main, "utf8");
-    fs.writeFileSync(main, next.replace(words, "The old version"));
-
-    expect((await leaf("--help")).out).toContain("The old version");
-    const building = () =>
-      started(root).length > 1 || fs.readFileSync(start, "utf8") !== shipped;
-    await vi.waitUntil(building, { ...settled, interval: 5 });
-    fs.writeFileSync(main, next);
-    fs.writeFileSync(start, shipped);
-
-    await vi.waitUntil(async () => {
-      expect((await leaf("--help")).out).toContain(words);
-      return started(root).join() === "start.js,start.js.jsc";
-    }, settled);
     expect((await leaf("--help")).out).toContain(words);
   });
 

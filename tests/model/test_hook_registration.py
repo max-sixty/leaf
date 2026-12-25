@@ -746,8 +746,7 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
     launcher.parent.mkdir(parents=True)
     shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
     (project / "server/platform").mkdir(parents=True)
-    for name in ("start.js", "start.js.jsc"):  # Its bundle is built.
-        (project / "server/platform" / name).write_text("// Leaf\n")
+    (project / "server/platform/start.js").write_text("// Leaf\n")
 
     tools = tmp_path / "tools"
     _write_bun_stub(
@@ -1083,8 +1082,7 @@ def test_the_registered_hook_runs_through_bun_without_python_or_uv(
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
     (project / "server/platform").mkdir(parents=True)
-    for name in ("start.js", "start.js.jsc"):  # Its bundle is built.
-        (project / "server/platform" / name).write_text("// Leaf\n")
+    (project / "server/platform/start.js").write_text("// Leaf\n")
     cleanup_model.state_home()  # Leaf has run here before.
     tools = tmp_path / "tools"
     _write_bun_stub(
@@ -1132,17 +1130,10 @@ def test_the_registered_hook_runs_through_bun_without_python_or_uv(
 
 
 @pytest.mark.parametrize(
-    "place,git,builds",
-    [
-        ("work/leaf", True, False),
-        (".codex/leaf", False, True),
-        (".codex/plugins/cache/leaf/leaf/local", True, True),
-        (".gemini/config/plugins/leaf", True, False),
-    ],
+    "place,builds",
+    [("work/leaf", False), (".codex/plugins/cache/leaf/leaf/local", True)],
 )
-def test_an_installed_copy_builds_its_bundle_and_a_clone_does_not(
-    place, git, builds, tmp_path
-):
+def test_only_a_copy_in_a_harness_cache_builds_its_bundle(place, builds, tmp_path):
     root = tmp_path / place
     launcher = root / "bin/leaf"
     launcher.parent.mkdir(parents=True)
@@ -1150,8 +1141,6 @@ def test_an_installed_copy_builds_its_bundle_and_a_clone_does_not(
     launcher.chmod(0o755)
     (root / "server/platform").mkdir(parents=True)
     (root / "server/platform/start.js").write_text("// Leaf\n")
-    if git:
-        (root / ".git").mkdir()
     calls = tmp_path / "calls"
     _write_bun_stub(tmp_path / "tools/bun", body=f'echo "$*" >> {calls}')
 

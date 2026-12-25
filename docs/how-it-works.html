@@ -600,7 +600,7 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep 'leaf.*[s]erver/main.ts'
+          <pre><code class="language-bash">ps axww | grep '[b]un --no-install --no-env-file'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s Bun processes, apart from the side panel and

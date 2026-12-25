@@ -28,6 +28,7 @@ import { offlineInteractive } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
+import type { Wrote } from "../records/pending/dispatch.js";
 import { exceptionError } from "../lib/exception.js";
 
 /** What became of a recorded gesture. */
@@ -48,8 +49,9 @@ const BoundFile = Schema.Struct({
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares. An
- *  action without an attempt gives back those it leaves out of the user's answer. */
+ *  every tab, and taking the action back gives back the words its verb declares, or
+ *  where it declares none, the draft's, in the tab that sent them. An action without an
+ *  attempt gives back those it leaves out of the user's answer. */
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
@@ -383,17 +385,17 @@ export const leafServicesLayer = (
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         return (action) => {
-          const dispatch = () => {
+          const dispatch = (wrote?: Wrote) => {
             if (!identity.id) return null;
             return commandDispatch.recordWidgetAction(
               identity,
-              stripUndefined(action) as Parameters<
+              stripUndefined({ ...action, wrote }) as Parameters<
                 DispatchShape["recordWidgetAction"]
               >[1],
             );
           };
           const { attempt } = action;
-          if (attempt === undefined) return delivered(dispatch);
+          if (attempt === undefined) return delivered(() => dispatch());
           // The send claims the generation only while the draft still holds it; after a
           // refusal, the words it gives back are that generation again.
           return Effect.promise(async () => {
@@ -407,9 +409,15 @@ export const leafServicesLayer = (
               ? own
               : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
             const holds = () => holding(ctx);
+            const send = () => {
+              const { text = "", payload } = loadDraft(ctx) ?? {};
+              // As JSON, which the tab keeps it as (`state/storage.js`).
+              const kept = payload && (JSON.parse(JSON.stringify(payload)) as object);
+              return dispatch({ ctx, text, ...(kept && { payload: kept }) });
+            };
             // Words beside a record are composed apart from the next ones, as a
             // message's are (draft-delivery.js, `sendDraft`).
-            if (await sendDraft(ctx, holds, dispatch, Boolean(verb?.words)))
+            if (await sendDraft(ctx, holds, send, Boolean(verb?.words)))
               return "admitted" as const;
             return holds() ? ("refused" as const) : ("unrecorded" as const);
           });

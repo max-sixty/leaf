@@ -287,10 +287,12 @@ export function worksInside(node         , container         ) {
   // be a thing to work, and neither does a widget around it, such as the group an
   // option stands in.
   if (container.contains(node)) {
-    for (let at                 = node; at && at !== container; at = at.parentElement)
+    let picture                 = null;
+    for (let at                 = node; at && at !== container; at = at.parentElement) {
       if (at.matches(works) || at.matches(SAYS_MORE)) return at;
-    const picture = node.closest(PICTURES);
-    if (picture && picture !== container && container.contains(picture)) return picture;
+      if (at.matches(PICTURES)) picture ??= at;
+    }
+    if (picture) return picture;
   }
   return closestAcross(container.parentNode, DIRECT_PRESSES);
 }

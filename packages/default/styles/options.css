@@ -340,7 +340,7 @@ lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
 /* A press on a picture looks at it (dom/widget-elements.js, `worksInside`). */
-lf-option :is(figure, svg:not([aria-hidden="true"])) {
+lf-option :is(figure, svg:not([aria-hidden="true"])):not(:is(a[href], button) *) {
   cursor: auto;
 }
 lf-option > [part~="press"] {

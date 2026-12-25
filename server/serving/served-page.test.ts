@@ -133,26 +133,29 @@ const drawnOnEach = (
   documents: ReadonlyArray<ReturnType<typeof page>>,
   events: ReadonlyArray<EventRecord>,
 ) => {
-  const readings = new Map(
+  const revisions = new Map(
     documents.map((document, at) => [
       at + 1,
-      createSourceReading(document, CHOICE_REGISTRY),
+      {
+        reading: createSourceReading(document, CHOICE_REGISTRY),
+        artifact: { resources: new Map() },
+      },
     ]),
   );
   const newest = documents.length;
   const work = workState(
     "/tmp/page",
     events,
-    readings.get(newest)!,
+    revisions.get(newest)!.reading,
     newest,
     IDLE_PRESENCE,
     NOW,
   );
   const { views } = buildBrowserState(
-    readings,
+    revisions,
     events,
     newest,
-    new Set(readings.keys()),
+    new Set(revisions.keys()),
     work,
   );
   return Object.values(views).map((view) => view.thread.threads[0]?.drawn_on);
@@ -172,6 +175,21 @@ describe("a thread's drawing", () => {
     expect(drawnOnEach(documents, drawnFrom(documents, 2))).toEqual([
       ...[seen, null, null],
       ...[seen, seen, null],
+    ]);
+  });
+
+  it("shows on a version that only lays its element's source out again", () => {
+    const documents = [
+      page('<ul id="alpha"><li>One  <b>two</b></li><li>Three</li></ul>'),
+      page(
+        '<ul id="alpha">\n  <li>\n    One\n    <b>two</b>\n  </li>\n  <li>Three</li>\n</ul>',
+      ),
+      page('<ul id="alpha"><li>One <b>two</b></li><li>Four</li></ul>'),
+    ];
+    expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([
+      null,
+      null,
+      { url: "/revisions/r1-0123456789abcdef.html", version: null },
     ]);
   });
 
@@ -323,7 +341,7 @@ describe("server/serving/served-page", () => {
     const docView = browserDocument(pageReading(r1Reading, events, 1));
     expect(docView).toEqual(r1View.document);
     const directBrowser = buildBrowserState(
-      new Map([[1, r1Reading]]),
+      new Map([[1, r1Loaded]]),
       events,
       1,
       new Set([1]),

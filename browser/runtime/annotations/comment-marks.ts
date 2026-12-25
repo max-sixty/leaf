@@ -82,6 +82,7 @@ import { WORKS } from "../dom/control-selectors.js";
 import { pendingPlacement, placedThread } from "../records/thread/anchor-placement.js";
 import { THREAD_ROW } from "../records/thread/selectors.js";
 import {
+  inkStands,
   threadCollectionAtom,
   threadNamed,
   threadStateAtom,
@@ -189,8 +190,9 @@ const markReadingAtom = Atom.make((get): MarkReading => {
     if (placement.status === "outdated" || thread.resolved) continue;
     if (targetElement(placement)) {
       remember(placement);
-      if (!thread.root.drawing) parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!thread.root.drawing && placement.kind === "passage")
+      if (!inkStands(get, thread))
+        parts.set(thread.id, shownTargetParts(get, placement));
+    } else if (!inkStands(get, thread) && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,
         ranges: placement.ranges ?? [],

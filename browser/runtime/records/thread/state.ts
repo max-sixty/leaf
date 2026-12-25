@@ -1,5 +1,6 @@
 /* Thread readers select the application root, independent of panel rendering. A reader
    reads the threads through `get`, or once with `readAtom`. */
+import { runtimeAtoms } from "../../state/context.js";
 import { applicationState, selectPart } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -12,6 +13,19 @@ const collectionPart = selectPart((root) => root.effective.thread.collection);
 export const threadCollectionAtom = collectionPart.atom;
 export type ThreadCollection = Atom.Type<typeof threadCollectionAtom>;
 export const threadList = (get: AtomRead) => get(threadCollectionAtom).threads;
+/** Whether the page shows `thread`'s drawing: on each version that writes what it was
+ *  drawn on as it was (`drawn_on`). Resolving the thread takes it off the current one,
+ *  but not off an older one opened at its own address, where the user goes to see what
+ *  was drawn. */
+export const inkStands = (
+  get: AtomRead,
+  { root, drawn_on, resolved }: ThreadCollection["threads"][number],
+) =>
+  Boolean(root.drawing) &&
+  !drawn_on &&
+  (!resolved ||
+    (!get(runtimeAtoms.live) &&
+      get(runtimeAtoms.revision) !== get(runtimeAtoms.active)?.revision));
 // The threads whose anchor names each section, filed from the threads alone, so a
 // reader asking for a section's threads reads no placement and nothing of the page,
 // and a change to the page leaves the lists standing. Filed again only as the threads

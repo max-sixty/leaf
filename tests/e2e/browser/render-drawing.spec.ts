@@ -1,5 +1,7 @@
 /** Drawing-comment browser journeys: native visual frames, transforms, clipping,
  *  word capture, multi-touch, chrome isolation, drafts, and replay. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
@@ -1266,6 +1268,90 @@ test("a drawing leaves with the version that changes its row, and its thread ope
   await rendered(page);
   await expect(page.locator("#plinth")).toContainText("Plinth rail");
   expectNearArray(await markRelation(page, POSTED, "#plinth"), before, 1);
+});
+
+test("a resolved thread's link opens the version with its drawing on it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "swap this for a leg");
+  await modeExit(page).click();
+  const drawn = await markRelation(page, POSTED, "#plinth");
+  const thread = String((await lastEvent(served))["id"]);
+  served.appendEvent({ kind: "resolve", author: "agent", thread, revision: 1 });
+  await told(page);
+  await expect(page.locator(POSTED)).toHaveCount(0);
+
+  await served.publish(2, cutList("Leg"), "swap the row");
+  await waitForRevision(page, 2);
+  const card = await openPanelThread(page, thread);
+  await card.getByRole("link", { name: "See it on version 1" }).click();
+  await page.waitForURL(/\/revisions\/r1-.*pin#plinth$/);
+  await waitUntilReady(page);
+  await rendered(page);
+  expectNearArray(await markRelation(page, POSTED, "#plinth"), drawn, 1);
+});
+
+test("a margin marker marks what a drawing that came off was drawn on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck row");
+  await modeExit(page).click();
+  const marker = page.locator(".lf-margin-marker");
+  const marked = page.locator("#plinth[data-lf-mark]");
+  await marker.hover();
+  await rendered(page);
+  await expect(marked).toHaveCount(0);
+  await page.mouse.move(2, 2);
+
+  await served.publish(2, cutList("Leg"), "swap the row");
+  await waitForRevision(page, 2);
+  await expect(marked).toHaveCount(0);
+  await marker.hover();
+  await expect(marked).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(marked).toHaveCount(0);
+  await marker.focus();
+  await expect(marked).toHaveCount(1);
+});
+
+test("a drawing leaves with the version that draws its picture's file again", async ({
+  page,
+  serve,
+}) => {
+  const chart = (height: number) =>
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">' +
+    `<rect width="80" height="${height}"/></svg>`;
+  const html = leafPage(
+    "sales",
+    '<h1 id="title">Sales</h1><img id="own" alt="By month" src="page/chart.svg">' +
+      '<figure id="held"><img alt="By month" src="page/chart.svg"></figure>' +
+      '<p id="end">End.</p>',
+  );
+  const served = await serve(html, { files: { "page/chart.svg": chart(60) } });
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#own"));
+  await sendDrawing(page, "why so low?");
+  await modeExit(page).click();
+  await drawOver(page, page.locator("#held img"));
+  await sendDrawing(page, "and here?");
+  await modeExit(page).click();
+  await expect(page.locator(POSTED)).toHaveCount(2);
+
+  await served.publish(2, html, "the same picture");
+  await waitForRevision(page, 2);
+  await expect(page.locator(POSTED)).toHaveCount(2);
+
+  fs.writeFileSync(path.join(served.pageDir, "page", "chart.svg"), chart(180));
+  await told(page);
+  await expect(page.locator(POSTED)).toHaveCount(0);
 });
 
 test("an older version leaves out a drawing made on a later one", async ({

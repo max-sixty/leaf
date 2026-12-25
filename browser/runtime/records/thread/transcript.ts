@@ -162,7 +162,6 @@ import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import type { ThreadCommands, ThreadReading, WorkingMessage } from "./thread-card.js";
 import type { MessageCommands, MessageReading } from "./messages.js";
 import {
-  DrawingLink,
   MissingLinks,
   missingReference,
   pageLink,
@@ -1210,7 +1209,7 @@ function wordsView(h: MessageH, message: MessageReading, missing: readonly strin
   ];
 }
 
-const drawingView = (h: MessageH, link: { href: string; words: string } | null) =>
+const drawingView = (h: MessageH, link: MessageReading["drawing"]) =>
   link &&
   h.div
     .key("drawing")
@@ -1264,7 +1263,6 @@ const ThreadMessageNoDeps = Html.component({
       provider: MissingLinks,
       select: (_model, { message }) => messageLinks(message),
     },
-    drawing: { provider: DrawingLink, select: (_model, { message }) => message.id },
   },
 }).make({
   init: () => ({
@@ -1516,7 +1514,7 @@ const ThreadMessageNoDeps = Html.component({
                     slots: { trailing: h.span.class("lf-msg-edit-foot") },
                   }),
                 ),
-              drawingView(h, h.reads.drawing),
+              drawingView(h, message.drawing),
             ]
           : [
               ...(authoredNodes
@@ -1534,7 +1532,7 @@ const ThreadMessageNoDeps = Html.component({
                     }),
                   ]
                 : wordsView(h, message, h.reads.missing)),
-              drawingView(h, h.reads.drawing),
+              drawingView(h, message.drawing),
             ],
       );
     return h.div

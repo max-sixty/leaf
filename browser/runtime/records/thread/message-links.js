@@ -8,15 +8,15 @@
    (`MissingLinks`), so a revision that brings the section back, or takes it away,
    redraws the link.
 
-   A drawing's own link (`DrawingLink`) goes to what it was drawn on: on the version
+   A drawing's own link (`drawingLink`) goes to what it was drawn on: on the version
    shown, or on the version it was drawn on once this one no longer shows it. */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
-import { fragmentId } from "../../base/anchor-coordinate.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { fragmentId, fragmentOf } from "../../base/anchor-coordinate.js";
 import { fragmentAddress } from "../../readings/anchor-resolution.js";
 import { elementByIdWith, settledAway } from "../../readings/passages.js";
 import { pageUrl } from "../../state/context.js";
-import { threadNamed, threadStateAtom } from "./state.js";
 import { pageLinks } from "../page-markdown.js";
+
 
 import {
   sealed,
@@ -58,24 +58,20 @@ const missingLinks = Atom.family((links                   ) =>
 /** The links among a message's (`messageLinks`) to places the shown revision lacks. */
 export const MissingLinks = UiAtom.family(missingLinks, { name: "MissingLinks" });
 
-const drawingLink = Atom.family((message        ) =>
-  Atom.make((get) => {
-    const thread = threadNamed(message, get(threadStateAtom));
-    if (thread?.root.id !== message || !thread.root.drawing) return null;
-    const { drawn_on: drawnOn, root } = thread;
-    const place = `#${root.anchor?.element ?? ""}`;
-    if (!drawnOn) return { href: place, words: "Drawing comment" };
-    return {
-      href: `${pageUrl(drawnOn.url.slice(1))}?pin${place}`,
-      words:
-        drawnOn.version === null
-          ? "See it on the draft it was drawn on"
-          : `See it on version ${drawnOn.version}`,
-    };
-  }).pipe(Atom.withEquality(Equal.equals)),
-);
-/** Where the link in a message that carries a drawing goes, and its words. */
-export const DrawingLink = UiAtom.family(drawingLink, { name: "DrawingLink" });
+/** Where the link in the message that carries `thread`'s drawing goes, and its words. */
+export function drawingLink({ root, drawn_on: drawnOn }              ) {
+  if (!root.drawing) return null;
+  const { anchor } = root;
+  const place = fragmentOf(anchor?.element ?? "", anchor?.part ?? anchor?.datum);
+  if (!drawnOn) return { href: place, words: "Drawing comment" };
+  return {
+    href: `${pageUrl(drawnOn.url.slice(1))}?pin${place}`,
+    words:
+      drawnOn.version === null
+        ? "See it on the draft it was drawn on"
+        : `See it on version ${drawnOn.version}`,
+  };
+}
 
 /** What a link to a missing place wears: muted ink and a dashed underline
  *  (`data-lf-detached`), its press refused, and its title saying why to a resting

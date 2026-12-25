@@ -180,18 +180,37 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
+/** The files that the attributes of `element`, and of the elements in it, name. */
+const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
+  ...Object.entries(elementAttrs(element)).flatMap(([name, value]) =>
+    attributeReferences(element.tagName, name, value).flatMap(
+      (reference) => localResource(reference) ?? [],
+    ),
+  ),
+  ...(isHtmlTemplate(element) ? element.content : element).childNodes
+    .filter(isHtmlElement)
+    .flatMap(namedFiles),
+];
+
 /**
- * A digest of how the element under `identity` is written, wherever it stands; null
- * where `document` writes none.
+ * A digest of how the element under `identity` is written, wherever it stands, and of
+ * the files it names, from the revision's `resources`; null where `document` writes
+ * none. White space beside a tag, and how much stands anywhere, count for nothing, so
+ * an agent can lay its HTML out again.
  */
 export const elementMarkup = (
   document: SourceDocument,
+  resources: ReadonlyMap<string, { readonly digest: string }>,
   identity: string | null | undefined,
 ): string | null => {
   const element = document.elements.get(identity ?? "");
-  return element === undefined
-    ? null
-    : sha256Hex(parse5.serializeOuter(element)).slice(0, 16);
+  if (element === undefined) return null;
+  const written = parse5
+    .serializeOuter(element)
+    .replace(/\s+/g, " ")
+    .replace(/ (?=<)|(?<=>) /g, "");
+  const files = namedFiles(element).map((path) => resources.get(path)?.digest);
+  return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };
 
 export const sortJsonValue = (value: unknown): unknown => {

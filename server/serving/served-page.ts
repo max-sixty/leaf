@@ -62,15 +62,16 @@ import {
 } from "../records/threads";
 import type { StoredData } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
-import { type SourceDocument, elementMarkup } from "../source/html";
+import { elementMarkup } from "../source/html";
 import type { SourceReading } from "../source/reading";
 import { kindsDeclaring, verbWriters } from "../source/registry";
 import {
   type LoadedRevision,
   revisionDescriptor,
+  revisionEvents,
   revisionLabels,
-  stampedVersion,
   versionDescriptors,
+  versionRevisions,
 } from "../source/revisions";
 
 /**
@@ -271,30 +272,28 @@ const toServedMessage = (
 };
 
 /**
- * The version a thread's drawing was made on, where `document`, a view's, writes the
- * element it was drawn on another way (`facts.markup`) or not at all, so the view
- * doesn't show it. `versions` are the events that put a revision live or stamp one.
+ * The one of `versions` a thread's drawing was made on, where `viewed`, a view's
+ * revision, writes the element it was drawn on another way (`facts.markup`) or not at
+ * all, so the view doesn't show it.
  */
 const drawnOn = (
   { root }: FoldedThread,
-  versions: ReadonlyArray<EventRecord>,
-  document: SourceDocument,
+  versions: ReadonlyMap<number, ServedThread["drawn_on"]>,
+  viewed: ViewedRevision,
 ): ServedThread["drawn_on"] => {
   const markup = root.facts?.markup;
   if (
     markup === undefined ||
-    markup === elementMarkup(document, root.anchor?.element) ||
-    root.revision === undefined
+    root.revision === undefined ||
+    markup ===
+      elementMarkup(
+        viewed.reading.document,
+        viewed.artifact.resources,
+        root.anchor?.element,
+      )
   )
     return null;
-  const { revision } = root;
-  const live = versions.find(
-    (event) => event.activation !== undefined && event.revision === revision,
-  );
-  return {
-    url: `/revisions/${live!.activation}.html`,
-    version: stampedVersion(versions, revision),
-  };
+  return versions.get(root.revision) ?? null;
 };
 
 /**
@@ -341,12 +340,18 @@ const browserThreads = (
   return rendered;
 };
 
+/** What `buildBrowserState` reads of a `LoadedRevision`. */
+interface ViewedRevision {
+  readonly reading: SourceReading;
+  readonly artifact: Pick<LoadedRevision["artifact"], "resources">;
+}
+
 /**
  * Build the `browser` section of `ServedReading` for the requested view
  * revisions (`viewRevisions`).
  */
 export const buildBrowserState = (
-  readings: ReadonlyMap<number, SourceReading>,
+  revisions: ReadonlyMap<number, ViewedRevision>,
   events: ReadonlyArray<EventRecord>,
   activeRevision: number,
   viewRevisions: ReadonlySet<number>,
@@ -389,17 +394,30 @@ export const buildBrowserState = (
     answered: answered(record),
   }));
 
-  const versions = events.filter(
-    (event) => event.activation !== undefined || event.kind === "version",
+  const stamps = new Map(
+    [...versionRevisions(events)].map(([version, revision]) => [revision, version]),
+  );
+  const versions = new Map(
+    [...revisionEvents(events)].map(([revision, { activation }]) => [
+      revision,
+      {
+        url: `/revisions/${activation}.html`,
+        version: stamps.get(revision) ?? null,
+      },
+    ]),
   );
   const views: Record<string, ServedView> = {};
   const sortedRevisions = [...viewRevisions].sort((a, b) => a - b);
 
   for (const revision of sortedRevisions) {
+    const loaded = revisions.get(revision);
+    if (loaded === undefined) {
+      throw new Error(`Missing loaded revision r${revision} in buildBrowserState`);
+    }
     const page =
       revision === activeRevision
         ? activePage
-        : pageReading(readings.get(revision)!, events, revision);
+        : pageReading(loaded.reading, events, revision);
     const viewed = durable.viewing(page);
     const docReading = viewed.document;
     if (docReading === null) {
@@ -434,7 +452,7 @@ export const buildBrowserState = (
             revision,
           ) as ServedThread["anchor"],
           leading: leadingByThread.get(t.id) ?? null,
-          drawn_on: drawnOn(durable.threads.get(t.id)!, versions, page.document),
+          drawn_on: drawnOn(durable.threads.get(t.id)!, versions, loaded),
         })),
       },
       questions,
@@ -537,15 +555,7 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
   if (activeRevision !== null) {
     const viewRev = input.viewRevision ?? activeRevision;
     const wanted = new Set<number>([activeRevision, viewRev]);
-    const readings = new Map<number, SourceReading>();
-    for (const rev of [...wanted].sort((a, b) => a - b)) {
-      const loaded = revisions.get(rev);
-      if (loaded === undefined) {
-        throw new Error(`Missing loaded revision r${rev} in buildServedReading`);
-      }
-      readings.set(rev, loaded.reading);
-    }
-    browser = buildBrowserState(readings, events, activeRevision, wanted, work);
+    browser = buildBrowserState(revisions, events, activeRevision, wanted, work);
   }
 
   const labelRevisions = new Set<number>(input.allRevisions);

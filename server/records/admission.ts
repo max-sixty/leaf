@@ -54,7 +54,12 @@ import {
   visualParts,
   withdrawingOutcome,
 } from "../source/registry";
-import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
+import {
+  type RevisionArtifact,
+  RevisionCache,
+  listRevisions,
+  loadRevision,
+} from "../source/revisions";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -158,10 +163,13 @@ export interface DataSourceReading {
   readonly error?: string;
 }
 
+type Resources = RevisionArtifact["resources"];
+
 export interface PageView {
   readonly isCandidate: boolean;
   readonly revisions: ReadonlyArray<number>;
   document(revision: number): SourceDocument;
+  resources(revision: number): Resources;
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -169,14 +177,14 @@ export interface PageView {
   source(source: string, registry: ComposedRegistry): DataSourceReading | null;
 }
 
+interface RevisionInput {
+  readonly document: SourceDocument;
+  readonly registry: ComposedRegistry;
+  readonly resources?: Resources;
+}
+
 export interface MemoryPageViewOptions {
-  readonly revisions?: ReadonlyMap<
-    number,
-    {
-      readonly document: SourceDocument;
-      readonly registry: ComposedRegistry;
-    }
-  >;
+  readonly revisions?: ReadonlyMap<number, RevisionInput>;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
@@ -191,6 +199,7 @@ export interface MemoryPageViewOptions {
   readonly within?: ReadonlyMap<string, ReadonlyArray<string>>;
 }
 
+const EMPTY_RESOURCES: Resources = new Map();
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 const EMPTY_CONTRACTS: ReadonlyMap<string, string> = new Map();
 const EMPTY_SOURCES: ReadonlyMap<
@@ -199,10 +208,7 @@ const EMPTY_SOURCES: ReadonlyMap<
 > = new Map();
 
 export const createMemoryPageView = (options: MemoryPageViewOptions): PageView => {
-  const revMap = new Map<
-    number,
-    { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-  >();
+  const revMap = new Map<number, RevisionInput>();
   if (options.revisions !== undefined) {
     for (const [rev, entry] of options.revisions) revMap.set(rev, entry);
   } else if (options.document !== undefined) {
@@ -231,6 +237,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       }
       return entry.document;
     },
+    resources: (revision) => revMap.get(revision)?.resources ?? EMPTY_RESOURCES,
     reading(revision, registry) {
       const entry = revMap.get(revision);
       if (entry === undefined) {
@@ -308,10 +315,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
-    const revMap = new Map<
-      number,
-      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-    >();
+    const revMap = new Map<number, RevisionInput>();
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
@@ -331,6 +335,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       revMap.set(rev, {
         document: loaded.reading.document,
         registry: loaded.reading.registry,
+        resources: loaded.artifact.resources,
       });
     }
 
@@ -1634,8 +1639,11 @@ const recordedFacts = (
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
   }
   if (event.kind === "comment" && event.drawing !== undefined) {
-    const document = readings.view.document(event.revision);
-    const markup = elementMarkup(document, event.anchor?.element);
+    const markup = elementMarkup(
+      readings.view.document(event.revision),
+      readings.view.resources(event.revision),
+      event.anchor?.element,
+    );
     if (markup !== null) facts["markup"] = markup;
   }
   if (

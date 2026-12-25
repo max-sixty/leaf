@@ -12,7 +12,7 @@
  * transform's. Text that reflows moves under a mark and can leave its circle.
  *
  * A sent drawing stands on the element it was drawn on, wherever its thread has moved
- * since, in each version that writes that element as it was (`drawn_on`).
+ * since, where the thread's ink stands (records/thread/state.js, `inkStands`).
  *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
@@ -35,7 +35,7 @@ import { elementOf, resolveAnchor } from "../../readings/anchor-resolution.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { invalidate, type AtomRead } from "../../base/state-atom.js";
 import { annotationMode } from "../../state/context.js";
-import { threadList } from "../../records/thread/state.js";
+import { inkStands, threadList } from "../../records/thread/state.js";
 import {
   pendingPlacement,
   savedDraftPlace,
@@ -164,7 +164,7 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
     annotationMode === "overlay" && !get(annotationsHiddenAtom)
       ? threadList(get).flatMap((thread) => {
           const { anchor, drawing } = thread.root;
-          if (thread.resolved || thread.drawn_on || !drawing || !anchor) return [];
+          if (!drawing || !anchor || !inkStands(get, thread)) return [];
           const target = exactTarget(resolveAnchor(anchor));
           const sent =
             target &&

@@ -881,11 +881,13 @@ export function messageReading(
     workflows,
     leaves = null,
     userTurn = false,
+    drawing = null,
   }: {
     agent: string;
     workflows: readonly Workflow[];
     leaves?: { word: Said; task: string | null } | null;
     userTurn?: boolean;
+    drawing?: { href: string; words: string } | null;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
@@ -911,6 +913,8 @@ export function messageReading(
     // for a task it opened itself and has not ended (thread-card.js), with that task's
     // id.
     leaves,
+    // The link to what the message's drawing was drawn on (message-links.js).
+    drawing,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,

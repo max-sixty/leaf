@@ -228,14 +228,21 @@ describe("records/markup-checks & records/source-checks", () => {
             '  <template data-sample id="demo" data-sample-events="seed">',
             "    <!doctype html><html><head><title>Child</title></head><body><section id='c1'><p>Hello world</p></section></body></html>",
             "  </template>",
+            "  <template data-sample><p>No id</p></template>",
             "</body></html>",
           ].join("\n"),
         );
         const checked = yield* checkSource(pageDir, []);
+        expect(checked.errors.find((f) => f.code === "unnamed-sample")?.at).toBe(
+          "<template>",
+        );
         const fixtureErr = checked.errors.find((f) => f.code === "fixture-event");
         expect(fixtureErr).toBeDefined();
         expect(fixtureErr?.samples).toEqual(["demo"]);
         expect(fixtureErr?.text).toContain("sample 'demo':");
+        expect(fixtureErr?.values["findings"]).toMatchObject([
+          { code: "unknown-kind", values: { kind: "unknown-kind" } },
+        ]);
       }),
     );
   });

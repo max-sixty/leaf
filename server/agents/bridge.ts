@@ -60,7 +60,7 @@ import {
   writeFdLine,
   writeRawFd,
 } from "../platform/fs-ops";
-import { STDERR_APART_ENV } from "../platform/refusals";
+import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
   STDIN_PIPED_ENV,
@@ -288,7 +288,9 @@ export class SandboxBridge extends Context.Service<
                   .pipe(Effect.result);
 
                 if (spawned._tag === "Failure") {
-                  const errBytes = textEncoder.encode(`${spawned.failure.message}\n`);
+                  const errBytes = textEncoder.encode(
+                    `${errorMessage(spawned.failure)}\n`,
+                  );
                   return Stream.make(
                     {
                       kind: "stderr" as const,

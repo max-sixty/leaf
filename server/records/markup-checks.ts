@@ -116,7 +116,7 @@ const repairErrors = (document: SourceDocument): Array<CheckFinding> => {
 
 const structureErrors = (document: SourceDocument): Array<CheckFinding> => [
   ...document.authoring.errors.map((err) =>
-    makeCheckFinding(err.code, "", { line: err.line }),
+    makeCheckFinding(err.code, elementAt("template"), { line: err.line }),
   ),
   ...repairErrors(document),
 ];

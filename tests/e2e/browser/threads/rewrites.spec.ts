@@ -2477,6 +2477,11 @@ for (const keyboard of ["shortens the window", "covers the page"])
         viewport: { width: 390, height: 714 },
       });
       await openPage(page, served.url);
+      // As on a phone whose pixels aren't a whole number to a CSS pixel.
+      if (keyboard === "shortens the window")
+        await page.addStyleTag({
+          content: ".lf-floating-panel { width: 351.43px !important }",
+        });
       const thread = await openPanelThread(page, root);
       const message = thread.locator(`.lf-msg[data-lf-message="${mine}"]`);
       await message.evaluate((node) => node.scrollIntoView({ block: "start" }));

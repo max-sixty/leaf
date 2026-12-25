@@ -446,8 +446,8 @@ input[data-lf-voice="leaf"]::placeholder {
    (`--lf-badge-reach`), which centres its end there too. A dot beside another, away
    from the corner, rises by `--lf-badge-arc` to centre on the box's top edge, as on
    the folded Leaf icon (floating-panel.css). A carrier whose frame would clip badges standing
-   past its edge stands them clear inside it instead, as the panel's row does
-   (floating-panel.css). Each badge keeps its size. Where the badges together are wider
+   past its edge stands them clear inside it instead, and one that draws no box stands its
+   dots on its symbol's corner, as the panel's row does (floating-panel.css). Each badge keeps its size. Where the badges together are wider
    than their carrier, as a two-digit count, news and an error are on the folded Leaf icon,
    the row runs past its left end rather than squeeze them.
 

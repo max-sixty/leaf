@@ -2238,6 +2238,7 @@ export const FloatingPanelView = (
           "data-lf-cleared": badges.cleared ? "" : undefined,
           "data-lf-corner": props.corner ? "" : undefined,
           "data-lf-unfocused": props.unfocused ? "" : undefined,
+          "data-lf-yields": props.yields ? "" : undefined,
           [KEY_SCOPE]: "panel",
           "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
         })

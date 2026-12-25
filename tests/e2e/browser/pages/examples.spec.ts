@@ -317,6 +317,36 @@ test("the sort film fits its pane where the panes stand side by side", async ({
   expect(Math.max(...overruns)).toBeLessThanOrEqual(0);
 });
 
+test(
+  "the sort film waits while the source is read",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ serve, watchedBrowser }) => {
+    const served = await serveExample(serve, "rust-sort");
+    const phone = {
+      viewport: { width: 411, height: 659 },
+      reducedMotion: "no-preference",
+      nativeFrames: true,
+    } as const;
+    // Opened at the source rather than by its link: the film's autoplay delay runs in
+    // real time while the page loads, and a click after a slow load would follow it.
+    const page = await openPage(
+      await watchedBrowser.newPage(phone),
+      `${served.url}#sort-source-pane`,
+    );
+    await scrollSettled(page);
+    await page.clock.runFor(2500);
+    await rendered(page);
+    await expect(page.locator("#sort-film .sort-play")).toHaveText("Play");
+    await expect(page.locator("#sort-film .sort-moment-count")).toHaveText("1");
+
+    // Control: staying on the film still plays it on a short phone screen.
+    const watching = await openPage(await watchedBrowser.newPage(phone), served.url);
+    await watching.clock.runFor(2500);
+    await rendered(watching);
+    await expect(watching.locator("#sort-film .sort-play")).toHaveText("Pause");
+  },
+);
+
 test("ship-review's summary is addressable and aligned on its baseline", async ({
   page,
   serve,
@@ -446,6 +476,45 @@ test("'Show each run' lists only the runs of its statement", async ({
   await expect(names).toHaveCount(100);
 });
 
+test(
+  "orders-store shards keep lag sparklines and headers under zoom",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    // At 150% phone zoom (274px wide), the shards table puts each sparkline on its
+    // own row so Replica lag never prints over Now and every sparkline stays readable.
+    const served = await serveExample(serve, "orders-store");
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 274, height: 538 } }),
+      served.url,
+    );
+    const measured = await page.locator("#sgrid").evaluate((grid) => {
+      const lag = grid.querySelector(".shead .c-lag")!.getBoundingClientRect();
+      const now = grid.querySelector(".shead .c-now")!.getBoundingClientRect();
+      const sparks = [...grid.querySelectorAll(".shard .spark")].map((el) =>
+        Math.round(el.getBoundingClientRect().width),
+      );
+      const overlap =
+        lag.left < now.right &&
+        now.left < lag.right &&
+        lag.top < now.bottom &&
+        now.top < lag.bottom;
+      return {
+        overflow: grid.scrollWidth - grid.clientWidth,
+        lagWidth: Math.round(lag.width),
+        overlap,
+        sparks,
+      };
+    });
+    expect(measured.overflow, JSON.stringify(measured)).toBeLessThanOrEqual(0);
+    expect(measured.lagWidth, JSON.stringify(measured)).toBeGreaterThan(0);
+    expect(measured.overlap, JSON.stringify(measured)).toBe(false);
+    expect(measured.sparks, JSON.stringify(measured)).toHaveLength(8);
+    for (const width of measured.sparks) {
+      expect(width, JSON.stringify(measured)).toBeGreaterThanOrEqual(120);
+    }
+  },
+);
+
 test("a log's long line scrolls inside it on a phone", async ({ browser, serve }) => {
   const served = await serveExample(serve, "payment-retry");
   const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
@@ -457,3 +526,38 @@ test("a log's long line scrolls inside it on a phone", async ({ browser, serve }
   ).toBeGreaterThan(0);
   expect(await rootOverflow(page)).toBe(0);
 });
+
+test(
+  "payment-retry unpins its result card in short viewports",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    // In a landscape phone window, the result card scrolls with the page so the code
+    // listing stays tappable; upright, it stays sticky.
+    const served = await serveExample(serve, "payment-retry");
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 839, height: 316 } }),
+      served.url,
+    );
+    await page.locator("#retry-pr-28").scrollIntoViewIfNeeded();
+    await rendered(page);
+    expect(
+      await page.locator("#retry-pr-28").evaluate((line) => {
+        const r = line.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        );
+        return hit !== null && line.contains(hit);
+      }),
+    ).toBe(true);
+
+    // Control: an upright phone still keeps the compact result card pinned at the top.
+    const upright = await openPage(
+      await browser.newPage({ viewport: { width: 411, height: 806 } }),
+      served.url,
+    );
+    await upright.locator("#retry-pr-28").scrollIntoViewIfNeeded();
+    await rendered(upright);
+    await expect(upright.locator(".retry-result")).toHaveCSS("position", "sticky");
+  },
+);

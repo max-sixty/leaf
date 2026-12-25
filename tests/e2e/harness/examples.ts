@@ -92,7 +92,7 @@ export async function serveExample(
     }
     const patch = fs.readFileSync(path.join(REPO_ROOT, "examples", file), "utf8");
     const manifest = JSON.parse(
-      await runLeaf(["package", "run", "diff", "patch_manifest.py"], options.env, {
+      await runLeaf(["package", "run", "diff", "patch_manifest.ts"], options.env, {
         input: patch,
       }),
     ) as unknown;

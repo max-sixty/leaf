@@ -73,7 +73,7 @@ test(
       </fieldset>
     <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
-    <lf-playground-output>Narrow output</lf-playground-output>
+    <output name="summary">Narrow output</output>
   </lf-playground>
 </lf-group>
 

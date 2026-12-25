@@ -75,20 +75,6 @@ def written_anchors(page_dir, html, limit=40):
     return anchors
 
 
-PICTURE_PAGE = leaf_page(
-    "pictures",
-    """
-<h1 id="t">Pictures</h1>
-<p id="p">Two renderings, neither of them the page's own words.</p>
-<lf-diagram id="flow"><pre>
-graph LR
-  A --> B
-</pre></lf-diagram>
-<lf-code id="tree"><pre><code>feeders/
-  mount.py  +2 -2
-</code></pre></lf-code>
-""",
-)
 PART_DIAGRAM_PAGE = leaf_page(
     "diagram parts",
     """

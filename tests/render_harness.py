@@ -877,30 +877,6 @@ def back_gesture(page):
     page.keyboard.press("Escape")
 
 
-# The same arrangement for a test that holds the wire open with `page.route`, and the one
-# place the ledger is the wrong fact to state it over. The runtime counts a send as it
-# makes it, while the driver is handed the request over its own connection a beat later,
-# so `traffic.sends == 1` is already true while the route list is still empty and the
-# `held[0]` behind the wait raises IndexError on a machine loaded enough to lose that
-# beat. The same gap opens on a list of the requests the handler let through: the send is
-# counted before the route the handler would append even exists here. The list the test
-# goes on to read is what the wait belongs over, and `_until` cannot carry it: its only
-# wake-up is the ledger repainting, and a paused request paints nothing further, so a
-# route that lands after the send's paint would wait out the whole deadline. The browser's
-# own record already shows the send was made, so this repeats a driver call — the thing
-# that dispatches the route here — until the list has it.
-def long_press(page, point):
-    """Send what a touch engine sends as a press it holds becomes a long press, a
-    `contextmenu` at the finger, which Chromium's injected touch never sends. Says whether the page let the platform's menu
-    open."""
-    return page.evaluate(
-        """([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent(
-          'contextmenu', {bubbles: true, cancelable: true, composed: true,
-            pointerType: 'touch', clientX: x, clientY: y}))""",
-        [point["x"], point["y"]],
-    )
-
-
 # Design mode's legend, a box on each item the page names while the mode stands
 # (annotations/design.js): the mode as the page shows it.
 DESIGN_LEGEND = ".lf-legend-box"
@@ -943,6 +919,18 @@ def comparison_view(url):
     return "/api/view?" in url
 
 
+# The same arrangement for a test that holds the wire open with `page.route`, and the one
+# place the ledger is the wrong fact to state it over. The runtime counts a send as it
+# makes it, while the driver is handed the request over its own connection a beat later,
+# so `traffic.sends == 1` is already true while the route list is still empty and the
+# `held[0]` behind the wait raises IndexError on a machine loaded enough to lose that
+# beat. The same gap opens on a list of the requests the handler let through: the send is
+# counted before the route the handler would append even exists here. The list the test
+# goes on to read is what the wait belongs over, and `_until` cannot carry it: its only
+# wake-up is the ledger repainting, and a paused request paints nothing further, so a
+# route that lands after the send's paint would wait out the whole deadline. The browser's
+# own record already shows the send was made, so this repeats a driver call — the thing
+# that dispatches the route here — until the list has it.
 def holding(page, held, count, what):
     """Wait until `held` has collected `count` requests the route put there. Call it
     before reading the list, since the ledger counts a send before the route's
@@ -1177,17 +1165,6 @@ def accessible_tree(locator):
     no value."""
     with _accessibility(locator.page) as ax:
         return ax(locator=locator, subtree=True)
-
-
-def accessible_details(page, selector):
-    """The names of what the element `selector` names as its details."""
-    with _accessibility(page) as ax:
-        return [
-            ax(backendNodeId=related["backendDOMNodeId"])["name"]["value"]
-            for prop in ax(selector).get("properties", [])
-            if prop["name"] == "details"
-            for related in prop["value"].get("relatedNodes", [])
-        ]
 
 
 def plant_quiet_word(page, selector, holding):

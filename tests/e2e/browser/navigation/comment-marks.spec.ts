@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import {
+  accessibleDetails,
   expectCommentNotes,
-  openDevtools,
   openThreads,
   selectionField,
   writeField,
@@ -176,42 +176,6 @@ async function drawnPassage(page: Page, passage: readonly [string, string]) {
     .filter(([, d]) => d >= 0.85 * top)
     .reduce((a, b) => (counts.get(b[0])! > counts.get(a[0])! ? b : a))[0];
   return { ground, ink: unpack(inkKey) };
-}
-
-async function accessibleDetails(page: Page, selector: string): Promise<string[]> {
-  type AxNode = {
-    name?: { value?: string };
-    properties?: readonly {
-      name: string;
-      value?: { relatedNodes?: readonly { backendDOMNodeId: number }[] };
-    }[];
-  };
-  const cdp = await openDevtools(page);
-  try {
-    const { root } = (await cdp.send("DOM.getDocument")) as {
-      root: { nodeId: number };
-    };
-    const { nodeId } = (await cdp.send("DOM.querySelector", {
-      nodeId: root.nodeId,
-      selector,
-    })) as { nodeId: number };
-    const axTree = (params: Record<string, unknown>) =>
-      cdp.send("Accessibility.getPartialAXTree", {
-        ...params,
-        fetchRelatives: false,
-      }) as Promise<{ nodes: readonly AxNode[] }>;
-    const ids = ((await axTree({ nodeId })).nodes[0]?.properties ?? [])
-      .filter((p) => p.name === "details")
-      .flatMap((p) => p.value?.relatedNodes?.map((r) => r.backendDOMNodeId) ?? []);
-    return Promise.all(
-      ids.map(
-        async (backendNodeId) =>
-          (await axTree({ backendNodeId })).nodes[0]?.name?.value ?? "",
-      ),
-    );
-  } finally {
-    await cdp.detach();
-  }
 }
 
 const redrawBlocks = (page: Page, ids: readonly string[]) =>

@@ -7,9 +7,6 @@ from click.testing import CliRunner
 from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
-from render_cases_interaction import (
-    SUGGESTION_PAGE,
-)
 from render_cases_layout import (
     SHOT_SRC,
 )
@@ -178,24 +175,6 @@ def mark_point(page, name, index=0):
 def anchored_comment_box_quote(page):
     """The passage the anchored comment box's description names."""
     return page.locator("#lf-anchored-comment-box-quote").text_content()
-
-
-def mark_shows_beside_anchored_comment_box(page):
-    """Whether any of the anchored comment box's own mark is on screen and not behind the box. The mark
-    is the only thing naming the passage the box is about, so a box covering all of it is a
-    box about nothing — which no state may reach."""
-    return page.evaluate("""() => {
-        const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
-        const rects = [...(CSS.highlights.get('lf-pending') ?? [])]
-            .flatMap(r => [...r.getClientRects()])
-            .concat([...document.querySelectorAll('[data-lf-mark~=pending]')]
-                .map(e => e.getBoundingClientRect()));
-        const onScreen = (r) => r.right > 0 && r.left < innerWidth
-                             && r.bottom > 48 && r.top < innerHeight;
-        const behind = (r) => r.left >= box.left && r.right <= box.right
-                           && r.top >= box.top && r.bottom <= box.bottom;
-        return rects.some(r => onScreen(r) && !behind(r));
-    }""")
 
 
 # Every kind of destination the g sequence offers, on one page: the tests add comments, this
@@ -387,19 +366,6 @@ def actions(page_dir):
     return [e for e in events_model.read_events(page_dir) if e["kind"] == "action"]
 
 
-NESTED_SUGGESTION = (
-    SUGGESTION_PAGE.replace(
-        "<lf-new>Switch the north feeder to thistle in autumn.</lf-new>",
-        "<lf-new>Switch the north feeder to thistle in autumn."
-        '<lf-group id="blend-decision" label="Which seed blend?"><h2 id="blend-decision-h">Which seed blend?</h2>'
-        '<lf-options id="blend">'
-        '<lf-option id="blend-nyjer">Nyjer only</lf-option>'
-        '<lf-option id="blend-mixed">Mixed thistle</lf-option>'
-        "</lf-options></lf-group></lf-new>",
-    )
-    .replace('<p id="insert">', '<div id="insert">')
-    .replace("</lf-suggestion></p>\n<lf-board", "</lf-suggestion></div>\n<lf-board")
-)
 # A label a widget renders into a control it also built. The tab strip is the case with
 # nowhere else to say it: once the strip exists the panel heading stands down, so the
 # button is the panel's only name. Every word here is distinct, so a quote can only

@@ -8,7 +8,7 @@ import { openPanelThread, openThreads, textField } from "../../harness/actions.t
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -880,23 +880,7 @@ test("status hover trace uses a registered visual surface", async ({
   await expect(page.locator("#outer")).not.toHaveAttribute("data-lf-traced", "");
 
   const ink = await tokenColour(page, "--lf-target-trace-ink");
-  const drawn = await surface.evaluate((part) => {
-    const shapes = "path, rect, circle, ellipse, line, polyline, polygon";
-    const list = part.matches(shapes) ? [part] : [...part.querySelectorAll(shapes)];
-    return {
-      outline: getComputedStyle(part).outlineStyle,
-      strokes: list.map((shape) => {
-        const s = getComputedStyle(shape);
-        return [s.stroke, Number.parseFloat(s.strokeWidth)] as const;
-      }),
-    };
-  });
-  expect(drawn.outline, JSON.stringify(drawn)).toBe("none");
-  expect(drawn.strokes.length, JSON.stringify(drawn)).toBeGreaterThan(0);
-  expect(
-    drawn.strokes.every(([stroke, w]) => stroke === ink && w === 1.5),
-    JSON.stringify({ drawn, ink }),
-  ).toBe(true);
+  await expectDrawnIn(surface, ink, 1.5);
 
   await page.mouse.move(0, 0);
   await expect(page.locator("[data-lf-traced]")).toHaveCount(0);

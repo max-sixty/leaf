@@ -4,12 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { openPanelThread, PANEL_THREAD, undo } from "../../harness/actions.ts";
+import {
+  expectOpenThreads,
+  openPanelThread,
+  PANEL_THREAD,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdMatching,
   openPage,
@@ -56,8 +61,6 @@ const panelSettle = (p: Page) =>
   p.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)");
 const commentMarker = (p: Page) =>
   p.locator('.lf-margin-marker[data-lf-kinds="comment"]');
-const expectOpenThreads = (p: Page, count: number) =>
-  threadReading.waitFor("holdsOpenThreads", p, [count], { polling: PROBE_POLL_MS });
 
 async function letGoWithNothingInCardPlace(page: Page): Promise<void> {
   await page.waitForFunction(() => document.activeElement === document.body);

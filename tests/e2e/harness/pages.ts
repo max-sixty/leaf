@@ -250,3 +250,35 @@ export async function serveQuestions(
   });
   return served;
 }
+
+export const BOARD_PAGE = leafPage(
+  "board",
+  `
+<h1 id="h">Sprint</h1>
+<lf-board id="sprint">
+  <lf-column id="col-todo" label="Todo">
+    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>
+    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
+  </lf-column>
+  <lf-column id="col-done" label="Done"></lf-column>
+</lf-board>
+`,
+);
+
+/** A decision already made and acted on, its alternatives kept for the record. */
+export const SETTLED_PAGE = leafPage(
+  "settled",
+  `
+<h1 id="h">Session transport</h1>
+<p id="lede">Decided last week; open the row for the alternatives.</p>
+<section id="transport-decision"><h2>How should sessions travel?</h2>
+<lf-options id="transport" settled>
+  <lf-option id="opt-lax" label="Lax cookie" selected><strong>Lax cookie</strong> Host-only, set by the auth
+  origin, nothing for a script to read.</lf-option>
+  <lf-option id="opt-strict" label="Strict cookie"><strong>Strict cookie</strong> Tighter, but a session
+  started from an emailed link arrives logged out.</lf-option>
+  <lf-option id="opt-bearer" label="Bearer header"><strong>Bearer header</strong> Suits the mobile client;
+  puts the id where every script can read it.</lf-option>
+</lf-options></section>
+`,
+);

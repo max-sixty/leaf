@@ -1,18 +1,18 @@
 /** Reactions: one-press emoji on a passage, an item, or a reply, including
  *  multi-tab live SSE sync across independent watched browser contexts. */
 import type { Locator, Page } from "playwright/test";
-import type * as Focus from "../../in_page/focus.ts";
+import {
+  focus,
+  hintCode,
+  painted,
+  selectParagraph,
+} from "../browser/reactions/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, select, sending, told } from "../harness/waits.ts";
+import { openPage, sending, told } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const focus = inPage<typeof Focus>("tests/in_page/focus.js");
-
-const THREAD_MARKER = '.lf-margin-cluster .lf-margin-marker[data-lf-kinds~="comment"]';
 
 const TARGETS_PAGE = leafPage(
   "targets",
@@ -25,62 +25,6 @@ aria-label="sample"><rect x="2" y="2" width="236" height="56" fill="none"
 stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>
 `,
 );
-
-async function hintCode(page: Page, selector: string, hints: number): Promise<string> {
-  await page.keyboard.press("s");
-  await expect(page.locator(".lf-select-mode-hint")).toHaveCount(hints);
-  return page.evaluate((sel: string) => {
-    const target = document.querySelector(sel)?.getBoundingClientRect();
-    if (!target) throw new Error(`missing target ${sel}`);
-    const nearest = [
-      ...document.querySelectorAll<HTMLElement>(".lf-select-mode-hint"),
-    ].sort((a, b) => {
-      const ar = a.getBoundingClientRect();
-      const br = b.getBoundingClientRect();
-      return (
-        Math.hypot(ar.left - target.left, ar.top - target.top) -
-        Math.hypot(br.left - target.left, br.top - target.top)
-      );
-    })[0];
-    const code = nearest?.dataset["lfHintCode"];
-    if (!code) throw new Error("missing nearest hint code");
-    return code;
-  }, selector);
-}
-
-function readPainted(page: Page) {
-  return page.evaluate((markerSelector: string) => {
-    const mark = CSS.highlights.get("lf-mark");
-    const washed = mark
-      ? [...mark].map((range) => range.toString().replace(/\s/g, "")).join("")
-      : "";
-    const threads = [...document.querySelectorAll<HTMLElement>(markerSelector)].map(
-      (marker) =>
-        marker.closest<HTMLElement>("[data-lf-margin-for]")?.dataset["lfMarginFor"] ??
-        "",
-    );
-    const projected = document.querySelectorAll("[data-lf-mark]").length;
-    return { washed, threads, projected };
-  }, THREAD_MARKER);
-}
-
-async function painted(page: Page, expectedThreads: readonly string[]) {
-  await expect
-    .poll(async () => (await readPainted(page)).threads)
-    .toEqual(expectedThreads);
-  return readPainted(page);
-}
-
-async function selectParagraph(page: Page, selector: string): Promise<void> {
-  const box = await page.locator(selector).boundingBox();
-  if (!box) throw new Error(`missing bounding box for ${selector}`);
-  await select(
-    page,
-    [box.x + 4, box.y + 6],
-    [box.x + box.width - 8, box.y + box.height - 6],
-    16,
-  );
-}
 
 async function openPicker(tab: Page): Promise<Locator> {
   await selectParagraph(tab, "#how-store");

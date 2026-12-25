@@ -352,30 +352,6 @@ SUGGESTION_PAGE = leaf_page(
 </lf-board>
 """,
 )
-# All three shapes, because what says "nobody has decided this" differs in each and
-# only one of them has a second half to lean on. A replace shows the pair, an insert
-# shows a tint against the prose around it, and a pending deletion is a struck line
-# with an empty margin beside it — which is also exactly what a deletion looks like
-# once it has happened.
-PROPOSED_PAGE = leaf_page(
-    "proposed",
-    """
-<h1 id="h">Feeder notes</h1>
-<p id="replace">The camera survey found two dead zones.
-  <lf-suggestion id="sug-replace">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
-  </lf-suggestion></p>
-<p id="insert">Seed mix stays through the migration.
-  <lf-suggestion id="sug-insert">
-    <lf-new>Switch the north feeder to thistle in autumn.</lf-new>
-  </lf-suggestion></p>
-<p id="delete">The heater runs from the porch circuit.
-  <lf-suggestion id="sug-delete">
-    <lf-old>Check the thermostat every Sunday.</lf-old>
-  </lf-suggestion></p>
-""",
-)
 # Every animation the page starts, held at time zero so a test can read it rather than
 # race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
 # started synchronously inside the gesture that causes it, and the floating panel's own

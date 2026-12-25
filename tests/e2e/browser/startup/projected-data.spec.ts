@@ -27,6 +27,7 @@ import {
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
+  fetchWholeState,
   openPage,
   panelView,
   readTraffic,
@@ -193,12 +194,10 @@ test("a comment on external data outdates on change, and stale event responses s
 
   let crossed = false;
   await page.route("**/api/state*", async (route) => {
-    const headers = { ...route.request().headers() };
-    delete headers["leaf-held-basis"];
-    const response = await route.fetch({ headers });
-    const state = (await response.json()) as Parameters<
-      typeof StartupProjectedData.crossWithNoted
-    >[0];
+    const { response, body: state } =
+      await fetchWholeState<Parameters<typeof StartupProjectedData.crossWithNoted>[0]>(
+        route,
+      );
     const overtaken = await startupProjectedData.call("crossWithNoted", page, state);
     if (overtaken) crossed = true;
     await route.fulfill({ status: response.status(), json: overtaken ?? state });

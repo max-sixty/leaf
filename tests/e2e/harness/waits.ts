@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
 import {
+  type APIResponse,
   type BrowserContext,
   expect,
   type Frame,
@@ -406,6 +407,22 @@ export async function holdFetches(
       });
     }
   }
+}
+
+/** Fetch a held state read, or a held event with the state its answer carries, as a
+ *  whole reading, where the page's own request asks for a patch against the reading it
+ *  holds (`leaf-held-basis`). `postData` replaces the request's body. */
+export async function fetchWholeState<T>(
+  route: Route,
+  postData?: string,
+): Promise<{ response: APIResponse; body: T }> {
+  const headers = { ...route.request().headers() };
+  delete headers["leaf-held-basis"];
+  const response = await route.fetch({
+    headers,
+    ...(postData === undefined ? {} : { postData }),
+  });
+  return { response, body: (await response.json()) as T };
 }
 
 /** Intercept matching requests on `page` in arrival order so the caller can inspect,

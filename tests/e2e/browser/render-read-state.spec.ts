@@ -18,6 +18,7 @@ import { PROBE_POLL_MS, REPO_ROOT } from "../harness/session.ts";
 import {
   holdMatching,
   oneFrame,
+  fetchWholeState,
   openPage,
   panelSettled,
   panelTab,
@@ -269,19 +270,16 @@ test("automatic read refusal keeps message unread", async ({
   await expect.poll(() => held.length).toBe(1);
 
   const req = held.pop()!;
-  const headers = { ...req.request().headers() };
-  delete headers["leaf-held-basis"];
-  const response = await req.fetch({
-    headers,
-    postData: JSON.stringify({
+  const { response, body: answer } = await fetchWholeState<{
+    final: boolean;
+    state: { taken: number };
+  }>(
+    req,
+    JSON.stringify({
       kind: "read",
       messages: [{ message: "missing", version: "missing" }],
     }),
-  });
-  const answer = (await response.json()) as {
-    final: boolean;
-    state: { taken: number };
-  };
+  );
   expect(response.status()).toBe(400);
   expect(answer.final).toBe(true);
   await req.fulfill({ response });

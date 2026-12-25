@@ -2,28 +2,12 @@
 import type { Locator } from "playwright/test";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { SETTLED_PAGE } from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { compareWith, openPage, select, sending } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const SETTLED_PAGE = leafPage(
-  "settled",
-  `
-<h1 id="h">Session transport</h1>
-<p id="lede">Decided last week; open the row for the alternatives.</p>
-<section id="transport-decision"><h2>How should sessions travel?</h2>
-<lf-options id="transport" settled>
-  <lf-option id="opt-lax" label="Lax cookie" selected><strong>Lax cookie</strong> Host-only, set by the auth
-  origin, nothing for a script to read.</lf-option>
-  <lf-option id="opt-strict" label="Strict cookie"><strong>Strict cookie</strong> Tighter, but a session
-  started from an emailed link arrives logged out.</lf-option>
-  <lf-option id="opt-bearer" label="Bearer header"><strong>Bearer header</strong> Suits the mobile client;
-  puts the id where every script can read it.</lf-option>
-</lf-options></section>
-`,
-);
 
 const SETTLED_QUESTION_PAGE = leafPage(
   "question",

@@ -434,7 +434,11 @@ def build(out: Path, run: Callable, *, assets: Path | None = None) -> None:
     """Build one site from the pinned assets, or from a draft asset tree."""
     assets = assets or pinned_assets()
     publish_pages(out, run, assets, include_products=True)
-    shutil.copy(assets / FILM, asset_site(out))
+    film = Path(shutil.copy(assets / FILM, asset_site(out)))
+    # The Worker sends the film in parts and can't ask the asset server for its size.
+    (asset_site(out) / "_headers").write_text(
+        f"/{film.name}\n  Leaf-File-Size: {film.stat().st_size}\n", encoding="utf-8"
+    )
     check_links(out)
 
 

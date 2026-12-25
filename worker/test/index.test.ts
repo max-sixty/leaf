@@ -1345,15 +1345,20 @@ describe("product-site delivery", () => {
 
   it.each([
     [null, 200, "0123456789", null],
+    ["bytes=0-", 206, "0123456789", "bytes 0-9/10"],
     ["bytes=0-1", 206, "01", "bytes 0-1/10"],
+    ["bytes=2-6", 206, "23456", "bytes 2-6/10"],
     ["bytes=4-", 206, "456789", "bytes 4-9/10"],
     ["bytes=8-99", 206, "89", "bytes 8-9/10"],
     ["bytes=10-", 200, "0123456789", null],
   ])(
     "sends the part of the film that %s asks for",
     async (range, status, body, part) => {
-      const film = new Response("0123456789", {
-        headers: { "Content-Type": "video/mp4", "Content-Length": "10" },
+      const chunks = ["012", "345", "678", "9"].map((text) =>
+        new TextEncoder().encode(text),
+      );
+      const film = new Response(ReadableStream.from(chunks), {
+        headers: { "Content-Type": "video/mp4", "Leaf-File-Size": "10" },
       });
       const env = environment({
         ASSETS: { fetch: async () => film } as unknown as Fetcher,

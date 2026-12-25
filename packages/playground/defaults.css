@@ -761,6 +761,7 @@ lf-playground[controls] > .lf-playground-pictures {
   lf-playground[controls="rail"]
     > form:first-of-type:has([data-lf-playground-aimed-at])
     ~ .lf-playground-pictures {
+    position-anchor: --lf-playground-setting;
     inset: anchor(--lf-playground-setting top) anchor(--lf-playground-form left) auto
       var(--lf-sp-2);
     justify-self: end;

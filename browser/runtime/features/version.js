@@ -89,6 +89,7 @@ import {
   authoredRootOf,
   pageSourceAtom,
   pageSourceDrawn,
+  sealed,
   sourceParentsOf,
 
 
@@ -219,6 +220,9 @@ export function captureInitialDocument() {
     declared.innerHTML = root.innerHTML;
     copy.prepend(declared);
   }
+  inert.head.replaceChildren(
+    ...[...document.head.children].map((node) => inert.importNode(node, true)),
+  );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     source,
@@ -267,11 +271,24 @@ async function authoredDocument(url        , signal              ) {
   return parsed;
 }
 
-/** The page as its author wrote it, inert, with the scripts and styles a frame needs to run
- *  it apart from this one (as its `srcdoc`) and none of Leaf's own scripts, so nothing in
- *  that frame reaches this page or its log. Leaf's elements stay undrawn there. */
-export async function authoredPage()                    {
-  const page = await authoredDocument("/");
+
+
+
+
+
+
+/** The revision showing, as its author wrote it: `<body>` in a document of its own whose
+ *  `<html>` and head are that revision's too (`source`), the head's nodes it brought
+ *  (`headNodes`), and the delivery root removed when comparing it with the next (`root`).
+ *  `Versions` alone writes it, as it starts and as it installs each revision. */
+const shownRevision = Atom.make                      (null).pipe(Atom.keepAlive);
+
+/** The revision showing as its author wrote it, inert, with the scripts and styles a
+ *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
+ *  scripts, so nothing in that frame reaches this page or its log. Leaf's elements stay
+ *  undrawn there. */
+export function authoredPage(get          )           {
+  const page = get(shownRevision) .source.ownerDocument.cloneNode(true)            ;
   for (const script of page.querySelectorAll(
     'script[data-lf-runtime]:not([type="importmap"])',
   ))
@@ -333,7 +350,7 @@ function reviseAttributes(
 function activateHead(
   doc          ,
   revision                ,
-  authoredHeadNodes              ,
+  authoredHeadNodes                      ,
   sheets                          ,
 ) {
   const leaving = [...authoredHeadNodes];
@@ -871,16 +888,15 @@ export class Versions extends Context.Service                           ()(
           comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
         );
 
-        // The revision showing, as its author wrote it: `<body>` in a document of its own
-        // whose `<html>` holds that revision's attributes too (`source`), the head's
-        // nodes it brought (`headNodes`), and the delivery root removed when comparing
-        // it with the next (`root`), beside every root a revision has been served from.
-        let shown = {
+        const shown = () => registry.get(shownRevision) ;
+        const show = (next               ) => registry.set(shownRevision, sealed(next));
+        show({
           source: initialDocument.source,
           headNodes: initialDocument.authoredHeadNodes,
           root: layerRoot(document),
-        };
-        const seenAssetRoots           = shown.root ? [shown.root] : [];
+        });
+        // Every root a revision has been served from.
+        const seenAssetRoots           = [shown().root].filter((root) => root !== null);
         // The newest revision's document, loading or loaded (`RevisionSource`).
         let arriving
 
@@ -910,7 +926,7 @@ export class Versions extends Context.Service                           ()(
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
-          const held = [...shown.headNodes];
+          const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll                 (PAGE_SHEET)];
           const sheets = yield* Effect.forEach(
             links.filter((link) => !held.some((node) => node.isEqualNode(link))),
@@ -950,7 +966,7 @@ export class Versions extends Context.Service                           ()(
           const view = continuity.captureView();
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
-          const outgoing = shown;
+          const outgoing = shown();
           const outgoingNodes = registry.get(pageSourceAtom);
           const source = pageDocument(doc);
           const carry = captureCarry(live, outgoing.source);
@@ -1019,10 +1035,10 @@ export class Versions extends Context.Service                           ()(
                 "data-lf-layout",
                 doc.documentElement.getAttribute("data-lf-layout"),
               );
-              shown = {
+              show({
                 ...outgoing,
                 headNodes: activateHead(doc, target, outgoing.headNodes, sheets),
-              };
+              });
               // The revision holds its region until the root says it has drawn the
               // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
               // sync Scheduler, in the task of the root's flush, so `placeAgain` and the
@@ -1049,7 +1065,7 @@ export class Versions extends Context.Service                           ()(
                 carry,
                 currentIntent.handoff,
               );
-              shown = { ...shown, source, root: layerRoot(doc) };
+              show({ ...shown(), source, root: layerRoot(doc) });
             }),
             land: () =>
               continuity.landContinuity(async () => {
@@ -1188,7 +1204,7 @@ export class Versions extends Context.Service                           ()(
           return () => {
             if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
-              held: shown.root,
+              held: shown().root,
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
@@ -1227,7 +1243,7 @@ export class Versions extends Context.Service                           ()(
           installArrival: continuity.installArrival,
           captureView: continuity.captureView,
           captureControls: () =>
-            continuity.departing(pageState(pageDocument(), shown.source)),
+            continuity.departing(pageState(pageDocument(), shown().source)),
         };
       }),
     );

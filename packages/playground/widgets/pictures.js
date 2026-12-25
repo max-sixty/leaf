@@ -7,9 +7,9 @@
  * finds what differs between them and shows that part of each, all at one scale: as large
  * as fits, and never larger than life. It shows nothing where they all look the same. */
 
-import { hasArea, shifted, union } from "/runtime/lib/rect.js";
+import { clamp, hasArea, shifted, union } from "/runtime/lib/rect.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { authoredPage } from "/runtime/widget-api.js";
+import { contentsRects } from "/runtime/lib/shown-box.js";
 
 
 
@@ -32,23 +32,24 @@ const STILL = `
 // Firefox each run and compare this many in about 0.2 s, soon enough to answer an aim.
 const MOST = 6000;
 
-/** The page, run again in each of `frames`, with `host` as wide as it stands. None where
+/** `page`, run in each of `frames`, with `host` as wide as it stands. None where
  *  no copy could show the preview: Leaf's own elements are drawn by its modules, which no
- *  copy runs, and a page too big would take too long to run for each. */
-export async function openPages(
+ *  copy runs, a frame would load again in each, and a page too big would take too long to
+ *  run for each. */
+export function openPages(
+  page          ,
   host             ,
   frames                        ,
 )                         {
+  const own = page.getElementById(host.id);
   if (
-    host.querySelector("iframe") ||
-    [...host.querySelectorAll(":not(form *)")].some(({ localName }) =>
-      localName.startsWith("lf-"),
+    !own ||
+    page.querySelectorAll("*").length * frames.length > MOST ||
+    [...host.querySelectorAll(":not(form *)")].some(
+      (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
     )
   )
-    return [];
-  const page = await authoredPage();
-  const own = page.getElementById(host.id);
-  if (!own || page.querySelectorAll("*").length * frames.length > MOST) return [];
+    return Promise.resolve([]);
   own.style.cssText += `;margin-inline: 0; inline-size: ${host.offsetWidth}px;`;
   // What Leaf and the user have set on the root, such as the colour scheme.
   for (const { name, value } of document.documentElement.attributes)
@@ -85,15 +86,14 @@ const boxesOf = (
   contents                          = () => false,
 ) =>
   nodes.map((node, at)      => {
-    const inside = document.createRange();
-    inside.selectNodeContents(node);
     const { x, y } = corners[at] ;
-    return shifted((contents(at) ? inside : node).getBoundingClientRect(), -x, -y);
+    const box = contents(at) ? union(contentsRects(node)) : null;
+    return shifted(box ?? node.getBoundingClientRect(), -x, -y);
   });
 
 const PAINT = (
-  "color background-color background-image border-top-color border-top-style " +
-  "border-left-color border-radius box-shadow outline opacity visibility " +
+  "color background-color background-image border-color border-style border-width " +
+  "border-radius box-shadow outline outline-offset opacity visibility " +
   "font-family font-size font-weight font-style letter-spacing text-transform " +
   "text-align text-decoration-line transform filter object-fit fill stroke " +
   "stroke-width stroke-dasharray d content"
@@ -270,13 +270,15 @@ export function hang(
   );
   // The window on each copy: about the middle of what changes, and within the preview.
   const [across, down] = [wide / scale, tall / scale];
-  const x = Math.max(
+  const x = clamp(
+    (part.left + part.right - across) / 2,
     whole.left,
-    Math.min((part.left + part.right - across) / 2, whole.right - across),
+    whole.right - across,
   );
-  const y = Math.max(
+  const y = clamp(
+    Math.min((part.top + part.bottom - down) / 2, part.top - ROOM),
     whole.top,
-    Math.min((part.top + part.bottom - down) / 2, part.top - ROOM, whole.bottom - down),
+    whole.bottom - down,
   );
   for (const [at, copy] of copies.entries()) {
     const page = copy.ownerDocument.defaultView ;

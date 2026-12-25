@@ -29,7 +29,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlSubscription,
   Mount,
   Option,
   Queue,
@@ -59,6 +58,7 @@ import {
 import {
   afterPresentation,
   agentName,
+  authoredPage,
   drawnFrom,
   onPress,
   PresentCopy,
@@ -72,7 +72,13 @@ import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 import { drawInline } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
-import { aims, placedTip, tooltip } from "/runtime/lib/tooltip.js";
+import {
+  aims,
+  nextTurn,
+  placedTip,
+  StandingTooltips,
+  tooltip,
+} from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -466,7 +472,7 @@ const reading = (
         const frames = [
           ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
         ];
-        const copies = await openPages(host, frames);
+        const copies = await openPages(authoredPage(get), host, frames);
         // The user may have gone on to another setting.
         if (!frames.every(({ isConnected }) => isConnected)) return;
         const standing = values();
@@ -492,7 +498,11 @@ const reading = (
             copy.setAttribute(name, value);
           for (const [name, value] of Object.entries(properties))
             copy.style.setProperty(name, value);
+          // A script may draw from those attributes, as it hears that Leaf has drawn the
+          // page or in an observer, which hears of them before the next line.
+          copy.ownerDocument.dispatchEvent(new Event("lf-page-interface"));
         }
+        await null;
         send(Message.Pictured({ shows: copies.length > 0 && hang(frames, copies) }));
       };
 
@@ -712,7 +722,7 @@ const reading = (
             void picture(aimed).catch((error: unknown) => {
               // Such as a canvas that holds another site's picture, which can't be read.
               reportError(error);
-              send(Message.Pictured({ shows: false }));
+              if (same(args.outcomes, aimed)) send(Message.Pictured({ shows: false }));
             });
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           shown = next.mine;
@@ -892,7 +902,13 @@ const tipping = (host: HTMLElement) =>
       const setting =
         option && within(host, option) && drawnFrom(option.parentElement!);
       return Message.AimedOption({
-        tip: setting ? { setting: setting.key, option: drawnFrom(option)!.key } : null,
+        tip: setting
+          ? {
+              setting: setting.key,
+              option: drawnFrom(option)!.key,
+              turn: nextTurn(),
+            }
+          : null,
       });
     }),
   );
@@ -1082,8 +1098,13 @@ const sentIn = (state: WidgetState | undefined): Values | null => {
 const Props = Schema.Struct(widgetProps);
 type Props = typeof Props.Type;
 
-// The option the user aims at, and its setting, by the keys of the author's nodes.
-const Tip = Schema.Struct({ setting: Schema.String, option: Schema.String });
+// The option the user aims at, and its setting, by the keys of the author's nodes, and its
+// turn among the page's tooltips.
+const Tip = Schema.Struct({
+  setting: Schema.String,
+  option: Schema.String,
+  turn: Schema.Number,
+});
 
 const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
@@ -1107,6 +1128,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { query: Schema.String, time: Schema.Number },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
+  /** Escape, a press or another tooltip puts away one whose turn is before `below`. */
+  PutAway: { below: Schema.Number },
   /** Whether the pictures of the setting aimed at show a difference. */
   Pictured: { shows: Schema.Boolean },
   /** The form was submitted by the button at `button`, or by Enter in a field, when the
@@ -1158,6 +1181,8 @@ const Model = Schema.Struct({
   pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
+  /** The setting whose pictures or words were put away, until the user aims elsewhere. */
+  away: Schema.NullOr(Schema.String),
   /** Whether the pictures of the setting aimed at show a difference, once drawn. */
   pictured: Schema.NullOr(Schema.Boolean),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
@@ -1371,7 +1396,15 @@ export const Playground = Html.component({
   props: Props,
   model: Model,
   message: Message,
-  reads: { agent: AgentName },
+  reads: {
+    agent: AgentName,
+    putAway: {
+      provider: StandingTooltips,
+      optional: true,
+      report: ({ tip, pictured }) => (pictured && tip?.turn) || 0,
+      onChange: (below) => Message.PutAway({ below }),
+    },
+  },
 }).make({
   init: ({ props }) => {
     const unsent = props.kept?.unsent;
@@ -1389,6 +1422,7 @@ export const Playground = Html.component({
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
       tip: null,
+      away: null,
       pictured: null,
       deck: null,
     };
@@ -1482,10 +1516,17 @@ export const Playground = Html.component({
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     // Every option of a setting has the same pictures.
     AimedOption: ($, { tip }) =>
-      $.evolve({
-        tip,
-        pictured: tip?.setting === $.model.tip?.setting ? $.model.pictured : null,
-      }),
+      tip && tip.setting === $.model.away
+        ? $
+        : $.evolve({
+            tip,
+            away: null,
+            pictured: tip?.setting === $.model.tip?.setting ? $.model.pictured : null,
+          }),
+    PutAway: ($, { below }) => {
+      const { tip } = $.model;
+      return tip && tip.turn < below ? $.evolve({ tip: null, away: tip.setting }) : $;
+    },
     Pictured: ($, { shows }) => $.evolve({ pictured: shows }),
     // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
@@ -1566,15 +1607,6 @@ export const Playground = Html.component({
       () => Stream.make(Message.ReadLog()),
     ),
     !props.exhibit && model.unsent && leaving,
-    model.tip &&
-      model.pictured !== false &&
-      HtmlSubscription.shortcuts([
-        {
-          key: "Escape",
-          message: Message.AimedOption({ tip: null }),
-          whileTyping: true,
-        },
-      ]),
   ],
   view: (h, model) => {
     const { props } = h;
@@ -1902,7 +1934,7 @@ export const Playground = Html.component({
                     side: "bottom",
                     hoverable: true,
                     detail: [drawInline(h, sourceInline(small))],
-                    dismissed: Message.AimedOption({ tip: null }),
+                    dismissed: Message.PutAway({ below: Infinity }),
                   }),
               ]),
           }),

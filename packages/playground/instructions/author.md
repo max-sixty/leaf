@@ -17,9 +17,10 @@ rather than a `<select>`. Name an option in a few words, and put what it means o
 in a `<small>` after them, in plain words, which stands under its name on a touch screen.
 The example of `lf-playground` has all of these.
 
-As the reader points at an option, they see a picture of the preview with each option of
-its setting, over the options' words. Where they would judge one option better large than
-all of them small, as among many options or fine differences, write
+With `controls`, as the reader points at an option, they see a picture of the preview with
+each option of its setting, over the options' words. A preview that shows a Leaf widget or
+a frame has no pictures, only the words. Where the reader would judge one option better
+large than all of them small, as among many options or fine differences, write
 `data-pictures="one"` on the setting's `<fieldset>`: they see the one they point at,
 beside the one that stands.
 
@@ -55,9 +56,9 @@ CSS can draw a preview from `--lf-playground-field-NAME` and
 `data-lf-playground-field-NAME` on `lf-playground`; a name may have hyphens. A script
 draws once as it starts and again on the form's `input` event, which Leaf also sends
 when it fills a field in. Draw at once: Leaf compares the pictures of a setting's
-options as soon as each is set. Fill a field as the script starts, before any `await`, `fetch` or timer,
-for example from JSON in the page. A value a script sets later counts as the reader's
-edit, and replaces theirs after a reload.
+options as soon as each is set. Fill a field as the script starts, before any `await`,
+`fetch` or timer, for example from JSON in the page. A value a script sets later counts
+as the reader's edit, and replaces theirs after a reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change: a preview that changes height moves what

@@ -26,7 +26,6 @@ type SampleSize = { height: number | null };
 export type SampleReady = SampleSize & { block: boolean };
 export type SampleCrop = { x: number; y: number; width: number; height: number };
 export type SampleCommands = {
-  "restore-current-location": { detail: NoDetail; result: boolean };
   image: { detail: SampleCrop; result: PageImage };
   window: { detail: { window: boolean }; result: SampleSize };
   thread: { detail: { id: string; surface?: "page" | "panel" }; result: boolean };
@@ -115,7 +114,6 @@ export type SampleHost = {
     type: K,
     callback: (detail: SampleNotices[K]) => unknown,
   ) => () => void;
-  restoreCurrentLocation: () => Promise<boolean>;
   showThread: (
     id: string,
     options: { signal: AbortSignal; surface?: "page" | "panel" },

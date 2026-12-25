@@ -162,7 +162,8 @@ const SPELLED =
 interface ChromeTestWindow extends Window {
   __lfFavicon?: Element | null;
   __lfRoots?: WeakMap<Element, ShadowRoot>;
-  __cover?: (height: number) => void;
+  __cover?: (height: number, panned?: number) => void;
+  __pinch?: (scale: number) => void;
   __releaseLate?: boolean;
   __revealed?: string;
   __laterRan?: boolean;
@@ -1839,13 +1840,6 @@ for (const [keyboard, cases] of [
           const box = (await field.boundingBox())!;
           expect(box.y).toBeGreaterThanOrEqual(0);
           expect(box.y + box.height).toBeLessThanOrEqual(367);
-          if (keyboard === "stands over the page") {
-            await page.evaluate(() => (window as ChromeTestWindow).__cover!(247));
-            await writeField(field, "One line more.\n".repeat(14));
-            await rendered(page);
-            const grown = (await field.boundingBox())!;
-            expect(grown.y + grown.height).toBeLessThanOrEqual(367);
-          }
         });
       }
     },
@@ -2001,6 +1995,13 @@ test(
     expect(reply!.y + reply!.height).toBeLessThanOrEqual(367);
     expect(reply!.y - shown!.y).toBeGreaterThan(60);
 
+    // Turned on its side and back, the phone leaves the window moved up behind the keyboard.
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(347, 200));
+    await rendered(page);
+    expect((await page.locator(PANEL).boundingBox())!.y).toBeGreaterThanOrEqual(200);
+    expect(await field.boundingBox()).toMatchObject({ y: reply!.y + 200 });
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
+
     // The keyboard's Done takes focus first, then the keyboard goes.
     await field.evaluate((node) => (node as HTMLElement).blur());
     await rendered(page);
@@ -2060,6 +2061,36 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await page.setViewportSize({ width: 402, height: 714 });
     await staysClearAbove(384);
+  },
+);
+
+test(
+  "turning a phone leaves a page's own text box in view",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const words = `<p>${"The roof was felted in 2009 and patched twice since. ".repeat(3)}</p>`;
+    const served = await serve(
+      leafPage(
+        "Roof",
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="4"></textarea>${words.repeat(12)}`,
+      ),
+    );
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const field = page.locator("#own");
+    await field.evaluate((node) =>
+      scrollBy(0, node.getBoundingClientRect().top - 250),
+    );
+    await rendered(page);
+    await field.tap();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await page.setViewportSize({ width: 874, height: 402 });
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(284));
+    await expect
+      .poll(async () => {
+        const { y, height } = (await field.boundingBox())!;
+        return y >= 0 && y + height <= 118;
+      })
+      .toBe(true);
   },
 );
 
@@ -2178,7 +2209,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
 }
 
 test(
-  "a box stays above Safari's bar once its height stops counting it",
+  "the panel stands on the keyboard as it changes height",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const page = await openIphoneWithKeyboard(
@@ -2188,26 +2219,131 @@ test(
     const field = page
       .locator(".lf-floating-panel leaf-text")
       .filter({ visible: true });
-    const foot = () =>
-      page.evaluate(
-        () =>
-          document.querySelector(".lf-floating-panel")!.getBoundingClientRect().bottom,
-      );
+    const standsOn = (height: number) =>
+      expect
+        .poll(async () => {
+          const { y, height: tall } = (await page.locator(PANEL).boundingBox())!;
+          return height - y - tall;
+        })
+        .toBeCloseTo(gap, 0);
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    const rest = (await page.locator(PANEL).boundingBox())!;
+    const gap = 714 - rest.y - rest.height;
     await field.tap();
     await expect(field).toBeFocused();
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
-    await expect.poll(foot).toBeLessThanOrEqual(384);
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(230));
+    // The letters, the taller emoji, and the letters again.
+    for (const height of [330, 385, 330]) {
+      await cover(height);
+      await standsOn(714 - height);
+    }
+    await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1.7));
     await rendered(page);
-    await rendered(page);
-    expect(await foot()).toBeLessThanOrEqual(384);
-    await page.setViewportSize({ width: 714, height: 402 });
-    await expect.poll(foot).toBeLessThanOrEqual(172);
+    await standsOn(384);
+    await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1));
+    await page.setViewportSize({ width: 874, height: 402 });
+    await cover(230);
+    await standsOn(172);
     await page.setViewportSize({ width: 402, height: 714 });
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
-    await expect.poll(foot).toBeGreaterThan(360);
+    await cover(330);
+    await standsOn(384);
+    await cover(0);
+    await standsOn(714);
+  },
+);
+
+test(
+  "a panel over a seat the keyboard covers stands on the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Phone",
+        `<h1>Phone</h1>${"<p>One line.</p>".repeat(40)}
+<footer style="position: sticky; bottom: 0"><lf-leaf-icon></lf-leaf-icon></footer>`,
+      ),
+    );
+    const root = appendComment(served, "Which run was that?");
+    for (let turn = 0; turn < 6; turn += 1)
+      appendAgentReply(served, root, `Turn ${turn}. ${"It ran twice. ".repeat(12)}`);
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    await openPanelThread(page, root);
+    const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
+    const seated = (await page.locator(PANEL).boundingBox())!;
+    await reply.tap();
+    for (const [height, width, covered] of [
+      [714, 402, 330],
+      [402, 874, 284],
+      [714, 402, 330],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), covered);
+      await expect
+        .poll(async () => {
+          const { y, height: tall } = (await page.locator(PANEL).boundingBox())!;
+          return y >= 0 && y + tall <= height - covered;
+        })
+        .toBe(true);
+      const { y, height: tall } = (await reply.boundingBox())!;
+      expect(y + tall).toBeLessThanOrEqual(height - covered);
+    }
+    await reply.evaluate((node) => (node as HTMLElement).blur());
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
-    await expect.poll(foot).toBeGreaterThan(600);
+    await expect.poll(() => page.locator(PANEL).boundingBox()).toEqual(seated);
+  },
+);
+
+test(
+  "a phone on its side shows the words being typed in a thread",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const root = appendComment(served, "Which run was that?");
+    for (let turn = 1; turn < 6; turn += 1)
+      served.appendEvent({
+        kind: "reply",
+        author: turn % 2 ? "agent" : "user",
+        parent: root,
+        text: `Turn ${turn} is here. ${"It ran twice. ".repeat(6)}`,
+      });
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const thread = await openPanelThread(page, root);
+    const turnOver = async () => {
+      await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+      await rendered(page);
+      await page.setViewportSize({ width: 874, height: 402 });
+      await page.evaluate(() => (window as ChromeTestWindow).__cover!(284));
+      await rendered(page);
+      await rendered(page);
+    };
+    const inSight = (field: Locator) =>
+      field.evaluate((node) => {
+        const { left, top, bottom } = (node as unknown as { caretBox: DOMRect })
+          .caretBox;
+        return (
+          top >= 0 &&
+          bottom <= 118 &&
+          node.contains(document.elementFromPoint(left, (top + bottom) / 2))
+        );
+      });
+
+    const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
+    await reply.tap();
+    await writeField(reply, "Both.");
+    await turnOver();
+    await expect.poll(() => inSight(reply)).toBe(true);
+
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
+    await page.setViewportSize({ width: 402, height: 714 });
+    await reply.evaluate((node) => (node as HTMLElement).blur());
+    await rendered(page);
+    const message = thread.locator(".lf-msg").nth(4);
+    await message.locator(".lf-msg-edit").tap();
+    const rewrite = message.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+    await turnOver();
+    await expect.poll(() => inSight(rewrite)).toBe(true);
+    await expect(message.locator(".lf-msg-edit-save")).toBeInViewport({ ratio: 1 });
   },
 );
 
@@ -2325,38 +2461,6 @@ test(
     const comment = await tapped(beside);
     expect(comment.taken.middle).toBeCloseTo(middle, 0);
     expect(comment.drawn.middle).toBeCloseTo(comment.rest.middle, 0);
-  },
-);
-
-test(
-  "a comment's thread opens where Safari misreports the keyboard",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const page = await openIphoneWithKeyboard(
-      browser,
-      (
-        await serve(
-          leafPage("Phone", '<h1>Phone</h1><p id="words">The kiln held its heat.</p>'),
-        )
-      ).url,
-    );
-    await page
-      .locator("#words")
-      .evaluate((node) => getSelection()!.selectAllChildren(node));
-    await selectionField(page).tap();
-    const field = page.locator(".lf-anchored-comment-box leaf-text");
-    await expect(field).toBeFocused();
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
-    await rendered(page);
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(230));
-    await writeField(
-      field,
-      "Did it hold through the second firing as well? ".repeat(6),
-    );
-    await page.locator(".lf-anchored-comment-box .lf-compose-submit").tap();
-    const view = page.locator(".lf-floating-panel .lf-fp-view");
-    await expect(view).toBeFocused();
-    await expect(view).toContainText("Did it hold");
   },
 );
 

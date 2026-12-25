@@ -92,7 +92,11 @@
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
-    --lf-fp-room: calc(100dvh - var(--lf-head-room) - var(--lf-safe-bottom));
+    /* Safari can pan the window up behind the keyboard, which brings its foot into view
+       and takes as much off its head. */
+    --lf-fp-room: calc(
+      min(100dvh - var(--lf-safe-bottom), var(--lf-fp-shown)) - var(--lf-head-room)
+    );
     --lf-fp-gap: var(--lf-floating-gap);
     bottom: calc(var(--lf-fp-gap) + var(--lf-safe-bottom));
     --lf-fp-left: clamp(
@@ -193,6 +197,17 @@
   }
   .lf-fp-inner > :not(.lf-fp-opened) {
     flex-shrink: 0;
+  }
+  /* On a phone held sideways the keyboard leaves about 120px, which a message being
+     edited needs for its words and Save. */
+  @media (height <= 30rem) and (pointer: coarse) {
+    .lf-floating-panel:has(.lf-msg-editor:focus-within) {
+      --lf-fp-gap: 4px;
+      .lf-fp-head,
+      .lf-fp-row {
+        display: none;
+      }
+    }
   }
   /* The panel's presses wear their roles' faces (controls.css), as every surface's
      do, and the panel sets only their density: a word stands a press tall
@@ -2559,6 +2574,21 @@
           padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
         }
       }
+    }
+  }
+  /* An on-screen keyboard covers a seat at the window's foot, so while the user types in
+     the panel it stands on the keyboard, as it does where the page seats no icon. */
+  @container style(--lf-keyboard) {
+    .lf-floating-panel[data-lf-anchored]:not([data-lf-flipped]):is(
+        :focus-within,
+        :active
+      ) {
+      position-area: none;
+      position-try: none;
+      inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom)) var(--lf-fp-left);
+      justify-self: auto;
+      margin: 0;
+      max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
     }
   }
   @media (forced-colors: active) {

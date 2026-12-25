@@ -214,7 +214,7 @@ function caretIn(box: Element) {
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
- *  caret that is revealed. */
+ *  caret that is revealed, or the box where the browser keeps its caret to itself. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -234,7 +234,7 @@ export const revealOnShrink = Layer.effectDiscard(
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
         if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else landTarget(caretIn(box), { block: "nearest", sideways: false });
+        else landTarget(caretIn(box) ?? box, { block: "nearest", sideways: false });
       });
     };
     const stopInputs = onUserInput(() => (turned = null));

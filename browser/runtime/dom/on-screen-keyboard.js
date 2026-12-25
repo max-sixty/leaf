@@ -14,7 +14,7 @@
  * Once nothing that takes typing holds focus the keyboard goes, and the window grows back
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
  * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
- * viewport with no keyboard up, so while it is zoomed nothing is stated. */
+ * viewport too, so while the user has zoomed, what was stated before it holds. */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -46,6 +46,9 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     let frame = 0;
+    // The height above the keyboard, and how far down the window that reaches.
+    let height = Infinity;
+    let foot = Infinity;
     let up = false;
     let stands = false;
     const stated = new Map                       ();
@@ -58,33 +61,26 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       if (foot === null) removeRuntimeRootStyle(root, name);
       else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
     };
-    let least = Infinity;
     // Safari can move the window behind the keyboard after the last event it sends, so while
     // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
     // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
     // `scroll` on the visible viewport can take this loop's place.
     const follow = () => {
-      const { bottom } = layoutWindow();
-      const height = windowHeight();
-      up = height < bottom;
+      const { right, bottom } = layoutWindow();
+      if (visualViewport.width > right - 1) {
+        height = windowHeight();
+        foot = height + visualViewport.offsetTop;
+        up = height < bottom;
+      }
       // A tap on a control moves focus to it before its click, which has to find it where
       // it was. A press as the keyboard goes brings nothing back.
       stands =
         up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
       cancelAnimation(frame);
       if (stands) frame = nextAnimation(follow);
-      // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
-      // if the bar Safari draws over the page there covered nothing. So the least height
-      // since the keyboard came up holds. A rise past a quarter of the window is more than
-      // that bar, as a phone turned upright gives it: for its first second it still gives
-      // the height it had on its side.
-      least = up && height < least + bottom / 4 ? Math.min(least, height) : height;
-      setAboveKeyboard(stands ? least : Infinity, up && !stands);
-      state(
-        "--lf-keyboard",
-        stands ? Math.round(least + visualViewport.offsetTop) : null,
-      );
-      state("--lf-keyboard-height", stands ? Math.round(least) : null);
+      setAboveKeyboard(stands ? height : Infinity, up && !stands);
+      state("--lf-keyboard", stands ? Math.round(foot) : null);
+      state("--lf-keyboard-height", stands ? Math.round(height) : null);
     };
     yield* registered(() => {
       visualViewport.addEventListener("resize", follow);

@@ -68,8 +68,8 @@ const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
-// The height above an on-screen keyboard, infinite with none up, which Safari can give too
-// large, and whether the keyboard is on its way out (dom/on-screen-keyboard.ts).
+// The height above an on-screen keyboard, infinite with none up, and whether the keyboard
+// is on its way out (dom/on-screen-keyboard.ts).
 const keyboard = { above: Infinity, going: false };
 export const setAboveKeyboard = (height: number, going: boolean) => {
   keyboard.above = height;

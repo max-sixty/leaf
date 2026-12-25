@@ -30,10 +30,12 @@ const PAGE_HTML = `<!doctype html>
 `;
 
 /**
- * A `codex queue` that adds the task it is given a message for to the file `queued`, and
- * refuses the message while the file `refuses` stands beside it.
+ * A `codex queue` that adds the message it is given to the file `messages` and the task it
+ * is for to the file `queued`, and refuses the message while the file `refuses` stands
+ * beside it.
  */
 const FAKE_CODEX = `#!/bin/sh
+[ "$2" = --thread ] && echo "$5" >> "$(dirname "$0")/messages"
 [ "$2" = --thread ] && echo "$3" >> "$(dirname "$0")/queued"
 [ "$2" = --thread ] && [ -e "$(dirname "$0")/refuses" ] || exit 0
 echo "queue response lost" >&2
@@ -233,6 +235,57 @@ describe.concurrent("integration/codex-adapter", () => {
       assert.strictEqual(
         yield* eventually(readOrUndefined(task.at("bin", "queued"))),
         `${task.session}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("says a delivery is an earlier turn's when a second turn picks it up", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+      const hook = (event: string, turn: string) =>
+        task.leaf(
+          ["hook", "--harness", "codex"],
+          JSON.stringify({
+            hook_event_name: event,
+            session_id: task.session,
+            turn_id: turn,
+          }),
+        );
+      const told = (event: string, turn: string) =>
+        hook(event, turn).pipe(
+          Effect.map((out) =>
+            out === ""
+              ? ""
+              : String(JSON.parse(out).hookSpecificOutput.additionalContext),
+          ),
+        );
+      yield* task.comment("Why thistle?");
+      const id = yield* eventually(
+        readOrUndefined(task.at("bin", "messages")).pipe(
+          Effect.map((text) => text?.match(/id="(\w+)"/)?.[1]),
+        ),
+      );
+      const repeated = `an earlier turn already picked up delivery ${id}, so don't redo the work that turn did. `;
+
+      yield* hook("UserPromptSubmit", "turn-1");
+      const read = JSON.parse(yield* task.leaf(["delivery", "read", id]));
+      assert.notInclude(yield* told("PostToolUse", "turn-1"), repeated);
+      yield* hook("Interrupt", "turn-1");
+
+      yield* hook("UserPromptSubmit", "turn-2");
+      const { ref } = read.batches[0].events[0].answer;
+      const owed = `${repeated}Still unanswered: \`leaf thread reply ${ref}\`.`;
+      yield* task.leaf(["delivery", "read", id]);
+      assert.include(yield* told("PostToolUse", "turn-2"), owed);
+      yield* task.leaf(["delivery", "ack", id]);
+      assert.include(yield* told("PostToolUse", "turn-2"), owed);
+
+      yield* task.leaf(["thread", "reply", ref, "--done", "--text", "It is what they eat."]);
+      yield* told("PostToolUse", "turn-2");
+      yield* task.leaf(["delivery", "ack", id]);
+      assert.include(
+        yield* told("PostToolUse", "turn-2"),
+        `${repeated}None of its updates still owes an answer.`,
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

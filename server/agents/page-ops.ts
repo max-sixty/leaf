@@ -491,6 +491,20 @@ export const agentFindings = {
       `delivery ${delivery} acknowledged except on a page that refused it: ${refusal}`,
       { delivery, refusal },
     ),
+  deliveryRepeated: (
+    delivery: string,
+    turns: ReadonlyArray<string | null>,
+    answers: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-repeated",
+      "advice",
+      `an earlier turn already picked up delivery ${delivery}, so don't redo the work that turn did. ` +
+        (answers.length > 0
+          ? `Still unanswered: ${answers.join("; ")}.`
+          : "None of its updates still owes an answer."),
+      { delivery, turns, answers },
+    ),
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "delivery-page-unread",

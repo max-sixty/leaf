@@ -1144,7 +1144,11 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     expect(showing).to_have_text("570")
     # What the revision changed is tinted for a moment, the legend's dots with it.
     explorer.evaluate(
-        "el => Promise.all(el.getAnimations({subtree: true}).map(cue => cue.finished))"
+        """el => Promise.all(
+          el.getAnimations({subtree: true})
+            .filter(cue => cue.timeline === document.timeline)
+            .map(cue => cue.finished),
+        )"""
     )
     legend = explorer.locator(".facet-how .value").evaluate_all(
         """values => values.map(value => [
@@ -1264,6 +1268,48 @@ def test_planet_explorer_pinch_zooms_without_filtering(chromium_browser, serve):
 
     pinch_target("#planets .plot")
     pinch_target("#planets .bars")
+
+
+def test_planet_explorer_draws_a_box_aslant_and_scrolls_up_and_down(
+    chromium_browser, serve
+):
+    """A finger dragged corner to corner on the chart filters planets and leaves the page
+    where it was. One dragged up, a little aslant as a thumb goes, scrolls the page and
+    leaves every planet."""
+    page = open_page(
+        chromium_browser,
+        serve(named_source("data-explorer")),
+        context=chromium_browser.new_context(
+            viewport={"width": 393, "height": 664}, has_touch=True, is_mobile=True
+        ),
+    )
+    showing = page.locator("#planets .count strong")
+    chart = page.locator("#planets .plot").bounding_box()
+    cdp = devtools(page)
+
+    def drag(across, down):
+        x, y = chart["x"] + 120, chart["y"] + 180
+        for step in range(11):
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove" if step else "touchStart",
+                    "touchPoints": [
+                        {"x": x + across * step / 10, "y": y + down * step / 10}
+                    ],
+                },
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    drag(90, -120)
+    expect(showing).not_to_have_text("5,840")
+    assert page.evaluate("scrollY") == 0
+    page.locator("#planets .chip").first.click()
+    page.locator("#planets .chip").first.click()
+    expect(showing).to_have_text("5,840")
+    drag(30, -120)
+    page.wait_for_function("() => scrollY > 0")
+    expect(showing).to_have_text("5,840")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

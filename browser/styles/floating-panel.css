@@ -667,8 +667,8 @@
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     padding-inline-start: var(--lf-thread-text-inset);
     min-height: var(--lf-line);
-    /* Half the window: a long comment reads whole before the field scrolls. */
-    max-height: 50dvh;
+    /* Half the window that shows: a long comment reads whole before the field scrolls. */
+    max-height: calc((100dvh - var(--lf-keyboard, 0px)) / 2);
     box-sizing: border-box;
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;

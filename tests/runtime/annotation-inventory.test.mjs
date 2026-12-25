@@ -288,10 +288,23 @@ test("a quoted passage is keyed by which copy of its target's words it is", () =
   }
 });
 
+const threadStart = (/** @type {string} */ id) => ({
+  id,
+  seq: 1,
+  ts: "2026-11-17T12:00:00+00:00",
+  author: "user",
+  revision: 1,
+  kind: "comment",
+  text: "Why here?",
+  attention: true,
+  content_version: id,
+});
+
 // A thread on a part of a picture is at the picture only where focus there stands on
 // that part, as a chart's keys stand on a point, and then it is the thread there,
 // above one on the whole picture; a node inside another part is about that part alone,
-// which no reading of the picture's parts decides.
+// which no reading of the picture's parts decides. A thread on a part the picture
+// doesn't draw now stands on the picture, and is about nothing drawn there.
 test("a part's thread is at its picture where focus there stands on the part", () => {
   applicationState.identify(1);
   document.body.innerHTML =
@@ -300,21 +313,11 @@ test("a part's thread is at its picture where focus there stands on the part", (
   const plot = /** @type {Element} */ (document.getElementById("plot"));
   const part = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
-  const comment = (/** @type {string} */ id) => ({
-    id,
-    seq: 1,
-    ts: "2026-11-17T12:00:00+00:00",
-    author: "user",
-    revision: 1,
-    kind: "comment",
-    text: "Why here?",
-    attention: true,
-    content_version: id,
-  });
   const anchors = {
     whole: { element: "plot" },
     "on-p": { element: "plot", part: "point:p" },
     "on-q": { element: "plot", part: "point:q" },
+    undrawn: { element: "plot", part: "point:gone" },
   };
   applicationState.adopt(
     servedState({
@@ -323,7 +326,7 @@ test("a part's thread is at its picture where focus there stands on the part", (
           1: {
             thread: {
               threads: Object.entries(anchors).map(([id, anchor]) =>
-                servedThread([comment(id)], { anchor }),
+                servedThread([threadStart(id)], { anchor }),
               ),
             },
           },
@@ -331,7 +334,12 @@ test("a part's thread is at its picture where focus there stands on the part", (
       },
     }),
   );
-  const elements = { whole: plot, "on-p": part("p"), "on-q": part("q") };
+  const elements = {
+    whole: plot,
+    "on-p": part("p"),
+    "on-q": part("q"),
+    undrawn: plot,
+  };
   /** @type {string | null} */
   let standsOn = null;
   let reads = 0;
@@ -348,6 +356,7 @@ test("a part's thread is at its picture where focus there stands on the part", (
   const inventory = inventoryOf({
     placedAt: (_get, /** @type {keyof typeof elements} */ id) => ({
       ...resolvedElement({ element: elements[id], place: plot }),
+      ...(id === "undrawn" && { exact: false, status: "fallback" }),
       point: null,
     }),
   });
@@ -358,6 +367,52 @@ test("a part's thread is at its picture where focus there stands on the part", (
     reads = 0;
     assert.deepEqual(inventory.threadIdsAt(readAtom, part("inside-q")), ["on-q"]);
     assert.equal(reads, 0, "no reading of the picture's parts");
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+// Where the first row of a passage isn't drawn, its thread stands on the last, which it is
+// about too. A thread standing on the widget for a row it hasn't drawn is at no row.
+test("a passage's thread is at its drawn row while its first one isn't drawn", () => {
+  applicationState.identify(1);
+  document.body.innerHTML =
+    '<main><div id="diff" data-lf-projection><p id="b" data-lf-datum="b">B</p></div></main>';
+  const diff = /** @type {Element} */ (document.getElementById("diff"));
+  const row = /** @type {Element} */ (document.getElementById("b"));
+  const anchors = {
+    run: { element: "diff", datum: "b", from: "a", quote: "A B" },
+    undrawn: { element: "diff", datum: "a" },
+  };
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: Object.entries(anchors).map(([id, anchor]) =>
+                servedThread([threadStart(id)], { anchor }),
+              ),
+            },
+          },
+        },
+      },
+    }),
+  );
+  const inventory = inventoryOf({
+    placedAt: (_get, /** @type {string} */ id) => ({
+      ...resolvedElement({ element: id === "run" ? row : diff }),
+      datumElement: null,
+      exact: false,
+      status: "fallback",
+      point: null,
+    }),
+  });
+  try {
+    assert.deepEqual(inventory.threadIdsAt(readAtom, row), ["run"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, diff), []);
+    // The card whose thread is resolved moves on to it.
+    assert.deepEqual(inventory.threadIdsAt(readAtom, diff, true), ["undrawn"]);
   } finally {
     document.body.replaceChildren();
   }

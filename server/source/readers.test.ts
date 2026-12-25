@@ -11,7 +11,7 @@ import {
   isHtmlText,
   parseSourceDocument,
 } from "./html";
-import { countPageWords, renderMarkdownBody } from "./passages";
+import { countPageWords, drawnMarkup, renderMarkdownBody } from "./passages";
 import { extractJsImports } from "./scripts";
 import {
   authoredImports,
@@ -346,5 +346,16 @@ describe("source/passages (words)", () => {
         );
       }
     }
+  });
+
+  it("drawnMarkup renders raw HTML in agent messages without stamping runtime data-lf-gap/trail markers", () => {
+    assert.strictEqual(drawnMarkup("Plain markdown without raw HTML."), "");
+    const html = drawnMarkup(
+      'Pick one:\n\n<lf-options id="q1"><lf-option id="a" label="A"></lf-option></lf-options>\n',
+    );
+    assert.isTrue(html.includes("<p>Pick one:</p>"));
+    assert.isTrue(html.includes('<lf-options id="q1">'));
+    assert.isFalse(html.includes("data-lf-gap"));
+    assert.isFalse(html.includes("data-lf-trail"));
   });
 });

@@ -19,6 +19,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   compareWith,
+  compose,
   expectPanelSays,
   oneFrame,
   openPage,
@@ -388,6 +389,36 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
   expect(page.url()).toBe(live);
 });
 
+test("c comments on words selected while the page was busy", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
+  await waitForRevision(page, 2);
+  // In Changes, `c` comments on selected words and on nothing else.
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
+
+  // A busy page gets the key before the selection's `selectionchange`, as one task does
+  // here.
+  await page.locator("#a").evaluate((el) => {
+    getSelection()!.selectAllChildren(el);
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "c",
+        code: "KeyC",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(page.locator(".lf-anchored-comment-box-draft blockquote")).toContainText(
+    "Alpha stays as it was.",
+  );
+});
+
 test("change pips and mode transitions behave cleanly with threads and Draw mode", async ({
   page,
   serve,
@@ -456,6 +487,61 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).toBeVisible();
   await expect(insBlocks(page)).toHaveCount(0);
 });
+
+for (const count of [8, 20])
+  test(`a phone's bar fits a comparison of ${count} changes`, async ({
+    page,
+    serve,
+  }) => {
+    const lines = (way: string) =>
+      Array.from(
+        { length: count },
+        (_, n) =>
+          `<p id="p${n}">Part ${n} reads ${way} way.</p><p>Part ${n} stays.</p>`,
+      ).join("");
+    const served = await serve(leafPage("Plan", `<h1>Plan</h1>${lines("one")}`));
+    commentOn(served, "p0", "Say why.");
+    await openPage(page, served.baseUrl);
+    await served.publish(
+      2,
+      leafPage("Plan", `<h1>Plan</h1>${lines("another")}`),
+      "rewrote each part",
+    );
+    await waitForRevision(page, 2);
+    await compareWith(page, 1);
+    await expect(insBlocks(page)).toHaveCount(count);
+    await page.keyboard.press("Shift+h");
+    await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+      "aria-label",
+      `Change ${count} of ${count} since v1`,
+    );
+    for (const width of [360, 402, 440]) {
+      await resized(page, width, 800);
+      const [marks, next, exit] = await Promise.all(
+        [".lf-stops", ".lf-compose-press", ".lf-fp-exit"].map(
+          async (part) =>
+            (await page.locator(`.lf-floating-panel ${part}`).boundingBox())!,
+        ),
+      );
+      const said = await page.evaluate(() => {
+        const words = document.querySelector(
+          ".lf-floating-panel .lf-compose-placeholder-words",
+        )!;
+        return words.getBoundingClientRect().width;
+      });
+      expect(marks!.x + marks!.width, `${width}`).toBeLessThan(next!.x);
+      expect(next!.x + next!.width, `${width}`).toBeLessThan(exit!.x);
+      expect(said, `${width}`).toBeGreaterThan(0);
+      await expect(page.locator(".lf-fp-mode")).toBeHidden();
+    }
+    await page.keyboard.press("t");
+    await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+      "aria-label",
+      "Thread 1 of 1",
+    );
+    await expect(page.locator(".lf-fp-mode")).toBeVisible();
+    await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
+  });
 
 test("open latest shows context keys on pinned versions and announces only unseen updates", async ({
   page,
@@ -558,6 +644,86 @@ test("returning after working elsewhere counts unseen changes once, even during 
     }
   });
 });
+
+test(
+  "returning to drafts says the last one's first words once, and a press on them opens it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    const live = page.locator(".lf-live");
+    const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+    const peek = page.locator(".lf-fp-peek");
+    const putAway = async () => {
+      await page.keyboard.press("Escape");
+      await expect(box).toHaveCount(0);
+    };
+    const comeBack = async () => {
+      await page.reload();
+      await waitUntilReady(page);
+    };
+    const draft = async (passage: string, words: string) => {
+      await compose(page, passage);
+      await writeField(box, words);
+      await putAway();
+    };
+
+    await test.step("a reload that brings the open box back says nothing over it", async () => {
+      await compose(page, "#b");
+      await writeField(box, "Which way does Beta read");
+      await comeBack();
+      await expect(box).toBeFocused();
+      await told(page);
+      await expect(live).not.toContainText("Draft");
+    });
+
+    await test.step("on the comment field", async () => {
+      await putAway();
+      await comeBack();
+      await expectPanelSays(page, "Draft “Which way does Beta read”");
+      await expect(box).toHaveCount(0);
+      await panelField(page).click();
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "Which way does Beta read");
+    });
+
+    await test.step("in Draw mode, which the press ends", async () => {
+      await page.keyboard.insertText(" now");
+      await putAway();
+      await comeBack();
+      await expectPanelSays(page, "Draft “Which way does Beta read now”");
+      const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
+      await page.keyboard.press("w");
+      await expect(mode).toBeVisible();
+      await panelField(page).click();
+      await expect(box).toBeFocused();
+      await expect(mode).toHaveCount(0);
+    });
+
+    await test.step("a second opening is silent", async () => {
+      await putAway();
+      await comeBack();
+      await told(page);
+      await expectPanelSays(page, "Draft", false);
+      await expect(live).not.toContainText("Draft");
+    });
+
+    await test.step("on the folded Leaf icon, with several and the last one's passage gone", async () => {
+      await draft("#a", "Alpha can stay");
+      await draft("#d", "Delta should say why");
+      await revise(served, ['<p id="d">Delta reads one way.</p>', ""]);
+      await waitForRevision(page, 2);
+      await page.evaluate(() => {
+        document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
+      });
+      await comeBack();
+      await expect(peek).toHaveText("2 drafts, last “Delta should say why”");
+      await peek.click();
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "Delta should say why");
+    });
+  },
+);
 
 test("section rewritten whole is grouped as one change separated by untouched blocks", async ({
   page,

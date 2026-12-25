@@ -460,7 +460,7 @@ test("a page with a diff loads the renderer when it draws lines", async ({
     ),
   );
   const manifest = await runLeaf(
-    ["package", "run", "diff", "patch_manifest.py"],
+    ["package", "run", "diff", "patch_manifest.ts"],
     isolatedSession.env,
     {
       input: MULTI_HUNK_PATCH,

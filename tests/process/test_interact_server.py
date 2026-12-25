@@ -1074,14 +1074,33 @@ def test_document_startup_and_media_ranges_do_not_read_whole_recordings(
             reads.append(len(result))
             return result
 
+    # Starlette opens a served file with `os.open` and reads it through the
+    # descriptor, so a descriptor counts as media when `os.open` gave it out for one.
+    original_os_open = os.open
+    media_descriptors = set()
+
+    def is_media(file):
+        return isinstance(file, (str, bytes, os.PathLike)) and (
+            Path(os.fsdecode(file)).suffix == ".mp4"
+        )
+
+    def observe_descriptor(file, *args, **kwargs):
+        descriptor = original_os_open(file, *args, **kwargs)
+        if is_media(file):
+            media_descriptors.add(descriptor)
+        else:
+            media_descriptors.discard(descriptor)
+        return descriptor
+
     def observe(file, *args, **kwargs):
         stream = original_open(file, *args, **kwargs)
         return (
             ObservedFile(stream)
-            if isinstance(file, (str, os.PathLike)) and Path(file).suffix == ".mp4"
+            if is_media(file) or (isinstance(file, int) and file in media_descriptors)
             else stream
         )
 
+    monkeypatch.setattr(os, "open", observe_descriptor)
     monkeypatch.setattr(builtins, "open", observe)
     monkeypatch.setattr(io, "open", observe)
     assert fetch(server)[0] == 200
@@ -1275,7 +1294,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
 
 def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     """`/api/state`, the state an event's answer carries and `/api/view` hold
-    `served_state/state.schema.json`: before the page has a revision, whose `active`
+    `server/serving/state.schema.json`: before the page has a revision, whose `active`
     and `browser` are null, and once it has one, with a neighbor beside it, a claim
     on it, a thread and a published version."""
     index = page_dir / "index.html"
@@ -5321,6 +5340,28 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         )
         assert status == 200
         assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
+
+        # Reload without a key behind a proxy that strips its prefix (`/triage`).
+        status, _, _ = request(
+            "GET",
+            f"{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 200
+        status, _, _ = request(
+            "GET",
+            f"/triage{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 401
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.

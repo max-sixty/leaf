@@ -150,6 +150,22 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           'print(json.dumps({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "leaf_bin": os.environ.get("LEAF_BIN")}))',
         ].join("\n") + "\n",
       );
+      yield* fs.makeDirectory(pathService.join(kit, "scripts", "lib"));
+      yield* fs.writeFileString(
+        pathService.join(kit, "scripts", "lib", "status.ts"),
+        "export const status: number = 7;\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(kit, "scripts", "echo.ts"),
+        [
+          'import "node:os";',
+          'import { status } from "./lib/status.ts";',
+          "const argv: readonly string[] = process.argv.slice(2);",
+          "const { LEAF_BIN: leaf_bin, LEAF_TEST_DOTENV: dotenv = null } = process.env;",
+          "console.log(JSON.stringify({ argv, stdin: await Bun.stdin.text(), leaf_bin, dotenv }));",
+          "process.exitCode = status;",
+        ].join("\n") + "\n",
+      );
       const installRes = yield* runMainCli(["package", "install", kit], { env });
       assert.strictEqual(installRes.exitCode, 0, installRes.stderr);
       const installedDir = (JSON.parse(installRes.stdout.trim()) as { package: string })
@@ -216,6 +232,64 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       });
       assert.strictEqual(failRun.exitCode, 7);
       assert.strictEqual(failRun.stdout.trim(), "out-before-exit");
+
+      // 7. Without `uv`, a TypeScript script runs, and a Python one says how to get it.
+      const bin = pathService.join(tmp, "bin");
+      yield* fs.makeDirectory(bin);
+      yield* fs.symlink(process.execPath, pathService.join(bin, "bun"));
+      const withoutUv = {
+        ...env,
+        HOME: tmp,
+        PATH: bin,
+        UV: undefined,
+        LEAF_TEST_DOTENV: undefined,
+      };
+      // A project's own `.env`, `bunfig.toml` and `tsconfig.json` say nothing to the script.
+      const project = pathService.join(tmp, "project");
+      yield* fs.makeDirectory(project);
+      yield* fs.writeFileString(
+        pathService.join(project, ".env"),
+        "LEAF_TEST_DOTENV=leaked\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(project, "bunfig.toml"),
+        'preload = ["./absent.ts"]\n',
+      );
+      yield* fs.writeFileString(
+        pathService.join(project, "tsconfig.json"),
+        '{"compilerOptions": {"baseUrl": ".", "paths": {"*": ["./boom.ts"]}}}\n',
+      );
+      yield* fs.writeFileString(
+        pathService.join(project, "boom.ts"),
+        'throw new Error("boom");\n',
+      );
+      for (const args of [
+        ["--help", "-n", "5", "--", "--flag"],
+        ["--", "--stat"],
+        ["--"],
+        [],
+      ]) {
+        const ran = yield* runProcess(
+          yield* launcher(),
+          ["package", "run", "team-kit", "echo.ts", ...args],
+          { cwd: project, env: withoutUv, stdin: "piped-body" },
+        );
+        assert.strictEqual(ran.exitCode, 7, ran.stderr);
+        assert.deepStrictEqual(JSON.parse(ran.stdout), {
+          argv: args,
+          stdin: "piped-body",
+          leaf_bin: yield* launcher(),
+          dotenv: null,
+        });
+      }
+      const python = yield* runMainCli(["package", "run", "team-kit", "echo.py"], {
+        env: withoutUv,
+      });
+      assert.strictEqual(python.exitCode, 1);
+      assert.strictEqual(python.stdout, "");
+      const { error } = JSON.parse(python.stderr);
+      assert.include(error, "'echo.py' needs uv, and `uv` is no executable");
+      assert.include(error, "curl -LsSf https://astral.sh/uv/install.sh | sh");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -284,6 +358,8 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
             .exitCode,
           0,
         );
+        const made = yield* fs.stat(pathService.join(dirty, "widgets", "lf-choice.js"));
+        assert.strictEqual(made.mode & 0o777, 0o644);
         const clean = yield* runMainCli(["package", "check", dirty]);
         assert.strictEqual(clean.exitCode, 0, clean.stderr);
         assert.deepStrictEqual(JSON.parse(clean.stdout.trim()), {
@@ -482,8 +558,70 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("`page init --package ./kit` keeps the whole package a page draws with", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-copy-" });
+      const kit = {
+        "registry.json": "{}\n",
+        "theme.css": ":root { --kit: 1; }\n",
+        "widget-shadow.css": "lf-kit { color: teal; }\n",
+        "defaults.css": '@import "./styles/part.css";\n',
+        "overrides.css": "p { color: teal; }\n",
+        "chrome.css": ".lf-bar { color: teal; }\n",
+        "styles/part.css": '@import "./deeper.css";\n',
+        "styles/deeper.css": "main { outline: 3px solid teal; }\n",
+        "instructions/author.md": "Use the kit.\n",
+        "widgets/kit.js": "export default 1;\n",
+        "vendor/kit/one.js": "export const one = 1;\n",
+      };
+      const write = Effect.fnUntraced(function* (rel: string, text: string) {
+        const target = pathService.join(cwd, "kit", rel);
+        yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+        yield* fs.writeFileString(target, text);
+      });
+      yield* Effect.forEach(Object.entries(kit), ([rel, text]) => write(rel, text));
+      const init = (...args: ReadonlyArray<string>) =>
+        runBunWithStdin(["page", "init", "p", "--package", "./kit", ...args], {
+          cwd,
+          env: { XDG_STATE_HOME: pathService.join(cwd, "state") },
+        });
+      const copied = (rel: string) =>
+        fs.readFileString(pathService.join(cwd, "p/package-copies/kit", rel));
+
+      const made = yield* init();
+      assert.strictEqual(made.exitCode, 0, made.stdout + made.stderr);
+      for (const [rel, text] of Object.entries(kit)) {
+        assert.strictEqual(yield* copied(rel), text);
+      }
+
+      const edited = "main { outline: 5px solid teal; }\n";
+      yield* write("styles/deeper.css", edited);
+      assert.isTrue(JSON.parse((yield* init("--dry-run")).stdout).changed);
+      assert.strictEqual((yield* init()).exitCode, 0);
+      assert.strictEqual(yield* copied("styles/deeper.css"), edited);
+      assert.isFalse(JSON.parse((yield* init("--dry-run")).stdout).changed);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`package check --render` draws a package's own examples", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-render-" });
+      const kit = pathService.join(tmp, "kit");
+      const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
+      yield* runMainCli(["package", "init", kit, "--widget", "lf-chip"], { env });
+      const checked = yield* runMainCli(["package", "check", "--render", kit], { env });
+      const report = JSON.parse(checked.stdout);
+      assert.strictEqual(report.status, 0, checked.stdout);
+      assert.deepStrictEqual(report.browser.asked, ["widget quality"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
-    "macOS sandbox-exec denials on `package init` and `package install` return clean sandbox refusal JSON",
+    "macOS sandbox-exec denials on `package` commands and `page state` return clean sandbox refusal JSON",
     () =>
       Effect.gen(function* () {
         const sandboxExec = Bun.which("sandbox-exec");
@@ -546,6 +684,21 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.deepStrictEqual(installJson.findings, []);
         assert.include(installJson.error, "EPERM");
         assert.include(installJson.error, "(CODEX_SANDBOX=seatbelt)");
+
+        const page = pathService.join(deniedReal, "page");
+        const pageOk = yield* runMainCli(["page", "init", page], {
+          env: { XDG_STATE_HOME: codexEnv.XDG_STATE_HOME },
+        });
+        assert.strictEqual(pageOk.exitCode, 0, pageOk.stderr);
+        const stateDenied = yield* runProcess(
+          sandboxExec,
+          ["-p", profile, leafBin, "page", "state", page],
+          { env: codexEnv },
+        );
+        assert.strictEqual(stateDenied.exitCode, 1);
+        const stateJson = JSON.parse(stateDenied.stdout.trim()) as { error: string };
+        assert.notInclude(stateJson.error, "not an initialized");
+        assert.include(stateJson.error, "(CODEX_SANDBOX=seatbelt)");
 
         // Direct Bun invocation under SANDBOX_RUNTIME=1 -> clean JSON refusal with Claude remedy.
         const mainTs = yield* getMainTs;

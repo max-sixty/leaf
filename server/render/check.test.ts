@@ -446,14 +446,7 @@ describe("render/check end-to-end (real Chromium)", () => {
 
             // 5. An async reading probe leaves the page unread and names the probe.
             const facade = yield* fs.readFileString(
-              pathService.join(
-                root,
-                "src",
-                "leaf",
-                "source",
-                "render-probes",
-                "index.js",
-              ),
+              pathService.join(root, "server", "render", "render-probes", "index.js"),
             );
             const asyncProbe = yield* renderRevision(browser, pageUrl, {
               servedTimeoutMs: 3_000,

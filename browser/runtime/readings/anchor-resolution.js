@@ -254,6 +254,12 @@ export const addressedElement = (source         , key        )                 =
   ) ??
   projectedDatum(source, key);
 
+// The element a widget draws for the member an action names (`unit`): what the member's
+// key addresses, or the member's own element by its id, else the whole widget.
+export const memberElement = (source         , unit                    )          =>
+  (unit ? (addressedElement(source, unit) ?? elementById(unit, source)) : null) ??
+  source;
+
 // Where focus goes for what a key addresses under a widget: a visual part's destination
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.
@@ -1028,11 +1034,56 @@ export function aimTargetAt(
     );
   }
   const addressable = addressableAt(node);
-  return addressable ? addressableAimTarget(addressable) : null;
+  if (!addressable) return null;
+  const target = addressableAimTarget(addressable);
+  const mark = node instanceof Element && isMark(node, addressable) ? node : null;
+  return mark
+    ? {
+        ...target,
+        capture() {
+          const name = markName(mark, addressable);
+          return name
+            ? {
+                ...target,
+                anchor: { ...target.anchor, name },
+                label: `${name} · ${target.label}`,
+              }
+            : target;
+        },
+      }
+    : target;
+}
+
+const isMark = (node         , owner         ) => {
+  if (node === owner || inUi(node)) return false;
+  if (owner.matches("svg *") && accessibleName(owner)) return false;
+  const declared = declaredVisualSelector();
+  if (declared && closestAcross(node, declared)) return false;
+  return node.matches("svg *") || !excerpt(node, { upTo: 1 }).text;
+};
+
+const markSays = (mark         ) =>
+  excerptWords(
+    accessibleName(mark) ||
+      mark.getAttribute("title") ||
+      mark.textContent.trim() ||
+      [...mark.attributes]
+        .filter(({ name }) => /^data-(?!lf-)/.test(name))
+        .map(({ value }) => value)
+        .join(" · "),
+    LABEL_WORDS,
+  );
+
+function markName(mark         , owner         ) {
+  const said = markSays(mark);
+  const like = queryAllUnder(owner, mark.localName);
+  if (!like.some((other) => other !== mark && markSays(other) === said)) return said;
+  const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
+  return said ? `${said} · ${place}` : place;
 }
 
 const partTarget = (
-  visual                                          ,
+  visual                                             ,
   part            ,
 )            => ({
   anchor: { element: visual.id, part: part.id },
@@ -1040,6 +1091,15 @@ const partTarget = (
   label: aimLabel(visual.seat, part.label),
   surface: part.surface ?? null,
 });
+
+// The target a widget names by the key of something it drew: a part of its picture,
+// else its one row for a datum (`addressedElement`).
+export function keyedTarget(widget         , key        )                   {
+  const part = visualPart(widget, key);
+  return part
+    ? partTarget({ element: widget, seat: widget, id: widget.id }, part)
+    : datumAimTarget(projectedDatum(widget, key));
+}
 
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
@@ -1054,8 +1114,9 @@ export function focusTargetAt(node         )                   {
 
 // A target as a comment takes it: a Design mode control part with its passage
 // captured (`designTargetAt`), a passage a widget marks with its context
-// (`passageAimTarget`), and any other target as it is. What a caller added to
-// the target, such as the point a press landed on (pointed-place.js), stays with it.
+// (`passageAimTarget`), a mark with its name (`markName`), and any other target as it
+// is. What a caller added to the target, such as the point a press landed on
+// (pointed-place.js), stays with it.
 export const captured =                                         (target   )    => {
   if (!target?.capture) return target;
   const { capture, ...added } = target;

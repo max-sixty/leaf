@@ -13,6 +13,7 @@ import {
   openPanelThread,
   selectionField,
   textField,
+  threadRow,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -96,7 +97,7 @@ async function patchManifest(
   env: NodeJS.ProcessEnv,
 ): Promise<{ files: Array<Record<string, unknown>> }> {
   return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.py"], env, {
+    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
       input: patch,
     }),
   ) as { files: Array<Record<string, unknown>> };
@@ -231,6 +232,20 @@ const FIRST_PAINT_PAGE = leafPage(
     `<lf-diff id="relative-font" overflow="wrap" style="--lf-code-size:1em"><pre>${patchFile("docs/font.md", 1, ["A wrapped row uses its inherited code font. ".repeat(12)])}</pre></lf-diff>` +
     "<p id='after'>After the diffs.</p>",
 );
+
+// The rules an author writes for their own disclosures and code.
+const OWN_CODE_RULES =
+  "<style>details { margin: 40px 0; padding: 12px; border: 3px solid }" +
+  " pre { margin: 20px 0; padding: 16px; background: #112; color: #eee }" +
+  " code { padding: 2px 5px; background: #ddd; font-size: 9px }</style>";
+const notedDiffPage = (rules = "", beside = "") =>
+  leafPage(
+    "noted",
+    `${rules}<h1>Review</h1><details id="mine"><summary>More</summary></details>` +
+      `<lf-diff id="patch" collapsed><pre>${patchFile("src/app.py", 1, ["x = 1", "y = 2"])}${patchFile("src/util.py", 1, ["z = 3"])}</pre>` +
+      '<lf-diff-note file="src/app.py" side="new" at="2">One.</lf-diff-note>' +
+      `<lf-diff-note file="src/app.py" side="new" at="3">Two.</lf-diff-note></lf-diff>${beside}`,
+  );
 
 const LONG_ADDED_FILE =
   "diff --git a/long.py b/long.py\nnew file mode 100644\n--- /dev/null\n+++ b/long.py\n@@ -0,0 +1,300 @@\n" +
@@ -383,6 +398,47 @@ const twoDiffPage = (serve: ServeFixture) =>
       '<lf-diff id="patch" source="review-patch"></lf-diff><lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
     ),
   );
+
+test("the page's rules for its own details and code stop at those widgets draw", async ({
+  page,
+  serve,
+}) => {
+  const beside =
+    '<lf-text-document id="listing" label="config.toml"><pre>a = 1\nb = 2</pre></lf-text-document>' +
+    '<lf-worktree-diffs id="trees"><lf-worktree id="tree" label="Change" path="/work/leaf"' +
+    ' status="changed" files="1" additions="1" deletions="1"><p>Evidence.</p></lf-worktree></lf-worktree-diffs>';
+  const faces = async (rules: string) => {
+    await openPage(page, (await serve(notedDiffPage(rules, beside))).url);
+    await page.locator(".lf-diff-head", { hasText: "app.py" }).click();
+    await expect(page.locator("lf-diff [data-line]").first()).toBeVisible();
+    await expect(page.locator("#listing .lf-text-document-run")).toBeVisible();
+    return page.locator("main").evaluate((main) =>
+      [
+        ".lf-diff-body details",
+        ".lf-diff-body details > pre",
+        ".lf-diff-body details > pre > code",
+        "#listing .lf-text-document-listing > pre",
+        "#listing .lf-text-document-listing > pre > code",
+        "#tree details",
+        "#tree .lf-worktree-path > code",
+      ].map((drawn) => {
+        const { margin, padding, border, color, backgroundColor, fontSize } =
+          getComputedStyle(main.querySelector(drawn)!);
+        return { drawn, margin, padding, border, color, backgroundColor, fontSize };
+      }),
+    );
+  };
+  const plain = await faces("");
+  expect(await faces(OWN_CODE_RULES)).toEqual(plain);
+  await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
+});
+
+test("a closed file says how many notes it holds", async ({ page, serve }) => {
+  await openPage(page, (await serve(notedDiffPage())).url);
+  const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });
+  await expect(row("app.py").getByText("2 notes", { exact: true })).toBeVisible();
+  await expect(row("util.py").getByText(/notes?$/u)).toHaveCount(0);
+});
 
 test("a rewrite reads its deletions above its additions", async ({ page, serve }) => {
   const old = [
@@ -2408,6 +2464,12 @@ test(
           await page.mouse.click(press.x + press.width / 2, press.y + press.height / 2);
           await expect(field).toBeFocused();
           await expect(field).toBeInViewport({ ratio: 1 });
+          const [name, box] = [
+            (await row.boundingBox())!,
+            (await field.boundingBox())!,
+          ];
+          expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+          expect(box.y).toBeLessThan(name.y + name.height + 24);
         };
 
         const before = await tops();
@@ -2432,8 +2494,58 @@ test(
         const afterSend = await tops();
         expectClose(afterSend[0], before[0], 1);
         expectClose(afterSend[1], before[1], 1);
+
+        // Read past the file's end, its Comment doesn't stand over its conversation.
+        await page.evaluate(() =>
+          (document.activeElement as HTMLElement | null)?.blur(),
+        );
+        await page
+          .locator("lf-diff .lf-diff-file-thread-outlet")
+          .evaluate((at) => at.scrollIntoView({ block: "start" }));
+        await scrollSettled(page);
+        await rendered(page);
+        expect(
+          await page.locator("lf-diff .lf-diff-file-comment").evaluate((press) => {
+            const { x, y, width, height } = press.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            return top !== null && press.contains(top);
+          }),
+        ).toBe(false);
       });
     }
+  },
+);
+
+test(
+  "a finger's comment on a file opens clear of the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_LINE_DIFF_PAGE);
+    await served.setData("review-patch", LONG_ADDED_FILE);
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      }),
+      served.url,
+    );
+    await rendered(page);
+    const last = page.locator("lf-diff [data-line]", { hasText: "value_300 " });
+    await last.evaluate((el) => {
+      el.scrollIntoView({ block: "end" });
+      scrollBy(0, 200);
+    });
+    await scrollSettled(page);
+    await rendered(page);
+
+    await page.locator("lf-diff .lf-diff-file-comment").tap();
+    const field = page.locator("lf-diff .lf-diff-file-thread-outlet leaf-text");
+    await expect(field).toBeFocused();
+    const name = (await page.locator("lf-diff summary.lf-diff-head").boundingBox())!;
+    const box = (await field.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(box.y).toBeLessThan(name.y + name.height + 24);
   },
 );
 
@@ -3246,4 +3358,80 @@ test("a reader on a file keeps their line as a file above leaves", async ({
   await expect(files).toHaveCount(2);
   await rendered(page);
   expectClose((await line.boundingBox())!.y, before, 1);
+});
+
+test("comments on code open with their starts beside the line numbers", async ({
+  page,
+  serve,
+}) => {
+  const indent = " ".repeat(16);
+  const first =
+    'log.warning("booking %s: its text was refused, so the next run has it", booking)';
+  const filler = Array.from({ length: 60 }, (_, i) => `line_${i} = ${i}`);
+  const patch = patchFile("reminders.py", 1, [
+    ...filler,
+    `${indent}${first}`,
+    `${indent}release(connection, booking)`,
+    `${indent}failed += 1`,
+    ...filler,
+  ]);
+  const served = await serve(
+    leafPage(
+      "Review",
+      `<h1>Review</h1><lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
+    ),
+  );
+  const line = (text: string) => JSON.stringify(["reminders.py", "new", indent + text]);
+  const on = (quote: string, datum: string, from?: string) =>
+    appendComment(served, "Which runs?", {
+      anchor: {
+        element: "patch",
+        datum: line(datum),
+        ...(from && { from: line(from) }),
+        quote,
+        prefix: "",
+        suffix: "",
+      },
+    });
+  const lines = on(
+    `${first} release(connection, booking) failed += 1`,
+    "failed += 1",
+    first,
+  );
+  const middle = on("its text was", first);
+  const end = on("booking)", first);
+  const short = on("failed += 1", "failed += 1");
+  // Narrower than the code's box, and wider than what the numbers leave of it.
+  const wide = on(first.slice(4, 44), first);
+  await resized(page, 390, 700);
+  await openPage(page, served.url);
+  // Each opens from where the one before it left the code.
+  for (const [root, starts] of [
+    [lines, "failed"],
+    [middle],
+    [short, "failed"],
+    [end],
+    [wide, "warning"],
+    [end],
+    [lines, "failed"],
+  ] as const) {
+    await (await threadRow(page, root)).click();
+    await rendered(page);
+    await scrollSettled(page, "#patch code[data-code]");
+    if (!starts) continue;
+    const row = page.locator("#patch .lf-diff-line", { hasText: starts });
+    const [start, numbers] = await row.evaluate((row, starts) => {
+      const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (!words.nextNode()!.textContent!.includes(starts));
+      const range = document.createRange();
+      const node = words.currentNode;
+      range.setStart(node, node.textContent!.indexOf(starts));
+      range.setEnd(node, range.startOffset + 1);
+      return [
+        range.getBoundingClientRect().left,
+        row.querySelector(".lf-diff-line-number")!.getBoundingClientRect().right,
+      ];
+    }, starts);
+    expect(start!).toBeGreaterThanOrEqual(numbers!);
+  }
 });

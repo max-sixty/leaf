@@ -25,6 +25,7 @@ import { widgetAnswered } from "../questions/answer.js";
 
 
 
+
 import { readAtom } from "../../base/state-atom.js";
 import { undoCandidates } from "../../state/widget-reading.js";
 
@@ -47,6 +48,9 @@ import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
 
 
+
+
+/** The draft an action was sent from, as it stood. */
 
 
 /** The user's newest act of `widget`'s `verb` that `beside` admits, of those the page
@@ -186,7 +190,8 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    if (command.says) named(entry, command.says);
+    const { says, wrote } = command;
+    if (says || wrote) named(entry, { ...(says && { says }), ...(wrote && { wrote }) });
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -202,6 +207,7 @@ export function createCommandDispatch({
 
 
 
+
      ,
   ) => {
     const descriptor = resolveActionDescriptor(identity);
@@ -212,6 +218,7 @@ export function createCommandDispatch({
       ...(action.detail && { detail: action.detail }),
       ...(action.says && { says: action.says }),
       ...(action.attempt && { attempt: action.attempt }),
+      ...(action.wrote && { wrote: action.wrote }),
     });
   };
   const takeBackWidgetAction = (

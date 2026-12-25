@@ -195,7 +195,8 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
     serverVendorOutputs(),
   ]);
   assert.deepEqual([...first.keys()].sort(), [...second.keys()].sort());
-  const hostNeedles = ["/Users/", root, root.replace(/\/$/, ""), homedir()];
+  // With the slash, a home of `/root` isn't found in `notifications/roots/list_changed`.
+  const hostNeedles = ["/Users/", `${root.replace(/\/$/, "")}/`, `${homedir()}/`];
   for (const [file, bytes] of first) {
     assert.ok(bytes.equals(second.get(file)), `${file} should be deterministic`);
     if (file.endsWith(".js")) {
@@ -208,13 +209,11 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
           /^(?:bun|(?:node|bun):)/,
           `unexpected non-builtin import ${imp.moduleRequest.value} in ${file}`,
         );
-      for (const needle of hostNeedles) {
-        if (needle.length > 0)
-          assert.ok(
-            !text.includes(needle),
-            `host path leak ${JSON.stringify(needle)} in ${file}`,
-          );
-      }
+      for (const needle of hostNeedles)
+        assert.ok(
+          !text.includes(needle),
+          `host path leak ${JSON.stringify(needle)} in ${file}`,
+        );
       if (file === "server/vendor/playwright-core.js") {
         // Playwright's prebuilt utilsBundle uses `"node_modules/..."` CJS keys and
         // stack-trace filters, never runtime imports/requires of node_modules.
@@ -246,7 +245,7 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
   ]);
 });
 
-test('server vendor gate allows only literal import("playwright-core")', async (context) => {
+test("server vendor gate allows literal relative and approved vendor dynamic imports only", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-server-vendor-gate-"));
   context.after(() => rm(scratch, { recursive: true, force: true }));
   await mkdir(path.join(scratch, "server"), { recursive: true });
@@ -255,19 +254,36 @@ test('server vendor gate allows only literal import("playwright-core")', async (
   await assert.rejects(serverVendorOutputs(scratch), /server\/main\.ts/);
 
   await writeFile(path.join(scratch, "server/helper.ts"), "export const x = 1;\n");
-  for (const [label, source] of [
-    ["other package", 'export const load = () => import("other-pkg");\n'],
-    ["computed variable", "export const load = (spec: string) => import(spec);\n"],
-    ["local TS module", 'export const load = () => import("./helper.ts");\n'],
+  await writeFile(
+    path.join(scratch, "server/main.ts"),
+    'export const load = () => import("./helper.ts");\n',
+  );
+  const localAllowed = await serverVendorOutputs(scratch, ["server/main.ts"]);
+  assert.ok(localAllowed.has("server/vendor/tsconfig.json"));
+
+  /** @type {ReadonlyArray<readonly [string, string, RegExp]>} */
+  const refusedCases = [
+    [
+      "other package",
+      'export const load = () => import("other-pkg");\n',
+      /only literal relative imports and approved vendor specifiers are allowed/,
+    ],
+    [
+      "computed variable",
+      "export const load = (spec: string) => import(spec);\n",
+      /forbids non-literal dynamic import/,
+    ],
     [
       "constant-folded string",
       'export const load = () => import("playwright-" + "core");\n',
+      /forbids non-literal dynamic import/,
     ],
-  ]) {
+  ];
+  for (const [label, source, pattern] of refusedCases) {
     await writeFile(path.join(scratch, "server/main.ts"), source);
     await assert.rejects(
       serverVendorOutputs(scratch, ["server/main.ts"]),
-      /only literal import\("playwright-core"\) is allowed/,
+      pattern,
       `expected dynamic-import gate to refuse ${label}`,
     );
   }

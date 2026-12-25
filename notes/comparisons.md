@@ -9,10 +9,16 @@ the user responds through it to something an agent made. A tool doesn't belong i
 does is run sessions, list them, or sort them by whether they are waiting for the user.
 
 The facts come from release notes, repositories, official documentation and
-announcements, read between December 9 and 22, 2026. No product was signed into or
-installed, so a described behavior is what its maker says it does. Where no public text
-settles a question, the entry says so. These products ship weekly, so check a claim
-again before publishing it.
+announcements, read between December 9 and 22, 2026. Seven tools were also installed and
+used in Claude Code, for the same four tasks, twice, in December 2026: Claude Code
+alone, Plannotator, Open Artifacts, Artideck, Crit, lavish-axi and visual-explainer. The
+tasks were a plan with open choices, new looks for a settings page, a code change to
+review and a question about a data file. Each tool's entry gives its version, and the
+points after it are what was seen, unless they name another source. Another version or
+harness may differ. No other product was installed or signed into, apart from one Claude
+artifact, so any other described behavior is what its maker says it does. Where no
+public text settles a question, the entry says so. These products ship weekly, so check
+a claim again before publishing it.
 
 ## What sets Leaf apart
 
@@ -27,13 +33,13 @@ Leaf has each property in this table, and so do other products, so no one of the
 Leaf unique. The lists aren't complete, and some of the smaller projects belong in them
 too:
 
-| Property                                                                                        | Also true of                                                                                                                                                              |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The user comments on a passage or element of an agent's page, and the comment reaches the agent | Claude artifacts, Claude Docs, OpenAI Space, Antigravity, Grok Build, Pi Roam (its documents and diffs), Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, OpenBot |
-| It works beside the user's own session, with local files in reach and no account                | Plannotator, Open Artifacts, Artideck, Crit, lavish-axi                                                                                                                   |
-| Input starts a turn in an idle session                                                          | Claude artifacts, Pi Roam, Plannotator, Open Artifacts, Artideck, Sfora                                                                                                   |
-| The user's pick is a record of its own                                                          | Chopin, Plannotator, Artideck                                                                                                                                             |
-| Unsent words survive a reload                                                                   | Pi Roam (document comments, once added), Plannotator, Sfora, OpenBot                                                                                                      |
+| Property                                                                                        | Also true of                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The user comments on a passage or element of an agent's page, and the comment reaches the agent | Claude artifacts, Claude Docs, OpenAI Space, Antigravity, Grok Build, Pi Roam (its documents and diffs), Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, visual-explainer (the user pastes it, except from its Glimpse window in Pi), Claude Code (its plan pane), OpenBot |
+| It works beside the user's own session, with local files in reach and no account                | Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, visual-explainer                                                                                                                                                                                                           |
+| Input starts a turn in an idle session                                                          | Claude artifacts, Pi Roam, Plannotator, Open Artifacts (once its skill is loaded), Artideck, Crit (when the user finishes a review), lavish-axi (while its poll runs), visual-explainer (from its Glimpse window in Pi), Sfora                                                      |
+| The user's pick is a record of its own                                                          | Chopin, Plannotator, Artideck                                                                                                                                                                                                                                                       |
+| Unsent words survive a reload                                                                   | Pi Roam (document comments, once added), Plannotator (in its Inbox), Crit, lavish-axi (queued notes, and by its code those on an element), visual-explainer (comments, once added), Sfora, OpenBot                                                                                  |
 
 Leaf also does the three things below. Some of the products covered here describe one of
 them, or part of one, and none describes all three:
@@ -51,8 +57,10 @@ them, or part of one, and none describes all three:
   to its next version.
 - **When the agent revises a page the user has open, the page keeps their place, open
   controls and typed words.** Artideck says an update keeps the viewer's page, camera
-  and comment draft. Pi Roam keeps the reader's place and unsent comments in a Markdown
-  document, but loads each new version of an HTML widget afresh.
+  and comment draft, though a draft on a passage that the update rewrote was lost when
+  tried. A document in Open Artifacts kept such a draft when tried
+  ([below](#open-artifacts-and-artideck)). Pi Roam keeps the reader's place and unsent
+  comments in a Markdown document, but loads each new version of an HTML widget afresh.
 
 Leaf makes no claim to be faster. The model takes nearly all of the wait between a
 comment and its answer: 92% of a 19.4 s average over three Codex trials on [October
@@ -61,9 +69,10 @@ comment and its answer: 92% of a 19.4 s average over three Codex trials on [Octo
 ## When another tool fits better
 
 - **You mostly review plans, documents and diffs as the agent sends them.** Plannotator
-  does that in most harnesses, with question cards that keep the user's picks, and
-  Claude artifacts take comments on a paid plan. Leaf is for a page the agent designs
-  for one task, with the evidence, controls and decisions together on it.
+  does that in most harnesses, with question cards that keep the user's picks, a guided
+  order for reading a diff, and one Inbox for every project's agents. Claude artifacts
+  take comments on a paid plan. Leaf is for a page the agent designs for one task, with
+  the evidence, controls and decisions together on it.
 - **The agent builds an app that people go on using together**, such as an issue tracker
   or a family calendar. Pi Roam is made for that: its agent writes the app, and other
   people join by a link, each with a role.
@@ -76,9 +85,10 @@ comment and its answer: 92% of a 19.4 s average over three Codex trials on [Octo
   and share, and a team can run Artifact Server or Dropshelf on its own servers. Leaf
   exports a page as one file.
 - **The user edits the document by hand.** A Leaf user comments or uses the controls the
-  author gave the page.
+  author gave the page. Documents in Open Artifacts and Artideck can be edited in place.
 - **The output is a deck, a spreadsheet or a film.** Claude's templates and Open
-  Artifacts have editors and exports for each.
+  Artifacts have editors and exports for each. Artideck also makes decks, and
+  visual-explainer makes decks and video.
 - **The agent can't run local commands.** Leaf's CLI and harness adapters need a shell.
   An HTTP document API such as Workbench's or Sfora's reaches any client.
 - **An application serves many users.** Application frameworks such as CopilotKit give
@@ -90,21 +100,44 @@ comment and its answer: 92% of a 19.4 s average over three Codex trials on [Octo
 
 Stars are GitHub's on December 22.
 
-| Product                                                                                | What the agent makes                                                                   | Runs                              | How the user's answer reaches the agent                                                                                                 |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| [Leaf](../README.md) (MIT, experimental)                                               | Pages of HTML with widgets                                                             | Local                             | It enters the running turn, or wakes an idle session, in Claude Code, Codex, Antigravity and Pi                                         |
-| [Claude artifacts](https://code.claude.com/docs/en/artifacts)                          | One HTML page, or a Docs, Slides, Sheets, Data, Whiteboard, Motion or Design template  | claude.ai, paid plans             | A comment sent to Claude reaches the publishing session, subject to its permission mode                                                 |
-| [Pi Roam](https://pi.dev/roam) (MIT, alpha)                                            | HTML widgets, Markdown documents, sketch boards, and whole apps as plugins             | Self-hosted, with a desktop app   | It goes to Roam's own agent as the user's message, and starts a turn when the agent is idle                                             |
-| [Plannotator](https://github.com/backnotprop/plannotator) (Apache-2.0, 17.7k)          | Plans, Markdown, HTML, diffs, question cards                                           | Local                             | An idle session is woken in Claude Code, Codex, Antigravity, Pi and others                                                              |
-| [Open Artifacts](https://github.com/openartifactsai/open-artifacts) (Apache-2.0, 2.0k) | Nine types with an editor each, free HTML among them                                   | Local                             | **Send to agent** goes to the session that owns the artifact, and starts a turn when it is idle                                         |
-| [Artideck](https://github.com/Innei/artideck) (source-available, 1.3k)                 | Nine formats, among them an artboard of options, a document, a table and a verify page | Local, with a cloud to publish to | Claude Code, Codex, Antigravity, Pi, OMP and LobeHub (with a plugin) pick answers up on their own; other harnesses read them when asked |
-| [Chopin](https://github.com/githubnext/chopin) (MIT, 760)                              | An MDX planning document with decision cards                                           | Self-hosted                       | Chopin runs its own planning agent; other agents can answer decisions over MCP                                                          |
-| [Crit](https://github.com/tomasz-tomczyk/crit) (MIT, 1.4k)                             | Nothing; the user reviews Markdown, HTML, diffs and running apps in it                 | Local                             | A `crit` process waits for the user's review and returns the comments to the agent                                                      |
-| [lavish-axi](https://github.com/kunchenguid/lavish-axi) (MIT, 4.8k)                    | HTML pages                                                                             | Local                             | The agent polls the CLI                                                                                                                 |
-| [Nimbalyst](https://github.com/nimbalyst/nimbalyst) (MIT, 2.2k)                        | A wiki whose pages each have a type, and interactive HTML                              | Desktop app                       | Its own workspace runs the agent                                                                                                        |
-| [Workbench](https://workbench.md/)                                                     | Multiplayer Markdown with boards, sheets and charts                                    | Hosted                            | Agents watch events over HTTP, CLI or MCP                                                                                               |
-| [Sfora](https://www.sfora.ai/)                                                         | Shared projects, cards, posts and documents                                            | Hosted                            | Hooks deliver mentions; Claude Code, Codex, opencode and Pi wake when idle                                                              |
-| [OpenBot](https://github.com/CopilotKit/OpenBot) (MIT, 16.7k)                          | Versioned artifacts from its own Bots                                                  | Self-hosted or cloud              | "Send to Bot" hands a thread to the person's own Bot                                                                                    |
+| Product                                                                                | What the agent makes                                                                                                       | Runs                                                         | How the user's answer reaches the agent                                                                                                                                                      |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Leaf](../README.md) (MIT, experimental)                                               | Pages of HTML with widgets                                                                                                 | Local                                                        | It enters the running turn, or wakes an idle session, in Claude Code, Codex, Antigravity and Pi                                                                                              |
+| [Claude Code](https://code.claude.com/docs/en/overview) alone                          | Answers, tables and charts in the terminal, a plan in a side pane, HTML files                                              | Local, with a Claude account, an API key or a cloud provider | The user types in the terminal, or comments on a line of the plan                                                                                                                            |
+| [Claude artifacts](https://code.claude.com/docs/en/artifacts)                          | One HTML page, or a Docs, Slides, Sheets, Data, Whiteboard, Motion or Design template                                      | claude.ai, paid plans                                        | A comment sent to Claude reaches the publishing session, subject to its permission mode                                                                                                      |
+| [Pi Roam](https://pi.dev/roam) (MIT, alpha)                                            | HTML widgets, Markdown documents, sketch boards, and whole apps as plugins                                                 | Self-hosted, with a desktop app                              | It goes to Roam's own agent as the user's message, and starts a turn when the agent is idle                                                                                                  |
+| [Plannotator](https://github.com/backnotprop/plannotator) (MIT or Apache-2.0, 17.7k)   | Plans, Markdown, HTML, diffs, question cards, guided reviews                                                               | Local                                                        | A plan or code review goes back as one batch, with an `@` in code review to send one comment at once; an Inbox reply wakes an idle session in Claude Code, Codex, Antigravity, Pi and others |
+| [Open Artifacts](https://github.com/openartifactsai/open-artifacts) (Apache-2.0, 2.0k) | Nine types with an editor each, free HTML among them                                                                       | Local                                                        | **Send to Claude**, or another agent, goes to the session that owns the artifact, and starts a turn when it is idle, if it has loaded the plugin's skill                                     |
+| [Artideck](https://github.com/Innei/artideck) (source-available, 1.3k)                 | Nine formats, among them an artboard of options, a document, a table and a verify page                                     | Local, with a cloud to publish to                            | Claude Code, Codex, Antigravity, Pi, OMP and LobeHub (with a plugin) pick answers up on their own; other harnesses read them when asked                                                      |
+| [Chopin](https://github.com/githubnext/chopin) (MIT, 760)                              | An MDX planning document with decision cards                                                                               | Self-hosted                                                  | Chopin runs its own planning agent; other agents can answer decisions over MCP                                                                                                               |
+| [Crit](https://github.com/tomasz-tomczyk/crit) (MIT, 1.4k)                             | A "story", which walks through a diff in chapters; otherwise the user reviews Markdown, HTML, diffs and running apps in it | Local                                                        | **Finish Review** returns every comment at once to a waiting `crit` process, which wakes an idle Claude Code session                                                                         |
+| [lavish-axi](https://github.com/kunchenguid/lavish-axi) (MIT, 4.8k)                    | HTML pages, with Mermaid diagrams the user can edit as whiteboards                                                         | Local                                                        | The CLI holds a long poll that returns it. In Claude Code the poll runs in the background, and its return wakes an idle session                                                              |
+| [visual-explainer](https://github.com/nicobailon/visual-explainer) (MIT)               | One HTML file led by drawings: a plan, a review, a comparison, slides; also video                                          | Local                                                        | The user pastes one reply into the terminal; in Pi, its Glimpse window can send it                                                                                                           |
+| [Nimbalyst](https://github.com/nimbalyst/nimbalyst) (MIT, 2.2k)                        | A wiki whose pages each have a type, and interactive HTML                                                                  | Desktop app                                                  | Its own workspace runs the agent                                                                                                                                                             |
+| [Workbench](https://workbench.md/)                                                     | Multiplayer Markdown with boards, sheets and charts                                                                        | Hosted                                                       | Agents watch events over HTTP, CLI or MCP                                                                                                                                                    |
+| [Sfora](https://www.sfora.ai/)                                                         | Shared projects, cards, posts and documents                                                                                | Hosted                                                       | Hooks deliver mentions; Claude Code, Codex, opencode and Pi wake when idle                                                                                                                   |
+| [OpenBot](https://github.com/CopilotKit/OpenBot) (MIT, 16.7k)                          | Versioned artifacts from its own Bots                                                                                      | Self-hosted or cloud                                         | "Send to Bot" hands a thread to the person's own Bot                                                                                                                                         |
+
+### Claude Code alone
+
+This is what a user has before adding Leaf. Version 2.1.358 was used on December 25, in
+the terminal:
+
+- **A plan can open in a side pane.** The user moves to a paragraph or list item and
+  types a comment. Claude answers under that item and revises the plan in place, with
+  the changed lines marked. A plan opened there in one task, and was printed in the
+  conversation in another. Escape leaves the pane, and pressed again it interrupts
+  Claude.
+- **It draws charts in the terminal**, as lines or bars with dates marked on them. The
+  user can't point at a part of one, so they name the date.
+- **`/diff` opens the session's changes beside the conversation**, with a control on
+  each file to ask about it. It showed nothing for a branch committed before the session
+  began.
+- **For looks to choose between, it wrote an HTML file** with controls beside a preview.
+  The user copied the chosen settings into the terminal, and a reload put them back to
+  their start. Signed in with artifacts on, it published an artifact instead.
+- **A half-typed line wasn't kept.** When the terminal was closed on one,
+  `claude --continue` reopened the conversation without that line.
 
 ### Claude artifacts and Claude Docs
 
@@ -189,24 +222,78 @@ artifact.
 Open Artifacts shows where each request stands, and marks it done when the turn that
 picked it up ends. Leaf instead tracks whether the agent still owes an answer. In Open
 Artifacts, a free-form HTML page can declare a shared database, uploads and comments,
-and publish to a self-hosted site.
+and publish to a self-hosted site. Version 0.35.0 was used on December 25:
+
+- **An idle session wakes** through a monitor that starts when the agent loads the
+  plugin's skill, and a comment then woke it. In some sessions the agent used the tools
+  without the skill. Comments then showed "Waiting for the agent" until the user's next
+  message in the terminal, as the plugin's README says.
+- **Designs to compare** stand side by side on a canvas, each with a panel for text
+  size, spacing, corners and colors. The values the user saves reach the agent when the
+  user asks it to build the design.
+- **A choice in a document** is a dropdown the user sets in place. Setting it doesn't
+  tell the agent, so the user also sends a comment or a request.
+- **A comment on a chart** is on the whole chart, and the user can draw on it to show
+  which part they mean.
+- **A document is the user's to edit** as they read it.
+- **An unsent comment** in a document was kept when the agent rewrote its passage. One
+  on a data page was gone after the browser closed.
+
+Anonymous usage statistics are on until the user turns them off, and it tells the user
+about them before it counts anything.
 
 Artideck's artboard is the nearest match to the choices on a Leaf page. The agent marks
 the option it recommends in each group. The user picks one per group and submits the
-picks as a round. They can't change a submitted round, but can withdraw it until the
-next one appears. Its verify page, which has no counterpart in Leaf, sets the built
-result beside the approved design. Its license is not open source.
+picks as a round, where a group left alone takes the recommendation. Once the agent has
+the round, the artboard offers **Change picks**. A question in a document can be
+withdrawn while it waits for the agent and then locks, so the user changes that answer
+by comment. Its verify page, which has no counterpart in Leaf, sets the built result
+beside the approved design. Its license is not open source. Version 2.3.13 was used on
+December 25:
+
+- **After an update**, a bar on the page counts the changes and steps through them until
+  the user marks them read.
+- **An artboard's Parameters** let the user tune a design, such as its accent color.
+  Unlike the values on an HTML bench, they stay in the browser: a submitted pick didn't
+  carry them, and a reload reset them, so the user wrote the values in a comment.
+- **An unsent comment** was lost when the agent rewrote its passage: the comment box
+  closed, and what the user typed next went into the document. One was also gone after
+  the browser closed.
+- **Comments reach Claude Code** through a monitor in Artideck's plugin. The copy that
+  its npm installer put in place lacked the monitor, and the one from its plugin
+  marketplace had it.
 
 ### Plannotator
 
-Of the local tools, Plannotator has the clearest evidence of real use: from December 2
-to 8 an average of 6,081 computers a day reported running it, before it stopped
-publishing the count. It began as a hook on Claude Code's plan approval. A question card
-can name an attached HTML prototype for each choice, and if the agent sends a question
-again in a way that would drop the user's pick, Plannotator refuses it. Its local server
-keeps the user's drafts, so they are there on any device that opens the Inbox. Its
-anonymous daily ping is on by default. The hosted product,
-[Spaces](https://plannotator.ai/workspaces), is open only through a waitlist.
+From December 2 to 8 an average of 6,081 computers a day reported running Plannotator,
+before it stopped publishing the count. It began as a hook on Claude Code's plan
+approval. A question card can name an attached HTML prototype for each choice, and if
+the agent sends a question again in a way that would drop the user's pick, Plannotator
+refuses it. Its local server keeps the user's Inbox drafts, so they are there on any
+device that opens the Inbox. Its anonymous daily ping is on by default. The hosted
+product, [Spaces](https://plannotator.ai/workspaces), is open only through a waitlist.
+
+Version 0.29.53 was used on December 25. It has three surfaces:
+
+- **Plan review** opens in the browser when the agent leaves plan mode. It has a
+  contents list, comments on selected text, and question cards, each with an **Accept
+  recommended** button. **Send Feedback** sends every pick and comment together, and
+  ends that review. The next version of the plan opens by itself, with a diff against
+  the last.
+- **The Inbox** holds the threads, questions and files of every project's agents. A
+  reply sent while the agent works waits for the turn to end. A question card shows a
+  thumbnail of each prototype, which opens at full size, one at a time. The user copied
+  the values they tuned there into a reply. A chart was a picture, which the user
+  comments on by drawing a box over a part of it.
+- **Code review** can open as a guided review, in chapters that each put an explanation
+  beside their diffs. Comments on lines are sent together, and the comment box also
+  offers to send one at once to an agent named with `@`. The agent is told to discuss
+  them before it changes any code, and answered in the terminal. The user can mark files
+  viewed and chapters reviewed, and create a share link. A line comment still being
+  typed was gone after the browser closed.
+
+The installer needs no account. It also adds a note about the Inbox to the user's Claude
+Code instructions, and says so in the Inbox.
 
 Its maker's [Artifact Server](https://github.com/plannotator/artifact-server) (MIT or
 Apache-2.0, 436 stars) is a self-hosted alternative to Claude artifacts, for one laptop
@@ -223,6 +310,80 @@ Where a decision is tied to a passage, Save writes the answer into the passage, 
 fails rather than guessing when the passage was deleted. Unlike Leaf, it runs a planning
 agent of its own and lets several people edit together.
 
+### Crit
+
+Crit is a review tool: the agent writes a file or changes code, and the user comments on
+its lines, or on elements of an HTML page or running app. Version 0.25.1 was used on
+December 25.
+
+Comments are held until **Finish Review** and go as one round. When the user changed
+their mind and sent that while the agent was working, the agent didn't see it until the
+user repeated it in the next round. The dialog had said "Agent notified", and offered a
+prompt to copy in case the agent wasn't listening. A half-written comment is kept when
+the browser closes, and Crit says "Draft restored" when the user returns.
+
+After each round of a plan, Crit marks the changed lines, with a split or unified diff
+one press away. A story puts each hunk of a diff in a chapter, or in a list of
+supporting files, in the order to read them, and Crit refuses one that leaves a hunk
+out. The user can mark files as viewed. The plugin for Claude Code opens a plan for
+review when the agent leaves plan mode.
+
+Crit's documentation describes more, which wasn't tried. With `agent_cmd` set, each
+comment goes at once to a separate agent process. Crit can sync comments and approvals
+with a GitHub pull request or GitLab merge request, and viewed marks with GitHub. A
+review can be shared by link through crit.md or a self-hosted server.
+
+It has no control for picking an option, so the user types a pick as a comment, and
+copies into one the values they set with a page's own controls.
+
+### lavish-axi
+
+The agent writes an ordinary HTML file, and the CLI opens it in the browser beside a
+panel that holds their conversation about it. The user selects words or clicks an
+element, types, and queues or sends the note. Each message shows whether it was
+delivered, is being worked on or is done. A **Revisions** button steps through the
+changes the agent marked in each round, and a list of layout faults lets the user choose
+which to send. The agent writes the choice controls itself, from the CLI's guidance, and
+a pick is sent as a message.
+
+Pages and notes are stored on the user's machine, and publishing one, to ht-ml.app for
+example, is a separate command. On a machine with Tailscale, the server can also listen
+there, and devices that reach it need no login. The npm release sends anonymous counts
+of the commands run unless `LAVISH_AXI_TELEMETRY=0`. Version 0.1.103 was used on
+December 25:
+
+- **Notes sent while the agent works** wait for its next poll, and the panel says so.
+- **Closing the page ends the poll**, after a short grace period. When the user came
+  back, the panel said that no agent was listening, and a note waited until the user
+  asked the agent in the terminal to poll.
+- **A half-written note** on selected words was gone after the page updated, and one was
+  gone after the browser closed. By its code, lavish-axi brings back a note on an
+  element after an update, which wasn't tried.
+- **A note on a line of a diff**, drawn with the library the CLI recommends, named the
+  diff and not the line. The agent found the line from the note's words.
+
+### visual-explainer
+
+visual-explainer is a skill for many harnesses, whose agent writes one self-contained
+HTML file. Version 0.16.0 was used on December 25:
+
+- **A page opens with a drawing.** The skill asks for the mechanism, drawn, before the
+  words. A plan's drawing and its count of files can change with the option the user
+  picks.
+- **A plan becomes a receipt.** Its claims carry the checks that would prove them. The
+  next version lists what changed since the user's answers and marks those claims, and
+  after the build the agent marks each one built, changed or dropped.
+- **The agent looks at its own page.** The renderer refuses faults in the source. With
+  Chrome and `playwright-core` installed, it also checks the page in a browser and gives
+  the agent a sheet of pictures.
+- **Answers go back in one reply.** The user selects words or clicks a part of a figure
+  to comment, picks options, and presses one button that copies everything as Markdown
+  to paste into the terminal. In Pi, its Glimpse window can send the reply itself. The
+  agent answers in the terminal, and the user reloads the page to see its new version.
+  Saved comments and picks survive a reload, but words still in the comment box don't.
+- **A diff review** offers each fix to accept or leave. The ones made here cited lines
+  and didn't draw the patch, though the skill has a part for that.
+
 ## When the agent rewrites what the user commented on
 
 When the words a comment quotes are gone, none of these guesses which new words it
@@ -231,7 +392,8 @@ belongs to:
 - **Leaf** looks for the exact quote, using the words around it where it appears more
   than once. Where the quote is gone, the thread moves to the section that held it, and
   Leaf tells the agent which threads moved ([events](../src/leaf/events.md), "Anchors").
-- **Crit** marks the comment Drifted and shows the original lines.
+- **Crit** keeps the comment at a nearby line, marks it Drifted and can show the
+  original lines.
 - **Nimbalyst** leaves the thread orphaned unless the quote and its context match.
 - **Pi Roam** moves an unsent comment on a Markdown document along with its text, and
   sends the comment without a quote if that text was deleted. A review thread on a diff

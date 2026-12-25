@@ -382,7 +382,7 @@ export class VisitorSession extends DurableObject<Env> {
   }
 
   // Resolve once the container's server answers its health route
-  // (`_select_page` in `worker/leaf_website`), which `start` returns before; reject
+  // (`worker/server/http.ts`), which `start` returns before; reject
   // with the runtime's reason once the container has stopped.
   private readyEffect(): Effect.Effect<void, unknown> {
     const container = this.ctx.container!;
@@ -506,17 +506,17 @@ export class VisitorSession extends DurableObject<Env> {
     if (!/\/api\/(news|reader|state)$/.test(new URL(request.url).pathname))
       await this.stay();
     // A connection lost while the container starts or restarts says nothing about
-    // the request, so a request Python answers the same way twice gets one more
+    // the request, so a request Leaf answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
-    // started, rather than showing the visitor a 500: a read, or a reader snapshot,
-    // which atomically replaces the page's `reader.json` (`leaf.serving.reader`).
-    // Any other write may already have reached Python, so its loss reaches the
-    // caller instead.
+    // started, rather than showing the visitor a 500: a read, a reader snapshot,
+    // which atomically replaces the page's `reader.json` (`server/records/reader.ts`),
+    // or a draft, which names its generation (`server/serving/drafts.ts`). Any other
+    // write may already have reached Leaf, so its loss reaches the caller instead.
     const replay =
       request.method === "GET" || request.method === "HEAD"
         ? request
         : request.method === "POST" &&
-            new URL(request.url).pathname.endsWith("/api/reader")
+            /\/api\/(draft|reader)$/.test(new URL(request.url).pathname)
           ? request.clone()
           : null;
     const first = await this.attempt(request);
@@ -807,8 +807,8 @@ async function recordInteractions(
   return new Response(null, { status: 204 });
 }
 
-// The event an accepted POST's answer names, and whether it owes the agent an
-// answer, as the event door says (`event_endpoint.with_state`).
+// The event an accepted POST's answer names, and whether a turn starts for it, as the
+// event door says (`withState` in server/serving/event-endpoint.ts).
 async function acceptedEvent(response: Response): Promise<AcceptedEvent | null> {
   if (!response.ok) return null;
   try {
@@ -1013,6 +1013,36 @@ async function staticState(
   return answer;
 }
 
+/** The part of a file that `request` asks for, cut out as the file streams past, since a
+ * film held whole for each viewer could fill the Worker's memory. Cloudflare's asset
+ * server always sends the whole file, and Safari plays a video only from a server that
+ * sends parts. The site build writes the size of the film. */
+function askedPart(request: Request, response: Response): Response {
+  const [, first, last] =
+    /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "") ?? [];
+  const size = Number(response.headers.get("Leaf-File-Size"));
+  const start = Number(first);
+  if (first === undefined || response.status !== 200 || !response.body || start >= size)
+    return response;
+  const end = Math.min(last ? Number(last) + 1 : Infinity, size);
+  let passed = 0;
+  const part = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const asked = chunk.subarray(
+        Math.max(start - passed, 0),
+        Math.max(end - passed, 0),
+      );
+      if (asked.length) controller.enqueue(asked);
+      passed += chunk.length;
+      if (passed >= end) controller.terminate();
+    },
+  });
+  const headers = new Headers(response.headers);
+  headers.delete("Content-Length");
+  headers.set("Content-Range", `bytes ${start}-${end - 1}/${size}`);
+  return new Response(response.body.pipeThrough(part), { status: 206, headers });
+}
+
 const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
   event.waitUntil(self.registration.unregister()),
@@ -1084,7 +1114,7 @@ export default {
       route = pageRoute(pathname, manifest);
     }
     if (route === null) {
-      return env.ASSETS.fetch(request);
+      return askedPart(request, await env.ASSETS.fetch(request));
     }
     if (needsPageSlash(pathname, route)) {
       const canonical = new URL(request.url);

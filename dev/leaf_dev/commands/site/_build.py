@@ -5,7 +5,7 @@ complete page directory, alongside the worked examples, with the parts other sou
 such as the route bar and the catalog's previews and captions, composed in as it is read
 (`leaf_dev.docs`). The Worker serves the
 build-generated initial projection at the edge, then gives an interacting browser a
-private copy through Leaf's canonical Python server. The catalog previews and the
+private copy through Leaf's canonical server. The catalog previews and the
 product card come from the max-sixty/leaf-assets revision pinned in `.config/leaf-assets.json`.
 
 The worked examples and developer package galleries become complete Leaf page directories
@@ -32,7 +32,7 @@ holding one that server would not answer.
 The build also writes what a crawler reads: `robots.txt`, a `sitemap.xml` of the clean
 routes, and each page's link card. A page's title and description are authored in its
 own source, and the build refuses a page missing either. The rest of the card comes from
-`site_metadata` in `leaf_website.server` (`worker/`). Each page's card image is named in
+`siteMetadata` in `worker/server/manifest.ts`. Each page's card image is named in
 the manifest: the demo's `session-card.png` for a product page and the catalog preview
 for an example.
 
@@ -58,6 +58,7 @@ from leaf.base.schema import (
     BROWSER_DIRS,
     DATA_DIR,
     LAYER_TOP_FILES,
+    PAGE_RESOURCE,
     PAGE_STATE_FILES,
     SESSION_ROUTE_DIRS,
 )
@@ -72,14 +73,15 @@ from leaf_dev.docs import catalog_preview, media_url, product_route, product_sou
 from leaf_dev.example_data import catalog_sources, document_metadata, published_sources
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import prepare_page, product_document, read_fixture
-from leaf_dev.website import asset_site, install_tree, site_lock
-from leaf_website import HOSTED_PACKAGE, SITE_MANIFEST
-from leaf_website.live_shell import write_live_shell
-from leaf_website.server import (
+from leaf_dev.website import (
+    HOSTED_PACKAGE,
+    SITE_MANIFEST,
     SITE_ORIGIN,
+    asset_site,
     initial_state,
-    published_page,
-    site_metadata,
+    install_tree,
+    site_lock,
+    write_live_shell,
 )
 
 BUNDLE_RUNTIME = ROOT / "worker" / "bundle-runtime.mjs"
@@ -89,6 +91,8 @@ STORE_FORMAT = ROOT / "worker" / "src" / "store-format.json"
 # by `leaf_dev.commands.site._demo`, relative to the asset tree. An example names its own
 # catalog preview instead.
 SOCIAL_CARD = "demo/session-card.png"
+# A session filmed uncut, which the site has at `/uncut.mp4` and no page links.
+FILM = "film/uncut.mp4"
 
 
 class Links(HTMLParser):
@@ -142,15 +146,12 @@ def check_links(out: Path) -> None:
         path = unquote(urlsplit(url).path)
         for root, page in manifest["pages"].items():
             if path.startswith(page["assets"] + "/"):
-                page_root = root.rstrip("/")
-                path = page_root + path.removeprefix(page["assets"])
-                route = ((page_root, assets / page_root.lstrip("/")),)
-                selected = published_page(route, path)
-                if selected is None:
+                inside = path.removeprefix(page["assets"])
+                if not PAGE_RESOURCE.match(inside):
                     return False
-                inside = selected[2]
                 if inside == "/" or inside == "/api" or inside.startswith("/api/"):
                     return False
+                path = root.rstrip("/") + inside
                 break
         if path == "/_leaf" or "/_leaf/" in path:
             return False
@@ -283,20 +284,20 @@ def deduplicate_tree(
 
 
 def with_site_nav(name: str, markup: str) -> str:
-    """An example's markup, opened by the site's first two routes, each at the example's
-    card, or at the page's top where it has none. A phone can show an example in an
-    app's own browser, with no Back button and no address to edit; the hosted package's
-    `overrides.css` shows the routes there alone."""
+    """An example's markup, opened by the site's first two routes: the front page, which
+    says what Leaf is, and the gallery, at the example's card where it has one. Someone
+    who came by a link to the example has no other way to the site, and a phone can show
+    it in an app's own browser, with no address to edit. The hosted package's
+    `overrides.css` places them."""
     document = SourceDocument(markup)
     body = document.tree.select_one("body")
     assert body is not None and body.source_location is not None
     _, start = document.offsets(body.source_location.start_tag)
     (home, leaf), (gallery, examples) = docs.SITE_NAV[:2]
-    card = f"#example-{name}"
     nav = (
         '<nav class="example-nav" aria-label="Site">'
-        f'<a class="brand" href="{home}{card}">{leaf}</a>'
-        f'<a href="{gallery}{card}">{examples}</a></nav>'
+        f'<a class="brand" href="{home}">{leaf}</a>'
+        f'<a href="{gallery}#example-{name}">{examples}</a></nav>'
     )
     return splice(markup, [(start, start, nav)])
 
@@ -414,7 +415,7 @@ def publish_live_shells(
             page_root=page_root,
             release_id=release,
             asset_root=asset_root,
-            head=site_metadata(page_root, entry),
+            metadata=entry,
         )
     write_crawler_directives(assets, sorted(manifest["pages"]))
     manifest_text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
@@ -430,7 +431,16 @@ def publish_live_shells(
 
 def build(out: Path, run: Callable, *, assets: Path | None = None) -> None:
     """Build one site from the pinned assets, or from a draft asset tree."""
-    publish_pages(out, run, assets or pinned_assets(), include_products=True)
+    assets = assets or pinned_assets()
+    publish_pages(out, run, assets, include_products=True)
+    film = Path(shutil.copy(assets / FILM, asset_site(out)))
+    # The Worker sends the film in parts and can't ask the asset server for its size.
+    # Firefox opens a film without asking for a part, and unless the answer offers parts
+    # it goes no further into the film than it has loaded.
+    (asset_site(out) / "_headers").write_text(
+        f"/{film.name}\n  Leaf-File-Size: {film.stat().st_size}\n  Accept-Ranges: bytes\n",
+        encoding="utf-8",
+    )
     check_links(out)
 
 

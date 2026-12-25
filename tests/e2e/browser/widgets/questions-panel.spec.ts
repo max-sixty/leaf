@@ -227,7 +227,7 @@ test("an answered question's words are its widget's semantic state", async ({
 <lf-group id="note-ask" label="Is this release note right?"><h2 id="note-ask-h">Is this release note right?</h2><lf-draft id="note" required><pre>Adds --dry-run to every mutating command.</pre></lf-draft></lf-group>
 <lf-group id="cache-ask" label="Which cache?"><h2 id="cache-ask-h">Which cache?</h2><lf-options id="cache"><lf-option id="cache-none" label="No cache"><strong>No cache</strong> Read through.</lf-option></lf-options></lf-group>
 <lf-group id="tags-ask" label="Which tags?"><h2 id="tags-ask-h">Which tags?</h2><lf-options id="tags" multiple><lf-option id="tag-alpha" label="Alpha" selected><strong>Alpha</strong></lf-option><lf-option id="tag-beta" label="Beta"><strong>Beta</strong></lf-option></lf-options></lf-group>
-<lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2><lf-playground id="tone" controls="top"><form><fieldset id="format"><legend>Format</legend><label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label><label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label></fieldset><button>Use these settings</button></form><p id="tone-preview">The notification.</p><lf-playground-output>Build the <output for="format"></output> notification.</lf-playground-output></lf-playground></lf-group>`,
+<lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2><lf-playground id="tone" controls="top"><form><fieldset id="format"><legend>Format</legend><label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label><label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label></fieldset><button>Use these settings</button></form><p id="tone-preview">The notification.</p><output name="summary">Build the <output for="format"></output> notification.</output></lf-playground></lf-group>`,
     ),
   );
   await openPage(page, served.url);
@@ -243,7 +243,7 @@ test("an answered question's words are its widget's semantic state", async ({
       {
         values: { format: "strip" },
         changed: ["format"],
-        instruction: "Build the strip one.",
+        says: { summary: "Build the strip one." },
       },
       true,
     ],
@@ -258,7 +258,7 @@ test("an answered question's words are its widget's semantic state", async ({
     });
   }
   await expectQuestionsAnswered(page, "4/4");
-  const output = page.locator("#tone lf-playground-output");
+  const output = page.locator("#tone output[name=summary]");
   await expect(output).toContainText("strip");
   await page.locator("#tone").getByRole("radio", { name: "Banner" }).click();
   await expect(output).toContainText("banner");

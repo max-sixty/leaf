@@ -1343,6 +1343,42 @@ describe("product-site delivery", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 
+  it.each([
+    [null, 200, "0123456789", null],
+    ["bytes=0-", 206, "0123456789", "bytes 0-9/10"],
+    ["bytes=0-1", 206, "01", "bytes 0-1/10"],
+    ["bytes=2-6", 206, "23456", "bytes 2-6/10"],
+    ["bytes=4-", 206, "456789", "bytes 4-9/10"],
+    ["bytes=8-99", 206, "89", "bytes 8-9/10"],
+    ["bytes=10-", 200, "0123456789", null],
+  ])(
+    "sends the part of the film that %s asks for",
+    async (range, status, body, part) => {
+      const chunks = ["012", "345", "678", "9"].map((text) =>
+        new TextEncoder().encode(text),
+      );
+      const film = new Response(ReadableStream.from(chunks), {
+        headers: { "Content-Type": "video/mp4", "Leaf-File-Size": "10" },
+      });
+      const env = environment({
+        ASSETS: { fetch: async () => film } as unknown as Fetcher,
+      });
+
+      const response = await worker.fetch(
+        new Request("https://leaf.page/uncut.mp4", {
+          headers: range === null ? {} : { Range: range },
+        }),
+        env,
+        executionContext(),
+      );
+
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe(body);
+      expect(response.headers.get("Content-Range")).toBe(part);
+      expect(response.headers.get("Content-Type")).toBe("video/mp4");
+    },
+  );
+
   it("answers a released file with the build's compressed copy where the browser reads one", async () => {
     const held: Record<string, string> = {
       "/_leaf/br/examples/triage-board/leaf.js": "compressed",
@@ -2343,7 +2379,7 @@ function storeRequest(path: string, init: RequestInit = {}) {
 
 // Commit `responses` as a page's saved responses, by their paths under its `root`, as
 // a container on this release publishes them (`Publications` in
-// `worker/leaf_website/storage.py`).
+// `worker/server/storage.ts`).
 async function savePage(
   session: VisitorSession,
   root: string,
@@ -2617,7 +2653,7 @@ describe("website page agent", () => {
     }
   });
 
-  it("resends a read or a reader snapshot once when the container connection drops, but no other write", async () => {
+  it("resends a read, a reader snapshot or a draft once when the container connection drops, but no other write", async () => {
     const { storage, close } = sqliteStorage();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -2669,33 +2705,42 @@ describe("website page agent", () => {
         retried: false,
       });
 
-      // A reader snapshot replaces `reader.json` atomically, so resending it on
-      // a lost connection is safe.
-      forwardedContainerFetch.mockClear();
-      forwardedContainerFetch
-        .mockRejectedValueOnce(new Error(lost))
-        .mockResolvedValueOnce(new Response(null, { status: 204 }));
-      const view = await session.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/reader", {
+      // A reader snapshot replaces `reader.json` atomically, and a draft names its
+      // generation, so resending either on a lost connection is safe.
+      for (const [path, body] of [
+        [
+          "reader",
+          '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
+        ],
+        [
+          "draft",
+          '{"context":"new","expect":[],"record":{"attempt":"a1","text":"Bread"}}',
+        ],
+      ]) {
+        forwardedContainerFetch.mockClear();
+        forwardedContainerFetch
+          .mockRejectedValueOnce(new Error(lost))
+          .mockResolvedValueOnce(new Response(null, { status: 204 }));
+        const sent = await session.fetch(
+          new Request(`https://leaf.page/examples/triage-board/api/${path}`, {
+            method: "POST",
+            body,
+          }),
+        );
+        expect(sent.status).toBe(204);
+        expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
+        const resent = forwardedContainerFetch.mock.calls[1][0] as Request;
+        expect(await resent.text()).toBe(body);
+        expect(log).toHaveBeenLastCalledWith({
+          component: "leaf-container",
+          event: "http_error",
           method: "POST",
-          body: '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
-        }),
-      );
-      expect(view.status).toBe(204);
-      expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
-      const resent = forwardedContainerFetch.mock.calls[1][0] as Request;
-      expect(await resent.text()).toBe(
-        '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
-      );
-      expect(log).toHaveBeenLastCalledWith({
-        component: "leaf-container",
-        event: "http_error",
-        method: "POST",
-        status: 500,
-        source: "disconnected",
-        detail: lost,
-        retried: true,
-      });
+          status: 500,
+          source: "disconnected",
+          detail: lost,
+          retried: true,
+        });
+      }
       expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|secret/);
     } finally {
       log.mockRestore();
@@ -3236,8 +3281,8 @@ describe("website page agent", () => {
       const digest = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString(
         "hex",
       );
-      // Each request names the release its container runs, as Python's does
-      // (`_request` in `worker/leaf_website/storage.py`).
+      // Each request names the release its container runs, as the container does
+      // (`makeStoreRequester` in `worker/server/storage.ts`).
       const ask = (
         path: string,
         init: RequestInit = {},
@@ -3411,13 +3456,18 @@ describe("website page agent", () => {
 
   it("forwards only the hosted model's requests, at its standard rate", async () => {
     // The model the container runs, for turns and for titles.
-    for (const [path, name] of [
-      ["../leaf_website/server.py", "HOSTED_MODEL"],
-      ["../../src/leaf/agents/inference/codex.py", "CODEX_MODEL"],
-    ]) {
-      const source = readFileSync(new FileURL(path, import.meta.url), "utf8");
-      expect(source).toContain(`\n${name} = "${HOSTED_MODEL}"\n`);
-    }
+    const inferenceSource = readFileSync(
+      new FileURL("../../server/agents/inference/types.ts", import.meta.url),
+      "utf8",
+    );
+    expect(inferenceSource).toContain(
+      `\nexport const CODEX_MODEL = "${HOSTED_MODEL}";\n`,
+    );
+    const agentSource = readFileSync(
+      new FileURL("../server/agent.ts", import.meta.url),
+      "utf8",
+    );
+    expect(agentSource).toContain("\nexport const HOSTED_MODEL = CODEX_MODEL;\n");
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     try {

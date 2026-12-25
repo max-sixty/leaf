@@ -26,7 +26,8 @@ A change to the registry or to any JavaScript file under `page/`, a preview's in
 reloads the page, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
 `id` in your markup. That state is back before your script runs, and each control the
-reader set then sends `input`, so draw from them.
+reader set then sends `input`, so draw from them. A playground keeps a hidden input only as
+a named field of a form inside it, as its instructions say.
 
 ## A page script
 
@@ -60,7 +61,8 @@ script finds the root at `host.shadowRoot`.
 Leaf asks five things of page code:
 
 - **Give each part you draw an `id`**: the user can point at anything you draw and ask
-  about it, and unless they select words, you are told only the nearest element's `id`. So
+  about it, and unless they select words, you are told only the nearest element's `id`,
+  with the mark's title or its place among the others, as `circle 14 of 62`. So
   draw a row, dot, block or region as its own element, with an `id` that says which it is
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can

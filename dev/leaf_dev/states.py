@@ -2,15 +2,14 @@
 
 A state is one surface: a page, by the name `leaf-dev probe` also takes
 (`named_source`), and the input that brings a fresh tab there (`State.drive`, none for
-the page as it loads). `STATES` holds a state at rest for each page the corpus
-composes, named after its file (`corpus.sources`), and the surfaces a user reaches by
-acting. Where a change touches a surface no state reaches, add one state for it, never
-one per size, scheme or pointer: `--viewport`, `--scheme` and `--touch` choose those
-for every state a run opens, in stills and probe alike, and a surface laid out
-differently on a phone is still one state. A state names its own window only where
-its surface appears in no other, such as a card in a short window or the floating
-panel's view of a thread on a phone; `--viewport` replaces it, and `--touch` or
-`--no-touch` sets its pointer (`browser.chosen_window`).
+the page as it loads). `STATES` holds a state at rest for each authored page, named
+after its file, and the surfaces a user reaches by acting. Where a change touches a
+surface no state reaches, add one state for it, never one per size, scheme or pointer:
+`--viewport`, `--scheme` and `--touch` choose those for every state a run opens, in
+stills and probe alike, and a surface laid out differently on a phone is still one
+state. A state names its own window only where its surface appears in no other, such as a
+card in a short window or the floating panel's view of a thread on a phone; `--viewport`
+replaces it, and `--touch` or `--no-touch` sets its pointer (`browser.chosen_window`).
 A state may name a region whose before/after bounds frame stills' comparison,
 retaining related controls without shrinking their details behind unrelated viewport
 changes.
@@ -45,7 +44,7 @@ from leaf_dev.browser import (
     ticked,
     unfold_row,
 )
-from leaf_dev.corpus import sources as corpus_sources
+from leaf_dev.example_data import authored_sources
 from leaf_dev.in_page import raised_errors, state_drives, threads_in_panel
 from leaf_dev.serving import PageClient, served_page
 
@@ -66,7 +65,7 @@ THREAD_REGION = ".lf-margin-preview:visible, .lf-fp-opened:visible"
 def keyboard_modality(page: Page) -> None:
     """Press Tab, so focus placed next draws as the keyboard's, and wait until the Tab's
     step has ended. Focus arriving before then is the step's own, which opens the
-    focused control's preview (dom/focus.js, `stepping`). The step ends in a timer the
+    focused control's preview (dom/focus.js, `steppedOnto`). The step ends in a timer the
     Tab's keydown queued, and a timer queued now runs after it."""
     page.keyboard.press("Tab")
     page.evaluate("() => new Promise((done) => setTimeout(done))")
@@ -3830,13 +3829,6 @@ def playground_option_tip(page: Page) -> None:
     rest_past_dwell(page)
 
 
-def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened under its preview."""
-    page.get_by_text("Instruction to agent", exact=True).click()
-    expect(page.locator("lf-playground-output")).to_be_visible()
-    page.mouse.move(0, 0)
-
-
 def playground_sent(page: Page) -> None:
     """A playground's form sent, its button and instruction in the look of a choice.
 
@@ -4804,7 +4796,6 @@ STATES = (
         region="#rotation-contents",
     ),
     State("playground-controls", "notification-playground", playground_controls),
-    State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
@@ -5385,6 +5376,6 @@ STATES = (
     State("sort-pane", "rust-sort", pane_focused),
     State("sort-aim-cut", "rust-sort", aim_cut_by_pane),
     State("sort-design-label-cut", "rust-sort", design_label_cut_by_pane),
-    # Each page the corpus composes, as it loads, named after its file.
-    *(State(source.stem, source.stem) for source in corpus_sources()),
+    # Each authored page as it loads, named after its file.
+    *(State(source.stem, source.stem) for source in authored_sources()),
 )

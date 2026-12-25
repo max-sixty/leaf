@@ -69,7 +69,7 @@ test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it"
   const words = Object.fromEntries(
     published(app).tasks.map(({ record }) => [
       record.prompt.text,
-      ownTaskWord(record).text,
+      ownTaskWord(record, "Claude").text,
     ]),
   );
   assert.deepEqual(words, {

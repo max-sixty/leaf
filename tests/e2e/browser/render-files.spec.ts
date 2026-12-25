@@ -320,6 +320,42 @@ test("a markdown preview draws the file's HTML and the pictures beside it", asyn
   await expect(fold).toHaveAttribute("open", "");
 });
 
+test(
+  "a file link followed with a finger shows its line and leaves the keyboard down until a tap edits",
+  { tag: "@webkit" },
+  async ({ browser, isolatedSession: ses, serve }) => {
+    const { served } = await setupBound(serve, ses, {
+      body:
+        '<h1>Deploy</h1><p><a href="#config:alerts:22">alerts.yaml</a></p>' +
+        '<lf-file-editor id="config" source="values alerts"></lf-file-editor>',
+      files: {
+        values: ["values.yaml", "replicas: 3\n"],
+        alerts: [
+          "alerts.yaml",
+          Array.from({ length: 35 }, (_, i) => `rule_${i + 1}: on\n`).join(""),
+        ],
+      },
+    });
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: 411, height: 806 },
+        hasTouch: true,
+        isMobile: true,
+      }),
+      served.baseUrl,
+    );
+    const widget = page.locator("#config");
+    const editor = editorBox(widget);
+    await page.getByRole("link", { name: "alerts.yaml" }).tap();
+    await expect(widget.locator(".lf-file-editor-view")).toBeFocused();
+    await expect(editor.locator(".cm-activeLine")).toHaveText("rule_22: on");
+    await expect(editor.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
+
+    await editor.tap();
+    await expect(editor).toBeFocused();
+  },
+);
+
 test("paper keeps the file's words and drops the editor's controls", async ({
   isolatedSession: ses,
   page,

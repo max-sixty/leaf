@@ -68,6 +68,18 @@ const globToRegExp = (pattern: string): RegExp => {
   return new RegExp(`^${escaped}$`);
 };
 
+export interface DeclaredRecord {
+  readonly kind: string;
+  readonly since: number;
+  readonly schema: Schema.Top;
+}
+
+const DECLARED_RECORDS = new Map<string, DeclaredRecord>();
+
+/** Every `@<since>` record registered via `defineRecord` in loaded modules. */
+export const declaredRecords = (): ReadonlyMap<string, DeclaredRecord> =>
+  DECLARED_RECORDS;
+
 export interface DefineRecordOptions<
   A,
   I extends Readonly<Record<string, unknown>> = Readonly<Record<string, unknown>>,
@@ -90,6 +102,10 @@ export const defineRecord = <
   options: DefineRecordOptions<A, I>,
 ) => {
   const { kind, mode: defaultMode, schema, since } = options;
+  if (DECLARED_RECORDS.has(kind)) {
+    throw new Error(`record kind ${JSON.stringify(kind)} is already declared`);
+  }
+  DECLARED_RECORDS.set(kind, { kind, since, schema });
   const format = `leaf-${kind}/${since}`;
   const decode = Schema.decodeUnknownEffect(schema);
   const encodeValue = Schema.encodeEffect(schema);

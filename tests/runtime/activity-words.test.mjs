@@ -158,7 +158,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
       observed_kind: "terminal",
     }),
   );
-  assert.equal(status.explanation, "Waiting for you in the terminal (just now)");
+  assert.equal(status.explanation, "Waiting for you in Claude (just now)");
   assert.equal(status.actionableWork, "terminal");
   // The wait leads the sentence it interrupts.
   assert.equal(
@@ -170,7 +170,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
         observed_kind: "terminal",
       }),
     ).summary,
-    "Waiting for you in the terminal — Writing the page",
+    "Waiting for you in Claude — Writing the page",
   );
   assert.equal(
     pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
@@ -227,15 +227,15 @@ test("away asks for a nudge only once an update is stranded", () => {
     "Away. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — comment again or ask in the terminal",
-    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in the terminal.",
+    "Not answering — comment again or ask in Claude",
+    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in Claude.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — comment again or ask in the terminal",
-      "Last checked in 20m ago. Answers and comments are saved. Comment again or ask in the terminal.",
+      "Not answering — comment again or ask in Claude",
+      "Last checked in 20m ago. Answers and comments are saved. Comment again or ask in Claude.",
     ],
   );
 });
@@ -335,7 +335,7 @@ test("only words the agent wrote are in its voice", () => {
       ["Answers and comments are saved.", "leaf"],
     ],
   ]);
-  // A wait in the terminal leads the agent's line in Leaf's words: only the line's
+  // A wait in the agent's window leads the agent's line in Leaf's words: only the line's
   // part carries its source, which the seats draw in the agent's voice.
   const waiting = status({
     ...TERMINAL,
@@ -345,7 +345,7 @@ test("only words the agent wrote are in its voice", () => {
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
     [
-      ["Waiting for you in the terminal", "leaf", false],
+      ["Waiting for you in Claude", "leaf", false],
       [" — ", "leaf", false],
       ["revising the plan", "agent", true],
     ],

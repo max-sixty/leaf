@@ -263,6 +263,12 @@ describe("storage/state-home and storage/records", () => {
         // remove clears this shape.
         yield* SAMPLE.remove(logical);
         assert.isUndefined(yield* SAMPLE.read(logical));
+
+        // Duplicate record kinds throw at declaration time.
+        assert.throws(
+          () => defineRecord({ kind: "sample", since: 43, schema: SampleSchema }),
+          /already declared/,
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

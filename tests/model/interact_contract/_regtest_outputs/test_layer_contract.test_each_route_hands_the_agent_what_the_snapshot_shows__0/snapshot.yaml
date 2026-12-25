@@ -131,13 +131,14 @@ leaf wait:
             put them in an asking widget such as `<lf-options id="…">` holding an
             `<lf-option id="…">` per choice so the user answers with a press (`references/threads.md`,
             "Ask for a pick"). `--task "<what you owe>"` when it is yours, with
-            `--running "<line>"` to start now, `--later` for deferred work, or `--on-hold
-            "<what>"` if blocked externally. Where either belongs to a larger task
-            of yours, name that task with `--parent <task>`. `--done` when nobody
-            has a next move, or `--no-reply` (no text) to settle quietly as for
-            👍 or "thanks!". The user closes the thread, so add `--resolve` with
-            either only where they asked you to, another clause says to, or nothing
-            they could say would change the outcome.
+            `--running "<line>"` to start now, `--later` for deferred work, which
+            a later session isn't told about, or `--on-hold "<what>"` if blocked
+            externally. Where either belongs to a larger task of yours, name that
+            task with `--parent <task>`. `--done` when nobody has a next move, or
+            `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The
+            user closes the thread, so add `--resolve` with either only where they
+            asked you to, another clause says to, or nothing they could say would
+            change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -230,13 +231,14 @@ Claude Code hook:
               asking widget such as `<lf-options id="…">` holding an `<lf-option
               id="…">` per choice so the user answers with a press (`references/threads.md`,
               "Ask for a pick"). `--task "<what you owe>"` when it is yours, with
-              `--running "<line>"` to start now, `--later` for deferred work, or
-              `--on-hold "<what>"` if blocked externally. Where either belongs to
-              a larger task of yours, name that task with `--parent <task>`. `--done`
-              when nobody has a next move, or `--no-reply` (no text) to settle quietly
-              as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-              with either only where they asked you to, another clause says to,
-              or nothing they could say would change the outcome.
+              `--running "<line>"` to start now, `--later` for deferred work, which
+              a later session isn't told about, or `--on-hold "<what>"` if blocked
+              externally. Where either belongs to a larger task of yours, name that
+              task with `--parent <task>`. `--done` when nobody has a next move,
+              or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!".
+              The user closes the thread, so add `--resolve` with either only where
+              they asked you to, another clause says to, or nothing they could say
+              would change the outcome.
             h2: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
@@ -328,13 +330,14 @@ Codex queue:
             put them in an asking widget such as `<lf-options id="…">` holding an
             `<lf-option id="…">` per choice so the user answers with a press (`references/threads.md`,
             "Ask for a pick"). `--task "<what you owe>"` when it is yours, with
-            `--running "<line>"` to start now, `--later` for deferred work, or `--on-hold
-            "<what>"` if blocked externally. Where either belongs to a larger task
-            of yours, name that task with `--parent <task>`. `--done` when nobody
-            has a next move, or `--no-reply` (no text) to settle quietly as for
-            👍 or "thanks!". The user closes the thread, so add `--resolve` with
-            either only where they asked you to, another clause says to, or nothing
-            they could say would change the outcome.
+            `--running "<line>"` to start now, `--later` for deferred work, which
+            a later session isn't told about, or `--on-hold "<what>"` if blocked
+            externally. Where either belongs to a larger task of yours, name that
+            task with `--parent <task>`. `--done` when nobody has a next move, or
+            `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The
+            user closes the thread, so add `--resolve` with either only where they
+            asked you to, another clause says to, or nothing they could say would
+            change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -434,13 +437,13 @@ Codex App Server:
                   per choice so the user answers with a press (`references/threads.md`,
                   "Ask for a pick"). `--task "<what you owe>"` when it is yours,
                   with `--running "<line>"` to start now, `--later` for deferred
-                  work, or `--on-hold "<what>"` if blocked externally. Where either
-                  belongs to a larger task of yours, name that task with `--parent
-                  <task>`. `--done` when nobody has a next move, or `--no-reply`
-                  (no text) to settle quietly as for 👍 or "thanks!". The user closes
-                  the thread, so add `--resolve` with either only where they asked
-                  you to, another clause says to, or nothing they could say would
-                  change the outcome.
+                  work, which a later session isn't told about, or `--on-hold "<what>"`
+                  if blocked externally. Where either belongs to a larger task of
+                  yours, name that task with `--parent <task>`. `--done` when nobody
+                  has a next move, or `--no-reply` (no text) to settle quietly as
+                  for 👍 or "thanks!". The user closes the thread, so add `--resolve`
+                  with either only where they asked you to, another clause says
+                  to, or nothing they could say would change the outcome.
                 h2: >-
                   Replies render as Markdown in a narrow card; keep points in short
                   paragraphs or list items and fence code or markup. The thread

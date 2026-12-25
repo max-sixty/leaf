@@ -164,6 +164,7 @@ interface ChromeTestWindow extends Window {
   __lfRoots?: WeakMap<Element, ShadowRoot>;
   __cover?: (height: number) => void;
   __releaseLate?: boolean;
+  __revealed?: string;
   __laterRan?: boolean;
   __awaitedDefinition?: boolean;
   pageRuns?: number;
@@ -2450,6 +2451,38 @@ test(
     );
     await panel.locator(".lf-fp-back").tap();
     await expect(thread).toBeHidden();
+  },
+);
+
+test(
+  "the last lines of a page come out from behind the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const lines = Array.from({ length: 30 }, (_, i) => `<p>Line ${i}.</p>`).join("");
+    const draft = `<lf-draft id="last"><pre>The last words here.</pre></lf-draft>`;
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (await serve(leafPage("Phone", lines + draft))).url,
+    );
+    const editor = page.locator("#last leaf-text");
+    await page.evaluate(() => {
+      scrollTo(0, document.documentElement.scrollHeight);
+      const native = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (options) {
+        (window as ChromeTestWindow).__revealed = this.textContent ?? "";
+        native.call(this, options);
+      };
+    });
+    await page.locator("#last").getByRole("button", { name: "Edit" }).tap();
+    await expect(editor).toBeFocused();
+    await rendered(page);
+    const revealed = () =>
+      page.evaluate(() => (window as ChromeTestWindow).__revealed ?? null);
+    // The page can scroll no further, so only the browser can pan its window to them.
+    expect(await revealed()).toBeNull();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await expect.poll(revealed).toContain("The last words here.");
+    drainBrowserErrors(page, { code: "unmoved-scroll" });
   },
 );
 

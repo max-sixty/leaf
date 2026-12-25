@@ -316,7 +316,11 @@ export class HookTransport extends Context.Service<
                 const watched = yield* harnesses.watcherLive(harness, listening);
                 const redelivered = new Set(pending.map((e) => e.id));
                 const owed = work.answers.filter(
-                  (item) => item.state !== "running" && !redelivered.has(item.input),
+                  (item) =>
+                    item.seq <= txn.cursor &&
+                    !item.queued &&
+                    item.state !== "running" &&
+                    !redelivered.has(item.input),
                 );
                 const batch =
                   pending.length > 0
@@ -412,7 +416,7 @@ export class HookTransport extends Context.Service<
           );
           if (owed.length > 0) {
             reasons.push([
-              `${plan.page}: ${formatUnanswered(owed, plan.page)}.`,
+              `${plan.page}: ${formatUnanswered(owed, plan.page, { of: "acknowledged" })}.`,
               ANSWER_INSTRUCTION,
             ]);
           }

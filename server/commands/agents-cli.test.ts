@@ -876,4 +876,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.isTrue(yield* fs.exists(skill), told);
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
+
+  it.live("names no update as owed before the agent has been shown it", () =>
+    Effect.gen(function* () {
+      const { hook } = yield* heldPage("cli-unshown");
+      yield* hook("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
+      const typed = yield* hook("UserPromptSubmit", {
+        prompt: "wait",
+        prompt_id: "p1",
+      });
+      assert.notInclude(typed, "no answer");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
 });

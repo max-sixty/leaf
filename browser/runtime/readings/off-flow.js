@@ -86,7 +86,7 @@ const surfaces = new Map                         ();
 // `surface` names in the page's flow: 0
 // where the user sees it all, and null where they see none of it. A pixel's slack, so a
 // card the boundary holds flush at the room's edge reads as shown.
-const cutFrom = (box     , surface                 ) => {
+const cutFrom = (box     , surface         ) => {
   const bounds = surface.getBoundingClientRect();
   const top = Math.max(box.top, bounds.top);
   const bottom = Math.min(box.bottom, bounds.bottom);
@@ -241,9 +241,7 @@ export const revealOnShrink = Layer.effectDiscard(
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
         if (offFlow(box)) return bringBackSurfaceOf(box, coarsePointer.matches);
-        const typed = caretIn(box) ?? whole(box);
-        if (typed && cutFrom(typed.getBoundingClientRect(), typed) !== 0)
-          landTarget(typed, { block: "nearest", sideways: false });
+        landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
       });
     };
     const stopInputs = onUserInput(() => (turned = null));

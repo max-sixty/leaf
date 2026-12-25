@@ -647,14 +647,18 @@ export function sticks(
 // columns a landing's destination stands in (`across`), the band ends above it
 // (`footCover`) plus however far a scroll of the page that far carries the scroller up
 // before it first stops (`carried`), and the root's band brings the destination the
-// rest of the way clear.
+// rest of the way clear. `covered` is how far the chrome or an on-screen keyboard over
+// the scroller's foot raised the band's.
 export const landingBand = (
   scroller: Element,
   across: { left: number; right: number } | null = null,
 ) => {
-  const band = insetBand(scroller, landingInsets(scroller));
+  const insets = landingInsets(scroller);
+  const uncovered = insetBand(scroller, insets);
+  if (!uncovered) return null;
+  const band = { ...uncovered, covered: insets.covered };
   const root = document.documentElement;
-  if (!band || !across || scroller === root) return band;
+  if (!across || scroller === root) return band;
   const reach = footCover(
     getComputedStyle(root),
     coverBoxes(scroller, { rest: true }),
@@ -667,6 +671,7 @@ export const landingBand = (
       band.top,
       foot + carried(scroller, root, band.bottom - foot),
     );
+  band.covered = uncovered.bottom - band.bottom;
   return band;
 };
 // How far up from the window's foot a landing stops for an on-screen keyboard over it and
@@ -776,14 +781,14 @@ export function landingInsets(scroller: Element) {
   const padding = scrollPadding(style);
   const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
   const root = scroller === document.documentElement;
+  const cover = root ? footCover(style, coverBoxes(null, { rest: true })) : null;
   return {
     ...padding,
     top:
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
-    bottom: root
-      ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
-      : padding.bottom,
+    bottom: cover ?? padding.bottom,
+    covered: cover ?? 0,
   };
 }
 function scrollPadding(style: CSSStyleDeclaration) {

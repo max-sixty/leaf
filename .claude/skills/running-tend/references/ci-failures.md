@@ -62,7 +62,7 @@ Fix the durable cause rather than patching one occurrence.
   `verify-website` workflow per `worker/README.md`, **Local development**.
 - **`test-macos`-only failures.** The scheduled `test-macos` job takes four to five
   hours, so reproduce a macOS-only failure by dispatching that test alone via `ci`'s
-  `flake` input (`dev/leaf_dev/commands/suite/flake.py`'s header). A red dispatch on
+  `flake` input (`dev/ts/commands/_suite/flake.ts`'s header). A red dispatch on
   `main` files a CI failure report, so push the fix's base to its own branch and run
   the "before" dispatch there rather than on `main`. Before/after evidence is the base
   branch failing and the fix branch passing every copy in enough copies that the base's

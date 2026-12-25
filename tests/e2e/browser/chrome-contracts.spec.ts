@@ -2309,6 +2309,8 @@ test(
     // One too tall to show whole stays where the browser put its caret, here its last line.
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await page.setViewportSize({ width: 402, height: 714 });
+    await page.waitForFunction(() => innerWidth === 402);
+    await rendered(page);
     const long = page.locator("#long");
     await long.evaluate((node) => {
       scrollBy(0, node.getBoundingClientRect().bottom - 213);

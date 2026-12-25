@@ -212,6 +212,51 @@ function serveThreadPage(serve: ServeFixture, held = false): Promise<ServedPage>
   );
 }
 
+test("a link to a message taller than the panel opens it at its start", async ({
+  page,
+  serve,
+}) => {
+  const reply = (id: string, author: "agent" | "user", text: string) => ({
+    kind: "reply" as const,
+    id,
+    parent: "general1",
+    author,
+    revision: 1,
+    text,
+  });
+  const served = await serve(
+    leafPage(
+      "Message links",
+      '<h1>Message links</h1><a href="?thread=long0001">The long answer</a>',
+    ),
+    {
+      events: [
+        {
+          kind: "comment",
+          id: "general1",
+          author: "user",
+          revision: 1,
+          text: "About the whole page.",
+        },
+        reply("long0001", "agent", "The long answer.\n\n".repeat(60)),
+        reply("thanks01", "user", "Thank you."),
+        reply("later001", "agent", "A later answer."),
+      ],
+    },
+  );
+  await resized(page, 390, 844);
+  await openPage(page, served.url);
+  await page.getByRole("link", { name: "The long answer" }).click();
+  const view = page.locator(panelView("thread"));
+  const message = view.locator('.lf-msg[data-lf-message="long0001"]');
+  await expect(message).toBeFocused();
+  await scrollSettled(page, panelView("thread"));
+  const [shown, box] = await Promise.all([view.boundingBox(), message.boundingBox()]);
+  expect(box!.height).toBeGreaterThan(shown!.height);
+  expect(box!.y).toBeGreaterThanOrEqual(shown!.y);
+  expect(box!.y).toBeLessThan(shown!.y + 40);
+});
+
 for (const returnRoute of ["walk", "passage"] as const) {
   test(`a thread trip takes over an outgoing trip before its first frame (${returnRoute})`, async ({
     page,

@@ -20,8 +20,9 @@ const StopMarkSchema = Schema.Struct({
 export type StopMark = typeof StopMarkSchema.Type;
 /** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
  *  from 0, or -1 when standing before stepping), the walk's words for a reader who can't
- *  see them (`label`), and each clickable pip's destination. */
+ *  see them (`label`), the walk's key (`walk`), and each clickable pip's destination. */
 export const WalkStopsSchema = Schema.Struct({
+  walk: Schema.String,
   stops: Schema.Array(StopMarkSchema),
   at: Schema.Number,
   label: Schema.String,
@@ -88,18 +89,20 @@ const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
  *  shows, where words past some count would show a walk two ways. */
 export const StopPips = <Msg>(
   h: Html.H<Msg>,
-  { stops, at, label, destinations }: WalkStops,
+  { walk, stops, at, label, destinations }: WalkStops,
   onPress: (destination: string) => Msg,
 ) => {
+  const strip = h.span
+    .key("pips")
+    .class("lf-stops")
+    .attr("slot", "start")
+    .attr("aria-label", label)
+    .attr("data-lf-walk", walk);
   const limit = destinations ? CLICKABLE_PIPS_AT_MOST : PIPS_AT_MOST;
   if (stops.length > limit) {
     const here = at >= 0 ? stops[at] : null;
-    return h.span
-      .key("pips")
-      .class("lf-stops")
-      .attr("slot", "start")
+    return strip
       .attr("role", "img")
-      .attr("aria-label", label)
       .attr("data-lf-track", "")
       .children([
         h.span
@@ -123,13 +126,9 @@ export const StopPips = <Msg>(
       ]);
   }
   if (destinations) {
-    return h.span
-      .key("pips")
-      .class("lf-stops")
-      .attr("slot", "start")
+    return strip
       .attr("data-lf-interactive", "")
       .attr("role", "group")
-      .attr("aria-label", label)
       .attr("style", `--lf-stops: ${stops.length}`)
       .children(
         destinations.map((destination, index) => {
@@ -153,12 +152,8 @@ export const StopPips = <Msg>(
         }),
       );
   }
-  return h.span
-    .key("pips")
-    .class("lf-stops")
-    .attr("slot", "start")
+  return strip
     .attr("role", "img")
-    .attr("aria-label", label)
     .attr("style", `--lf-stops: ${stops.length}`)
     .children(stops.map((stop, index) => stopBar(h, stop, index === at)));
 };
@@ -166,6 +161,7 @@ export const StopPips = <Msg>(
 /** The walk's stops as pips, each marked by its standing where the walk's stops have
  *  one, else plain (header). */
 export const walkStops = (walk: {
+  readonly kind: string;
   readonly marks: readonly StopMark[] | null;
   readonly position: number;
   readonly total: number;
@@ -173,6 +169,7 @@ export const walkStops = (walk: {
   readonly destinations?: readonly string[] | undefined;
 }): WalkStops =>
   Object.freeze({
+    walk: walk.kind,
     stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
     at: walk.position - 1,
     label: walk.text,

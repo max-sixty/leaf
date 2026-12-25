@@ -66,7 +66,7 @@ import { Sessions, isTurnOpen, pointedPages, turnIdOf } from "./sessions";
 
 const CONFIRM_WITHIN_SECONDS = HOOK_TIMEOUT_SECONDS / 2;
 const CONFIRM_WITHIN_MS = CONFIRM_WITHIN_SECONDS * 1000;
-const ATTENTION_OPENING = "Leaf needs attention:";
+export const ATTENTION_OPENING = "Leaf needs attention:";
 
 const utf8Encoder = new TextEncoder();
 

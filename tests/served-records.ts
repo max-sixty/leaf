@@ -180,7 +180,7 @@ const fold = (
 
   const view = createMemoryPageView({
     revisions: new Map(
-      sortedRevs.map((rev) => [rev, { document: parsed.get(rev)!, registry }]),
+      sortedRevs.map((rev) => [rev, createSourceReading(parsed.get(rev)!, registry)]),
     ),
   });
 

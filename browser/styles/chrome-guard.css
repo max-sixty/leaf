@@ -1,18 +1,19 @@
 /* The page's own rules stop at what Leaf draws, unless they mean to reach it: Leaf's
-   chrome (`.lf-chrome`), and inside the page the icons and native controls that wear a class
-   of Leaf's. The page's sheet is unlayered, as this one is, so a rule it writes for
-   its own `button` or `summary` would otherwise dress each of Leaf's too: a filled, padded
-   button face turns a quiet icon button into a solid block, and a page's font sets the
-   panel's. Here these elements roll their properties back to the layered cascade
-   (Leaf's faces in shadow.css and base.css), and the chrome's own rules after this one
-   restate the rest.
+   chrome (`.lf-chrome`), and inside the page the icons, native controls, disclosures
+   and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
+   one is, so a rule it writes for its own `button` or `summary` would otherwise dress
+   each of Leaf's too: a filled, padded button face turns a quiet icon button into a
+   solid block, a page's margin on `details` pulls each file of a patch apart, and a
+   page's font sets the panel's. Here these elements roll their properties back to the
+   layered cascade (Leaf's faces in shadow.css and base.css), and the chrome's own rules
+   after this one restate the rest.
 
-   The guard is adopted after the page's sheets, so it wins at equal weight. In the chrome
-   it weighs one class, and a page selector of up to one class, attribute or pseudo-class
-   (`button`, `.card`, `[type=button]`) loses to it. In the page it weighs one element on a
-   control, so only a rule for the bare element does. There a class the author gave still
-   counts, on an element that takes a Leaf idiom (`<a class="lf-tag mine">`) and on a
-   control of the page's own widget, which wears `.lf-ui` beside it. Some widgets'
+   The guard is adopted after the page's sheets, so it wins at equal weight. In the
+   chrome it weighs one class, and a page selector of up to one class, attribute or
+   pseudo-class (`button`, `.card`, `[type=button]`) loses to it. In the page it weighs
+   one element, so only a rule for the bare element does. There a class the author gave
+   still counts, on an element that takes a Leaf idiom (`<a class="lf-tag mine">`) and
+   on a control of the page's own widget, which wears `.lf-ui` beside it. Some widgets'
    controls, such as a contents link or a filter's row, wear only a class of Leaf's own,
    because `.lf-ui` would keep their words out of a quote (readings/passages.js).
 
@@ -49,7 +50,7 @@
    property on them crashed Chrome 155's renderer at any zoom but 100%. */
 .lf-chrome,
 .lf-chrome *,
-:is(a, button, input, label, select, summary, textarea):where(
+:is(a, button, code, details, input, label, pre, select, summary, textarea):where(
   .lf-ui,
   [class^="lf-"],
   [class*=" lf-"]

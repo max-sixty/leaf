@@ -111,7 +111,10 @@ interface PageLayerInfo {
 }
 
 /** What one reading of the page starts from (`withMoment`). */
-interface PageMoment extends Pick<ActivatedPageContext, "activation" | "activeReading"> {
+interface PageMoment extends Pick<
+  ActivatedPageContext,
+  "activation" | "activeReading"
+> {
   readonly events: ReadonlyArray<EventRecord>;
   readonly files: string;
   readonly hasBoundFiles: boolean;

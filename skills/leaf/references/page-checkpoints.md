@@ -39,11 +39,10 @@ If a gate in `browser.asked` is missing from `browser.ran`, or you can't see the
 captures, review the HTML and `leaf page state <page>` and tell the user what went
 unchecked.
 
-## Page diagnostics
+## Page inventory
 
 `leaf page inspect <page>` counts the page's CSS, scripts and words, or an earlier
-revision's with `--revision N`. In the user's browser, **About this page** in the Leaf
-menu shows the same page as it is open there, and **Copy diagnostics** copies the report.
+revision's with `--revision N`.
 
 ## Stamp checkpoints
 

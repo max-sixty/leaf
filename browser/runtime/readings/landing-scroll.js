@@ -58,7 +58,7 @@
  * nearest, and ask the question of that landing (`block`): a box taller than its room
  * is shown there only where that landing would move nothing, so travel to a section the
  * user is reading inside, or to a file of a diff they have read down, still lands its
- * opening. Lengths and edges are compared to a pixel (`fits`, `seesWhole`), since the
+ * opening. Less than a pixel over counts as none (`fits`, `seesWhole`), since the
  * browser gives the room in a box or a window in whole pixels: a message as wide as its
  * thread, 391.43px in 391, read as too wide to show whole, and a box a landing put flush
  * at an edge, as unseen. Only a box growing under the user's keystrokes skips the
@@ -203,7 +203,7 @@ function scrollMargin(where             , side             = "Top")         {
 }
 
 // Whether `length` fits in `room` (see the header).
-const fits = (length        , room        ) => length <= room + 1;
+const fits = (length        , room        ) => length < room + 1;
 
 // The element a landing shows of `where` (see the header): the box wearing its ring
 // where that fits the room a landing has and nothing between them scrolls, and
@@ -363,7 +363,7 @@ function seesWhole(
     size        ,
   ) =>
     !fits(length, size) ||
-    (seen[start] <= want[start] + 1 && seen[end] >= want[end] - 1);
+    (seen[start] < want[start] + 1 && seen[end] > want[end] - 1);
   return (
     along("top", "bottom", box.height, room.height) &&
     along("left", "right", box.width, room.width)

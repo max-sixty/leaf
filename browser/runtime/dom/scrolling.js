@@ -547,7 +547,7 @@ export function keepFoot(
   // As much of the move `by` as leaves in sight what the user is using, if it was.
   const leaving = (by        , before        , room        ) => {
     const at = inUse()?.getBoundingClientRect();
-    if (!at || at.height > room + 1) return by;
+    if (!at || at.height >= room + 1) return by;
     const top = at.top - box.getBoundingClientRect().top - box.clientTop;
     const seen = top + at.height > 0 && top < before;
     return seen ? Math.min(top, Math.max(by, top + at.height - room)) : by;

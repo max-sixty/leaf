@@ -113,14 +113,14 @@ For work that runs past the current turn (background work, external waits, or mu
 work that continues after the user answers), record it with tasks
 (`references/conversation-loop.md`, "When to write").
 
-A review of code gives the user the change to read while you work out what you think of
-it, since the project's own checks take minutes. First put the change itself on the
-page: what it sets out to do, its diff with the parts that matter first, and which checks
-your verdict waits for. Say that you have no verdict yet. Open a task for the checks, run
-`leaf page check`, serve the page and send its URL. Then, in the same turn, read and
-test as you would have anyway. When a check ends or you've confirmed a finding, put it on
-the page before you start on the next; a check that you stopped early confirms nothing.
-Give your verdict, and ask for the user's decision, once the last result is in.
+Where a review of code waits on checks that take minutes, such as the project's tests,
+give the user the change to read meanwhile. First put the change itself on the page: what
+it sets out to do, its diff with the parts that matter first, and which checks your
+verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve the
+page, send its URL and open a task for the checks. Then, in the same turn, read and test
+as you would have anyway. When a check ends or you've confirmed a finding, put it on the
+page before you start on the next; a check that you stopped early confirms no pass. Give
+your verdict, and ask for any decision it leaves to the user, once the last result is in.
 
 Keep the page's directory where it lasts, since it holds the user's comments and
 decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at

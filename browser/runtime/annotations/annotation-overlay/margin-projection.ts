@@ -1809,7 +1809,7 @@ export function createMarginProjection({
             prev: prevIntent,
             posture: prevPosture,
             inventory: nextInventory,
-            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
+            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget, true) : [],
             seated: readAtom(seatedThreadsAtom),
             leave: (inCard, next) =>
               leaveMargin(readAtom, prevIntent.threadKey, inCard, next),

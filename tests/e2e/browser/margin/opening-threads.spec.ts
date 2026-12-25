@@ -31,7 +31,7 @@ import {
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { commentNote, PANEL } from "../navigation/helpers.ts";
+import { commentNote, PANEL, userComment } from "../navigation/helpers.ts";
 import { executableRevision, ticked } from "../projection/helpers.ts";
 import {
   appendAgentReply,
@@ -591,10 +591,7 @@ test(
       });
     }
     await expect(textField(summer)).toHaveJSProperty("value", "On the hour");
-    drainBrowserErrors(page, {
-      code: "words-left-screen",
-      values: { words: "On the hour" },
-    });
+    drainBrowserErrors(page, { code: "words-left-screen", words: "On the hour" });
   },
 );
 
@@ -658,10 +655,7 @@ test("a search into another tab keeps an unsent reply at hand", async ({
     "value",
     "On the hour",
   );
-  drainBrowserErrors(page, {
-    code: "words-left-screen",
-    values: { words: "On the hour" },
-  });
+  drainBrowserErrors(page, { code: "words-left-screen", words: "On the hour" });
 });
 
 test("on a phone, hidden passages open in the panel and Show on page lands on the marker", async ({
@@ -1941,14 +1935,8 @@ test("opening a margin marker by keyboard closes a standing panel thread", async
   page,
   serve,
 }) => {
-  const pageComment = {
-    kind: "comment",
-    author: "user" as const,
-    revision: 1,
-    text: "Whole-page question.",
-  };
   const served = await serve(LONG_THREAD_PAGE, {
-    events: [pageComment, LONG_THREAD_ROOT],
+    events: [userComment("Whole-page question."), LONG_THREAD_ROOT],
   });
   await openPage(page, served.url);
   await resized(page, 1440, 900);

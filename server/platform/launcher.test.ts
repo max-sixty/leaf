@@ -408,7 +408,9 @@ describe("platform/launcher (bin/leaf)", () => {
       assert.include(shipped, "server/main.ts");
       assert.deepStrictEqual(
         shipped.filter((file) =>
-          /^node_modules$|^server\/(tsconfig\.json$|.*\.test\.ts$)/.test(file),
+          /^node_modules$|^server\/(tsconfig\.json$|.*(\.test\.ts$|test-helpers\.ts$|__snapshots__|\.snap$))/.test(
+            file,
+          ),
         ),
         [],
       );

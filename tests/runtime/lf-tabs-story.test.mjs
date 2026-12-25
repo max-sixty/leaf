@@ -1,210 +1,112 @@
 /* The view holder's update as a story (`Story`, effect/ui/testing): which panel each
-   press, step and reveal opens and what it asks to be done with it, and
-   what each tab says of its panel, with no page, element or
-   Leaf behind them. What each Command does on a page is the browser suite's. */
+   act opens, what each tab says of its panel, and which panel a search match counts in,
+   with no Leaf page behind them. What each Command does is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TitleWhereCut } from "/runtime/lib/tooltip.js";
-import { Locator, Story } from "effect/ui/testing";
-import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { HtmlScene } from "effect/ui/html/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
-  EMPTY_TAB_SEARCH,
-  FocusDrawer,
-  FollowStrip,
   HideDrawer,
   OpenPanel,
   ShowTab,
   TabSearch,
   TabViews,
   TabsMessage,
-  WatchDrawerBar,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
+import { EMPTY_SEARCH_COUNTS } from "../../packages/default/widgets/search-counts.js";
 
-/** @param {string} id @param {object} [more] */
-const panel = (id, more = {}) => ({
-  id,
-  label: id,
-  summary: null,
-  group: null,
-  face: null,
-  changes: 0,
-  asked: null,
-  questions: false,
-  ...more,
+/** @param {string | null} activeView */
+const setOf = (activeView, ids = ["one", "two", "three"]) => ({
+  facts: {
+    panels: ids.map((id) => ({ id, label: id })),
+    root: false,
+    flow: false,
+    label: "Views",
+    agent: "Claude",
+  },
+  side: true,
+  activeView,
+  search: EMPTY_SEARCH_COUNTS,
+  children: [],
 });
 
-const defaultPanels = ["one", "two", "three"].map((id) => panel(id));
-
-/** @param {any[]} panels */
-const memberNodes = (panels) =>
-  panels.map((p) => ({
-    tag: "lf-tab",
-    key: p.id,
-    attrs: { id: p.id, label: p.label, ...(p.group ? { group: p.group } : {}) },
-    children: [],
-    view: true,
-  }));
-
-/** @param {object} given */
-const buildStoryInputs = (given = {}) => {
-  const panels = given.panels ?? defaultPanels;
-  const side = given.side ?? false;
-  const children = memberNodes(panels);
-  const widgetProps = {
-    id: "tabs",
-    attrs: {
-      id: "tabs",
-      ...(side ? { list: "side" } : {}),
-    },
-    children,
-    activeView: given.initialOpen ?? "one",
-  };
-  const facts = {
-    panels,
-    root: given.root ?? false,
-    flow: given.flow ?? false,
-    label: given.label ?? "Views",
-    agent: given.agent ?? "Claude",
-  };
-  const viewProps = {
-    panels,
-    label: facts.label,
-    side,
-    flow: facts.flow,
-    root: facts.root,
-    agent: facts.agent,
-    activeView: widgetProps.activeView,
-    search: EMPTY_TAB_SEARCH,
-    children,
-  };
-  return { widgetProps, facts, viewProps };
-};
-
-/** Resolve the opening the story's last message asked for, after checking which panel
- * it opens, which it leaves and how, each by its panel's id. @param {any} s
- * @param {object} expected */
-const opened = (s, expected) => {
-  const [{ command }] = s.pending;
-  assert.equal(command.name, "OpenPanel");
-  const { open, previous = null, how } = /** @type {any} */ (expected);
-  assert.equal(command.args.opens, open, "open");
-  assert.equal(command.args.left, previous, "previous");
-  assert.equal(command.args.how, how, "how");
-  s.resolve(OpenPanel, Component.noop);
-};
-
-/** Tell a story from the set's arrival, which opens its first panel.
- * @param {(s: any) => void} story @param {object} [given] */
-const tell = (story, given = {}) =>
+/** Tell a story from the set's arrival. @param {(s: any) => void} story
+ * @param {string | null} [activeView] */
+const tell = (story, activeView = null) =>
   Effect.gen(function* () {
-    const { viewProps } = buildStoryInputs(given);
-    const s = yield* Story.make(TabViews, viewProps);
-    s.resolve(OpenPanel, Component.noop);
+    const s = yield* Story.make(TabViews, setOf(activeView));
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("the set opens on the panel the runtime chose for it, and dresses its panels", () =>
-  Effect.gen(function* () {
-    const { viewProps } = buildStoryInputs({ initialOpen: "two" });
-    const s = yield* Story.make(TabViews, viewProps);
-    assert.equal(s.model.open, "two");
-    opened(s, { open: "two", how: "arrival" });
-  }).pipe(Effect.scoped, Effect.runSync));
+/** @param {any} s @param {string} id @param {string} from @param {string} how */
+const opens = (s, id, from, how) =>
+  s
+    .expectExact(OpenPanel.make(/** @type {any} */ ({ id, from, how, flow: false })))
+    .resolve(OpenPanel, Component.noop);
 
-test("a press opens its panel", () =>
+test("a set arrives on the panel Leaf names, else its first", () => {
+  tell((s) => opens(s, "one", "", "arrival"));
+  tell((s) => opens(s, "two", "", "arrival"), "two");
+});
+
+test("a press, a step and a reveal each open their panel from the one that was open", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two" }));
-    opened(s, { open: "two", previous: "one", how: "press" });
-    assert.equal(s.model.open, "two");
+    opens(s, "one", "", "arrival");
+    s.send(TabsMessage.Opened({ id: "two", how: "press" }));
+    opens(s, "two", "one", "press");
+    s.send(TabsMessage.Opened({ id: "three", how: "step" }));
+    opens(s, "three", "two", "step");
+    s.send(TabsMessage.Opened({ id: "one", how: "reveal" }));
+    opens(s, "one", "three", "reveal");
+    s.send(TabsMessage.Opened({ id: "gone", how: "press" })).expectNone();
   }));
 
-test("a step opens its panel as a walk's step", () =>
+test("a press leaves the panel shown, where a revision took the one that was open", () =>
   tell((s) => {
-    s.send(TabsMessage.SteppedToTab({ id: "two" }));
-    opened(s, { open: "two", previous: "one", how: "step" });
-    assert.equal(s.model.open, "two");
+    opens(s, "three", "", "arrival");
+    s.props(setOf(null, ["one", "two"]));
+    s.send(TabsMessage.Opened({ id: "two", how: "press" }));
+    opens(s, "two", "one", "press");
+  }, "three"));
+
+test("a reveal, which Leaf's store has made already, still leaves the panel before it", () =>
+  tell((s) => {
+    opens(s, "one", "", "arrival");
+    s.props(setOf("two"));
+    s.send(TabsMessage.Opened({ id: "two", how: "reveal" }));
+    opens(s, "two", "one", "reveal");
+  }, "one"));
+
+test("the drawer puts the user on the open tab, and closes as they leave or it widens", () =>
+  tell((s) => {
+    opens(s, "one", "", "arrival");
+    s.send(TabsMessage.DrawerChanged({ open: true }))
+      .expectExact(ShowTab.make({ id: "one", focus: true }))
+      .resolve(ShowTab, Component.noop);
+    s.send(TabsMessage.LeftDrawer())
+      .expectExact(HideDrawer.make())
+      .resolve(HideDrawer, Component.noop);
+    s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
+    s.send(TabsMessage.Resized())
+      .expectExact(HideDrawer.make(), ShowTab.make({ id: "one", focus: false }))
+      .resolve(HideDrawer, Component.noop)
+      .resolve(ShowTab, Component.noop);
   }));
 
-test("a reveal opens its panel as travel into it, which highlights its name", () =>
+test("a tab a revision takes away and brings back is no new step", () =>
   tell((s) => {
-    s.send(TabsMessage.RevealedPanel({ id: "three" }));
-    opened(s, { open: "three", previous: "one", how: "reveal" });
-    assert.equal(s.model.open, "three");
-  }));
-
-test("a press on the open tab opens nothing new, and still brings its tab back", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
-    s.send(TabsMessage.PressedTab({ id: "two" }));
-    opened(s, { open: "two", previous: "two", how: "press" });
-  }));
-
-test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
-  tell(
-    (s) => {
-      // Native popover toggle opening focuses the open tab inside the drawer.
-      s.send(TabsMessage.DrawerChanged({ open: true }))
-        .expectExact(FocusDrawer.make({ id: "one" }))
-        .resolve(FocusDrawer, Component.noop);
-      assert.equal(s.model.drawerOpen, true);
-
-      // Stepping by arrow key switches panels while keeping the drawer open.
-      s.send(TabsMessage.SteppedToTab({ id: "two" }));
-      opened(s, { open: "two", previous: "one", how: "step" });
-      assert.equal(s.model.drawerOpen, true);
-
-      // Leaving the drawer with Tab/Shift+Tab hides the popover.
-      s.send(TabsMessage.LeftDrawer())
-        .expectExact(HideDrawer.make())
-        .resolve(HideDrawer, Component.noop);
-      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
-      s.send(TabsMessage.LeftDrawer()).expectNone();
-
-      // Widening back past the thin cutoff hides an open drawer and shows the open tab.
-      s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
-        FocusDrawer,
-        Component.noop,
-      );
-      s.send(TabsMessage.DrawerWidened());
-      s.expectExact(HideDrawer.make(), ShowTab.make({ id: "two" }))
-        .resolve(HideDrawer, Component.noop)
-        .resolve(ShowTab, Component.noop);
-    },
-    { side: true },
-  ));
-
-test("a root side list closes its thin drawer when widened back to a side rail", () =>
-  tell(
-    (s) => {
-      s.send(TabsMessage.DrawerChanged({ open: true }))
-        .expectExact(FocusDrawer.make({ id: "one" }))
-        .resolve(FocusDrawer, Component.noop);
-      s.send(TabsMessage.DrawerWidened());
-      s.expectExact(HideDrawer.make(), ShowTab.make({ id: "one" }))
-        .resolve(HideDrawer, Component.noop)
-        .resolve(ShowTab, Component.noop);
-    },
-    { side: true, root: true, flow: true },
-  ));
-
-test("an arrival sync updates the open tab without re-opening", () =>
-  tell((s) => {
-    s.send(TabsMessage.SyncedOpen({ id: "two" })).expectNone();
-    assert.equal(s.model.open, "two");
-  }));
-
-test("a press naming no panel the set holds opens nothing", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "gone" }));
-    assert.equal(s.model.open, "one");
-    s.expectNone();
+    opens(s, "one", "", "arrival");
+    s.send(TabsMessage.Opened({ id: "two", how: "step" }));
+    opens(s, "two", "one", "step");
+    s.props(setOf(null));
+    assert.equal(s.model.walked.id, "two");
+    s.props(setOf(null, ["one", "three"]));
+    s.props(setOf(null));
+    assert.equal(s.model.walked, null);
   }));
 
 const asked = (counts) => ({
@@ -215,343 +117,100 @@ const asked = (counts) => ({
   words: "",
   ...counts,
 });
-const facts = (given, where = { side: true }) =>
-  rowFacts(panel("item", given), { agent: "Claude", ...where });
 
-test("a queue row describes its status icon and keeps the answer in its name", () => {
-  // Waiting on the user, the line stays empty and Questions' symbol stands at the name.
-  assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }) })), {
-    answer: "",
-    icon: "inbox",
-    description: "To answer",
-  });
-  // The clock's description names the agent.
-  assert.deepEqual(pick(facts({ asked: asked({ onAgent: 1, open: 1 }) })), {
-    answer: "",
-    icon: "waiting",
-    description: "Waiting on Claude",
-  });
-  // Answered, the line shows the answer's words, and the description its state.
-  assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }) })), {
-    answer: "Alpha",
-    icon: "check",
-    description: "Answered",
-  });
-  // Several, it counts them where the line shows no count.
-  assert.deepEqual(pick(facts({ asked: asked({ total: 3, open: 2, onUser: 2 }) })), {
-    answer: "",
-    icon: "inbox",
-    description: "To answer, 1 of 3 answered",
-  });
-  // An anchored thread waiting on the user marks the row as waiting without shifting
-  // widget answer progress or hiding an existing widget answer label.
-  assert.deepEqual(pick(facts({ questions: true })), {
-    answer: "",
-    icon: "inbox",
-    description: "To answer",
-  });
-  assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }), questions: true })), {
-    answer: "Alpha",
-    icon: "inbox",
-    description: "To answer",
-  });
-  assert.deepEqual(pick(facts({ asked: asked({ total: 2 }), questions: true })), {
-    answer: "",
-    icon: "inbox",
-    description: "To answer. 2 questions answered",
-  });
-  assert.deepEqual(
-    pick(facts({ asked: asked({ onUser: 1, open: 1 }), questions: true })),
-    {
-      answer: "",
-      icon: "inbox",
-      description: "To answer",
-    },
-  );
-  // Horizontal tabs also surface a waiting question without reserving an answer line.
-  assert.deepEqual(pick(facts({ questions: true }, { side: false })), {
-    answer: "",
-    icon: "inbox",
-    description: "To answer",
-  });
-  assert.deepEqual(pick(facts({ questions: false }, { side: false })), {
-    answer: "",
-    icon: null,
-    description: "",
-  });
-});
-
-test("a row says its group, its summary where it doesn't show it, and its changes", () => {
-  const row = { group: "Canary", summary: "Latency since Monday", changes: 2 };
-  // Down a side list the summary stands under the name.
-  assert.equal(facts(row).description, "Canary group. 2 changes");
-  assert.equal(facts(row).summarized, true);
-  // Along a row the tab shows only its name, and only a side list names groups.
-  assert.equal(
-    facts(row, { side: false }).description,
-    "Latency since Monday. 2 changes",
-  );
-  // A face shows in place of the name and the summary, so the description says the
-  // answer's words the face leaves out.
-  assert.equal(
-    facts({ face: "<code>a.py</code>", asked: asked({ words: "Alpha" }) }).description,
-    "Answered: Alpha",
-  );
-});
-
-/** @param {ReturnType<typeof rowFacts>} row */
-function pick({ answer, icon, description }) {
-  return { answer, icon, description };
-}
-
-test("Tabs marks matching and active-match panels in a Scene, grouped side lists included", () =>
-  Effect.gen(function* () {
-    const { viewProps } = buildStoryInputs({
-      side: true,
-      panels: [
-        panel("one", { group: "Alpha", asked: asked({ words: "Alpha" }) }),
-        panel("two", { group: "Alpha" }),
-        panel("three", { group: "Beta" }),
-      ],
-    });
-    const scene = yield* HtmlScene.make(TabViews, viewProps);
-    scene.shared(ScopeBindings, {});
-    scene.shared(AdvertisesKeys, true);
-    scene.resolve(OpenPanel, Component.noop);
-    // A side list's column never wraps, so its rows go unwatched.
-    scene.expectMount(FollowStrip({ watchRows: false }));
-    // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
-    scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
-    // In a side list each panel and the list itself are reading regions immediately.
-    for (const id of ["one", "two", "three"])
-      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "panel" }));
-    const [strip] = scene.all(Locator.className("lf-tabstrip"));
-    assert.equal(strip.attrs["data-lf-scroll"], "list");
-    assert.equal(strip.attrs["aria-orientation"], "vertical");
-
-    // Side lists draw the thin-width queue bar showing the active group, label, and count.
-    const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
-    assert.equal(toggle.attrs["aria-expanded"], "false");
-    // The toggle opens this set's own strip, by the id the strip wears.
-    assert.ok(toggle.attrs.popovertarget);
-    assert.equal(toggle.attrs.popovertarget, strip.attrs.id);
-    // Opening the thin drawer mounts the bar width watcher (`layer-stack.js` keeps
-    // `aria-expanded` current on `beforetoggle`).
-    scene
-      .fire(Locator.className("lf-tabstrip"), "toggle", { open: true })
-      .resolve(FocusDrawer, Component.noop);
-    scene.expectMount(WatchDrawerBar);
-    scene
-      .mounted(WatchDrawerBar, TabsMessage.DrawerWidened())
-      .resolve(HideDrawer, Component.noop)
-      .resolve(ShowTab, Component.noop);
-    scene.fire(Locator.className("lf-tabstrip"), "toggle", { open: false });
-    assert.equal(
-      scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
+test("a tab says whose turn its panel is, and what it shows only as a mark", () => {
+  /** @param {object} given @param {boolean} [side] */
+  const row = (given, side = true) => {
+    const { answer, icon, description } = rowFacts(
+      { id: "item", label: "item", ...given },
+      {
+        side,
+        agent: "Claude",
+      },
+    );
+    return [icon, answer, description];
+  };
+  const cases = [
+    [{}, null, "", ""],
+    [{ asked: asked({ onUser: 1, open: 1 }) }, "inbox", "", "To answer"],
+    [{ asked: asked({ onAgent: 1, open: 1 }) }, "waiting", "", "Waiting on Claude"],
+    [{ asked: asked({ words: "Alpha" }) }, "check", "Alpha", "Answered"],
+    [
+      { asked: asked({ total: 3, open: 2, onUser: 2 }) },
+      "inbox",
+      "",
+      "To answer. 1 of 3 answered",
+    ],
+    [{ asked: asked({ total: 2 }) }, "check", "", "All 2 answered"],
+    // A thread can need the user after every question has its answer.
+    [
+      { asked: asked({ words: "Alpha" }), questions: true },
+      "inbox",
       "Alpha",
-    );
-    assert.equal(
-      scene.all(Locator.className("lf-tabbar-label"))[0].children[0].text,
-      "one",
-    );
-    assert.equal(
-      scene.all(Locator.className("lf-tabbar-count"))[0].children[0].text,
-      "1 / 3",
-    );
+      "To answer",
+    ],
+    [
+      { asked: asked({ total: 2, open: 1, onAgent: 1 }), questions: true },
+      "inbox",
+      "",
+      "To answer. Waiting on Claude. 1 of 2 answered",
+    ],
+    // A face leaves out the answer's words, which the description then says.
+    [
+      { face: "<b>a.py</b>", summary: "+1", asked: asked({ words: "Alpha" }) },
+      "check",
+      "Alpha",
+      "+1. Answered. Alpha",
+    ],
+    [
+      { group: "Canary", summary: "Latency", changes: 2 },
+      null,
+      "",
+      "Canary group. 2 changes",
+    ],
+  ];
+  for (const [given, ...says] of cases)
+    assert.deepEqual(row(/** @type {object} */ (given)), says);
+  assert.deepEqual(
+    row({ summary: "Latency", group: "Canary", questions: true }, false),
+    ["inbox", "", "Latency. To answer"],
+  );
+});
 
-    const marks = () =>
-      scene
-        .all(Locator.attr("role", "tab"))
-        .map((tab) => tab.attrs["data-lf-tab-mark"]);
-    const descriptions = () =>
-      scene
-        .all(Locator.attr("role", "tab"))
-        .map((tab) => tab.attrs["aria-description"]);
-
-    assert.deepEqual(marks(), [undefined, undefined, undefined]);
-
-    scene.props({ ...viewProps, search: { open: true, counts: [2, 0, 1], active: 2 } });
-    assert.deepEqual(marks(), ["match", undefined, "active"]);
-    assert.deepEqual(descriptions(), [
-      "Alpha group. 2 matches. Answered",
-      "Alpha group",
-      "Beta group. 1 match",
-    ]);
-
-    scene.props({ ...viewProps, search: EMPTY_TAB_SEARCH });
-    assert.deepEqual(marks(), [undefined, undefined, undefined]);
-    assert.deepEqual(descriptions(), [
-      "Alpha group. Answered",
-      "Alpha group",
-      "Beta group",
-    ]);
-  }).pipe(Effect.scoped, Effect.runSync));
-
-test("horizontal TabViews watches its strip's rows", () =>
-  Effect.gen(function* () {
-    const { viewProps } = buildStoryInputs({ side: false });
-    const scene = yield* HtmlScene.make(TabViews, viewProps);
-    scene.shared(ScopeBindings, {});
-    scene.shared(AdvertisesKeys, true);
-    scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchRows: true }));
-    for (const id of ["one", "two", "three"])
-      scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
-  }).pipe(Effect.scoped, Effect.runSync));
-
-test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {
+test("a search match counts in each panel around it, shadow trees and closed panels included", (t) => {
   const main = document.createElement("main");
   main.innerHTML =
-    '<lf-tabs id="page-parts" list="side">' +
-    '<lf-tab id="part-a" label="Overview">' +
-    '<p id="a-prose">copper intro</p>' +
-    '<lf-tabs id="inner-tabs">' +
-    '<div data-lf-gen="1"><span class="lf-tab-name" id="strip-label">First copper</span></div>' +
-    '<lf-tab id="tab-1" label="First copper"><p id="t1-p">copper one and copper two</p></lf-tab>' +
-    '<lf-tab id="tab-2" label="Second" data-lf-view hidden><p id="t2-p">plain</p></lf-tab>' +
-    '<lf-tab id="tab-3" label="Third" data-lf-view hidden><div id="t3-host"></div></lf-tab>' +
-    "</lf-tabs>" +
-    "</lf-tab>" +
-    '<lf-tab id="part-b" label="Details" data-lf-view hidden><p id="b-prose">copper detail</p></lf-tab>' +
-    "</lf-tabs>" +
-    '<lf-tabs id="other-tabs">' +
-    '<lf-tab id="o1" label="Other"><p>nothing</p></lf-tab>' +
-    "</lf-tabs>";
+    '<div id="part-a"><p id="a">copper</p><span id="strip">copper</span>' +
+    '<div id="tab-1"><p id="t1">copper copper</p></div><div id="tab-2" hidden></div></div>' +
+    '<div id="part-b" hidden><p id="b">copper</p></div>';
   document.body.append(main);
   t.after(() => main.remove());
-
-  const shadow = /** @type {HTMLElement} */ (
-    main.querySelector("#t3-host")
-  ).attachShadow({ mode: "open" });
-  const shadowP = document.createElement("p");
-  shadowP.textContent = "copper shadow";
-  shadow.append(shadowP);
-
-  const rangeOn = (/** @type {Node} */ target, start = 0, end = 6) =>
-    /** @type {any} */ ({
-      startContainer: target,
-      startOffset: start,
-      endContainer: target,
-      endOffset: end,
-      collapsed: false,
-    });
-
-  const partsEl = /** @type {HTMLElement} */ (main.querySelector("#page-parts"));
-  const innerEl = /** @type {HTMLElement} */ (main.querySelector("#inner-tabs"));
-  const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
+  const shadow = /** @type {Element} */ (main.querySelector("#tab-2")).attachShadow({
+    mode: "open",
+  });
+  shadow.innerHTML = "<p>copper</p>";
+  const at = (/** @type {Element | null} */ el) =>
+    /** @type {any} */ ({ startContainer: el?.firstChild, startOffset: 0 });
+  const matches = [
+    ...["#a", "#strip", "#t1", "#t1"].map((id) => at(main.querySelector(id))),
+    at(shadow.querySelector("p")),
+    at(main.querySelector("#b")),
+  ];
 
   const { registry } = documentRuntimeFor(document);
-  // Each set's panel ids as `searchScopeFor` builds them, a fresh object per pick.
-  /** @param {HTMLElement} host @param {string} selector */
-  const scope = (host, selector) => ({
-    holderId: host.id,
-    panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
-  });
-  const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-tab"));
-  const innerAtom = TabSearch.family(scope(innerEl, ":scope > lf-tab"));
-  const otherAtom = TabSearch.family(scope(otherEl, ":scope > lf-tab"));
-  // An equal scope finds the same member, so a re-pick keeps the set's counts.
-  assert.equal(TabSearch.family(scope(partsEl, ":scope > lf-tab")), partsAtom);
-  const unsub = [
-    registry.mount(PageSearch.atom),
-    registry.mount(partsAtom),
-    registry.mount(innerAtom),
-    registry.mount(otherAtom),
-  ];
-  // What the page's search says, as Select mode's reading of its own state would say it
-  // (select-mode.js, `PageSearch`), set on the reading's node so the counts follow it.
-  /** @param {import("/runtime/state/page-search.js").PageSearchState} state */
-  const showSearch = (state) =>
-    registry.getNodes().get(PageSearch.atom)?.setValue(state);
-  t.after(() => unsub.forEach((stop) => stop()));
+  const parts = TabSearch.family(["part-a", "part-b"]);
+  const inner = TabSearch.family(["tab-1", "tab-2"]);
+  const stops = [PageSearch.atom, parts, inner].map((atom) => registry.mount(atom));
+  t.after(() => stops.forEach((stop) => stop()));
+  /** @param {any} state */
+  const search = (state) => registry.getNodes().get(PageSearch.atom)?.setValue(state);
 
-  const t1Text = /** @type {Node} */ (main.querySelector("#t1-p")?.firstChild);
-  const allMatches = [
-    rangeOn(/** @type {Node} */ (main.querySelector("#a-prose")?.firstChild)),
-    // Match inside inner-tabs's own generated strip label: must count in part-a, NOT inside tab-1's panel.
-    rangeOn(/** @type {Node} */ (main.querySelector("#strip-label")?.firstChild)),
-    rangeOn(t1Text, 0, 6),
-    rangeOn(t1Text, 15, 21),
-    rangeOn(/** @type {Node} */ (shadowP.firstChild)),
-    rangeOn(/** @type {Node} */ (main.querySelector("#b-prose")?.firstChild)),
-  ];
-
-  // First streaming slice: matches 0..3
-  showSearch({
-    open: true,
-    query: "copper",
-    finding: true,
-    active: 2,
-    matches: allMatches.slice(0, 4),
-  });
-  assert.deepEqual(registry.get(partsAtom), {
-    open: true,
-    counts: [4, 0],
-    active: 0,
-  });
-  const innerAt2 = registry.get(innerAtom);
-  assert.deepEqual(innerAt2, { open: true, counts: [2, 0, 0], active: 0 });
-  assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
-
-  // Stepping active within tab-1 (match 2 -> 3) returns the exact same object reference.
-  showSearch({
-    open: true,
-    query: "copper",
-    finding: true,
-    active: 3,
-    matches: allMatches.slice(0, 4),
-  });
-  assert.equal(registry.get(innerAtom), innerAt2);
-
-  // Second streaming slice appends shadow match in inactive tab-3.
-  showSearch({
-    open: true,
-    query: "copper",
-    finding: true,
-    active: 4,
-    matches: allMatches.slice(0, 5),
-  });
-  const innerAt4 = registry.get(innerAtom);
-  assert.deepEqual(innerAt4, { open: true, counts: [2, 0, 1], active: 2 });
-
-  // Third streaming slice appends match in inactive part-b (outside inner-tabs):
-  // partsAtom updates while innerAtom keeps the exact same state reference.
-  showSearch({
-    open: true,
-    query: "copper",
-    finding: false,
-    active: 4,
-    matches: allMatches,
-  });
-  assert.deepEqual(registry.get(partsAtom), {
-    open: true,
-    counts: [5, 1],
-    active: 0,
-  });
-  assert.equal(registry.get(innerAtom), innerAt4);
-  assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
-
-  // Stepping active into part-b marks part-b active and clears active on inner-tabs.
-  showSearch({
-    open: true,
-    query: "copper",
-    finding: false,
-    active: 5,
-    matches: allMatches,
-  });
-  assert.deepEqual(registry.get(partsAtom), {
-    open: true,
-    counts: [5, 1],
-    active: 1,
-  });
-  assert.deepEqual(registry.get(innerAtom), {
-    open: true,
-    counts: [2, 0, 1],
-    active: -1,
-  });
-
-  // Closing search returns EMPTY_TAB_SEARCH everywhere.
-  showSearch(EMPTY_PAGE_SEARCH);
-  assert.equal(registry.get(partsAtom), EMPTY_TAB_SEARCH);
-  assert.equal(registry.get(innerAtom), EMPTY_TAB_SEARCH);
+  search({ open: true, query: "copper", finding: false, active: 4, matches });
+  assert.deepEqual(registry.get(parts), { open: true, counts: [5, 1], active: 0 });
+  assert.deepEqual(registry.get(inner), { open: true, counts: [2, 1], active: 1 });
+  search({ open: true, query: "copper", finding: false, active: 5, matches });
+  assert.equal(registry.get(parts).active, 1);
+  assert.equal(registry.get(inner).active, -1);
+  search(EMPTY_PAGE_SEARCH);
+  assert.equal(registry.get(parts), EMPTY_SEARCH_COUNTS);
 });

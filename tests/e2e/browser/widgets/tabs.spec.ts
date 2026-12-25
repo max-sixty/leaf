@@ -1417,7 +1417,7 @@ test("each part's row says where its question stands", async ({ page, serve }) =
   };
   const oneColumn = async () => {
     const positions = await page
-      .locator("#parts .lf-tab-status")
+      .locator("#parts > .lf-tabstrip .lf-tab-status")
       .evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().x));
     expect(positions).toHaveLength(4);
     expect(new Set(positions).size, JSON.stringify(positions)).toBe(1);
@@ -2363,4 +2363,121 @@ test("counts in Leaf's words read in order on a right-to-left page", async ({
     });
     expect(first, selector).toBeLessThan(last);
   }
+});
+
+test("a walk down a drawer keeps the open tab in it", async ({ page, serve }) => {
+  const items = rep(
+    20,
+    (n) =>
+      `<lf-tab id="item-${n}" label="Item ${n}" summary="Summary ${n}"><p>Item ${n}.</p></lf-tab>`,
+  );
+  const served = await serve(
+    leafPage(
+      "Long drawer",
+      `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items}</lf-tabs>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 390, 700);
+  await page.locator("#queue .lf-tabbar-toggle").focus();
+  await page.keyboard.press("Enter");
+  const tabs = page.locator("#queue").getByRole("tab");
+  await expect(tabs.first()).toBeFocused();
+  const walk: [string, number][] = [
+    ...Array.from({ length: 13 }, (_, n): [string, number] => ["ArrowDown", n + 1]),
+    ["ArrowUp", 12],
+  ];
+  for (const [key, landing] of walk) {
+    await page.keyboard.press(key);
+    await expect(tabs.nth(landing)).toBeFocused();
+    await expect(tabs.nth(landing)).toBeInViewport({ ratio: 0.99 });
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#queue > .lf-tabstrip")).toBeHidden();
+  await expect(page.locator("#item-12")).toBeVisible();
+});
+
+test("a reload keeps the reader's place under a wrapped row", async ({
+  page,
+  serve,
+}) => {
+  const tabs = rep(
+    4,
+    (n) =>
+      `<lf-tab id="view-${n}" label="A long view name ${n}">` +
+      `${rep(60, (at) => `<p id="p-${n}-${at}">View ${n}, line ${at}.</p>`)}</lf-tab>`,
+  );
+  const served = await serve(
+    leafPage(
+      "Wrapped page tabs",
+      `<h1 id="title">Views</h1><lf-tabs id="views" flow="page">${tabs}</lf-tabs>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 390, 844);
+  const line = page.locator("#p-0-30");
+  await line.evaluate((el) =>
+    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 300 }),
+  );
+  await scrollSettled(page);
+  for (let i = 0; i < 2; i += 1) {
+    await page.reload();
+    await waitUntilReady(page);
+    await scrollSettled(page);
+    expectNear((await boxOf(line)).y, 300, 8);
+  }
+});
+
+test("a boxed set in a box that shrinks to fit keeps its content's width", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Shrunk box",
+      '<h1 id="title">Fit</h1><section style="width: fit-content"><lf-tabs id="fit">' +
+        '<lf-tab id="fit-a" label="First"><p id="words">Several words on one line.</p>' +
+        '</lf-tab><lf-tab id="fit-b" label="Second"><p>B</p></lf-tab></lf-tabs></section>',
+    ),
+  );
+  await openPage(page, served.url);
+  expect((await boxOf(page.locator("#fit"))).width).toBeGreaterThan(100);
+});
+
+test("page views' first tab stands under the page's title on a phone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ROOT_PARTS_HTML.replace(' list="side"', ""));
+  await openPage(page, served.url);
+  for (const width of [1200, 390]) {
+    await resized(page, width, 844);
+    const title = await boxOf(page.locator("h1"));
+    const tab = await boxOf(page.locator("#root-parts").getByRole("tab").first());
+    expectNear(tab.x, title.x, 1);
+  }
+});
+
+test("a side list's summary starts where its name does on a right-to-left page", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Queue",
+      '<h1 id="title">Queue</h1><section id="rtl" dir="rtl"><lf-tabs id="queue" list="side">' +
+        '<lf-tab id="item-a" label="Canary" summary="0 of 47 real"><p>A</p></lf-tab>' +
+        '<lf-tab id="item-b" label="Latency"><p>B</p></lf-tab></lf-tabs></section>',
+    ),
+  );
+  await openPage(page, served.url);
+  const row = page.locator("#queue").getByRole("tab").first();
+  const right = async (part: string) => {
+    const box = await boxOf(row.locator(part));
+    return box.x + box.width;
+  };
+  expectNear(await right(".lf-tab-name"), await right(".lf-tab-summary"), 1);
+  expect((await boxOf(row.locator(".lf-tab-summary"))).width).toBeLessThan(
+    (await boxOf(row)).width - 20,
+  );
 });

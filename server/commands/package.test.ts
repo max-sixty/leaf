@@ -612,7 +612,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
   );
 
   it.live(
-    "macOS sandbox-exec denials on `package init` and `package install` return clean sandbox refusal JSON",
+    "macOS sandbox-exec denials on `package` commands and `page state` return clean sandbox refusal JSON",
     () =>
       Effect.gen(function* () {
         const sandboxExec = Bun.which("sandbox-exec");
@@ -675,6 +675,21 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.deepStrictEqual(installJson.findings, []);
         assert.include(installJson.error, "EPERM");
         assert.include(installJson.error, "(CODEX_SANDBOX=seatbelt)");
+
+        const page = pathService.join(deniedReal, "page");
+        const pageOk = yield* runMainCli(["page", "init", page], {
+          env: { XDG_STATE_HOME: codexEnv.XDG_STATE_HOME },
+        });
+        assert.strictEqual(pageOk.exitCode, 0, pageOk.stderr);
+        const stateDenied = yield* runProcess(
+          sandboxExec,
+          ["-p", profile, leafBin, "page", "state", page],
+          { env: codexEnv },
+        );
+        assert.strictEqual(stateDenied.exitCode, 1);
+        const stateJson = JSON.parse(stateDenied.stdout.trim()) as { error: string };
+        assert.notInclude(stateJson.error, "not an initialized");
+        assert.include(stateJson.error, "(CODEX_SANDBOX=seatbelt)");
 
         // Direct Bun invocation under SANDBOX_RUNTIME=1 -> clean JSON refusal with Claude remedy.
         const mainTs = yield* getMainTs;

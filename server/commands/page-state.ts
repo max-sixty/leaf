@@ -1423,15 +1423,7 @@ export const pageStateCommand = resultCommand(
         after: Option.getOrUndefined(after),
         limit: Option.getOrUndefined(limit),
         includeFinished: all,
-      }).pipe(
-        Effect.catchTag("FileLockError", (err) =>
-          Effect.fail(
-            new RefusedError({
-              reason: `not an initialized Leaf page: ${err.message}`,
-            }),
-          ),
-        ),
-      );
+      });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withShortDescription("Print where the page, a thread, or a widget stands."),

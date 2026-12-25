@@ -27,7 +27,8 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
 - `steps.py` lists every step of a session with its seconds and dollars. `chain.py` puts a kept
   set's steps in order for each version of Leaf, and `ranges.py` prints its ratios with the
   lowest and highest run. `results-11-compare-options/` holds eight runs, on `main`'s
-  `4847c25aa3` and on the Bun server at `842135a028`.
+  `4847c25aa3` and on the Bun server at `842135a028`. `results-12-compare-options/` holds
+  eight more, on the Bun server once it was on `main`, at `8a8312a752`.
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 

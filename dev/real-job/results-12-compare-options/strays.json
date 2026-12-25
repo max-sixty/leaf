@@ -1,0 +1,55 @@
+{
+  "compare-options-leaf-plain-main3": {
+    "leaf": [
+      {
+        "seconds": 8.4,
+        "of": [
+          "agent working, min",
+          "person waiting, min",
+          "readable, min",
+          "holds the address, min"
+        ],
+        "what": "its Python test script couldn't import Playwright (1.9), and it wrote the test again for Node (6.5)"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-main4": {
+    "leaf": [
+      {
+        "seconds": 10.6,
+        "of": [
+          "agent working, min",
+          "person waiting, min",
+          "readable, min",
+          "holds the address, min"
+        ],
+        "what": "its Python test script couldn't import Playwright (3.0), and it wrote the test again for Chrome (7.6)"
+      }
+    ],
+    "plain": [
+      {
+        "seconds": 0.8,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "asking whether Python has Playwright, which it hasn't"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-main2": {
+    "plain": [
+      {
+        "seconds": 0.8,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "asking whether Python has Playwright, which it hasn't"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-main3": {
+    "plain": [
+      {
+        "seconds": 0.9,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "asking whether Python has Playwright, which it hasn't"
+      }
+    ]
+  }
+}

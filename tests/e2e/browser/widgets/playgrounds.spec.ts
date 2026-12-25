@@ -602,9 +602,15 @@ test(
         expect(settings.y - panned).toBeGreaterThan(714 / 4);
       });
 
+    await test.step("a tap on another setting goes on typing there", async () => {
+      await page.locator("#many [name=s5]").tap();
+      await expect(page.locator("#many [name=s5]")).toBeFocused();
+    });
+
     await test.step("a tap on a button under the setting presses it", async () => {
       await page.getByRole("button", { name: "Send" }).tap();
       await expect.poll(async () => (await actions(served)).length).toBe(1);
+      await expect(page.locator("#many [name=s5]")).not.toBeFocused();
     });
   },
 );

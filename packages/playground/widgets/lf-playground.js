@@ -491,18 +491,24 @@ const reading = (
             };
           }),
         );
+        // The form whose button or option an event is on.
+        const pressedIn = ({ target }       ) => {
+          const form = (target           )
+            .closest(
+              "button, label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]",
+            )
+            ?.closest("form");
+          return form && within(host, form) ? form : null;
+        };
+        const sends = ({ target }       ) =>
+          Boolean((target           ).closest(`[${STANDING}]`));
         // A press on a setting leaves the user where they are in the preview, so they can
         // tune the look of what has focus there.
         const pressedFromPreview = (event       ) => {
           const at = document.activeElement;
-          const form = (event.target           )
-            .closest(
-              `button:not([${STANDING}]), label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]`,
-            )
-            ?.closest("form");
           return Boolean(
-            form &&
-            within(host, form) &&
+            pressedIn(event) &&
+            !sends(event) &&
             at &&
             at !== host &&
             host.contains(at) &&
@@ -511,10 +517,23 @@ const reading = (
             (args.sampleFocused || !at.matches("lf-sample iframe")),
           );
         };
+        // While a phone's keyboard types in a setting, the settings stand on it
+        // (`--lf-keyboard`, defaults.css). A press that took focus as it starts would drop
+        // them from under the finger, so the setting keeps it until the press has landed.
+        const typedInOnKeyboard = (event       ) => {
+          const at = document.activeElement;
+          return at instanceof HTMLElement &&
+            at.matches(":read-write") &&
+            pressedIn(event)?.contains(at) &&
+            getComputedStyle(host).getPropertyValue("--lf-keyboard")
+            ? at
+            : null;
+        };
         host.addEventListener(
           "mousedown",
           (event) => {
-            if (pressedFromPreview(event)) event.preventDefault();
+            if (pressedFromPreview(event) || typedInOnKeyboard(event))
+              event.preventDefault();
           },
           { signal },
         );
@@ -522,6 +541,9 @@ const reading = (
           "click",
           (event) => {
             const target = event.target           ;
+            // Sending ends the typing. Enter in a setting clicks the button too, with no
+            // `detail`, and leaves the user there.
+            if (event.detail && sends(event)) typedInOnKeyboard(event)?.blur();
             const control = target.closest("label")?.control;
             if (
               event.defaultPrevented ||

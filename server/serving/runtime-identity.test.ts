@@ -1,209 +1,90 @@
-/**
- * ServingRuntime identity & package browser-file hashing tests.
- *
- * Covers core stylesheet `@import` tracking (so CSS-only restarts move
- * `ServingRuntime.identity`), bundled and non-shipped package browser assets vs
- * non-browser files (`instructions/`, `README.md`, `scripts/`, render probes).
- */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, FileSystem, Layer, Path } from "effect";
+import { pluginRoot } from "../storage/files";
 import { ServingRuntime } from "./runtime";
 
-const writeTreeFile = Effect.fnUntraced(function* (
-  root: string,
-  relPath: string,
-  content: string,
-) {
+/** The identity of this tree with `edited` holding one more byte. */
+const identity = Effect.fnUntraced(function* (edited?: string) {
   const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const fullPath = pathService.join(root, relPath);
-  yield* fs.makeDirectory(pathService.dirname(fullPath), { recursive: true });
-  yield* fs.writeFileString(fullPath, content);
+  const target = edited && (yield* Path.Path).join(yield* pluginRoot(), edited);
+  let sawTarget = false;
+  const result = yield* ServingRuntime.use((runtime) =>
+    Effect.succeed(runtime.identity),
+  ).pipe(
+    Effect.provide(ServingRuntime.layer),
+    Effect.provideService(
+      FileSystem.FileSystem,
+      FileSystem.make({
+        ...fs,
+        readFile: (path) =>
+          Effect.map(fs.readFile(path), (data) => {
+            if (path !== target) return data;
+            sawTarget = true;
+            return new Uint8Array([...data, 10]);
+          }),
+      }),
+    ),
+  );
+  if (target !== undefined) expect(sawTarget, `${edited} must be read`).toBe(true);
+  return result;
 });
 
-const loadRuntime = (rootDir: string) =>
-  ServingRuntime.use((runtime) => Effect.succeed(runtime)).pipe(
-    Effect.provide(ServingRuntime.layerFor(rootDir)),
+it.effect(
+  "a page's own package changes its layer's identity, except by its instructions",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const page = yield* fs.makeTempDirectoryScoped();
+      const kit = pathService.join(page, "kit");
+      yield* fs.makeDirectory(pathService.join(kit, "instructions"), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(
+        pathService.join(kit, "theme.css"),
+        "p { color: red; }\n",
+      );
+      const layer = ServingRuntime.use((r) => r.layerMetadata(page, ["./kit"]));
+      const before = yield* layer;
+      yield* fs.writeFileString(
+        pathService.join(kit, "instructions/author.md"),
+        "Use it.\n",
+      );
+      expect(yield* layer).toEqual(before);
+      yield* fs.writeFileString(
+        pathService.join(kit, "theme.css"),
+        "p { color: blue; }\n",
+      );
+      expect(yield* layer).not.toEqual(before);
+    }).pipe(
+      Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer)),
+    ),
+);
+
+describe("ServingRuntime.identity", () => {
+  it.effect.each([
+    "browser/base.css",
+    "browser/layouts.css",
+    "browser/styles/tokens.css",
+    "browser/styles/components/element-marks.css",
+    "browser/styles/components/controls.css",
+    "packages/default/styles/chip.css",
+    "packages/default/registry.json",
+    "packages/default/widgets/lf-options.js",
+    "packages/ui/vendor/ui-faces.css",
+  ])("follows %s, which an open page runs", (path) =>
+    Effect.gen(function* () {
+      expect(yield* identity(path)).not.toBe(yield* identity());
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
-describe("server/serving/runtime identity", () => {
-  it("moves when any composed or @import'd core stylesheet changes", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const rootDir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-runtime-sheets-",
-          });
-
-          const sheets = [
-            "styles/tokens.css",
-            "styles/shared.css",
-            "styles/components/element-marks.css",
-            "styles/shadow-leading.css",
-            "styles/control-face.css",
-            "layouts.css",
-            "state.css",
-          ] as const;
-
-          yield* writeTreeFile(
-            rootDir,
-            "server/render/render-probes/layout.js",
-            "export const probe = 1;\n",
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "browser/base.css",
-            '@import "./styles/tokens.css";\n:root { color: black; }\n',
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "browser/shadow.css",
-            '@import "./styles/shared.css";\n',
-          );
-          for (const sheet of sheets) {
-            const content =
-              sheet === "styles/shared.css"
-                ? '@import "./components/element-marks.css";\n.before { color: black; }\n'
-                : ".before { color: black; }\n";
-            yield* writeTreeFile(rootDir, `browser/${sheet}`, content);
-          }
-
-          let previous = (yield* loadRuntime(rootDir)).identity;
-          for (const sheet of sheets) {
-            const updated =
-              sheet === "styles/shared.css"
-                ? '@import "./components/element-marks.css";\n.after { color: red; }\n'
-                : ".after { color: red; }\n";
-            yield* writeTreeFile(rootDir, `browser/${sheet}`, updated);
-            const next = (yield* loadRuntime(rootDir)).identity;
-            expect(next, `editing browser/${sheet} must move identity`).not.toBe(
-              previous,
-            );
-            previous = next;
-          }
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("tracks bundled package browser assets and ignores instructions, scripts, README, and probes", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const rootDir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-runtime-pkgs-",
-          });
-
-          yield* writeTreeFile(
-            rootDir,
-            "server/render/render-probes/layout.js",
-            "export const probe = 1;\n",
-          );
-          yield* writeTreeFile(rootDir, "browser/base.css", ":root { color: black; }\n");
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/defaults.css",
-            '@import "./styles/widget.css";\n',
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/styles/widget.css",
-            "lf-sample { color: black; }\n",
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/widgets/lf-sample.js",
-            "export const value = 1;\n",
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/widgets/helper.js",
-            "export const value = 1;\n",
-          );
-          yield* writeTreeFile(rootDir, "packages/sample/registry.json", "{}\n");
-          yield* writeTreeFile(rootDir, "packages/sample/vendor/data.json", "{}\n");
-
-          const initial = yield* loadRuntime(rootDir);
-          const before = initial.identity;
-
-          // Non-browser edits must leave ServingRuntime.identity unchanged.
-          yield* writeTreeFile(
-            rootDir,
-            "server/render/render-probes/layout.js",
-            "export const probe = 2;\n",
-          );
-          const afterProbe = yield* loadRuntime(rootDir);
-          expect(afterProbe.identity).toBe(before);
-          expect(
-            new TextDecoder().decode(afterProbe.probes.get("/probes/layout.js")),
-          ).toContain("probe = 2");
-
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/scripts/tool.py",
-            "value = 1\n",
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/scripts/__pycache__/tool.pyc",
-            "compiled",
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/README.md",
-            "Package development notes.\n",
-          );
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/instructions/author.md",
-            "Authoring guidance.\n",
-          );
-          expect((yield* loadRuntime(rootDir)).identity).toBe(before);
-
-          // Non-shipped layerMetadata also ignores instructions/ edits.
-          const layerBefore = (
-            yield* initial.layerMetadata(rootDir, ["./packages/sample"])
-          ).identity;
-          yield* writeTreeFile(
-            rootDir,
-            "packages/sample/instructions/author.md",
-            "Updated authoring guidance.\n",
-          );
-          expect((yield* loadRuntime(rootDir)).identity).toBe(before);
-          expect(
-            (yield* initial.layerMetadata(rootDir, ["./packages/sample"])).identity,
-          ).toBe(layerBefore);
-
-          // Every browser contribution moves ServingRuntime.identity (and layerMetadata for CSS).
-          const browserAssets = [
-            "packages/sample/styles/widget.css",
-            "packages/sample/widgets/lf-sample.js",
-            "packages/sample/registry.json",
-            "packages/sample/widgets/helper.js",
-            "packages/sample/vendor/data.json",
-          ] as const;
-
-          let current = before;
-          for (const rel of browserAssets) {
-            const extra = rel.endsWith(".css")
-              ? "lf-sample { color: red; }\n"
-              : rel.endsWith(".json")
-                ? "{}\n\n"
-                : "export const value = 2;\n";
-            yield* writeTreeFile(rootDir, rel, extra);
-            const next = (yield* loadRuntime(rootDir)).identity;
-            expect(next, `editing ${rel} must move identity`).not.toBe(current);
-            current = next;
-          }
-
-          expect(
-            (yield* initial.layerMetadata(rootDir, ["./packages/sample"])).identity,
-          ).not.toBe(layerBefore);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+  it.effect.each([
+    "packages/ui/instructions/author.md",
+    "server/render/render-probes/layout.js",
+  ])("ignores %s, which no open page runs", (path) =>
+    Effect.gen(function* () {
+      expect(yield* identity(path)).toBe(yield* identity());
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
 });

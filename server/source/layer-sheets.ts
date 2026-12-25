@@ -321,7 +321,7 @@ const composeLayerSheets = Effect.fnUntraced(function* (
   ]);
 });
 
-/** Recursively read every in-package CSS sheet `@import`'d by stylesheets in `sheetBytes`. */
+/** Add to `sheetBytes` every in-package sheet its sheets `@import`, recursively. */
 export const collectImportedSheets = Effect.fnUntraced(function* (
   pkgRoot: string,
   sheetBytes: Map<string, Uint8Array>,

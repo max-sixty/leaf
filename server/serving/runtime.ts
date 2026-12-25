@@ -28,6 +28,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import {
+  INSTRUCTIONS_DIR,
   isShippedPackage,
   type PackageSnapshot,
   packageStamp,
@@ -364,10 +365,13 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
   },
 );
 
-const browserPackageBytes = (
-  bytes: ReadonlyMap<string, Uint8Array>,
-): ReadonlyMap<string, Uint8Array> =>
-  new Map([...bytes].filter(([rel]) => !rel.startsWith("instructions/")));
+/** What a page's browser receives of the package at `root`: every file but its instructions. */
+const readBrowserFiles = (root: string) =>
+  Effect.map(
+    readPackageBytes(root),
+    ({ bytes }) =>
+      new Map([...bytes].filter(([rel]) => !rel.startsWith(`${INSTRUCTIONS_DIR}/`))),
+  );
 
 const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   function* (
@@ -382,11 +386,8 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
       if (yield* isShippedPackage(pkg.root)) {
         entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
       } else {
-        const { bytes } = yield* readPackageBytes(pkg.root);
-        entries.set(
-          `${index}:${pkg.name}`,
-          textEncoder.encode(filesIdentity(browserPackageBytes(bytes))),
-        );
+        const bytes = yield* readBrowserFiles(pkg.root);
+        entries.set(`${index}:${pkg.name}`, textEncoder.encode(filesIdentity(bytes)));
       }
     }
     return filesIdentity(entries).slice(7, 23);
@@ -431,30 +432,17 @@ export class ServingRuntime extends Context.Service<
   ServingRuntime,
   ServingRuntimeService
 >()("leaf/server/serving/ServingRuntime") {
-  static layerFor(
-    explicitRootDir?: string,
-  ): Layer.Layer<
-    ServingRuntime,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    return Layer.effect(ServingRuntime, ServingRuntime.make(explicitRootDir)).pipe(
-      Layer.provide(RevisionCache.layer),
-    );
-  }
-
   static readonly layer: Layer.Layer<
     ServingRuntime,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
-  > = ServingRuntime.layerFor();
-
-  private static make(explicitRootDir?: string) {
-    return Effect.gen(function* () {
+  > = Layer.effect(
+    ServingRuntime,
+    Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const revisions = yield* RevisionCache;
-      const rootDir = explicitRootDir ?? (yield* pluginRoot());
+      const rootDir = yield* pluginRoot();
       const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
       const bundledPackagesDir = yield* canonicalPath(
         pathService.join(rootDir, "packages"),
@@ -500,10 +488,10 @@ export class ServingRuntime extends Context.Service<
         .filter((entry) => entry.type === "Directory")
         .map((entry) => entry.name)
         .sort()) {
-        const { bytes } = yield* readPackageBytes(
+        const bytes = yield* readBrowserFiles(
           pathService.join(bundledPackagesDir, pkgName),
         );
-        for (const [rel, data] of browserPackageBytes(bytes)) {
+        for (const [rel, data] of bytes) {
           identityInputs.set(`layer:/${pkgName}/${rel}`, data);
         }
       }
@@ -771,6 +759,6 @@ export class ServingRuntime extends Context.Service<
         executingByIdentity,
         layerMetadata,
       });
-    });
-  }
+    }),
+  ).pipe(Layer.provide(RevisionCache.layer));
 }

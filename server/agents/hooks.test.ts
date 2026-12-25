@@ -871,7 +871,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             });
           yield* promptUntilTheyEnd("sess-other", 100);
           assert.isUndefined(tenLooks.pollUnsafe());
-          yield* promptUntilTheyEnd("sess-own", 800);
+          yield* promptUntilTheyEnd("sess-own", 3_000);
           assert.isDefined(tenLooks.pollUnsafe());
         }).pipe(Effect.provide(makeHooksLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

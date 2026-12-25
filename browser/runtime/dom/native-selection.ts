@@ -226,11 +226,11 @@ function letterAt(node: Node, offset: number) {
 // reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
 // The browser fires it a task after the change, and hands over the keys pressed while
 // the page was busy first, so those would run what the old selection offered. So the
-// atom moves too at a key that finds other ends than the last move did, and as the
-// changes Leaf knows of happen: Leaf's own writes (`selectEnds`, `clearSelection`), as
-// Restore selection and putting the comment box away make, and each focus move, which
-// takes the selection into the box focus lands in (focus.ts, `focused`, the one reader
-// of where the user is).
+// atom moves too at a key that finds other ends than the last move did, held weakly so
+// that words a version removed aren't kept, and as the changes Leaf knows of happen:
+// Leaf's own writes (`selectEnds`, `clearSelection`), as Restore selection and putting
+// the comment box away make, and each focus move, which takes the selection into the box
+// focus lands in (focus.ts, `focused`, the one reader of where the user is).
 const selectionChanges = Atom.make((get) => {
   const ends = () => {
     const held = getSelection();
@@ -238,12 +238,18 @@ const selectionChanges = Atom.make((get) => {
       ? [held.anchorNode, held.anchorOffset, held.focusNode, held.focusOffset]
       : [];
   };
+  const weakly = (now: ReturnType<typeof ends>) =>
+    now.map((end) => (end instanceof Node ? new WeakRef(end) : end));
   let moves = 0;
-  let last = ends();
+  let last = weakly(ends());
   const moved = ({ type }: Event) => {
     const now = ends();
-    if (type === "keydown" && now.every((end, i) => end === last[i])) return;
-    last = now;
+    const stands = (end: (typeof now)[number], i: number) => {
+      const was = last[i];
+      return end === (was instanceof WeakRef ? was.deref() : was);
+    };
+    if (type === "keydown" && now.every(stands)) return;
+    last = weakly(now);
     Atom.batch(() => get.setSelf(++moves));
   };
   document.addEventListener("selectionchange", moved);

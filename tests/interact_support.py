@@ -1903,7 +1903,10 @@ def fixture_service(
         "port": port,
         "enabled": True,
         "lifetime": lifetime,
-        "runtime": {"path": str(cleanup_model.PLUGIN_ROOT)}
+        "runtime": {
+            "path": str(cleanup_model.PLUGIN_ROOT),
+            "protocol": cleanup_model.kernel_protocol(),
+        }
         | layer_model.running_leaf(),
         "server_id": server_id,
     }

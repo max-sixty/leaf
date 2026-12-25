@@ -520,6 +520,32 @@ test("playground controls take focus from editors and keep candidate focus", asy
   }
 });
 
+// As in the browser that an app such as X opens on an iPhone.
+test("on a short phone window the settings hold its lower half, and no more", async ({
+  browser,
+  serve,
+}) => {
+  const rows = Array.from(
+    { length: 12 },
+    (_, n) => `<label>Setting ${n} <input name="s${n}" value="${n}"></label>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Settings",
+      `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
+<form>${rows}<button type="submit">Send</button></form><p>The preview.</p></lf-playground>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 402, height: 620 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  const { y, height } = (await page.locator("#many > form").boundingBox())!;
+  expect(y).toBeCloseTo(310, 0);
+  expect(y + height).toBeCloseTo(620, 0);
+});
+
 test(
   "playground range preserves preview focus without cancelling native drag",
   { tag: ["@firefox", "@webkit"] },
@@ -4147,7 +4173,7 @@ test("undo takes back one change in an explorer", async ({ page, serve }) => {
     await sending(page, "a setting", change);
   }
   await undo(page);
-  await expect(says).toContainText("Undone: Changed the playground's settings");
+  await expect(says).toContainText("Undone: Changed your choice");
   await expect(hashField).toHaveValue("md5");
   await expect(skewed).toBeChecked();
   await reloadReady(page);
@@ -4592,3 +4618,33 @@ for (const [name, [playground, press]] of Object.entries(SENDS)) {
     },
   );
 }
+
+// An agent answers a press in the page, and on a phone everything else after the buttons is
+// under the settings or a window further down.
+test("on a phone, words after the button stay in view with it", async ({
+  browser,
+  serve,
+}) => {
+  const rows = Array.from(
+    { length: 12 },
+    (_, n) => `<label>Setting ${n} <input name="s${n}" value="${n}"></label>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Settings",
+      `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="rail">
+<form>${rows}<footer><button>Save</button><button type="reset">Reset</button>
+<p id="came-of-it">Saved to settings.json.</p><p>${"Still open. ".repeat(80)}</p></footer></form>
+<p>The preview.</p></lf-playground>`,
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  await expect(page.getByRole("button", { name: "Save" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#came-of-it")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#many input").first()).toBeInViewport({ ratio: 1 });
+});

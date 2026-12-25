@@ -32,7 +32,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { appendComment, widgetFiles } from "./support.ts";
+import { appendComment, drawOver, widgetFiles } from "./support.ts";
 
 test.use({ watchShifts: false });
 
@@ -198,28 +198,6 @@ async function pasteSolid(
     pastePngFromClipboard(field.page(), width, height),
   );
   await expect(field).not.toHaveAttribute("aria-busy", "true");
-}
-
-async function drawOver(page: Page, target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const pts = [
-    [0.22, 0.62],
-    [0.5, 0.25],
-    [0.78, 0.62],
-  ].map(
-    ([x, y]) =>
-      [
-        Math.round(box.x + box.width * x!),
-        Math.round(box.y + box.height * y!),
-      ] as const,
-  );
-  await page.mouse.move(...pts[0]!);
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.down();
-  for (const pt of pts.slice(1)) await page.mouse.move(...pt, { steps: 8 });
-  await page.mouse.up();
 }
 
 const openSized = async (
@@ -1442,6 +1420,63 @@ test(
     await page.keyboard.press("Escape");
     await commentFromViewer();
     expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+  },
+);
+
+test(
+  "a finger zooms an open image, comments on it, and closes it by a tap beside it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Viewer taps",
+        `<h1>Viewer taps</h1><p><img id="shot" src="${SHOT_SRC.before}" width="300" height="150" alt="First"></p>` +
+          `<p><button id="under" style="width: 100%; height: 600px">Under the viewer</button></p>`,
+      ),
+      { files: shotFiles() },
+    );
+    const page = await openSized(browser, served.url, 390, 844, { hasTouch: true });
+    const viewer = viewerOf(page);
+    const zoom = viewer.locator(".lf-media-viewer-zoom");
+    await page.locator("#shot").tap();
+    const image = viewer.locator("img.pswp__img");
+    await expect(image).toBeVisible();
+    await image.tap();
+    await expect(zoom).toHaveText("Fit");
+    await zoom.tap();
+    await expect(zoom).toHaveText("100%");
+    const beside = async () => {
+      const { x, y, height } = (await image.boundingBox())!;
+      await page.touchscreen.tap(x + 20, y + height + 60);
+    };
+    await beside();
+    await expect(viewer).toBeHidden();
+    await page.locator("#shot").tap();
+    await expect(image).toBeVisible();
+    const pressed = page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          document
+            .querySelector("#under")!
+            .addEventListener("click", () => resolve("under"));
+          document
+            .querySelector(".lf-media-viewer")!
+            .addEventListener("close", () => setTimeout(resolve, 500, "nothing"));
+        }),
+    );
+    await beside();
+    await beside();
+    await expect(viewer).toBeHidden();
+    expect(await pressed).toBe("nothing");
+
+    await page.locator("#shot").tap();
+    await btn(viewer, "Comment on the image").tap();
+    await expect(viewer).toBeHidden();
+    await expect(page.locator("leaf-text:focus")).toBeVisible();
+    await page.keyboard.type("Too dark");
+    expect((await storedDrafts(page))['comment:[["element","shot"]]']?.text).toBe(
+      "Too dark",
+    );
   },
 );
 

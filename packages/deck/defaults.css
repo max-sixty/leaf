@@ -252,8 +252,9 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
         0 calc(2 * var(--lf-deck-edge)) 0 calc(-1 * var(--lf-deck-edge)) var(--lf-card),
         0 calc(2 * var(--lf-deck-edge)) 0 calc(-1 * var(--lf-deck-edge) + 1px)
           var(--lf-rule);
-      /* A sideways touch drag is the card's; a vertical one still scrolls the page. */
-      touch-action: pan-y;
+      /* A sideways touch drag is the card's; a vertical one still scrolls the page, and
+         two fingers zoom it. */
+      touch-action: pan-y pinch-zoom;
       /* A card scrolled into view keeps the bar above it (clearing any sticky headers
          the scroller's own padding does not cover, element-marks.css) and the waiting
          edges below. */

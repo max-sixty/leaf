@@ -2248,6 +2248,51 @@ test("a press in flight reads as sent", async ({ page, serve }) => {
   expect(said.slice(-2)).toEqual(["choose", "undo"]);
 });
 
+test("a playground's fields wear Leaf's border on a page without a theme", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Badge",
+      `<h1>Badge</h1><lf-playground id="badge" label="Which badge?" controls="top"><form>
+<select name="tone" aria-label="Tone"><option>Green</option></select>
+<input name="words" aria-label="Words">
+<input type="number" name="size" aria-label="Size">
+<textarea name="notes" aria-label="Notes"></textarea>
+<input name="off" aria-label="Off" disabled>
+<input type="button" value="Shuffle"><button>Use this</button></form></lf-playground>`,
+    ),
+    { reading: false, packages: ["default", "playground"] },
+  );
+  await openPage(page, served.url);
+  const faces = await page.locator("#badge > form").evaluate((form) => {
+    const face = (element: Element) => {
+      const { borderTopWidth, borderTopStyle, borderTopColor, borderRadius } =
+        getComputedStyle(element);
+      return [borderTopWidth, borderTopStyle, borderTopColor, borderRadius].join(" ");
+    };
+    const plain = document.createElement("div");
+    plain.style.cssText =
+      "border: 1px solid var(--lf-border); border-radius: var(--lf-r)";
+    form.append(plain);
+    const wearing = [...form.querySelectorAll("input, select, textarea")]
+      .filter((field) => face(field) === face(plain))
+      .map((field) => field.getAttribute("name") ?? field.getAttribute("type"));
+    plain.remove();
+    return wearing;
+  });
+  expect(faces).toEqual(["tone", "words", "size", "notes", "off"]);
+  await expect(page.getByLabel("Off")).toHaveCSS("opacity", "0.5");
+  // Its text box is as wide as its `cols` and as tall as its `rows` inside that border.
+  const notes = page.getByLabel("Notes");
+  const box = () =>
+    notes.evaluate((el) => [el.clientWidth, el.clientHeight, el.scrollHeight]);
+  const empty = await box();
+  await notes.fill(`${"0".repeat(20)}\n${"0".repeat(20)}`);
+  expect(await box()).toEqual(empty);
+});
+
 test("playgrounds keep their own radios from the first paint", async ({
   page,
   serve,

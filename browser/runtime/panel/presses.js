@@ -17,7 +17,7 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
-import { chooseGrouping, layOutAgentList } from "./question-walk.js";
+import { chooseGrouping, layOutAgentList } from "./question-groups.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";

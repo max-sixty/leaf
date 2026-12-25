@@ -164,7 +164,7 @@ import {
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
 import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
-import { entryInputCount } from "../dom/user-inputs.js";
+import { entryInputCount, inputCount } from "../dom/user-inputs.js";
 import {
   focusDestination,
   focused,
@@ -756,7 +756,7 @@ function prepareEntry() {
 // Travel's departure transaction, the one rule for whether a route that travels is a
 // Back step: it is where it moves the page, or lands the user on a stop they weren't
 // on, which is where its arrival puts focus on something the user's focus wasn't in
-// (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
+// (records/walks.js). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
 // screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,
@@ -1199,10 +1199,15 @@ export function mountHistory({
     // change, and still a navigation step: its target may have been shut since.
     if (event.formData || !(hashChange || event.sourceElement)) return;
     // Travel goes once the browser has followed the link, moving the page and focus, and
-    // the page has heard it, unless the page cancelled it or answered by moving on.
+    // the page has heard it, unless the page cancelled it or answered by moving on, or
+    // the user has acted since.
+    const followedAt = inputCount();
     const land = () => {
       const arrive =
-        !event.defaultPrevented && location.href === url.href && followFragment(url);
+        !event.defaultPrevented &&
+        location.href === url.href &&
+        inputCount() === followedAt &&
+        followFragment(url);
       if (arrive) void arrive();
     };
     // No `hashchange` comes of a link the page handles itself, so the next one heard may

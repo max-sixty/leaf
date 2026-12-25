@@ -1213,6 +1213,9 @@ summary {
   padding-block-start: 10px;
   background: linear-gradient(transparent, var(--lf-ground) 10px);
 }
+.lf-awaited[data-lf-gives-way] {
+  position: static;
+}
 .lf-awaited > .lf-new-reply {
   display: flex;
   align-items: center;

@@ -790,8 +790,8 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "tone": "urgent",
     }
     assert action["detail"]["says"]["summary"] == (
-        "Build it as deployment-notification.html, test it in a browser with 4 releases "
-        "at once, then show me the source here."
+        "Build the status strip with the urgent tone as deployment-notification.html, "
+        "test it in a browser with 4 releases at once, then show me the source here."
     )
 
     logged_action = next(

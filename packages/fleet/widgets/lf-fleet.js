@@ -40,7 +40,7 @@
  *   framed page, and the rows go on holding while the pointer stays on the sidebar.
  *
  * A Sweep (`s`) steps through every open question on the user and every question waiting
- * in an agent's terminal across unparked pages (`sweepStops`, taken as it starts),
+ * in an agent's window across unparked pages (`sweepStops`, taken as it starts),
  * opening each page at its question, with a bar saying which stop of how many, and
  * whether the user has answered it since.
  *
@@ -1615,13 +1615,10 @@ function pageMenuItems(
             .attr("data-lf-tone", "ok")
             .children("Questions"),
           waitsTerminal
-            ? item(
-                "terminal",
-                ">_",
-                page.activity.observed || "Question waiting in the terminal",
-                "Terminal",
-                { target: null, thread: null },
-              )
+            ? item("terminal", ">_", page.standing.text, null, {
+                target: null,
+                thread: null,
+              })
             : null,
           page.questions.map(({ id, title, kind, target, thread }) =>
             item(

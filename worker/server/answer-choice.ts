@@ -9,8 +9,13 @@ import {
   RefusedError,
   formatQuoted,
 } from "../../server/platform/refusals";
-import { type EventRecord, readEvents } from "../../server/records/events";
+import {
+  type EventMap,
+  type EventRecord,
+  readEvents,
+} from "../../server/records/events";
 import { requests } from "../../server/records/tasks-workflows";
+import { withdrawnIds } from "../../server/records/threads";
 import { spliceText } from "../../server/serving/delivery";
 import {
   type HtmlElement,
@@ -64,12 +69,15 @@ const elementsIn = (node: HtmlNode): ReadonlyArray<HtmlElement> =>
       )
     : [];
 
+const deckOf = (control: HtmlElement): HtmlElement | undefined =>
+  ancestorElements(control).find(({ tagName }) => tagName === "lf-deck");
+
 /**
  * A deck turns to its next card once one is answered, and is often as tall as the window,
- * so a control in a deck has its answer above the deck. A control may fill the window
- * too, so an answer right after one stays in view until the visitor closes it
- * (`worker/hosted-agent/overrides.css`), and is named for its press, so that the next
- * press's answer opens again.
+ * so a control in a deck has its answer above the deck, which shows one answer at a time.
+ * A control may fill the window too, so an answer right after one stays in view until the
+ * visitor closes it (`worker/hosted-agent/overrides.css`), and is named for its press, so
+ * that the next press's answer opens again.
  */
 const withAnswer = (
   source: string,
@@ -79,7 +87,7 @@ const withAnswer = (
 ): string => {
   const page = elementsIn(parseSourceDocument(source).tree);
   const pressed = page.find((element) => elementAttrs(element)["id"] === control)!;
-  const deck = ancestorElements(pressed).find(({ tagName }) => tagName === "lf-deck");
+  const deck = deckOf(pressed);
   const inside = elementsIn(pressed);
   const button = inside.findLast(
     (element) =>
@@ -120,9 +128,9 @@ const writeIndex = (index: string, source: string) =>
   atomicReplaceFiles([{ path: index, data: new TextEncoder().encode(source) }]);
 
 /**
- * Answer each control's latest press among `inputs` that is over with no words on the
- * page: its task was ended, its turn failed or never started, or it owed no answer.
- * Return those controls.
+ * Answer each control's latest press among `inputs`, or each deck's, that still stands
+ * and is over with no words on the page: its task was ended, its turn failed or never
+ * started, or it owed no answer. Return those controls.
  */
 export const answerWordless = Effect.fn("answerChoice.answerWordless")(function* (
   pageDir: string,
@@ -137,37 +145,39 @@ export const answerWordless = Effect.fn("answerChoice.answerWordless")(function*
       for (const id of event.events) over.add(id);
     }
   }
-  const presses = new Map(
-    events
-      .filter((event) => event.kind === "action")
-      .filter(
-        ({ id, verb, meaning }) =>
-          over.has(id) &&
-          inputs.has(id) &&
-          verb !== "decide" &&
-          meaning.scope === "page",
-      )
-      .map((press) => [press.widget, press]),
-  );
+  const withdrawn = withdrawnIds(events);
   const index = (yield* Path.Path).join(pageDir, "index.html");
   const source = yield* (yield* FileSystem.FileSystem).readFileString(index);
-  const page = elementsIn(parseSourceDocument(source).tree).map(elementAttrs);
-  const wordless = [...presses].filter(
-    ([control, { id }]) =>
-      page.some((attrs) => attrs["id"] === control) &&
-      !page.some((attrs) => attrs["data-press"] === id),
+  const page = elementsIn(parseSourceDocument(source).tree);
+  const latest = new Map<HtmlElement, EventMap["action"]>();
+  for (const event of events) {
+    if (
+      event.kind === "action" &&
+      over.has(event.id) &&
+      inputs.has(event.id) &&
+      !withdrawn.has(event.id) &&
+      event.verb !== "decide" &&
+      event.meaning.scope === "page"
+    ) {
+      const pressed = page.find(
+        (element) => elementAttrs(element)["id"] === event.widget,
+      );
+      if (pressed !== undefined) latest.set(deckOf(pressed) ?? pressed, event);
+    }
+  }
+  const wordless = [...latest.values()].filter(
+    ({ id }) => !page.some((element) => elementAttrs(element)["data-press"] === id),
   );
   if (wordless.length > 0) {
     yield* writeIndex(
       index,
       wordless.reduce(
-        (answered, [control, press]) =>
-          withAnswer(answered, control, press, SITES_WORDS),
+        (answered, press) => withAnswer(answered, press.widget, press, SITES_WORDS),
         source,
       ),
     );
   }
-  return wordless.map(([control]) => control);
+  return wordless.map(({ widget }) => widget);
 });
 
 const answerChoice = Command.make(

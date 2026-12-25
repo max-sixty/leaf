@@ -2375,10 +2375,10 @@ test("same-origin and opaque frames propagate input, dispose cleanly, resize, an
   for (const cause of ["press", "passive"] as const) {
     await stepPage(browser, `opaque carried port:${cause}`, async (page) => {
       const child = `<div id="above"></div><button id="reply">Reply</button><script>const s=document.currentScript;
-        addEventListener("message",e=>{const p=e.ports[0];s.lfDocumentPort=p;p.onmessage=()=>{above.style.height="40px";p.postMessage("grown");};p.postMessage("ready");});</script>`;
+        addEventListener("message",e=>{const p=e.ports[0];s.lfDocumentPort=p;p.onmessage=()=>{above.style.height="40px";p.postMessage({type:"grown"});};p.postMessage({type:"ready"});});</script>`;
       const parent = `<button id="grow">Grow</button><script>const ch=new MessageChannel(),port=ch.port1;document.currentScript.lfDocumentPort=port;
-        window.passive=lfInputWork.capture(()=>port.postMessage("grow"));port.onmessage=e=>{window[e.data]=true;};
-        frame.onload=()=>frame.contentWindow.postMessage(null,"*",[ch.port2]);grow.addEventListener("click",()=>port.postMessage("grow"));</script>`;
+        window.passive=lfInputWork.capture(()=>port.postMessage({type:"grow"}));port.onmessage=e=>{window[e.data.type]=true;};
+        frame.onload=()=>frame.contentWindow.postMessage(null,"*",[ch.port2]);grow.addEventListener("click",()=>port.postMessage({type:"grow"}));</script>`;
       await openDoc(
         page,
         `<!doctype html><iframe id="frame" sandbox="allow-scripts" srcdoc="${escapeAttr(child)}"></iframe>${parent}`,

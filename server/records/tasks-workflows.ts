@@ -1280,7 +1280,6 @@ export class WorkReading {
 
 interface KeptWork {
   readonly revision: number;
-  readonly length: number;
   readonly prior: EventRecord | undefined;
   readonly newest: EventRecord | undefined;
   readonly reading: WorkReading;
@@ -1292,19 +1291,21 @@ const keptWork = new WeakMap<SourceReading, KeptWork>();
  * taking a defensive copy of `events`. The latest reading of each source is kept, so
  * what a caller works out before it takes the page's log stands once it holds it,
  * unless the log moved (`Presence.readAhead`).
+ *
+ * `prior` is compared by reference identity (the tail cache shares earlier events) and
+ * `newest` by structural equality (admission folds it as a candidate, then readers read
+ * it back from the file).
  */
 export const pageWork = (
   events: ReadonlyArray<EventRecord>,
   source: SourceReading,
   revision: number,
 ): WorkReading => {
-  const { length } = events;
-  const prior = length > 1 ? events[length - 2] : undefined;
-  const newest = length > 0 ? events[length - 1] : undefined;
+  const prior = events.at(-2);
+  const newest = events.at(-1);
   const kept = keptWork.get(source);
   if (
     kept?.revision === revision &&
-    kept.length === length &&
     kept.prior === prior &&
     Equal.equals(kept.newest, newest)
   ) {
@@ -1314,6 +1315,6 @@ export const pageWork = (
   const reading = new WorkReading(snapshot, source.registry, () =>
     pageReading(source, snapshot, revision),
   );
-  keptWork.set(source, { revision, length, prior, newest, reading });
+  keptWork.set(source, { revision, prior, newest, reading });
   return reading;
 };

@@ -5,11 +5,11 @@
  */
 import { Result } from "effect";
 import { describe, expect, it } from "vitest";
-import type { PagePresence } from "../agents/presence";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
+import { UNCLAIMED } from "../records/test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
@@ -45,27 +45,6 @@ const CHOICE_REGISTRY: ComposedRegistry = {
       },
     },
   },
-};
-
-const IDLE_PRESENCE: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  session_alive: null,
-  live_turn: null,
-  session_name: null,
-  input_wakes: false,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  claim_session: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  session_cwd: null,
 };
 
 describe("server/serving/served-page", () => {
@@ -130,7 +109,7 @@ describe("server/serving/served-page", () => {
 
     expect(neededRevisions(events, 1)).toEqual([1]);
 
-    const work = workState("/tmp/page", events, r1Reading, 1, IDLE_PRESENCE, NOW);
+    const work = workState("/tmp/page", events, r1Reading, 1, UNCLAIMED, NOW);
     const r1Loaded: LoadedRevision = {
       revision: 1,
       name: "r1-0123456789abcdef",
@@ -158,7 +137,7 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
-      presence: IDLE_PRESENCE,
+      presence: UNCLAIMED,
     });
 
     expect(state.active?.revision).toBe(1);
@@ -201,7 +180,7 @@ describe("server/serving/served-page", () => {
 
   it("handles pre-revision-1 pages cleanly with browser: null", () => {
     expect(neededRevisions([], null)).toEqual([]);
-    const work = workState("/tmp/empty", [], null, null, IDLE_PRESENCE, NOW);
+    const work = workState("/tmp/empty", [], null, null, UNCLAIMED, NOW);
     const state = buildServedReading({
       now: NOW,
       taken: 1780315200,
@@ -212,7 +191,7 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: {},
-      presence: IDLE_PRESENCE,
+      presence: UNCLAIMED,
     });
 
     expect(state.browser).toBeNull();

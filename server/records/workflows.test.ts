@@ -5,12 +5,9 @@
  * `server/records/activity.ts`, `server/agents/thread.ts`,
  * `server/agents/delivery.ts`, `server/agents/hooks.ts`,
  * `server/serving/event-endpoint.ts`, `server/serving/page-source.ts`).
- *
- * `tests/turn_cases.json` is already covered in
- * `server/records/cross-runtime-folds.test.ts`.
  */
 import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it, vi } from "@effect/vitest";
+import { assert, describe, it, test, vi } from "@effect/vitest";
 import {
   Config,
   ConfigProvider,
@@ -23,7 +20,6 @@ import {
   Path,
   Result,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
 import type {
   ServedBrowser,
   ServedThread,
@@ -54,19 +50,10 @@ import { buildBrowserState } from "../serving/served-page";
 import { PageServices } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
-import {
-  LAYER_FILE,
-  composePageFromSnapshots,
-  readLayerPackages,
-} from "../source/layer";
+import { LAYER_FILE } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import { RevisionCache, latestRevision } from "../source/revisions";
-import {
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-  pluginRoot,
-} from "../storage/files";
+import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { activateSource } from "./activation";
 import {
@@ -81,66 +68,36 @@ import {
 import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
+import { collection, leading, on } from "./standing";
 import {
+  type AnswerAddress,
   type UpdateTaskRecord,
   answerRef,
   attentionReading,
   pageWork,
 } from "./tasks-workflows";
-import { collection, leading, on } from "./standing";
+import { UNCLAIMED, loadComposedRegistry } from "./test-helpers";
 import { buildThreads, threadNames } from "./threads";
 import { withPageTransaction } from "./transaction";
 
+type Command = Readonly<Record<string, unknown>>;
+
 const NOW = "2026-10-30T12:00:00+00:00";
 
-const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
-const BASE_PAGE = `<!doctype html>
-<html lang="en">
-<head>
-<title>t</title>
-</head>
-<body>
-<main>
-<lf-group id="plan-questions" label="Open questions"><section id="plan">
-  <h2>Plan</h2>
-  <p>The cutoff lives in <a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>.</p>
-  <lf-group id="plan-choice-decision" label="Which plan should lead?">
-    <h3 id="plan-choice-question">Which plan should lead?</h3>
-    ${PAGE_GROUP}
-      <lf-option id="flag-first" label="Flag first"><small class="lf-tag">effort: low</small><small class="lf-tag">risk: med</small> <strong>Flag first</strong>
-        Ship dark.
-      </lf-option>
-      <lf-option id="backfill-first" label="Backfill first"><small class="lf-tag">effort: med</small><small class="lf-tag">risk: low</small> <strong>Backfill first</strong>
-        Verify, then flip. <em>My take: do this first.</em>
-      </lf-option>
-    </lf-options>
-  </lf-group>
-</section></lf-group>
-</main>
-</body>
-</html>
-`;
+const defaultLayer = await loadComposedRegistry([]);
+const playgroundLayer = await loadComposedRegistry(["playground"]);
 
-const UNCLAIMED: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  session_alive: null,
-  live_turn: null,
-  claim_session: null,
-  session_name: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  input_wakes: false,
-  session_cwd: null,
-};
+const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
+const BASE_PAGE =
+  '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2>' +
+  `<lf-group id="plan-choice-decision" label="Which plan?">${PAGE_GROUP}` +
+  '<lf-option id="flag-first" label="Flag first"><strong>Flag first</strong> Ship dark.</lf-option>' +
+  '<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Verify, then flip.</lf-option>' +
+  "</lf-options></lf-group></section></main></body></html>";
+
+const REGION =
+  'Which region?\n\n<lf-options id="thread-region">' +
+  '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option></lf-options>';
 
 const NoopServerControlLayer = Layer.succeed(
   ServerControl,
@@ -161,20 +118,6 @@ const NoopWakeNotifierLayer = Layer.succeed(
   }),
 );
 
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
 const claudeEnv = (sessionId: string): Record<string, string | undefined> => ({
   CLAUDE_CODE_SESSION_ID: sessionId,
   CLAUDE_PID: String(process.pid),
@@ -188,11 +131,6 @@ const claudeEnv = (sessionId: string): Record<string, string | undefined> => ({
 const piEnv = (sessionId: string): Record<string, string | undefined> => ({
   PI_SESSION_ID: sessionId,
   LEAF_PI_PID: String(process.pid),
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CLAUDE_PID: undefined,
-  LEAF_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
 });
 
 const envConfigLayer = (env: Record<string, string | undefined>) =>
@@ -217,7 +155,7 @@ const makeAgentsLayer = (env: Record<string, string | undefined> = {}) =>
   );
 
 const makeHooksLayer = (env: Record<string, string | undefined>) =>
-  Layer.mergeAll(NoopServerControlLayer, DeadHttpLayer).pipe(
+  NoopServerControlLayer.pipe(
     Layer.provideMerge(LiveLayer),
     Layer.provideMerge(envConfigLayer(env)),
     Layer.provideMerge(BunServices.layer),
@@ -244,26 +182,61 @@ const makePageDir = Effect.fnUntraced(function* (
     `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages })}\n`,
   );
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
+  const activated = yield* activateSource(pageDir);
+  assert.isNull(activated.error);
+  assert.strictEqual(activated.revision, 1);
   return pageDir;
 });
 
-const appendEvent = (pageDir: string, event: Readonly<Record<string, unknown>>) =>
+const appendEvent = (pageDir: string, event: Command) =>
   withPageTransaction(pageDir, {}, (tx) =>
     tx.appendAdmitted(event).pipe(Effect.map(({ record }) => record)),
   );
 
-const activateAndStamp = Effect.fnUntraced(function* (pageDir: string) {
-  const activated = yield* activateSource(pageDir);
-  assert.isNull(activated.error);
-  assert.strictEqual(activated.revision, 1);
-  return yield* appendEvent(pageDir, {
+const comment = (pageDir: string, text: string, extra: Command = {}) =>
+  appendEvent(pageDir, {
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text,
+    ...extra,
+  });
+
+const sayInThread = (
+  pageDir: string,
+  parent: string,
+  text: string,
+  extra: Command = {},
+) => appendEvent(pageDir, { kind: "reply", author: "user", parent, text, ...extra });
+
+const thumbsUp = (pageDir: string, parent: string) =>
+  appendEvent(pageDir, { kind: "reply", author: "user", parent, emoji: "👍" });
+
+const act = (
+  pageDir: string,
+  widget: string,
+  verb: string,
+  detail: Command,
+  extra: Command = {},
+) =>
+  appendEvent(pageDir, {
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget,
+    verb,
+    detail,
+    ...extra,
+  });
+
+const stamp = (pageDir: string) =>
+  appendEvent(pageDir, {
     kind: "version",
     author: "agent",
     version: 1,
     revision: 1,
     text: "stamped",
   });
-});
 
 const claimForCurrentHarness = Effect.fnUntraced(function* (pageDir: string) {
   const harnesses = yield* Harnesses;
@@ -346,15 +319,20 @@ const servedUpdates = (browser: ServedBrowser | null) =>
 const servedThreadQuestions = (browser: ServedBrowser | null) =>
   collection(onlyView(browser).questions.filter((item) => item.thread !== null));
 
+const pageState = (pageDir: string, includeFinished = false) =>
+  cmdPageState(
+    pageDir,
+    undefined,
+    includeFinished ? { includeFinished: true } : undefined,
+  ).pipe(Effect.map((s) => s as WholePageState));
+
 const owedFromState = (
   state: WholePageState,
-): ReadonlyArray<
-  Readonly<{
-    readonly input: string;
-    readonly task: string;
-    readonly answer: Readonly<Record<string, unknown>>;
-  }>
-> => {
+): ReadonlyArray<{
+  readonly input: string;
+  readonly task: string;
+  readonly answer: AnswerAddress;
+}> => {
   const records = new Map(state.tasks.map((t) => [String(t["id"]), t]));
   const byInput = new Map(state.workflows.map((wf) => [String(wf["input"]), wf]));
   return state.activity.answers.map((entry) => {
@@ -362,13 +340,22 @@ const owedFromState = (
     const source = records.get(task)?.["source"] as
       | { readonly id?: string }
       | undefined;
-    const wf = source?.id !== undefined ? byInput.get(source.id) : undefined;
+    assert.isString(source?.id, `owed answer ${task} missing task source id`);
+    const wf = byInput.get(source!.id!);
+    assert.isDefined(wf, `owed answer ${task} (${source!.id}) missing workflow`);
     return {
-      input: String(wf?.["input"] ?? source?.id ?? task),
+      input: String(wf!["input"]),
       task,
-      answer: entry["answer"] as Readonly<Record<string, unknown>>,
+      answer: entry["answer"] as unknown as AnswerAddress,
     };
   });
+};
+
+const owedOn = (pageDir: string) => pageState(pageDir).pipe(Effect.map(owedFromState));
+
+const replyTarget = (answer: AnswerAddress) => {
+  assert.strictEqual(answer.kind, "reply");
+  return answer as Extract<AnswerAddress, { readonly kind: "reply" }>;
 };
 
 const questionsOnUser = (state: WholePageState): ReadonlyArray<string> => {
@@ -376,13 +363,10 @@ const questionsOnUser = (state: WholePageState): ReadonlyArray<string> => {
   const out: Array<string> = [];
   for (const row of state.work_lists.questions) {
     if (row.kind !== "question") continue;
-    const rec = byId.get(row.id);
-    const source = rec?.["source"] as
+    const source = byId.get(row.id)?.["source"] as
       | { readonly kind?: string; readonly id?: string }
       | undefined;
-    if (source?.kind === "widget" && typeof source.id === "string") {
-      out.push(source.id);
-    }
+    if (source?.kind === "widget" && typeof source.id === "string") out.push(source.id);
   }
   return out;
 };
@@ -403,57 +387,35 @@ const freezeEvents = Effect.fnUntraced(function* (
   return yield* delivery.recordDelivery([batch]);
 });
 
-const offerChoice = Effect.fnUntraced(function* (pageDir: string) {
-  const activated = yield* activateSource(pageDir);
-  assert.isNull(activated.error);
-  assert.strictEqual(activated.revision, 1);
-  return yield* appendEvent(pageDir, {
-    kind: "comment",
-    author: "agent",
-    revision: 1,
-    text:
-      'File the issue?\n\n<lf-options id="file-issue">' +
+const offerChoice = (pageDir: string) =>
+  comment(
+    pageDir,
+    'File the issue?\n\n<lf-options id="file-issue">' +
       '<lf-option id="file" label="File it"><strong>File it</strong></lf-option>' +
-      '<lf-option id="skip" label="Leave it"><strong>Leave it</strong></lf-option>' +
-      "</lf-options>",
-  });
-});
+      '<lf-option id="skip" label="Leave it"><strong>Leave it</strong></lf-option></lf-options>',
+    { author: "agent" },
+  );
 
 const chooseOption = (pageDir: string, option: string) =>
-  appendEvent(pageDir, {
-    kind: "action",
-    author: "user",
-    revision: 1,
-    widget: "file-issue",
-    verb: "choose",
-    detail: { value: [option] },
-    answered: true,
-  });
+  act(pageDir, "file-issue", "choose", { value: [option] }, { answered: true });
 
-const sayInThread = (pageDir: string, parentId: string, text: string) =>
-  appendEvent(pageDir, {
-    kind: "reply",
-    author: "user",
-    parent: parentId,
-    text,
-  });
+const stopHook = Effect.fnUntraced(function* (sessionId: string) {
+  const hooks = yield* Hooks;
+  const lines: Array<string> = [];
+  yield* hooks.cmdHook(
+    "pi",
+    { hook_event_name: "Stop", session_id: sessionId },
+    {
+      emit: (line) =>
+        Effect.sync(() => {
+          lines.push(line);
+        }),
+    },
+  );
+  return lines;
+});
 
-const loadComposedRegistry = (packageNames: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const pathService = yield* Path.Path;
-    const root = yield* pluginRoot();
-    const packages = yield* readLayerPackages({ packages: packageNames }, root);
-    const { registry } = yield* composePageFromSnapshots({
-      packages,
-      packageNames,
-      pageRegistryPath: "page/registry.json",
-      pageWidgets: [],
-      layerPath: pathService.join(root, LAYER_FILE),
-    });
-    return registry;
-  });
-
-const ev = (record: Readonly<Record<string, unknown>>, seq: number): EventRecord =>
+const ev = (record: Command, seq: number): EventRecord =>
   toEventRecord({ ts: NOW, attention: true, ...record }, seq);
 
 const assertRefusedCode = (err: { readonly _tag: string }, code: string): void => {
@@ -476,549 +438,475 @@ const assertEventRefusedCode = (err: { readonly _tag: string }, code: string): v
 };
 
 describe("records/workflows — pure folds & ordering", () => {
-  it.effect(
-    "consecutive user inputs share one task, older answers leave newer, and post-batch inputs don't revive old ones",
-    () =>
-      Effect.gen(function* () {
-        const reg = yield* loadComposedRegistry([]);
-        const reading = createSourceReading(parseSourceDocument(BASE_PAGE), reg);
-        const fold = (raw: ReadonlyArray<Readonly<Record<string, unknown>>>) => {
-          const events = raw.map((item, idx) => ev(item, idx + 1));
-          return workState("page", events, reading, 1, UNCLAIMED, NOW);
-        };
-
-        // 1. Consecutive user inputs share one task on the newest input.
-        const first = {
-          kind: "comment",
-          id: "batch-first",
-          author: "user",
-          revision: 1,
-          text: "A",
-        };
-        const second = {
-          kind: "reply",
-          id: "batch-second",
-          author: "user",
-          revision: 1,
-          parent: "batch-first",
-          text: "B",
-        };
-        const twoInputs = fold([first, second]);
-        assert.deepStrictEqual(
-          twoInputs.workflows.map((w) => [w.input, w.task]),
-          [
-            ["batch-second", "batch-second"],
-            ["batch-first", "batch-second"],
-          ],
-        );
-        assert.deepStrictEqual(
-          twoInputs.answers.map((a: ServedAnswer) => [a.input, a.answer]),
-          [
-            [
-              "batch-second",
-              { kind: "reply", parent: "batch-second", responds: "batch-second" },
-            ],
-          ],
-        );
-        const answeredTogether = fold([
-          first,
-          second,
-          {
-            kind: "reply",
-            id: "batch-answer",
-            author: "agent",
-            revision: 1,
-            parent: "batch-second",
-            responds: "batch-second",
-            text: "Answered together",
-          },
-        ]);
-        assert.deepStrictEqual(answeredTogether.workflows, []);
-
-        // 2. Answering an older input leaves the newer input's task.
-        const olderOnly = fold([
-          {
-            kind: "comment",
-            id: "older-first",
-            author: "user",
-            revision: 1,
-            text: "A",
-          },
-          {
-            kind: "reply",
-            id: "older-second",
-            author: "user",
-            revision: 1,
-            parent: "older-first",
-            text: "B",
-          },
-          {
-            kind: "reply",
-            id: "older-answer",
-            author: "agent",
-            revision: 1,
-            parent: "older-first",
-            responds: "older-first",
-            text: "A only",
-          },
-        ]);
-        assert.deepStrictEqual(
-          olderOnly.workflows.map((w) => [w.input, w.task]),
-          [["older-second", "older-second"]],
-        );
-        assert.deepStrictEqual(
-          olderOnly.answers.map((a) => [
-            a.input,
-            a.answer.kind === "reply" ? a.answer.responds : null,
-          ]),
-          [["older-second", "older-second"]],
-        );
-
-        // 3. Input after a settled batch does not revive older inputs.
-        const afterSettled = fold([
-          {
-            kind: "comment",
-            id: "closed-first",
-            author: "user",
-            revision: 1,
-            text: "A",
-          },
-          {
-            kind: "reply",
-            id: "closed-second",
-            author: "user",
-            revision: 1,
-            parent: "closed-first",
-            text: "B",
-          },
-          {
-            kind: "reply",
-            id: "closed-answer",
-            author: "agent",
-            revision: 1,
-            parent: "closed-second",
-            responds: "closed-second",
-            text: "A and B",
-          },
-          {
-            kind: "reply",
-            id: "closed-third",
-            author: "user",
-            revision: 1,
-            parent: "closed-answer",
-            text: "C",
-          },
-        ]);
-        assert.deepStrictEqual(
-          afterSettled.workflows.map((w) => [w.input, w.task]),
-          [["closed-third", "closed-third"]],
-        );
-
-        // 4. Unrelated agent update does not clear an open question.
-        const questionEvents = [
-          ev(
-            {
-              kind: "comment",
-              id: "ask-root",
-              author: "user",
-              revision: 1,
-              text: "Start",
-            },
-            1,
-          ),
-          ev(
-            {
-              kind: "reply",
-              id: "ask-question",
-              author: "agent",
-              parent: "ask-root",
-              responds: "ask-root",
-              text: "Which option?",
-              question: true,
-              revision: 1,
-            },
-            2,
-          ),
-          ev(
-            {
-              kind: "reply",
-              id: "ask-update",
-              author: "agent",
-              parent: "ask-question",
-              text: "The checks finished.",
-              revision: 1,
-            },
-            3,
-          ),
-        ];
-        const qWork = workState("page", questionEvents, reading, 1, UNCLAIMED, NOW);
-        const qBrowser = buildBrowserState(
-          new Map([[1, reading]]),
-          questionEvents,
-          1,
-          new Set([1]),
-          qWork,
-        );
-        const [qThread] = servedThreads(qBrowser);
-        const [owedQ] = servedThreadQuestions(qBrowser).user;
-        assert.strictEqual(owedQ!.message, "ask-question");
-        assert.strictEqual(qThread!.leading, owedQ!.id);
-      }).pipe(Effect.provide(BunServices.layer)),
-  );
-
-  it.effect("settings the user has not sent ask nothing of the agent", () =>
-    Effect.gen(function* () {
-      const reg = yield* loadComposedRegistry(["playground"]);
-      const doc = parseSourceDocument(
-        '<!doctype html><html lang="en"><head><title>Tone</title></head><body><main>' +
-          '<lf-group id="ask" label="Which tone?"><h2 id="ask-h">Which tone?</h2>' +
-          '<lf-playground id="tone-playground" controls="top">' +
-          '<form><fieldset id="tone"><legend>Tone</legend>' +
-          '<label id="tone-calm"><input type="radio" name="tone" value="calm" checked /> Calm</label>' +
-          '<label id="tone-urgent"><input type="radio" name="tone" value="urgent" /> Urgent</label>' +
-          "</fieldset><button>Use these settings</button></form>" +
-          "<p>Deployed.</p><output name='summary'>Build it.</output>" +
-          "</lf-playground></lf-group></main></body></html>",
+  test("consecutive user inputs share one task, older answers leave newer, and post-batch inputs don't revive old ones", () => {
+    const reading = createSourceReading(parseSourceDocument(BASE_PAGE), defaultLayer);
+    const fold = (raw: ReadonlyArray<Command>) =>
+      workState(
+        "page",
+        raw.map((item, idx) => ev(item, idx + 1)),
+        reading,
+        1,
+        UNCLAIMED,
+        NOW,
       );
-      const view = createMemoryPageView({ document: doc, registry: reg });
-      const log: Array<EventRecord> = [];
-      const admit = (event: Readonly<Record<string, unknown>>): EventRecord => {
-        const res = admitEvent(
-          view,
-          log,
-          { id: `e${log.length + 1}`, ts: NOW, ...event },
-          { now: NOW },
-        );
-        if (Result.isFailure(res)) {
-          throw new Error(`Refused: ${res.failure.message}`);
-        }
-        log.push(res.success);
-        return res.success;
-      };
 
-      const base = {
-        kind: "action",
+    const first: Command = {
+      kind: "comment",
+      id: "first",
+      author: "user",
+      revision: 1,
+      text: "A",
+    };
+    const second: Command = {
+      kind: "reply",
+      id: "second",
+      author: "user",
+      revision: 1,
+      parent: "first",
+      text: "B",
+    };
+
+    // 1. Consecutive user inputs share one task on the newest input.
+    const twoInputs = fold([first, second]);
+    assert.deepStrictEqual(
+      twoInputs.workflows.map((w) => [w.input, w.task]),
+      [
+        ["second", "second"],
+        ["first", "second"],
+      ],
+    );
+    assert.deepStrictEqual(
+      twoInputs.answers.map((a: ServedAnswer) => [a.input, a.answer]),
+      [["second", { kind: "reply", parent: "second", responds: "second" }]],
+    );
+    const answerBoth: Command = {
+      kind: "reply",
+      id: "batch-answer",
+      author: "agent",
+      revision: 1,
+      parent: "second",
+      responds: "second",
+      text: "Answered together",
+    };
+    assert.deepStrictEqual(fold([first, second, answerBoth]).workflows, []);
+
+    // 2. Answering an older input leaves the newer input's task.
+    const olderOnly = fold([
+      first,
+      second,
+      {
+        kind: "reply",
+        id: "older-answer",
+        author: "agent",
+        revision: 1,
+        parent: "first",
+        responds: "first",
+        text: "A only",
+      },
+    ]);
+    assert.deepStrictEqual(
+      olderOnly.workflows.map((w) => [w.input, w.task]),
+      [["second", "second"]],
+    );
+    assert.deepStrictEqual(
+      olderOnly.answers.map((a) => [
+        a.input,
+        a.answer.kind === "reply" ? a.answer.responds : null,
+      ]),
+      [["second", "second"]],
+    );
+
+    // 3. Input after a settled batch does not revive older inputs.
+    const afterSettled = fold([
+      first,
+      second,
+      answerBoth,
+      {
+        kind: "reply",
+        id: "third",
         author: "user",
         revision: 1,
-        widget: "tone-playground",
-      };
-      const tune = {
-        ...base,
-        verb: "tune",
-        detail: { values: { tone: "urgent" } },
-        answered: false,
-      };
-      assert.isFalse(admit(tune).attention);
+        parent: "batch-answer",
+        text: "C",
+      },
+    ]);
+    assert.deepStrictEqual(
+      afterSettled.workflows.map((w) => [w.input, w.task]),
+      [["third", "third"]],
+    );
 
-      const chosen = admit({
-        ...base,
-        verb: "choose",
-        detail: {
-          values: { tone: "urgent" },
-          changed: ["tone"],
-          says: { summary: "Build it." },
-        },
-        answered: true,
-      });
-      assert.isTrue(chosen.attention);
-
-      admit({
-        kind: "start",
-        author: "agent",
-        agent: "Agent",
-        session: "s",
-        item: chosen.id,
-        text: "Building",
-      });
-      const working = attentionReading(new AdmissionReadings(view, log, reg).work);
-      assert.deepStrictEqual(working.work, [{ id: chosen.id, inputs: [chosen.id] }]);
-
-      // Tuning after submission leaves the playground answered and attention unchanged.
-      assert.isFalse(
-        admit({ ...tune, detail: { values: { tone: "calm" } }, answered: true })
-          .attention,
-      );
-      assert.deepStrictEqual(
-        attentionReading(new AdmissionReadings(view, log, reg).work),
-        working,
-      );
-    }).pipe(Effect.provide(BunServices.layer)),
-  );
-
-  it.effect(
-    "thread attention names the record the thread waits on, and servedWorkflows lists strongest first",
-    () =>
-      Effect.gen(function* () {
-        const reg = yield* loadComposedRegistry([]);
-        const boardExample = (reg["lf-board"] as { readonly example: string }).example;
-        const reading = createSourceReading(parseSourceDocument(BASE_PAGE), reg);
-        const heldPresence: PagePresence = {
-          ...UNCLAIMED,
-          session_alive: true,
-          listening: true,
-          claim_session: "s1",
-          turn: "t1",
-          turn_opened: NOW,
-          session_began: NOW,
-          claimed_at: NOW,
-        };
-        const now = parseMoment(NOW)!;
-        const standUpdate = (raw: ReadonlyArray<Readonly<Record<string, unknown>>>) => {
-          const events = raw.map((r, i) => ev(r, i + 1));
-          const work = pageWork(events, reading, 1);
-          const turn = claimantTurn(heldPresence, events, now);
-          const act = canonicalActivity(
-            "page",
-            heldPresence,
-            work,
-            now,
-            turn,
-            new Map(),
-          );
-          return act.records.find((r) => r.source.kind === "update")!;
-        };
-
-        // Case 1: older running (taken_in=true) + newer waiting -> older running wins.
-        const runningOlder = standUpdate([
-          { kind: "comment", id: "older", author: "user", revision: 1, text: "A" },
-          {
-            kind: "start",
-            id: "st1",
-            author: "agent",
-            agent: "A",
-            session: "s1",
-            turn: "t1",
-            item: "older",
-            text: "Working",
-          },
-          {
-            kind: "reply",
-            id: "newer",
-            author: "user",
-            revision: 1,
-            parent: "older",
-            text: "B",
-          },
-        ]);
-        assert.deepStrictEqual(
-          [
-            runningOlder.workflow,
-            runningOlder.state,
-            runningOlder.reason,
-            runningOlder.taken_in,
-          ],
-          ["older", "running", null, true],
-        );
-
-        // Case 2: older waiting (taken_in=true via pickup) + newer waiting -> older taken_in wins.
-        const pickedOlder = standUpdate([
-          { kind: "comment", id: "older", author: "user", revision: 1, text: "A" },
-          {
-            kind: "pickup",
-            id: "pk1",
-            author: "page",
-            events: ["older"],
-            phase: "opened",
-            session: "s1",
-            turn: "t1",
-          },
-          {
-            kind: "reply",
-            id: "newer",
-            author: "user",
-            revision: 1,
-            parent: "older",
-            text: "B",
-          },
-        ]);
-        assert.deepStrictEqual(
-          [
-            pickedOlder.workflow,
-            pickedOlder.state,
-            pickedOlder.reason,
-            pickedOlder.taken_in,
-          ],
-          ["older", "waiting", null, true],
-        );
-
-        // Case 3: newer waiting + unrelated thread card-move running (task=null) -> newer waiting stays untouched.
-        const view = createMemoryPageView({
-          document: parseSourceDocument(BASE_PAGE),
-          registry: reg,
-        });
-        const cardLog: Array<EventRecord> = [];
-        for (const cmd of [
-          {
-            kind: "comment",
-            id: "root",
-            author: "agent",
-            revision: 1,
-            text: `Board:\n\n${boardExample}`,
-          },
-          {
-            kind: "reply",
-            id: "newer",
-            author: "user",
-            revision: 1,
-            parent: "root",
-            text: "Please review",
-          },
-          {
-            kind: "action",
-            id: "card-move",
-            author: "user",
-            revision: 1,
-            widget: "feeder-board",
-            verb: "move",
-            detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
-          },
-          {
-            kind: "start",
-            id: "st-card",
-            author: "agent",
-            agent: "A",
-            session: "s1",
-            turn: "t1",
-            item: "card-move",
-            text: "Moving",
-          },
-        ]) {
-          const admitted = admitEvent(view, cardLog, { ts: NOW, ...cmd }, { now: NOW });
-          assert.isTrue(Result.isSuccess(admitted));
-          if (Result.isSuccess(admitted)) cardLog.push(admitted.success);
-        }
-        const cardWork = pageWork(cardLog, reading, 1);
-        const cardAct = canonicalActivity(
-          "page",
-          heldPresence,
-          cardWork,
-          now,
-          claimantTurn(heldPresence, cardLog, now),
-          new Map(),
-        );
-        const cardUpdate = cardAct.records.find((r) => r.id === "newer")!;
-        assert.deepStrictEqual(
-          [
-            cardUpdate.workflow,
-            cardUpdate.state,
-            cardUpdate.reason,
-            cardUpdate.taken_in,
-          ],
-          ["newer", "waiting", null, false],
-        );
-
-        // Own task keeps thread on agent; update task speaks ahead of it.
-        const ownTask = {
-          id: "t1",
-          source: {
-            kind: "task",
-            id: "t1",
-            subject: { kind: "thread" as const, id: "root" },
-          },
-          thread: "root",
-          message: null,
-          prompt: { text: "Do", target: "root" },
-          answer: null,
-          end: null,
-          ...on("agent"),
-        };
-        assert.strictEqual(leading([ownTask]), ownTask);
-        assert.strictEqual(leading([ownTask, cardUpdate]), cardUpdate);
-
-        // servedWorkflows ordering comparator across all 5 cases.
-        const mkWorkflow = (
-          id: string,
-          seq: number,
-          state: ServedWorkflow["state"],
-          reason: ServedWorkflow["reason"] = null,
-          opts?: { readonly taken_in?: boolean; readonly task?: string | null },
-        ): ServedWorkflow => ({
-          id,
-          input: id,
-          subject: { kind: "thread", id: "root" },
-          message: id,
-          seq,
+    // 4. Unrelated agent update does not clear an open question.
+    const questionEvents = [
+      ev(
+        { kind: "comment", id: "ask-root", author: "user", revision: 1, text: "Start" },
+        1,
+      ),
+      ev(
+        {
+          kind: "reply",
+          id: "ask-question",
+          author: "agent",
+          parent: "ask-root",
+          responds: "ask-root",
+          text: "Which option?",
+          question: true,
           revision: 1,
-          coordinate: ["thread", "root"],
-          task: opts?.task ?? null,
-          detail: null,
-          detail_seq: null,
-          ts: NOW,
-          delivery_seq: null,
-          delivery_session: null,
-          delivery_turn: null,
-          handed_seq: null,
-          agent: null,
-          session: null,
-          failure: null,
-          started_by: [],
-          state,
-          reason,
-          taken_in: opts?.taken_in ?? true,
-          thread: null,
-        });
-        const handedBackRecord: UpdateTaskRecord = {
-          id: "back",
-          source: {
-            kind: "update",
-            id: "back",
-            subject: { kind: "thread", id: "root" },
-          },
-          thread: "root",
-          message: "back",
-          prompt: { text: null, target: "root" },
-          answer: null,
-          end: null,
-          ...on("user"),
-          taken_in: true,
-          workflow: "back",
-        };
-        const orderingCases: ReadonlyArray<
-          readonly [ReadonlyArray<ServedWorkflow>, ReadonlyArray<string>]
-        > = [
-          [
-            [
-              mkWorkflow("stale", 1, "stalled", "quiet"),
-              mkWorkflow("work", 2, "running"),
-            ],
-            ["work", "stale"],
-          ],
-          [
-            [mkWorkflow("older", 1, "running"), mkWorkflow("newer", 2, "running")],
-            ["newer", "older"],
-          ],
-          [
-            [
-              mkWorkflow("fresh", 1, "running"),
-              mkWorkflow("stale", 2, "stalled", "quiet"),
-            ],
-            ["fresh", "stale"],
-          ],
-          [
-            [
-              mkWorkflow("work", 1, "running"),
-              mkWorkflow("back", 2, "waiting", "handed_back", { task: "back" }),
-            ],
-            ["back", "work"],
-          ],
-          [
-            [
-              mkWorkflow("opened", 1, "waiting"),
-              mkWorkflow("sent", 2, "waiting", null, { taken_in: false }),
-            ],
-            ["opened", "sent"],
-          ],
-        ];
-        const records = collection([handedBackRecord]);
-        for (const [wfs, expected] of orderingCases) {
-          const ordered = servedWorkflows(wfs, () => "root", records);
-          assert.deepStrictEqual(
-            ordered.map((item) => item.id),
-            expected,
-          );
-        }
-      }).pipe(Effect.provide(BunServices.layer)),
-  );
+        },
+        2,
+      ),
+      ev(
+        {
+          kind: "reply",
+          id: "ask-update",
+          author: "agent",
+          parent: "ask-question",
+          text: "The checks finished.",
+          revision: 1,
+        },
+        3,
+      ),
+    ];
+    const qWork = workState("page", questionEvents, reading, 1, UNCLAIMED, NOW);
+    const qBrowser = buildBrowserState(
+      new Map([[1, reading]]),
+      questionEvents,
+      1,
+      new Set([1]),
+      qWork,
+    );
+    const [owedQ] = servedThreadQuestions(qBrowser).user;
+    assert.strictEqual(owedQ!.message, "ask-question");
+    assert.strictEqual(servedThreads(qBrowser)[0]!.leading, owedQ!.id);
+  });
+
+  test("settings the user has not sent ask nothing of the agent", () => {
+    const doc = parseSourceDocument(
+      '<!doctype html><html lang="en"><head><title>Tone</title></head><body><main>' +
+        '<lf-group id="ask" label="Which tone?"><h2 id="ask-h">Which tone?</h2>' +
+        '<lf-playground id="tone-playground" controls="top"><form><fieldset id="tone"><legend>Tone</legend>' +
+        '<label id="tone-calm"><input type="radio" name="tone" value="calm" checked /> Calm</label>' +
+        '<label id="tone-urgent"><input type="radio" name="tone" value="urgent" /> Urgent</label>' +
+        "</fieldset><button>Use these settings</button></form><p>Deployed.</p>" +
+        "<output name='summary'>Build it.</output></lf-playground></lf-group></main></body></html>",
+    );
+    const view = createMemoryPageView({ document: doc, registry: playgroundLayer });
+    const log: Array<EventRecord> = [];
+    const admit = (event: Command): EventRecord => {
+      const res = admitEvent(
+        view,
+        log,
+        { id: `e${log.length + 1}`, ts: NOW, ...event },
+        { now: NOW },
+      );
+      if (Result.isFailure(res)) throw new Error(`Refused: ${res.failure.message}`);
+      log.push(res.success);
+      return res.success;
+    };
+
+    const base = {
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "tone-playground",
+    };
+    const tune = {
+      ...base,
+      verb: "tune",
+      detail: { values: { tone: "urgent" } },
+      answered: false,
+    };
+    assert.isFalse(admit(tune).attention);
+
+    const chosen = admit({
+      ...base,
+      verb: "choose",
+      detail: {
+        values: { tone: "urgent" },
+        changed: ["tone"],
+        says: { summary: "Build it." },
+      },
+      answered: true,
+    });
+    assert.isTrue(chosen.attention);
+
+    admit({
+      kind: "start",
+      author: "agent",
+      agent: "Agent",
+      session: "s",
+      item: chosen.id,
+      text: "Building",
+    });
+    const working = attentionReading(
+      new AdmissionReadings(view, log, playgroundLayer).work,
+    );
+    assert.deepStrictEqual(working.work, [{ id: chosen.id, inputs: [chosen.id] }]);
+
+    // Tuning after submission leaves the playground answered and attention unchanged.
+    assert.isFalse(
+      admit({ ...tune, detail: { values: { tone: "calm" } }, answered: true })
+        .attention,
+    );
+    assert.deepStrictEqual(
+      attentionReading(new AdmissionReadings(view, log, playgroundLayer).work),
+      working,
+    );
+  });
+
+  test("thread attention names the record the thread waits on, and servedWorkflows lists strongest first", () => {
+    const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
+      .example;
+    const reading = createSourceReading(parseSourceDocument(BASE_PAGE), defaultLayer);
+    const heldPresence: PagePresence = {
+      ...UNCLAIMED,
+      session_alive: true,
+      listening: true,
+      claim_session: "s1",
+      turn: "t1",
+      turn_opened: NOW,
+      session_began: NOW,
+      claimed_at: NOW,
+    };
+    const now = parseMoment(NOW)!;
+    const standUpdate = (raw: ReadonlyArray<Command>) => {
+      const events = raw.map((r, i) => ev(r, i + 1));
+      const work = pageWork(events, reading, 1);
+      const actReading = canonicalActivity(
+        "page",
+        heldPresence,
+        work,
+        now,
+        claimantTurn(heldPresence, events, now),
+        new Map(),
+      );
+      return actReading.records.find((r) => r.source.kind === "update")!;
+    };
+
+    const older: Command = {
+      kind: "comment",
+      id: "older",
+      author: "user",
+      revision: 1,
+      text: "A",
+    };
+    const newer: Command = {
+      kind: "reply",
+      id: "newer",
+      author: "user",
+      revision: 1,
+      parent: "older",
+      text: "B",
+    };
+
+    // Case 1: older running (taken_in=true) + newer waiting -> older running wins.
+    const runningOlder = standUpdate([
+      older,
+      {
+        kind: "start",
+        id: "st1",
+        author: "agent",
+        agent: "A",
+        session: "s1",
+        turn: "t1",
+        item: "older",
+        text: "Working",
+      },
+      newer,
+    ]);
+    assert.deepStrictEqual(
+      [
+        runningOlder.workflow,
+        runningOlder.state,
+        runningOlder.reason,
+        runningOlder.taken_in,
+      ],
+      ["older", "running", null, true],
+    );
+
+    // Case 2: older waiting (taken_in=true via pickup) + newer waiting -> older taken_in wins.
+    const pickedOlder = standUpdate([
+      older,
+      {
+        kind: "pickup",
+        id: "pk1",
+        author: "page",
+        events: ["older"],
+        phase: "opened",
+        session: "s1",
+        turn: "t1",
+      },
+      newer,
+    ]);
+    assert.deepStrictEqual(
+      [
+        pickedOlder.workflow,
+        pickedOlder.state,
+        pickedOlder.reason,
+        pickedOlder.taken_in,
+      ],
+      ["older", "waiting", null, true],
+    );
+
+    // Case 3: newer waiting + unrelated thread card-move running (task=null) -> newer waiting stays untouched.
+    const view = createMemoryPageView({
+      document: parseSourceDocument(BASE_PAGE),
+      registry: defaultLayer,
+    });
+    const cardLog: Array<EventRecord> = [];
+    for (const cmd of [
+      {
+        kind: "comment",
+        id: "root",
+        author: "agent",
+        revision: 1,
+        text: `Board:\n\n${boardExample}`,
+      },
+      {
+        kind: "reply",
+        id: "newer",
+        author: "user",
+        revision: 1,
+        parent: "root",
+        text: "Please review",
+      },
+      {
+        kind: "action",
+        id: "card-move",
+        author: "user",
+        revision: 1,
+        widget: "feeder-board",
+        verb: "move",
+        detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
+      },
+      {
+        kind: "start",
+        id: "st-card",
+        author: "agent",
+        agent: "A",
+        session: "s1",
+        turn: "t1",
+        item: "card-move",
+        text: "Moving",
+      },
+    ]) {
+      const admitted = admitEvent(view, cardLog, { ts: NOW, ...cmd }, { now: NOW });
+      assert.isTrue(Result.isSuccess(admitted));
+      if (Result.isSuccess(admitted)) cardLog.push(admitted.success);
+    }
+    const cardAct = canonicalActivity(
+      "page",
+      heldPresence,
+      pageWork(cardLog, reading, 1),
+      now,
+      claimantTurn(heldPresence, cardLog, now),
+      new Map(),
+    );
+    const cardUpdate = cardAct.records.find((r) => r.id === "newer")!;
+    assert.deepStrictEqual(
+      [cardUpdate.workflow, cardUpdate.state, cardUpdate.reason, cardUpdate.taken_in],
+      ["newer", "waiting", null, false],
+    );
+
+    // Own task keeps thread on agent; update task speaks ahead of it.
+    const ownTask = {
+      id: "t1",
+      source: {
+        kind: "task",
+        id: "t1",
+        subject: { kind: "thread" as const, id: "root" },
+      },
+      thread: "root",
+      message: null,
+      prompt: { text: "Do", target: "root" },
+      answer: null,
+      end: null,
+      ...on("agent"),
+    };
+    assert.strictEqual(leading([ownTask]), ownTask);
+    assert.strictEqual(leading([ownTask, cardUpdate]), cardUpdate);
+
+    // servedWorkflows ordering comparator across all 5 cases.
+    const mkWorkflow = (
+      id: string,
+      seq: number,
+      state: ServedWorkflow["state"],
+      reason: ServedWorkflow["reason"] = null,
+      opts?: { readonly taken_in?: boolean; readonly task?: string | null },
+    ): ServedWorkflow => ({
+      id,
+      input: id,
+      subject: { kind: "thread", id: "root" },
+      message: id,
+      seq,
+      revision: 1,
+      coordinate: ["thread", "root"],
+      task: opts?.task ?? null,
+      detail: null,
+      detail_seq: null,
+      ts: NOW,
+      delivery_seq: null,
+      delivery_session: null,
+      delivery_turn: null,
+      handed_seq: null,
+      agent: null,
+      session: null,
+      failure: null,
+      started_by: [],
+      state,
+      reason,
+      taken_in: opts?.taken_in ?? true,
+      thread: null,
+    });
+    const handedBackRecord: UpdateTaskRecord = {
+      id: "back",
+      source: { kind: "update", id: "back", subject: { kind: "thread", id: "root" } },
+      thread: "root",
+      message: "back",
+      prompt: { text: null, target: "root" },
+      answer: null,
+      end: null,
+      ...on("user"),
+      taken_in: true,
+      workflow: "back",
+    };
+    const orderingCases: ReadonlyArray<
+      readonly [ReadonlyArray<ServedWorkflow>, ReadonlyArray<string>]
+    > = [
+      [
+        [mkWorkflow("stale", 1, "stalled", "quiet"), mkWorkflow("work", 2, "running")],
+        ["work", "stale"],
+      ],
+      [
+        [mkWorkflow("older", 1, "running"), mkWorkflow("newer", 2, "running")],
+        ["newer", "older"],
+      ],
+      [
+        [mkWorkflow("fresh", 1, "running"), mkWorkflow("stale", 2, "stalled", "quiet")],
+        ["fresh", "stale"],
+      ],
+      [
+        [
+          mkWorkflow("work", 1, "running"),
+          mkWorkflow("back", 2, "waiting", "handed_back", { task: "back" }),
+        ],
+        ["back", "work"],
+      ],
+      [
+        [
+          mkWorkflow("opened", 1, "waiting"),
+          mkWorkflow("sent", 2, "waiting", null, { taken_in: false }),
+        ],
+        ["opened", "sent"],
+      ],
+    ];
+    const records = collection([handedBackRecord]);
+    for (const [wfs, expected] of orderingCases) {
+      assert.deepStrictEqual(
+        servedWorkflows(wfs, () => "root", records).map((item) => item.id),
+        expected,
+      );
+    }
+  });
 });
 
 describe("records/workflows — failure recovery, resolve/reopen, thread widgets, and delivery", () => {
@@ -1028,16 +916,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
       Effect.gen(function* () {
         const threadSvc = yield* Thread;
 
-        // 1. Terminal failure recovery without a stop answer.
         const pageDir = yield* makePageDir();
-        yield* activateAndStamp(pageDir);
-        const source = yield* appendEvent(pageDir, {
-          kind: "comment",
-          id: "failed-input",
-          author: "user",
-          revision: 1,
-          text: "A",
-        });
+        yield* stamp(pageDir);
+        const source = yield* comment(pageDir, "A", { id: "failed-input" });
         const failure = yield* threadSvc.failAnswer(
           pageDir,
           source.id,
@@ -1065,39 +946,29 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.strictEqual(servedThreads(state.browser)[0]?.leading, record!.id);
 
         // User resend clears terminal failure recovery.
-        const resent = yield* appendEvent(pageDir, {
-          kind: "reply",
+        const resent = yield* sayInThread(pageDir, failure!.id, "Please try again.", {
           id: "failed-resent",
-          author: "user",
           revision: 1,
-          parent: failure!.id,
-          text: "Please try again.",
         });
         const afterResend = yield* readServedState(pageDir);
         assert.deepStrictEqual(
           afterResend.work.workflows.map((w) => [w.input, w.task]),
           [[resent.id, resent.id]],
         );
-        const [resendThread] = servedThreads(afterResend.browser);
         const [resendRecord] = servedUpdates(afterResend.browser);
-        assert.strictEqual(resendThread!.leading, resent.id);
+        assert.strictEqual(servedThreads(afterResend.browser)[0]!.leading, resent.id);
         assert.strictEqual(resendRecord!.id, resent.id);
         assert.deepStrictEqual(
           [resendRecord!.next_actor, resendRecord!.workflow],
           ["agent", resent.id],
         );
 
-        // 2. Resolved-first keeps handed_back; resolved-after retires it.
+        // Resolved-first keeps handed_back; resolved-after retires it.
         for (const resolvedFirst of [true, false]) {
           const dir = yield* makePageDir();
-          yield* activateAndStamp(dir);
-          const msg = yield* appendEvent(dir, {
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "A",
-          });
-          const resolve = { kind: "resolve", author: "user", thread: msg.id };
+          yield* stamp(dir);
+          const msg = yield* comment(dir, "A");
+          const resolve: Command = { kind: "resolve", author: "user", thread: msg.id };
           if (resolvedFirst) yield* appendEvent(dir, resolve);
           yield* threadSvc.failAnswer(
             dir,
@@ -1109,16 +980,10 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           if (!resolvedFirst) yield* appendEvent(dir, resolve);
 
           const st = yield* readServedState(dir);
-          const [t] = servedThreads(st.browser);
-          assert.isNotNull(t!.resolved);
+          assert.isNotNull(servedThreads(st.browser)[0]!.resolved);
           assert.deepStrictEqual(st.work.answers, []);
-          const handedBack = servedUpdates(st.browser).map((r) => [
-            r.id,
-            r.next_actor,
-            r.reason,
-          ]);
           assert.deepStrictEqual(
-            handedBack,
+            servedUpdates(st.browser).map((r) => [r.id, r.next_actor, r.reason]),
             resolvedFirst ? [[msg.id, "user", "handed_back"]] : [],
           );
         }
@@ -1129,25 +994,18 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
     Effect.gen(function* () {
       const threadSvc = yield* Thread;
       const pageDir = yield* makePageDir();
-      yield* activateAndStamp(pageDir);
-      const asked = yield* appendEvent(pageDir, {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "Say so in CLAUDE.md.",
-      });
+      yield* stamp(pageDir);
+      const asked = yield* comment(pageDir, "Say so in CLAUDE.md.");
+      const userResolve = () =>
+        appendEvent(pageDir, { kind: "resolve", author: "user", thread: asked.id });
 
-      const reading = Effect.gen(function* () {
-        const state = (yield* cmdPageState(pageDir, undefined, {
-          includeFinished: true,
-        })) as WholePageState;
-        const [thread] = state.threads;
-        return {
-          resolved: thread!.resolved,
+      const reading = pageState(pageDir, true).pipe(
+        Effect.map((state) => ({
+          resolved: state.threads[0]!.resolved,
           owed: owedFromState(state).map((item) => [item.input, item.task]),
           tasks: state.work_lists.tasks.map((row) => row.id),
-        };
-      });
+        })),
+      );
 
       const stands = [[asked.id, asked.id]];
       assert.deepStrictEqual(yield* reading, {
@@ -1156,21 +1014,20 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         tasks: [asked.id],
       });
 
-      yield* appendEvent(pageDir, {
-        kind: "resolve",
-        author: "user",
-        thread: asked.id,
-      });
+      yield* userResolve();
       assert.deepStrictEqual(yield* reading, {
         resolved: "user",
         owed: stands,
         tasks: [asked.id],
       });
       const afterUserResolve = yield* readServedState(pageDir);
-      const [browserThread] = servedThreads(afterUserResolve.browser);
       const [browserUpdate] = servedUpdates(afterUserResolve.browser);
       assert.deepStrictEqual(
-        [browserThread!.leading, browserUpdate!.thread, browserUpdate!.next_actor],
+        [
+          servedThreads(afterUserResolve.browser)[0]!.leading,
+          browserUpdate!.thread,
+          browserUpdate!.next_actor,
+        ],
         [null, asked.id, "agent"],
       );
 
@@ -1181,12 +1038,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         tasks: [],
       });
 
-      // User closing an agent-closed thread revives nothing.
-      yield* appendEvent(pageDir, {
-        kind: "resolve",
-        author: "user",
-        thread: asked.id,
-      });
+      yield* userResolve();
       assert.deepStrictEqual(yield* reading, { resolved: "user", owed: [], tasks: [] });
 
       yield* appendEvent(pageDir, { kind: "reopen", author: "user", thread: asked.id });
@@ -1196,11 +1048,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         tasks: [asked.id],
       });
 
-      yield* appendEvent(pageDir, {
-        kind: "resolve",
-        author: "user",
-        thread: asked.id,
-      });
+      yield* userResolve();
       yield* threadSvc.postReply(
         pageDir,
         { parent: asked.id, responds: asked.id },
@@ -1219,41 +1067,31 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         // 1. Thread widget workflow lifecycle (start -> running -> failure handback -> resolve retires).
         const pageDir = yield* makePageDir();
         yield* claimForCurrentHarness(pageDir);
-        const activated = yield* activateSource(pageDir);
-        assert.isNull(activated.error);
-        const asked = yield* appendEvent(pageDir, {
-          kind: "comment",
+        const asked = yield* comment(pageDir, REGION, {
           id: "widget-thread",
           author: "agent",
-          revision: 1,
-          text:
-            'Which region?\n\n<lf-options id="thread-region">' +
-            '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option>' +
-            "</lf-options>",
         });
-        yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "thread-region",
-          verb: "choose",
-          detail: { value: ["thread-east"] },
-          answered: true,
-        });
-        const answered = yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "thread-region",
-          verb: "answer",
-          detail: {},
-          answered: true,
-        });
+        yield* act(
+          pageDir,
+          "thread-region",
+          "choose",
+          { value: ["thread-east"] },
+          { answered: true },
+        );
+        const answered = yield* act(
+          pageDir,
+          "thread-region",
+          "answer",
+          {},
+          { answered: true },
+        );
 
         const beforeStart = yield* readServedState(pageDir);
         assert.strictEqual(beforeStart.work.answers.length, 1);
-        const owedAns = beforeStart.work.answers[0]!.answer;
-        assert.strictEqual(owedAns.kind === "reply" ? owedAns.parent : null, asked.id);
+        assert.strictEqual(
+          replyTarget(beforeStart.work.answers[0]!.answer).parent,
+          asked.id,
+        );
 
         yield* startItem(pageDir, answered.id, "Checking East");
         const running = yield* readServedState(pageDir);
@@ -1262,18 +1100,17 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           [wfRunning.subject, wfRunning.state],
           [{ kind: "widget", id: "thread-region" }, "running"],
         );
-        const runningThread = servedThreads(running.browser).find(
-          (t) => t.id === asked.id,
-        )!;
         const [runningRec] = servedUpdates(running.browser);
-        assert.strictEqual(runningThread.leading, answered.id);
+        assert.strictEqual(
+          servedThreads(running.browser).find((t) => t.id === asked.id)!.leading,
+          answered.id,
+        );
         assert.strictEqual(runningRec!.id, answered.id);
         assert.deepStrictEqual(
           [runningRec!.next_actor, runningRec!.workflow],
           ["agent", answered.id],
         );
 
-        // Failure reply hands back to user.
         yield* appendEvent(pageDir, {
           kind: "reply",
           author: "agent",
@@ -1296,7 +1133,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.deepStrictEqual(failed.work.answers, []);
         assert.strictEqual(servedThreads(failed.browser)[0]?.leading, failedRec!.id);
 
-        // User resolve retires the handed-back move.
         yield* appendEvent(pageDir, {
           kind: "resolve",
           author: "user",
@@ -1308,25 +1144,14 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
         // 2. Owed pick in a thread outlives user resolve; agent resolve clears it.
         const pickDir = yield* makePageDir();
-        yield* activateSource(pickDir);
-        const pickAsked = yield* appendEvent(pickDir, {
-          kind: "comment",
-          author: "agent",
-          revision: 1,
-          text:
-            'Which region?\n\n<lf-options id="thread-region">' +
-            '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option>' +
-            "</lf-options>",
-        });
-        const pickChosen = yield* appendEvent(pickDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "thread-region",
-          verb: "choose",
-          detail: { value: ["thread-east"] },
-          answered: true,
-        });
+        const pickAsked = yield* comment(pickDir, REGION, { author: "agent" });
+        const pickChosen = yield* act(
+          pickDir,
+          "thread-region",
+          "choose",
+          { value: ["thread-east"] },
+          { answered: true },
+        );
         yield* appendEvent(pickDir, {
           kind: "resolve",
           author: "user",
@@ -1337,9 +1162,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.deepStrictEqual(
           [
             pickState.work.answers[0]!.input,
-            pickState.work.answers[0]!.answer.kind === "reply"
-              ? pickState.work.answers[0]!.answer.parent
-              : null,
+            replyTarget(pickState.work.answers[0]!.answer).parent,
           ],
           [pickChosen.id, pickAsked.id],
         );
@@ -1348,27 +1171,17 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
         // 3. Reopening a thread asks again what its resolve ended (except agent reopen over user resolve).
         const reopenDir = yield* makePageDir();
-        yield* activateSource(reopenDir);
-        const reopenAsked = yield* appendEvent(reopenDir, {
-          kind: "comment",
-          author: "agent",
-          revision: 1,
-          text:
-            'Which region?\n\n<lf-options id="thread-region">' +
-            '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option>' +
-            "</lf-options>",
-        });
-        const readQuestion = Effect.gen(function* () {
-          const st = (yield* cmdPageState(reopenDir, undefined, {
-            includeFinished: true,
-          })) as WholePageState;
-          const rec = st.questions.find((q) => q["id"] === "widget:thread-region")!;
-          assert.strictEqual(rec["state"], "waiting");
-          return [
-            st.work_lists.questions.map((row) => row.id) as ReadonlyArray<string>,
-            rec["next_actor"] as string | null,
-          ] as const;
-        });
+        const reopenAsked = yield* comment(reopenDir, REGION, { author: "agent" });
+        const readQuestion = pageState(reopenDir, true).pipe(
+          Effect.map((st) => {
+            const rec = st.questions.find((q) => q["id"] === "widget:thread-region")!;
+            assert.strictEqual(rec["state"], "waiting");
+            return [
+              st.work_lists.questions.map((row) => row.id) as ReadonlyArray<string>,
+              rec["next_actor"] as string | null,
+            ] as const;
+          }),
+        );
         const waiting: readonly [ReadonlyArray<string>, string | null] = [
           ["widget:thread-region"],
           "user",
@@ -1411,37 +1224,23 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const threadSvc = yield* Thread;
         const pageDir = yield* makePageDir();
         yield* claimForCurrentHarness(pageDir);
-        yield* activateSource(pageDir);
-        const reg = yield* loadComposedRegistry([]);
-        const boardExample = (reg["lf-board"] as { readonly example: string }).example;
-        const asked = yield* appendEvent(pageDir, {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "Lay the feeder work out on a board.",
-        });
-        yield* appendEvent(pageDir, {
-          kind: "reply",
+        const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
+          .example;
+        const asked = yield* comment(pageDir, "Lay the feeder work out on a board.");
+        yield* sayInThread(pageDir, asked.id, `Here is the board.\n\n${boardExample}`, {
           author: "agent",
-          parent: asked.id,
           responds: asked.id,
           revision: 1,
-          text: `Here is the board.\n\n${boardExample}`,
         });
-        let moved = yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "feeder-board",
-          verb: "move",
-          detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
+        let moved = yield* act(pageDir, "feeder-board", "move", {
+          unit: "card-baffle",
+          value: "col-doing",
+          rank: "0i",
         });
 
-        const readBoth = Effect.gen(function* () {
-          const st = yield* readServedState(pageDir);
-          const [t] = servedThreads(st.browser);
-          return { st, leading: t!.leading };
-        });
+        const readBoth = readServedState(pageDir).pipe(
+          Effect.map((st) => ({ st, leading: servedThreads(st.browser)[0]!.leading })),
+        );
 
         const initial = yield* readBoth;
         const [wf0] = initial.st.work.workflows;
@@ -1453,32 +1252,24 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.isNull(initial.leading);
 
         const delivery = yield* freezeEvents(pageDir, [moved]);
-        const [delivEvent] = delivery.batches[0]!.events;
-        assert.isFalse("answer" in delivEvent!);
+        assert.isFalse("answer" in delivery.batches[0]!.events[0]!);
 
-        // Starting the move makes it running without claiming thread attention.
         yield* startItem(pageDir, moved.id, "Rearranging the cards");
         const started = yield* readBoth;
         assert.strictEqual(started.st.work.workflows[0]!.state, "running");
         assert.isNull(started.leading);
 
-        // Moving again supersedes the earlier move.
-        moved = yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "feeder-board",
-          verb: "move",
-          detail: { unit: "card-baffle", value: "col-done", rank: "0i" },
+        moved = yield* act(pageDir, "feeder-board", "move", {
+          unit: "card-baffle",
+          value: "col-done",
+          rank: "0i",
         });
         yield* startItem(pageDir, moved.id, "Moving it on");
-        const superseded = yield* readBoth;
         assert.deepStrictEqual(
-          superseded.st.work.workflows.map((w) => [w.input, w.state]),
+          (yield* readBoth).st.work.workflows.map((w) => [w.input, w.state]),
           [[moved.id, "running"]],
         );
 
-        // Agent's next turn (even an emoji) takes it in.
         yield* appendEvent(pageDir, {
           kind: "reply",
           author: "agent",
@@ -1489,15 +1280,11 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.deepStrictEqual(takenIn.st.work.workflows, []);
         assert.isNull(takenIn.leading);
 
-        // Move after agent resolve still gets a receipt and owes nothing.
         yield* threadSvc.cmdResolve(pageDir, asked.id);
-        const later = yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "feeder-board",
-          verb: "move",
-          detail: { unit: "card-heater", value: "col-done", rank: "0i" },
+        const later = yield* act(pageDir, "feeder-board", "move", {
+          unit: "card-heater",
+          value: "col-done",
+          rank: "0i",
         });
         const afterResolve = yield* readBoth;
         const [wfLater] = afterResolve.st.work.workflows;
@@ -1525,28 +1312,17 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
         // 1. Weaker pickup receipt after start does not duplicate workflow.
         const dupDir = yield* makePageDir();
-        yield* activateSource(dupDir);
         yield* claimForCurrentHarness(dupDir);
-        const c1 = yield* appendEvent(dupDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          text: "why?",
-        });
+        const c1 = yield* comment(dupDir, "why?", { id: "c1" });
         yield* startItem(dupDir, "c1", "reading the traces");
         yield* withPageTransaction(dupDir, {}, (tx) => delivery.recordPickup(tx, [c1]));
-        yield* appendEvent(dupDir, {
-          kind: "reply",
-          id: "c2",
-          author: "user",
-          revision: 1,
-          parent: "c1",
-          text: "and this?",
-        });
-        const dupState = yield* readServedState(dupDir);
+        yield* sayInThread(dupDir, "c1", "and this?", { id: "c2", revision: 1 });
         assert.deepStrictEqual(
-          dupState.work.workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* readServedState(dupDir)).work.workflows.map((w) => [
+            w.input,
+            w.state,
+            w.taken_in,
+          ]),
           [
             ["c1", "running", true],
             ["c2", "waiting", false],
@@ -1555,29 +1331,21 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
         // 2. Quiet exact workflow from another session reads stalled/quiet after 20 min.
         const quietDir = yield* makePageDir();
-        yield* activateSource(quietDir);
         yield* claimForCurrentHarness(quietDir);
-        const comment = yield* appendEvent(quietDir, {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "new input",
-        });
+        const msg = yield* comment(quietDir, "new input");
         const startTs = yield* localNowIso;
-        yield* startItem(quietDir, comment.id, "reading it", {
+        yield* startItem(quietDir, msg.id, "reading it", {
           session: "other-quiet-session",
           ts: startTs,
         });
         const laterIso = DateTime.formatIsoOffset(
           DateTime.addDuration(parseMoment(startTs)!, Duration.minutes(20)),
         );
-        const quietState = yield* readServedState(quietDir, laterIso);
-        const [quietWf] = quietState.work.workflows;
+        const [quietWf] = (yield* readServedState(quietDir, laterIso)).work.workflows;
         assert.deepStrictEqual([quietWf!.state, quietWf!.reason], ["stalled", "quiet"]);
 
         // 3. Pickup from an older turn reads stalled/quiet after turn closes and a new turn opens.
         const turnDir = yield* makePageDir();
-        yield* activateSource(turnDir);
         yield* claimForCurrentHarness(turnDir);
         yield* fileLock.acquire(pathService.join(turnDir, SERVER_LOCK));
         yield* pageServices.writeService(turnDir, {
@@ -1589,12 +1357,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           runtime: {},
           serverId: "test-srv",
         });
-        yield* appendEvent(turnDir, {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "new input",
-        });
+        yield* comment(turnDir, "new input");
         const emitted: Array<string> = [];
         const waited = yield* cmdWait(turnDir, {
           emit: (line) =>
@@ -1603,7 +1366,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             }),
         });
         assert.strictEqual(waited.exitCode, 0);
-        assert.isTrue(emitted.length > 0);
         const waitPayload = JSON.parse(emitted.join("\n")) as {
           readonly id: string;
           readonly acknowledge: string | null;
@@ -1625,12 +1387,11 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         yield* sessions.promptTurn(oldClaim!.claim.id);
         yield* claimForCurrentHarness(turnDir);
         const newClaim = yield* claims.read(turnDir);
-        const newTurn =
-          newClaim!.session?.turn.kind === "open" ? newClaim!.session.turn.id : null;
-        assert.notStrictEqual(newTurn, oldTurn);
-
-        const afterTurn = yield* readServedState(turnDir);
-        const [turnWf] = afterTurn.work.workflows;
+        assert.notStrictEqual(
+          newClaim!.session?.turn.kind === "open" ? newClaim!.session.turn.id : null,
+          oldTurn,
+        );
+        const [turnWf] = (yield* readServedState(turnDir)).work.workflows;
         assert.deepStrictEqual(
           [turnWf!.state, turnWf!.reason, turnWf!.taken_in],
           ["stalled", "quiet", true],
@@ -1649,50 +1410,42 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
         // 1. Widget reply does not settle newer thread input (`superseded-reply`).
         const superDir = yield* makePageDir();
-        yield* activateSource(superDir);
-        const regionAsked = yield* appendEvent(superDir, {
-          kind: "comment",
-          author: "agent",
-          revision: 1,
-          text:
-            'Which region?\n\n<lf-options id="region">' +
+        const regionAsked = yield* comment(
+          superDir,
+          'Which region?\n\n<lf-options id="region">' +
             '<lf-option id="east" label="East"><strong>East</strong></lf-option>' +
-            '<lf-option id="west" label="West"><strong>West</strong></lf-option>' +
-            "</lf-options>",
-        });
-        const chose = yield* appendEvent(superDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "region",
-          verb: "choose",
-          detail: { value: ["east"] },
-          answered: true,
-        });
+            '<lf-option id="west" label="West"><strong>West</strong></lf-option></lf-options>',
+          { author: "agent" },
+        );
+        const chose = yield* act(
+          superDir,
+          "region",
+          "choose",
+          { value: ["east"] },
+          { answered: true },
+        );
         const newer = yield* sayInThread(
           superDir,
           regionAsked.id,
           "Wait, do not deploy yet.",
         );
-        const [superOwed] = owedFromState(
-          (yield* cmdPageState(superDir)) as WholePageState,
-        );
+        const [superOwed] = yield* owedOn(superDir);
         assert.deepStrictEqual(
           [superOwed!.input, superOwed!.answer],
           [newer.id, { kind: "reply", parent: newer.id, responds: newer.id }],
         );
-        const superRefused = yield* threadSvc
-          .postReply(
-            superDir,
-            { parent: regionAsked.id, responds: chose.id },
-            { text: "East noted." },
-          )
-          .pipe(Effect.flip);
-        assertRefusedCode(superRefused, "superseded-reply");
+        assertRefusedCode(
+          yield* threadSvc
+            .postReply(
+              superDir,
+              { parent: regionAsked.id, responds: chose.id },
+              { text: "East noted." },
+            )
+            .pipe(Effect.flip),
+          "superseded-reply",
+        );
         assert.deepStrictEqual(
-          owedFromState((yield* cmdPageState(superDir)) as WholePageState).map(
-            (i) => i.input,
-          ),
+          (yield* owedOn(superDir)).map((i) => i.input),
           [newer.id],
         );
 
@@ -1714,7 +1467,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
                 "ok, can we file an issue requesting this?",
               )
             : yield* chooseOption(dir, "file");
-          const st = (yield* cmdPageState(dir)) as WholePageState;
+          const st = yield* pageState(dir);
           const [ans] = owedFromState(st);
           assert.strictEqual(ans!.input, newest.id);
           assert.deepStrictEqual(
@@ -1729,15 +1482,10 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
               [newest.id, true],
             ],
           );
-          yield* threadSvc.postReply(
-            dir,
-            {
-              parent: String(ans!.answer["parent"]),
-              responds: String(ans!.answer["responds"]),
-            },
-            { text: "Filed it." },
-          );
-          const after = (yield* cmdPageState(dir)) as WholePageState;
+          yield* threadSvc.postReply(dir, replyTarget(ans!.answer), {
+            text: "Filed it.",
+          });
+          const after = yield* pageState(dir);
           assert.deepStrictEqual(owedFromState(after), []);
           assert.deepStrictEqual(after.workflows, []);
         }
@@ -1753,14 +1501,11 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             asked.id,
             "File it only after I approve the draft.",
           );
-          const [before] = owedFromState((yield* cmdPageState(dir)) as WholePageState);
+          const [before] = yield* owedOn(dir);
           assert.strictEqual(before!.input, message.id);
           if (resolved) {
             yield* threadSvc.cmdResolve(dir, asked.id);
-            assert.deepStrictEqual(
-              owedFromState((yield* cmdPageState(dir)) as WholePageState),
-              [],
-            );
+            assert.deepStrictEqual(yield* owedOn(dir), []);
           }
           yield* appendEvent(dir, {
             kind: "undo",
@@ -1768,31 +1513,20 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             undoes: changed.id,
             answered: true,
           });
-          const [ans] = owedFromState((yield* cmdPageState(dir)) as WholePageState);
+          const [ans] = yield* owedOn(dir);
           assert.strictEqual(ans!.input, first.id);
-          const refused = yield* threadSvc
-            .postReply(
-              dir,
-              {
-                parent: String(before!.answer["parent"]),
-                responds: String(before!.answer["responds"]),
-              },
-              { text: "Waiting for approval." },
-            )
-            .pipe(Effect.flip);
-          assertRefusedCode(refused, "superseded-reply");
-          yield* threadSvc.postReply(
-            dir,
-            {
-              parent: String(ans!.answer["parent"]),
-              responds: String(ans!.answer["responds"]),
-            },
-            { text: "Filing it once you approve." },
+          assertRefusedCode(
+            yield* threadSvc
+              .postReply(dir, replyTarget(before!.answer), {
+                text: "Waiting for approval.",
+              })
+              .pipe(Effect.flip),
+            "superseded-reply",
           );
-          assert.deepStrictEqual(
-            owedFromState((yield* cmdPageState(dir)) as WholePageState),
-            [],
-          );
+          yield* threadSvc.postReply(dir, replyTarget(ans!.answer), {
+            text: "Filing it once you approve.",
+          });
+          assert.deepStrictEqual(yield* owedOn(dir), []);
         }
 
         // 4. Undoing an answered pick owes an answer to the pick it brings back.
@@ -1800,33 +1534,21 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const undoAsked = yield* offerChoice(undoAnsDir);
         const p1 = yield* chooseOption(undoAnsDir, "file");
         const p2 = yield* chooseOption(undoAnsDir, "skip");
-        const [p2Ans] = owedFromState(
-          (yield* cmdPageState(undoAnsDir)) as WholePageState,
-        );
+        const [p2Ans] = yield* owedOn(undoAnsDir);
         assert.strictEqual(p2Ans!.input, p2.id);
-        yield* threadSvc.postReply(
-          undoAnsDir,
-          {
-            parent: String(p2Ans!.answer["parent"]),
-            responds: String(p2Ans!.answer["responds"]),
-          },
-          { text: "Leaving it." },
-        );
-        assert.deepStrictEqual(
-          owedFromState((yield* cmdPageState(undoAnsDir)) as WholePageState),
-          [],
-        );
+        yield* threadSvc.postReply(undoAnsDir, replyTarget(p2Ans!.answer), {
+          text: "Leaving it.",
+        });
+        assert.deepStrictEqual(yield* owedOn(undoAnsDir), []);
         yield* appendEvent(undoAnsDir, {
           kind: "undo",
           author: "user",
           undoes: p2.id,
           answered: true,
         });
-        const [revived] = owedFromState(
-          (yield* cmdPageState(undoAnsDir)) as WholePageState,
-        );
+        const [revived] = yield* owedOn(undoAnsDir);
         assert.strictEqual(revived!.input, p1.id);
-        assert.strictEqual(revived!.answer["parent"], undoAsked.id);
+        assert.strictEqual(replyTarget(revived!.answer).parent, undoAsked.id);
 
         // 5. Replying to a pick the user took back is refused (`changed-pick` & `only-pick`).
         for (const changed of [true, false]) {
@@ -1834,7 +1556,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           yield* offerChoice(dir);
           const first = yield* chooseOption(dir, "file");
           const taken = changed ? yield* chooseOption(dir, "skip") : first;
-          const [ans] = owedFromState((yield* cmdPageState(dir)) as WholePageState);
+          const [ans] = yield* owedOn(dir);
           assert.strictEqual(ans!.input, taken.id);
           yield* appendEvent(dir, {
             kind: "undo",
@@ -1842,21 +1564,14 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             undoes: taken.id,
             answered: changed,
           });
-          const refused = yield* threadSvc
-            .postReply(
-              dir,
-              {
-                parent: String(ans!.answer["parent"]),
-                responds: String(ans!.answer["responds"]),
-              },
-              { text: "Leaving it." },
-            )
-            .pipe(Effect.flip);
-          assertRefusedCode(refused, "superseded-reply");
+          assertRefusedCode(
+            yield* threadSvc
+              .postReply(dir, replyTarget(ans!.answer), { text: "Leaving it." })
+              .pipe(Effect.flip),
+            "superseded-reply",
+          );
           assert.deepStrictEqual(
-            owedFromState((yield* cmdPageState(dir)) as WholePageState).map(
-              (i) => i.input,
-            ),
+            (yield* owedOn(dir)).map((i) => i.input),
             changed ? [first.id] : [],
           );
         }
@@ -1884,7 +1599,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
               },
             );
           }
-          const failed = (yield* cmdPageState(dir)) as WholePageState;
+          const failed = yield* pageState(dir);
           assert.deepStrictEqual(owedFromState(failed), []);
           assert.deepStrictEqual(
             Object.fromEntries(
@@ -1911,7 +1626,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             againKind === "message"
               ? yield* sayInThread(dir, asked.id, "retry")
               : yield* chooseOption(dir, "skip");
-          const retried = (yield* cmdPageState(dir)) as WholePageState;
+          const retried = yield* pageState(dir);
           assert.deepStrictEqual(
             owedFromState(retried).map((i) => i.input),
             [retry.id],
@@ -1933,67 +1648,40 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const leases = yield* Leases;
         const sessions = yield* Sessions;
         const delivery = yield* Delivery;
-        const hooks = yield* Hooks;
         const threadSvc = yield* Thread;
 
         const pageDir = yield* makePageDir();
         yield* claimForCurrentHarness(pageDir);
-        const waitLease = yield* leases.takeLease(
-          home.sessionLeasePath(sessionId, "wait"),
+        assert.isTrue(
+          Option.isSome(
+            yield* leases.takeLease(home.sessionLeasePath(sessionId, "wait")),
+          ),
         );
-        assert.isTrue(Option.isSome(waitLease));
 
-        const activated = yield* activateSource(pageDir);
-        assert.isNull(activated.error);
-        const asked = yield* appendEvent(pageDir, {
-          kind: "comment",
-          author: "agent",
-          revision: 1,
-          text:
-            'Which regions?\n\n<lf-options id="regions" multiple>' +
+        const asked = yield* comment(
+          pageDir,
+          'Which regions?\n\n<lf-options id="regions" multiple>' +
             '<lf-option id="east" label="East"><strong>East</strong></lf-option>' +
-            '<lf-option id="west" label="West"><strong>West</strong></lf-option>' +
-            "</lf-options>",
-        });
-        yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "regions",
-          verb: "choose",
-          detail: { value: ["east"] },
-          answered: false,
-        });
+            '<lf-option id="west" label="West"><strong>West</strong></lf-option></lf-options>',
+          { author: "agent" },
+        );
+        yield* act(
+          pageDir,
+          "regions",
+          "choose",
+          { value: ["east"] },
+          { answered: false },
+        );
 
-        const selecting = (yield* cmdPageState(pageDir)) as WholePageState;
+        const selecting = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(selecting), ["regions"]);
         assert.deepStrictEqual(owedFromState(selecting), []);
         assert.deepStrictEqual(selecting.workflows, []);
         assert.deepStrictEqual(unacknowledged(yield* readEvents(pageDir), 0), []);
+        assert.deepStrictEqual(yield* stopHook(sessionId), []);
 
-        const stopLines1: Array<string> = [];
-        yield* hooks.cmdHook(
-          "pi",
-          { hook_event_name: "Stop", session_id: sessionId },
-          {
-            emit: (line) =>
-              Effect.sync(() => {
-                stopLines1.push(line);
-              }),
-          },
-        );
-        assert.deepStrictEqual(stopLines1, []);
-
-        let answered = yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "regions",
-          verb: "answer",
-          detail: {},
-          answered: true,
-        });
-        const completed = (yield* cmdPageState(pageDir)) as WholePageState;
+        let answered = yield* act(pageDir, "regions", "answer", {}, { answered: true });
+        const completed = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(completed), []);
         assert.deepStrictEqual(
           owedFromState(completed).map((i) => i.input),
@@ -2001,23 +1689,15 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         );
 
         yield* sessions.promptTurn(sessionId);
-        const pending = unacknowledged(yield* readEvents(pageDir), 0);
-        const payload = yield* freezeEvents(pageDir, pending);
+        const payload = yield* freezeEvents(
+          pageDir,
+          unacknowledged(yield* readEvents(pageDir), 0),
+        );
         yield* delivery.receiveDelivery(payload);
 
-        const stopLines2: Array<string> = [];
-        yield* hooks.cmdHook(
-          "pi",
-          { hook_event_name: "Stop", session_id: sessionId },
-          {
-            emit: (line) =>
-              Effect.sync(() => {
-                stopLines2.push(line);
-              }),
-          },
-        );
-        assert.strictEqual(stopLines2.length, 1);
-        const blocked = JSON.parse(stopLines2[0]!) as {
+        const stopLines = yield* stopHook(sessionId);
+        assert.strictEqual(stopLines.length, 1);
+        const blocked = JSON.parse(stopLines[0]!) as {
           readonly hookSpecificOutput?: {
             readonly hookEventName?: string;
             readonly additionalContext?: string;
@@ -2034,23 +1714,13 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           undoes: answered.id,
           answered: false,
         });
-        const resumed = (yield* cmdPageState(pageDir)) as WholePageState;
+        const resumed = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(resumed), ["regions"]);
         assert.deepStrictEqual(owedFromState(resumed), []);
 
-        answered = yield* appendEvent(pageDir, {
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "regions",
-          verb: "answer",
-          detail: {},
-          answered: true,
-        });
+        answered = yield* act(pageDir, "regions", "answer", {}, { answered: true });
         assert.deepStrictEqual(
-          owedFromState((yield* cmdPageState(pageDir)) as WholePageState).map(
-            (i) => i.input,
-          ),
+          (yield* owedOn(pageDir)).map((i) => i.input),
           [answered.id],
         );
         yield* threadSvc.postReply(
@@ -2058,10 +1728,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           { parent: asked.id, responds: answered.id },
           { text: "East noted." },
         );
-        assert.deepStrictEqual(
-          owedFromState((yield* cmdPageState(pageDir)) as WholePageState),
-          [],
-        );
+        assert.deepStrictEqual(yield* owedOn(pageDir), []);
       }).pipe(Effect.scoped, Effect.provide(makeHooksLayer(piEnv("wf-pi-stop-1")))),
   );
 });
@@ -2075,29 +1742,21 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
 
         // 1. Reaction on agent question answers it and hands back; --no-reply settles quietly.
         const reactDir = yield* makePageDir();
-        yield* activateAndStamp(reactDir);
+        yield* stamp(reactDir);
         const question = yield* threadSvc.cmdComment(reactDir, "Forty?", {
           question: true,
         });
         const beforeState = yield* readServedState(reactDir);
-        const [beforeThread] = servedThreads(beforeState.browser);
         const [askedOb] = servedThreadQuestions(beforeState.browser).user;
         assert.strictEqual(askedOb!.message, question.id);
-        assert.strictEqual(beforeThread!.leading, askedOb!.id);
+        assert.strictEqual(servedThreads(beforeState.browser)[0]!.leading, askedOb!.id);
 
-        const nod = yield* appendEvent(reactDir, {
-          kind: "reply",
-          author: "user",
-          parent: question.id,
-          emoji: "👍",
-        });
+        const nod = yield* thumbsUp(reactDir, question.id);
         const afterNod = yield* readServedState(reactDir);
         assert.deepStrictEqual(servedThreadQuestions(afterNod.browser).user, []);
         assert.isNull(servedThreads(afterNod.browser)[0]!.leading);
         assert.deepStrictEqual(
-          owedFromState((yield* cmdPageState(reactDir)) as WholePageState).map(
-            (i) => i.input,
-          ),
+          (yield* owedOn(reactDir)).map((i) => i.input),
           [nod.id],
         );
 
@@ -2107,21 +1766,14 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           { noReply: true },
         );
         assert.strictEqual(settled.no_reply, true);
-        const quietState = yield* readServedState(reactDir);
-        const [quietThread] = servedThreads(quietState.browser);
+        const [quietThread] = servedThreads((yield* readServedState(reactDir)).browser);
         assert.isNull(quietThread!.leading);
         assert.isTrue(quietThread!.msgs.every((m) => m.id !== settled.id));
         assert.deepStrictEqual(quietThread!.unread, {});
 
         // 2. Quiet --no-reply clears earlier ephemeral progress (`completed_by: null`).
         const ephDir = yield* makePageDir();
-        yield* activateSource(ephDir);
-        const root = yield* appendEvent(ephDir, {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "Thanks!",
-        });
+        const root = yield* comment(ephDir, "Thanks!");
         const step = yield* threadSvc.postReply(
           ephDir,
           { parent: root.id, responds: root.id },
@@ -2139,7 +1791,6 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
 
         // 3. Full --no-reply lifecycle (including CLI `--no-reply`), refusals, history omission, and ghost-free undo.
         const lifeDir = yield* makePageDir();
-        yield* activateSource(lifeDir);
         const emojiRoot = yield* appendEvent(lifeDir, {
           kind: "comment",
           author: "user",
@@ -2147,10 +1798,10 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           emoji: "👍",
           anchor: { element: null, quote: "Ship dark" },
         });
-        const ref = answerRef(lifeDir, emojiRoot.id, null);
-        const cliRes = yield* runMainCli(["thread", "reply", ref, "--no-reply"], {
-          env: claudeEnv("wf-no-reply-cli-1"),
-        });
+        const cliRes = yield* runMainCli(
+          ["thread", "reply", answerRef(lifeDir, emojiRoot.id, null), "--no-reply"],
+          { env: claudeEnv("wf-no-reply-cli-1") },
+        );
         assert.strictEqual(cliRes.exitCode, 0, cliRes.stderr || cliRes.stdout);
         const cliSettled = JSON.parse(cliRes.stdout) as {
           readonly id: string;
@@ -2165,23 +1816,23 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           [emojiRoot.id],
         );
 
-        // Repeating --no-reply refuses with `no-reply-nothing-owed`.
-        const repeatErr = yield* threadSvc
-          .postReply(
-            lifeDir,
-            { parent: emojiRoot.id, responds: emojiRoot.id },
-            { noReply: true },
-          )
-          .pipe(Effect.flip);
-        assertRefusedCode(repeatErr, "no-reply-nothing-owed");
+        assertRefusedCode(
+          yield* threadSvc
+            .postReply(
+              lifeDir,
+              { parent: emojiRoot.id, responds: emojiRoot.id },
+              { noReply: true },
+            )
+            .pipe(Effect.flip),
+          "no-reply-nothing-owed",
+        );
+        assertEventRefusedCode(
+          yield* threadSvc
+            .postReply(lifeDir, { parent: cliSettled.id }, { text: "Follow-up." })
+            .pipe(Effect.flip),
+          "unknown-parent",
+        );
 
-        // A `no_reply` id is never a valid reply parent (`unknown-parent`).
-        const badParentErr = yield* threadSvc
-          .postReply(lifeDir, { parent: cliSettled.id }, { text: "Follow-up." })
-          .pipe(Effect.flip);
-        assertEventRefusedCode(badParentErr, "unknown-parent");
-
-        // History omits quiet settlements.
         const lifeEvents = yield* readEvents(lifeDir);
         const historyRows = logHistory(
           lifeEvents,
@@ -2191,7 +1842,6 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         );
         assert.isFalse(historyRows.some((row) => row.id === cliSettled.id));
 
-        // Undoing the root removes the thread cleanly with no ghost.
         yield* appendEvent(lifeDir, {
           kind: "undo",
           author: "user",
@@ -2213,7 +1863,6 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
       const sessions = yield* Sessions;
       const threadSvc = yield* Thread;
       const pageDir = yield* makePageDir();
-      yield* activateSource(pageDir);
       yield* claimForCurrentHarness(pageDir);
 
       const leadingOf = (threadId: string) =>
@@ -2224,20 +1873,9 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         );
 
       // 1. Standalone waiting reaction chip -> quiet (null), then running via ephemeral -> surfaces.
-      const t1 = yield* appendEvent(pageDir, {
-        kind: "comment",
-        author: "agent",
-        revision: 1,
-        text: "Shipped it.",
-      });
-      const chip1 = yield* appendEvent(pageDir, {
-        kind: "reply",
-        author: "user",
-        parent: t1.id,
-        emoji: "👍",
-      });
+      const t1 = yield* comment(pageDir, "Shipped it.", { author: "agent" });
+      const chip1 = yield* thumbsUp(pageDir, t1.id);
       assert.isNull(yield* leadingOf(t1.id));
-
       yield* sessions.promptTurn(sessionId);
       yield* threadSvc.postReply(
         pageDir,
@@ -2247,72 +1885,37 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
       assert.strictEqual(yield* leadingOf(t1.id), chip1.id);
 
       // 2. Unanswered text + reaction chip in same batch -> NOT quiet.
-      const t2 = yield* appendEvent(pageDir, {
-        kind: "comment",
-        author: "agent",
-        revision: 1,
-        text: "Ready?",
-      });
-      yield* appendEvent(pageDir, {
-        kind: "reply",
-        author: "user",
-        parent: t2.id,
-        text: "One tweak.",
-      });
-      const chip2 = yield* appendEvent(pageDir, {
-        kind: "reply",
-        author: "user",
-        parent: t2.id,
-        emoji: "👍",
-      });
+      const t2 = yield* comment(pageDir, "Ready?", { author: "agent" });
+      yield* sayInThread(pageDir, t2.id, "One tweak.");
+      const chip2 = yield* thumbsUp(pageDir, t2.id);
       assert.strictEqual(yield* leadingOf(t2.id), chip2.id);
 
       // 3. Open --task + waiting reaction chip -> falls through to the --task.
-      const t3 = yield* appendEvent(pageDir, {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "Rebuild it.",
-      });
+      const t3 = yield* comment(pageDir, "Rebuild it.");
       const todoReply = yield* threadSvc.postReply(
         pageDir,
         { parent: t3.id, responds: t3.id },
         { text: "On it.", task: { title: "Rebuild the banner" } },
       );
-      yield* appendEvent(pageDir, {
-        kind: "reply",
-        author: "user",
-        parent: todoReply.id,
-        emoji: "👍",
-      });
+      yield* thumbsUp(pageDir, todoReply.id);
       assert.strictEqual(yield* leadingOf(t3.id), todoReply.id);
 
       // 4. Owed thread-widget pick + waiting reaction chip -> NOT quiet.
-      const t4 = yield* appendEvent(pageDir, {
-        kind: "comment",
-        author: "agent",
-        revision: 1,
-        text:
-          'Ship it?\n\n<lf-options id="ship-choice">' +
+      const t4 = yield* comment(
+        pageDir,
+        'Ship it?\n\n<lf-options id="ship-choice">' +
           '<lf-option id="ship-yes" label="Yes"><strong>Yes</strong></lf-option>' +
-          '<lf-option id="ship-no" label="No"><strong>No</strong></lf-option>' +
-          "</lf-options>",
-      });
-      yield* appendEvent(pageDir, {
-        kind: "action",
-        author: "user",
-        revision: 1,
-        widget: "ship-choice",
-        verb: "choose",
-        detail: { value: ["ship-yes"] },
-        answered: true,
-      });
-      const chip4 = yield* appendEvent(pageDir, {
-        kind: "reply",
-        author: "user",
-        parent: t4.id,
-        emoji: "👍",
-      });
+          '<lf-option id="ship-no" label="No"><strong>No</strong></lf-option></lf-options>',
+        { author: "agent" },
+      );
+      yield* act(
+        pageDir,
+        "ship-choice",
+        "choose",
+        { value: ["ship-yes"] },
+        { answered: true },
+      );
+      const chip4 = yield* thumbsUp(pageDir, t4.id);
       assert.strictEqual(yield* leadingOf(t4.id), chip4.id);
     }).pipe(
       Effect.scoped,
@@ -2321,67 +1924,79 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
   );
 
   it.live(
-    "admitted picks match fresh folds, pageWork reuses folds across stateFor/pageListing, and refused writes leave nothing in kept fold",
+    "admitted picks share keptWork folds across acceptEvent/stateFor/pageListing, match fresh folds, and refused writes leave nothing in kept fold",
     () =>
       Effect.gen(function* () {
         const presence = yield* Presence;
+        const revCache = yield* RevisionCache;
 
-        // 1. Admitted picks (`asking` vs `settled`) via `acceptEvent` + `makeLivePageSource`.
+        // 1. Admitted picks (`asking`: 1 fold, `settled`: 2 folds) via `acceptEvent` + `makeLivePageSource`.
         for (const [group, expectedAttention] of [
           ['<lf-options id="choice">', true],
           ['<lf-options id="choice" settled>', false],
         ] as const) {
           const dir = yield* makePageDir(BASE_PAGE.replace(PAGE_GROUP, group));
-          yield* activateAndStamp(dir);
+          yield* stamp(dir);
           const source = yield* makeLivePageSource(dir);
           yield* source.stateFor(undefined);
 
+          const loaded = yield* revCache.load(dir, 1, yield* readEvents(dir));
+          const spy = vi.spyOn(loaded.reading, "decidedPassages");
           let latestState: Record<string, unknown> | undefined;
-          for (const [idx, option] of (
-            ["backfill-first", "flag-first"] as const
-          ).entries()) {
-            const [status, body] = yield* acceptEvent(dir, {
-              kind: "action",
-              revision: 1,
-              widget: "choice",
-              verb: "choose",
-              detail: { value: [option] },
-              answered: true,
-              attempt: `pick-attempt-${String(idx).padStart(10, "0")}`,
-            });
-            assert.strictEqual(status, 200);
-            assert.isTrue(body.ok);
-            if (body.ok) assert.strictEqual(body.event.attention, expectedAttention);
+          try {
+            for (const [idx, option] of (
+              ["backfill-first", "flag-first"] as const
+            ).entries()) {
+              spy.mockClear();
+              const [status, body] = yield* acceptEvent(dir, {
+                kind: "action",
+                revision: 1,
+                widget: "choice",
+                verb: "choose",
+                detail: { value: [option] },
+                answered: true,
+                attempt: `pick-attempt-${String(idx).padStart(10, "0")}`,
+              });
+              assert.strictEqual(status, 200);
+              assert.isTrue(body.ok);
+              if (body.ok) assert.strictEqual(body.event.attention, expectedAttention);
+              // 1 widgetFacts call + 1 candidate after-fold (before-fold hit keptWork).
+              assert.strictEqual(spy.mock.calls.length, 2);
 
-            // `stateFor` followed by `pageListing` shares the kept `pageWork` fold without re-folding `readDocument`.
-            const state = yield* source.stateFor(undefined);
-            const events = yield* readEvents(dir);
-            const loaded = yield* (yield* RevisionCache).load(dir, 1, events);
-            const spy = vi.spyOn(loaded.reading, "decidedPassages");
-            try {
+              const state = yield* source.stateFor(undefined);
+              // Asking pick reuses admit's fold (+0); settled pick folds once for attention=false (+1).
+              assert.strictEqual(spy.mock.calls.length, expectedAttention ? 2 : 3);
+
               yield* source.pageListing;
-              assert.strictEqual(spy.mock.calls.length, 0);
-            } finally {
-              spy.mockRestore();
+              // pageListing reuses keptWork in both cases (+0).
+              assert.strictEqual(spy.mock.calls.length, expectedAttention ? 2 : 3);
+              latestState = state as unknown as Record<string, unknown>;
             }
-            latestState = state as unknown as Record<string, unknown>;
+          } finally {
+            spy.mockRestore();
           }
 
-          // Compare against a completely fresh `PageSource` (modulo `now` and `taken`).
-          const freshSource = yield* makeLivePageSource(dir);
-          const freshState = (yield* freshSource.stateFor(
-            undefined,
+          // Fresh serving layer (fresh RevisionCache / SourceReading) produces identical state.
+          const freshState = (yield* Effect.gen(function* () {
+            const freshSource = yield* makeLivePageSource(dir);
+            return yield* freshSource.stateFor(undefined);
+          }).pipe(
+            Effect.scoped,
+            Effect.provide(makeServingLayer()),
           )) as unknown as Record<string, unknown>;
-          const stripClock = (s: Record<string, unknown>) => {
-            const { now: _now, taken: _taken, ...rest } = s;
-            return rest;
-          };
+          const stripClock = ({
+            now: _now,
+            taken: _taken,
+            ...rest
+          }: Record<string, unknown>) => rest;
           assert.deepStrictEqual(stripClock(latestState!), stripClock(freshState));
         }
 
-        // 2. Direct `pageWork` cache invalidation when newest event content changes at same id/length.
-        const reg = yield* loadComposedRegistry([]);
-        const reading = createSourceReading(parseSourceDocument(BASE_PAGE), reg);
+        // 2. Direct `pageWork` cache invalidation on both `newest` content and `prior` identity changes.
+        const reading = createSourceReading(
+          parseSourceDocument(BASE_PAGE),
+          defaultLayer,
+        );
         const baseEv = ev(
           { kind: "comment", id: "e1", author: "user", revision: 1, text: "First" },
           1,
@@ -2399,18 +2014,24 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           },
           2,
         );
-        const falseEv = { ...trueEv, attention: false };
         const w1 = pageWork([baseEv, trueEv], reading, 1);
-        const w1Again = pageWork([baseEv, { ...trueEv }], reading, 1);
-        assert.strictEqual(w1Again, w1);
-        const w2 = pageWork([baseEv, falseEv], reading, 1);
-        assert.notStrictEqual(w2, w1);
+        assert.strictEqual(pageWork([baseEv, { ...trueEv }], reading, 1), w1);
+        // Changing `prior` (distinct object) while keeping `newest` identical invalidates the cache.
+        const changedBase = ev(
+          { kind: "comment", id: "e1", author: "user", revision: 1, text: "Changed" },
+          1,
+        );
+        const wPrior = pageWork([changedBase, trueEv], reading, 1);
+        assert.notStrictEqual(wPrior, w1);
+        // Changing `newest` content while keeping `prior` identical also invalidates.
+        const w2 = pageWork([changedBase, { ...trueEv, attention: false }], reading, 1);
+        assert.notStrictEqual(w2, wPrior);
         assert.strictEqual(w2.events[1]?.attention, false);
 
         // 3. Refused multi-event write leaves nothing in the kept fold.
         const refusedDir = yield* makePageDir();
-        yield* activateAndStamp(refusedDir);
-        const ownTask = {
+        yield* stamp(refusedDir);
+        const ownTask: Command = {
           kind: "task",
           author: "agent",
           agent: "Claude",
@@ -2420,12 +2041,14 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         };
         const openTasks = yield* withPageTransaction(refusedDir, {}, (tx) =>
           Effect.gen(function* () {
-            const err = yield* tx
-              .appendAllAdmitted([ownTask, { ...ownTask, parent_task: "none" }])
-              .pipe(Effect.flip);
-            assertEventRefusedCode(err, "unknown-parent-task");
-            const { work } = yield* presence.readWork(refusedDir, tx.events);
-            return work.durable.log.openOwnTasks;
+            assertEventRefusedCode(
+              yield* tx
+                .appendAllAdmitted([ownTask, { ...ownTask, parent_task: "none" }])
+                .pipe(Effect.flip),
+              "unknown-parent-task",
+            );
+            return (yield* presence.readWork(refusedDir, tx.events)).work.durable.log
+              .openOwnTasks;
           }),
         );
         assert.deepStrictEqual(openTasks, []);

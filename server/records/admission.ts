@@ -170,6 +170,7 @@ export interface MemoryPageViewOptions {
     {
       readonly document: SourceDocument;
       readonly registry: ComposedRegistry;
+      readonly reading?: SourceReading;
     }
   >;
   /** Every live revision, where `revisions` holds only those the gates read. */
@@ -198,8 +199,12 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
     number,
     { readonly document: SourceDocument; readonly registry: ComposedRegistry }
   >();
+  const readingCache = new Map<number, SourceReading>();
   if (options.revisions !== undefined) {
-    for (const [rev, entry] of options.revisions) revMap.set(rev, entry);
+    for (const [rev, entry] of options.revisions) {
+      revMap.set(rev, entry);
+      if (entry.reading !== undefined) readingCache.set(rev, entry.reading);
+    }
   } else if (options.document !== undefined) {
     revMap.set(1, {
       document: options.document,
@@ -209,7 +214,6 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
   const sortedRevs = [...revMap.keys()].sort((a, b) => a - b);
   const newestRev = sortedRevs.length > 0 ? sortedRevs[sortedRevs.length - 1]! : null;
   const fallbackRegistry = options.registry ?? null;
-  const readingCache = new Map<number, SourceReading>();
   const within =
     options.within ??
     (newestRev !== null ? enclosingIds(revMap.get(newestRev)!.document) : EMPTY_WITHIN);
@@ -305,7 +309,11 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const revisions = listRevisions(events);
     const revMap = new Map<
       number,
-      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
+      {
+        readonly document: SourceDocument;
+        readonly registry: ComposedRegistry;
+        readonly reading?: SourceReading;
+      }
     >();
 
     const newest = revisions.at(-1);
@@ -326,6 +334,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       revMap.set(rev, {
         document: loaded.reading.document,
         registry: loaded.reading.registry,
+        reading: loaded.reading,
       });
     }
 
@@ -334,6 +343,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       revMap.set(options.candidate.revision, {
         document: options.candidate.reading.document,
         registry: options.candidate.reading.registry,
+        reading: options.candidate.reading,
       });
     } else if (revisions.length === 0) {
       const candidate = yield* readPageCandidate(resolvedPageDir);

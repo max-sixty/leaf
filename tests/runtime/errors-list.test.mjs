@@ -1,7 +1,7 @@
 /* What the Errors list draws of the errors the panel hands it (panel/errors-list.ts):
    each error's words and presses, what its copy copies, and an ended one keeping its
    room. What a press runs, what a dismissal takes from the list and where the user
-   lands as a row goes are the panel's (tests/browser/test_render_floating_panel.py). */
+   lands as a row goes are the panel's (tests/e2e/browser/floating-panel/status-errors-walks.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";

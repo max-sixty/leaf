@@ -4,23 +4,10 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from browser.test_render_floating_panel import (
-    GROWTH,
-    ROW_CENTRES,
-    SEATS,
-    field,
-    finish_panel_transitions,
-    floating,
-    has_css_height_transition,
-    hold_panel_height,
-    pause_panel_transitions,
-    risen,
-    settled,
-)
 from browser.threads import paste_image
 from in_page import render_floating_panel
 from playwright.sync_api import expect
-from render_cases_interaction import panel_comment
+from render_cases_interaction import HOLD_MOTION, panel_comment
 from render_cases_layout import solid_png
 from render_harness import (
     EDITOR_ROOTS,
@@ -44,6 +31,110 @@ from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import panel_tab, ticked
 from leaf_dev.in_page import threads_in_panel
+from leaf_dev.panel_paint import settled
+
+
+def floating(browser, url):
+    page = open_page(browser, url)
+    expect(page.locator(".lf-floating-panel")).to_be_visible()
+    return page
+
+
+def field(page):
+    return page.locator(".lf-fp-field leaf-text")
+
+
+SEATS = """() => {
+  const s = (q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && [b.left, b.top, b.right, b.bottom]; };
+  const t = s('.lf-fp-head .lf-fp-title');
+  return { name: [t[0], t[1]], back: s('.lf-fp-head .lf-fp-back'), on: s('.lf-fp-head .lf-fp-work-page'),
+    settle: s('.lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)'), close: s('.lf-fp-head .lf-fp-close') };
+}"""
+
+GROWTH = """() => {
+  const v = document.querySelector('.lf-fp-view[data-lf-route=thread]'), b = (n) => n.getBoundingClientRect();
+  const turn = [...v.querySelectorAll('.lf-msg')].findLast((m) => m.querySelector('.lf-msg-head')?.textContent.includes('Me'));
+  const foot = v.querySelector('.lf-awaited'), card = v.closest('.lf-fp-card');
+  return { view: b(v).top, height: b(v).height, card: b(card).height, cap: parseFloat(getComputedStyle(card).maxHeight),
+    bottom: b(v).bottom, field: b(document.querySelector('.lf-fp-field leaf-text')).top, foot: foot && b(foot).bottom,
+    turn: turn && [b(turn).top - b(v).top - parseFloat(getComputedStyle(v).paddingTop),
+      (foot ? b(foot).top : b(v).bottom) - b(turn).bottom] };
+}"""
+
+
+def risen(before, after, by):
+    return all(
+        (s is None) == (after[k] is None)
+        and (
+            s is None
+            or all(
+                abs(a - b) < 0.5
+                for a, b in zip(
+                    after[k],
+                    [s[0], s[1] + by]
+                    if k == "name"
+                    else [s[0], s[1] + by, s[2], s[3] + by],
+                    strict=True,
+                )
+            )
+        )
+        for k, s in before.items()
+    )
+
+
+FOOT = """([parts, fromEnd]) => {
+  const v = document.querySelector('.lf-fp-view'), b = v.getBoundingClientRect();
+  const p = [...v.querySelectorAll(parts)].at(-1 - fromEnd).getBoundingClientRect();
+  const pr = v.querySelector('.lf-new-reply')?.getBoundingClientRect();
+  const cs = getComputedStyle(v);
+  return { below: b.bottom - p.bottom - parseFloat(cs.paddingBottom), pad: parseFloat(cs.paddingBottom),
+    gap: parseFloat(cs.getPropertyValue('--lf-msg-gap')),
+    press: pr && {over: pr.top - p.bottom, under: b.bottom - pr.bottom},
+    said: [...document.querySelectorAll('.lf-fp-peek')].filter((n) => n.checkVisibility()).map((n) => n.textContent) };
+}"""
+
+CUT_STATUS = (
+    "Editing the README for your 17 comments: cuts, headings, the checks and data"
+    " line; checking what Claude Code's idle compaction and cache lifetime do"
+)
+
+ROW_CENTRES = """() => {
+  const c = (q) => { const n = document.querySelector(q); if (!n || !n.getClientRects().length) return null; const r = n.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  const t = document.querySelector('.lf-fp-field leaf-text').getBoundingClientRect();
+  return { leaf: c('.lf-fp-leaf > svg[data-lf-icon=leaf]'), line: t.bottom - 16,
+    dictate: c('.lf-fp-field .lf-compose-dictate svg'), send: c('.lf-fp-field .lf-compose-submit svg'),
+    field: t.right, press: document.querySelector('.lf-fp-field .lf-compose-submit')?.getBoundingClientRect().toJSON() };
+}"""
+
+_HAS_HEIGHT_ANIM = "() => document.querySelector('.lf-fp-card').getAnimations().some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
+
+
+def has_css_height_transition(page):
+    return page.evaluate(_HAS_HEIGHT_ANIM)
+
+
+def hold_panel_height(page):
+    page.evaluate(
+        "() => { if (!window.__lfAnimate) window.__lfAnimate = Element.prototype.animate;"
+        + HOLD_MOTION
+        + "}"
+    )
+
+
+def pause_panel_transitions(page):
+    page.wait_for_function(_HAS_HEIGHT_ANIM)
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel').getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = 0; })"
+    )
+
+
+def finish_panel_transitions(page):
+    page.evaluate(
+        "() => { if (window.__lfAnimate) { Element.prototype.animate = window.__lfAnimate; delete window.__lfAnimate; }"
+        " (window.__lfHeld ?? []).splice(0).forEach(a => { if (a.playState !== 'idle') a.finish(); });"
+        " document.querySelector('.lf-floating-panel').getAnimations({subtree: true}).forEach(a => a.finish()); }"
+    )
+    settled(page)
 
 
 def test_a_long_draft_fades_where_words_run_past_the_field(browser, serve):
@@ -68,10 +159,6 @@ def test_a_long_draft_fades_where_words_run_past_the_field(browser, serve):
     shows(":state(more-below):state(more-above)")
 
 
-from browser.test_render_floating_panel import (
-    CUT_STATUS,
-    FOOT,
-)
 from interact_support import (
     append_carried_log_record,
     record_claim,

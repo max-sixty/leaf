@@ -1,0 +1,889 @@
+/** Phone/touch floating-panel layouts and selection unfolding, plus package
+ *  `PrimaryReader` and `ThreadPart` integration. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Browser, Locator, Page } from "playwright/test";
+import { openThreads, selectionField, writeField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
+import {
+  panelSettled,
+  panelTab,
+  rendered,
+  resized,
+  scrollSettled,
+  sending,
+  told,
+} from "../../harness/waits.ts";
+import { pendingText } from "../drafts/helpers.ts";
+import { appendComment, expectClose } from "../threads/support.ts";
+import { boxOf, widgetFixture } from "../widgets/helpers.ts";
+import {
+  agentSaid,
+  expectRest,
+  field,
+  floating,
+  fromBody,
+  headOf,
+  inField,
+  leafBtn,
+  openTouchPage,
+  PAGE_ANNOTATED,
+  panel,
+  panelMenuAt,
+  press,
+  selectionText,
+  settled,
+  tabBtn,
+  viewOf,
+  waitTwoFrames,
+  withPage,
+} from "./helpers.ts";
+
+const readerFiles = (tag: string, fixture: string): Record<string, string> => ({
+  "page/registry.json": JSON.stringify({
+    [tag]: {
+      description: `Test primary conversation reader <${tag}>.`,
+      attributes: { properties: {}, required: ["id"] },
+      content: "empty",
+      example: `<${tag} id="reader"></${tag}>`,
+    },
+  }),
+  [`page/widgets/${tag}.js`]: widgetFixture(fixture),
+});
+
+const withPhone = <T>(browser: Browser, url: string, fn: (page: Page) => Promise<T>) =>
+  withPage(openTouchPage(browser, url, { isMobile: true }), fn);
+const phoneMenu = (page: Page, at?: "navigate" | "annotate" | "versions") =>
+  panelMenuAt(page, at, { touch: true });
+const FOLD_ROW = '[data-lf-row="command:panel.floating.fold"]';
+
+const selectOnTap = (loc: Locator) =>
+  loc.evaluate((el) => {
+    const targets = el.matches("main") ? [...el.querySelectorAll("p")] : [el];
+    targets.forEach((n) =>
+      n.addEventListener("click", () => getSelection()!.selectAllChildren(n)),
+    );
+  });
+
+test("on a phone, thread head held news, long task statuses, and presses keep controls in bounds", async ({
+  browser,
+  serve,
+}) => {
+  await test.step("held news gives way before Close without overflowing head", async () => {
+    const served = await serve(LONG_PAGE);
+    const root = appendComment(
+      served,
+      "Which jobs should start first once the export and the reconciler have landed?",
+      { anchor: { element: "p0" }, author: "agent" },
+    );
+    await withPage(
+      openTouchPage(browser, served.url, { width: 300, height: 700 }),
+      async (page) => {
+        await openThreads(page);
+        await page
+          .locator(".lf-fp-thread", { hasText: "Which jobs should start first" })
+          .click();
+        await expect(viewOf(page, "thread").locator(".lf-msg")).toHaveCount(1);
+        await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
+        await field(page).tap();
+        await writeField(field(page), "I think the export");
+        agentSaid(served, root, "The export first.");
+        agentSaid(served, root, "Then the reconciler.");
+        await told(page);
+        const notice = headOf(page, ".lf-thread-news");
+        await expect(notice).toBeVisible();
+        await settled(page);
+        expect(
+          await page
+            .locator(".lf-fp-head")
+            .evaluate((h) => h.scrollWidth <= h.clientWidth),
+        ).toBe(true);
+        const [card, close] = [
+          await boxOf(page.locator(".lf-fp-card")),
+          await boxOf(headOf(page, ".lf-fp-close")),
+        ];
+        expect(close.x + close.width).toBeLessThanOrEqual(card.x + card.width);
+        await expect(notice).toHaveText("2 new");
+        expect(
+          await notice.evaluate(
+            (n) =>
+              n.firstElementChild!.scrollWidth <= n.firstElementChild!.clientWidth + 1,
+          ),
+        ).toBe(true);
+      },
+    );
+  });
+
+  await test.step("a long on-hold reason leaves each thread its name on a phone", async () => {
+    const served = await serve(LONG_PAGE);
+    appendComment(served, "Is the window long enough for the export?");
+    const held = appendComment(served, "Delete the branch a week after the merge", {
+      author: "agent",
+    });
+    const task = served.appendEvent({
+      kind: "task",
+      author: "agent",
+      agent: "Claude",
+      subject: { kind: "thread", id: held },
+      title: "Delete the branch",
+    });
+    served.appendEvent({
+      kind: "task_status",
+      author: "agent",
+      agent: "Claude",
+      item: task.id,
+      state: "on_hold",
+      waiting_on: "the merge, then a week with nothing branched from it",
+    });
+    await withPage(openTouchPage(browser, served.url), async (page) => {
+      await openThreads(page);
+      const rows = viewOf(page, "threads").locator(".lf-fp-thread");
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: "Waiting on the merge" })).toHaveCount(1);
+      await settled(page);
+      const boxes = await rows.evaluateAll((list) =>
+        list.map((row) => {
+          const [name, end] = [
+            row.querySelector(".lf-row-main")!.getBoundingClientRect(),
+            row.querySelector(".lf-row-end")!.getBoundingClientRect(),
+          ];
+          return { name: name.width, clear: end.left - name.right };
+        }),
+      );
+      expect(boxes.every((b) => b.name > 130 && b.clear >= 0)).toBe(true);
+    });
+  });
+});
+
+for (const width of [260, 402] as const) {
+  test(`on a phone a thread head keeps presses aligned beside Next unread (width=${width})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(LONG_PAGE);
+    const root = appendComment(
+      served,
+      "Which jobs should start first once the export has landed?",
+      { anchor: { element: "p0" }, author: "agent" },
+    );
+    served.appendEvent({
+      kind: "thread_title",
+      author: "agent",
+      agent: "Claude",
+      thread: root,
+      title: "Reasons for adding and reverting",
+    });
+    agentSaid(served, root, `The export first. ${"The reports read it. ".repeat(120)}`);
+    await withPage(
+      openTouchPage(browser, served.url, { width, height: 700 }),
+      async (page) => {
+        await openThreads(page);
+        await page
+          .locator(".lf-fp-thread", { hasText: "Reasons for adding and reverting" })
+          .click();
+        const unread = headOf(page, ".lf-next-unread");
+        await expect(unread).toBeVisible();
+        await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
+        await settled(page);
+
+        const head = page.locator(".lf-fp-head");
+        expect(
+          await head.evaluate((h) =>
+            [...h.querySelectorAll("*")]
+              .filter(
+                (n) =>
+                  n.getBoundingClientRect().right > h.getBoundingClientRect().right,
+              )
+              .map((n) => n.getAttribute("class") ?? n.tagName),
+          ),
+        ).toEqual([]);
+
+        const card = await boxOf(page.locator(".lf-fp-card"));
+        const sels = [
+          ".lf-fp-back",
+          ".lf-next-unread",
+          ".lf-fp-work-page",
+          ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
+          ".lf-fp-close",
+        ] as const;
+        const [back, ...presses] = await Promise.all(
+          sels.map((s) => boxOf(page.locator(`.lf-fp-head ${s}`))),
+        );
+        for (const box of [back!, ...presses]) {
+          expect(box.x).toBeGreaterThanOrEqual(card.x);
+          expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+        }
+        const middles = presses.map((b) => b.y + b.height / 2);
+        expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(1);
+        expect(presses.map((b) => b.x)).toEqual(
+          [...presses.map((b) => b.x)].sort((a, b) => a - b),
+        );
+        const [stage, headBox] = [
+          await boxOf(page.locator(".lf-fp-stage")),
+          await boxOf(head),
+        ];
+        expect(stage.y).toBeGreaterThanOrEqual(headBox.y + headBox.height - 0.5);
+        expect(stage.y).toBeGreaterThanOrEqual(
+          presses.at(-1)!.y + presses.at(-1)!.height - 0.5,
+        );
+        expect(
+          await page.evaluate(() => {
+            const close = document.querySelector(".lf-fp-head .lf-fp-close")!;
+            const r = close.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              r.x + r.width / 2,
+              r.y + r.height / 2,
+            );
+            return hit !== null && close.contains(hit);
+          }),
+        ).toBe(true);
+        for (const icon of [back!, ...presses.slice(1)])
+          expectClose(icon.width, 34, 0.5);
+
+        if (width === 260) {
+          expect(presses[0]!.y).toBeGreaterThanOrEqual(back!.y + back!.height - 1);
+          return;
+        }
+        expectClose(middles[0]!, back!.y + back!.height / 2, 1);
+
+        const title = headOf(page, ".lf-fp-title");
+        const beforeW = await title.evaluate((el) => el.clientWidth);
+        const view = viewOf(page, "thread");
+        await sending(page, "the reply read", async () => {
+          while (
+            !(await view.evaluate(
+              (v) => v.scrollTop + v.clientHeight >= v.scrollHeight - 1,
+            ))
+          ) {
+            await view.evaluate((v) => {
+              v.scrollTop += 160;
+            });
+            await waitTwoFrames(page);
+          }
+        });
+        await expect(unread).toBeHidden();
+        await settled(page);
+        expect(await unread.evaluate((el) => getComputedStyle(el).display)).toBe(
+          "none",
+        );
+        const [afterW, afterClipped] = await title.evaluate(
+          (el) => [el.clientWidth, el.scrollWidth > el.clientWidth] as const,
+        );
+        expect(afterW).toBeGreaterThanOrEqual(180);
+        expect(afterW).toBeGreaterThan(beforeW);
+        expect(afterW - beforeW >= 100 || !afterClipped).toBe(true);
+
+        const beforeBoxes = [back!, ...presses];
+        for (let i = 0; i < sels.length; i += 1) {
+          if (sels[i] === ".lf-next-unread") continue;
+          const afterBox = await boxOf(page.locator(`.lf-fp-head ${sels[i]}`));
+          expectClose(afterBox.x, beforeBoxes[i]!.x, 0.5);
+          expectClose(afterBox.y, beforeBoxes[i]!.y, 0.5);
+        }
+      },
+    );
+  });
+}
+
+test("on a phone turning the tabbed view tabs moves nothing and reveals clipped tabs", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  appendComment(served, "Is the window long enough?");
+  await withPhone(browser, served.url, async (page) => {
+    await leafBtn(page).tap();
+    const strip = page.locator(".lf-fp-controls .lf-fp-filters");
+    const close = page.locator(".lf-fp-controls .lf-fp-close");
+    const readTabs = () =>
+      strip.evaluate((s) =>
+        [...s.querySelectorAll("button")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [Math.round((r.x + s.scrollLeft) * 10) / 10, r.y, r.width];
+        }),
+      );
+    const fitsIn = (
+      inner: { x: number; width: number },
+      outer: { x: number; width: number },
+    ) => {
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+    };
+
+    for (const width of [420, 360] as const) {
+      await test.step(`width=${width}`, async () => {
+        await resized(page, width, 844);
+        let stood: number[][] | null = null;
+        let closed: Awaited<ReturnType<typeof boxOf>> | null = null;
+        for (const [tab, view] of [
+          ["Menu", "menu"],
+          ["Questions", "work-list"],
+          ["Tasks", "work-list"],
+          ["Threads", "threads"],
+          ["Menu", "menu"],
+        ] as const) {
+          await tabBtn(page, tab).tap();
+          await panelSettled(page, true, view);
+          await page.waitForFunction(
+            () => !document.querySelector(".lf-fp-controls :active"),
+          );
+          expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+            width === 420,
+          );
+          const insets = await strip.evaluate((s) =>
+            [...s.querySelectorAll(".lf-fp-tab")].map((b) => {
+              const [br, wr] = [
+                b.getBoundingClientRect(),
+                b.querySelector(".lf-fp-tab-words")!.getBoundingClientRect(),
+              ];
+              return Math.abs(wr.left - br.left - (br.right - wr.right));
+            }),
+          );
+          expect(insets.every((d) => d <= 0.5)).toBe(true);
+          const now = await readTabs();
+          if (stood) expect(now).toEqual(stood);
+          stood = now;
+          const box = await boxOf(close);
+          expectClose(box.width, 34, 0.5);
+          if (closed) expect(box).toEqual(closed);
+          closed = box;
+          const [line, activeBox] = [
+            await boxOf(strip),
+            await boxOf(tabBtn(page, tab)),
+          ];
+          const midY = box.y + box.height / 2;
+          expect(midY).toBeGreaterThanOrEqual(line.y);
+          expect(midY).toBeLessThanOrEqual(line.y + line.height);
+          fitsIn(activeBox, line);
+        }
+
+        if (width === 360) {
+          await expect(strip).toHaveAttribute("data-lf-more-after", "");
+          await (await panelTab(page, "Menu")).focus();
+          await press(page, "ArrowRight");
+          await panelSettled(page, true, "work-list");
+          expect(
+            await page.evaluate(() => {
+              const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
+              const first = aux.querySelector("button, .lf-fp-chooser");
+              if (!first || first.classList.contains("lf-fp-close")) return false;
+              const r = first.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
+              return hit !== null && aux.contains(hit);
+            }),
+          ).toBe(true);
+          await press(page, "ArrowRight", "ArrowRight");
+          await panelSettled(page, true, "threads");
+          expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
+          const line = await boxOf(strip);
+          fitsIn(await boxOf(tabBtn(page, "Threads")), line);
+          await expect(strip).not.toHaveAttribute("data-lf-more-after", "");
+          await press(page, "ArrowLeft", "ArrowLeft", "ArrowLeft");
+          await panelSettled(page, true, "menu");
+          expect(await strip.evaluate((el) => el.scrollLeft)).toBe(0);
+
+          const [threadsBefore, auxBefore] = [
+            await boxOf(tabBtn(page, "Threads")),
+            await boxOf(page.locator(".lf-fp-controls .lf-fp-aux")),
+          ];
+          expectClose(auxBefore.width, 70, 0.5);
+          expect(threadsBefore.x + threadsBefore.width).toBeGreaterThan(
+            line.x + line.width,
+          );
+          const tapX = Math.min(threadsBefore.x + 8, auxBefore.x - 8);
+          expect(tapX).toBeGreaterThanOrEqual(threadsBefore.x);
+          expect(tapX).toBeLessThan(auxBefore.x);
+          await page.touchscreen.tap(tapX, threadsBefore.y + threadsBefore.height / 2);
+          await panelSettled(page, true, "threads");
+          expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
+          fitsIn(await boxOf(tabBtn(page, "Threads")), line);
+        }
+      });
+    }
+  });
+});
+
+test("touch menu hides key badges, keeps Show annotations and Comment tappable, lists Navigate routes, and wraps version notes", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 1 });
+  const note =
+    "Moved the rollout decision into its own section and reordered shutdown so cleanup runs after the supervisor collects output";
+  await served.publish(2, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), note);
+  await withPhone(browser, served.url, async (page) => {
+    await test.step("Hide/Show annotations without key badge", async () => {
+      await leafBtn(page).tap();
+      await (await panelTab(page, "Menu")).tap();
+      await page.locator(".lf-fp-item", { hasText: "Annotations" }).first().tap();
+      await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
+      const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
+      await expect(hidden).toHaveCount(1);
+      const endPress = inField(page, ".lf-compose-press");
+      await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
+        "Show annotations",
+      );
+      await expect(endPress.locator("kbd")).toHaveCount(0);
+      await endPress.tap();
+      await expect(hidden).toHaveCount(0);
+    });
+
+    await test.step("Navigate lists Search page and Align current item at top", async () => {
+      const listed = (await phoneMenu(page, "navigate")).locator(
+        ".lf-fp-item .lf-fp-label",
+      );
+      await expect(listed.filter({ hasText: "Search page" })).toHaveCount(1);
+      await expect(listed.filter({ hasText: "Align current item at top" })).toHaveCount(
+        1,
+      );
+    });
+
+    await test.step("Versions wraps long version notes whole under touch", async () => {
+      const words = (await phoneMenu(page, "versions")).locator(".lf-fp-note", {
+        hasText: "supervisor",
+      });
+      await expect(words).toHaveText(note);
+      expect(
+        await words.evaluate((n) => {
+          const row = n.closest(".lf-fp-label")!.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return [...range.getClientRects()].every(
+            (l) => l.right <= row.right + 0.5 && l.bottom <= row.bottom + 0.5,
+          );
+        }),
+      ).toBe(true);
+    });
+
+    await test.step("Menu Comment on the page taps into field without key badge", async () => {
+      const row = (await phoneMenu(page)).locator(
+        '.lf-fp-item[data-lf-row="command:comment.page"]',
+      );
+      await expect(row.locator(".lf-fp-label")).toHaveText("Comment on the page");
+      await expect(row.locator("kbd.lf-key-badge")).toHaveCount(0);
+      await row.tap();
+      await panelSettled(page, false);
+      await expect(field(page)).toBeFocused();
+    });
+  });
+});
+
+test("touch selection unfolds folded panel unless over selected words or holding a draft", async ({
+  browser,
+  serve,
+}) => {
+  await test.step("selecting words unfolds, manual fold stays folded until new selection, tapping opens comment box", async () => {
+    const html = leafPage(
+      "ferry",
+      '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p><p id="other">The tide turns at four.</p>',
+      { layout: null },
+    );
+    const served = await serve(html);
+    await withPhone(browser, served.url, async (page) => {
+      await selectOnTap(page.locator("main"));
+      const select = async (selector: string, words: string) => {
+        await page.locator(selector).tap();
+        await expectRest(page, "row");
+        await expect(selectionField(page)).toHaveAttribute(
+          "placeholder",
+          `Comment on “${words}”`,
+        );
+        expect(await selectionText(page)).toBe(words);
+      };
+
+      await expectRest(page, "mark");
+      await select("#passage", "The ferry leaves at noon.");
+      await page.locator("#title").tap();
+      await expectRest(page, "mark");
+
+      await select("#passage", "The ferry leaves at noon.");
+      await (await phoneMenu(page)).locator(FOLD_ROW).tap();
+      await expectRest(page, "mark");
+      await rendered(page);
+      await expectRest(page, "mark");
+      expect(await selectionText(page)).toBe("The ferry leaves at noon.");
+
+      await page.locator("#title").tap();
+      await select("#passage", "The ferry leaves at noon.");
+      await select("#other", "The tide turns at four.");
+      await selectionField(page).tap();
+      await expect(page.locator(".lf-response-control")).toBeFocused();
+      await expectRest(page, "mark");
+      expect(await pendingText(page)).toBe("The tide turns at four.");
+    });
+  });
+
+  await test.step("words at window foot leave panel folded; Leaf icon offers them without losing selection", async () => {
+    const lines = Array.from(
+      { length: 60 },
+      (_, i) => `<p id="line-${i}">Harbour note ${i}.</p>`,
+    ).join("");
+    const served = await serve(leafPage("harbour", lines, { layout: null }));
+    await withPhone(browser, served.url, async (page) => {
+      await expectRest(page, "mark");
+      const words = page.locator("#line-30");
+      await selectOnTap(words);
+      const targetTop = (await boxOf(panel(page))).y - (await boxOf(words)).height - 8;
+      await page.evaluate((top: number) => {
+        scrollBy({
+          top: document.querySelector("#line-30")!.getBoundingClientRect().top - top,
+          behavior: "instant",
+        });
+      }, targetTop);
+      await scrollSettled(page);
+
+      await words.tap();
+      await rendered(page);
+      expect(await selectionText(page)).toBe("Harbour note 30.");
+      await expect(selectionField(page)).toHaveCount(1);
+      await expectRest(page, "mark");
+
+      await leafBtn(page).tap();
+      await expect(panel(page)).toHaveAttribute("data-lf-open", "threads");
+      await expect(selectionField(page)).toHaveAttribute(
+        "placeholder",
+        "Comment on “Harbour note 30.”",
+      );
+
+      await leafBtn(page).tap();
+      await expect(viewOf(page, "threads")).toHaveCount(0);
+      await expectRest(page, "mark");
+      await rendered(page);
+      await expectRest(page, "mark");
+      expect(await selectionText(page)).toBe("Harbour note 30.");
+    });
+  });
+
+  await test.step("folded panel holding a draft stays folded when selecting words", async () => {
+    const served = await serve(
+      leafPage("harbour", '<p id="passage">Harbour note.</p>', { layout: null }),
+    );
+    await withPhone(browser, served.url, async (page) => {
+      await expectRest(page, "mark");
+      await leafBtn(page).tap();
+      await field(page).tap();
+      await page.keyboard.type("Ask about the tide");
+      await (await phoneMenu(page)).locator(FOLD_ROW).tap();
+      await expectRest(page, "mark");
+
+      const passage = page.locator("#passage");
+      await selectOnTap(passage);
+      await passage.tap();
+      await rendered(page);
+      await expect(selectionField(page)).toHaveCount(1);
+      await expectRest(page, "mark");
+    });
+  });
+});
+
+for (const over of ["a question", "words Safari drops"] as const) {
+  test(`the menu unfolds a panel resting folded under it (${over})`, async ({
+    browser,
+    serve,
+  }) => {
+    const question =
+      '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>' +
+      '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option><lf-option id="four">Four</lf-option></lf-options></lf-group>';
+    const html = leafPage(
+      "ferry",
+      `<p id="passage">The ferry leaves at noon.</p>${over === "a question" ? question : ""}`,
+      { layout: null },
+    );
+    const served = await serve(html);
+    await withPhone(browser, served.url, async (page) => {
+      await expectRest(page, "mark");
+      if (over !== "a question") {
+        await selectOnTap(page.locator("#passage"));
+        await page.locator("#passage").tap();
+        await expectRest(page, "row");
+      }
+      const menu = await phoneMenu(page);
+      if (over !== "a question") {
+        await page.evaluate(() => getSelection()?.removeAllRanges());
+        await rendered(page);
+      }
+      const fold = menu.locator(FOLD_ROW);
+      await expect(fold).toContainText("Unfold the panel");
+      await fold.tap();
+      await expectRest(page, "row");
+      await rendered(page);
+      await expectRest(page, "row");
+
+      await phoneMenu(page);
+      await expect(fold).toContainText("Fold to the Leaf icon");
+      await fold.tap();
+      await expectRest(page, "mark");
+      await rendered(page);
+      await expectRest(page, "mark");
+    });
+  });
+}
+
+const fixedReader = (html: string, tag: string, id = "reader") =>
+  html.replace(
+    "</main>",
+    `<${tag} id="${id}" style="position:fixed;inset:0 0 auto auto;width:320px"></${tag}></main>`,
+  );
+const serveReader = (
+  serve: ServeFixture,
+  tag: string,
+  fixture: string,
+  html = LONG_PAGE,
+) => serve(fixedReader(html, tag), { files: readerFiles(tag, fixture) });
+
+test("package PrimaryReader takes panel threads, notices, split parts, and respects focus moved elsewhere", async ({
+  page,
+  serve,
+}) => {
+  const waitRevealed = () =>
+    page.waitForFunction(
+      () => ((window as Window & { revealed?: unknown[] }).revealed?.length ?? 0) === 1,
+    );
+
+  await test.step("shipped lf-conversation-workspace takes threads opened from Threads", async () => {
+    const companion = path.join(
+      REPO_ROOT,
+      "examples",
+      "developer",
+      "feature-gallery.page",
+    );
+    const reg = JSON.parse(
+      fs.readFileSync(path.join(companion, "registry.json"), "utf8"),
+    ) as Record<string, unknown>;
+    const served = await serve(
+      leafPage(
+        "Package reader",
+        '<h1>Package reader</h1><p id="notes">Announcement notes</p><lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
+        { head: '<style>@import url("/page/theme.css");</style>' },
+      ),
+      {
+        files: {
+          "page/registry.json": JSON.stringify({
+            "lf-conversation-workspace": reg["lf-conversation-workspace"],
+          }),
+          "page/widgets/lf-conversation-workspace.js": fs.readFileSync(
+            path.join(companion, "widgets", "lf-conversation-workspace.js"),
+            "utf8",
+          ),
+          "page/theme.css": fs.readFileSync(path.join(companion, "theme.css"), "utf8"),
+        },
+        events: [
+          {
+            id: "channel-question",
+            kind: "comment",
+            author: "agent",
+            revision: 1,
+            text:
+              'Which channel?\n\n<lf-group id="channel-ask" label="Channel">\n<h3 id="channel-ask-h">Channel</h3>' +
+              '<lf-options id="channel-options"><lf-option id="email">Email</lf-option><lf-option id="chat">Chat</lf-option></lf-options></lf-group>',
+          },
+          {
+            id: "opening",
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Keep it concise.",
+          },
+          {
+            id: "reply-1",
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            parent: "opening",
+            responds: "opening",
+            revision: 1,
+            text: "One paragraph.",
+          },
+        ],
+      },
+    );
+    await floating(page, served.url);
+    await openThreads(page);
+    const inventory = viewOf(page, "threads");
+    await inventory.locator(".lf-fp-thread", { hasText: "Keep it concise." }).click();
+    await expect(page.locator("#workspace").getByText("One paragraph.")).toBeVisible();
+    await expect(viewOf(page, "thread")).toHaveCount(0);
+    await expect(inventory).toHaveCount(0);
+  });
+
+  await test.step("late PrimaryReader takes open thread and preserves message focus", async () => {
+    const served = await serve(LONG_PAGE, {
+      files: readerFiles("lf-whole-reader", "whole-reader.js"),
+    });
+    appendComment(served, "Is the window long enough?");
+    await floating(page, served.baseUrl);
+    await fromBody(page, "t");
+    const view = viewOf(page, "thread");
+    await expect(view.locator(".lf-msg")).toContainText("Is the window long enough?");
+    await view.getByRole("button", { name: "Edit message" }).focus();
+    const stoodOn = (await view
+      .locator(".lf-msg")
+      .first()
+      .getAttribute("data-lf-message"))!;
+    expect(stoodOn).toBeTruthy();
+
+    await served.publish(
+      2,
+      fixedReader(LONG_PAGE, "lf-whole-reader", "late-reader"),
+      "add late conversation reader",
+    );
+    await told(page);
+    await expect(view).toHaveCount(0);
+    await waitRevealed();
+    const asked = await page.evaluate(() => {
+      const r = (
+        window as Window & { revealed?: Array<{ part: string; message: string }> }
+      ).revealed![0]!;
+      return { part: r.part, message: r.message };
+    });
+    expect(asked).toEqual({ part: "message", message: stoodOn });
+    await expect(
+      page
+        .locator(`#late-reader .lf-msg[data-lf-message="${stoodOn}"]`)
+        .getByRole("button", { name: "Edit message" }),
+    ).toBeFocused();
+  });
+
+  await test.step("whole-thread PrimaryReader holds news notice and handles data-annotations=page", async () => {
+    const served = await serveReader(
+      serve,
+      "lf-whole-reader",
+      "whole-reader.js",
+      PAGE_ANNOTATED,
+    );
+    const root = appendComment(served, "Should the rollout pause on Fridays?", {
+      anchor: { element: "p3", quote: "Paragraph 3." },
+    });
+    await floating(page, served.url);
+    const reader = page.locator("#reader");
+    await expect(reader.locator(".lf-page-thread .lf-msg")).toContainText(
+      "Should the rollout pause",
+    );
+    await expect(page.locator(".lf-margin-entry")).toHaveCount(0);
+    await fromBody(page, "t");
+    await waitRevealed();
+    await page.waitForFunction(() =>
+      Boolean(
+        document
+          .querySelector("#reader .lf-page-thread")
+          ?.contains(document.activeElement),
+      ),
+    );
+    await expect(viewOf(page, "thread")).toHaveCount(0);
+
+    agentSaid(served, root, "Forty-eight hours covers the first cohort.");
+    await told(page);
+    await expect(reader.locator(".lf-thread-content > .lf-thread-news")).toHaveText(
+      "1 new",
+    );
+    await expect(reader.locator(".lf-msg")).toHaveCount(1);
+  });
+
+  await test.step("switching PrimaryReader takes whole, split, and reply-only parts", async () => {
+    const served = await serveReader(
+      serve,
+      "lf-switching-reader",
+      "switching-reader.js",
+    );
+    const root = appendComment(served, "Is the window long enough?");
+    await floating(page, served.url);
+    const reader = page.locator("#reader");
+    await expect(reader.locator(".lf-msg")).toHaveCount(1);
+    expect(
+      await reader.evaluate((el) =>
+        [".lf-resolve", "leaf-text", ".lf-msg"].map((s) =>
+          Boolean(el.querySelector(s)),
+        ),
+      ),
+    ).toEqual([true, true, true]);
+    await sending(page, "the resolve", () => reader.locator(".lf-resolve").click());
+    await sending(page, "the reopen", () => reader.locator(".lf-reopen").click());
+    await expect(reader.locator("leaf-text")).toBeFocused();
+
+    await reader.locator(".switch-split").click();
+    await expect(reader.locator(".lf-msg")).toBeVisible();
+    await expect(reader.locator("leaf-text")).toBeVisible();
+    expect(
+      await reader.evaluate((h) => ({
+        wholeCount: h.querySelectorAll(".whole-slot").length,
+        msgHasTurn: Boolean(h.querySelector(".msg-slot .lf-msg")),
+        replyHasField: Boolean(h.querySelector(".reply-slot leaf-text")),
+      })),
+    ).toEqual({ wholeCount: 0, msgHasTurn: true, replyHasField: true });
+
+    await reader.locator(".switch-reply").click();
+    await expect(reader.locator(".reply-slot leaf-text")).toBeVisible();
+    await expect(reader.locator(".lf-msg")).toHaveCount(0);
+    await rendered(page);
+    agentSaid(served, root, "Forty-eight hours covers the first cohort.");
+    await told(page);
+    const notice = reader
+      .locator(".reply-slot")
+      .getByRole("button", { name: "1 new", exact: true });
+    await expect(notice).toBeVisible();
+    await notice.click();
+    await expect(notice).toHaveCount(0);
+  });
+
+  await test.step("overlapping PrimaryReader deduplicates whole thread against message part", async () => {
+    const served = await serveReader(
+      serve,
+      "lf-overlapping-reader",
+      "overlapping-reader.js",
+    );
+    appendComment(served, "Is the window long enough?");
+    await floating(page, served.url);
+    const reader = page.locator("#reader");
+    await expect(reader.locator(".lf-msg")).toHaveCount(1);
+
+    for (const [layout, drawn] of [
+      ["whole-first", { a: "thread", b: null }],
+      ["message-first", { a: null, b: "thread" }],
+      ["twice", { a: "message", b: "message" }],
+    ] as const) {
+      await reader.locator(`[data-layout="${layout}"]`).click();
+      await expect(reader.locator(".lf-msg")).toHaveCount(
+        Object.values(drawn).filter(Boolean).length,
+      );
+      for (const [at, kind] of Object.entries(drawn)) {
+        const slot = reader.locator(`.slot-${at}`);
+        await expect(slot).toHaveCount(1);
+        if (kind === null) await expect(slot.locator(".lf-msg")).toHaveCount(0);
+        else if (kind === "thread") {
+          await expect(slot.locator(".lf-page-thread .lf-msg")).toHaveCount(1);
+          await expect(slot.locator(".lf-primary-part")).toHaveCount(0);
+        } else {
+          await expect(slot.locator(".lf-primary-part .lf-msg")).toHaveCount(1);
+        }
+      }
+    }
+  });
+
+  await test.step("late quiet PrimaryReader leaves focus moved elsewhere on the page", async () => {
+    const base = LONG_PAGE.replace(
+      '<main class="layout-column">',
+      '<main class="layout-column"><input id="elsewhere" style="position:fixed;top:8px;left:8px">',
+    );
+    const served = await serve(base, {
+      files: readerFiles("lf-quiet-reader", "quiet-reader.js"),
+    });
+    appendComment(served, "Is the window long enough?");
+    await floating(page, served.baseUrl);
+    await fromBody(page, "t");
+    await expect(viewOf(page, "thread")).toBeVisible();
+    await page.locator("#elsewhere").focus();
+    await served.publish(
+      2,
+      base.replace(
+        "</main>",
+        '<lf-quiet-reader id="quiet-reader"></lf-quiet-reader></main>',
+      ),
+      "add quiet reader",
+    );
+    await told(page);
+    await expect(viewOf(page, "thread")).toHaveCount(0);
+    await expect(page.locator("#elsewhere")).toBeFocused();
+  });
+});

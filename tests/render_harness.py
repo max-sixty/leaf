@@ -1168,17 +1168,6 @@ def _accessibility(page):
         cdp.detach()
 
 
-def accessible_tree(locator):
-    """What a screen reader is given at and under the element `locator` names: the node
-    the browser's accessibility tree holds for it, as `role`, `name`, `value` and
-    `children`, each child read the same way, with each node the browser ignores
-    replaced by its children. A role locator can't stand in for it, since Playwright's
-    own reading misses `aria-hidden` on a shadow ancestor of slotted content, and reads
-    no value."""
-    with _accessibility(locator.page) as ax:
-        return ax(locator=locator, subtree=True)
-
-
 def accessible_details(page, selector):
     """The names of what the element `selector` names as its details."""
     with _accessibility(page) as ax:
@@ -1326,18 +1315,6 @@ def hide_and_show(page):
       showAs("hidden");
       showAs("visible");
     }}""")
-
-
-def preferred_rest(page):
-    """The reader's choice of where the panel rests, from the host's cookie, or None
-    where the reader has made none."""
-    return page.evaluate(
-        """() => {
-          const kept = document.cookie.split("; ")
-            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
-          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
-        }"""
-    )
 
 
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
@@ -3703,11 +3680,6 @@ def preview_parts(target, route="pointer"):
         page.mouse.move(2, 2)
         expect(tip).to_have_count(0)
     return [part for part in parts if part]
-
-
-def preview_text(target):
-    """The words `target`'s tooltip shows a resting pointer, run together."""
-    return "".join(preview_parts(target))
 
 
 def wheel_to(page, selector, top):

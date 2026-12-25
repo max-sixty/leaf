@@ -1583,6 +1583,67 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
+  it("tells an open tab of every save after the page's folders are replaced", async () => {
+    const layer = makeTestLayer({
+      wakeCalls: await Effect.runPromise(Ref.make<Array<string>>([])),
+    });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { tempRoot, pageDir } = yield* setupLivePage;
+          const files = pathService.join(pageDir, "page");
+          const style = pathService.join(files, "parts", "style.css");
+          yield* fs.makeDirectory(pathService.dirname(style), { recursive: true });
+          yield* fs.writeFileString(style, "");
+
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const tab = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: `${server.cookieName}=${server.token}` },
+          );
+
+          const copied = pathService.join(tempRoot, "copied");
+          const replacements = {
+            "page/ removed and copied in": Effect.gen(function* () {
+              yield* fs.copy(files, copied);
+              yield* fs.remove(files, { recursive: true });
+              yield* fs.copy(copied, files);
+            }),
+            "page/ moved aside and another moved in": Effect.gen(function* () {
+              yield* fs.rename(files, pathService.join(tempRoot, "aside"));
+              yield* fs.rename(copied, files);
+            }),
+            "the page's folder moved away and copied back": Effect.gen(function* () {
+              const away = pathService.join(tempRoot, "away");
+              yield* fs.rename(pageDir, away);
+              yield* fs.copy(away, pageDir);
+            }),
+          };
+          // The replacement's own events can tell of the first saves, so save more often
+          // than it has events left to tell.
+          for (const [replaced, replace] of Object.entries(replacements)) {
+            yield* replace;
+            for (let save = 1; save <= 10; save++) {
+              yield* fs.writeFileString(
+                style,
+                `/* ${replaced}: ${"+".repeat(save)} */`,
+              );
+              const { reading } = yield* unleasedPageReadingMeta(pageDir);
+              let told = "";
+              while (!told.startsWith(reading)) {
+                const frame = yield* tab.nextEvent("news", 60_000);
+                told = (JSON.parse(frame.data) as { reading: string }).reading;
+              }
+            }
+          }
+          yield* tab.close;
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
   it("serves pages with stray text or <p> inside <head> cleanly, and returns a non-empty 500 with server_fault log on unexpected render defects", async () => {
     let savedPageDir = "";
     let rev1DocName = "";

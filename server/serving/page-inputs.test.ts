@@ -159,6 +159,48 @@ describe("server/serving/page-inputs", () => {
     );
   });
 
+  it("hears a folder that is replaced just before its watch is set", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-gap-" });
+          const pageDir = pathService.join(dir, "trip");
+          const files = pathService.join(pageDir, "page");
+          const parts = pathService.join(files, "parts");
+          const style = pathService.join(parts, "style.css");
+          yield* fs.makeDirectory(files, { recursive: true });
+
+          let replaced = false;
+          const replacingFs = FileSystem.FileSystem.of({
+            ...fs,
+            watch: (watched, options) =>
+              Stream.unwrap(
+                Effect.gen(function* () {
+                  if (watched === files && !replaced) {
+                    replaced = true;
+                    yield* fs.rename(files, pathService.join(dir, "aside"));
+                    yield* fs.makeDirectory(parts, { recursive: true });
+                    yield* fs.writeFileString(style, "");
+                  }
+                  return fs.watch(watched, options);
+                }),
+              ),
+          });
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Effect.provideService(FileSystem.FileSystem, replacingFs),
+          );
+          expect(replaced).toBe(true);
+          for (let save = 1; save <= 10; save++) {
+            yield* fs.writeFileString(style, "+".repeat(save));
+            yield* feed.awaitChange();
+          }
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("arms watchers before reading so concurrent writes never miss, while ignoring drafts and observations", async () => {
     await Effect.runPromise(
       Effect.scoped(

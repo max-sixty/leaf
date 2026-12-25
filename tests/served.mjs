@@ -11,7 +11,6 @@ const RECORDS = JSON.parse(
   execFileSync("bun", ["tests/served-records.ts"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
   }),
 );
 

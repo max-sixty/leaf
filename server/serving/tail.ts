@@ -108,7 +108,6 @@ const namedItems = (
       (item): item is Readonly<Record<string, unknown>> =>
         Predicate.isObject(item) &&
         !Array.isArray(item) &&
-        Object.hasOwn(item, "id") &&
         Predicate.isString(item["id"]),
     )
   ) {
@@ -120,10 +119,7 @@ const namedItems = (
       (item): item is Readonly<Record<string, unknown>> =>
         Predicate.isObject(item) &&
         !Array.isArray(item) &&
-        Object.hasOwn(item, "event") &&
         Predicate.isObject(item["event"]) &&
-        !Array.isArray(item["event"]) &&
-        Object.hasOwn(item["event"], "id") &&
         Predicate.isString(item["event"]["id"]),
     )
   ) {
@@ -388,22 +384,12 @@ const comparedReading = (
   reading: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> => {
   const data = reading["data"];
-  if (
-    !Predicate.isObject(data) ||
-    Array.isArray(data) ||
-    !Object.hasOwn(data, "sources") ||
-    !Predicate.isObject(data["sources"]) ||
-    Array.isArray(data["sources"])
-  ) {
+  if (!Predicate.isObject(data) || !Predicate.isObject(data["sources"])) {
     return reading;
   }
-  const sources: Record<string, unknown> = Object.create(null);
+  const sources: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(data["sources"])) {
-    if (
-      Predicate.isObject(entry) &&
-      !Array.isArray(entry) &&
-      Object.hasOwn(entry, "value")
-    ) {
+    if (Predicate.isObject(entry) && "value" in entry) {
       sources[name] = { ...entry, value: entry["revision"] };
     } else {
       sources[name] = entry;
@@ -447,13 +433,9 @@ export const makeTailStore = Effect.fn("tail.makeTailStore")(
 
       let answer: Readonly<Record<string, unknown>> = state;
 
-      if (
-        remember &&
-        Object.hasOwn(state, "browser") &&
-        Predicate.isObject(state["browser"])
-      ) {
+      if (remember && Predicate.isObject(state["browser"])) {
         const browser = state["browser"];
-        if (Object.hasOwn(browser, "basis") && Predicate.isObject(browser["basis"])) {
+        if (Predicate.isObject(browser["basis"])) {
           const { key: _oldKey, ...basisWithoutKey } = browser["basis"];
           const throughSeq =
             typeof basisWithoutKey["through_seq"] === "number"
@@ -522,9 +504,8 @@ export const makeTailStore = Effect.fn("tail.makeTailStore")(
       }
 
       if (
-        !Object.hasOwn(answer, "since") &&
+        !("since" in answer) &&
         heldDataVersion !== undefined &&
-        Object.hasOwn(answer, "data") &&
         Predicate.isObject(answer["data"]) &&
         answer["data"]["version"] === heldDataVersion
       ) {

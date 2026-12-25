@@ -187,28 +187,6 @@ def served_reading(
     return sent
 
 
-def served_answer(
-    documents: dict[int, str] | str,
-    events: tuple[dict, ...] | list[dict] = (),
-    *,
-    registry: dict | None = None,
-    view_revision: int | None = None,
-    presence: dict | None = None,
-    data: dict | None = None,
-) -> dict:
-    """The whole `/api/state` answer, as the route composes it
-    (`PageStateService.page_state`) from the inputs `served_reading` folds, and names
-    it (`served_state.tail.answer`): the reading, the layer it was read under, no
-    neighbouring pages, and a news token."""
-    folded = _fold(documents, events, registry=registry, presence=presence, data=data)
-    state = PageStateService(Path(), source=_FoldedPage(folded)).page_state(
-        view_revision
-    )
-    sent = answer(state, None, FOLDED_PAGE)
-    assert (error := served_state_error(sent, "answer")) is None, error
-    return sent
-
-
 def served_page_listing(
     documents: dict[int, str] | str, events: tuple[dict, ...] | list[dict] = ()
 ) -> dict:
@@ -360,11 +338,7 @@ def reading(
     view_revision: int | None = None,
     data: dict | None = None,
 ) -> dict:
-    """The semantic browser projection beside its page-wide work readings.
-
-    Model assertions select from this view; wire consumers use `served_answer`
-    for the complete `/api/state` answer.
-    """
+    """The semantic browser projection beside its page-wide work readings."""
     state = served_reading(
         documents, events, registry=registry, view_revision=view_revision, data=data
     )

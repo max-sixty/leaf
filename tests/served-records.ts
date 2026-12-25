@@ -2,27 +2,14 @@
  * Served thread, workflow, activity, tail, gesture, question-value, and state
  * records folded through the live Bun TypeScript server (`server/`), consumed
  * by `tests/served.mjs` for Node runtime tests.
- *
- * Each invocation emits records folded through `server/records/` and
- * `server/serving/` so runtime tests always exercise this checkout's live
- * server implementation rather than a static snapshot.
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Path, Result } from "effect";
 import { authoredRank } from "../browser/runtime/lib/rank";
-import type {
-  ServedProvenance,
-  ServedReading,
-  ServedState,
-  ServedTail,
-} from "../browser/types/contract";
+import type { ServedReading, ServedState, ServedTail } from "../browser/types/contract";
 import { type PagePresence, presenceFingerprint } from "../server/agents/presence";
 import { workState } from "../server/records/activity";
-import {
-  type DataSourceReading,
-  admitEvent,
-  createMemoryPageView,
-} from "../server/records/admission";
+import { admitEvent, createMemoryPageView } from "../server/records/admission";
 import {
   type EventMap,
   type EventRecord,
@@ -43,11 +30,10 @@ import {
   type Coordinate,
   coordinateKey,
   restatedReading,
-  withdrawnIds,
 } from "../server/records/threads";
 import { joinReading } from "../server/serving/page-inputs";
 import { buildServedReading } from "../server/serving/served-page";
-import { type TailStore, makeTailStore } from "../server/serving/tail";
+import { makeTailStore } from "../server/serving/tail";
 import {
   type DataSourceEntry,
   type StoredData,
@@ -57,12 +43,10 @@ import {
 import { type SourceDocument, parseSourceDocument } from "../server/source/html";
 import {
   LAYER_FILE,
-  type PayloadProvenance,
   composePageFromSnapshots,
-  payloadProvenance,
   readLayerPackages,
 } from "../server/source/layer";
-import { type SourceReading, createSourceReading } from "../server/source/reading";
+import { createSourceReading } from "../server/source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
@@ -112,29 +96,30 @@ const HELD: PagePresence = {
   claimed_at: NOW,
 };
 
-const leafPage = (
-  title: string,
-  body: string,
-  options: {
-    readonly head?: string;
-    readonly layout?: "column" | "workspace" | null;
-  } = {},
-): string => {
-  const layout = options.layout === undefined ? "column" : options.layout;
-  const extraHead = options.head ? `${options.head}\n` : "";
-  const main = layout ? `<main class="layout-${layout}">` : "<main>";
-  return `<!doctype html>
+const leafPage = (title: string, body: string): string => `<!doctype html>
 <html lang="en">
 <head>
 <title>${title}</title>
-${extraHead}
+
 </head>
 <body>
-${main}${body}</main>
+<main class="layout-column">${body}</main>
 </body>
 </html>
 `;
-};
+
+const reply = (
+  parent: string,
+  text: string,
+  extra: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> => ({
+  kind: "reply",
+  author: "agent",
+  agent: "Agent",
+  parent,
+  text,
+  ...extra,
+});
 
 const servedData = (
   sources: Readonly<Record<string, readonly [run: string, value: unknown]>>,
@@ -153,49 +138,6 @@ const servedData = (
   return { version: dataVersion(readings), sources: readings };
 };
 
-const overCurrentWords = (
-  events: ReadonlyArray<EventRecord>,
-  command: Readonly<Record<string, unknown>>,
-): Record<string, unknown> => {
-  if (
-    command["kind"] !== "edit" ||
-    (command["author"] ?? "user") !== "user" ||
-    Object.hasOwn(command, "base")
-  ) {
-    return { ...command };
-  }
-  const withdrawn = withdrawnIds(events);
-  const message = command["message"];
-  const versions: Array<string> = [];
-  for (const event of events) {
-    if (
-      event.kind === "edit" &&
-      event.message === message &&
-      !withdrawn.has(event.id)
-    ) {
-      versions.push(event.id);
-    }
-  }
-  const base = versions.length > 0 ? versions[versions.length - 1]! : message;
-  return { ...command, base };
-};
-
-const replacedRecord = (
-  parsed: ReadonlyMap<number, SourceDocument>,
-  registry: ComposedRegistry,
-  revision: number,
-  log: ReadonlyArray<EventRecord>,
-) => {
-  let previous = -Infinity;
-  for (const rev of parsed.keys()) {
-    if (rev < revision && rev > previous) previous = rev;
-  }
-  return replaced(
-    pageReading(createSourceReading(parsed.get(previous)!, registry), log, previous),
-    createSourceReading(parsed.get(revision)!, registry),
-  );
-};
-
 interface FoldOptions {
   readonly registry?: ComposedRegistry;
   readonly viewRevision?: number;
@@ -204,56 +146,28 @@ interface FoldOptions {
   readonly held?: string;
 }
 
-interface FoldedInputs {
-  readonly activeRevision: number;
-  readonly allRevisions: ReadonlySet<number>;
-  readonly revisions: ReadonlyMap<number, LoadedRevision>;
-  readonly events: ReadonlyArray<EventRecord>;
-  readonly registry: ComposedRegistry;
-  readonly data: StoredData;
-  readonly presence: PagePresence;
-  readonly taken: number;
-}
-
-const makeLoadedRevision = (
-  revision: number,
-  html: string,
-  reading: SourceReading,
-): LoadedRevision => ({
-  revision,
-  name: `r${revision}-${"0".repeat(16)}`,
-  activatedAt: NOW,
-  htmlRelPath: `revisions/r${revision}.html`,
-  executable: "0".repeat(64),
-  artifact: {
-    html: new TextEncoder().encode(html),
-    resources: new Map(),
-    packages: [],
-    hasLayerPackages: true,
-    manifestBytes: new Uint8Array(),
-    digest: `sha256:${"0".repeat(16)}`,
-  },
-  reading,
-});
-
-const foldInputs = (
+const fold = (
   defaultLayer: ComposedRegistry,
   documents: string | Readonly<Record<number, string>>,
   commands: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   options: FoldOptions = {},
-): Result.Result<FoldedInputs, EventRefusedError> => {
-  const htmlByRev = new Map<number, string>();
-  const parsed = new Map<number, SourceDocument>();
-  if (typeof documents === "string") {
-    htmlByRev.set(1, documents);
-    parsed.set(1, parseSourceDocument(documents));
-  } else {
-    for (const [revKey, html] of Object.entries(documents)) {
-      const rev = Number(revKey);
-      htmlByRev.set(rev, html);
-      parsed.set(rev, parseSourceDocument(html));
-    }
-  }
+): Result.Result<
+  {
+    readonly reading: ServedReading;
+    readonly registry: ComposedRegistry;
+    readonly presence: PagePresence;
+    readonly eventCount: number;
+  },
+  EventRefusedError
+> => {
+  const entries: ReadonlyArray<readonly [number, string]> =
+    typeof documents === "string"
+      ? [[1, documents]]
+      : Object.entries(documents).map(([rev, html]) => [Number(rev), html]);
+  const parsed = new Map<number, SourceDocument>(
+    entries.map(([rev, html]) => [rev, parseSourceDocument(html)]),
+  );
+  const sortedRevs = [...parsed.keys()].sort((a, b) => a - b);
 
   const registry: ComposedRegistry = {
     ...(options.registry ?? defaultLayer),
@@ -262,40 +176,20 @@ const foldInputs = (
   const data: StoredData = options.data ?? { version: "0".repeat(16), sources: {} };
   const presence: PagePresence = options.presence ?? UNCLAIMED;
 
-  const sortedRevs = [...parsed.keys()].sort((a, b) => a - b);
-  const viewRevs = new Map<
-    number,
-    { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-  >();
-  for (const rev of sortedRevs) {
-    viewRevs.set(rev, { document: parsed.get(rev)!, registry });
-  }
-  const contracts = new Map<string, string>();
-  const sources = new Map<string, DataSourceReading>();
-  for (const [name, entry] of Object.entries(data.sources)) {
-    contracts.set(name, entry.contract);
-    sources.set(name, entry);
-  }
   const view = createMemoryPageView({
-    revisions: viewRevs,
-    contracts,
-    sources,
+    revisions: new Map(
+      sortedRevs.map((rev) => [rev, { document: parsed.get(rev)!, registry }]),
+    ),
   });
 
   const kinds = registry.$events.kinds;
   const log: Array<EventRecord> = [];
   const pending = sortedRevs.slice(1);
-  const explicit = new Set<number>();
-  for (const command of commands) {
-    if (command["kind"] === "activation" && typeof command["revision"] === "number") {
-      explicit.add(command["revision"]);
-    }
-  }
 
   const activate = (through: number): void => {
     while (pending.length > 0 && pending[0]! <= through) {
       const revision = pending.shift()!;
-      if (explicit.has(revision)) continue;
+      const previous = sortedRevs.findLast((rev) => rev < revision)!;
       log.push(
         toEventRecord({
           id: `r${revision}`,
@@ -306,7 +200,14 @@ const foldInputs = (
           attention: false,
           revision,
           activation: `r${revision}-${"0".repeat(16)}`,
-          replaced: replacedRecord(parsed, registry, revision, log),
+          replaced: replaced(
+            pageReading(
+              createSourceReading(parsed.get(previous)!, registry),
+              log,
+              previous,
+            ),
+            createSourceReading(parsed.get(revision)!, registry),
+          ),
         }),
       );
     }
@@ -319,31 +220,16 @@ const foldInputs = (
       string,
       unknown
     >;
-    const cmdRev = typeof command["revision"] === "number" ? command["revision"] : 1;
-    activate(cmdRev);
+    activate(typeof command["revision"] === "number" ? command["revision"] : 1);
     const stamped: Record<string, unknown> = {
       id: `e${i + 1}`,
       ts: NOW,
       author: "user",
       ...(Object.hasOwn(props, "revision") ? { revision: 1 } : {}),
+      ...command,
     };
-    if (kind === "activation") {
-      log.push(
-        toEventRecord({
-          ...stamped,
-          seq: log.length + 1,
-          attention: false,
-          replaced: replacedRecord(parsed, registry, cmdRev, log),
-          ...command,
-        }),
-      );
-      continue;
-    }
-    const prepared = overCurrentWords(log, { ...stamped, ...command });
-    const admitted = admitEvent(view, log, prepared, { now: NOW });
-    if (Result.isFailure(admitted)) {
-      return Result.fail(admitted.failure);
-    }
+    const admitted = admitEvent(view, log, stamped, { now: NOW });
+    if (Result.isFailure(admitted)) return Result.fail(admitted.failure);
     log.push(admitted.success);
   }
 
@@ -351,20 +237,50 @@ const foldInputs = (
   activate(activeRevision);
 
   const revisions = new Map<number, LoadedRevision>();
-  for (const rev of sortedRevs) {
-    const reading = createSourceReading(parsed.get(rev)!, registry);
-    revisions.set(rev, makeLoadedRevision(rev, htmlByRev.get(rev)!, reading));
+  for (const [rev, html] of entries) {
+    revisions.set(rev, {
+      revision: rev,
+      name: `r${rev}-${"0".repeat(16)}`,
+      activatedAt: NOW,
+      htmlRelPath: `revisions/r${rev}.html`,
+      executable: "0".repeat(64),
+      artifact: {
+        html: new TextEncoder().encode(html),
+        resources: new Map(),
+        packages: [],
+        hasLayerPackages: true,
+        manifestBytes: new Uint8Array(),
+        digest: `sha256:${"0".repeat(16)}`,
+      },
+      reading: createSourceReading(parsed.get(rev)!, registry),
+    });
   }
 
-  return Result.succeed({
+  const work = workState(
+    "page",
+    log,
+    revisions.get(activeRevision)!.reading,
     activeRevision,
-    allRevisions: new Set(sortedRevs),
-    revisions,
-    events: log,
-    registry,
-    data,
     presence,
-    taken: log.length + 1,
+    NOW,
+  );
+  return Result.succeed({
+    reading: buildServedReading({
+      now: NOW,
+      taken: log.length + 1,
+      activeRevision,
+      events: log,
+      allRevisions: new Set(sortedRevs),
+      revisions,
+      work,
+      data,
+      files: {},
+      presence,
+      viewRevision: options.viewRevision,
+    }),
+    registry,
+    presence,
+    eventCount: log.length,
   });
 };
 
@@ -388,37 +304,16 @@ const QUESTION: Readonly<Record<string, unknown>> = {
 // owed a reply and an own task the agent has in hand are in Tasks.
 const BOTH_SIDES: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   { kind: "comment", text: "Weekly?" },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e1",
-    responds: "e1",
-    text: "Weekly or daily?",
-    question: true,
-  },
+  reply("e1", "Weekly or daily?", { responds: "e1", question: true }),
   { kind: "comment", text: "Tighten this." },
   { kind: "comment", text: "Rebuild the chart." },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
+  reply("e4", "On it after CI.", {
     session: "served-records",
-    parent: "e4",
     responds: "e4",
-    text: "On it after CI.",
     task: { title: "Rebuild the chart" },
-  },
+  }),
   { kind: "comment", text: "Retitle it." },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e6",
-    responds: "e6",
-    failure: "turn_failed",
-    text: "No answer is coming.",
-  },
+  reply("e6", "No answer is coming.", { responds: "e6", failure: "turn_failed" }),
   {
     kind: "action",
     widget: "ship",
@@ -456,62 +351,31 @@ const SUGGESTION_PAGE = leafPage(
 
 const SUGGESTED: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   { kind: "comment", text: "Refill less often?" },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e1",
-    responds: "e1",
-    text: "Suggested a rule above.",
-  },
+  reply("e1", "Suggested a rule above.", { responds: "e1" }),
 ];
 
 // A comment the user rewrote twice.
 const REWRITTEN_TWICE: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   { kind: "comment", text: "Chart 2024." },
-  { kind: "edit", message: "e1", text: "Chart 2025." },
-  { kind: "edit", message: "e1", text: "Chart 2026." },
+  { kind: "edit", message: "e1", base: "e1", text: "Chart 2025." },
+  { kind: "edit", message: "e1", base: "e2", text: "Chart 2026." },
 ];
 
 // A reaction the agent answered, the user's own reaction on that answer, and the
 // agent's answer to it.
 const ANSWERED_REACTION: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   { kind: "comment", emoji: "❌" },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e1",
-    text: "Which part?",
-  },
+  reply("e1", "Which part?"),
   { kind: "reply", parent: "e2", emoji: "👍" },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e3",
-    text: "Keeping it.",
-  },
+  reply("e3", "Keeping it."),
 ];
 
 // A reply the user sent in a thread, and the agent's answer to it.
 const ANSWERED_REPLY: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   { kind: "comment", text: "Too long?" },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e1",
-    text: "Which part?",
-  },
+  reply("e1", "Which part?"),
   { kind: "reply", parent: "e2", text: "The rollout section." },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    parent: "e3",
-    text: "Cutting it.",
-  },
+  reply("e3", "Cutting it."),
 ];
 
 const WORK_LISTS_PAGE = leafPage(
@@ -575,15 +439,7 @@ const TAIL_LOG: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     session: "served-records",
     turn: "turn-1",
   },
-  {
-    kind: "reply",
-    author: "agent",
-    agent: "Agent",
-    session: "served-records",
-    parent: "e3",
-    responds: "e3",
-    text: "Red alone, then.",
-  },
+  reply("e3", "Red alone, then.", { session: "served-records", responds: "e3" }),
   {
     kind: "action",
     widget: "kinds",
@@ -603,7 +459,6 @@ const questionValueCases = () => {
     options: {
       readonly unit?: string;
       readonly body?: string;
-      readonly attrs?: string;
       readonly initial?: unknown;
       readonly actions?: ReadonlyArray<readonly [string, Record<string, unknown>]>;
       readonly answered?: boolean;
@@ -612,7 +467,6 @@ const questionValueCases = () => {
   ): void => {
     const unit = options.unit ?? "widget";
     const body = options.body ?? "";
-    const attrs = options.attrs ?? "";
     const initial = options.initial ?? null;
     const actions = options.actions ?? [];
     const answered = options.answered ?? false;
@@ -622,14 +476,14 @@ const questionValueCases = () => {
       unit,
       ...(record !== null ? { record } : {}),
     };
-    const markup = `<lf-value id="owner" ${attrs}>${body}</lf-value>`;
     const registry: ComposedRegistry = {
       ...EMPTY_COMPOSED_REGISTRY,
-      "lf-value": {
-        verbs: { set: spec },
-      },
+      "lf-value": { verbs: { set: spec } },
     };
-    const source = createSourceReading(parseSourceDocument(markup), registry);
+    const source = createSourceReading(
+      parseSourceDocument(`<lf-value id="owner" >${body}</lf-value>`),
+      registry,
+    );
     const held = new Map<string, ProjectedEntry>();
     const entries: Array<Record<string, unknown>> = [];
 
@@ -645,7 +499,7 @@ const questionValueCases = () => {
         verb: "set",
         detail,
       };
-      let standing: EventMap["action"] = event as unknown as EventMap["action"];
+      let standing = event as unknown as EventMap["action"];
       if (restated.length > 0) {
         const admitted = {
           ...event,
@@ -696,13 +550,11 @@ const questionValueCases = () => {
     const state: Record<string, unknown> = { value: initial };
     if (unit !== "widget") {
       state["units"] = {};
-      if (record !== null && record.kind === "position") {
+      if (record?.kind === "position") {
         const ranks: Record<string, string> = {};
-        const initialContainers = (initial ?? {}) as Record<
-          string,
-          ReadonlyArray<string>
-        >;
-        for (const parts of Object.values(initialContainers)) {
+        for (const parts of Object.values(
+          (initial ?? {}) as Record<string, ReadonlyArray<string>>,
+        )) {
           for (let idx = 0; idx < parts.length; idx++) {
             ranks[parts[idx]!] = authoredRank(idx);
           }
@@ -816,30 +668,18 @@ const stateDefinitionCases = () =>
     same: entry.same,
   }));
 
-const toServedProvenance = (p: PayloadProvenance): ServedProvenance => ({
-  ...(p.path !== undefined ? { path: p.path } : {}),
-  ...(p.commit !== undefined ? { commit: p.commit } : {}),
-  ...(p.dirty !== undefined ? { dirty: p.dirty } : {}),
-  ...(p.committed !== undefined ? { committed: p.committed } : {}),
-  ...(p.installed !== undefined ? { installed: p.installed } : {}),
-});
-
 const build = Effect.gen(function* () {
   const pathService = yield* Path.Path;
   const root = yield* pluginRoot();
   const packages = yield* readLayerPackages({ packages: [] }, root);
-  const composed = yield* composePageFromSnapshots({
+  const { registry: defaultLayer } = yield* composePageFromSnapshots({
     packages,
     packageNames: [],
     pageRegistryPath: "page/registry.json",
     pageWidgets: [],
     layerPath: pathService.join(root, LAYER_FILE),
   });
-  const defaultLayer = composed.registry;
-  const producer: ServedProvenance = toServedProvenance(
-    yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))),
-  );
-  const tailStore: TailStore = yield* makeTailStore();
+  const tailStore = yield* makeTailStore();
 
   const servedReading = (
     documents: string | Readonly<Record<number, string>>,
@@ -847,31 +687,9 @@ const build = Effect.gen(function* () {
     options: FoldOptions = {},
   ): Effect.Effect<ServedReading | ServedTail, EventRefusedError> =>
     Effect.gen(function* () {
-      const folded = yield* Effect.fromResult(
-        foldInputs(defaultLayer, documents, events, options),
+      const { reading } = yield* Effect.fromResult(
+        fold(defaultLayer, documents, events, options),
       );
-      const activeLoaded = folded.revisions.get(folded.activeRevision)!;
-      const work = workState(
-        "page",
-        folded.events,
-        activeLoaded.reading,
-        folded.activeRevision,
-        folded.presence,
-        NOW,
-      );
-      const reading = buildServedReading({
-        now: NOW,
-        taken: folded.taken,
-        activeRevision: folded.activeRevision,
-        events: folded.events,
-        allRevisions: folded.allRevisions,
-        revisions: folded.revisions,
-        work,
-        data: folded.data,
-        files: {},
-        presence: folded.presence,
-        viewRevision: options.viewRevision,
-      });
       return (yield* tailStore.formatDelivery(
         reading as unknown as Readonly<Record<string, unknown>>,
         { heldBasis: options.held },
@@ -879,52 +697,20 @@ const build = Effect.gen(function* () {
     });
 
   const servedAnswer = (
-    documents: string | Readonly<Record<number, string>>,
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
-    options: FoldOptions = {},
   ): Effect.Effect<ServedState, EventRefusedError> =>
     Effect.gen(function* () {
-      const folded = yield* Effect.fromResult(
-        foldInputs(defaultLayer, documents, events, options),
+      const { reading, registry, presence, eventCount } = yield* Effect.fromResult(
+        fold(defaultLayer, PAGE, events),
       );
-      const activeLoaded = folded.revisions.get(folded.activeRevision)!;
-      const work = workState(
-        "page",
-        folded.events,
-        activeLoaded.reading,
-        folded.activeRevision,
-        folded.presence,
-        NOW,
-      );
-      const shown =
-        options.viewRevision !== undefined &&
-        folded.allRevisions.has(options.viewRevision)
-          ? options.viewRevision
-          : folded.activeRevision;
-      const reading = buildServedReading({
-        now: NOW,
-        taken: folded.taken,
-        activeRevision: folded.activeRevision,
-        events: folded.events,
-        allRevisions: folded.allRevisions,
-        revisions: folded.revisions,
-        work,
-        data: folded.data,
-        files: {},
-        presence: folded.presence,
-        viewRevision: shown,
-      });
       const state: ServedState = {
         layer: {
-          packages: folded.registry.$layer.packages,
-          identity: folded.registry.$layer.identity!,
-          producer,
+          packages: registry.$layer.packages,
+          identity: registry.$layer.identity!,
+          producer: {},
         },
         ...reading,
-        reading: joinReading(
-          `fold-${folded.events.length}`,
-          presenceFingerprint(folded.presence),
-        ),
+        reading: joinReading(`fold-${eventCount}`, presenceFingerprint(presence)),
       };
       return (yield* tailStore.formatDelivery(
         state as unknown as Readonly<Record<string, unknown>>,
@@ -934,16 +720,12 @@ const build = Effect.gen(function* () {
   const servedSummary = (events: ReadonlyArray<Readonly<Record<string, unknown>>>) =>
     Effect.gen(function* () {
       const state = (yield* servedReading(PAGE, events)) as ServedReading;
-      const views = Object.values(state.browser!.views);
-      if (views.length !== 1) {
-        throw new Error(`Expected 1 view, got ${views.length}`);
-      }
-      const view = views[0]!;
+      const [view] = Object.values(state.browser!.views);
       return {
-        threads: view.thread.threads,
+        threads: view!.thread.threads,
         workflows: state.workflows,
-        questions: view.questions,
-        tasks: view.tasks,
+        questions: view!.questions,
+        tasks: view!.tasks,
       };
     });
 
@@ -953,49 +735,45 @@ const build = Effect.gen(function* () {
       2: "Rewritten words.",
       3: "Rewritten words.",
     };
-    const documents: Record<number, string> = {};
-    for (const [revKey, value] of Object.entries(authored)) {
-      const rev = Number(revKey);
-      documents[rev] = leafPage(
-        "Gesture sequence",
-        `<lf-draft id="draft-ops"${rev === 2 ? " restated" : ""}><pre>${value}</pre></lf-draft>`,
-      );
-    }
-    const edits = ["First edit.", "Second edit.", "Authored words."];
-    const commands: Array<Record<string, unknown>> = edits.map((value, idx) => ({
-      kind: "action",
-      widget: "draft-ops",
-      verb: "edit",
-      detail: { value },
-      answered: true,
-      attempt: `sequence-edit-${String(idx + 1).padStart(3, "0")}`,
-    }));
+    const documents = Object.fromEntries(
+      Object.entries(authored).map(([rev, value]) => [
+        Number(rev),
+        leafPage(
+          "Gesture sequence",
+          `<lf-draft id="draft-ops"${Number(rev) === 2 ? " restated" : ""}><pre>${value}</pre></lf-draft>`,
+        ),
+      ]),
+    ) as Record<number, string>;
     const withdrawal: Record<string, unknown> = {
       kind: "undo",
       undoes: "e3",
       answered: true,
       attempt: "sequence-undo-003",
     };
-    commands.push(withdrawal);
-    for (const revision of [2, 3]) {
-      commands.push({
+    const commands: Array<Record<string, unknown>> = [
+      ...["First edit.", "Second edit.", "Authored words."].map((value, idx) => ({
+        kind: "action",
+        widget: "draft-ops",
+        verb: "edit",
+        detail: { value },
+        answered: true,
+        attempt: `sequence-edit-${String(idx + 1).padStart(3, "0")}`,
+      })),
+      withdrawal,
+      ...[2, 3].map((revision) => ({
         kind: "version",
         author: "agent",
         version: revision - 1,
         revision,
         text: revision === 2 ? "Rewrote the draft" : "Unrelated edit",
         ...(revision === 2 ? { restated: ["draft-ops"] } : {}),
-      });
-    }
+      })),
+    ];
 
-    const sliceDocs = (maxRev: number): Record<number, string> => {
-      const subset: Record<number, string> = {};
-      for (const [revKey, html] of Object.entries(documents)) {
-        const rev = Number(revKey);
-        if (rev <= maxRev) subset[rev] = html;
-      }
-      return subset;
-    };
+    const sliceDocs = (maxRev: number): Record<number, string> =>
+      Object.fromEntries(
+        Object.entries(documents).filter(([rev]) => Number(rev) <= maxRev),
+      );
 
     const states: Array<ServedReading | ServedTail> = [];
     for (const [through, revision] of [
@@ -1020,11 +798,11 @@ const build = Effect.gen(function* () {
     const duplicateResult = yield* Effect.result(
       servedReading({ 1: documents[1]! }, [...commands.slice(0, 4), duplicate]),
     );
-    if (Result.isSuccess(duplicateResult)) {
-      throw new Error("The duplicate undo must be refused");
-    }
-    if (duplicateResult.failure.finding.code !== "withdrawn-event") {
-      throw duplicateResult.failure;
+    if (
+      Result.isSuccess(duplicateResult) ||
+      duplicateResult.failure.finding.code !== "withdrawn-event"
+    ) {
+      throw new Error("The duplicate undo must be refused with withdrawn-event");
     }
 
     return {
@@ -1038,6 +816,34 @@ const build = Effect.gen(function* () {
   });
 
   const tailCases = Effect.gen(function* () {
+    const tailCase = (
+      name: string,
+      page: string,
+      heldEvents: ReadonlyArray<Readonly<Record<string, unknown>>>,
+      nextEvents: ReadonlyArray<Readonly<Record<string, unknown>>>,
+      options: {
+        readonly heldOptions?: FoldOptions;
+        readonly nextOptions?: FoldOptions;
+      } = {},
+    ) =>
+      Effect.gen(function* () {
+        const held = (yield* servedReading(
+          page,
+          heldEvents,
+          options.heldOptions,
+        )) as ServedReading;
+        const key = held.browser!.basis.key!;
+        const tail = yield* servedReading(page, nextEvents, {
+          ...options.nextOptions,
+          held: key,
+        });
+        if (!("since" in tail)) {
+          throw new Error(`Expected tail patch for case: ${name}`);
+        }
+        const whole = yield* servedReading(page, nextEvents, options.nextOptions);
+        return { name, held, tail, whole };
+      });
+
     const exchange: Array<Readonly<Record<string, unknown>>> = [
       ...TAIL_LOG.slice(0, 3),
       ...Array.from({ length: 6 }, (_, at) =>
@@ -1064,22 +870,11 @@ const build = Effect.gen(function* () {
         UNCLAIMED,
       ],
     ] as const) {
-      const reading = (yield* servedReading(
-        TAIL_PAGE,
-        log.slice(0, heldAt),
-      )) as ServedReading;
-      const key = reading.browser!.basis.key!;
-      const tail = yield* servedReading(TAIL_PAGE, log.slice(0, through), {
-        presence,
-        held: key,
-      });
-      if (!("since" in tail)) {
-        throw new Error(`Expected tail patch for case: ${name}`);
-      }
-      const whole = yield* servedReading(TAIL_PAGE, log.slice(0, through), {
-        presence,
-      });
-      cases.push({ name, held: reading, tail, whole });
+      cases.push(
+        yield* tailCase(name, TAIL_PAGE, log.slice(0, heldAt), log.slice(0, through), {
+          nextOptions: { presence },
+        }),
+      );
     }
 
     const valueAskRegistry: ComposedRegistry = {
@@ -1096,15 +891,9 @@ const build = Effect.gen(function* () {
           required: ["id"],
         },
         content: "none",
-        awaits: {
-          when: { active: [true] },
-          value: "set",
-        },
+        awaits: { when: { active: [true] }, value: "set" },
         verbs: {
-          set: {
-            unit: "widget",
-            record: { kind: "value", attr: "value" },
-          },
+          set: { unit: "widget", record: { kind: "value", attr: "value" } },
         },
       },
     };
@@ -1114,6 +903,8 @@ const build = Effect.gen(function* () {
       ["false, then 0", [false, 0]],
       ['[], then [""]', [[], [""]]],
       ["{}, then __proto__", [{}, protoObj]],
+      ["__proto__, then {}", [protoObj, {}]],
+      ["constructor, then {}", [{ constructor: 1 }, {}]],
     ] as const) {
       const sets = values.map((value) => ({
         kind: "action",
@@ -1122,77 +913,45 @@ const build = Effect.gen(function* () {
         detail: { value },
         answered: true,
       }));
-      const reading = (yield* servedReading(typed, sets.slice(0, 1), {
-        registry: valueAskRegistry,
-      })) as ServedReading;
-      const key = reading.browser!.basis.key!;
-      const tail = yield* servedReading(typed, sets, {
-        registry: valueAskRegistry,
-        held: key,
-      });
-      if (!("since" in tail)) {
-        throw new Error(`Expected tail patch for case: ${name}`);
-      }
-      const whole = yield* servedReading(typed, sets, {
-        registry: valueAskRegistry,
-      });
-      cases.push({ name, held: reading, tail, whole });
+      cases.push(
+        yield* tailCase(name, typed, sets.slice(0, 1), sets, {
+          heldOptions: { registry: valueAskRegistry },
+          nextOptions: { registry: valueAskRegistry },
+        }),
+      );
     }
 
-    const heldData = servedData(
-      {
-        rewritten: ["run-1", "Before.\n"],
-        cleared: ["run-2", "Gone.\n"],
-        still: ["run-3", "Unmoved.\n"],
-      },
-      "text-document",
+    cases.push(
+      yield* tailCase("data sources written", TAIL_PAGE, TAIL_LOG, TAIL_LOG, {
+        heldOptions: {
+          data: servedData(
+            {
+              rewritten: ["run-1", "Before.\n"],
+              cleared: ["run-2", "Gone.\n"],
+              still: ["run-3", "Unmoved.\n"],
+            },
+            "text-document",
+          ),
+        },
+        nextOptions: {
+          data: servedData(
+            {
+              rewritten: ["run-4", "After.\n"],
+              still: ["run-3", "Unmoved.\n"],
+              set: ["run-5", "New.\n"],
+            },
+            "text-document",
+          ),
+        },
+      }),
     );
-    const nextData = servedData(
-      {
-        rewritten: ["run-4", "After.\n"],
-        still: ["run-3", "Unmoved.\n"],
-        set: ["run-5", "New.\n"],
-      },
-      "text-document",
-    );
-    const reading = (yield* servedReading(TAIL_PAGE, TAIL_LOG, {
-      data: heldData,
-    })) as ServedReading;
-    const key = reading.browser!.basis.key!;
-    const tail = yield* servedReading(TAIL_PAGE, TAIL_LOG, {
-      data: nextData,
-      held: key,
-    });
-    if (!("since" in tail)) {
-      throw new Error("Expected tail patch for case: data sources written");
-    }
-    const whole = yield* servedReading(TAIL_PAGE, TAIL_LOG, { data: nextData });
-    cases.push({ name: "data sources written", held: reading, tail, whole });
 
     return cases;
   });
 
-  const servedQuestionRow = Effect.gen(function* () {
-    const state = (yield* servedReading(WORK_LISTS_PAGE, BOTH_SIDES)) as ServedReading;
-    const row = state.browser!.views["1"]!.work_lists.questions.find(
-      (item) => item.kind === "question" && item.thread === null,
-    );
-    if (row === undefined) {
-      throw new Error("Expected a page-level widget question row");
-    }
-    return row;
-  });
-
   const records = yield* servedSummary([
     { kind: "comment", text: "Is the second step right?" },
-    {
-      kind: "reply",
-      author: "agent",
-      agent: "Agent",
-      parent: "e1",
-      responds: "e1",
-      text: "Yes.",
-    },
+    reply("e1", "Yes.", { responds: "e1" }),
     { kind: "read", messages: [{ message: "e2", version: "e2" }] },
     { kind: "comment", text: "And the third?" },
   ]);
@@ -1201,45 +960,46 @@ const build = Effect.gen(function* () {
 
   const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
     .example;
+  const workListsState = (yield* servedReading(
+    WORK_LISTS_PAGE,
+    BOTH_SIDES,
+  )) as ServedReading;
+  const questionRow = workListsState.browser!.views["1"]!.work_lists.questions.find(
+    (item) => item.kind === "question" && item.thread === null,
+  );
+  if (questionRow === undefined) {
+    throw new Error("Expected a page-level widget question row");
+  }
 
   return {
     question_values: questionValueCases(),
     thread: threadsById["e1"],
     workflow: workflowsById["e4"],
-    state: yield* servedAnswer(PAGE),
+    state: yield* servedAnswer(),
     activity: ((yield* servedReading(PAGE, [], { presence: HELD })) as ServedReading)
       .activity,
     gestures: yield* gestureSequence,
     tails: yield* tailCases,
-    question_row: yield* servedQuestionRow,
+    question_row: questionRow,
     state_definitions: stateDefinitionCases(),
     readings: {
       "thread move owes nothing": yield* servedSummary([
         { kind: "comment", text: "Lay the feeder work out on a board." },
-        {
-          kind: "reply",
-          author: "agent",
-          agent: "Agent",
-          parent: "e1",
+        reply("e1", `Here is the board. Which card goes first?\n\n${boardExample}`, {
           responds: "e1",
-          text: `Here is the board. Which card goes first?\n\n${boardExample}`,
           question: true,
-        },
+        }),
         {
           kind: "action",
           widget: "feeder-board",
           verb: "move",
-          detail: {
-            unit: "card-baffle",
-            value: "col-doing",
-            rank: "0i",
-          },
+          detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
         },
       ]),
       "rewritten twice": yield* servedSummary(REWRITTEN_TWICE),
       "a reply answered": yield* servedSummary(ANSWERED_REPLY),
       "a reaction answered": yield* servedSummary(ANSWERED_REACTION),
-      question: yield* servedAnswer(PAGE, [QUESTION]),
+      question: yield* servedAnswer([QUESTION]),
       "work lists on both sides": yield* servedReading(WORK_LISTS_PAGE, BOTH_SIDES, {
         presence: HELD,
       }),
@@ -1292,25 +1052,15 @@ const build = Effect.gen(function* () {
           answered: true,
         },
         { kind: "comment", text: "Rebuild the chart." },
-        {
-          kind: "reply",
-          author: "agent",
-          agent: "Agent",
+        reply("e2", "Rebuilding it.", {
           session: "served-records",
-          parent: "e2",
           responds: "e2",
-          text: "Rebuilding it.",
           task: { title: "Rebuild the chart" },
-        },
-        {
-          kind: "reply",
-          author: "agent",
-          agent: "Agent",
+        }),
+        reply("e2", "And checking the colours.", {
           session: "served-records",
-          parent: "e2",
-          text: "And checking the colours.",
           task: { title: "Check the colours" },
-        },
+        }),
         {
           kind: "task_status",
           author: "agent",

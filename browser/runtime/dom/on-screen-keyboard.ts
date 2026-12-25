@@ -66,19 +66,18 @@ export function watchOnScreenKeyboard() {
   const follow = () => {
     const { right, bottom } = layoutWindow();
     const height = windowHeight();
+    const typing = registry.get(typingAtom);
     up = height < bottom;
     // A tap on a control moves focus to it before its click, which has to find it where
     // it was. A press as the keyboard goes brings nothing back.
-    stands =
-      up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
+    stands = up && (typing || (stands && registry.get(clickOwedAtom)));
     cancelAnimation(frame);
     if (stands) frame = nextAnimation(follow);
     // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
     // if the bar Safari draws over the page there covered nothing. So the least height
     // since the keyboard came up holds until it goes or the window turns.
     least = up && right === across ? Math.min(least, height) : height;
-    whole =
-      right === across && registry.get(typingAtom) ? Math.max(whole, bottom) : bottom;
+    whole = right === across && typing ? Math.max(whole, bottom) : bottom;
     across = right;
     setAboveKeyboard(stands ? least : Infinity, up && !stands);
     state(

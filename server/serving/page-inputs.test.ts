@@ -125,6 +125,40 @@ describe("server/serving/page-inputs", () => {
     );
   });
 
+  it("tells the last of two writes a moment apart", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-pair-" });
+          const log = pathService.join(dir, "events.jsonl");
+          yield* fs.writeFileString(log, "");
+          const feed = yield* openWatchFeed({ pageDirs: [dir] });
+          const writeTwice = `
+            const fs = require("node:fs");
+            fs.appendFileSync(${JSON.stringify(log)}, "a");
+            const next = performance.now() + 0.7;
+            while (performance.now() < next);
+            fs.appendFileSync(${JSON.stringify(log)}, "b");`;
+          for (const written of [2, 4, 6, 8, 10]) {
+            yield* spawner.spawn(
+              ChildProcess.make(process.execPath, ["--no-install", "-e", writeTwice], {
+                stdin: "ignore",
+              }),
+            );
+            let read = 0;
+            while (read < written) {
+              yield* feed.awaitChange();
+              read = Number((yield* fs.stat(log)).size);
+            }
+          }
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("arms watchers before reading so concurrent writes never miss, while ignoring drafts and observations", async () => {
     await Effect.runPromise(
       Effect.scoped(

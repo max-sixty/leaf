@@ -85,6 +85,13 @@ const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
 const WATCH_ARM_SETTLE: Duration.Duration = Duration.millis(15);
 
 /**
+ * How long a change waits before it is told. On Linux, Bun reports nothing for a write
+ * within 2 ms of the last one it reported to the same file (oven-sh/bun#45954), so a
+ * reading taken at once can miss the last write of a burst for good.
+ */
+const WATCH_BURST_SETTLE: Duration.Duration = Duration.millis(5);
+
+/**
  * Whether an absolute path under (or enclosing) `pageDir` is a relevant page
  * input (`UNWATCHED` files, staged temp files, and deep non-tree subpaths are
  * ignored). Pass `{ includeDrafts: true }` for browser watchers that also track
@@ -299,7 +306,10 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
                     }
                   }
                 }
-                yield* Queue.offer(queue, undefined);
+                yield* Queue.offer(queue, undefined).pipe(
+                  Effect.delay(WATCH_BURST_SETTLE),
+                  Effect.forkIn(parentScope),
+                );
               }),
             ),
             Effect.provideService(FileSystem.FileSystem, fs),

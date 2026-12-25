@@ -736,6 +736,7 @@ lf-orders-shards.hover .now {
 
 /* ---- The agent's panel -------------------------------------------------------------- */
 .ask-all {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--lane);
   align-items: center;
@@ -748,6 +749,13 @@ lf-orders-shards.hover .now {
 }
 .ask-all .ask {
   opacity: 1;
+}
+/* The box looks like a field, so a press anywhere in it is a press on its button. */
+.ask-all .ask::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  cursor: pointer;
 }
 .agent-does {
   display: grid;

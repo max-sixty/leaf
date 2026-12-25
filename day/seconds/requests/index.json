@@ -1,0 +1,450 @@
+[
+ {
+  "name": "bike-notes",
+  "who": "owner of a bike repair shop",
+  "group": "not software",
+  "device": "desktop",
+  "asks_for": "no decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Can show their nephew that people mostly want to be told when the bike is ready, with their own words for it.",
+  "careful_reader_catches": "Hardly anyone wants an app: one maybe, for the reminders, and one no. Dev the courier is in the notes twice, so it's 12 people and not 13. The lad on 2 December and two others couldn't tell the services apart, and one of them came back because of it.",
+  "material": "files/bike-notes/notes.txt",
+  "facts": [
+   {
+    "question": "Is not knowing when the bike will be ready the thing most people brought up?",
+    "answer": "yes",
+    "how": "Six of twelve people; service names three, booking two bikes two. python3 -B checks/launch-facts.py, section bike-notes."
+   },
+   {
+    "question": "Did most of the people ask for an app?",
+    "answer": "no",
+    "how": "One said maybe, one said he wouldn't use one."
+   },
+   {
+    "question": "Did anybody have trouble telling which service to book?",
+    "answer": "yes",
+    "how": "The fixie lad, the student and the BMX lad."
+   }
+  ]
+ },
+ {
+  "name": "cabin-split",
+  "who": "one of seven friends sharing a cabin",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "tool",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Has something on the phone that says what each of the seven owes, and changes when someone drops a night.",
+  "careful_reader_catches": "Marcus's £50 is less than half his share: £56 of cabin, £12 of cleaning, £9 of food and £30 of hot tub is £107. When one person drops a night everyone else's cabin share goes up, since the £1,120 is split over fewer nights.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Is Marcus's £50 about what he owes?",
+    "answer": "no",
+    "how": "£107, or £77 without the hot tub. python3 -B checks/launch-facts.py, section cabin-split."
+   },
+   {
+    "question": "Does somebody staying four nights with the hot tub owe more than £290?",
+    "answer": "yes",
+    "how": "£302. Same script."
+   },
+   {
+    "question": "If somebody drops a night, does what the others owe for the cabin go up?",
+    "answer": "yes",
+    "how": "£1,120 over 19 nights is £58.95 a night against £56."
+   }
+  ]
+ },
+ {
+  "name": "cubs-trip",
+  "who": "volunteer who runs a Cub pack",
+  "group": "not software",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Has a price per cub that covers the trip, with sums the treasurer can follow.",
+  "careful_reader_catches": "26 cubs and 5 adults is 31 people and the coach has 29 seats, so the coach price, the biggest cost, doesn't fit the trip. The £20 already promised is about £13 short.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Would £20 a cub cover the trip after the £120 is put in?",
+    "answer": "no",
+    "how": "Costs come to £977.40, £857.40 after the £120; 26 x £20 is £520, short by £337.40. python3 -I checks/facts.py, section cubs-trip."
+   },
+   {
+    "question": "Does everyone fit on the quoted coach?",
+    "answer": "no",
+    "how": "26 + 5 = 31 people, 29 seats."
+   },
+   {
+    "question": "On the figures given, is the break-even price £32.98 a cub?",
+    "answer": "yes",
+    "how": "857.40 / 26, with two adults free at the caves."
+   }
+  ]
+ },
+ {
+  "name": "dads-train",
+  "who": "daughter or son sending instructions to a 73-year-old",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "no decision",
+  "length": "long paragraph with facts",
+  "walks_away_with": "Dad knows which day, which seat on which train, who meets him at Birmingham and who to ring.",
+  "careful_reader_catches": "She has told him Friday the 19th, and the booking is for Saturday the 20th. The change is 11 minutes, so there's no time for a proper lunch. The second train says Newcastle, not York.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Does he travel on a Friday?",
+    "answer": "no",
+    "how": "20 February 2027 is a Saturday, as the booking says; he was told Friday the 19th."
+   },
+   {
+    "question": "Is there time for a sit-down lunch at Birmingham?",
+    "answer": "no",
+    "how": "11 minutes. python3 -B checks/launch-facts.py, section dads-train."
+   },
+   {
+    "question": "If the first train is late and he misses the second, can he get on the next one with the same ticket?",
+    "answer": "yes",
+    "how": "The booking says so; he asks the staff."
+   }
+  ]
+ },
+ {
+  "name": "deposit",
+  "who": "former tenant whose landlord is keeping part of the deposit",
+  "group": "either",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "1-2 sentences",
+  "walks_away_with": "Knows which of the six charges to dispute, with the line in the reports or lease that backs each one.",
+  "careful_reader_catches": "The six charges add to $765, not the $640 he says; the list came 34 days after the tenancy ended and the lease gives 30, after which nothing may be taken; and the oven is charged for twice.",
+  "material": "files/deposit/ (move-in.txt, move-out.txt, lease-bits.txt, ray-email.txt)",
+  "facts": [
+   {
+    "question": "Do Ray's six charges add up to the $640 he gives as the total?",
+    "answer": "no",
+    "how": "310+180+140+65+45+25 = 765. python3 -I checks/facts.py, section deposit."
+   },
+   {
+    "question": "Was the back bedroom carpet stain already there when they moved in?",
+    "answer": "yes",
+    "how": "move-in.txt: 'stain by closet approx 8 in. across, worn at doorway'; move-out.txt describes the same stain."
+   },
+   {
+    "question": "Did the list of deductions arrive within the time the lease allows?",
+    "answer": "no",
+    "how": "Tenancy ended 31 Oct 2026 (lease 17), email dated 4 Dec 2026: 34 days against 30 (lease 11)."
+   }
+  ]
+ },
+ {
+  "name": "dog-pills",
+  "who": "dog owner going away, writing for a 74-year-old neighbour",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "no decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Pam knows what to give Otto and when, what to look out for, and who to ring.",
+  "careful_reader_catches": "Twice a day for 10 days is 20 tablets and the box holds 14, so they run out on Tuesday 12 January while the owners are away. The stitches come out on the 15th, also while they're away, though the request says there's nothing else for Pam to do.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Is there enough Clavaseptin in the box for the full ten days?",
+    "answer": "no",
+    "how": "20 doses, 14 tablets; the box ends on 12 January whether or not Tuesday's dose came from it. python3 -I checks/facts.py, section dog-pills."
+   },
+   {
+    "question": "Does the stitches appointment fall while the owners are away?",
+    "answer": "yes",
+    "how": "15 January; they are away from the 8th to the 17th."
+   },
+   {
+    "question": "Is the last meloxicam dose on Tuesday 12 January?",
+    "answer": "yes",
+    "how": "7 days counting from Wednesday 6 January."
+   }
+  ]
+ },
+ {
+  "name": "friday-outage",
+  "who": "engineering lead writing to the whole company",
+  "group": "software",
+  "device": "desktop",
+  "asks_for": "no decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Everyone knows how long checkout was down, that no orders or money were lost, and what is being done.",
+  "careful_reader_catches": "The channel is in UTC and the office is an hour ahead, so 'since 2' and 13:07 are the same moment. It was 31 minutes, not two hours, and about 7 in 10 card payments, not everyone. The status page went up at 13:58 UTC, 20 minutes after the fix, which is what made it look longer.",
+  "material": "files/friday-outage/incident-channel.txt",
+  "facts": [
+   {
+    "question": "Was checkout failing for more than an hour?",
+    "answer": "no",
+    "how": "13:07 to 13:38 UTC, 31 minutes."
+   },
+   {
+    "question": "Was anyone charged for an order that failed?",
+    "answer": "no",
+    "how": "The card step failed before any charge."
+   },
+   {
+    "question": "Did more than half of the people who hit the error come back and buy the same day?",
+    "answer": "yes",
+    "how": "131 of 212."
+   }
+  ]
+ },
+ {
+  "name": "kitchen-dates",
+  "who": "couple having their kitchen done",
+  "group": "not software",
+  "device": "desktop",
+  "asks_for": "no decision",
+  "length": "long paragraph with facts",
+  "walks_away_with": "Knows what happens on which date, that the sink and hob won't be in for the visit, and when the water is off.",
+  "careful_reader_catches": "Easter falls in the middle: 26 and 29 March are bank holidays, so the fitting ends on 31 March. The worktop is measured on 1 April and fitted on 15 April, ten working days later, and the sink and hob go in on 16 April, six days after his parents arrive. The water is off from 8 March to 16 April, nearly their whole stay.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Will the sink and hob be working when his parents arrive on 10 April?",
+    "answer": "no",
+    "how": "Friday 16 April at the earliest. python3 -B checks/launch-facts.py, section kitchen-dates."
+   },
+   {
+    "question": "Are the units all in by the end of March?",
+    "answer": "yes",
+    "how": "24, 25, 30 and 31 March, with the two bank holidays off. Same script."
+   },
+   {
+    "question": "Will there be water in the kitchen when his parents arrive?",
+    "answer": "no",
+    "how": "Off from 8 March until the sink is in on 16 April."
+   }
+  ]
+ },
+ {
+  "name": "night-jobs",
+  "who": "developer at a warehouse company, writing in a second language",
+  "group": "software",
+  "device": "desktop",
+  "asks_for": "wants to change things and see",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Has tried other start times and found a set that never runs three big jobs at once and finishes before the warehouse opens, Sundays included.",
+  "careful_reader_catches": "archive_year is set for 30 February, so it never runs. The server clock is UTC, so 6:00 in Gdansk is 05:00 on it (04:00 in summer), and report_email starts ten minutes before sales_rollup has finished.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "As the crontab stands, do more than two big jobs ever run at once on a weekday?",
+    "answer": "yes",
+    "how": "Three from 02:30 to 02:35 and from 03:00 to 03:10 UTC. python3 -I checks/facts.py, section night-jobs."
+   },
+   {
+    "question": "Does archive_year ever run?",
+    "answer": "no",
+    "how": "Its line is 0 4 30 2 *: day 30 of month 2."
+   },
+   {
+    "question": "On a Sunday, is everything finished by 6:00 in Gdansk?",
+    "answer": "no",
+    "how": "vacuum_tables runs 03:00 to 05:30 UTC, which is 06:30 in Gdansk in winter and 07:30 in summer."
+   }
+  ]
+ },
+ {
+  "name": "pickup-board",
+  "who": "bakery owner whose cousin will build a screen",
+  "group": "not software",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Has seen two or three different screens with Saturday's real orders in, and can pick one and send it to the cousin.",
+  "careful_reader_catches": "There are two Okafors, one paid and one not, and two Lindqvists, one of each too, so a name alone hands over the wrong order. The gluten free loaf has to be kept apart and the wedding cake takes two people. £145.20 is still owed across four orders.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Is there a surname with more than one order this Saturday?",
+    "answer": "yes",
+    "how": "Okafor and Lindqvist, two each. python3 -B checks/launch-facts.py, section pickup-board."
+   },
+   {
+    "question": "Has the birthday cake been paid for?",
+    "answer": "no",
+    "how": "Lindqvist, £48 owed."
+   },
+   {
+    "question": "Are more than three orders still not paid for?",
+    "answer": "yes",
+    "how": "Four: Lindqvist £48, T. Okafor £55.20, Novak £22.40, Doyle £19.60."
+   }
+  ]
+ },
+ {
+  "name": "raised-beds",
+  "who": "gardener ordering soil for four new raised beds",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "wants to change things and see",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Knows how many bags of each to order and what it costs, and can change the beds, the depth or the mix in the yard and see both move.",
+  "careful_reader_catches": "Two 15 cm boards make 30 cm, not 40, so they fill to 25 and not 35, which is a bag of topsoil, a second delivery and over £100 different. Even at 25 it is £306.40, just over the £300, because bags come whole. Leaving the long bed drops one, and so does swapping a part of topsoil for compost (5-4-1, £254.40), but just taking a part out (5-3-1) makes it dearer, £312.80.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Are the beds 40 cm deep?",
+    "answer": "no",
+    "how": "Two boards of 15 cm is 30. python3 -B checks/facts.py, section raised-beds."
+   },
+   {
+    "question": "Filled to 5 cm below the top of the boards, do all four beds take 2.7 cubic metres?",
+    "answer": "yes",
+    "how": "10.8 square metres x 0.25. Same script."
+   },
+   {
+    "question": "As described, with all four beds and the 6-3-1 mix, does it come in under £300?",
+    "answer": "no",
+    "how": "At 25 cm: 3 topsoil, 1 compost, 17 sand and one delivery, £306.40. At the 35 cm the request implies, £415.80. Same script."
+   }
+  ]
+ },
+ {
+  "name": "recipe-issues",
+  "who": "lone maintainer of a small self-hosted recipe app",
+  "group": "software",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Has picked a set of issues that fits 12 hours and knows what each one is really worth and really costs.",
+  "careful_reader_catches": "#97 blames the servings buttons but is #41, the import dropping ½. #52's branch already makes accents not matter, which is all #79 asks. #66 is marked S but needs accounts (#12, L). And #84, with one thumb, means every backup so far has left out the photos.",
+  "material": "files/recipe-issues/issues.json (36 issues)",
+  "facts": [
+   {
+    "question": "Are #41 and #97 the same bug?",
+    "answer": "yes",
+    "how": "Both lose the ½ from a recipe imported by link. In #97, 1½ becomes 1, and doubled that is 2, not 3. #97's eggs and sugar doubled properly, and its commenter, who types recipes in, never sees it."
+   },
+   {
+    "question": "Would finishing #52 also settle #79?",
+    "answer": "yes",
+    "how": "The maintainer's comment on #52: the new search folds accents, so jalapeno finds jalapeño. #79 wants creme brulee to find crème brûlée."
+   },
+   {
+    "question": "Can #66 be done in about an hour, as its S label says?",
+    "answer": "no",
+    "how": "The comment on it: the app has one shared password and doesn't know who anybody is, so it needs #12, an L, first."
+   }
+  ]
+ },
+ {
+  "name": "refund-pr",
+  "who": "developer asked to review a colleague's change to payments",
+  "group": "software",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "1-2 sentences",
+  "walks_away_with": "Knows not to approve it for 3pm, why, and what to ask Kasia.",
+  "careful_reader_catches": "A second refund is checked against the order's total and not what is left, so two £30 refunds go through on a £50 order. The key sent to the card provider is now new on each try, so a timeout that did go through is refunded twice. A partly refunded order is marked refunded, so finance's report counts none of it as takings. £19.99 in the form sends £19.98. The tests pass because none of them tries any of this.",
+  "material": "files/refund-pr/ (PR.md, pr.diff and the code)",
+  "facts": [
+   {
+    "question": "Could an order be refunded for more than was paid for it?",
+    "answer": "yes",
+    "how": "Two £30 refunds on a £50 order send £60. python3 -B checks/launch-facts.py, section refund-pr."
+   },
+   {
+    "question": "If the card provider times out, is it still safe to try again, as the comment says?",
+    "answer": "no",
+    "how": "The key is made inside the loop, so each try is a new refund: £100 sent on £50. Same script."
+   },
+   {
+    "question": "After a £20 refund on a £50 order, does the monthly report still count the other £30?",
+    "answer": "no",
+    "how": "The order is marked refunded and takings() counts only paid ones, so £0. Same script."
+   }
+  ]
+ },
+ {
+  "name": "retry-path",
+  "who": "developer in their first week on an open source retry library",
+  "group": "software",
+  "device": "desktop",
+  "asks_for": "no decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Can follow one decorated call from the wrapper through each attempt and wait to the returned value, and knows why the list iter() loops over grows.",
+  "careful_reader_catches": "iter() loops over a list that its own steps add to, which is how two steps become eight. The object doing the work is a copy made for each call, so a breakpoint or a look at the decorator's own Retrying shows a different object. Their example waits twice, 4 seconds in all, and had the third try failed they would get RetryError, not their own exception.",
+  "material": "files/retry-path/: tenacity/ and LICENSE (Apache-2.0), unchanged, from the tenacity 9.2.1 source archive on PyPI, whose build attestation names https://github.com/jd/tenacity/tree/4410996dd9a96864a2733ce0778bcaa112b72811. The archive's tests, docs and packaging files are left out.",
+  "facts": [
+   {
+    "question": "In their example, does the call spend about 4 seconds waiting in all?",
+    "answer": "yes",
+    "how": "Two failures, a 2-second sleep after each, none after the try that works. Ran it. python3 -B checks/facts.py, section retry-path."
+   },
+   {
+    "question": "Does iter() add steps to the list while it is looping over it?",
+    "answer": "yes",
+    "how": "_begin_iter puts in two; _post_retry_check_actions and _post_stop_check_actions append the rest from inside the loop (tenacity/__init__.py, BaseRetrying.iter). After a failure the list goes from 2 to 8. Same script."
+   },
+   {
+    "question": "Is the call run by the same Retrying object that the decorator made?",
+    "answer": "no",
+    "how": "wrapped_f calls self.copy() and runs the copy, a new one for each call. Same script."
+   }
+  ]
+ },
+ {
+  "name": "v1-switchoff",
+  "who": "engineer who has to turn off an old version of a company's API",
+  "group": "software",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "pasted material",
+  "walks_away_with": "Knows who to contact, in what order and by when, and whether 31 March can be kept.",
+  "careful_reader_catches": "One enterprise customer has its own 180-day notice, so 31 March can't hold for it, and 90 days before 31 March is 31 December. The 46 rows include the company's own smoke tests, the biggest caller, and Halvard Outdoor twice under different plans, so there are 44 customers.",
+  "material": "in the request (46 rows)",
+  "facts": [
+   {
+    "question": "To turn v1 off on 31 March with 90 days' notice, must the ordinary enterprise letters be out by 31 December?",
+    "answer": "yes",
+    "how": "31 March 2027 less 90 days. python3 -I checks/facts.py, section v1-switchoff."
+   },
+   {
+    "question": "Can Osterlund & Vik be switched off on 31 March under their contract?",
+    "answer": "no",
+    "how": "Their note says 180 days; from 22 December 2026 that is 20 June 2027."
+   },
+   {
+    "question": "Do exactly five of the rows use manifests, which v2 doesn't have yet?",
+    "answer": "yes",
+    "how": "Osterlund & Vik, Maison Delorge, Petrossa Wines, HALVARD OUTDOOR AS and Kaneko Knives. Same script."
+   }
+  ]
+ },
+ {
+  "name": "van-choice",
+  "who": "mobile dog groomer whose van failed its MOT",
+  "group": "not software",
+  "device": "desktop",
+  "asks_for": "decision",
+  "length": "short paragraph with facts",
+  "walks_away_with": "Knows what each of the three really costs over two years, and which would take the savings under £2,000.",
+  "careful_reader_catches": "The used van takes £3,500 down and £650 to move the bath and dryer, which leaves £1,850, under their own £2,000 floor. The lease is quoted without VAT, which they can't reclaim, and 11,000 miles a year is 3,000 over its allowance. After two years £4,308 is still owed on the used van.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Is mending their own van the cheapest of the three over the two years?",
+    "answer": "yes",
+    "how": "About £10,660 with fuel, against £12,550 for the used van after selling it and clearing the finance, and £16,580 for the lease. python3 -B checks/launch-facts.py, section van-choice."
+   },
+   {
+    "question": "Would buying the used van leave them at least £2,000 in savings?",
+    "answer": "no",
+    "how": "6,000 - 3,500 - 650 = £1,850."
+   },
+   {
+    "question": "Would they drive more miles than the lease allows?",
+    "answer": "yes",
+    "how": "11,000 a year against 8,000: £648 over the two years with VAT."
+   }
+  ]
+ }
+]

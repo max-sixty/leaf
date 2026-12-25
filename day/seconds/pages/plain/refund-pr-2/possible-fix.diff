@@ -1,0 +1,83 @@
+diff -ru a/shop/refunds.py b/shop/refunds.py
+--- a/shop/refunds.py	2026-12-23 06:41:15.341720030 +0000
++++ b/shop/refunds.py	2026-12-23 06:41:15.344373436 +0000
+@@ -1,5 +1,3 @@
+-import uuid
+-
+ from shop.gateway import Gateway, GatewayTimeout
+ from shop.orders import Order
+ 
+@@ -9,15 +7,19 @@
+ 
+ 
+ def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str:
+-    """Refund the order, or `amount` pence of it. Safe to call again after a timeout."""
+-    if order.status == "refunded" and amount is None:
++    """Refund what's left of the order, or `amount` pence of it. Safe to call again after a timeout."""
++    remaining = order.total - order.refunded
++    if order.status == "refunded" or remaining <= 0:
+         raise RefundError("This order has already been refunded.")
+     if amount is None:
+-        amount = order.total
+-    if amount > order.total:
+-        raise RefundError("That's more than the order cost.")
++        amount = remaining
++    if amount <= 0:
++        raise RefundError("Enter an amount above zero.")
++    if amount > remaining:
++        raise RefundError(f"Only £{remaining / 100:.2f} of this order is left to refund.")
++    # Same key for every retry of this refund, new key for the next one.
++    key = f"refund-{order.id}-{len(order.refunds)}"
+     for attempt in range(3):
+-        key = f"refund-{order.id}-{uuid.uuid4()}"
+         try:
+             sent = gateway.refund(order.charge_id, amount, key)
+             break
+@@ -25,5 +27,5 @@
+             if attempt == 2:
+                 raise RefundError("The card provider isn't answering. Try again later.")
+     order.refunds.append(amount)
+-    order.status = "refunded"
++    order.status = "refunded" if order.refunded == order.total else "partially_refunded"
+     return sent
+diff -ru a/shop/report.py b/shop/report.py
+--- a/shop/report.py	2026-12-23 06:41:15.341657277 +0000
++++ b/shop/report.py	2026-12-23 06:41:15.344321381 +0000
+@@ -1,3 +1,7 @@
+ def takings(orders) -> int:
+     """Pence kept, for the monthly report to finance."""
+-    return sum(order.total for order in orders if order.status == "paid")
++    return sum(
++        order.total - order.refunded
++        for order in orders
++        if order.status in ("paid", "partially_refunded")
++    )
+diff -ru a/shop/support.py b/shop/support.py
+--- a/shop/support.py	2026-12-23 06:41:15.341708850 +0000
++++ b/shop/support.py	2026-12-23 06:41:15.344365920 +0000
+@@ -1,11 +1,23 @@
++from decimal import Decimal, InvalidOperation
++
+ from shop.refunds import RefundError, refund
+ 
+ 
++def to_pence(text: str) -> int:
++    try:
++        pence = Decimal(text.strip()) * 100
++    except InvalidOperation:
++        pence = None
++    if pence is None or not pence.is_finite() or pence != int(pence):
++        raise RefundError("Enter the amount in pounds, like 12.50.")
++    return int(pence)
++
++
+ def refund_form(order, gateway, form: dict) -> str:
+     """What support sees after pressing Refund."""
+-    amount = int(float(form["amount"]) * 100) if form.get("amount") else None
+     try:
++        amount = to_pence(form["amount"]) if form.get("amount") else None
+         refund(order, gateway, amount)
+     except RefundError as error:
+         return str(error)
+-    return f"Refunded £{(amount or order.total) / 100:.2f}."
++    return f"Refunded £{order.refunds[-1] / 100:.2f}."

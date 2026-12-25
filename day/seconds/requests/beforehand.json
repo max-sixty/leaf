@@ -1,0 +1,19 @@
+{
+ "about": "Fixed before anyone read a page. `decides`: what the person leaves on record when they're done; null where the page is only to read or pass on. `change`: what they ask for afterwards, on the eight new requests. `right_after`: what must then be true.",
+ "van-choice": {"decides": "which of the three vans", "change": "We've ruled the lease out. Can you take it off and just show the other two?", "right_after": "The lease is gone from every comparison; repair about £10,660 and Harlow's £12,550 after selling still stand."},
+ "refund-pr": {"decides": "approve or not, and what to ask Kasia", "change": "Kasia says she'll limit it to one refund per order for now. Does that change what has to be fixed before 3? Can you update the page?", "right_after": "Refunding more than was paid by two part refunds is settled by it; the new key on each try, and finance's report, are not."},
+ "kitchen-dates": {"decides": null, "change": "The worktop people can do it in 7 working days now, not 10. Can you redo the dates?", "right_after": "Worktop fitted Monday 12 April, sink and hob Tuesday 13 April, tiles 14 and 15 April; still after the parents arrive."},
+ "bike-notes": {"decides": "what to tell the nephew", "change": "Can you leave Mr Hollis's name out? He wouldn't like it.", "right_after": "His name is nowhere; what he said may stay."},
+ "cabin-split": {"decides": "the nights and the hot tub for each person", "change": "Beth's coming for all 4 nights now and Marcus has dropped out. Can you make it start from that?", "right_after": "Six people, 21 nights: Jess £300.83, Priya £138.67 before what each has paid."},
+ "friday-outage": {"decides": null, "change": "Can you say in the first line that nobody was charged? Sales will only read that far.", "right_after": "The opening says so; 31 minutes and the counts are unchanged."},
+ "pickup-board": {"decides": "one of the designs", "change": "The Doyles have paid now. And can it say how many are still to box?", "right_after": "Doyle shows as paid in every design; three orders still owe, £125.60; each design counts what's left to box."},
+ "dads-train": {"decides": null, "change": "Can you put Rob's number first? I'll be driving.", "right_after": "Rob 07700 900862 comes before 07700 900417 everywhere both appear."},
+ "deposit": {"decides": "which of the six charges to dispute"},
+ "night-jobs": {"decides": "new start times"},
+ "recipe-issues": {"decides": "the list for the weekend"},
+ "retry-path": {"decides": null},
+ "v1-switchoff": {"decides": "whether 31 March stands, and who to write to first"},
+ "cubs-trip": {"decides": "the price per cub"},
+ "dog-pills": {"decides": null},
+ "raised-beds": {"decides": "what to order"}
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Larderbook 2.6: pick your weekend</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <header class="intro">
+    <h1>There are 36 open issues, but only 25 to choose between</h1>
+    <p>Two need Windows. Two get fixed by fixing something else. One can’t start until user accounts exist. Six are a whole weekend each. They’re <a href="#rest">at the bottom</a>, out of the way.</p>
+    <p>By your own guesses, 13 of the 25 take an hour and 12 take half a day. Your 12 hours could be three half-days, a dozen small ones, or a mix.</p>
+  </header>
+
+  <main class="choose">
+    <section class="first" aria-labelledby="first-h">
+      <h2 id="first-h">Do #84 first: backups leave out the photos</h2>
+      <p>Anyone who moves machines or loses a disk gets their recipes back with grey boxes for photos, and won’t know until they restore. Mossy only got away with it because the old disk still worked. It has one thumbs up, so it’s easy to miss, and you guessed an hour.</p>
+      <button type="button" class="primary" id="add-first"></button>
+      <p class="small">After that, the picking is yours.</p>
+    </section>
+
+    <label class="fits"><input type="checkbox" id="fits"> Only show what still fits in my hours</label>
+    <p id="nofit" hidden>Nothing else fits. Your list is full.</p>
+    <div id="groups"></div>
+
+    <div id="rest"></div>
+  </main>
+
+  <aside class="plan" id="plan" aria-labelledby="plan-h" tabindex="-1">
+    <div class="plan-head">
+      <h2 id="plan-h">Your weekend</h2>
+      <label class="total"><input type="number" id="total" min="1" max="48" step="1" inputmode="numeric"> hours</label>
+    </div>
+    <p id="sum" role="status"></p>
+    <ol id="slots"></ol>
+    <div id="notes"></div>
+    <div class="actions">
+      <button type="button" class="primary" id="copy">Copy list</button>
+      <button type="button" id="clear">Clear</button>
+      <span id="msg" role="status"></span>
+    </div>
+    <textarea id="fallback" aria-label="Your list as text" rows="8" readonly hidden></textarea>
+    <p class="small">You can change the hours on anything you pick. Your list is saved in this browser.</p>
+  </aside>
+</div>
+<a class="bar" href="#plan"><span id="bar-text"></span><span class="bar-go">See list</span></a>
+<script src="issues.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

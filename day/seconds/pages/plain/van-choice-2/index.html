@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Repair, buy or lease: the van over two years</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <h1>Repair the van. It’s about £1,900 cheaper than buying the one at Harlow’s.</h1>
+  <p class="lead">Over two years the repair costs £10,662, clutch included. Harlow’s comes to £12,546 and the lease to £16,577. The repair leaves £3,660 of your savings on day one. Harlow’s deal as offered takes you below £2,000.</p>
+  <p class="lead">That holds as long as your van doesn’t need more than about £1,900 of other work in the two years. Get the garage’s view on that before you say yes.</p>
+</header>
+
+<section aria-labelledby="h-cost">
+  <h2 id="h-cost">What each one costs over two years</h2>
+  <p>Everything you’d pay for 22,000 miles, less anything you’d get back for a van.</p>
+  <ul class="legend" id="legend"></ul>
+  <div id="cost" class="bars"></div>
+  <p class="note">Harlow’s assumes you sell it for £6,500 after two years and pay off the £4,308 still owed. Settling early normally earns an interest rebate, perhaps £350 here, which would bring it to about £12,200. It still comes second.</p>
+</section>
+
+<section aria-labelledby="h-save">
+  <h2 id="h-save">What’s left of your £6,000</h2>
+  <p>Harlow’s asks for £3,500 down and you’d pay £650 to move the bath and dryer. That leaves £1,850, which is £150 under your limit.</p>
+  <label class="check"><input type="checkbox" id="annual"> Also pay a full year’s insurance and road tax from savings</label>
+  <div id="save" class="bars save"></div>
+  <p class="note" id="savenote" aria-live="polite"></p>
+</section>
+
+<section aria-labelledby="h-live">
+  <h2 id="h-live">What you’d live with</h2>
+  <div class="scroll"><table class="live">
+    <thead><tr><td></td><th scope="col">Repair</th><th scope="col">Harlow’s</th><th scope="col">Lease</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Average monthly bills<small>Payments, diesel, insurance, tax</small></th><td>£314</td><td>£441</td><td>£573</td></tr>
+      <tr><th scope="row">One-off bills later</th><td>£780 clutch</td><td>None known</td><td>£648 extra miles</td></tr>
+      <tr><th scope="row">After two years</th><td>No van value, nothing owed</td><td>£6,500 van, up to £4,308 owed</td><td>Van goes back</td></tr>
+    </tbody>
+  </table></div>
+  <p>The repair’s weak spot is the end: you’ll need another van and have nothing to trade in. Putting the £127 a month you save against Harlow’s into a van fund would give you about £3,050 by then, on top of your savings.</p>
+</section>
+
+<section aria-labelledby="h-miss">
+  <h2 id="h-miss">What you’re missing</h2>
+  <dl>
+    <div><dt>The lease is £346.80 a month, not £289</dt><dd>You can’t claim the VAT back. It adds £1,676 across the 29 payments.</dd></div>
+    <div><dt>You’d go over the lease mileage</dt><dd>11,000 miles a year is 3,000 over the limit. That’s £648 with VAT over two years.</dd></div>
+    <div><dt>A leased van may not allow a bath</dt><dd>Fitting it could mean drilling the floor and sides. You’d need written permission, and could be charged for the holes when it goes back.</dd></div>
+    <div><dt>The bath and dryer have to move again</dt><dd>With the repair or the lease, you’re paying roughly another £650 when the two years are up. If you keep the Harlow’s van, you don’t. Count that and the repair’s lead drops to about £1,230.</dd></div>
+    <div><dt>Days off the road cost you too</dt><dd>None of the totals include lost bookings. Ask how long each option takes, including refitting the bath.</dd></div>
+    <div><dt>A used van breaks down as well</dt><dd>I’ve put nothing in for repairs, servicing or tyres on any van, beyond your quote and the clutch. Harlow’s van needs a warranty and a look at its MOT history.</dd></div>
+    <div><dt>Tax relief could shrink the gaps</dt><dd>Repairs, lease payments and a van purchase are treated differently for tax. Ask whoever does your return. These figures are all before tax.</dd></div>
+  </dl>
+</section>
+
+<section aria-labelledby="h-try">
+  <h2 id="h-try">What would change the answer</h2>
+  <p>Move these to test the guesses.</p>
+  <div class="try">
+    <div class="controls">
+      <label for="extra">Extra repairs or lost bookings, your van <output id="o-extra"></output></label>
+      <input type="range" id="extra" min="0" max="4000" step="100" value="0">
+      <label for="resale">What Harlow’s van sells for in two years <output id="o-resale"></output></label>
+      <input type="range" id="resale" min="2000" max="10000" step="100" value="6500">
+      <label for="miles">Miles a year <output id="o-miles"></output></label>
+      <input type="range" id="miles" min="5000" max="25000" step="500" value="11000">
+      <label for="diesel">Diesel, per litre <output id="o-diesel"></output></label>
+      <input type="range" id="diesel" min="1.2" max="2" step="0.01" value="1.42">
+      <button type="button" id="reset">Back to your figures</button>
+    </div>
+    <div class="result">
+      <p id="verdict" aria-live="polite"></p>
+      <table><tbody id="res"></tbody></table>
+    </div>
+  </div>
+  <p>On their own, it takes £1,900 of extra repairs, or Harlow’s van selling for £8,400, to put Harlow’s in front.</p>
+</section>
+
+<section aria-labelledby="h-call">
+  <h2 id="h-call">Before you decide on Thursday night</h2>
+  <p>Thursday is Christmas Eve, so ring in the morning in case they shut early.</p>
+  <h3>The garage</h3>
+  <ul>
+    <li>Is £2,340 a fixed price in writing, with VAT and the retest included?</li>
+    <li>What else is on the MOT sheet as an advisory, and what would you expect to go in the next two years? Is there serious rust?</li>
+    <li>Is it cheaper to do the clutch now, while it’s in? And when would I get it back?</li>
+  </ul>
+  <h3>Harlow’s, if you’re still tempted</h3>
+  <ul>
+    <li>Can the deposit be £3,350? That keeps you at £2,000 and adds roughly £4 a month.</li>
+    <li>Is my £600 on top of the £3,500, or part of it? I’ve taken it as on top. If it’s part of it, you’d pay £2,900 and be left with £2,450.</li>
+    <li>Is there a final lump sum, and what would it cost to settle after two years?</li>
+  </ul>
+  <h3>How to decide</h3>
+  <p>If the garage puts the price in writing and doesn’t expect other big work, repair it. If they warn of another £1,900 or more, go back to Harlow’s and get the deposit down. I’d drop the lease either way: it costs £4,030 more than Harlow’s and leaves you with no van.</p>
+</section>
+
+<section aria-labelledby="h-sums">
+  <h2 id="h-sums">The sums</h2>
+  <div class="scroll"><table class="sums">
+    <thead><tr><th scope="col">Over two years</th><th scope="col">Repair</th><th scope="col">Harlow’s</th><th scope="col">Lease</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Repair now</th><td>£2,340</td><td>–</td><td>–</td></tr>
+      <tr><th scope="row">Clutch</th><td>£780</td><td>–</td><td>–</td></tr>
+      <tr><th scope="row">Deposit</th><td>–</td><td>£3,500</td><td>–</td></tr>
+      <tr><th scope="row">Payments<small>Harlow’s 24 × £179.50, lease 29 × £346.80</small></th><td>–</td><td>£4,308</td><td>£10,057</td></tr>
+      <tr><th scope="row">Finance still owed<small>24 × £179.50</small></th><td>–</td><td>£4,308</td><td>–</td></tr>
+      <tr><th scope="row">Extra miles<small>6,000 × 10.8p</small></th><td>–</td><td>–</td><td>£648</td></tr>
+      <tr><th scope="row">Moving the bath and dryer</th><td>–</td><td>£650</td><td>£650</td></tr>
+      <tr><th scope="row">Insurance</th><td>£1,780</td><td>£2,040</td><td>£2,040</td></tr>
+      <tr><th scope="row">Road tax</th><td>£690</td><td>£690</td><td>Included</td></tr>
+      <tr><th scope="row">Diesel<small>At 28, 40 and 42 mpg</small></th><td>£5,072</td><td>£3,550</td><td>£3,381</td></tr>
+      <tr><th scope="row">Money back for a van</th><td>£0</td><td>−£6,500</td><td>−£200</td></tr>
+    </tbody>
+    <tfoot><tr><th scope="row">Total</th><td>£10,662</td><td>£12,546</td><td>£16,577</td></tr></tfoot>
+  </table></div>
+  <p class="note">Lines are rounded to the nearest pound. The £600 for your van isn’t shown because it comes off Harlow’s price, so it’s already in the payments. Prices are held flat for both years. I’ve read “6 months up front then 23 more” as 29 payments in all.</p>
+</section>
+</main>
+<div id="tip" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

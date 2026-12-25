@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night jobs: try new start times</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Night jobs</h1>
+    <p id="verdict" role="status"></p>
+    <div class="actions">
+      <button type="button" id="loadCurrent">Your crontab now</button>
+      <button type="button" id="loadSuggested">Suggested plan</button>
+      <button type="button" id="undo" class="quiet">Undo</button>
+    </div>
+  </header>
+
+  <section aria-labelledby="hN">
+    <h2 id="hN">Which night</h2>
+    <div class="nights" id="nights"></div>
+  </section>
+
+  <section aria-labelledby="hT">
+    <div class="charthead">
+      <div>
+        <h2 id="hT">Timeline</h2>
+        <p class="hint">Drag a bar or type a start time. All times are UTC.</p>
+      </div>
+      <div class="stretch">
+        <label for="extra">If every job runs longer: <output id="extraOut" for="extra">+0%</output></label>
+        <input type="range" id="extra" min="0" max="50" step="5" value="0">
+      </div>
+    </div>
+    <div class="chart" id="chart"></div>
+    <div class="legend">
+      <span><i class="k big"></i>Big job</span>
+      <span><i class="k light"></i>Other job</span>
+      <span><i class="k over"></i>More than two big jobs</span>
+      <span><i class="k ghost"></i>Start time today</span>
+      <span><i class="k dl"></i>6:00 in Gdańsk</span>
+    </div>
+    <h3 id="probTitle"></h3>
+    <ul id="problems"></ul>
+  </section>
+
+  <section aria-labelledby="hC">
+    <div class="cronhead">
+      <h2 id="hC">Crontab for this plan</h2>
+      <button type="button" id="copy">Copy</button>
+    </div>
+    <p class="hint">Job names stand in for your real commands. This page does not change anything on the server.</p>
+    <div class="cron" id="cron"></div>
+    <textarea id="copyFallback" readonly hidden aria-label="Crontab text"></textarea>
+  </section>
+
+  <section aria-labelledby="hK">
+    <h2 id="hK">Check before you edit the real crontab</h2>
+    <dl>
+      <dt>Summer time</dt>
+      <dd>6:00 in Gdańsk is 05:00 UTC in winter but 04:00 UTC in summer. The next change to summer time is on Sunday 28 March 2027. If everything ends by 04:00 UTC, you need only one crontab for the whole year.</dd>
+      <dt>archive_year</dt>
+      <dd>The line says 30 February, so it has never started from cron. 28 February in the suggested plan is my guess: choose the date you want. The 120 minutes are also not from last week, and a first run may have several years to archive.</dd>
+      <dt>vacuum_tables</dt>
+      <dd>The suggested plan starts it on Saturday at 22:00 UTC, which is 23:00 in Gdańsk in winter and midnight in summer. The database must be quiet enough at that time. The day in cron changes from 0 to 6.</dd>
+      <dt>stock_recount</dt>
+      <dd>If the two killed runs are counted in the 70 minutes, a full run takes longer than that. Look at a complete run and correct the minutes in the timeline.</dd>
+      <dt>report_email</dt>
+      <dd>A fixed time only works while sales_rollup is on time. It is safer to start the report at the end of the sales_rollup line, with <code>&amp;&amp;</code>.</dd>
+      <dt>price_feed</dt>
+      <dd>It runs all day, so it is not counted for the 6:00 limit.</dd>
+    </dl>
+  </section>
+</main>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

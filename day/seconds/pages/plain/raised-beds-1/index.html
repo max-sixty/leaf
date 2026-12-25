@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soil order for the raised beds</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Soil order for the raised beds</h1>
+
+<div class="total" role="status" aria-atomic="true">
+  <div class="total-in">
+    <div class="money"><span id="sum"></span><span id="verdict"></span></div>
+    <div id="bags"></div>
+    <div id="versus"></div>
+  </div>
+</div>
+
+<main>
+  <div class="col">
+    <section aria-labelledby="h-beds">
+      <h2 id="h-beds">Which beds now?</h2>
+      <p class="hint">Tap a bed to leave it till spring.</p>
+      <div id="beds"></div>
+      <p id="spring" class="note" hidden></p>
+    </section>
+
+    <section aria-labelledby="h-depth">
+      <h2 id="h-depth">How deep?</h2>
+      <div class="step">
+        <button type="button" data-step="depth,-1" aria-label="1 cm shallower">−</button>
+        <div class="val"><b id="depth"></b><span id="gap"></span></div>
+        <button type="button" data-step="depth,1" aria-label="1 cm deeper">+</button>
+      </div>
+      <div class="note">
+        <p><b>Check this with a tape.</b> Two 15 cm boards make 30 cm, not 40, so this starts at 30. <span id="boardcost"></span></p>
+        <div class="seg" role="group" aria-label="Inside height of the beds">
+          <button type="button" data-box="30">Beds are 30 cm</button>
+          <button type="button" data-box="40">Beds are 40 cm</button>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-mix">
+      <h2 id="h-mix">What’s in the mix?</h2>
+      <p class="hint">Out of 10 parts. Compost makes up whatever you take out.</p>
+      <div id="mixbar" aria-hidden="true"></div>
+      <div class="step">
+        <button type="button" data-step="top,-1" aria-label="One part less topsoil">−</button>
+        <div class="val"><b id="top"></b><span>topsoil</span></div>
+        <button type="button" data-step="top,1" aria-label="One part more topsoil">+</button>
+      </div>
+      <div class="step">
+        <button type="button" data-step="sand,-1" aria-label="One part less sand">−</button>
+        <div class="val"><b id="sand"></b><span>sharp sand</span></div>
+        <button type="button" data-step="sand,1" aria-label="One part more sand">+</button>
+      </div>
+      <p class="rest"><b id="comp"></b> compost</p>
+      <p id="rich" class="note" hidden>More than half compost will sink a good bit as it rots down, so expect to top the beds up.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section aria-labelledby="h-order">
+      <h2 id="h-order">What to ask for</h2>
+      <p id="volume" class="hint"></p>
+      <ul id="order"></ul>
+      <p id="haul" class="note"></p>
+    </section>
+
+    <section aria-labelledby="h-each">
+      <h2 id="h-each">What each change does</h2>
+      <p class="hint">Each one on its own, against the full plan. Tap one to load it.</p>
+      <div id="options"></div>
+    </section>
+
+    <details>
+      <summary>Prices, barrows and budget</summary>
+      <p class="hint">Change these if the yard tells you something different. Prices are taken as including VAT, so ask.</p>
+      <div id="fields"></div>
+      <button type="button" id="restore" class="plain">Put the original numbers back</button>
+    </details>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

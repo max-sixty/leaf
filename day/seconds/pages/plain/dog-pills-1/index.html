@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0e4637">
+<title>Looking after Otto</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="i-box" viewBox="0 0 48 48"><path d="M5 17h32v22H5zM5 17l6-8h32l-6 8M43 9v22l-6 8"/><path d="M11 25h20M11 31h12"/></symbol>
+  <symbol id="i-tub" viewBox="0 0 48 48"><path d="M12 6h24v8H12zM14 14h20v24a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4z"/><path d="M14 21h20M14 34h20M19 27.5h10"/></symbol>
+  <symbol id="i-syringe" viewBox="0 0 48 48"><path d="M17 14h14v23l-4 3v5h-6v-5l-4-3zM24 14V4M18 4h12M13 14h22"/><path d="M17 20h5M17 26h5M17 32h5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 48 48"><path d="M4 24c5-8 12-12 20-12s15 4 20 12c-5 8-12 12-20 12S9 32 4 24z"/><circle cx="24" cy="24" r="6"/></symbol>
+  <symbol id="i-paw" viewBox="0 0 48 48"><path d="M24 24c6 0 11 6 11 11 0 4-3 6-6 5-3-1-7-1-10 0-3 1-6-1-6-5 0-5 5-11 11-11z"/><ellipse cx="9" cy="22" rx="3.5" ry="5"/><ellipse cx="18" cy="12" rx="3.5" ry="5"/><ellipse cx="30" cy="12" rx="3.5" ry="5"/><ellipse cx="39" cy="22" rx="3.5" ry="5"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 48 48"><circle cx="13" cy="37" r="6"/><circle cx="35" cy="37" r="6"/><path d="M16 32L32 5M32 32L16 5"/></symbol>
+</svg>
+
+<header>
+  <h1>Looking after Otto</h1>
+  <a href="#vets">Ring the vets</a>
+</header>
+
+<main>
+  <section id="day" aria-labelledby="day-title">
+    <div class="day-head">
+      <p id="day-when"></p>
+      <h2 id="day-title" tabindex="-1">What he has each day</h2>
+      <button id="to-today" type="button" hidden>Go back to today</button>
+    </div>
+    <div id="day-body">
+      <noscript><p class="note">The day-by-day list won’t show on this phone, but everything he has is under “Which medicine is which” below.</p></noscript>
+    </div>
+    <nav id="picker" aria-labelledby="picker-title" hidden>
+      <h3 id="picker-title">See another day</h3>
+      <div id="days"></div>
+      <p class="vet-date"><b>Friday 15th, 10.20am:</b> he’s due at the vets to have his stitches out.</p>
+    </nav>
+  </section>
+
+  <section id="vets" aria-labelledby="vets-title">
+    <h2 id="vets-title">Ring the vets if</h2>
+    <ul>
+      <li>his leg is <b>red, hot or weeping</b></li>
+      <li>he’s <b>sick or gets the runs</b>. Don’t give him any more meloxicam</li>
+      <li>you’ve missed a medicine, or can’t remember whether he’s had it</li>
+    </ul>
+    <a class="call" href="tel:01632960118"><span>Monday to Saturday, 8am to 7pm</span><strong>01632 960118</strong></a>
+    <a class="call" href="tel:01632960954"><span>Nights, and all day Sunday</span><strong>01632 960954</strong></a>
+  </section>
+
+  <section id="meds" aria-labelledby="meds-title">
+    <h2 id="meds-title">Which medicine is which</h2>
+    <p class="cheese-rule"><b>Tablets have to go in cheese.</b> He hides them in his cheek otherwise.</p>
+
+    <article>
+      <svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>
+      <div>
+        <h3>Clavaseptin 250mg</h3>
+        <p class="what">The box of tablets. Antibiotic.</p>
+        <p>1 tablet with his breakfast and 1 with his tea.</p>
+        <p><b>Last one:</b> breakfast on Friday 15th.</p>
+        <p>One box of 14 runs out on Tuesday 12th, and he needs to carry on after that. If there isn’t a second box, ring the vets for more.</p>
+      </div>
+    </article>
+    <article>
+      <svg class="icon" aria-hidden="true"><use href="#i-syringe"/></svg>
+      <div>
+        <h3>Meloxicam</h3>
+        <p class="what">The liquid, with a syringe. For pain and swelling.</p>
+        <p>Once a day with his breakfast. Fill the syringe up to the <b>24kg line</b>.</p>
+        <p><b>Last one:</b> breakfast on Tuesday 12th.</p>
+        <p>If he’s sick or gets the runs, stop giving it and ring the vets.</p>
+      </div>
+    </article>
+    <article>
+      <svg class="icon" aria-hidden="true"><use href="#i-tub"/></svg>
+      <div>
+        <h3>Gabapentin 100mg</h3>
+        <p class="what">The tub of tablets. For pain.</p>
+        <p><b>Up to and including Sunday 10th:</b> 1 tablet every 8 hours.</p>
+        <p><b>From Monday 11th:</b> only if he seems sore. 1 tablet, then at least 8 hours before another.</p>
+      </div>
+    </article>
+  </section>
+
+  <section id="rules" aria-labelledby="rules-title">
+    <h2 id="rules-title">All the time</h2>
+    <dl>
+      <div><dt>Cone on, day and night</dt><dd>Until his stitches are out on Friday 15th.</dd></div>
+      <div><dt>No stairs, no sofa</dt><dd>The whole time he’s with you.</dd></div>
+      <div><dt>Only short walks</dt><dd>On the lead, 5 minutes, 4 times a day.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<script src="script.js"></script>
+</body>
+</html>

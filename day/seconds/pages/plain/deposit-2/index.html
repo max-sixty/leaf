@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3B deposit: what to fight</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Ray is keeping $640. Three of his six charges don’t hold up.</h1>
+  <p class="lead">Fight those three and the refund goes from $810 to $1,240. His list also came four days late, and the lease says a late list means no deductions at all. That would be the full $1,450.</p>
+  <p>Go through the choices below together. The last section turns them into a reply to Ray. If he hasn’t heard by the end of the year, he’ll just mail the $810, so try to answer before then.</p>
+</header>
+
+<main>
+  <section id="late" class="item">
+    <h2>First, the late list</h2>
+    <dl class="dates">
+      <div><dt>Oct 31</dt><dd>Tenancy ended, keys back</dd></div>
+      <div><dt>Nov 30</dt><dd>Last day for Ray’s list (30 days)</dd></div>
+      <div><dt>Dec 4</dt><dd><mark>Ray’s list arrived, day 34</mark></dd></div>
+    </dl>
+    <blockquote>“A deduction that is not on a list sent within that time may not be taken.”<cite>Lease, section 11</cite></blockquote>
+    <p><strong>Suggestion: ask for all of it.</strong> The wording is plain, and Ray’s email apologizes for the delay. If he pushes back, the individual charges are your fallback, so decide those either way. The case for skipping it: some of the charges are fair, and he’s offered to be a reference.</p>
+    <p class="check">Check first: did he send either of you a list before Nov 30? There isn’t one in the folder.</p>
+    <fieldset data-id="late">
+      <legend class="sr">Use the late list?</legend>
+      <label><input type="radio" name="late" value="fight"><span>Ask for all $1,450</span></label>
+      <label><input type="radio" name="late" value="drop"><span>Only argue the charges</span></label>
+    </fieldset>
+  </section>
+
+  <h2 class="group">The six charges</h2>
+  <p class="sum-note">Ray’s lines add up to <strong>$765</strong>, not the $640 he wrote. The totals here use his lines, but never have him keeping more than $640. So the first $125 you knock off gains nothing. The reply doesn’t mention the slip, since he could answer by asking for the extra.</p>
+  <div id="items"></div>
+
+  <section id="reply" class="item">
+    <h2>Your reply to Ray</h2>
+    <div id="pending"></div>
+    <div id="ready" hidden>
+      <pre id="letter" tabindex="0" aria-label="Draft reply"></pre>
+      <button id="copy" type="button">Copy the reply</button> <span id="copied" role="status"></span>
+      <p>Add your mailing address where marked. If his check comes with “paid in full” or similar on it, look up your state’s rule before cashing it, because in some places that can settle the dispute.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>This is based only on the four files in the folder, including the typed-out parts of the lease. State deposit law may give you more, or change how the deadline works. The files don’t say which state you’re in, so I haven’t applied any.</p>
+    <button id="clear" type="button" class="plain">Clear all choices</button>
+    <p class="small">Choices are saved in this browser only.</p>
+  </footer>
+</main>
+
+<aside aria-label="Where you’ve got to">
+  <div aria-live="polite">
+    <p class="ask"><span id="ask-label"></span> <b id="ask"></b></p>
+    <p id="diff"></p>
+  </div>
+  <ol id="tally"></ol>
+</aside>
+</div>
+<noscript><p>This page needs JavaScript to show the charges.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>

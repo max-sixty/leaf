@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Saturday orders: three ways it could look</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="picker.css">
+<link rel="stylesheet" href="screens.css">
+</head>
+<body>
+<aside class="picker">
+  <h1>Saturday orders, three ways</h1>
+  <nav class="choices" aria-label="Pick a screen">
+    <button data-view="1"><b>1. One at a time</b><span>The next customer, very big. Everyone else down the side. Easiest to read from a step back.</span></button>
+    <button data-view="2"><b>2. The whole sheet</b><span>Your paper list with boxes to tick. The full morning in one look, but the smallest writing.</span></button>
+    <button data-view="3"><b>3. Boxing and till</b><span>Left side for whoever’s boxing, right side for whoever’s serving. Tap an order and it moves across.</span></button>
+  </nav>
+  <p class="pretend">It’s pretending to be 08.20. The orders are yours. Which ones are boxed or collected is made up. Tap anything to try it.</p>
+  <div class="tools">
+    <button id="full">Fill the screen</button>
+    <button id="reset">Start again</button>
+  </div>
+</aside>
+<main class="desk"><div class="ipad"><div class="fit"><div class="stage" id="stage"></div></div></div></main>
+<script src="app.js"></script>
+</body>
+</html>

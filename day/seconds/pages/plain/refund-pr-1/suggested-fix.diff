@@ -1,0 +1,158 @@
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -1,5 +1,3 @@
+-import uuid
+-
+ from shop.gateway import Gateway, GatewayTimeout
+ from shop.orders import Order
+ 
+@@ -10,14 +8,20 @@
+ 
+ def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str:
+     """Refund the order, or `amount` pence of it. Safe to call again after a timeout."""
+-    if order.status == "refunded" and amount is None:
++    remaining = order.total - order.refunded
++    if remaining <= 0:
+         raise RefundError("This order has already been refunded.")
+     if amount is None:
+-        amount = order.total
+-    if amount > order.total:
+-        raise RefundError("That's more than the order cost.")
++        amount = remaining
++    if amount <= 0:
++        raise RefundError("Enter an amount above zero.")
++    if amount > remaining:
++        raise RefundError(f"Only £{remaining / 100:.2f} is left to refund.")
++    # Same key until this refund is recorded, so a retry can't pay twice.
++    key = f"refund-{order.id}"
++    if order.refunds:
++        key += f"-{len(order.refunds) + 1}"
+     for attempt in range(3):
+-        key = f"refund-{order.id}-{uuid.uuid4()}"
+         try:
+             sent = gateway.refund(order.charge_id, amount, key)
+             break
+@@ -25,5 +29,6 @@
+             if attempt == 2:
+                 raise RefundError("The card provider isn't answering. Try again later.")
+     order.refunds.append(amount)
+-    order.status = "refunded"
++    if order.refunded == order.total:
++        order.status = "refunded"
+     return sent
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -1,3 +1,3 @@
+ def takings(orders) -> int:
+     """Pence kept, for the monthly report to finance."""
+-    return sum(order.total for order in orders if order.status == "paid")
++    return sum(order.total - order.refunded for order in orders if order.status == "paid")
+--- a/shop/support.py
++++ b/shop/support.py
+@@ -1,11 +1,25 @@
++from decimal import Decimal, InvalidOperation
++
+ from shop.refunds import RefundError, refund
+ 
+ 
+ def refund_form(order, gateway, form: dict) -> str:
+     """What support sees after pressing Refund."""
+-    amount = int(float(form["amount"]) * 100) if form.get("amount") else None
+     try:
+-        refund(order, gateway, amount)
++        refund(order, gateway, to_pence(form.get("amount")))
+     except RefundError as error:
+         return str(error)
+-    return f"Refunded £{(amount or order.total) / 100:.2f}."
++    return f"Refunded £{order.refunds[-1] / 100:.2f}."
++
++
++def to_pence(text: str | None) -> int | None:
++    """Pounds as typed, in pence. None if the box was left empty."""
++    if not text:
++        return None
++    try:
++        pence = Decimal(text) * 100
++        if pence == int(pence):
++            return int(pence)
++    except (InvalidOperation, ValueError, OverflowError):
++        pass
++    raise RefundError("Enter the amount in pounds, like 19.99.")
+--- a/tests/test_refunds.py
++++ b/tests/test_refunds.py
+@@ -1,8 +1,10 @@
+ import pytest
+ 
+-from shop.gateway import Gateway
++from shop.gateway import Gateway, GatewayTimeout
+ from shop.orders import Order
+ from shop.refunds import RefundError, refund
++from shop.report import takings
++from shop.support import refund_form
+ 
+ 
+ def order():
+@@ -34,3 +36,63 @@
+     gateway, o = Gateway(), order()
+     with pytest.raises(RefundError):
+         refund(o, gateway, 6000)
++
++
++class LostAnswers(Gateway):
++    """Makes the refund, but the first `lost` answers never arrive."""
++
++    def __init__(self, lost):
++        super().__init__()
++        self.lost = lost
++
++    def refund(self, *args):
++        key = super().refund(*args)
++        if self.lost:
++            self.lost -= 1
++            raise GatewayTimeout
++        return key
++
++
++@pytest.mark.parametrize("amount", [None, 2000])
++def test_timeout_pays_once(amount):
++    gateway, o = LostAnswers(1), order()
++    refund(o, gateway, amount)
++    assert gateway.sent("ch_1") == o.refunded == (amount or 5000)
++
++
++@pytest.mark.parametrize("amount", [None, 2000])
++def test_trying_again_after_giving_up_pays_once(amount):
++    gateway, o = LostAnswers(3), order()
++    with pytest.raises(RefundError):
++        refund(o, gateway, amount)
++    refund(o, gateway, amount)
++    assert gateway.sent("ch_1") == o.refunded == (amount or 5000)
++
++
++def test_refunds_cannot_add_up_to_more_than_the_order():
++    gateway, o = Gateway(), order()
++    refund(o, gateway, 3000)
++    with pytest.raises(RefundError):
++        refund(o, gateway, 3000)
++    refund(o, gateway)
++    assert gateway.sent("ch_1") == 5000
++    assert o.status == "refunded"
++
++
++def test_takings_keep_the_rest_of_a_partly_refunded_order():
++    o = order()
++    refund(o, Gateway(), 2000)
++    assert takings([o]) == 3000
++
++
++def test_form_sends_the_exact_pence():
++    gateway, o = Gateway(), order()
++    assert refund_form(o, gateway, {"amount": "19.99"}) == "Refunded £19.99."
++    assert gateway.sent("ch_1") == 1999
++
++
++@pytest.mark.parametrize("typed", ["0", "-5", "abc", "£20", "nan"])
++def test_form_refuses_bad_amounts(typed):
++    gateway, o = Gateway(), order()
++    assert refund_form(o, gateway, {"amount": typed}).startswith("Enter")
++    assert o.refunds == []

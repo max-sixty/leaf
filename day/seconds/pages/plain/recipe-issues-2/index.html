@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Larderbook 2.6 weekend</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <main>
+    <header>
+      <h1>Start with the photos that aren’t in the backup</h1>
+      <p>mossy moved to a new machine with Backup and Restore, and every photo came back as a grey box. The zip only has the database in it. Anyone else relying on that backup finds out the same way, and mossy was only fine because the old disk was still around.</p>
+      <p>It’s #84. It has one thumbs up, so it’s easy to scroll past. You guessed an hour, and that has to cover Restore putting the photos back too.</p>
+      <button class="primary" id="first" type="button"></button>
+      <p class="then">The rest of the weekend is yours to pick. Your 36 issues come down to 25 jobs that could fit, sorted below by what they’re about. Open a title to read the issue.</p>
+    </header>
+    <div id="groups"></div>
+    <section class="aside">
+      <h2>The other 11</h2>
+      <p>You can leave these alone this weekend.</p>
+      <div id="aside"></div>
+    </section>
+  </main>
+  <aside class="plan" id="weekend" aria-labelledby="ph" tabindex="-1">
+    <h2 id="ph">My weekend</h2>
+    <div class="strip" id="strip" aria-hidden="true"></div>
+    <div class="days" aria-hidden="true"><span>Saturday</span><span>Sunday, to lunch</span></div>
+    <p id="status" role="status"></p>
+    <div id="list"></div>
+    <p id="warn" class="warn" hidden></p>
+    <div class="acts">
+      <button class="primary" id="copy" type="button">Copy as a checklist</button>
+      <button id="clear" type="button">Clear</button>
+    </div>
+    <p id="copied" role="status"></p>
+    <textarea id="out" hidden readonly rows="8" aria-label="Checklist to copy"></textarea>
+  </aside>
+</div>
+<a class="bar" href="#weekend"><span id="bar"></span><b>My weekend</b></a>
+<script src="issues.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

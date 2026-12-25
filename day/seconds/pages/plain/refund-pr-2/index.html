@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partial refunds PR: review</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1d2327;--soft:#59646c;--line:#d8dee2;--tint:#f3f6f7;--bad:#b3261e;--link:#0b5cad;--add:#e5f4e9;--del:#fbe9e7;--btn:#1d2327;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#15191c;--ink:#e4e9ec;--soft:#a0abb2;--line:#343c42;--tint:#1e2428;--bad:#ff9a8f;--link:#82b9f5;--add:#183424;--del:#40201d;--btn:#e4e9ec;--btnink:#15191c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:800px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:34px;line-height:1.2;margin:0 0 16px;letter-spacing:-.01em}
+h2{font-size:24px;line-height:1.3;margin:56px 0 12px}
+h3{font-size:19px;line-height:1.35;margin:0 0 8px}
+p{margin:0 0 14px}
+a{color:var(--link)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
+ul,ol{padding-left:22px;margin:0 0 14px}li{margin-bottom:8px}
+.lead{font-size:19px}
+.msg{background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:20px 22px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px}
+.bar{display:flex;gap:14px;align-items:center;margin:0 0 12px}
+button{font:inherit;font-size:16px;font-weight:600;background:var(--btn);color:var(--btnink);border:0;border-radius:6px;padding:9px 16px;cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.prob{border-top:1px solid var(--line);padding:26px 0 14px;scroll-margin-top:12px}
+pre{background:var(--tint);border-radius:6px;padding:12px 14px;overflow-x:auto;margin:0 0 14px;line-height:1.5}
+.where{color:var(--soft);font-size:15px;margin-bottom:6px}
+.scroll{overflow-x:auto;margin:0 0 14px}
+table{border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}
+th{font-size:15px;color:var(--soft);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+.diff{border:1px solid var(--line);border-radius:6px;margin-top:10px}
+.diff table{font-size:15px;min-width:100%}
+.diff td{border:0;padding:1px 12px}.diff .note div{position:sticky;left:12px;width:min(700px,calc(100vw - 60px));padding:3px 0 9px;font-size:15px;line-height:1.4}
+.diff code{white-space:pre;font-size:13px}
+.diff .add td:first-child{background:var(--add)}.diff .del td:first-child{background:var(--del)}
+.diff .file td{background:var(--tint);font-weight:600;padding:8px 12px}.diff .hunk td{color:var(--soft)}
+@media(max-width:560px){main{padding:28px 16px 56px}h1{font-size:28px}.qa thead{display:none}.qa td{display:block;border:0;padding:0 0 6px}.qa tr{display:block;border-bottom:1px solid var(--line);padding:12px 0 8px}.qa td:first-child{font-weight:600}}
+</style>
+</head>
+<body><main>
+
+<h1>Don’t approve Kasia’s refunds PR yet</h1>
+<p class="lead">It can pay customers more than they’re owed. It also breaks full refunds, which work correctly today: if the card provider is slow to answer, a £50 refund can go out two or three times.</p>
+<p>Her four tests pass, but none of them covers a timeout, a second partial refund, the finance report or the new amount box. I ran those cases and found five problems. I’d want all five fixed before this goes out.</p>
+<p><strong>What to do now:</strong> request changes and send her the message below. The fixes are small and sit in three short files, so 3pm may still be possible. If they aren’t done and re-tested by then, let it miss the deploy. Support would keep today’s full refunds, which work.</p>
+
+<h2>Message to send Kasia</h2>
+<div class="bar"><button id="copy" type="button">Copy message</button><span id="done" role="status"></span></div>
+<div class="msg" id="msg">Hi Kasia, I've been through the partial refunds PR and I'm requesting changes, so please don't put it in the 3pm deploy as it stands. The tests pass, but these cases go wrong:
+
+1. A timeout can pay the customer more than once. The key now has a uuid in it and is made inside the retry loop, so the provider sees every retry as a new refund. This affects full refunds too. The key needs to stay the same when we retry, or when support press Refund again after a timeout, but be different for a second partial refund. (The old key on its own won't do: a second partial would be recorded but never sent.)
+
+2. Partial refunds can add up to more than the order. Each one is checked against order.total, not what's left, so £30 twice on a £50 order goes through.
+
+3. Any partial refund marks the whole order "refunded", so takings() in report.py drops all of it. Refund £20 of £50 and finance see £0 kept, not £30.
+
+4. The form loses a penny on some amounts. int(float("19.99") * 100) is 1998.
+
+5. The form accepts 0 and negative amounts, and crashes on "£20" or "1,000". Entering 0 sends nothing but tells support "Refunded £50.00".
+
+Questions:
+- If a £20 refund times out and support then try £30, what should happen? The £20 may already have gone.
+- After a partial refund, should a blank amount refund the rest? Right now it says the order has already been refunded.
+- Does anything outside this repo read the "refunded" status, like emails, exports or finance?
+- How long does the real provider remember a key, and what does it do if the same key comes back with a different amount?
+
+I've got a test file that covers all five, and a possible fix if it's useful. Happy to look again as soon as it's updated.</div>
+<p style="margin-top:14px">Files to attach: <a href="test_refund_edge_cases.py" download>tests for the five problems</a> and <a href="possible-fix.diff" download>a possible fix</a>. On her branch, 9 of the 10 new tests fail. With the fix, all 10 pass, and so do her own four. The fix doesn’t settle the first question in the message, about changing the amount after a timeout.</p>
+
+<h2>The five problems</h2>
+<p>All examples use a £50 order. “Today” is the code before her change. I ran both versions against the repo’s stand-in for the card provider.</p>
+
+<section class="prob" id="p1">
+<h3>1. A slow answer can pay the customer two or three times</h3>
+<p>When the provider doesn’t answer in time, we can’t tell whether it made the refund, so the code tries again, up to three times. That is safe only if each try carries the same key: the provider ignores a key it has already seen. Kasia’s change makes a new key for every try.</p>
+<p class="where">shop/refunds.py, lines 19–20</p>
+<pre>for attempt in range(3):
+    key = f"refund-{order.id}-{uuid.uuid4()}"</pre>
+<div class="scroll"><table>
+<thead><tr><th>Full £50 refund, where the provider pays but its answer is lost</th><th>Sent today</th><th>Sent with this PR</th></tr></thead>
+<tbody><tr><td>First answer lost</td><td>£50</td><td class="bad">£100</td></tr>
+<tr><td>First two lost</td><td>£50</td><td class="bad">£150</td></tr>
+<tr><td>All three lost, then support press Refund again</td><td>£50</td><td class="bad">£200</td></tr></tbody></table></div>
+<p>Our own record says £50 in each case, so nothing on our side would show the extra. This is the most serious of the five.</p>
+</section>
+
+<section class="prob" id="p2">
+<h3>2. Several partial refunds can add up to more than the order</h3>
+<p>Each refund is compared with the original price, not with what’s left. The “already refunded” check is also skipped whenever someone types an amount.</p>
+<p class="where">shop/refunds.py, lines 13 and 17</p>
+<pre>if order.status == "refunded" and amount is None:
+...
+if amount > order.total:</pre>
+<div class="scroll"><table>
+<thead><tr><th>Support enter</th><th>Should send</th><th>Sent with this PR</th></tr></thead>
+<tbody><tr><td>£30, then £30 again</td><td>£30, then refuse</td><td class="bad">£60</td></tr>
+<tr><td>Full refund, then £50</td><td>£50, then refuse</td><td class="bad">£100</td></tr></tbody></table></div>
+</section>
+
+<section class="prob" id="p3">
+<h3>3. Finance’s monthly report loses the money we kept</h3>
+<p>Any refund, however small, marks the order “refunded”. The report only counts orders marked “paid”, so the whole order disappears from it. The PR doesn’t touch the report, so you wouldn’t see this in the diff.</p>
+<p class="where">shop/refunds.py, line 28, and shop/report.py, line 3</p>
+<pre>order.status = "refunded"
+
+return sum(order.total for order in orders if order.status == "paid")</pre>
+<p>Refund £20 of £50 and the report shows <span class="bad">£0</span> kept. It should show £30.</p>
+</section>
+
+<section class="prob" id="p4">
+<h3>4. Some refunds come out a penny short</h3>
+<p>The form turns pounds into pence using arithmetic that isn’t exact for decimals, then rounds down. Support type 19.99 and the customer gets <span class="bad">£19.98</span>. Of the 5,000 amounts from £0.01 to £50.00, 287 lose a penny, including 8.95, 9.95 and 16.99.</p>
+<p class="where">shop/support.py, line 6</p>
+<pre>amount = int(float(form["amount"]) * 100) if form.get("amount") else None</pre>
+</section>
+
+<section class="prob" id="p5">
+<h3>5. The amount box accepts things it shouldn’t</h3>
+<div class="scroll"><table>
+<thead><tr><th>Support type</th><th>What happens</th></tr></thead>
+<tbody><tr><td>0</td><td>Nothing is sent, but the order is marked refunded and support see <span class="bad">“Refunded £50.00.”</span></td></tr>
+<tr><td>-5</td><td>A refund of minus £5 goes to the provider. What the real one would do with it, I can’t tell.</td></tr>
+<tr><td>£20 or 1,000</td><td>The form crashes instead of showing a message. No money moves.</td></tr></tbody></table></div>
+<p class="where">shop/support.py, lines 6 and 11</p>
+</section>
+
+<h2>What to listen for in her answers</h2>
+<div class="scroll"><table class="qa">
+<thead><tr><th style="width:42%">Question</th><th>A good answer</th></tr></thead>
+<tbody>
+<tr><td>£20 times out, then support try £30. What happens?</td><td>We find out whether the £20 went through before sending anything else. “They’d just try again” isn’t enough. If she wants to ship without handling this, support need to know to check with the provider first.</td></tr>
+<tr><td>Does a blank amount refund the rest after a partial?</td><td>Either choice works, as long as it’s deliberate and support know. The possible fix refunds the rest.</td></tr>
+<tr><td>Does anything else read the “refunded” status?</td><td>She has looked and can name what does. A new “partially refunded” status could trip up anything that only knows “paid” and “refunded”.</td></tr>
+<tr><td>How does the real provider treat repeated keys?</td><td>She’s checked its documentation. The repo only has a simplified stand-in, so I couldn’t check this.</td></tr>
+</tbody></table></div>
+
+<h2>When you can approve</h2>
+<ul>
+<li>The new tests are in the PR and pass, along with her original four.</li>
+<li>She has answered the four questions.</li>
+<li>Ideally, someone who knows payments looks at the key change, even briefly. It’s the part where a mistake costs the most.</li>
+</ul>
+
+<h2>What’s fine, and what I couldn’t see</h2>
+<p>A single partial refund with no timeout sends and records the right amount. A single refund above the order total is refused. Leaving the box blank on an order with no refunds still gives a full refund.</p>
+<p>The folder doesn’t include the real provider connection, the web page around the form, or the code that saves orders, so I haven’t checked any of those.</p>
+
+<h2>The whole change, with notes</h2>
+<details><summary>Show the diff</summary>
+<div class="scroll diff" tabindex="0" role="region" aria-label="Annotated diff"><table><tbody>
+<tr class="file"><td>shop/refunds.py</td></tr>
+<tr class="hunk"><td>…</td></tr>
+<tr class="add"><td><code>+import uuid</code></td></tr>
+<tr class="add"><td><code>+</code></td></tr>
+<tr class=""><td><code> from shop.gateway import Gateway, GatewayTimeout</code></td></tr>
+<tr class=""><td><code> from shop.orders import Order</code></td></tr>
+<tr class=""><td><code> </code></td></tr>
+<tr class="hunk"><td>…</td></tr>
+<tr class=""><td><code>     &quot;&quot;&quot;The refund can&#x27;t be made. The message is shown to support.&quot;&quot;&quot;</code></td></tr>
+<tr class=""><td><code> </code></td></tr>
+<tr class=""><td><code> </code></td></tr>
+<tr class="del"><td><code>-def refund(order: Order, gateway: Gateway) -&gt; str:</code></td></tr>
+<tr class="del"><td><code>-    &quot;&quot;&quot;Refund the whole order. Safe to call again after a timeout.&quot;&quot;&quot;</code></td></tr>
+<tr class="del"><td><code>-    if order.status == &quot;refunded&quot;:</code></td></tr>
+<tr class="add"><td><code>+def refund(order: Order, gateway: Gateway, amount: int | None = None) -&gt; str:</code></td></tr>
+<tr class="add"><td><code>+    &quot;&quot;&quot;Refund the order, or `amount` pence of it. Safe to call again after a timeout.&quot;&quot;&quot;</code></td></tr>
+<tr class="add"><td><code>+    if order.status == &quot;refunded&quot; and amount is None:</code></td></tr>
+<tr class="note"><td><div><a href="#p2">Problem 2</a> Any typed amount skips this check.</div></td></tr>
+<tr class=""><td><code>         raise RefundError(&quot;This order has already been refunded.&quot;)</code></td></tr>
+<tr class="del"><td><code>-    key = f&quot;refund-{order.id}&quot;</code></td></tr>
+<tr class="add"><td><code>+    if amount is None:</code></td></tr>
+<tr class="add"><td><code>+        amount = order.total</code></td></tr>
+<tr class="add"><td><code>+    if amount &gt; order.total:</code></td></tr>
+<tr class="note"><td><div><a href="#p2">Problem 2</a> Ignores what has already gone back.</div></td></tr>
+<tr class="add"><td><code>+        raise RefundError(&quot;That&#x27;s more than the order cost.&quot;)</code></td></tr>
+<tr class=""><td><code>     for attempt in range(3):</code></td></tr>
+<tr class="add"><td><code>+        key = f&quot;refund-{order.id}-{uuid.uuid4()}&quot;</code></td></tr>
+<tr class="note"><td><div><a href="#p1">Problem 1</a> A new key on every attempt.</div></td></tr>
+<tr class=""><td><code>         try:</code></td></tr>
+<tr class="del"><td><code>-            sent = gateway.refund(order.charge_id, order.total, key)</code></td></tr>
+<tr class="add"><td><code>+            sent = gateway.refund(order.charge_id, amount, key)</code></td></tr>
+<tr class="note"><td><div>Sends the chosen amount. Fine.</div></td></tr>
+<tr class=""><td><code>             break</code></td></tr>
+<tr class=""><td><code>         except GatewayTimeout:</code></td></tr>
+<tr class=""><td><code>             if attempt == 2:</code></td></tr>
+<tr class=""><td><code>                 raise RefundError(&quot;The card provider isn&#x27;t answering. Try again later.&quot;)</code></td></tr>
+<tr class="del"><td><code>-    order.refunds.append(order.total)</code></td></tr>
+<tr class="add"><td><code>+    order.refunds.append(amount)</code></td></tr>
+<tr class="note"><td><div>Records the actual amount. Fine.</div></td></tr>
+<tr class=""><td><code>     order.status = &quot;refunded&quot;</code></td></tr>
+<tr class="note"><td><div><a href="#p3">Problem 3</a> Set even for a part refund.</div></td></tr>
+<tr class=""><td><code>     return sent</code></td></tr>
+<tr class="file"><td>shop/support.py</td></tr>
+<tr class="hunk"><td>…</td></tr>
+<tr class=""><td><code> </code></td></tr>
+<tr class=""><td><code> def refund_form(order, gateway, form: dict) -&gt; str:</code></td></tr>
+<tr class=""><td><code>     &quot;&quot;&quot;What support sees after pressing Refund.&quot;&quot;&quot;</code></td></tr>
+<tr class="add"><td><code>+    amount = int(float(form[&quot;amount&quot;]) * 100) if form.get(&quot;amount&quot;) else None</code></td></tr>
+<tr class="note"><td><div><a href="#p4">Problem 4</a> Rounds down, and crashes on “£20”.</div></td></tr>
+<tr class=""><td><code>     try:</code></td></tr>
+<tr class="del"><td><code>-        refund(order, gateway)</code></td></tr>
+<tr class="add"><td><code>+        refund(order, gateway, amount)</code></td></tr>
+<tr class=""><td><code>     except RefundError as error:</code></td></tr>
+<tr class=""><td><code>         return str(error)</code></td></tr>
+<tr class="del"><td><code>-    return f&quot;Refunded £{order.total / 100:.2f}.&quot;</code></td></tr>
+<tr class="add"><td><code>+    return f&quot;Refunded £{(amount or order.total) / 100:.2f}.&quot;</code></td></tr>
+<tr class="note"><td><div><a href="#p5">Problem 5</a> Says £50.00 when the amount was 0.</div></td></tr>
+<tr class="file"><td>tests/test_refunds.py</td></tr>
+<tr class="hunk"><td>…</td></tr>
+<tr class=""><td><code>     refund(o, gateway)</code></td></tr>
+<tr class=""><td><code>     with pytest.raises(RefundError):</code></td></tr>
+<tr class=""><td><code>         refund(o, gateway)</code></td></tr>
+<tr class="add"><td><code>+</code></td></tr>
+<tr class="add"><td><code>+</code></td></tr>
+<tr class="add"><td><code>+def test_partial_refund():</code></td></tr>
+<tr class="note"><td><div>One refund, no timeout.</div></td></tr>
+<tr class="add"><td><code>+    gateway, o = Gateway(), order()</code></td></tr>
+<tr class="add"><td><code>+    refund(o, gateway, 2000)</code></td></tr>
+<tr class="add"><td><code>+    assert gateway.sent(&quot;ch_1&quot;) == 2000</code></td></tr>
+<tr class="add"><td><code>+    assert o.refunded == 2000</code></td></tr>
+<tr class="add"><td><code>+</code></td></tr>
+<tr class="add"><td><code>+</code></td></tr>
+<tr class="add"><td><code>+def test_partial_refund_over_total():</code></td></tr>
+<tr class="note"><td><div>One refund over the total. Two refunds never tested.</div></td></tr>
+<tr class="add"><td><code>+    gateway, o = Gateway(), order()</code></td></tr>
+<tr class="add"><td><code>+    with pytest.raises(RefundError):</code></td></tr>
+<tr class="add"><td><code>+        refund(o, gateway, 6000)</code></td></tr>
+</tbody></table></div></details>
+
+</main>
+<script>
+const msg=document.getElementById('msg'),done=document.getElementById('done');
+document.getElementById('copy').onclick=async()=>{
+  let ok=false;
+  try{await navigator.clipboard.writeText(msg.textContent);ok=true}
+  catch{const r=document.createRange();r.selectNodeContents(msg);const s=getSelection();s.removeAllRanges();s.addRange(r);ok=document.execCommand('copy');}
+  done.textContent=ok?'Copied':'Message selected. Press Ctrl+C or ⌘C.';
+};
+</script>
+</body></html>

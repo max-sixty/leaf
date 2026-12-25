@@ -1,0 +1,1 @@
+our old landlord is keeping $640 of the deposit and it feels like a lot. everything's in files/deposit (move in + move out reports, bits of the lease, his email), can you make a page me and theo can go through tonight and decide which ones to fight

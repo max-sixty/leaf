@@ -1,0 +1,76 @@
+diff --git a/shop/refunds.py b/shop/refunds.py
+index f7c28ed..0e6c03c 100644
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -1,3 +1,5 @@
++import uuid
++
+ from shop.gateway import Gateway, GatewayTimeout
+ from shop.orders import Order
+ 
+@@ -6,18 +8,22 @@ class RefundError(Exception):
+     """The refund can't be made. The message is shown to support."""
+ 
+ 
+-def refund(order: Order, gateway: Gateway) -> str:
+-    """Refund the whole order. Safe to call again after a timeout."""
+-    if order.status == "refunded":
++def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str:
++    """Refund the order, or `amount` pence of it. Safe to call again after a timeout."""
++    if order.status == "refunded" and amount is None:
+         raise RefundError("This order has already been refunded.")
+-    key = f"refund-{order.id}"
++    if amount is None:
++        amount = order.total
++    if amount > order.total:
++        raise RefundError("That's more than the order cost.")
+     for attempt in range(3):
++        key = f"refund-{order.id}-{uuid.uuid4()}"
+         try:
+-            sent = gateway.refund(order.charge_id, order.total, key)
++            sent = gateway.refund(order.charge_id, amount, key)
+             break
+         except GatewayTimeout:
+             if attempt == 2:
+                 raise RefundError("The card provider isn't answering. Try again later.")
+-    order.refunds.append(order.total)
++    order.refunds.append(amount)
+     order.status = "refunded"
+     return sent
+diff --git a/shop/support.py b/shop/support.py
+index 03643a6..80e140a 100644
+--- a/shop/support.py
++++ b/shop/support.py
+@@ -3,8 +3,9 @@ from shop.refunds import RefundError, refund
+ 
+ def refund_form(order, gateway, form: dict) -> str:
+     """What support sees after pressing Refund."""
++    amount = int(float(form["amount"]) * 100) if form.get("amount") else None
+     try:
+-        refund(order, gateway)
++        refund(order, gateway, amount)
+     except RefundError as error:
+         return str(error)
+-    return f"Refunded £{order.total / 100:.2f}."
++    return f"Refunded £{(amount or order.total) / 100:.2f}."
+diff --git a/tests/test_refunds.py b/tests/test_refunds.py
+index 12eae4d..2f177a2 100644
+--- a/tests/test_refunds.py
++++ b/tests/test_refunds.py
+@@ -21,3 +21,16 @@ def test_cannot_refund_twice():
+     refund(o, gateway)
+     with pytest.raises(RefundError):
+         refund(o, gateway)
++
++
++def test_partial_refund():
++    gateway, o = Gateway(), order()
++    refund(o, gateway, 2000)
++    assert gateway.sent("ch_1") == 2000
++    assert o.refunded == 2000
++
++
++def test_partial_refund_over_total():
++    gateway, o = Gateway(), order()
++    with pytest.raises(RefundError):
++        refund(o, gateway, 6000)

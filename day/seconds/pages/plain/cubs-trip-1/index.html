@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caves trip: what to charge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <p class="trip">Cubs caves trip, Saturday 13 March 2027</p>
+  <h1>Charge £33 a cub</h1>
+  <p class="lead">The trip costs £977.40. Take off the £120 bag packing money and 26 cubs have £857.40 to cover, which is £32.98 each. £20 won’t do it: you’d be £337.40 short.</p>
+</header>
+
+<section class="warn" aria-labelledby="coach">
+  <h2 id="coach">Sort the coach before you tell the parents</h2>
+  <p>You have 31 people (26 cubs and 5 grown-ups) and the coach has 29 seats. Two people don’t have a seat.</p>
+  <ul>
+    <li><strong>Two grown-ups go by car.</strong> £33 still works, as long as they don’t claim petrol or parking. That leaves 3 grown-ups on the coach with the 26 cubs, so check you’re happy with that.</li>
+    <li><strong>Book a bigger coach.</strong> You need a new quote. Every £26 on top of £465 adds £1 a cub, and £33 has no room for it.</li>
+  </ul>
+  <p>The £465 price is held until 10 January.</p>
+</section>
+
+<section aria-labelledby="sums">
+  <h2 id="sums">The sums, for Graham</h2>
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">Working</th><th scope="col" class="n">Cost</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Coach</th><td>There and back</td><td class="n">£465.00</td></tr>
+      <tr><th scope="row">Caves, cubs</th><td>26 × £11.50</td><td class="n">£299.00</td></tr>
+      <tr><th scope="row">Caves, grown-ups</th><td>3 × £15.00 (2 go free)</td><td class="n">£45.00</td></tr>
+      <tr><th scope="row">Hard hats</th><td>31 × £1.50</td><td class="n">£46.50</td></tr>
+      <tr><th scope="row">Packed lunches</th><td>31 × £2.80</td><td class="n">£86.80</td></tr>
+      <tr><th scope="row">Badges</th><td>26 × £1.35</td><td class="n">£35.10</td></tr>
+    </tbody>
+    <tbody class="tot">
+      <tr class="strong"><th scope="row">Total cost</th><td></td><td class="n">£977.40</td></tr>
+      <tr><th scope="row">Bag packing money</th><td>Taken off</td><td class="n">−£120.00</td></tr>
+      <tr class="strong"><th scope="row">Left to cover</th><td></td><td class="n">£857.40</td></tr>
+      <tr><th scope="row">Each cub</th><td>£857.40 ÷ 26, rounded up</td><td class="n">£32.98</td></tr>
+    </tbody>
+    <tbody class="tot">
+      <tr class="strong"><th scope="row">Money in at £33</th><td>26 × £33</td><td class="n">£858.00</td></tr>
+      <tr><th scope="row">Left over</th><td>£858.00 − £857.40</td><td class="n">£0.60</td></tr>
+    </tbody>
+  </table>
+  <ul class="notes">
+    <li>One grown-up goes free for every full 10 cubs, so 26 cubs gets you 2 free and you pay for 3.</li>
+    <li>The free places are for caves entry only. All 5 grown-ups still need a hard hat and a lunch.</li>
+    <li>Grown-ups don’t pay, so their costs are shared across the cubs.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="drop">
+  <h2 id="drop">If a cub drops out</h2>
+  <p>At £33 there is only 60p to spare. If one cub drops out and gets their money back, you’re £15.25 short, because the coach costs the same however many go.</p>
+  <p>If you’d rather build in some slack so you don’t have to go back to parents, <strong>£35</strong> covers you for two cubs dropping out. If all 26 come, you’d have £52.60 left over.</p>
+</section>
+
+<section aria-labelledby="try" id="calc" hidden>
+  <h2 id="try">Try different numbers</h2>
+  <p>Put in a new coach quote or a different head count. The other prices stay as above.</p>
+  <form>
+    <label>Cubs <input id="cubs" type="number" inputmode="numeric" min="1" max="200" step="1" value="26" required></label>
+    <label>Grown-ups <input id="adults" type="number" inputmode="numeric" min="0" max="50" step="1" value="5" required></label>
+    <label>Coach price (£) <input id="coachp" type="number" inputmode="decimal" min="0" max="9999" step="0.01" value="465" required></label>
+    <label>Coach seats <input id="seats" type="number" inputmode="numeric" min="0" max="200" step="1" value="29" required></label>
+    <label>You charge (£) <input id="charge" type="number" inputmode="decimal" min="0" max="999" step="0.01" value="33" required></label>
+  </form>
+  <div id="out" aria-live="polite"></div>
+  <button type="button" id="reset">Put the original numbers back</button>
+</section>
+</main>
+<script src="calc.js"></script>
+</body>
+</html>

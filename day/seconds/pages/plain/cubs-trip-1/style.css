@@ -1,0 +1,33 @@
+:root{--ink:#17302a;--soft:#4d625b;--line:#c9d3cd;--green:#0b5a42;--sun:#ffd447}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:1.0625rem/1.55 "Gill Sans","Gill Sans MT",Cabin,Calibri,"Trebuchet MS",sans-serif}
+main{max-width:43rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1,h2,p,ul{margin:0}
+h1{font-size:clamp(2.6rem,10vw,4.5rem);line-height:1.05;color:var(--green);letter-spacing:-.02em;margin:.35rem 0 1rem;text-wrap:balance}
+h2{font-size:1.45rem;line-height:1.25;margin-bottom:.6rem;text-wrap:balance}
+.trip{color:var(--soft)}
+.lead{font-size:1.2rem}
+section{margin-top:2.75rem}
+section p+p,section ul+p,section p+ul{margin-top:.75rem}
+ul{padding-left:1.2rem}
+li+li{margin-top:.45rem}
+.warn{background:var(--sun);padding:1.4rem 1.5rem 1.5rem;margin-top:2rem}
+table{width:100%;border-collapse:collapse;font-variant-numeric:lining-nums tabular-nums}
+th,td{text-align:left;font-weight:400;padding:.5rem .75rem .5rem 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+thead th,tbody td:nth-child(2){color:var(--soft)}
+.n{text-align:right;padding-right:0;white-space:nowrap}
+.tot tr:first-child>*{border-top:2px solid var(--ink)}
+.strong th,.strong .n,strong{font-weight:700}
+.notes{margin-top:1.1rem}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.2rem,1fr));gap:1rem;margin:1.1rem 0}
+label{display:flex;flex-direction:column;justify-content:space-between;gap:.25rem}
+input{font:inherit;color:inherit;width:100%;min-height:2.75rem;padding:.4rem .6rem;border:1px solid #6d817a;border-radius:3px;background:#fff}
+input:user-invalid{border-color:#a3260f}
+button{font:inherit;color:var(--green);background:none;border:0;padding:.6rem 0;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
+button:hover{color:var(--ink)}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+#out{border-top:2px solid var(--ink);padding-top:.9rem;min-height:9rem}
+#out .big{font-size:1.45rem;font-weight:700;color:var(--green)}
+#out p+p{margin-top:.35rem}
+@media(max-width:30rem){main{padding-top:1.5rem}.warn{margin-inline:-1.25rem;padding-inline:1.25rem}th,td{padding-right:.5rem}table{font-size:1rem}}
+@media print{#calc{display:none}main{padding:0;max-width:none}body{font-size:11pt}h1{font-size:30pt}section{margin-top:1.2rem}.warn{border:2px solid var(--ink)}tr,.warn{break-inside:avoid}}

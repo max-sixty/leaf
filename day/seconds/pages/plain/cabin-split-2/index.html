@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17343c">
+<title>Cabin split, 12–16 Feb</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2317343c'/><path d='M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z' fill='%23ffc247'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Cabin, 12–16 Feb</h1>
+    <p class="big" id="headline"></p>
+    <p id="subhead"></p>
+  </div>
+</header>
+<main class="wrap">
+  <section aria-labelledby="h-people">
+    <h2 id="h-people">Who owes what</h2>
+    <p class="hint">Change someone's nights and everyone's total updates. Tap a name to see how it adds up.</p>
+    <p class="warn" id="warn" hidden></p>
+    <ul id="people"></ul>
+    <form id="add" novalidate>
+      <label for="newname">Add someone</label>
+      <div class="inline"><input id="newname" autocomplete="off" maxlength="24" placeholder="Name"><button>Add</button></div>
+      <p class="err" id="adderr" role="alert"></p>
+    </form>
+    <button class="primary" id="copy">Copy for the group chat</button>
+    <textarea id="copytext" aria-label="Message to copy" rows="10" readonly hidden></textarea>
+  </section>
+
+  <section aria-labelledby="h-offer">
+    <h2 id="h-offer">Someone offers a flat amount</h2>
+    <div class="pair">
+      <div><label for="offerwho">Who</label><select id="offerwho"></select></div>
+      <div><label for="offeramt">Offer</label><span class="money"><input id="offeramt" inputmode="decimal" autocomplete="off"></span></div>
+    </div>
+    <p id="verdict" aria-live="polite"></p>
+    <fieldset id="offermode"><legend class="sr">What to do about it</legend>
+      <label><input type="radio" name="mode" value="no"><span id="m-no"></span></label>
+      <label><input type="radio" name="mode" value="me"><span id="m-me"></span></label>
+      <label><input type="radio" name="mode" value="all"><span id="m-all"></span></label>
+    </fieldset>
+  </section>
+
+  <section aria-labelledby="h-costs">
+    <h2 id="h-costs">Costs and who paid</h2>
+    <div id="costs"></div>
+  </section>
+  <footer>
+    <p>Saved in this browser only. To show the others, copy the message above.</p>
+    <button id="reset">Start again from the original plan</button>
+  </footer>
+</main>
+<div id="toast" hidden><p role="status" id="toastmsg"></p><button id="undo">Undo</button></div>
+<script src="app.js"></script>
+</body>
+</html>

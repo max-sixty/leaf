@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saturday orders: three ways it could look</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="overview">
+  <header class="intro">
+    <h1>Three ways your Saturday screen could look</h1>
+    <p>Same 12 orders in each. I’ve pretended it’s 08.35 and made up which ones are boxed and collected so far. Open one and tap around in it. Nothing you do here is saved.</p>
+  </header>
+  <section class="option">
+    <div class="words">
+      <h2>1. The list</h2>
+      <p>Your paper sheet, with buttons. The whole morning stays in time order and nothing moves off the page.</p>
+      <dl><dt>Best for</dt><dd>Finding anyone fast, whatever order they turn up in.</dd>
+      <dt>The catch</dt><dd>It has the smallest buttons of the three.</dd></dl>
+      <a class="open" href="#1">Try the list</a>
+    </div>
+    <a class="ipad" href="#1" aria-label="Open the list full size"><div class="shot" data-shot="1"></div></a>
+  </section>
+  <section class="option">
+    <div class="words">
+      <h2>2. One at a time</h2>
+      <p>The next order fills the screen, and its colour says what to do: yellow to box it, red to take money, green to hand it over.</p>
+      <dl><dt>Best for</dt><dd>Floury fingers, and reading it from across the counter.</dd>
+      <dt>The catch</dt><dd>If someone comes early, you tap their name first to bring them up.</dd></dl>
+      <a class="open" href="#2">Try one at a time</a>
+    </div>
+    <a class="ipad" href="#2" aria-label="Open one at a time full size"><div class="shot" data-shot="2"></div></a>
+  </section>
+  <section class="option">
+    <div class="words">
+      <h2>3. Two shelves</h2>
+      <p>Each order is a ticket. Tap it when it’s boxed and it moves to the green side. Tap it again when they collect it.</p>
+      <dl><dt>Best for</dt><dd>One person boxing while another serves.</dd>
+      <dt>The catch</dt><dd>Tickets move, so you look on two sides to find a name.</dd></dl>
+      <a class="open" href="#3">Try two shelves</a>
+    </div>
+    <a class="ipad" href="#3" aria-label="Open two shelves full size"><div class="shot" data-shot="3"></div></a>
+  </section>
+</main>
+
+<div id="full" hidden>
+  <nav class="demo" aria-label="Preview controls, not part of the design">
+    <a href="#" class="back">All three</a>
+    <div class="tabs"><a href="#1">1. List</a><a href="#2">2. One at a time</a><a href="#3">3. Two shelves</a></div>
+    <div class="times" role="group" aria-label="Pretend it is"><span>Pretend it’s</span>
+      <button data-time="07.45">07.45</button><button data-time="08.35">08.35</button><button data-time="10.15">10.15</button></div>
+  </nav>
+  <p class="turn">Turn your phone sideways for a bigger picture. It’s drawn for the iPad.</p>
+  <div id="room"><div id="stage"></div></div>
+</div>
+<dialog id="ask"></dialog>
+<div id="say" class="sr" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

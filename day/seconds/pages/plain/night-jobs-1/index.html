@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night jobs: try start times</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Night jobs</h1>
+    <p>Nothing here touches the server. Drag a bar or type a start time, and copy the result when it fits.</p>
+  </div>
+  <div class="presets" role="group" aria-label="Load a plan">
+    <button type="button" id="p-current">Current crontab</button>
+    <button type="button" id="p-suggested">Suggested plan</button>
+  </div>
+</header>
+
+<section class="verdict" aria-labelledby="headline">
+  <h2 id="headline" aria-live="polite"></h2>
+  <ul id="checks"></ul>
+</section>
+
+<section aria-label="Timeline">
+  <div class="bar">
+    <div class="tabs" id="tabs" role="group" aria-label="Which night"></div>
+    <label class="slow">If all jobs take longer
+      <input type="range" id="extra" min="0" max="50" step="1"><output id="extraOut" for="extra"></output>
+    </label>
+  </div>
+  <p id="nightNote" class="note" hidden></p>
+  <div class="chart" id="chart"></div>
+  <ul class="legend">
+    <li><i class="k big"></i>big job</li>
+    <li><i class="k light"></i>light job</li>
+    <li><i class="k band"></i>more than 2 big at once</li>
+    <li><i class="k ghost"></i>current crontab time</li>
+    <li><i class="k dl s"></i>6:00 Gdańsk, summer</li>
+    <li><i class="k dl"></i>6:00 Gdańsk, winter</li>
+  </ul>
+</section>
+
+<section aria-labelledby="ct">
+  <div class="bar"><h2 id="ct">Crontab for this plan</h2><button type="button" id="copy">Copy lines</button></div>
+  <p id="outNote" class="note"></p>
+  <div id="out"></div>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soil order for the raised beds</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#edf1f4; --card:#fff; --ink:#13212c; --soft:#4b5a66; --line:#c5cfd7; --edge:#74838f;
+  --blue:#0b4a9e; --blue-pale:#e3edf9;
+  --under:#12582f; --over:#a3201a;
+  --topsoil:#6b4227; --compost:#2f4a2c; --sand:#d3a344;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:120px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+header.wrap{padding-top:14px;padding-bottom:10px;display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;justify-content:space-between}
+h1{font-size:1.2rem;line-height:1.25}
+header p{color:var(--soft);font-size:.93rem}
+h2{font-size:1.1rem;line-height:1.3}
+h3{font-size:1rem}
+.small{font-size:.9rem;color:var(--soft)}
+
+/* running total */
+.bar{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff}
+.bar.under{background:var(--under)} .bar.over{background:var(--over)}
+.bar .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:9px;padding-bottom:10px}
+#total{display:block;font-size:2.1rem;font-weight:750;line-height:1.08;letter-spacing:-.02em}
+#status{font-weight:600;font-size:.95rem}
+.counts{display:flex;gap:14px;text-align:center;margin:0}
+.counts div{display:flex;flex-direction:column-reverse}
+.counts dt{font-size:.82rem}
+.counts dd{margin:0;font-size:1.55rem;font-weight:700;line-height:1.1}
+
+main.wrap{padding-top:14px;padding-bottom:40px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.col{display:grid;gap:14px;align-content:start;min-width:0;grid-template-columns:minmax(0,1fr)}
+section,details{background:var(--card);border-radius:10px;padding:14px}
+.check{border:2px solid var(--ink)}
+.check p{margin:4px 0 10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick{border:2px solid var(--edge);background:#fff;border-radius:8px;min-height:52px;padding:6px 8px;line-height:1.25}
+.pick b{display:block}
+.pick[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
+.link{background:none;border:0;color:var(--blue);font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 2px}
+.link.gone{visibility:hidden}
+.if{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:var(--blue-pale);border:1px solid #a9c2e2;border-radius:8px;padding:10px 12px;margin-top:8px;min-height:66px}
+.if b{display:block;line-height:1.25;color:#083a7d}
+.if span span{display:block;font-size:.9rem;color:#36495a}
+.if .r{text-align:right;white-space:nowrap;flex:none}
+.if .r b{font-size:1.12rem;color:var(--ink)}
+.if[hidden]{display:none}
+@media(hover:hover){.if:hover{border-color:var(--blue)}}
+
+.ctl{padding:14px 0;border-top:1px solid var(--line)}
+.ctl:last-child{padding-bottom:0}
+.beds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.beds .pick{min-height:64px}
+.beds .pick span{font-size:.85rem}
+.beds .long{grid-column:1/-1;min-height:48px;display:flex;justify-content:center;align-items:baseline;align-content:center;flex-wrap:wrap;gap:0 8px}
+.beds [aria-pressed=false]{border-style:dashed;color:var(--soft)}
+#later{margin-top:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row+.row{margin-top:8px}
+.step{display:flex;align-items:center;flex:none}
+.step button{width:48px;height:48px;border:2px solid var(--blue);border-radius:8px;background:#fff;color:var(--blue);font-size:1.5rem;font-weight:700;line-height:1;padding:0}
+.step button:disabled{border-color:var(--line);color:#8a97a1;cursor:default}
+.step output{min-width:68px;text-align:center;font-size:1.2rem;font-weight:700}
+input[type=range]{width:100%;height:44px;margin:4px 0 0;accent-color:var(--blue);display:block}
+.dot{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:7px;vertical-align:-.04em}
+.t{background:var(--topsoil)}.c{background:var(--compost)}.s{background:var(--sand)}
+
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.line:first-child{border-top:0;padding-top:8px}
+.line b.m{text-align:right}
+.line .small{grid-column:1/-1}
+.bags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 3px}
+.bag{position:relative;width:38px;height:36px;border:2px solid var(--edge);border-top-width:0;border-radius:0 0 6px 6px;background:#fff;overflow:hidden}
+.bag i{position:absolute;left:0;right:0;bottom:0}
+.line.sum{border-top:2px solid var(--ink);font-size:1.2rem;padding-bottom:4px}
+ul{margin:8px 0 0;padding-left:1.15em}
+li+li{margin-top:8px}
+
+summary{font-weight:700;font-size:1.1rem;min-height:44px;display:list-item;line-height:44px;cursor:pointer}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:2px 12px;align-items:center;padding:6px 0}
+.f input{width:100%;height:46px;border:1px solid var(--edge);border-radius:6px;padding:0 10px;text-align:right;background:#fff}
+.f input[aria-invalid=true]{border:2px solid var(--over)}
+.f .err{grid-column:1/-1;color:var(--over);font-size:.9rem}
+.f .err:empty{display:none}
+@media(max-width:350px){.counts{gap:9px}#total{font-size:1.75rem}.counts dd{font-size:1.3rem}}
+@media(min-width:820px){main.wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}.col{gap:18px}section,details{padding:18px}}
+</style>
+</head>
+<body>
+<header class="wrap"><h1>Soil order for the raised beds</h1><p>Sat 9 Jan, yard shuts at 12</p></header>
+
+<div class="bar" id="bar"><div class="wrap">
+  <div role="status"><span id="total"></span><span id="status"></span></div>
+  <dl class="counts">
+    <div><dt>topsoil</dt><dd id="nT"></dd></div>
+    <div><dt>compost</dt><dd id="nC"></dd></div>
+    <div><dt>sand</dt><dd id="nS"></dd></div>
+  </dl>
+</div></div>
+
+<main class="wrap">
+<div class="col">
+  <section class="check">
+    <h2>Measure a bed before you go</h2>
+    <p>Two 15cm boards make 30cm, not 40cm. This starts on 30cm. Which is it inside?</p>
+    <div class="pair" id="heights"></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>What one change does</h2><button class="link" id="reset">Start again</button></div>
+    <p class="small" id="vs"></p>
+    <button class="if" id="ifLong"></button>
+    <button class="if" id="ifDepth"></button>
+    <button class="if" id="ifMix"></button>
+  </section>
+
+  <section>
+    <h2 style="padding-bottom:12px">Fiddle with it</h2>
+    <div class="ctl">
+      <h3>Beds to fill now</h3>
+      <div class="beds" id="beds"></div>
+      <p class="small" id="later"></p>
+    </div>
+    <div class="ctl">
+      <div class="row"><div><h3 id="lDepth">Soil depth</h3><p class="small" id="gap"></p></div><div class="step" data-k="depth"></div></div>
+      <input type="range" id="depth" min="5" step="1" aria-labelledby="lDepth">
+    </div>
+    <div class="ctl">
+      <h3 style="margin-bottom:8px">Mix, in parts</h3>
+      <div class="row"><span><i class="dot t"></i>Topsoil</span><div class="step" data-k="pT"></div></div>
+      <div class="row"><span><i class="dot c"></i>Compost</span><div class="step" data-k="pC"></div></div>
+      <div class="row"><span><i class="dot s"></i>Sharp sand</span><div class="step" data-k="pS"></div></div>
+      <p class="small" style="margin-top:8px">The beds still need filling, so if you take topsoil out, the compost and sand go up to make up the difference.</p>
+    </div>
+    <div class="ctl">
+      <div class="row"><div><h3>Your own compost</h3><p class="small" id="own"></p></div><div class="step" data-k="barrows"></div></div>
+    </div>
+  </section>
+</div>
+
+<div class="col">
+  <section>
+    <h2>The order</h2>
+    <div id="order"></div>
+  </section>
+  <section>
+    <h2>Getting it home</h2>
+    <ul id="notes"></ul>
+  </section>
+  <details>
+    <summary>Prices and sizes</summary>
+    <p class="small">Change these if the yard tells you something different. Check that the prices include VAT.</p>
+    <div id="fields"></div>
+    <button class="link" id="resetNums">Put these back as they were</button>
+  </details>
+</div>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const KEY = 'raised-bed-soil';
+const BEDS = [
+  {name:'Bed 1', size:'2.4 × 1.2m', area:2.88},
+  {name:'Bed 2', size:'2.4 × 1.2m', area:2.88},
+  {name:'Bed 3', size:'2.4 × 1.2m', area:2.88},
+  {name:'Long bed', size:'3.6 × 0.6m', area:2.16}
+];
+// key: [label, starting value, min, max]
+const NUMS = {
+  priceT:['Topsoil, £ a bulk bag',52,0,1000],
+  priceC:['Compost, £ a bulk bag',61,0,1000],
+  bulk:['Bulk bag, cubic metres',0.7,0.1,3],
+  priceS:['Sharp sand, £ a bag',3.2,0,100],
+  sandL:['Sand bag, litres',16,1,100],
+  sandKg:['Sand bag, kilos',25,1,100],
+  drop:['Delivery, £ a go',35,0,1000],
+  lorry:['Bulk bags on the lorry',4,1,50],
+  topKg:['Topsoil bulk bag, kilos',900,1,3000],
+  trailer:['Trailer limit, kilos',500,1,5000],
+  barrowL:['Your barrow, litres',85,1,500],
+  height:['Inside depth of the beds, cm',30,10,100],
+  budget:['Most you want to spend, £',300,0,10000]
+};
+const WHOLE = ['lorry','height'];
+const nums = () => Object.fromEntries(Object.entries(NUMS).map(([k,v]) => [k,v[1]]));
+const plan = h => ({beds:[true,true,true,true], depth:Math.max(5,h-5), pT:6, pC:3, pS:1, barrows:6});
+let N = nums(), S = plan(N.height);
+const LIMITS = {depth:[5,()=>N.height], pT:[0,()=>12], pC:[0,()=>12], pS:[0,()=>12], barrows:[0,()=>30]};
+
+try {
+  const old = JSON.parse(localStorage.getItem(KEY));
+  if (old) {
+    for (const k in NUMS) if (okNum(k, old.N[k])) N[k] = old.N[k];
+    S = plan(N.height);
+    for (const k in LIMITS) { const v = old.S[k]; if (Number.isInteger(v) && v >= LIMITS[k][0] && v <= LIMITS[k][1]()) S[k] = v; }
+    if (S.pT + S.pC + S.pS === 0) Object.assign(S, {pT:6, pC:3, pS:1});
+    if (Array.isArray(old.S.beds) && old.S.beds.length === 4) S.beds = old.S.beds.map(Boolean);
+  }
+} catch (e) {}
+
+function okNum(k, v) {
+  return typeof v === 'number' && isFinite(v) && v >= NUMS[k][2] && v <= NUMS[k][3] && (!WHOLE.includes(k) || Number.isInteger(v));
+}
+const up = x => Math.max(0, Math.ceil(x - 1e-9));
+
+// Everything in litres. `have` is what is already on hand.
+function buy(area, s, n, have) {
+  const vol = area * s.depth * 10, parts = s.pT + s.pC + s.pS, bulkL = n.bulk * 1000;
+  const need = {t:vol*s.pT/parts, c:vol*s.pC/parts, s:vol*s.pS/parts};
+  const short = {t:Math.max(0,need.t-have.t), c:Math.max(0,need.c-have.c), s:Math.max(0,need.s-have.s)};
+  const t = up(short.t/bulkL), c = up(short.c/bulkL), sand = up(short.s/n.sandL);
+  const drops = up((t+c)/n.lorry);
+  const cost = {t:t*n.priceT, c:c*n.priceC, s:sand*n.priceS, d:drops*n.drop};
+  const total = Math.round((cost.t+cost.c+cost.s+cost.d)*100)/100;
+  const spare = {t:have.t+t*bulkL-need.t, c:have.c+c*bulkL-need.c, s:have.s+sand*n.sandL-need.s};
+  return {vol, need, short, t, c, sand, drops, cost, total, spare};
+}
+function work(s, n = N) {
+  const sum = on => BEDS.reduce((a,b,i) => a + (s.beds[i] === on ? b.area : 0), 0);
+  const now = buy(sum(true), s, n, {t:0, c:s.barrows*n.barrowL, s:0});
+  now.later = sum(false) ? buy(sum(false), s, n, now.spare) : null;
+  return now;
+}
+
+const gbp = x => '£' + x.toFixed(2);
+const gbpShort = x => '£' + (Number.isInteger(x) ? x : x.toFixed(2));
+const qty = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const m3 = l => (l/1000).toFixed(2) + '\u00a0m³';
+const diffText = d => Math.abs(d) < .005 ? 'no change' : gbp(Math.abs(d)) + (d < 0 ? ' less' : ' more');
+const bagText = r => `${qty(r.t+r.c,'bulk bag')}, ${r.sand} sand`;
+const copy = change => ({...S, beds:[...S.beds], ...change});
+
+// Build the fixed controls once, so focus stays put while numbers change.
+const names = {depth:'soil depth', pT:'topsoil', pC:'compost', pS:'sharp sand', barrows:'barrows'};
+document.querySelectorAll('.step').forEach(el => {
+  const k = el.dataset.k;
+  el.innerHTML = `<button aria-label="Less ${names[k]}">−</button><output></output><button aria-label="More ${names[k]}">+</button>`;
+  const [a, b] = el.querySelectorAll('button');
+  a.onclick = () => { S[k]--; draw(); };
+  b.onclick = () => { S[k]++; draw(); };
+});
+$('depth').oninput = e => { S.depth = +e.target.value; draw(); };
+BEDS.forEach((b, i) => {
+  const el = document.createElement('button');
+  el.className = 'pick' + (i === 3 ? ' long' : '');
+  el.onclick = () => { S.beds[i] = !S.beds[i]; draw(); };
+  $('beds').append(el);
+});
+function setHeight(h) {
+  const gap = N.height - S.depth;
+  N.height = h;
+  S.depth = Math.min(h, Math.max(5, h - gap));
+}
+[30, 40].forEach(h => {
+  const el = document.createElement('button');
+  el.className = 'pick'; el.dataset.h = h;
+  el.onclick = () => { setHeight(h); fillFields(); draw(); };
+  $('heights').append(el);
+});
+for (const k in NUMS) {
+  const f = document.createElement('div');
+  f.className = 'f';
+  f.innerHTML = `<label for="n-${k}">${NUMS[k][0]}</label><input id="n-${k}" inputmode="decimal" autocomplete="off" aria-describedby="e-${k}"><span class="err" id="e-${k}"></span>`;
+  $('fields').append(f);
+  $('n-'+k).oninput = e => {
+    const raw = e.target.value.trim().replace(/^£/, '').replace(',', '.');
+    const v = raw === '' ? NaN : Number(raw), ok = okNum(k, v);
+    e.target.setAttribute('aria-invalid', !ok);
+    $('e-'+k).textContent = ok ? '' : `Needs a ${WHOLE.includes(k) ? 'whole ' : ''}number from ${NUMS[k][2]} to ${NUMS[k][3]}. Still using ${N[k]}.`;
+    if (ok) { k === 'height' ? setHeight(v) : N[k] = v; draw(); }
+  };
+}
+function fillFields() {
+  for (const k in NUMS) { $('n-'+k).value = N[k]; $('n-'+k).setAttribute('aria-invalid', false); $('e-'+k).textContent = ''; }
+}
+$('resetNums').onclick = () => { const h = N.height; N = nums(); N.height = h; setHeight(NUMS.height[1]); fillFields(); draw(); };
+$('reset').onclick = () => { S = plan(N.height); draw(); };
+
+function offer(id, next, title, extra, r) {
+  const el = $(id);
+  el.hidden = !next;
+  if (!next) return;
+  const x = work(next);
+  el.innerHTML = `<span><b>${title}</b><span>${bagText(x)}</span>${extra ? `<span>${extra(x)}</span>` : ''}</span><span class="r"><b>${gbp(x.total)}</b><span>${diffText(x.total - r.total)}</span></span>`;
+  el.onclick = () => { S = next; draw(); };
+}
+function bagRow(litres, count, cls) {
+  let h = '';
+  for (let i = 0; i < count; i++) h += `<span class="bag"><i class="${cls}" style="height:${Math.min(1, Math.max(0, litres/(N.bulk*1000) - i))*100}%"></i></span>`;
+  return count ? `<div class="bags" aria-hidden="true">${h}</div>` : '';
+}
+
+function draw() {
+  const r = work(S), base = work(plan(N.height));
+  const over = Math.round((r.total - N.budget)*100)/100;
+  $('total').textContent = gbp(r.total);
+  $('status').textContent = over > 0 ? `${gbp(over)} over ${gbpShort(N.budget)}` : over < 0 ? `${gbp(-over)} under ${gbpShort(N.budget)}` : `right on ${gbpShort(N.budget)}`;
+  $('bar').className = 'bar' + (over > 0 ? ' over' : over < 0 ? ' under' : '');
+  $('nT').textContent = r.t; $('nC').textContent = r.c; $('nS').textContent = r.sand;
+
+  for (const el of $('heights').children) {
+    const h = +el.dataset.h, gap = N.height - S.depth;
+    const x = work(copy({depth:Math.min(h, Math.max(5, h-gap))}));
+    el.innerHTML = `<b>${h}cm</b>${gbp(x.total)}`;
+    el.setAttribute('aria-pressed', N.height === h);
+  }
+
+  const changed = JSON.stringify(plan(N.height)) !== JSON.stringify(copy({}));
+  $('reset').classList.toggle('gone', !changed);
+  const d = r.total - base.total;
+  $('vs').textContent = !changed ? 'Tap one to try it.' : Math.abs(d) < .005 ? 'You’ve changed things, but the cost is the same as your plan.' : `Where you are now is ${diffText(d)} than your plan.`;
+
+  const flip = [...S.beds]; flip[3] = !flip[3];
+  offer('ifLong', copy({beds:flip}), S.beds[3] ? 'Leave the long bed till spring' : 'Fill the long bed now too',
+    S.beds[3] ? x => `then ${gbp(x.later.total)} more in spring` : null, r);
+
+  let lower = 0;
+  for (let k = S.depth - 1; k >= 5 && !lower; k--) { const x = work(copy({depth:k})); if (x.t + x.c < r.t + r.c) lower = k; }
+  offer('ifDepth', lower ? copy({depth:lower}) : null, `Fill to ${lower}cm, not ${S.depth}cm`, null, r);
+  offer('ifMix', S.pT > 0 && S.pC < 12 ? copy({pT:S.pT-1, pC:S.pC+1}) : null, 'Swap 1 part topsoil for compost', () => `mix ${S.pT-1} : ${S.pC+1} : ${S.pS}`, r);
+
+  [...$('beds').children].forEach((el, i) => {
+    el.setAttribute('aria-pressed', S.beds[i]);
+    el.innerHTML = `<b>${BEDS[i].name}</b><span>${S.beds[i] ? BEDS[i].size : 'left for later'}</span>`;
+  });
+  const L = r.later, list = [];
+  if (L) {
+    if (L.t) list.push(`${L.t} topsoil`); if (L.c) list.push(`${L.c} compost`); if (L.sand) list.push(`${L.sand} sand`);
+  }
+  $('later').textContent = !L ? 'Tap a bed to leave it out.' :
+    list.length ? `Filling ${S.beds.filter(b => !b).length > 1 ? 'those' : 'that one'} later will take ${list.join(', ')}: ${gbp(L.total)}${L.drops ? ' with delivery' : ''}, after using up what’s spare. That makes ${gbp(r.total + L.total)} in the end.`
+    : 'What’s spare from this order will fill the rest later.';
+
+  document.querySelectorAll('.step').forEach(el => {
+    const k = el.dataset.k, [a, b] = el.querySelectorAll('button'), v = S[k];
+    el.querySelector('output').textContent = k === 'depth' ? v + 'cm' : v;
+    a.disabled = v <= LIMITS[k][0] || (k[0] === 'p' && S.pT + S.pC + S.pS <= 1);
+    b.disabled = v >= LIMITS[k][1]();
+  });
+  const g = N.height - S.depth;
+  $('gap').textContent = g ? `${g}cm short of the top` : 'right to the top';
+  $('depth').max = N.height; $('depth').value = S.depth;
+  $('depth').setAttribute('aria-valuetext', S.depth + ' centimetres');
+  const ownL = S.barrows * N.barrowL;
+  $('own').textContent = `${qty(S.barrows,'barrow')}, ${Math.round(ownL)} litres`;
+
+  const spare = l => l >= 5 ? `, ${m3(l)} spare` : '';
+  const used = Math.min(ownL, r.need.c);
+  $('order').innerHTML = `
+    <div class="line"><b><i class="dot t"></i>Topsoil: ${qty(r.t,'bulk bag')}</b><b class="m">${gbp(r.cost.t)}</b>${bagRow(r.need.t, r.t, 't')}
+      <span class="small">You need ${m3(r.need.t)}${spare(r.spare.t)}</span></div>
+    <div class="line"><b><i class="dot c"></i>Compost: ${qty(r.c,'bulk bag')}</b><b class="m">${gbp(r.cost.c)}</b>${bagRow(r.short.c, r.c, 'c')}
+      <span class="small">You need ${m3(r.need.c)}, ${used ? `${m3(used)} of it your own` : 'none of it your own'}${spare(r.spare.c)}</span></div>
+    <div class="line"><b><i class="dot s"></i>Sharp sand: ${qty(r.sand,'bag')}</b><b class="m">${gbp(r.cost.s)}</b>
+      <span class="small">You need ${Math.round(r.need.s)} litres</span></div>
+    <div class="line"><b>Delivery: ${r.drops ? qty(r.drops,'lorry load') : 'none'}</b><b class="m">${gbp(r.cost.d)}</b>
+      ${r.drops ? `<span class="small">${qty(r.t+r.c,'bulk bag')}, ${N.lorry} to a load</span>` : ''}</div>
+    <div class="line sum"><b>All in</b><b class="m">${gbp(r.total)}</b>
+      <span class="small">${m3(r.vol)} of mix, exactly to the depth you’ve set. Nothing is added for the soil settling.</span></div>`;
+
+  const notes = [], kg = r.sand * N.sandKg;
+  if (r.t) notes.push(N.topKg > N.trailer
+    ? `Topsoil has to come on the lorry. One bulk bag is about ${N.topKg} kilos and your trailer is ok for ${N.trailer}.`
+    : `At ${N.topKg} kilos, a topsoil bulk bag is inside your trailer’s ${N.trailer} kilo limit.`);
+  if (r.sand) {
+    const trips = Math.ceil(r.sand / Math.max(1, Math.floor(N.trailer/N.sandKg)));
+    notes.push(`${qty(r.sand,'sand bag')} ${r.sand === 1 ? 'is' : 'are'} ${Math.round(kg)} kilos.` + (kg > 150 ? ` That’s heavy for a car in one go, so check its limit or split it.` : '') +
+      (N.sandKg <= N.trailer && kg > 150 ? ` The trailer would do it in ${qty(trips,'trip')}.` : ''));
+  }
+  for (let k = 1; k <= r.c; k++) {
+    const saved = (r.drops - up((r.t + r.c - k)/N.lorry)) * N.drop;
+    if (r.drops > 1 && saved > 0) {
+      notes.push(`You’re paying for ${r.drops} lorry loads. Ask what a compost bulk bag weighs: if it’s under ${N.trailer} kilos, fetching ${k === 1 ? 'one' : k} in the trailer saves ${gbp(saved)}.`);
+      break;
+    }
+  }
+  if (!notes.length) notes.push('Nothing to fetch.');
+  $('notes').innerHTML = notes.map(x => `<li>${x}</li>`).join('');
+
+  try { localStorage.setItem(KEY, JSON.stringify({N, S})); } catch (e) {}
+}
+fillFields();
+draw();
+})();
+</script>
+</body>
+</html>

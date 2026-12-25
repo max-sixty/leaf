@@ -1,0 +1,63 @@
+:root{color-scheme:light dark;--bg:#fff;--ink:#1b2230;--soft:#566072;--line:#cfd5de;--fill:#f1f4f8;--pen:#1f46b4;--on-pen:#fff;--mark:#ffe95c;--mark-ink:#1b2230}
+@media (prefers-color-scheme:dark){:root{--bg:#151a23;--ink:#e6eaf1;--soft:#a3adbd;--line:#3a4352;--fill:#1f2632;--pen:#9db6ff;--on-pen:#111a33;--mark:#5d5312;--mark-ink:#fff6c2}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 Seravek,"Gill Sans Nova",Ubuntu,Calibri,"Source Sans Pro","Segoe UI",sans-serif}
+.wrap{max-width:66rem;margin:0 auto;padding:3rem 1.5rem 4rem;display:grid;grid-template-columns:minmax(0,41rem) 17rem;column-gap:4rem;justify-content:space-between}
+header{grid-column:1}
+main{grid-column:1}
+aside{grid-column:2;grid-row:1/3;position:sticky;top:2rem;align-self:start;border-top:3px solid var(--pen);padding-top:1rem}
+h1{font-size:clamp(1.8rem,4.5vw,2.5rem);line-height:1.15;margin:0 0 1rem;text-wrap:balance}
+h2{font-size:1.4rem;line-height:1.25;margin:0 0 1rem}
+h3{font-size:1.2rem;line-height:1.3;margin:0;display:flex;justify-content:space-between;gap:1rem}
+h3 b,.ask b,#tally b,.dates dt{font-variant-numeric:tabular-nums}
+p{margin:0 0 .9rem}
+.lead{font-size:1.2rem;line-height:1.5}
+.item{border-top:1px solid var(--line);padding:2rem 0;scroll-margin-top:.5rem}
+#late{margin-top:1.5rem}
+.group{border-top:3px solid var(--ink);padding-top:1.5rem;margin-bottom:.5rem}
+.sum-note{margin-bottom:2rem}
+mark{background:var(--mark);color:var(--mark-ink);padding:.05em .2em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.dates{margin:0 0 1rem}
+.dates div{display:grid;grid-template-columns:4.5rem 1fr;padding:.2rem 0}
+.dates dt{font-weight:700}.dates dd{margin:0}
+blockquote{margin:0 0 1rem;padding:.8rem 1rem;background:var(--fill)}
+cite{display:block;font-style:normal;color:var(--soft);font-size:.94rem}
+.ray{color:var(--soft);margin:.1rem 0 .9rem}
+.compare{display:grid;grid-template-columns:1fr 1fr;margin:0 0 1rem;border:1px solid var(--line)}
+.compare>div{padding:.8rem 1rem}
+.compare>div+div{border-left:1px solid var(--line)}
+.compare dt{color:var(--soft);font-size:.94rem}.compare dd{margin:0}
+fieldset{border:0;margin:1.2rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem}
+label{position:relative;cursor:pointer}
+label input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+label span,button{display:inline-block;min-height:2.75rem;padding:.55rem 1.1rem;border:1.5px solid var(--soft);border-radius:4px;background:none;color:var(--ink);font:inherit;font-weight:600;line-height:1.5}
+label:hover span{border-color:var(--pen);color:var(--pen)}
+input:checked+span,label:hover input:checked+span{background:var(--pen);border-color:var(--pen);color:var(--on-pen)}
+input:focus-visible+span,button:focus-visible,a:focus-visible,pre:focus-visible{outline:3px solid var(--pen);outline-offset:3px}
+button{cursor:pointer}
+#copy{background:var(--pen);border-color:var(--pen);color:var(--on-pen);margin:0 .6rem 1rem 0}
+.plain{border-color:var(--line);font-weight:400}
+.plain:hover{border-color:var(--ink)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:var(--fill);padding:1.2rem 1.3rem;margin:0 0 1rem}
+a{color:var(--pen)}
+footer{border-top:1px solid var(--line);padding-top:1.5rem;color:var(--soft)}
+.small{font-size:.94rem;margin-top:.6rem}
+.ask{margin:0}
+.ask b{display:block;font-size:2.6rem;line-height:1.15}
+#tally{list-style:none;margin:1.2rem 0 0;padding:0;font-size:1rem}
+#tally a{display:flex;justify-content:space-between;gap:.75rem;padding:.35rem 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+#tally a:hover{color:var(--pen)}
+#tally b{font-weight:400;color:var(--soft)}
+#tally .fight b{font-weight:700;color:var(--pen)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:58rem){
+ .wrap{display:block;max-width:44rem;padding:2rem 1.15rem 8rem}
+ aside{position:fixed;inset:auto 0 0;background:var(--bg);padding:.6rem 1.15rem calc(.6rem + env(safe-area-inset-bottom))}
+ aside>div{max-width:41rem;margin:auto}
+ .ask{display:flex;justify-content:space-between;align-items:baseline}
+ .ask b{font-size:1.6rem}
+ #diff{margin:0;font-size:.95rem;line-height:1.35}
+ #tally{display:none}
+}
+@media (max-width:30rem){.compare>div{padding:.7rem .75rem}}
+@media print{aside,fieldset,button{display:none}}

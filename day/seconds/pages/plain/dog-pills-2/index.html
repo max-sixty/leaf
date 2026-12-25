@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>Otto’s tablets, 8 to 17 January</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-box" viewBox="0 0 56 56"><path class="b" d="M4 20 14 10h38v28L42 48H4z"/><path class="l" d="M4 20h38v28M42 20 52 10"/><path class="w" d="M10 28h26v12H10z"/></symbol>
+  <symbol id="i-bottle" viewBox="0 0 56 56"><path class="b" d="M12 4h14v8H12zM14 12h10v5c6 2 9 6 9 11v24H5V28c0-5 3-9 9-11z"/><path class="w" d="M5 31h28v13H5z"/><path class="b" d="M42 20h8v24h-8zM45 44h2v8h-2zM45 9h2v11h-2zM41 6h10v3H41z"/><path class="w" d="M44 23h4v9h-4z"/></symbol>
+  <symbol id="i-tub" viewBox="0 0 56 56"><path class="b" d="M8 6h40v11H8zM11 17h34v33a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3z"/><path class="l" d="M11 17h34M16 9v5M22 9v5M28 9v5M34 9v5M40 9v5"/><path class="w" d="M11 26h34v16H11z"/></symbol>
+  <symbol id="i-cheese" viewBox="0 0 28 22"><path d="M1 10 20 1c4 1 7 4 7 9v11H1z" fill="#ffcf3f" stroke="#17263a" stroke-width="1.6" stroke-linejoin="round"/><path d="M1 10h26" stroke="#17263a" stroke-width="1.6"/><circle cx="9" cy="15.500" r="2.300" fill="#17263a"/><circle cx="19" cy="16" r="1.700" fill="#17263a"/></symbol>
+</svg>
+
+<header>
+  <h1>Otto’s tablets</h1>
+  <p>Pam, this is everything for the days he’s with you, Friday 8 to Sunday 17 January. <a href="#ring">Ring the vets</a></p>
+</header>
+
+<main>
+  <section id="day" aria-labelledby="day-title">
+    <noscript><p>His dose times are 7am (breakfast), 3pm, 7pm (tea) and 11pm. What he has, and until which day, is under “Which one is which” below.</p></noscript>
+    <p id="day-flag"></p>
+    <h2 id="day-title" tabindex="-1"></h2>
+    <div id="day-body"></div>
+    <div id="picker" hidden>
+      <h3>See another day</h3>
+      <div id="days"></div>
+    </div>
+  </section>
+
+  <section id="ring">
+    <h2>When to ring the vets</h2>
+    <ul class="signs">
+      <li><strong>He’s sick or gets the runs.</strong> Give him no more of the liquid (Meloxicam), then ring.</li>
+      <li><strong>His leg is red, hot or weeping.</strong></li>
+      <li><strong>A dose got missed, or you’re not sure.</strong> Don’t give extra to catch up. Ask them.</li>
+    </ul>
+    <a class="call" id="call-day" href="tel:+441632960118"><span>Monday to Saturday, 8am to 7pm</span><b>01632 960118</b><em hidden>Open now: ring this one</em></a>
+    <a class="call" id="call-ooh" href="tel:+441632960954"><span>Nights and Sundays</span><b>01632 960954</b><em hidden>Ring this one now</em></a>
+  </section>
+
+  <section id="which">
+    <h2>Which one is which</h2>
+    <article>
+      <svg class="pic" aria-hidden="true"><use href="#i-box"/></svg>
+      <div>
+        <h3>The box: Clavaseptin 250mg</h3>
+        <p class="for">Antibiotic</p>
+        <p>1 tablet with breakfast and 1 with tea, in cheese.</p>
+        <p><strong>Last one: breakfast on Friday 15th.</strong></p>
+        <p>One box holds 14 and runs out on Tuesday 12th, so he needs a few from a second box. If there isn’t one with his things, ring the vets on Monday 11th for the rest.</p>
+      </div>
+    </article>
+    <article>
+      <svg class="pic" aria-hidden="true"><use href="#i-bottle"/></svg>
+      <div>
+        <h3>The liquid: Meloxicam</h3>
+        <p class="for">For pain and swelling</p>
+        <p>Once a day with breakfast. Fill the syringe up to the 24kg line.</p>
+        <p><strong>Last one: breakfast on Tuesday 12th.</strong></p>
+        <p>Stop it straight away if he’s sick or gets the runs, and ring the vets.</p>
+      </div>
+    </article>
+    <article>
+      <svg class="pic" aria-hidden="true"><use href="#i-tub"/></svg>
+      <div>
+        <h3>The tub: Gabapentin 100mg</h3>
+        <p class="for">For pain</p>
+        <p>1 every 8 hours, in cheese, up to and including Sunday 10th.</p>
+        <p><strong>From Monday 11th, only if he seems sore.</strong> Still just 1 at a time, with at least 8 hours between them.</p>
+      </div>
+    </article>
+    <div class="cheese">
+      <svg aria-hidden="true"><use href="#i-cheese"/></svg>
+      <p><strong>It has to be cheese.</strong> He hides tablets in his cheek, so check it’s really gone down.</p>
+    </div>
+  </section>
+
+  <section id="rules">
+    <h2>The rest of the time</h2>
+    <dl>
+      <dt>Cone</dt><dd>On all the time, at night too, until his stitches are out on Friday 15th.</dd>
+      <dt>Walks</dt><dd>4 a day, 5 minutes each, always on the lead.</dd>
+      <dt>Not allowed</dt><dd>Stairs and the sofa.</dd>
+      <dt>His leg</dt><dd>Have a look at it every morning and every night.</dd>
+      <dt>Stitches out</dt><dd>Friday 15th, 10.20am, at the vets.</dd>
+    </dl>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

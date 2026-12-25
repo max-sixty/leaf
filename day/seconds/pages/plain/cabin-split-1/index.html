@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#7a1b1c">
+<title>Cabin split, 12–16 Feb</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%237a1b1c' d='M16 3 2 15h4v14h20V15h4z'/%3E%3Cpath fill='%23fff' d='M13 19h6v10h-6z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Cabin, 12–16 Feb</h1>
+    <p class="total"><strong id="toCome"></strong> <span id="toComeLabel"></span></p>
+    <p id="headNote"></p>
+  </div>
+</header>
+<main class="wrap">
+  <section aria-labelledby="whoH">
+    <div class="cols"><h2 id="whoH">Who’s coming</h2><span>Nights</span><span>Owes you</span></div>
+    <ul id="people"></ul>
+    <button class="plain" id="add" type="button">Add someone</button>
+  </section>
+  <section aria-labelledby="billsH">
+    <h2 id="billsH">The bills</h2>
+    <div id="bills"></div>
+    <p class="fine">Tap a name to see how their total adds up, change hot tub, or note money they’ve sent. 0 nights means not coming, so they pay nothing towards anything. Odd pennies from rounding go on your share.</p>
+    <p class="fine" id="saved">Changes are saved on this phone, in this browser.</p>
+    <button class="plain" id="reset" type="button">Go back to the starting numbers</button>
+  </section>
+</main>
+<div class="bar"><div class="wrap">
+  <div id="change" hidden><p id="changeText" role="status"></p><button type="button" id="undo">Undo</button></div>
+  <button type="button" id="send">Message for the group</button>
+</div></div>
+<dialog id="dlg" aria-labelledby="dlgH">
+  <h2 id="dlgH">Message for the group</h2>
+  <textarea id="msg" aria-label="Message text"></textarea>
+  <p id="dlgNote" role="status"></p>
+  <div class="acts"><button type="button" id="close" class="plain">Close</button><button type="button" id="copy">Copy</button><button type="button" id="share" hidden>Share</button></div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

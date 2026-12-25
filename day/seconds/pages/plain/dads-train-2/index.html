@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>Your trains to York, Saturday 20 February</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#14202b;--train:#123c5a;--sun:#ffd84a;--rule:#b9c4cc;color-scheme:light}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font:1.25rem/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif}
+main{max-width:35rem;margin:0 auto;padding:1.4rem 1.15rem 2rem}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1{font-size:2.3rem;line-height:1.08;letter-spacing:-.02em}
+h2{font-size:1.65rem;line-height:1.15;letter-spacing:-.01em}
+h3{font-size:1.25rem;line-height:1.3}
+p+p{margin-top:.7rem}
+.day{font-size:1.5rem;line-height:1.25;font-weight:700;margin-top:.5rem}
+.today{margin-top:.35rem}
+.nb{white-space:nowrap}
+.changed{background:var(--sun);margin-top:1.3rem;padding:1.1rem 1.15rem 1.2rem;border-radius:.4rem}
+.changed h2{font-size:1.4rem}
+.changed h2~h2{margin-top:1rem}
+.changed p{margin-top:.2rem}
+section{margin-top:2.4rem}
+section>h2{margin-bottom:.7rem}
+ul{padding-left:1.2em}
+li+li{margin-top:.35rem}
+.train{background:var(--train);color:#fff;border-radius:.4rem;padding:1.1rem 1.15rem 1.2rem;margin-bottom:1rem}
+.train dt{font-size:1.125rem;line-height:1.3}
+.train dd{font-weight:700;font-size:1.4rem;line-height:1.2}
+.train .t{display:block;font-size:3.4rem;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.seat{display:flex;flex-wrap:wrap;gap:.4rem 2.2rem;margin:.95rem 0;padding:.9rem 0;border:solid #7f9aad;border-width:1px 0}
+.seat dd{font-size:2.5rem;line-height:1.1}
+.seat small{font-size:1.25rem;font-weight:400}
+.train .off .t{font-size:2.5rem}
+.ref{border:3px solid var(--ink);border-radius:.4rem;padding:.7rem 1rem .8rem;margin:1rem 0}
+.ref b{display:block;font-size:2.3rem;line-height:1.15;letter-spacing:.03em}
+.worry{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--rule)}
+.worry h3{margin-bottom:.2rem}
+.phones p{font-size:1.4rem;font-weight:700}
+.phones a{color:inherit;display:inline-block;padding:.3rem 0}
+.ring{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--rule);padding:.55rem .8rem calc(.55rem + env(safe-area-inset-bottom))}
+.ring div{max-width:33rem;margin:auto;display:flex;gap:.6rem}
+.ring a{flex:1;text-align:center;background:var(--ink);color:#fff;text-decoration:none;font-weight:700;padding:.75rem .3rem;border-radius:.4rem}
+a:focus-visible{outline:4px solid #d08a00;outline-offset:3px}
+@media (max-height:440px){.ring{position:static}}
+
+@media print{
+ @page{size:A4;margin:9mm 13mm}
+ body{font-size:12pt;line-height:1.28;color:#000}
+ main{max-width:none;padding:0}
+ .ring,.today{display:none}
+ header{display:flex;justify-content:space-between;align-items:baseline}
+ h1{font-size:22pt}
+ .day{font-size:16pt;margin:0}
+ h2,.changed h2{font-size:15pt}
+ h3{font-size:12.5pt}
+ p+p{margin-top:1mm}
+ section{margin-top:3.6mm;break-inside:avoid}
+ section>h2{margin-bottom:1mm}
+ .changed{background:none;border:1.5pt solid #000;margin-top:3mm;padding:2.5mm 4mm;display:grid;grid-template-columns:1fr 1fr;gap:0 7mm}
+ .changed h2,.changed h2~h2{margin:0;grid-row:1}
+ .changed p{margin:.5mm 0 0;grid-row:2}
+ ul{columns:2;column-gap:7mm} li,li+li{margin:0;break-inside:avoid}
+ .train{background:none;color:#000;border:1.5pt solid #000;padding:2mm 4mm;margin-bottom:1.5mm;display:grid;grid-template-columns:1.2fr 1fr 1.2fr;gap:0 5mm}
+ .train dt{font-size:11.5pt} .train dd{font-size:12.5pt}
+ .train .t,.train .off .t,.seat dd{font-size:23pt}
+ .seat{border:0;margin:0;padding:0;gap:0 6mm;flex-wrap:nowrap}
+ .seat small{font-size:12.5pt;display:block;line-height:1.2}
+ .ref{border:1.5pt solid #000;padding:1.5mm 4mm;margin:1.5mm 0}
+ .ref b{display:inline;font-size:17pt;margin-left:2mm}
+ .worries{display:grid;grid-template-columns:1fr 1.35fr;gap:7mm}
+ .worry{margin:0;padding:0;border:0}
+ .phones div{display:flex;gap:12mm} .phones p{margin:0;font-size:15pt}
+ .phones a{text-decoration:none;padding:0}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <h1>Your trains to York</h1>
+ <p class="day">Saturday 20 February 2027</p>
+ <p class="today" id="today" hidden></p>
+</header>
+
+<div class="changed">
+ <h2>It’s Saturday, not Friday</h2>
+ <p>I told you Friday the 19th. That was wrong. Your tickets are for Saturday the 20th.</p>
+ <h2>No lunch stop at Birmingham</h2>
+ <p>I got that wrong too. There are only 11 minutes between trains. Bring lunch to eat on the train.</p>
+</div>
+
+<section>
+ <h2>Before you leave home</h2>
+ <ul>
+  <li><b>Senior railcard.</b> You must have it on you.</li>
+  <li><b>Train ticket.</b> It’s only for the 10:23 and the 13:03, so don’t get on an earlier train.</li>
+  <li>Your lunch</li>
+  <li>Phone, and the print of this page</li>
+ </ul>
+</section>
+
+<section>
+ <h2>1. Exeter to Birmingham</h2>
+ <dl class="train">
+  <div><dt>Leaves</dt><dd><span class="t">10:23</span> Exeter St Davids</dd></div>
+  <div class="seat"><div><dt>Coach</dt><dd>C</dd></div><div><dt>Seat</dt><dd>41 <small>window</small></dd></div></div>
+  <div class="off"><dt>Get off at</dt><dd><span class="t">12:52</span> Birmingham New Street</dd></div>
+ </dl>
+ <p>Look for 10:23 on the board to find your platform. If you’re not sure, or you need the lift, ask the staff.</p>
+</section>
+
+<section>
+ <h2>2. Changing at Birmingham New Street</h2>
+ <p><b>Someone is booked to help you.</b> They’ll meet you at the door of coach C and take you to your next train.</p>
+ <p>Get off with your case and wait by that door. Tell them you need lifts, not stairs.</p>
+ <p class="ref">Your help booking number <b>4471902</b></p>
+ <div class="worries">
+ <div class="worry">
+  <h3>If nobody is there</h3>
+  <p>Ask any member of staff and show them that number. Then ring me if you need to.</p>
+ </div>
+ <div class="worry">
+  <h3>If your first train is late</h3>
+  <p>Don’t worry if you miss the 13:03. You can get the next one with the same ticket. Ask the staff which train to get, then ring me.</p>
+ </div>
+ </div>
+</section>
+
+<section>
+ <h2>3. Birmingham to York</h2>
+ <dl class="train">
+  <div><dt>Leaves</dt><dd><span class="t">13:03</span> Birmingham New Street</dd></div>
+  <div class="seat"><div><dt>Coach</dt><dd>F</dd></div><div><dt>Seat</dt><dd>12 <small>aisle</small></dd></div></div>
+  <div class="off"><dt>Get off at</dt><dd><span class="t">15:14</span> York</dd></div>
+ </dl>
+ <p><b>The train will say Newcastle.</b> That’s the right one. It stops at York on the way, and York is where you get off.</p>
+</section>
+
+<section>
+ <h2>4. At York</h2>
+ <p><b>I’ll be by the ticket gates.</b> Ask the staff for the lift if there are stairs. If you can’t see me, ring me.</p>
+</section>
+
+<section class="phones">
+ <h2>Phone numbers</h2>
+ <div>
+ <p>Me: <a class="nb" href="tel:+447700900417">07700 900417</a></p>
+ <p>Rob: <a class="nb" href="tel:+447700900862">07700 900862</a></p>
+ </div>
+</section>
+</main>
+
+<nav class="ring" aria-label="Ring for help"><div>
+ <a href="tel:+447700900417">Ring me</a>
+ <a href="tel:+447700900862">Ring Rob</a>
+</div></nav>
+
+<script>
+// Says how today's date relates to the travel day. Hidden after the trip, and in print.
+(function(){
+  var el=document.getElementById('today'), trip=Date.UTC(2027,1,20);
+  function show(){
+    var now=new Date(), z='Europe/London', p={};
+    new Intl.DateTimeFormat('en-GB',{timeZone:z,year:'numeric',month:'numeric',day:'numeric'})
+      .formatToParts(now).forEach(function(x){p[x.type]=+x.value});
+    var days=Math.round((trip-Date.UTC(p.year,p.month-1,p.day))/864e5);
+    var name=new Intl.DateTimeFormat('en-GB',{timeZone:z,weekday:'long',day:'numeric',month:'long'}).format(now).replace(',','');
+    el.hidden=days<0;
+    el.textContent=days===0?'That’s today.':
+      'Today is '+name+'. You travel '+(days===1?'tomorrow.':'in '+days+' days.');
+  }
+  show();
+  document.addEventListener('visibilitychange',show);
+})();
+</script>
+</body>
+</html>

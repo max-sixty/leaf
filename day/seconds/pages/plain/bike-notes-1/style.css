@@ -1,0 +1,33 @@
+:root{--ink:#17233a;--soft:#53607a;--blue:#1d4fa3;--line:#cbd3e1;--wash:#eef2f8;--hi:#ffe45c}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:70rem;padding:clamp(1.75rem,5vw,4.5rem) clamp(1.1rem,4vw,3rem) 4rem;background:#fff;color:var(--ink);font:1.0625rem/1.55 "Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+h1,h2,p,ul,dl,dd{margin:0}
+h1{font-size:clamp(2.2rem,6vw,3.75rem);line-height:1.06;letter-spacing:-.025em;max-width:15em;text-wrap:balance;color:var(--blue)}
+h2{font-size:1.5rem;line-height:1.2;letter-spacing:-.01em;text-wrap:balance}
+header p{max-width:42rem;margin-top:1rem;color:var(--soft)}
+header .lead{font-size:1.25rem;line-height:1.5;color:var(--ink);margin-top:1.4rem}
+section{margin-top:3rem;padding-top:1.75rem;border-top:2px solid var(--ink)}
+.job>*+*{margin-top:.85rem}
+.job .when{font-weight:600;color:var(--blue)}
+.job .when+h2{margin-top:.15rem}
+dl{background:var(--wash);padding:1rem 1.1rem;border-radius:6px}
+dt{font-size:.9375rem;font-weight:600}
+dd+dt{margin-top:.8rem}
+.notes{list-style:none;padding:0;margin-top:1.75rem}
+.notes li{display:grid;grid-template-columns:4.2rem 1fr;padding:.85rem 0;border-bottom:1px solid var(--line)}
+.notes li:first-child{padding-top:0}
+.notes li:last-child{border:0}
+time{color:var(--soft);font-variant-numeric:tabular-nums}
+mark{background:var(--hi);color:inherit;padding:.08em .12em;margin:0 -.12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.again{color:var(--soft)}
+.later .when{color:var(--soft)}
+.plain>*{max-width:42rem}
+.plain ul{padding-left:1.2rem;margin-top:.9rem}
+.plain li+li{margin-top:.5rem}
+.plain h2+p{margin-top:.9rem}
+.plain *+h2{margin-top:2.25rem}
+@media(min-width:52rem){
+ section:not(.plain){display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(2rem,5vw,4.5rem)}
+ .notes{margin-top:0}
+}
+@media print{body{padding:0;font-size:10pt}.notes li,dl{break-inside:avoid}mark{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cubs caves trip: what to charge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="trip">Cubs caves trip, Saturday 13 March 2027</p>
+    <h1>Charge <strong>£33</strong> per cub</h1>
+    <p class="lead">That covers everything for 26 cubs and 5 grown-ups, after the £120 from the bag packing, with 60p left over. £20 won’t cover it: you’d be £337.40 short.</p>
+  </div>
+</header>
+
+<main class="wrap">
+<section aria-labelledby="h-coach">
+  <h2 id="h-coach">Sort this first: the coach is two seats short</h2>
+  <p>There are 31 of you and the coach has 29 seats. The £33 only holds if you fix that without spending more.</p>
+  <figure>
+    <div class="bus-row">
+      <div class="bus" id="bus" role="img" aria-label="Coach with 29 seats: 26 cubs and 3 grown-ups fill it, leaving 2 grown-ups without a seat"></div>
+      <div class="left-over" aria-hidden="true"><i class="s adult"></i><i class="s adult"></i><span>No seat</span></div>
+    </div>
+    <figcaption><span><i class="s cub"></i> 26 cubs</span><span><i class="s adult"></i> 5 grown-ups</span></figcaption>
+  </figure>
+  <ul>
+    <li><b>Simplest: two grown-ups go by car.</b> The other three travel with the cubs and the price stays at £33. Check you’re happy with three adults on the coach, and that the drivers don’t need petrol money, because there’s none in the sums.</li>
+    <li><b>Or ask for a bigger coach.</b> Every extra £26 on the coach adds £1 per cub. Get that quote before you tell the parents anything.</li>
+  </ul>
+  <p>Friday is Christmas Day, so ring the coach firm before then if you need them. The £465 is held until 10 January, which is a Sunday.</p>
+</section>
+
+<section aria-labelledby="h-sums">
+  <h2 id="h-sums">The sums, for Graham</h2>
+  <table>
+    <thead><tr><th scope="col">Cost</th><th scope="col">Working</th><th scope="col" class="n">Amount</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Coach</th><td>There and back</td><td class="n">£465.00</td></tr>
+      <tr><th scope="row">Caves, cubs</th><td>26 × £11.50</td><td class="n">£299.00</td></tr>
+      <tr><th scope="row">Caves, grown-ups</th><td>5, less 2 free = 3 × £15.00</td><td class="n">£45.00</td></tr>
+      <tr><th scope="row">Hard hats</th><td>31 × £1.50</td><td class="n">£46.50</td></tr>
+      <tr><th scope="row">Packed lunches</th><td>31 × £2.80</td><td class="n">£86.80</td></tr>
+      <tr><th scope="row">Badges</th><td>26 × £1.35</td><td class="n">£35.10</td></tr>
+    </tbody>
+    <tbody class="tot">
+      <tr><th scope="row">Total cost</th><td></td><td class="n">£977.40</td></tr>
+      <tr><th scope="row">Bag packing money</th><td></td><td class="n">−£120.00</td></tr>
+      <tr class="big"><th scope="row">Parents need to cover</th><td></td><td class="n">£857.40</td></tr>
+      <tr><th scope="row">Per cub</th><td>£857.40 ÷ 26 = £32.98, rounded up</td><td class="n">£33.00</td></tr>
+    </tbody>
+  </table>
+  <p>Two adults go free because 26 cubs is two full tens. I’ve assumed they still pay for a hard hat. The grown-ups’ caves entry, hats and lunches come to £66.50, and that is shared across the cubs’ price.</p>
+
+  <h3>£33 against the £20 you mentioned</h3>
+  <table class="cmp">
+    <thead><tr><th scope="col"><span class="vh">Line</span></th><th scope="col" class="n">At £20</th><th scope="col" class="n">At £33</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">From 26 cubs</th><td class="n">£520.00</td><td class="n">£858.00</td></tr>
+      <tr><th scope="row">Bag packing money</th><td class="n">£120.00</td><td class="n">£120.00</td></tr>
+      <tr><th scope="row">Total cost</th><td class="n">−£977.40</td><td class="n">−£977.40</td></tr>
+      <tr class="big"><th scope="row">Result</th><td class="n bad">£337.40 short</td><td class="n">£0.60 over</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="h-slack">
+  <h2 id="h-slack">£33 has no slack in it</h2>
+  <p>If one cub drops out and doesn’t pay, you’re £15.25 short, because the coach costs the same. If you’d rather build in some cover, <b>£35</b> leaves £52.60 spare. That would cover two cubs dropping out, or a coach costing up to £517.60. Agree which it is with Graham before you tell anyone.</p>
+
+  <h3>Try different numbers</h3>
+  <form id="calc" novalidate>
+    <div class="fields">
+      <label>Cubs<input id="cubs" type="number" inputmode="numeric" min="1" max="200" step="1" value="26"></label>
+      <label>Grown-ups<input id="adults" type="number" inputmode="numeric" min="0" max="100" step="1" value="5"></label>
+      <label>Coach seats<input id="seats" type="number" inputmode="numeric" min="0" max="200" step="1" value="29"></label>
+      <label>Coach price (£)<input id="coach" type="number" inputmode="decimal" min="0" max="10000" step="0.01" value="465"></label>
+      <label>You charge (£)<input id="charge" type="number" inputmode="decimal" min="0" max="1000" step="0.01" value="33"></label>
+    </div>
+    <div id="out" aria-live="polite"></div>
+    <button type="reset">Back to the trip numbers</button>
+  </form>
+</section>
+
+<section aria-labelledby="h-msg">
+  <h2 id="h-msg">What to tell the parents</h2>
+  <p>Send these once the two missing seats are sorted. If you settle on £35, change the price in both.</p>
+  <h3>To everyone</h3>
+  <blockquote id="m1">Hi all, the caves trip on Saturday 13 March will be £33 per cub. That covers the coach there and back, entry to the caves, hard hat hire, a packed lunch and a badge. We’ve put £120 from the bag packing towards it to bring the price down.</blockquote>
+  <button type="button" data-copy="m1">Copy message</button>
+  <h3>To the mums you told £20, before the main one</h3>
+  <blockquote id="m2">Hi, I told you £20 for the caves trip, but that was a guess before I’d added everything up. Sorry! It’s going to be £33 per cub, including the coach, caves, hard hat, lunch and badge. If that’s a problem, just let me know.</blockquote>
+  <button type="button" data-copy="m2">Copy message</button>
+  <p id="copied" role="status"></p>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

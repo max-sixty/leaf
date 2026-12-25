@@ -1,0 +1,33 @@
+:root{color-scheme:light;--ink:#17242b;--soft:#4b5c65;--line:#c3ced3;--bg:#f3f6f7;--blue:#0b4f79;--hi:#ffe14d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 "Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:68rem;margin:0 auto;padding:clamp(2rem,6vw,4.5rem) clamp(1.1rem,4vw,2.5rem) 4rem}
+h1,h2,h3{line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,5.2vw,3.25rem);line-height:1.08;letter-spacing:-.02em;max-width:19ch;color:var(--blue)}
+h2{font-size:1.6rem}
+h3{font-size:1.3rem}
+p{margin:.75rem 0 0}
+header p,.plain,.key{max-width:62ch}
+.lead{font-size:1.25rem;line-height:1.45;margin-top:1.4rem}
+header+h2{margin-top:3.5rem}
+.key{color:var(--soft);margin:.4rem 0 1.75rem}
+mark{background:var(--hi);color:inherit;padding:.08em .12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.job{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:1.5rem 3.5rem;border-top:2px solid var(--ink);padding:1.5rem 0 3rem}
+.count{margin-top:.3rem;color:var(--blue);font-weight:600}
+.do ul,.plain ul{margin:.9rem 0 0;padding-left:1.2rem}
+.do li+li,.plain li+li{margin-top:.4rem}
+.sample{margin-top:1.25rem;background:#dde8ee;border-radius:6px;padding:.25rem 1.1rem 1rem}
+.notes{list-style:none;margin:0;padding:0}
+.notes li{display:grid;grid-template-columns:4.8rem 1fr;padding:.8rem 0;border-bottom:1px solid var(--line)}
+.job .notes li:first-child{padding-top:.1rem}
+.notes li:last-child{border-bottom:0}
+.notes p{margin:0}
+time,small{color:var(--soft)}
+time{font-variant-numeric:tabular-nums}
+.plain{border-top:2px solid var(--ink);padding:1.5rem 0 2.5rem;max-width:none}
+.plain>*{max-width:66ch}
+details{border-top:1px solid var(--line);padding-top:1rem;max-width:46rem}
+summary{cursor:pointer;font-weight:600;color:var(--blue);padding:.5rem 0}
+summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+@media(max-width:760px){.job{grid-template-columns:1fr}.job .notes{border-top:1px solid var(--line)}.job .notes li:first-child{padding-top:.8rem}}
+@media print{body{background:#fff}.notes li{break-inside:avoid}mark,.sample{print-color-adjust:exact;-webkit-print-color-adjust:exact}}

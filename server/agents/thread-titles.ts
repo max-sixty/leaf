@@ -29,6 +29,7 @@ import type { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
+import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
@@ -146,7 +147,7 @@ export interface ThreadTitlesService {
     threadId: string,
     title: string,
     identity: Readonly<{ readonly agent: string; readonly session?: string }>,
-  ) => Effect.Effect<EventRecord | null>;
+  ) => Effect.Effect<EventRecord | null, DeliveryWriteError>;
   readonly titleRequest: (
     pageDir: string,
     messageId: string,
@@ -156,7 +157,7 @@ export interface ThreadTitlesService {
     threadId: string,
     title: string,
     sessionId: string,
-  ) => Effect.Effect<boolean>;
+  ) => Effect.Effect<boolean, DeliveryWriteError>;
   readonly runTitleTask: (
     generate: TitleGenerate,
     pageDir: string,
@@ -225,8 +226,8 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         if (thread === undefined || thread.title !== null) return null;
         const appended = yield* withFsPath(
           txn.appendAdmitted(titleEvent(threadId, title, identity)),
-        ).pipe(Effect.orElseSucceed(() => undefined));
-        return appended?.record ?? null;
+        );
+        return appended.record;
       });
 
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
@@ -275,7 +276,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               return written !== null;
             }),
           ),
-        ).pipe(Effect.orElseSucceed(() => false));
+        );
       });
 
       const safeFallback = (pageDir: string, threadId: string, sessionId: string) =>
@@ -369,42 +370,26 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
 
               const askingMs = yield* Clock.currentTimeMillis;
               const outcome = yield* generate(request, canonical).pipe(
-                Effect.map((result) => ({ ok: true as const, result })),
-                Effect.catchTags({
-                  RateLimitedError: (err) =>
-                    Effect.succeed({
-                      ok: false as const,
-                      rateLimited: true as const,
-                      error: err,
-                    }),
-                  InferenceError: (err) =>
-                    Effect.succeed({
-                      ok: false as const,
-                      rateLimited: false as const,
-                      error: err,
-                    }),
-                }),
+                Effect.flatMap(({ title, ...meta }) =>
+                  writeTitle(canonical, threadId, title, sessionId).pipe(
+                    Effect.map((written) => ({ ok: true as const, written, meta })),
+                  ),
+                ),
+                Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
               );
 
               if (outcome.ok) {
-                const { title, ...meta } = outcome.result;
-                const written = yield* writeTitle(
-                  canonical,
-                  threadId,
-                  title,
-                  sessionId,
-                );
                 yield* record("thread_title_generated", {
                   thread: threadId,
-                  written,
+                  written: outcome.written,
                   refusals,
                   refusedMs: Math.round(askingMs - firstAskedMs),
-                  ...meta,
+                  ...outcome.meta,
                 });
                 return;
               }
 
-              if (outcome.rateLimited) {
+              if (outcome.error._tag === "RateLimitedError") {
                 refusals += 1;
                 const nowMs = yield* Clock.currentTimeMillis;
                 if (nowMs + retryIntervalMs <= firstAskedMs + retryForMs) {
@@ -417,7 +402,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               yield* record("thread_title_failed", {
                 thread: threadId,
                 error: outcome.error._tag,
-                detail: outcome.error.reason.slice(-500),
+                ...(outcome.error._tag === "EventRefusedError"
+                  ? { code: outcome.error.finding.code }
+                  : { detail: outcome.error.message.slice(-500) }),
                 refusals,
               });
               return;
@@ -494,7 +481,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             .pipe(Effect.orElseSucceed(() => null));
           if (holder === null) return;
           const harness = harnesses.fromClaim(holder.claim, holder.session);
-          if (harness === null || !(yield* canInferNow(harness))) return;
+          if (harness === null || harnesses.specFor(harness.name).inference === null) {
+            return;
+          }
           yield* nameAdmittedThread(
             generatorForHarness(harness),
             pageDir,

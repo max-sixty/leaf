@@ -9,7 +9,6 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { NO_BODY } from "../platform/util";
 import { type RevisionCache, stampedVersion } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import {
@@ -23,37 +22,12 @@ import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
 import type { EventRefusedError } from "./findings";
 import { attributeMarks, foldedValue, markupValue, pageReading } from "./projection";
-import { type SourceCheck, checkSource, textMediaErrors } from "./source-checks";
+import { type SourceCheck, checkSource, checkedText } from "./source-checks";
 import {
   type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "./transaction";
-
-/**
- * Validate an agent-written text body (non-empty, and every `/media/` Markdown
- * link/image destination exists in `pageDir`).
- */
-const checkedText = Effect.fn("stamping.checkedText")(function* (
-  pageDir: string,
-  text: string | undefined,
-): Effect.fn.Return<
-  string,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  if (text === undefined || text.length === 0) {
-    return yield* new RefusedError({ reason: `empty text (${NO_BODY})` });
-  }
-  const mediaErrs = yield* textMediaErrors(text, pageDir, false);
-  if (mediaErrs.length > 0) {
-    return yield* new RefusedError({
-      reason: `text names media the page won't show:\n${mediaErrs.map((f) => `  - ${f.text}`).join("\n")}`,
-      findings: [...mediaErrs],
-    });
-  }
-  return text;
-});
 
 const pruneEmptyDirs = Effect.fnUntraced(function* (
   dir: string,

@@ -18,8 +18,9 @@ import { writeFdLine } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import {
-  RefusedError,
+  type RefusedError,
   type StructuredFinding,
+  asRefusal,
   findingToJson,
   formatFindingText,
 } from "../platform/refusals";
@@ -129,7 +130,7 @@ const waitAcknowledgement = (
   );
 };
 
-interface ServerStatus {
+export interface ServerStatus {
   readonly dueMs: number;
   readonly state: "up" | "revived" | "lost";
 }
@@ -175,7 +176,7 @@ const checkLeasesHeld = (held: ReadonlyArray<HeldLock>): Effect.Effect<boolean> 
     return true;
   });
 
-const checkServerState = (
+export const checkServerState = (
   pageDir: string,
   servers: Map<string, ServerStatus>,
   pageServices: PageServices["Service"],
@@ -258,9 +259,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       : [];
 
   if (harness === null && explicit.length === 0) {
-    return yield* new RefusedError({
-      reason: "outside an agent session, name PAGE to wait on: `leaf wait <page>`",
-    });
+    return { exitCode: 2, findings: [agentFindings.nothingToWatch(null)] };
   }
 
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
@@ -295,7 +294,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const ownedList =
           harness !== null
             ? (yield* claims
-                .list(harness.session)
+                .held(harness.session)
                 .pipe(Effect.orElseSucceed(() => []))).map((r) => r.claim.page)
             : [];
         const pages = [...new Set([...explicit, ...ownedList])];
@@ -304,58 +303,91 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const livePages: Array<string> = [];
         const lostPages: Array<string> = [];
         const unownedPages: Array<string> = [];
+        let unreadable: RefusedError | undefined;
 
         for (const candidate of pages) {
-          yield* presence.readAhead(candidate);
-          const readStep = yield* withPageTransaction(
-            candidate,
-            {},
-            (txn: PageTransactionHandle) =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                const owned =
-                  harness !== null
-                    ? claimantMatches(holder?.claim, harness)
-                    : holder === null;
-                if (!owned) {
-                  return { kind: "unowned" as const, holder };
-                }
-                const reading = yield* presence.readWork(txn.pageDir, txn.events);
-                const batch = yield* delivery.deliverable(txn, { reading });
-                const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
-                if (batch.length > 0) {
-                  const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
-                    reading,
-                  });
-                  const recorded = yield* delivery.recordDelivery([data]);
-                  const ackMsg = waitAcknowledgement(
-                    harness,
+          const readPage = presence.readAhead(candidate).pipe(
+            Effect.andThen(
+              withPageTransaction(candidate, {}, (txn: PageTransactionHandle) =>
+                Effect.gen(function* () {
+                  const holder = yield* claims.holder(txn.pageDir);
+                  const owned =
+                    harness !== null
+                      ? claimantMatches(holder?.claim, harness)
+                      : holder === null;
+                  if (!owned) {
+                    return { kind: "unowned" as const, holder };
+                  }
+                  const srv = yield* checkServerState(
                     txn.pageDir,
-                    recorded.id,
-                    (cmd) => harnesses.runAck(harness?.name ?? null, cmd),
+                    servers,
+                    pageServices,
                   );
-                  return {
-                    kind: "deliver" as const,
-                    presented: presented(
-                      {
-                        id: recorded.id,
-                        batches: recorded.batches.map((b) => ({ ...b })),
-                      },
-                      ackMsg,
-                      { printed: true },
-                    ),
-                  };
-                }
-                return { kind: "idle" as const, lost: srv.lost, revive: srv.revive };
-              }),
-          ).pipe(
+                  if (srv.revive) return { kind: "revive" as const };
+                  const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                  const batch = yield* delivery.deliverable(txn, { reading });
+                  if (batch.length > 0) {
+                    const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
+                      reading,
+                    });
+                    const recorded = yield* delivery.recordDelivery([data]);
+                    const ackMsg = waitAcknowledgement(
+                      harness,
+                      txn.pageDir,
+                      recorded.id,
+                      (cmd) => harnesses.runAck(harness?.name ?? null, cmd),
+                    );
+                    return {
+                      kind: "deliver" as const,
+                      presented: presented(
+                        {
+                          id: recorded.id,
+                          batches: recorded.batches.map((b) => ({ ...b })),
+                        },
+                        ackMsg,
+                        { printed: true },
+                      ),
+                    };
+                  }
+                  return { kind: "idle" as const, lost: srv.lost };
+                }),
+              ),
+            ),
             Effect.catchIf(isAbsentError, () =>
               Effect.succeed({ kind: "missing" as const }),
             ),
-            Effect.orElseSucceed(() => ({ kind: "missing" as const })),
+            Effect.catch((err) =>
+              Effect.succeed({ kind: "unreadable" as const, refusal: asRefusal(err) }),
+            ),
           );
+          let readStep = yield* readPage;
+          if (readStep.kind === "revive") {
+            const finding = yield* serverControl.revive(candidate, harness).pipe(
+              Effect.map((url) =>
+                url === undefined ? undefined : serverRestartedFinding(candidate, url),
+              ),
+              Effect.catch((refused) =>
+                Clock.currentTimeMillis.pipe(
+                  Effect.map((nowMs) => {
+                    servers.set(candidate, {
+                      dueMs: nowMs + REVIVAL_CHECK_SECONDS * 1000,
+                      state: "lost",
+                    });
+                    return agentFindings.reviveRefused(candidate, refused.reason);
+                  }),
+                ),
+              ),
+            );
+            if (finding !== undefined) findings.push(finding);
+            readStep = yield* readPage;
+          }
 
-          if (readStep.kind === "missing") continue;
+          if (readStep.kind === "missing" || readStep.kind === "revive") continue;
+          if (readStep.kind === "unreadable") {
+            if (explicit.includes(candidate)) return yield* readStep.refusal;
+            unreadable ??= readStep.refusal;
+            continue;
+          }
           if (readStep.kind === "unowned") {
             unownedPages.push(candidate);
             if (explicit.includes(candidate)) {
@@ -396,17 +428,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             }
             return { exitCode: 0, delivery: out, findings };
           }
-          if (readStep.revive) {
-            const url = yield* serverControl
-              .revive(candidate, harness)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (url !== undefined) {
-              findings.push(serverRestartedFinding(candidate, url));
-              livePages.push(candidate);
-            } else {
-              lostPages.push(candidate);
-            }
-          } else if (readStep.lost) {
+          if (readStep.lost) {
             lostPages.push(candidate);
             if (explicit.includes(candidate)) {
               findings.push(agentFindings.serverDown(candidate));
@@ -422,6 +444,8 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             for (const p of lostPages) {
               findings.push(agentFindings.serverDown(p));
             }
+          } else if (unreadable !== undefined) {
+            return yield* unreadable;
           } else if (unownedPages.length > 0) {
             findings.push(agentFindings.notOwned(unownedPages));
           } else {
@@ -432,20 +456,22 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
 
         if (harness !== null && !handedOver) {
           handedOver = true;
+          const voice = { agent: harness.agent, session: harness.session };
           for (const p of livePages) {
-            const refusal = yield* writeRefusal(p).pipe(
-              Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-              Effect.orElseSucceed(() => null),
-            );
-            if (refusal !== null) continue;
             yield* withPageTransaction(p, {}, (txn) =>
               Effect.gen(function* () {
                 const holder = yield* claims.holder(txn.pageDir);
-                if (claimantMatches(holder?.claim, harness)) {
-                  yield* txn.appendAdmitted({ kind: "handover", author: "page" });
-                }
+                if (!claimantMatches(holder?.claim, harness)) return;
+                if ((yield* writeRefusal(txn.pageDir)) !== null) return;
+                yield* txn.appendAdmitted(
+                  { kind: "handover", author: "agent" },
+                  { voice },
+                );
               }),
-            ).pipe(Effect.ignore);
+            ).pipe(
+              Effect.catchIf(isAbsentError, () => Effect.void),
+              Effect.mapError(asRefusal),
+            );
           }
         }
 
@@ -538,7 +564,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         passes += 1;
         yield* feed.reset;
         const held = yield* claims
-          .list(harness.session)
+          .held(harness.session)
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
         yield* feed.sync({

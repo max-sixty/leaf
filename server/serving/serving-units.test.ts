@@ -2,8 +2,18 @@
  * Unit & subsystem tests for `server/serving/{tail,drafts,handover,listing-publisher,lifetime}.ts`.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Path, Ref } from "effect";
-import { describe, expect, it } from "vitest";
+import {
+  ConfigProvider,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+  Queue,
+  Ref,
+} from "effect";
+import { TestClock } from "effect/testing";
+import { describe, expect, it, vi } from "vitest";
 import { ChildProcessSpawner } from "effect/process";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -18,6 +28,7 @@ import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
+import { bindConnection, fetchConnection } from "./connections";
 import { readDrafts, writeDraft } from "./drafts";
 import { acceptEvent } from "./event-endpoint";
 import { readAndTell, untold } from "./handover";
@@ -575,5 +586,67 @@ describe("server/serving/listing-publisher & lifetime", () => {
         }),
       ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, wakeLayer))),
     );
+  });
+});
+
+describe("server/serving/connections", () => {
+  const GRANT = { name: "reports", origin: "https://api.example.com" } as const;
+
+  /** Fetch over a grant whose upstream sends a byte after each of `waits` seconds. */
+  const readSlowly = (waits: ReadonlyArray<number>) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-connection-" });
+      yield* cmdInit(pageDir, { selected: [] });
+      const asHost = Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromEnvRecord({
+          MADE_UP_KEY: "made-up",
+          XDG_STATE_HOME: pageDir,
+        }),
+      );
+      yield* asHost(
+        bindConnection(pageDir, GRANT.name, GRANT.origin, {
+          credentialEnv: "MADE_UP_KEY",
+        }),
+      );
+      const reads =
+        yield* Queue.unbounded<ReadableStreamDefaultController<Uint8Array>>();
+      const fetching = vi.spyOn(globalThis, "fetch").mockImplementation((() => {
+        const body = new ReadableStream<Uint8Array>(
+          { pull: (upstream) => void Queue.offerUnsafe(reads, upstream) },
+          { highWaterMark: 0 },
+        );
+        return Promise.resolve(new Response(body));
+      }) as unknown as typeof fetch);
+      yield* Effect.addFinalizer(() => Effect.sync(() => fetching.mockRestore()));
+      const reading = yield* fetchConnection(pageDir, GRANT.name, { path: "/" }).pipe(
+        asHost,
+        Effect.result,
+        Effect.forkChild,
+      );
+      for (const seconds of waits) {
+        const upstream = yield* Queue.take(reads);
+        yield* TestClock.adjust(`${seconds} seconds`);
+        if (seconds >= 15) return yield* Fiber.join(reading);
+        upstream.enqueue(new TextEncoder().encode("."));
+      }
+      (yield* Queue.take(reads)).close();
+      return yield* Fiber.join(reading);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BaseDeps))),
+      Effect.runPromise,
+    );
+
+  it("reads an answer that keeps arriving, and gives up on a silent one", async () => {
+    expect(await readSlowly([10, 10, 10])).toMatchObject({
+      _tag: "Success",
+      success: { status: 200, body: "..." },
+    });
+    expect(await readSlowly([10, 15])).toMatchObject({
+      _tag: "Failure",
+      failure: { reason: "The upstream HTTPS read failed.", status: 502 },
+    });
   });
 });

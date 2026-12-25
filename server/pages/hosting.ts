@@ -55,9 +55,10 @@ import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
+import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
-import { withPageTransaction } from "../records/transaction";
+import { refusingWrites, withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
@@ -282,19 +283,12 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
         sourceError: activation.error,
       };
     }),
-  ).pipe(
-    Effect.catchTags({
-      EventRefusedError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-      DuplicateEventIdError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-    }),
-  );
+  ).pipe(refusingWrites);
 
   if (summary.owed.length > 0) {
     yield* noteFindings(
       agentFindings.pageOpenOwes(
-        summary.owed.map((item) => answerCommand(item.answer, canonicalDir)),
+        summary.owed.map((item) => answerCommand(item.answer, canonicalDir, true)),
       ),
     );
   }
@@ -322,9 +316,8 @@ const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
 > {
   const claims = yield* Claims;
   const canonicalDir = yield* canonicalPath(pageDir);
-  const held = yield* claims.list(harness.session);
-  const active = yield* Effect.filter(held, (item) => claims.isActive(item));
-  if (active.length === 0 || active.some((item) => item.claim.page === canonicalDir)) {
+  const held = yield* claims.held(harness.session);
+  if (held.length === 0 || held.some((item) => item.claim.page === canonicalDir)) {
     return;
   }
   const optionsText = [
@@ -337,7 +330,7 @@ const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
     "for a second page the user will use, `--alongside`",
     "close each finished page with `leaf page close <page>`",
   ];
-  const pagesText = active.map((item) => item.claim.page).join(", ");
+  const pagesText = held.map((item) => item.claim.page).join(", ");
   return yield* new RefusedError({
     reason:
       `this session already holds ${pagesText}; ` +
@@ -351,7 +344,11 @@ const publishClaimUnderLog = Effect.fnUntraced(function* (
   claim: PageClaim,
 ): Effect.fn.Return<
   PageClaim,
-  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  | RefusedError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | Claims
 > {
   const claims = yield* Claims;
@@ -424,6 +421,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
   | Harnesses
   | Claims
   | Presence
+  | PageServices
   | RevisionCache
   | ChildProcessSpawner.ChildProcessSpawner
 > {
@@ -446,6 +444,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
     yield* refuseOtherOwned(canonicalDir, harness);
   }
   yield* claimForHarness(canonicalDir, harness);
+  yield* renewForCommand(canonicalDir);
   const handoff = yield* handoffPage(canonicalDir);
   return { session: harness.session, ...handoff };
 });

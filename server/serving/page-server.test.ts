@@ -7,12 +7,22 @@
  * timing-based pass/fail assertions.
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
+import {
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  PlatformError,
+  Ref,
+} from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
+import * as fsOps from "../platform/fs-ops";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -1299,11 +1309,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const server = yield* startPageServer({ mode: "live", pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
-          // 1. Two-tab race (deterministic): edit the external bound file (which
-          //    does not fire `fs.watch`), so the broadcaster has NOT refreshed yet
-          //    when Tab B connects and receives R2 as its initial frame. Notifying
-          //    the broadcaster afterward must still deliver R2 to Tab A (never
-          //    suppressed by Tab B's initial read).
+          // 1. Tab B connects after an edit and may read it before the broadcaster
+          //    does. Tab A must hear of it all the same.
           const tabA = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: cookieHeader },
@@ -1323,25 +1330,26 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           };
           expect(bFirst.reading).not.toBe(aFirst.reading);
 
+          const hears = (tab: typeof tabA, reading: string) =>
+            Effect.gen(function* () {
+              while (true) {
+                const frame = yield* tab.nextEvent("news", 60_000);
+                if (
+                  (JSON.parse(frame.data) as { reading: string }).reading === reading
+                ) {
+                  return;
+                }
+              }
+            });
           yield* server.notifyChanged;
-          const aSecond = JSON.parse((yield* tabA.nextEvent("news")).data) as {
-            reading: string;
-          };
-          expect(aSecond.reading).toBe(bFirst.reading);
+          yield* hears(tabA, bFirst.reading);
 
-          // 2. Editing the external bound file again without notifyChanged refreshes
-          //    SSE automatically via the 2s heartbeat with the exact new reading.
+          // 2. An edit to the bound file is itself news, told to both tabs.
           yield* fs.writeFileString(notePath, "# Version 3 (edited outside pageDir)\n");
-          const expectedV3Reading = yield* server.source.newsToken;
-          expect(expectedV3Reading).not.toBe(aSecond.reading);
-          const afterExternalEditA = JSON.parse(
-            (yield* tabA.nextEvent("news", 5_000)).data,
-          ) as { reading: string };
-          expect(afterExternalEditA.reading).toBe(expectedV3Reading);
-          const afterExternalEditB = JSON.parse(
-            (yield* tabB.nextEvent("news", 5_000)).data,
-          ) as { reading: string };
-          expect(afterExternalEditB.reading).toBe(expectedV3Reading);
+          const expected = yield* server.source.newsToken;
+          expect(expected).not.toBe(bFirst.reading);
+          yield* hears(tabA, expected);
+          yield* hears(tabB, expected);
 
           yield* tabA.close;
           yield* tabB.close;
@@ -1491,4 +1499,330 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       );
     }
   });
+});
+
+interface LivePage {
+  readonly pageDir: string;
+  readonly tempRoot: string;
+  /** Ask the page's server for `path` below the page root, as its opened tab does. */
+  readonly ask: (path: string, init?: RequestInit) => Effect.Effect<Response>;
+  readonly post: (path: string, body: unknown) => Effect.Effect<Response>;
+}
+
+const onLivePage = <E>(
+  run: (page: LivePage) => Effect.Effect<void, E, FileSystem.FileSystem | Path.Path>,
+  prepare: (
+    pageDir: string,
+    tempRoot: string,
+  ) => Effect.Effect<void, E, FileSystem.FileSystem | Path.Path> = () => Effect.void,
+): Promise<void> =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { tempRoot, pageDir } = yield* setupLivePage;
+        yield* prepare(pageDir, tempRoot);
+        yield* activateSource(pageDir);
+        const server = yield* startPageServer({ mode: "live", pageDir });
+        const ask: LivePage["ask"] = (path, init) =>
+          Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}${path}`, {
+              ...init,
+              headers: {
+                Cookie: `${server.cookieName}=${server.token}`,
+                ...(init?.headers as Record<string, string> | undefined),
+              },
+            }),
+          );
+        yield* run({
+          pageDir,
+          tempRoot,
+          ask,
+          post: (path, body) =>
+            ask(path, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+        });
+      }),
+    ).pipe(Effect.provide(makeTestLayer())),
+  );
+
+const writePageFile = Effect.fnUntraced(function* (
+  pageDir: string,
+  name: string,
+  content: string | Uint8Array,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const file = pathService.join(pageDir, "page", name);
+  yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+  yield* fs.writeFile(
+    file,
+    typeof content === "string" ? new TextEncoder().encode(content) : content,
+  );
+});
+
+/** Bind `notes.md` as `note`, with a script, a log and a clip beside it. */
+const bindNote = Effect.fnUntraced(function* (pageDir: string, tempRoot: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const note = pathService.join(tempRoot, "notes.md");
+  yield* fs.writeFileString(note, "# Note\n");
+  yield* fs.writeFileString(pathService.join(tempRoot, "tool.py"), "print(1)\n");
+  const bindings = { bindings: { note: yield* canonicalPath(note) } };
+  const granted = yield* hostBindingsPath(pageDir);
+  yield* fs.makeDirectory(pathService.dirname(granted), { recursive: true });
+  yield* FILE_BINDINGS_RECORD.write(granted, bindings);
+  yield* FILE_BINDINGS_RECORD.write(
+    pathService.join(pageDir, FILE_BINDINGS_FILE),
+    bindings,
+  );
+});
+
+const bytes = (response: Response): Effect.Effect<Uint8Array> =>
+  Effect.promise(() => response.bytes());
+
+const CLIP = Uint8Array.from({ length: 1000 }, (_, index) => index % 251);
+
+const json = <A>(response: Response): Effect.Effect<A> =>
+  Effect.promise(() => response.json() as Promise<A>);
+
+describe("what a live page's server answers", () => {
+  it("tells the person whose act it refuses in words meant for them", () =>
+    onLivePage(({ post }) =>
+      Effect.gen(function* () {
+        interface Answer {
+          readonly error: string;
+          readonly findings: ReadonlyArray<Record<string, unknown>>;
+          readonly event: { readonly id: string };
+        }
+        const say = (event: unknown) =>
+          post("/api/event", event).pipe(Effect.flatMap(json<Answer>));
+
+        const gone = yield* say({ kind: "resolve", thread: "ffffffff" });
+        expect(gone.error).toBe("The comment that started this thread was deleted");
+        expect(gone.findings).toEqual([
+          {
+            code: "missing-thread",
+            severity: "error",
+            values: { kind: "resolve", thread: "ffffffff" },
+          },
+        ]);
+
+        const comment = yield* say({ kind: "comment", revision: 1, text: "Hi" });
+        const undo = { kind: "undo", undoes: comment.event.id };
+        yield* say(undo);
+        expect((yield* say(undo)).error).toBe("This has already been undone");
+        const reply = {
+          kind: "reply",
+          parent: comment.event.id,
+          revision: 1,
+          text: "Yes",
+        };
+        expect((yield* say(reply)).error).toBe("The message this answers was deleted");
+
+        expect((yield* say({ kind: "undo", undoes: "none" })).error).toBe(
+          "unknown undoes 'none'",
+        );
+      }),
+    ));
+
+  it("refuses a comparison past the end of the log", () =>
+    onLivePage(({ ask }) =>
+      Effect.gen(function* () {
+        const response = yield* ask("/api/view?revision=1&through_seq=999");
+        expect(response.status).toBe(400);
+        expect(yield* json(response)).toEqual({
+          error: "view sequence 999 is newer than log sequence 1",
+        });
+      }),
+    ));
+
+  it("records what a sample's requests did, less its housekeeping", () =>
+    onLivePage(({ ask, pageDir, post }) =>
+      Effect.gen(function* () {
+        const created = yield* post("/api/samples", { template: "demo-sample" });
+        const { page } = yield* json<{ readonly page: string }>(created);
+        expect((yield* post(`${page}/api/event`, { kind: "comment" })).status).toBe(
+          400,
+        );
+        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(204);
+        const requests = (yield* readObservations(pageDir))
+          .filter((entry) => entry["type"] === "request")
+          .map(({ method, path, status }) => ({ method, path, status }));
+        expect(requests).toEqual([
+          { method: "POST", path: "/api/samples", status: 200 },
+          { method: "POST", path: `${page}/api/event`, status: 400 },
+        ]);
+      }),
+    ));
+
+  it("finds a file beside a bound file by its whole path", () =>
+    onLivePage(
+      ({ ask, tempRoot }) =>
+        Effect.gen(function* () {
+          const beside = (path: string) =>
+            ask(`/api/files/note/beside?path=${encodeURIComponent(path)}`);
+          const found = yield* beside(`${tempRoot}/tool.py`);
+          expect(found.status).toBe(200);
+          expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
+        }),
+      bindNote,
+    ));
+
+  it("serves a page's own folder whose name differs from Leaf's only in case", () =>
+    onLivePage(
+      ({ ask, post }) =>
+        Effect.gen(function* () {
+          const own = yield* ask("/Media/x.txt");
+          expect(own.status).toBe(200);
+          expect(yield* Effect.promise(() => own.text())).toBe("mine");
+          expect((yield* ask("/api/State")).status).toBe(404);
+          expect((yield* ask("/api/state/")).status).toBe(404);
+          expect((yield* post("/api/Event", {})).status).toBe(404);
+        }),
+      (pageDir) => writePageFile(pageDir, "Media/x.txt", "mine"),
+    ));
+
+  it("answers a byte range of a recording the page ships or a bound file sits beside", () =>
+    onLivePage(
+      ({ ask }) =>
+        Effect.gen(function* () {
+          const opened = yield* ask("/");
+          const html = yield* Effect.promise(() => opened.text());
+          const [pinned = ""] = /\/revisions\/[^"/]+\/page\/clip\.mp4/.exec(html) ?? [];
+          for (const path of [
+            "/page/clip.mp4",
+            "/clip.mp4",
+            pinned,
+            "/api/files/note/beside?path=clip.mp4",
+          ]) {
+            const whole = yield* ask(path);
+            expect(whole.headers.get("accept-ranges"), path).toBe("bytes");
+            expect((yield* bytes(whole)).byteLength, path).toBe(1000);
+            const part = yield* ask(path, { headers: { Range: "bytes=10-19" } });
+            expect(part.status, path).toBe(206);
+            expect(part.headers.get("content-range"), path).toBe("bytes 10-19/1000");
+            expect(part.headers.get("content-type"), path).toBe("video/mp4");
+            expect(yield* bytes(part), path).toEqual(CLIP.slice(10, 20));
+            const tail = yield* ask(path, { headers: { Range: "bytes=-5" } });
+            expect(yield* bytes(tail), path).toEqual(CLIP.slice(995));
+            const past = yield* ask(path, { headers: { Range: "bytes=1000-" } });
+            expect(past.status, path).toBe(416);
+          }
+        }),
+      (pageDir, tempRoot) =>
+        Effect.gen(function* () {
+          yield* bindNote(pageDir, tempRoot);
+          yield* writePageFile(pageDir, "clip.mp4", CLIP);
+          const page = SAMPLE_PAGE_HTML.replace(
+            "</main>",
+            '<video src="page/clip.mp4" controls></video></main>',
+          );
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(`${pageDir}/index.html`, page);
+          yield* fs.writeFile(`${tempRoot}/clip.mp4`, CLIP);
+        }),
+    ));
+
+  it("sends each file with its usual type, and text beside a bound file as plain text", () =>
+    onLivePage(
+      ({ ask }) =>
+        Effect.gen(function* () {
+          const typeOf = (path: string) =>
+            Effect.map(ask(path), (response) => response.headers.get("content-type"));
+          expect(yield* typeOf("/page/rows.csv")).toBe("text/csv; charset=utf-8");
+          expect(yield* typeOf("/page/tool.py")).toBe("text/x-python; charset=utf-8");
+          expect(yield* typeOf("/page/icon.ico")).toBe("image/x-icon");
+          expect(yield* typeOf("/page/data.unknown")).toBe("application/octet-stream");
+
+          const beside = (name: string) =>
+            typeOf(`/api/files/note/beside?path=${name}`);
+          const plain = "text/plain; charset=utf-8";
+          for (const name of [
+            "tool.py",
+            "app.ts",
+            "run.log",
+            "fix.patch",
+            "Makefile",
+          ]) {
+            expect(yield* beside(name), name).toBe(plain);
+          }
+          expect(yield* beside("clip.mov")).toBe("video/quicktime");
+          expect(yield* beside("rows.json")).toBe("application/json");
+        }),
+      (pageDir, tempRoot) =>
+        Effect.gen(function* () {
+          yield* bindNote(pageDir, tempRoot);
+          const names = ["rows.csv", "tool.py", "icon.ico", "data.unknown"];
+          for (const name of names) yield* writePageFile(pageDir, name, "a,b\n");
+          const fs = yield* FileSystem.FileSystem;
+          for (const name of [
+            "app.ts",
+            "run.log",
+            "fix.patch",
+            "Makefile",
+            "rows.json",
+          ]) {
+            yield* fs.writeFileString(`${tempRoot}/${name}`, "[]\n");
+          }
+          yield* fs.writeFile(`${tempRoot}/clip.mov`, CLIP);
+        }),
+    ));
+
+  it("says why it refuses an upload of any size", () =>
+    onLivePage(({ ask }) =>
+      Effect.gen(function* () {
+        const body = new Uint8Array(130 * 1024 * 1024);
+        body.set(MINIMAL_PNG);
+        const refused = yield* ask("/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body,
+        });
+        expect(refused.status).toBe(400);
+        expect(yield* json(refused)).toEqual({
+          error: "image exceeds the 10 MiB limit",
+        });
+      }),
+    ));
+
+  it("names what failed when an event can't be written", () =>
+    onLivePage(({ pageDir, post }) =>
+      Effect.gen(function* () {
+        const comment = {
+          kind: "comment",
+          revision: 1,
+          text: "Hi",
+          attempt: "full_disk_000001",
+        };
+        const full = new Error("ENOSPC: no space left on device, write");
+        const writes = vi.spyOn(fsOps, "appendFdAtomic").mockImplementationOnce((fd) =>
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "append",
+              pathOrDescriptor: `fd:${fd}`,
+              cause: full,
+            }),
+          ),
+        );
+        const failed = yield* post("/api/event", comment).pipe(
+          Effect.ensuring(Effect.sync(() => writes.mockRestore())),
+        );
+        expect(failed.status).toBe(500);
+        expect(yield* json(failed)).toEqual({
+          ok: false,
+          error: expect.stringContaining(full.message),
+          attempt: comment.attempt,
+        });
+        const [fault] = yield* readObservations(pageDir, { types: ["server_fault"] });
+        expect(fault?.["detail"]).toContain(full.message);
+        expect(fault?.["path"]).toBe("/api/event");
+
+        expect((yield* post("/api/event", comment)).status).toBe(200);
+      }),
+    ));
 });

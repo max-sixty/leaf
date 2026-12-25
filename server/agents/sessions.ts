@@ -42,6 +42,8 @@ import {
   sameSessionStamp,
   SESSION_LIFECYCLE,
   SESSION_STATE,
+  CHANGES_SUFFIX,
+  SESSION_CHANGES,
   type SessionChanges,
   type SessionLifecycle,
   type SessionOwner,
@@ -167,7 +169,6 @@ const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
 const preservePersistentState = (state: SessionState): SessionState => ({
   hookRoot: state.hookRoot,
   queuedLines: state.queuedLines,
-  changes: state.changes,
   antigravityEndpoint: state.antigravityEndpoint,
 });
 
@@ -286,6 +287,17 @@ export interface SessionsService {
     >,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<A, SessionError>;
+  readonly readChanges: (
+    sessionId: string,
+  ) => Effect.Effect<
+    SessionChanges | undefined,
+    RecordCorruptError | PlatformError.PlatformError
+  >;
+  /** Rewrite what the session names as its own; `change` returns undefined to leave it. */
+  readonly updateChanges: (
+    sessionId: string,
+    change: (current: SessionChanges | undefined) => SessionChanges | undefined,
+  ) => Effect.Effect<SessionChanges | undefined, SessionError>;
   readonly ensure: (
     sessionId: string,
     owner: SessionOwner,
@@ -1092,19 +1104,34 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         });
       });
 
+      const readChanges = (sessionId: string) =>
+        withFsPath(SESSION_CHANGES.read(home.sessionFile(sessionId, CHANGES_SUFFIX)));
+
+      const updateChanges: SessionsService["updateChanges"] = Effect.fn(
+        "Sessions.updateChanges",
+      )(function* (sessionId, change) {
+        const file = home.sessionFile(sessionId, CHANGES_SUFFIX);
+        return yield* withSessionLock(sessionId, () =>
+          Effect.gen(function* () {
+            const next = change(yield* readChanges(sessionId));
+            if (next !== undefined)
+              yield* withFsPath(SESSION_CHANGES.write(file, next));
+            return next;
+          }),
+        );
+      });
+
       const listChanges: Effect.Effect<
         ReadonlyArray<SessionChanges>,
         RecordCorruptError | PlatformError.PlatformError
       > = Effect.gen(function* () {
         const files = yield* withFsPath(
-          SESSION_STATE.glob(home.sessionsDir, `*.${STATE_SUFFIX}`),
+          SESSION_CHANGES.glob(home.sessionsDir, `*.${CHANGES_SUFFIX}`),
         );
         const found: Array<SessionChanges> = [];
         for (const filePath of files) {
-          const state = yield* withFsPath(SESSION_STATE.read(filePath));
-          if (state?.changes !== undefined) {
-            found.push(state.changes);
-          }
+          const changes = yield* withFsPath(SESSION_CHANGES.read(filePath));
+          if (changes !== undefined) found.push(changes);
         }
         return found;
       }).pipe(Effect.withSpan("Sessions.listChanges"));
@@ -1228,15 +1255,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 }),
               { openExisting: true },
             )
-            .pipe(
-              Effect.catchIf(
-                (err) =>
-                  err._tag === "FileLockError" &&
-                  err.operation === "open" &&
-                  (err.errno === 2 || err.message.includes("ENOENT")),
-                () => Effect.succeed(false),
-              ),
-            );
+            .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(false)));
           if (didRetire) retired++;
         }
         return retired;
@@ -1246,6 +1265,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         readLifecycle,
         readState,
         updateState,
+        readChanges,
+        updateChanges,
         ensure,
         promptTurn,
         stepTurn,

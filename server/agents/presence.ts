@@ -162,11 +162,43 @@ const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
 const decodeString = Schema.decodeUnknownOption(Schema.String);
 const decodeNullableString = Schema.decodeUnknownOption(Schema.NullOr(Schema.String));
 const decodeCompactActivity = Schema.decodeUnknownOption(CompactActivitySchema);
-const decodeQuestions = Schema.decodeUnknownOption(Schema.Array(QuestionRowSchema));
+const decodeQuestionRow = Schema.decodeUnknownOption(QuestionRowSchema);
 const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
 const decodeUnreadThreads = Schema.decodeUnknownOption(
   Schema.Array(UnreadThreadSchema),
 );
+
+const normalizeCompactActivity = (raw: unknown): typeof CompactActivitySchema.Type => {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return DEFAULT_COMPACT_ACTIVITY;
+  }
+  return Option.getOrElse(
+    decodeCompactActivity({ ...DEFAULT_COMPACT_ACTIVITY, ...raw }),
+    () => DEFAULT_COMPACT_ACTIVITY,
+  );
+};
+
+const normalizeQuestions = (
+  raw: unknown,
+): ReadonlyArray<typeof QuestionRowSchema.Type> => {
+  if (!Array.isArray(raw)) return [];
+  const rows: Array<typeof QuestionRowSchema.Type> = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return [];
+    }
+    const decoded = decodeQuestionRow({
+      kind: "widget",
+      title: null,
+      target: null,
+      thread: null,
+      ...item,
+    });
+    if (Option.isNone(decoded)) return [];
+    rows.push(decoded.value);
+  }
+  return rows;
+};
 
 export interface LivePageListing {
   readonly page_key: string;
@@ -231,11 +263,8 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
     () => null,
   );
   const agent = Option.getOrElse(decodeString(stored["agent"]), () => "Agent");
-  const activity = Option.getOrElse(
-    decodeCompactActivity(stored["activity"]),
-    () => DEFAULT_COMPACT_ACTIVITY,
-  );
-  const questions = Option.getOrElse(decodeQuestions(stored["questions"]), () => []);
+  const activity = normalizeCompactActivity(stored["activity"]);
+  const questions = normalizeQuestions(stored["questions"]);
   const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
     open: 0,
     unread: 0,
@@ -617,7 +646,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         | FileLockError
         | LockTimeoutError
       > {
-        const held = yield* claims.list(sessionId);
+        const held = yield* claims.held(sessionId);
         if (held.length === 0) return false;
         const now = yield* DateTime.now;
         for (const resolved of held) {

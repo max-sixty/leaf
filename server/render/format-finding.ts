@@ -475,7 +475,7 @@ export const undrawnThreadFindings = (
     const visual = visuals[anchor.element];
     if (visual === undefined) continue;
     const drew = visual.parts.map((p) => p.id);
-    if (!drew.includes(anchor.part)) {
+    if (!visual.whole && !drew.includes(anchor.part)) {
       findings.push(
         makeFinding("undrawn-part", {
           values: {

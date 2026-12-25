@@ -23,6 +23,7 @@ import { Harnesses } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Inference } from "./inference/index";
 import { Presence } from "./presence";
+import { SessionContextLayer } from "./session-context";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
@@ -52,9 +53,11 @@ const ClaimsAndInfraLayer = Layer.mergeAll(
   Completions.layer,
 ).pipe(Layer.provideMerge(HarnessLayer));
 
-const PresenceAndInferenceLayer = Layer.mergeAll(Presence.layer, Inference.layer).pipe(
-  Layer.provideMerge(ClaimsAndInfraLayer),
-);
+const PresenceAndInferenceLayer = Layer.mergeAll(
+  Presence.layer,
+  Inference.layer,
+  SessionContextLayer,
+).pipe(Layer.provideMerge(ClaimsAndInfraLayer));
 
 const DeliveryLayer = Delivery.layer.pipe(
   Layer.provideMerge(PresenceAndInferenceLayer),

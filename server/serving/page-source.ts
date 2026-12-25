@@ -10,6 +10,7 @@ import {
   Clock,
   type Context,
   Effect,
+  Equal,
   FileSystem,
   Path,
   type PlatformError,
@@ -39,7 +40,6 @@ import {
 import { sourceHandedOver, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import { pageReading as foldPageReading } from "../records/projection";
 import {
   type DuplicateEventIdError,
   withPageTransaction,
@@ -92,7 +92,7 @@ import {
   type ServingResource,
   ServingRuntime,
 } from "./runtime";
-import { browserDocument, buildServedReading, neededRevisions } from "./served-page";
+import { buildServedReading, neededRevisions, servedView } from "./served-page";
 import { makeTailStore } from "./tail";
 
 export type PageSourceError =
@@ -117,7 +117,6 @@ interface PageMoment extends Pick<
 > {
   readonly events: ReadonlyArray<EventRecord>;
   readonly files: string;
-  readonly hasBoundFiles: boolean;
 }
 
 export interface DraftsSummary {
@@ -334,27 +333,43 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   let newsSubs = 0;
   let pagesSubs = 0;
   let lastFilesToken: string | null = null;
-  let lastHasBoundFiles = false;
+  let watchedFiles: ReadonlyArray<string> = [];
   let lastReading: string | null = null;
   let lastDrafts: DraftsSummary | null = null;
   let lastNewsJson: string | null = null;
   let lastPagesJson: string | null = null;
 
+  const watched = {
+    pageDirs: [canonicalDir],
+    extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
+  };
+
+  const filesMeta = unleasedPageReadingMeta(canonicalDir, { canonical: true });
+
+  /** Keep a reading's file token. A newly bound file is read again once it is watched. */
+  const keepFiles = (meta: Effect.Success<typeof filesMeta>) =>
+    Effect.gen(function* () {
+      if (!Equal.equals(meta.boundFiles, watchedFiles)) {
+        watchedFiles = meta.boundFiles;
+        yield* pageFeed.sync({ ...watched, files: watchedFiles });
+        yield* Queue.offer(pageTriggerQueue, undefined);
+      }
+      lastFilesToken = meta.reading;
+      return meta.reading;
+    });
+
   const newsToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
-      const meta = yield* unleasedPageReadingMeta(canonicalDir, { canonical: true });
-      lastFilesToken = meta.reading;
-      lastHasBoundFiles = meta.hasBoundFiles;
-      const pres = yield* presence.presenceReading(canonicalDir, meta.reading);
-      return joinReading(meta.reading, pres);
+      const files = yield* keepFiles(yield* filesMeta);
+      const pres = yield* presence.presenceReading(canonicalDir, files);
+      return joinReading(files, pres);
     }),
   );
 
-  // Presence-only refresh for quiet 2s heartbeats when no page file changed and
-  // no external bound files exist outside `pageDir`.
+  // Presence-only refresh for quiet 2s heartbeats when no page file changed.
   const heartbeatNewsToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
-      if (lastFilesToken === null || lastHasBoundFiles) {
+      if (lastFilesToken === null) {
         return yield* newsToken;
       }
       const pres = yield* presence.presenceReading(canonicalDir, lastFilesToken);
@@ -444,8 +459,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   }).pipe(Effect.catch(broadcastPagesError));
 
   const pageFeed = yield* openWatchFeed({
-    pageDirs: [canonicalDir],
-    extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
+    ...watched,
     includeDrafts: false,
     onDrafts: Queue.offer(draftsTriggerQueue, undefined).pipe(Effect.asVoid),
   });
@@ -605,27 +619,22 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     provideAll(
       Effect.gen(function* () {
         const held = yield* Ref.get(heldRef);
-        const { nextHeld, moment } = yield* withActivatedPage(
+        const { nextHeld, files, moment } = yield* withActivatedPage(
           canonicalDir,
           (ctx) =>
-            unleasedPageReadingMeta(canonicalDir, { canonical: true }).pipe(
-              Effect.map(({ reading, hasBoundFiles }) => ({
-                nextHeld: ctx.held,
-                moment: {
-                  events: ctx.tx.events,
-                  activation: ctx.activation,
-                  activeReading: ctx.activeReading,
-                  files: reading,
-                  hasBoundFiles,
-                },
-              })),
-            ),
+            Effect.map(filesMeta, (files) => ({
+              nextHeld: ctx.held,
+              files,
+              moment: {
+                events: ctx.tx.events,
+                activation: ctx.activation,
+                activeReading: ctx.activeReading,
+              },
+            })),
           { held: held ?? undefined },
         );
         yield* Ref.set(heldRef, nextHeld);
-        lastFilesToken = moment.files;
-        lastHasBoundFiles = moment.hasBoundFiles;
-        return yield* use(moment);
+        return yield* use({ ...moment, files: yield* keepFiles(files) });
       }),
     );
 
@@ -763,9 +772,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           });
         }
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        const filteredEvents = events.filter((e) => e.seq <= throughSeq);
-        const folded = foldPageReading(loaded.reading, filteredEvents, revision);
-        return { document: browserDocument(folded) };
+        return yield* servedView(loaded.reading, events, revision, throughSeq);
       }),
     );
 

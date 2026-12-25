@@ -4,10 +4,10 @@
 import { Effect, Schema } from "effect";
 import { Argument, Command } from "effect/cli";
 import { LiveLayer } from "../live-layer";
+import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { bindFile, unbindFile } from "../source/file-bindings";
-import { resolvePageDir } from "../storage/files";
 
 const FileBindResultSchema = Schema.Struct({
   binding: Schema.String.annotateKey({ description: "Binding source id on the page." }),
@@ -45,7 +45,7 @@ const fileBindCommand = resultCommand(
   FileBindResultSchema,
   ({ binding, page, path }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* bindFile(pageDir, binding, path).pipe(
         Effect.catchTag("FileBindingError", (err) =>
           Effect.fail(new RefusedError({ reason: err.message })),
@@ -55,7 +55,8 @@ const fileBindCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Show a text file live; `data set` stores a copy."),
   Command.withDescription(
-    "Show the text file at PATH, with every later change to it, in elements naming source ID. The file must be UTF-8 of at most 256 KiB.",
+    'Show the text file at PATH, with every later change to it, in the elements on the page that name the source ID, as in `source="ID"`.\n\n' +
+      "An element that takes JSON, or whose text must stay as it is now, needs a copy from `leaf data set` instead. An editor widget on the page can write the file.",
   ),
 );
 
@@ -72,7 +73,7 @@ const fileUnbindCommand = resultCommand(
   FileUnbindResultSchema,
   ({ binding, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* unbindFile(pageDir, binding).pipe(
         Effect.catchTag("FileBindingError", (err) =>
           Effect.fail(new RefusedError({ reason: err.message })),

@@ -9,6 +9,7 @@ import { SERVING_LOCK } from "../platform/leases";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
+import { errorMessage } from "./context";
 import { PageServices } from "./service-record";
 
 const ORPHAN_GRACE_MS = 1_000;
@@ -18,10 +19,9 @@ export const pageScope = (canonicalPageDir: string): string =>
   `${pageKeyOfCanonical(canonicalPageDir).slice(0, 16)}/`;
 
 const faultDetail = (error: unknown): string => {
-  const raw =
-    error instanceof Error
-      ? (error.stack ?? `${error.name}: ${error.message}`)
-      : String(error);
+  const message = errorMessage(error);
+  const stack = error instanceof Error ? (error.stack ?? "") : "";
+  const raw = stack.includes(message) ? stack : `${message}\n${stack}`;
   return raw.slice(0, 1000).trim();
 };
 

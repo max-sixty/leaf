@@ -25,7 +25,6 @@ import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file
 import { RefusedError, localNowIso } from "../platform/refusals";
 import { workState } from "../records/activity";
 import type { EventRecord } from "../records/events";
-import { pageReading as foldPageReading } from "../records/projection";
 import {
   type PageTransactionHandle,
   withPageTransaction,
@@ -39,9 +38,9 @@ import {
   type ServingResource,
 } from "../serving/runtime";
 import {
-  browserDocument,
   buildServedReading,
   neededRevisions,
+  servedView,
 } from "../serving/served-page";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
@@ -371,10 +370,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
         });
       }
       const loaded = yield* loadRev(rev);
-      const filtered = events.filter((e) => e.seq <= throughSeq);
-      return {
-        document: browserDocument(foldPageReading(loaded.reading, filtered, rev)),
-      };
+      return yield* servedView(loaded.reading, events, rev, throughSeq);
     });
 
   const initialState = yield* buildState(revision);

@@ -82,7 +82,7 @@ export const findQualifyingBun = (
     seen.add(cand);
     if (!isExecutableFile(cand)) continue;
     const resolved = safeRealpath(cand);
-    if (seen.has(resolved)) continue;
+    if (resolved !== cand && seen.has(resolved)) continue;
     seen.add(resolved);
     try {
       const probe = Bun.spawnSync(

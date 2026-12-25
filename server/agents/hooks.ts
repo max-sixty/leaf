@@ -37,7 +37,7 @@ import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
-import { Delivery } from "./delivery";
+import { Delivery, type DeliveryInfraError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
@@ -64,8 +64,6 @@ import { watchBetweenTurns } from "./watch";
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
 
-const SKILL_FILE = "skills/leaf/SKILL.md";
-
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
   readonly watch?: boolean | undefined;
@@ -85,12 +83,12 @@ export interface HooksService {
       readonly unclaimed?: boolean | undefined;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<void, DeliveryInfraError>;
   readonly cmdWatch: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
-  ) => Effect.Effect<string | null>;
+  ) => Effect.Effect<string | null, DeliveryInfraError>;
   readonly cmdPages: (
     payload: HookPayload,
     harnessName?: EnvironmentHarnessName,
@@ -106,7 +104,7 @@ export interface HooksService {
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: DispatchHookOptions,
-  ) => Effect.Effect<void, ExitStatusError>;
+  ) => Effect.Effect<void, ExitStatusError | DeliveryInfraError>;
 }
 
 export class Hooks extends Context.Service<Hooks, HooksService>()(
@@ -181,13 +179,17 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       const reloadSkill: HooksService["reloadSkill"] = Effect.fn("Hooks.reloadSkill")(
         function* (sessionId) {
           const held = yield* claims
-            .list(sessionId)
+            .held(sessionId)
             .pipe(Effect.orElseSucceed(() => []));
           if (held.length === 0) return null;
           const pages = held.map((r) => r.claim.page).join(", ");
+          const skill = pathService.join(
+            yield* provide(pluginRoot()).pipe(Effect.orDie),
+            "skills/leaf/SKILL.md",
+          );
           let notice =
             `This session holds the Leaf page ${pages}. Before your next \`leaf\` command, ` +
-            `reread ${SKILL_FILE} if its full text isn't in context, and reread any of ` +
+            `reread ${skill} if its full text isn't in context, and reread any of ` +
             "the skill's `references/` files or `leaf page reference` your work needs " +
             "(compaction drops those).";
           const settings = yield* pageServices
@@ -269,9 +271,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
               unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
             }
-            expected = yield* sessions
-              .promptTurn(sid, turnId)
-              .pipe(Effect.orElseSucceed(() => null));
+            expected = yield* sessions.promptTurn(sid, turnId);
             if (expected === null || event === "TurnStart") return;
           }
 
@@ -333,36 +333,34 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               typeof payload["ended_at"] === "number"
                 ? DateTime.makeUnsafe(payload["ended_at"] * 1000)
                 : undefined;
-            yield* sessions
-              .closeTurn(sid, {
-                turnId,
-                expected: expected ?? undefined,
-                endedAt,
-              })
-              .pipe(Effect.ignore);
+            yield* sessions.closeTurn(sid, {
+              turnId,
+              expected: expected ?? undefined,
+              endedAt,
+            });
             return;
           }
 
-          const heldClaims = yield* claims
-            .list(sid)
-            .pipe(Effect.orElseSucceed(() => []));
+          const standing = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
           if (
             (event === "UserPromptSubmit" ||
               event === "PostToolBatch" ||
               event === "PostToolUse" ||
               event === "Stop") &&
             spec.deliveryAck === "transcript" &&
-            heldClaims.length > 0
+            standing.length > 0
           ) {
             yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
           }
 
+          const held = yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []));
           const closes = event === "Stop" && !spec.stopContinues;
-          if (closes || (unserved.length === 0 && heldClaims.length === 0)) {
+          if (closes || (unserved.length === 0 && held.length === 0)) {
             if (event === "Stop") {
-              yield* sessions
-                .closeTurn(sid, { turnId, expected: expected ?? undefined })
-                .pipe(Effect.ignore);
+              yield* sessions.closeTurn(sid, {
+                turnId,
+                expected: expected ?? undefined,
+              });
             }
             return;
           }
@@ -380,9 +378,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             { startedMs, unserved, emit },
           );
           if (ended) {
-            yield* sessions
-              .closeTurn(sid, { turnId, expected: expected ?? undefined })
-              .pipe(Effect.ignore);
+            yield* sessions.closeTurn(sid, {
+              turnId,
+              expected: expected ?? undefined,
+            });
             const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
             const wakes = yield* harnesses.inputWakes(hooked);
             if (!watchesBetween && wakes) {
@@ -400,7 +399,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const sid =
             typeof payload["session_id"] === "string" ? payload["session_id"] : "";
           if (sid.length === 0) return null;
-          const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
+          const held = yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []));
           if (held.length === 0) return null;
           const watching = yield* harnesses.fromHook(harnessName, sid);
           if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
@@ -483,7 +482,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const initialHeld =
           sid.length > 0
-            ? yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []))
+            ? yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []))
             : [];
         if (initialHeld.length === 0) {
           const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
@@ -530,7 +529,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               if (changed) {
                 yield* feed.reset;
                 const heldList = yield* claims
-                  .list(sid)
+                  .held(sid)
                   .pipe(Effect.orElseSucceed(() => []));
                 heldSet = new Set<string>();
                 for (const r of heldList) {
@@ -648,7 +647,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (sid.length === 0) return null;
 
           if (payload["turn_end"]) {
-            const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
+            const held = yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []));
             const facts: Array<PageFacts> = [];
             for (const resolved of held) {
               const pageDir = resolved.claim.page;

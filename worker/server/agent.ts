@@ -42,7 +42,12 @@ import { Inference } from "../../server/agents/inference/index";
 import { CODEX_MODEL, isCodexRateLimited } from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
-import { Sessions, isSessionLive, isTurnOpen } from "../../server/agents/sessions";
+import {
+  Sessions,
+  isSessionLive,
+  isTurnClosed,
+  isTurnOpen,
+} from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
 import {
   TITLE_INSTRUCTIONS,
@@ -631,26 +636,26 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const finishTurn = (
       pageDir: string,
       threadId: string,
+      generation: string,
       turnId: string,
-      expected: SessionLifecycle | null,
     ): Effect.Effect<void, unknown> =>
       withActivatedPage(pageDir, (ctx) =>
         Effect.gen(function* () {
-          if (expected !== null) {
-            const resolved = yield* claims.holder(pageDir);
-            if (
-              resolved !== null &&
-              resolved.claim.id === threadId &&
-              resolved.session !== null &&
-              resolved.session.generation === expected.generation &&
-              isTurnOpen(resolved.session, turnId) &&
-              (yield* sessions.closeTurn(threadId, { turnId, expected }))
-            ) {
-              yield* ctx.tx.appendAdmitted(
-                { kind: "handover", author: "agent" },
-                { voice: { agent: resolved.claim.agent, session: threadId } },
-              );
+          const resolved = yield* claims.holder(pageDir);
+          const session = resolved?.session ?? null;
+          // Codex runs its Stop hook, which closes the turn, before it reports the end.
+          if (
+            resolved?.claim.id === threadId &&
+            session?.generation === generation &&
+            (isTurnOpen(session, turnId) || isTurnClosed(session, turnId))
+          ) {
+            if (isTurnOpen(session, turnId)) {
+              yield* sessions.closeTurn(threadId, { turnId, expected: session });
             }
+            yield* ctx.tx.appendAdmitted(
+              { kind: "handover", author: "agent" },
+              { voice: { agent: resolved.claim.agent, session: threadId } },
+            );
           }
           return ctx.activation.error;
         }),
@@ -901,12 +906,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
         yield* harnessLock.withPermit(
           Effect.gen(function* () {
-            const expected = yield* currentTurnEpoch(threadId, generation, turnId);
             const finishRes = yield* finishTurn(
               pageDir,
               threadId,
+              generation,
               turnId,
-              expected,
             ).pipe(Effect.result);
             const failRes = yield* failUnanswered(
               pageDir,

@@ -14,7 +14,7 @@ import {
   usageExitCode,
 } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
-import { ExitStatusError, RefusedError } from "../platform/refusals";
+import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
 
 const ENVIRONMENT_HARNESS_NAMES = [
@@ -44,6 +44,12 @@ const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError>
     );
   }
 };
+
+/**
+ * What starts a page's server, loaded as a process that may outlive its copy of Leaf
+ * begins, so that it runs one copy throughout.
+ */
+const loadHosting = Effect.promise(() => import("../pages/hosting"));
 
 /**
  * `leaf hook --harness <name> [--if-claimed] [--watch] [--pages] [--fork]`
@@ -87,14 +93,17 @@ export const hookCommand = Command.make(
       const stdinText = yield* readStdin;
       const payload = yield* parseHookPayload(stdinText);
       const hooks = yield* Hooks;
-      yield* hooks.dispatchHook(harness, payload, {
-        ifClaimed,
-        watch,
-        pages,
-        fork,
-      });
+      if (watch) yield* loadHosting;
+      yield* hooks
+        .dispatchHook(harness, payload, { ifClaimed, watch, pages, fork })
+        .pipe(
+          Effect.mapError((err) =>
+            err instanceof ExitStatusError ? err : asRefusal(err),
+          ),
+        );
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
+  Command.unlisted,
   printsItself,
   usageExitCode(1),
   Command.withDescription(
@@ -129,9 +138,10 @@ export const sessionEndCommand = Command.make(
             ? DateTime.makeUnsafe((endedAt.value + 1) * 1000)
             : undefined,
         })
-        .pipe(Effect.ignore);
+        .pipe(Effect.mapError(asRefusal));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
+  Command.unlisted,
   printsItself,
   Command.withDescription(
     "End the harness instance named by the JSON payload on stdin.",
@@ -169,13 +179,14 @@ const codexRunCommand = Command.make(
           exitCode: 2,
         });
       }
+      yield* loadHosting;
       const exitCode = yield* withAnswering(answerFd, lockFd, (ready) =>
         runAdapter(parsed, codexPath, { onReady: () => ready({}) }),
       );
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });
       }
-    }).pipe(Effect.provide(LiveAgentsLayer)),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   printsItself,
   multiValueFlags({ "--starter": 2 }),
@@ -183,6 +194,7 @@ const codexRunCommand = Command.make(
 );
 
 export const codexCommand = Command.make("codex").pipe(
+  Command.unlisted,
   Command.withDescription("Run Leaf's Codex delivery adapter."),
   Command.withSubcommands([codexRunCommand]),
 );

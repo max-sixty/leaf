@@ -24,6 +24,8 @@ import {
   Layer,
   Option,
   type Path,
+  PlatformError,
+  Predicate,
   Ref,
   References,
 } from "effect";
@@ -47,6 +49,7 @@ import {
   ResultWriter,
 } from "./command-result";
 import { stdoutIsTty, writeFdLine } from "./fs-ops";
+import { FileLockError } from "./file-lock";
 import { ServerChangingError } from "./leases";
 import {
   ExitStatusError,
@@ -163,6 +166,13 @@ export const usageExitCode =
     command: Command.Command<Name, Input, ContextInput, E, R>,
   ): Command.Command<Name, Input, ContextInput, E, R> =>
     command.pipe(Command.annotate(UsageExitCodeAnnotation, code));
+
+type AnsweredError =
+  | RefusedError
+  | ServerChangingError
+  | ExitStatusError
+  | FileLockError
+  | PlatformError.PlatformError;
 
 const LEAF_BUILTINS = [GlobalFlag.Help, GlobalFlag.Version] as const;
 
@@ -308,15 +318,21 @@ const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
 
 const utf8Encoder = new TextEncoder();
 
+/** What the OS said of a file a command couldn't use, after the file's path. */
+const fileErrorReason = (error: unknown): string | undefined => {
+  if (error instanceof FileLockError) return error.message;
+  if (!PlatformError.isPlatformError(error)) return undefined;
+  const { reason } = error;
+  return "pathOrDescriptor" in reason && Predicate.hasProperty(reason.cause, "message")
+    ? `${reason.pathOrDescriptor}: ${reason.cause.message}`
+    : error.message;
+};
+
 export const runLeafCommand = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
   options: RunLeafCommandOptions,
-): Effect.Effect<
-  CliRunResult,
-  Exclude<E, RefusedError | ServerChangingError | ExitStatusError>,
-  R | Command.Environment
-> =>
+): Effect.Effect<CliRunResult, Exclude<E, AnsweredError>, R | Command.Environment> =>
   Effect.gen(function* () {
     const startedMs = yield* Clock.currentTimeMillis;
     const rawWriteStdout = options.writeStdout ?? ((line: string) => Console.log(line));
@@ -324,7 +340,12 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const sayApart = options.stderrApart ?? false;
     const formatter = CliOutput.defaultFormatter({ colors: false });
     const formatHelp = (doc: HelpDoc.HelpDoc) =>
-      formatter.formatHelpDoc(doc).trimEnd() + resultHelp(doc.annotations);
+      formatter
+        .formatHelpDoc({
+          ...doc,
+          description: doc.description.replaceAll("\n", "\n  "),
+        })
+        .trimEnd() + resultHelp(doc.annotations);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
@@ -448,7 +469,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           error,
         ): Effect.Effect<
           CliRunResult,
-          Exclude<E, RefusedError | ServerChangingError | ExitStatusError>,
+          Exclude<E, AnsweredError>,
           FileSystem.FileSystem | Path.Path
         > => {
           if (CliError.isCliError(error) && error._tag === "ShowHelp") {
@@ -504,16 +525,14 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           }
 
           return Effect.gen(function* () {
-            const sandboxed = yield* sandboxRefusal(error);
-            if (sandboxed !== undefined) {
+            const reason = (yield* sandboxRefusal(error)) ?? fileErrorReason(error);
+            if (reason !== undefined) {
               const toStderr = yield* Ref.get(activePrintsItselfRef);
-              const refusal: RefusalJson = { error: sandboxed, findings: [] };
+              const refusal: RefusalJson = { error: reason, findings: [] };
               yield* emitRefusal(refusal, toStderr);
               return { exitCode: 1, refusal };
             }
-            return yield* Effect.fail(
-              error as Exclude<E, RefusedError | ServerChangingError | ExitStatusError>,
-            );
+            return yield* Effect.fail(error as Exclude<E, AnsweredError>);
           });
         },
       ),

@@ -1,0 +1,301 @@
+/**
+ * What a change to a page did that its author should hear: `page check` reads it
+ * for the saved source, and the first reply on a revision for every revision
+ * since the agent's last reply, so a revision that answers a message needs no
+ * check before its reply.
+ */
+import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import {
+  type RefusedError,
+  type StructuredFinding,
+  toStructuredFinding,
+} from "../platform/refusals";
+import {
+  type EventMap,
+  type EventRecord,
+  type ServedAnchor,
+  getOrInsert,
+} from "../records/events";
+import { makeCheckFinding } from "../records/findings";
+import { unpointableBlocks } from "../records/markup-checks";
+import { pageReading } from "../records/projection";
+import { type SourceCheck, revisionMoves } from "../records/source-checks";
+import { buildThreads, threadNames } from "../records/threads";
+import { PageServices } from "../serving/service-record";
+import { analyzeCss } from "../source/css";
+import { drawnReadings, readData } from "../source/data";
+import type { SourceDocument } from "../source/html";
+import { isRunningLeaf } from "../source/layer";
+import { collapse, valueCopies } from "../source/passages";
+import { declarationAdvice } from "../source/registry";
+import { type RevisionCache, loadRevision } from "../source/revisions";
+import { walkDirectoryFiles } from "../storage/files";
+import type { RecordCorruptError } from "../storage/records";
+
+/**
+ * Open threads that revisions after `after`, or activating `checked`, moved and
+ * that still stand where the move left them.
+ */
+export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  after: number,
+  checked: SourceCheck,
+): Effect.fn.Return<
+  ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  const names = threadNames(events);
+  const placed = new Map<
+    string,
+    { readonly event: EventRecord; readonly anchor: ServedAnchor | null }
+  >();
+  for (const event of events) {
+    if (event.kind === "comment" && event.anchor !== undefined) {
+      placed.set(event.id, { event, anchor: event.anchor });
+    } else if (event.kind === "reply" && Object.hasOwn(event, "anchor")) {
+      const tid = names.get(event.id);
+      if (tid !== undefined) placed.set(tid, { event, anchor: event.anchor ?? null });
+    }
+    if (event.moved !== undefined) {
+      for (const [tid, anchor] of Object.entries(event.moved)) {
+        placed.set(tid, { event, anchor });
+      }
+    }
+  }
+  const checkedMoves = yield* revisionMoves(
+    pageDir,
+    events,
+    checked.reading,
+    checked.revision,
+  );
+  const threads = buildThreads(events, new Map());
+  const combined = new Map<string, ServedAnchor | null>();
+  for (const [tid, { event, anchor }] of placed) {
+    const rev = event.revision ?? 0;
+    const thread = threads.get(tid);
+    if (
+      rev > after &&
+      event.moved !== undefined &&
+      Object.hasOwn(event.moved, tid) &&
+      !Object.hasOwn(checkedMoves, tid) &&
+      thread !== undefined &&
+      thread.resolved === null
+    ) {
+      combined.set(tid, anchor);
+    }
+  }
+  for (const [tid, anchor] of Object.entries(checkedMoves)) {
+    combined.set(tid, anchor);
+  }
+  return [...combined.entries()].map(([thread, anchor]) => ({
+    thread,
+    element:
+      anchor !== null && Predicate.isString(anchor.element) ? anchor.element : null,
+  }));
+});
+
+const movedThreads = Effect.fnUntraced(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  after: number,
+  checked: SourceCheck,
+) {
+  const moved = yield* movedThreadEntries(pageDir, events, after, checked);
+  return moved.map((values) => makeCheckFinding("relocated-anchor", "", values));
+});
+
+/**
+ * Open threads on a selection in data whose source has changed since and no
+ * longer holds the words. A change to data makes no revision, so nothing moves
+ * such a thread. This reads the file rather than what a widget draws from it.
+ */
+const droppedQuotes = Effect.fnUntraced(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  { reading: { document }, registry }: SourceCheck,
+) {
+  if (registry === null) return [];
+  const found: Array<StructuredFinding> = [];
+  for (const thread of buildThreads(events, new Map()).values()) {
+    const { quote, element, source, datum, detached, identity, source_revision } =
+      thread.anchor ?? {};
+    if (
+      thread.resolved !== null ||
+      datum === undefined ||
+      detached ||
+      !identity ||
+      !quote ||
+      !element ||
+      !source
+    ) {
+      continue;
+    }
+    const widget = document.byId.get(element);
+    if (widget === undefined) continue;
+    const drawn = yield* drawnReadings(pageDir, widget, registry);
+    const reading = drawn.get(source);
+    if (
+      reading === undefined ||
+      reading.revision === source_revision ||
+      valueCopies(reading.value, collapse(quote)) > 0
+    ) {
+      continue;
+    }
+    found.push(
+      makeCheckFinding("dropped-quote", "", {
+        thread: thread.id,
+        element,
+        quote,
+      }),
+    );
+  }
+  return found;
+});
+
+/**
+ * Elements whose text changed since revision `after` under a user's edit that
+ * still stands. The page shows the user's text from their first standing edit
+ * on, so the change is measured from that edit where it is the later one. `log`
+ * holds the event that activates `checked`, whose `restated` may take the edit
+ * back.
+ */
+const coveredRewrites = Effect.fnUntraced(function* (
+  pageDir: string,
+  log: ReadonlyArray<EventRecord>,
+  after: number,
+  checked: SourceCheck,
+) {
+  const { document } = checked.reading;
+  const page = pageReading(checked.reading, log, checked.revision.candidate);
+  const edits = new Map<string, Array<EventMap["action"]>>();
+  for (const action of page.projection.inForce.values()) {
+    if (action.meaning.state?.record?.kind === "body") {
+      getOrInsert(edits, action.meaning.unit, () => []).push(action);
+    }
+  }
+  const body = (shown: SourceDocument, element: string) =>
+    (shown.byId.get(element)?.body ?? "").trim();
+  const found: Array<StructuredFinding> = [];
+  for (const [element, standing] of edits) {
+    const since = yield* loadRevision(
+      pageDir,
+      Math.max(after, standing[0]!.revision),
+      log,
+    );
+    const written = body(document, element);
+    if (
+      written !== body(since.reading.document, element) &&
+      written !== String(standing.at(-1)!.detail["value"]).trim()
+    ) {
+      found.push(
+        makeCheckFinding("covered-rewrite", "", {
+          element,
+          marked: document.restated.has(element),
+          page: pageDir,
+        }),
+      );
+    }
+  }
+  return found;
+});
+
+const droppedCss = Effect.fnUntraced(function* (
+  pageDir: string,
+  document: SourceDocument,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const sheets = [...document.deliveredSheets()];
+  for (const file of yield* walkDirectoryFiles(pathService.join(pageDir, "page"), {
+    regularFilesOnly: true,
+  })) {
+    if (!file.relPath.endsWith(".css")) continue;
+    const css = yield* fs.readFileString(file.fullPath);
+    sheets.push({ css, sheet: `/page/${file.relPath}`, declarations: false });
+  }
+  return sheets.flatMap(({ css, sheet, declarations }) => {
+    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
+    return syntaxErrors.length > 0 ? [] : drops.map(toStructuredFinding);
+  });
+});
+
+const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
+  const services = yield* PageServices;
+  const server = yield* services.runningServer(pageDir);
+  if (server === undefined || (yield* isRunningLeaf(server.runtime))) return [];
+  const { path, commit, installed } = server.runtime;
+  return [
+    makeCheckFinding("another-leaf-serving", "", {
+      page: pageDir,
+      path,
+      ...(commit === undefined ? { installed } : { commit }),
+    }),
+  ];
+});
+
+const sourceAdvice = Effect.fnUntraced(function* (
+  pageDir: string,
+  { reading: { document }, registry, declarations, notes }: SourceCheck,
+) {
+  const pathService = yield* Path.Path;
+  const { sources } = yield* readData(pageDir, registry);
+  return [
+    ...notes,
+    ...(yield* droppedCss(pageDir, document)),
+    ...(registry === null
+      ? []
+      : declarationAdvice(
+          declarations,
+          registry,
+          pathService.join(pageDir, "page", "registry.json"),
+        ).map(toStructuredFinding)),
+    ...Object.entries(sources).flatMap(([source, { error }]) =>
+      error === undefined
+        ? []
+        : [makeCheckFinding("unreadable-data", "", { source, error })],
+    ),
+    ...unpointableBlocks(document),
+    ...(yield* otherServingLeaf(pageDir)),
+  ];
+});
+
+/**
+ * Everything the revision `checked` makes gives its author to hear, beside what
+ * refuses it. `events` is the log before `activation`, the event that puts it
+ * live; `after` is the last revision the author has heard about; `settled` is a
+ * thread they are placing or closing in this same write.
+ */
+export const revisionAdvice = Effect.fn("advice.revisionAdvice")(function* (
+  pageDir: string,
+  checked: SourceCheck,
+  {
+    events,
+    activation,
+    after,
+    settled,
+  }: {
+    readonly events: ReadonlyArray<EventRecord>;
+    readonly activation: EventRecord | null;
+    readonly after: number;
+    readonly settled?: string | undefined;
+  },
+): Effect.fn.Return<
+  ReadonlyArray<StructuredFinding>,
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache | PageServices
+> {
+  const fresh = checked.revision.candidate > after;
+  const threads = [
+    ...(fresh ? yield* movedThreads(pageDir, events, after, checked) : []),
+    ...(yield* droppedQuotes(pageDir, events, checked)),
+  ].filter((finding) => finding.values["thread"] !== settled);
+  if (!fresh) return threads;
+  const log = activation === null ? events : [...events, activation];
+  return [
+    ...threads,
+    ...(yield* coveredRewrites(pageDir, log, after, checked)),
+    ...(yield* sourceAdvice(pageDir, checked)),
+  ];
+});

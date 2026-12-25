@@ -4,12 +4,15 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
 import time
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import ROOT, STATED_TIMEOUT
@@ -116,6 +119,53 @@ def test_a_bridged_command_keeps_its_stdin_streams_and_status(page_dir):
         "hook expects the harness's JSON payload on stdin"
         in json.loads(refused.stderr)["error"]
     )
+
+
+@pytest.mark.usefixtures("bridged")
+def test_a_command_whose_connection_drops_runs_once(page_dir, monkeypatch):
+    """The proxy drops the connection once the thread is on the page and before the
+    command prints. The caller hears that the bridge closed, and its thread isn't
+    posted again."""
+    log = page_dir / "events.jsonl"
+
+    def posted() -> int:
+        return log.read_text().count("Said once") if log.exists() else 0
+
+    requests = 0
+
+    class Handler(socketserver.StreamRequestHandler):
+        def handle(self):
+            nonlocal requests
+            requests += 1
+            request = self.rfile.readline()
+            _, target, _ = request.split(b" ")
+            headers = b""
+            while (line := self.rfile.readline()) != b"\r\n":
+                headers += line
+            length = int(re.search(rb"(?i)content-length: (\d+)", headers)[1])
+            address = urlsplit(target.decode())
+            with socket.create_connection((address.hostname, address.port)) as bridge:
+                bridge.sendall(request + headers + b"\r\n" + self.rfile.read(length))
+                self.wfile.write(bridge.recv(65536))
+                deadline = time.monotonic() + STATED_TIMEOUT
+                while posted() < requests and time.monotonic() < deadline:
+                    time.sleep(0.001)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler) as proxy:
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
+        ran = subprocess.run(
+            [LAUNCHER, "thread", "create", str(page_dir)]
+            + ["--element", "plan", "--title", "Once", "--text", "Said once"],
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        proxy.shutdown()
+    assert ran.returncode == 1
+    assert "bridge closed before the command finished" in ran.stderr
+    assert (requests, posted()) == (1, 1)
 
 
 @pytest.mark.parametrize("apart", [True, False])

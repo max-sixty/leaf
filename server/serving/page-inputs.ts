@@ -132,6 +132,8 @@ const isDraftsInput = (
 interface WatchFeedSpec {
   readonly pageDirs?: ReadonlyArray<string> | undefined;
   readonly extraDirs?: ReadonlyArray<string> | undefined;
+  /** Single files, whose folders' other changes wake no one. */
+  readonly files?: ReadonlyArray<string> | undefined;
 }
 
 export interface WatchFeedOptions extends WatchFeedSpec {
@@ -232,11 +234,13 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
     readonly extraDirs: ReadonlyArray<string>;
-  } = { pageDirs: [], extraDirs: [] };
+    readonly files: ReadonlyArray<string>;
+  } = { pageDirs: [], extraDirs: [], files: [] };
 
   const startEntry = (
     pageDir: string | null,
     watchDir: string,
+    filesOnly: boolean,
   ): Effect.Effect<Scope.Closeable> =>
     Effect.gen(function* () {
       const entryScope = yield* Scope.fork(parentScope);
@@ -249,6 +253,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           ? changedPath
           : pathService.join(watchDir, changedPath);
       const accepts = (changedPath: string): boolean => {
+        if (filesOnly) return trackedSpec.files.includes(resolveChanged(changedPath));
         if (pageDir === null) {
           return !STAGED_NAME_RE.test(pathService.basename(changedPath));
         }
@@ -326,10 +331,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       return entryScope;
     });
 
-  const reconcile = (spec: {
-    readonly pageDirs: ReadonlyArray<string>;
-    readonly extraDirs: ReadonlyArray<string>;
-  }): Effect.Effect<void> =>
+  const reconcile = (spec: typeof trackedSpec): Effect.Effect<void> =>
     reconcileLock.withPermits(1)(
       Effect.gen(function* () {
         const desired = new Map<string, readonly [string | null, string]>();
@@ -345,6 +347,10 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
         }
         for (const dir of spec.extraDirs) {
           if (dir.length > 0) desired.set(`extra:${dir}`, [null, dir]);
+        }
+        for (const file of spec.files) {
+          const dir = pathService.dirname(file);
+          desired.set(`files:${dir}`, [null, dir]);
         }
 
         for (const [key, entryScope] of [...entries.entries()]) {
@@ -363,7 +369,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           const started = yield* Effect.forEach(
             toAdd,
             ([key, pageDir, watchDir]) =>
-              startEntry(pageDir, watchDir).pipe(
+              startEntry(pageDir, watchDir, key.startsWith("files:")).pipe(
                 Effect.map((entryScope) => [key, entryScope] as const),
               ),
             { concurrency: "unbounded" },
@@ -381,11 +387,12 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
     trackedSpec = {
       pageDirs: [...(spec.pageDirs ?? [])],
       extraDirs: [...(spec.extraDirs ?? [])],
+      files: [...(spec.files ?? [])],
     };
     return reconcile(trackedSpec);
   };
 
-  yield* sync({ pageDirs: options.pageDirs, extraDirs: options.extraDirs });
+  yield* sync(options);
 
   const lookUnlessHeard = Effect.gen(function* () {
     const watched = trackedSpec.pageDirs[0] ?? trackedSpec.extraDirs[0];
@@ -480,7 +487,7 @@ const outsideStamps = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   {
     readonly stamps: ReadonlyArray<readonly [string, unknown]>;
-    readonly hasBoundFiles: boolean;
+    readonly boundFiles: ReadonlyArray<string>;
   },
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StateHome
@@ -530,33 +537,31 @@ const outsideStamps = Effect.fnUntraced(function* (
   const bindings = yield* boundPaths(canonicalDir).pipe(
     Effect.orElseSucceed(() => new Map<string, string>()),
   );
-  const sortedNames = [...bindings.keys()].sort();
-  for (const name of sortedNames) {
-    const target = bindings.get(name)!;
+  for (const [name, target] of bindings) {
     stamps.push([`$file:${name}`, yield* observedFile(target)]);
   }
-  return { stamps, hasBoundFiles: sortedNames.length > 0 };
+  return { stamps, boundFiles: [...bindings.values()] };
 });
 
 /**
- * Unleased page reading token together with whether any external bound files
- * (`files.json`) exist outside `pageDir` and must be polled on quiet ticks.
+ * Unleased page reading token together with the bound files it covers, which may lie
+ * outside `pageDir`.
  */
 export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReadingMeta")(
   function* (
     pageDir: string,
     options?: { readonly canonical?: boolean | undefined },
   ): Effect.fn.Return<
-    { readonly reading: string; readonly hasBoundFiles: boolean },
+    { readonly reading: string; readonly boundFiles: ReadonlyArray<string> },
     RecordCorruptError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | StateHome
   > {
     const own = yield* pageStamps(pageDir);
-    const { stamps: external, hasBoundFiles } = yield* outsideStamps(
+    const { stamps: external, boundFiles } = yield* outsideStamps(
       pageDir,
       options?.canonical === true,
     );
-    return { reading: hashStamps([...own, ...external]), hasBoundFiles };
+    return { reading: hashStamps([...own, ...external]), boundFiles };
   },
 );
 

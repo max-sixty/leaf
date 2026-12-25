@@ -2362,15 +2362,25 @@ export const Playground = Html.component({
       const inRow = (index        ) =>
         [...submits, ...resets.keys()].some((node) => node === nodes[index]);
       const at = nodes.findIndex((_, index) => inRow(index));
+      const end = nodes.findLastIndex((_, index) => inRow(index));
+      // What the page shows after its buttons, such as what came of a press.
+      const after = (index        ) => {
+        const node = nodes[index] ;
+        if (at < 0 || index <= end) return false;
+        return typeof node === "string"
+          ? node.trim() !== ""
+          : node.tag !== "lf-playground-output" && !Object.hasOwn(node.attrs, "hidden");
+      };
+      const kept = drawn.filter((_, index) => after(index));
       return [
         box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-        box(
-          "lf-playground-sends",
-          drawn.filter((_, index) => inRow(index)),
-        ),
+        box("lf-playground-sends", [
+          ...drawn.filter((_, index) => inRow(index)),
+          ...(kept.length ? [box("lf-playground-after", kept)] : []),
+        ]),
         box(
           "lf-playground-part",
-          drawn.filter((_, index) => index > at && !inRow(index)),
+          drawn.filter((_, index) => index > at && !inRow(index) && !after(index)),
         ),
       ];
     };

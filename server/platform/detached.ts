@@ -176,7 +176,8 @@ export const startDetached = <A>(
     );
   }).pipe(Effect.scoped);
 
-const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
+/** The one line that says why `cause` failed. */
+export const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
   const err = Cause.squash(cause);
   if (
     typeof err === "object" &&

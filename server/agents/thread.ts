@@ -28,7 +28,7 @@ import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
-import { type SourceCheck, loggedId } from "../records/source-checks";
+import { type SourceCheck, checkedText, loggedId } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,
@@ -44,17 +44,20 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { PageServices } from "../serving/service-record";
 import { type SourceDocument } from "../source/html";
-import { collapse, pagePassages } from "../source/passages";
+import { collapse, drawnMarkup, pagePassages } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
 import {
   type LoadedRevision,
   type RevisionCache,
   loadRevision,
+  requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
+import { movedThreadEntries, revisionAdvice } from "./advice";
 import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -64,13 +67,14 @@ import {
   capturePageAnchor,
   checkMessageMarkup,
   loadActiveRevision,
-  movedThreadEntries,
+  mayAnswer,
   newEventId,
   newestInputPlace,
   pageSubject,
   parseAnswerRef,
   passagesLines,
   refusedFromFindings,
+  startEvent,
   threadMessage,
   widgetAsks,
 } from "./page-ops";
@@ -247,7 +251,7 @@ export interface ThreadService {
     pageDir: string,
     fromMessage: string,
     throughMessage: string,
-    text: string,
+    text: string | undefined,
     options?: {
       readonly label?: string | undefined;
       readonly fence?:
@@ -282,7 +286,7 @@ const messageIdsOf = (events: ReadonlyArray<EventRecord>): ReadonlyArray<string>
 const answeredWidgetsAdvice = (
   events: ReadonlyArray<EventRecord>,
   message: string,
-  rewritten: SourceDocument | null,
+  rewritten: SourceDocument,
 ): ReadonlyArray<StructuredFinding> => {
   const drawn = threadStructure(events).fragments.get(message);
   if (drawn === undefined) return [];
@@ -297,12 +301,11 @@ const answeredWidgetsAdvice = (
       rests.set(event.widget, new Set(event.meaning.depends));
     }
   }
-  const kept = rewritten !== null ? rewritten.ids : new Set<string>();
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
     const rec = drawn.byId.get(widget);
     const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
-    const allKept = [...ids].every((id) => kept.has(id));
+    const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }
   return out;
@@ -351,11 +354,18 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
     | Claims
     | Presence
     | Delivery
+    | PageServices
   > = Layer.effect(
     Thread,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+        | FileSystem.FileSystem
+        | Path.Path
+        | FileLock
+        | RevisionCache
+        | Harnesses
+        | Claims
+        | PageServices
       >();
       const provide = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
@@ -372,7 +382,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           if (subject !== undefined && subject.kind === "thread") {
             return subject.id;
           }
-          const held = loggedId(txn.pageDir, work, name);
+          const held = loggedId(
+            txn.pageDir,
+            work,
+            name,
+            yield* provide(mayAnswer(txn.pageDir)),
+          );
           return yield* refusedFromFindings([
             agentFindings.unknownComment(name, held, messageIdsOf(txn.events)),
           ]);
@@ -421,7 +436,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 }
               : reading.active;
           const checked = yield* provide(
-            checkMessageMarkup(txn.pageDir, bodyText, txn.events, {
+            checkMessageMarkup(txn.pageDir, "reply", bodyText, txn.events, {
               threadId,
               active: markupSource,
             }),
@@ -480,6 +495,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const openThread: ThreadService["openThread"] = Effect.fn("Thread.openThread")(
         function* (txn, body, options) {
+          const revision = yield* provide(requireRevision(txn.pageDir, txn.events));
           const hasAnchor = Boolean(
             options?.quote || options?.element || options?.part,
           );
@@ -492,15 +508,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             loadActiveRevision(txn.pageDir, txn.events, options?.active),
           );
           const checked = yield* provide(
-            checkMessageMarkup(txn.pageDir, body, txn.events, { active }),
+            checkMessageMarkup(txn.pageDir, "comment", body, txn.events, { active }),
           );
-          const revision = active?.revision ?? null;
 
           const event: Record<string, unknown> = {
             kind: "comment",
             author: "agent",
             ...(options?.identity ?? {}),
-            ...(revision !== null ? { revision } : {}),
+            revision,
             text: body,
           };
 
@@ -543,9 +558,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const cmdComment: ThreadService["cmdComment"] = Effect.fn("Thread.cmdComment")(
         function* (pageDir, body, options) {
-          if (body.trim().length === 0) {
-            return yield* new RefusedError({ reason: "comment text cannot be empty" });
-          }
           const identity = yield* harnesses.messageIdentity;
           const [record, findings] = yield* provide(
             withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
@@ -586,13 +598,17 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               thread: threadId,
               reason: agentFindings.owedResponse(
                 threadId,
-                answerCommand(owed, txn.pageDir),
+                answerCommand(
+                  owed,
+                  txn.pageDir,
+                  yield* provide(mayAnswer(txn.pageDir)),
+                ),
               ).text,
             });
           }
 
           const checked = yield* provide(
-            checkMessageMarkup(txn.pageDir, body, txn.events, {
+            checkMessageMarkup(txn.pageDir, "reply", body, txn.events, {
               threadId,
               active: reading.active,
             }),
@@ -612,24 +628,13 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           const noReply = options?.noReply ?? false;
           const done = options?.done ?? false;
 
-          let said: Readonly<Record<string, unknown>>;
-          if (noReply) {
-            said = { no_reply: true };
-          } else if (options?.emoji !== undefined) {
-            said = { emoji: options.emoji };
-          } else if (options?.text !== undefined) {
-            if (options.text.trim().length === 0) {
-              return yield* new RefusedError({ reason: "reply text cannot be empty" });
-            }
-            said = { text: options.text };
-          } else {
-            return yield* new RefusedError({
-              reason: "reply requires text, --emoji, or --no-reply",
-            });
-          }
+          const said: Readonly<Record<string, unknown>> = noReply
+            ? { no_reply: true }
+            : options?.emoji !== undefined
+              ? { emoji: options.emoji }
+              : { text: options?.text ?? "" };
 
-          const identity =
-            options?.identity ?? (yield* harnesses.messageIdentity) ?? {};
+          const identity = options?.identity ?? (yield* harnesses.messageIdentity);
 
           const post = (txn: PageTransactionHandle, checked: SourceCheck | null) =>
             Effect.gen(function* () {
@@ -691,7 +696,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ) {
                   const held =
                     owed !== null
-                      ? `${answerCommand(owed, txn.pageDir)} answers the thread`
+                      ? `${answerCommand(owed, txn.pageDir, yield* provide(mayAnswer(txn.pageDir)))} answers the thread`
                       : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
                   return yield* refusedFromFindings([
                     agentFindings.supersededReply(respondsTarget, held),
@@ -742,7 +747,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 answered &&
                 !(ephemeral && respondsTarget !== undefined)
               ) {
-                const answerCmd = answerCommand(owed, txn.pageDir);
+                const answerCmd = answerCommand(
+                  owed,
+                  txn.pageDir,
+                  yield* provide(mayAnswer(txn.pageDir)),
+                );
                 if (done || noReply) {
                   return yield* refusedFromFindings([
                     agentFindings.doneWhileOwed(threadId, answerCmd),
@@ -808,6 +817,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                         {
                           reading: checked.reading,
                           revision: checked.revision.candidate,
+                          artifact: checked.artifact!,
                         },
                         work,
                       ),
@@ -840,13 +850,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (options?.running !== undefined) {
                 const replyId = newEventId(txn.events);
                 eventFields["id"] = replyId;
-                follow.push({
-                  kind: "start",
-                  author: "agent",
-                  ...identity,
-                  item: replyId,
-                  text: collapse(options.running),
-                });
+                const turn = yield* sessions.actingTurn(identity?.session);
+                follow.push(startEvent(replyId, options.running, identity, turn));
               }
               if (options?.resolve) {
                 follow.push({
@@ -904,6 +909,18 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   last = ev.revision;
                 }
               }
+              const { record, threadId, beforeEvents, canonicalDir } = outcome;
+              const placed = Object.hasOwn(record, "anchor") || options?.resolve;
+              notes.push(
+                ...(yield* provide(
+                  revisionAdvice(canonicalDir, outcome.checked, {
+                    events: beforeEvents,
+                    activation: record,
+                    after: last,
+                    settled: placed ? threadId : undefined,
+                  }),
+                ).pipe(Effect.orElseSucceed(() => []))),
+              );
               if (rev > last && typeof outcome.record["responds"] === "string") {
                 const askedEv = outcome.beforeEvents.find(
                   (e) => e.id === outcome.record["responds"],
@@ -974,9 +991,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const postLine: ThreadService["postLine"] = Effect.fn("Thread.postLine")(
         function* (pageDir, threadId, text, options) {
-          if (text.trim().length === 0) {
-            return yield* new RefusedError({ reason: "line text cannot be empty" });
-          }
           yield* presence.readAhead(pageDir);
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
@@ -1044,17 +1058,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       );
 
       const cmdEdit: ThreadService["cmdEdit"] = Effect.fn("Thread.cmdEdit")(
-        function* (pageDir, message, text, options) {
+        function* (pageDir, message, replacement, options) {
           const title =
             options?.title !== undefined ? collapse(options.title) : undefined;
-          if (text === undefined && title === undefined) {
-            return yield* new RefusedError({
-              reason: "edit requires message text or --title",
-            });
-          }
-          if (text !== undefined && text.trim().length === 0) {
-            return yield* new RefusedError({ reason: "edit text cannot be empty" });
-          }
+          const text = replacement ?? (title === undefined ? "" : undefined);
           const identity = yield* harnesses.messageIdentity;
 
           const [records, advice] = yield* provide(
@@ -1072,7 +1079,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     return yield* refusedFromFindings([
                       agentFindings.unknownComment(
                         message,
-                        loggedId(txn.pageDir, work, message),
+                        loggedId(
+                          txn.pageDir,
+                          work,
+                          message,
+                          yield* provide(mayAnswer(txn.pageDir)),
+                        ),
                         messageIdsOf(txn.events),
                       ),
                     ]);
@@ -1083,18 +1095,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     });
                   }
                   const checked = yield* provide(
-                    checkMessageMarkup(txn.pageDir, text, txn.events, {
+                    checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
                       threadId: work.durable.thread.threadByName.get(message),
                       replacing: message,
                       active,
                     }),
                   );
                   notes.push(
-                    ...answeredWidgetsAdvice(
-                      txn.events,
-                      message,
-                      checked.hasLfElement ? checked.fragment : null,
-                    ),
+                    ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
                   );
                   for (const summaries of activeSummaries(
                     txn.events,
@@ -1119,7 +1127,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     ...(identity ?? {}),
                     message,
                     text,
-                    ...(active !== null && checked.hasLfElement
+                    ...(active !== null && drawnMarkup(text) !== ""
                       ? { revision: active.revision }
                       : {}),
                   });
@@ -1141,6 +1149,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const cmdSummarize: ThreadService["cmdSummarize"] = Effect.fn(
         "Thread.cmdSummarize",
       )(function* (pageDir, fromMessage, throughMessage, text, options) {
+        const words = yield* provide(checkedText(pageDir, text, { allowEmpty: true }));
         const identity = yield* harnesses.messageIdentity;
         return yield* provide(
           withPageTransaction(pageDir, {}, (txn) =>
@@ -1157,7 +1166,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   thread: threadId,
                   from: fromMessage,
                   through: throughMessage,
-                  text,
+                  text: words,
                   ...(options?.label !== undefined ? { label: options.label } : {}),
                 }),
               );

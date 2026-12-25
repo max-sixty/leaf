@@ -72,7 +72,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
-import { elementDeclaration, eventSpec } from "../source/registry";
+import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
@@ -1217,27 +1217,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             delete entry["attempt"];
             delete entry["facts"];
 
+            if (asksAgent(registry, event)) commandIds.add(event.id);
             if (Predicate.isObject(event["meaning"])) {
               const meaning = event["meaning"] as Record<string, unknown>;
               if ("state" in meaning) {
-                const stateObj = Predicate.isObject(meaning["state"])
-                  ? (meaning["state"] as Record<string, unknown>)
-                  : undefined;
-                const origin =
-                  stateObj !== undefined && typeof stateObj["origin"] === "string"
-                    ? stateObj["origin"]
-                    : undefined;
-                const declaration =
-                  origin !== undefined
-                    ? elementDeclaration(registry, origin)
-                    : undefined;
-                if (
-                  declaration !== undefined &&
-                  (event.kind === "action" || event.kind === "report") &&
-                  eventSpec(declaration, event)?.attention === true
-                ) {
-                  commandIds.add(event.id);
-                }
                 const { state: _state, ...rest } = meaning;
                 entry["meaning"] = rest;
               }

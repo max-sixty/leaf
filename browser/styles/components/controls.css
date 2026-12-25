@@ -739,8 +739,8 @@ input[data-lf-voice="leaf"]::placeholder {
  *
  * A page's own controls wear these faces too, where its theme turns on markup's
  * reading face (code-face.css, prose-face.css): a button the word's, a submit button the commit's, a
- * label around a radio or checkbox the choice's and a text field or select the
- * field's. The build draws them from the regions below marked `Face:`, onto those
+ * label around a radio or checkbox the choice's and a text field, text box or
+ * select the field's. The build draws them from the regions below marked `Face:`, onto those
  * elements, into vendor/page-controls.css (build/styles.mjs, `LEAF_ONTO_PAGE`), so each
  * rule stands here once, and an edit to one of those regions takes
  * `pnpm run build:browser` to reach a page's controls. The page's copies weigh nothing,
@@ -1977,7 +1977,8 @@ input[data-lf-voice="leaf"]::placeholder {
       [type="submit"]
     )
 ),
-:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])) {
+:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])),
+:where(textarea.lf-ui) {
   height: var(--lf-line);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
@@ -2000,7 +2001,8 @@ input[data-lf-voice="leaf"]::placeholder {
       [type="submit"]
     ):disabled
 ),
-:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"]):disabled) {
+:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"]):disabled),
+:where(textarea.lf-ui:disabled) {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -2015,8 +2017,14 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(select.lf-ui[multiple]) {
   height: auto;
 }
+/* A page's own text box: a frame of lines, as many as its `rows`. */
+:where(textarea.lf-ui) {
+  height: auto;
+  padding-block: var(--lf-sp-2);
+}
 :where(
   select,
+  textarea,
   input:not(
     [type="checkbox"],
     [type="radio"],

@@ -647,8 +647,29 @@ export interface AttentionReading {
   }>;
 }
 
+const usersActions = (
+  work: WorkReading,
+): ReadonlyArray<readonly [EventMap["action"], VerbSpec]> => {
+  const { page, thread } = work;
+  const projections =
+    page !== null ? [page.projection, thread.projection] : [thread.projection];
+  const actions: Array<readonly [EventMap["action"], VerbSpec]> = [];
+  for (const projection of projections) {
+    for (const { event: source, spec } of projection.actions.values()) {
+      if (source.kind === "action" && source.author === "user" && !unsent(source)) {
+        actions.push([source, spec]);
+      }
+    }
+  }
+  return actions;
+};
+
+export const requests = (work: WorkReading): ReadonlyArray<EventMap["action"]> =>
+  usersActions(work)
+    .filter(([, spec]) => spec.attention === true)
+    .map(([source]) => source);
+
 export const attentionReading = (work: WorkReading): AttentionReading => {
-  const page = work.page;
   const thread = work.thread;
   const inHand: Array<readonly [string, TaskSubject]> = [];
   for (const item of work.workflows) {
@@ -660,21 +681,10 @@ export const attentionReading = (work: WorkReading): AttentionReading => {
     }
   }
 
-  const inputs: Array<readonly [EventMap["action"], VerbSpec]> = [];
-  const projections =
-    page !== null ? [page.projection, thread.projection] : [thread.projection];
-  for (const projection of projections) {
-    for (const { event: source, spec } of projection.actions.values()) {
-      if (source.kind === "action" && source.author === "user" && !unsent(source)) {
-        inputs.push([source, spec]);
-      }
-    }
-  }
+  const inputs = usersActions(work);
 
   return {
-    requests: inputs
-      .filter(([, spec]) => spec.attention === true)
-      .map(([source]) => source.id),
+    requests: requests(work).map(({ id }) => id),
     questions: work.questions.unanswered
       .filter((item) => item.next_actor !== null)
       .map((item) => item.id),

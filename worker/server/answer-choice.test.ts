@@ -9,7 +9,12 @@ import { Presence } from "../../server/agents/presence";
 import { readEnv } from "../../server/platform/util";
 import { readEvents } from "../../server/records/events";
 import { withPageTransaction } from "../../server/records/transaction";
-import { initPageFixture, makeIsolatedWebsiteLayer } from "./test-fixtures";
+import {
+  initPageFixture,
+  initPageWithARequest,
+  makeIsolatedWebsiteLayer,
+  pressRow,
+} from "./test-fixtures";
 
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Shadows</title>
@@ -24,7 +29,9 @@ const PAGE = `<!doctype html>
 
 type Detail = Readonly<Record<string, unknown>>;
 
-const openPage = Effect.gen(function* () {
+const openPage = Effect.fnUntraced(function* (
+  init: (pageDir: string) => ReturnType<typeof initPageFixture>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-answer-choice-" });
@@ -33,9 +40,7 @@ const openPage = Effect.gen(function* () {
   const install = path.resolve(".");
   const pathVariable = `${path.join(install, "bin")}:${yield* readEnv("PATH")}`;
   const layer = makeIsolatedWebsiteLayer({ stateRoot });
-  yield* initPageFixture(pageDir, PAGE, {
-    packages: ["default", "deck", "playground"],
-  }).pipe(Effect.provide(layer));
+  yield* init(pageDir).pipe(Effect.provide(layer));
   return {
     press: (widget: string, detail: Detail) =>
       withPageTransaction(pageDir, {}, (tx) =>
@@ -50,6 +55,11 @@ const openPage = Effect.gen(function* () {
         }),
       ).pipe(
         Effect.map(({ record }) => record.id),
+        Effect.provide(layer),
+      ),
+    pressRow: (verb?: "archive" | "edit") =>
+      pressRow(pageDir, verb).pipe(
+        Effect.map(({ id }) => id),
         Effect.provide(layer),
       ),
     answer: (...args: ReadonlyArray<string>) => {
@@ -81,11 +91,13 @@ const openPage = Effect.gen(function* () {
 
 const onPage = <E>(
   use: (
-    page: Effect.Success<typeof openPage>,
+    page: Effect.Success<ReturnType<typeof openPage>>,
   ) => Effect.Effect<void, E, FileSystem.FileSystem | Path.Path>,
+  init = (pageDir: string) =>
+    initPageFixture(pageDir, PAGE, { packages: ["default", "deck", "playground"] }),
 ) =>
   Effect.runPromise(
-    openPage.pipe(
+    openPage(init).pipe(
       Effect.flatMap(use),
       Effect.scoped,
       Effect.provide(BunServices.layer),
@@ -139,16 +151,16 @@ describe("answer-choice", () => {
         Effect.gen(function* () {
           yield* page.press(widget, first);
           expect(page.answer(widget, "this", "do that")).toMatchObject({ exitCode: 0 });
-          const [ahead, rest] = (yield* page.source).split(
-            '<p class="demo-choice"',
-          ) as [string, string];
+          const [ahead, , rest] = (yield* page.source).split(
+            /<(p|dialog)\b[^>]*demo-choice.*?<\/\1>/,
+          ) as [string, string, string];
           expect(ahead.trimEnd().endsWith(before)).toBe(true);
-          expect(rest.split("</p>")[1]!.trimStart().startsWith(after)).toBe(true);
+          expect(rest.trimStart().startsWith(after)).toBe(true);
 
           yield* page.press(widget, next);
           expect(page.answer(widget, "it", "stop")).toMatchObject({ exitCode: 0 });
           const again = yield* page.source;
-          expect(again.match(/demo-choice/g)).toHaveLength(1);
+          expect(again.match(/You chose/g)).toHaveLength(1);
           expect(again).toContain("You chose it");
           expect(yield* page.owed).toEqual([]);
         }),
@@ -194,5 +206,36 @@ describe("answer-choice", () => {
         );
         expect(yield* page.owed).toEqual([]);
       }),
+    ));
+
+  test("a press that only asks for the agent is answered after its control, in a box of its own", () =>
+    onPage(
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.pressRow("edit");
+          const refused = page.answer("row", "to archive it", "file it");
+          expect(refused.exitCode).toBe(1);
+          expect(refused.output).toContain("controls whose press does: none");
+
+          for (const chose of ["to archive it", "to archive it again"]) {
+            const press = yield* page.pressRow();
+            expect(page.answer("row", chose, "file it")).toMatchObject({ exitCode: 0 });
+            const source = yield* page.source;
+            expect(source.match(/You chose/g)).toHaveLength(1);
+            expect(source).toContain(
+              `</lf-archive>\n<dialog open id="answer-${press}" ` +
+                'class="demo-choice demo-choice-after" data-control="row">' +
+                `<p>You chose ${chose}. In your own project, the agent would file it.`,
+            );
+            expect(source).toContain(
+              `<button command="close" commandfor="answer-${press}">Close</button></dialog>`,
+            );
+          }
+
+          const other = page.answer("this", "that", "do it");
+          expect(other.exitCode).toBe(1);
+          expect(other.output).toContain("controls whose press does: row");
+        }),
+      initPageWithARequest,
     ));
 });

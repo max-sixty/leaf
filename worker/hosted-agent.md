@@ -28,7 +28,7 @@ takes its words like this, from no file:
 
 ```sh
 leaf thread reply <the event's answer.ref> --done <<'EOF'
-The answer.
+<what you found and what you changed>
 
 This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
 EOF
@@ -60,9 +60,9 @@ session downloads packages, and a page runs whatever scripts the agent wrote or 
 [What leaves the machine](/how-it-works/#machine-network) says the rest.
 
 For any other comment, a question too, do the three steps below in order. With your first
-command, write one short line in `commentary` that says what you will change. The visitor
-sees it there, so don't send its words with `leaf thread reply` too, which would show them
-as your finished answer. That command waits for step 3.
+command, write one short line in `commentary` that says what you will change, which the
+visitor sees at once. `leaf thread reply` waits for step 3: whatever it sends, a stand-in
+included, shows as your finished answer.
 
 1. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search for whatever else your
@@ -91,18 +91,18 @@ answer again only if one is wrong.
 
 ## Saved choices
 
-An event whose `answer.kind` is `status` is something they saved or picked with a control
-instead of writing. There is no project here to change, and a reply is refused, so show
-them on the page what would come of it. One command writes it where they pressed and ends
-the event's task:
+An event whose `handling` names `answer-choice` is something they saved, picked or handed
+over with a control instead of writing. There is no project here to change, and a reply is
+refused, so show them on the page what would come of it. One command writes it where they
+pressed and ends the event's task:
 
 ```sh
-answer-choice <the event's widget> 'the soft shadow scale' 'write these shadows into the stylesheet'
+answer-choice <the event's widget> '<what they chose>' '<the agent would do next>'
 ```
 
-The page then says “You chose the soft shadow scale. In your own project, the agent would
-write these shadows into the stylesheet. This is a demo, so nothing else changes here.”
-Give it two short phrases that finish those sentences, at most 110 characters together:
+The page then says “You chose <the first>. In your own project, the agent would <the
+second>. This is a demo, so nothing else changes here.” Give it two short phrases that
+finish those sentences, about eight words each:
 
 - What they chose, in a few words that name it and neither describe nor count what is in
   it. Where it is something to do, start with “to”, as in `'to raise it to 90%'`.
@@ -139,7 +139,8 @@ On the page and in the reply:
   ```
 
   If an attribute there makes the change, set it on that element in `index.html`, and
-  edit nothing else.
+  edit nothing else. Where they leave open what to change, as in “a different chart”, pick
+  a value it doesn't have now. Only you can set an attribute, so don't tell them to.
 
 - If none does, change the colors, sizes or words that the chart already has, with
   `apply_patch` in the script or stylesheet under `page/` that sets them. Search first

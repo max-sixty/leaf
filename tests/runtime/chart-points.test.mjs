@@ -948,6 +948,34 @@ test("crossing series lands at the nearest position along the plot's axis", () =
   assert.equal(cross(reading, across, 0), from);
 });
 
+test("a point leaves out how its mark is painted unless a column says it", () => {
+  const painted = (/** @type {any} */ size) =>
+    lines(
+      read({
+        marks: [
+          Plot.text([{ ...HOURS[0], size: 12 }], {
+            x: "week",
+            y: "hours",
+            text: "kind",
+            fontSize: size,
+            rotate: () => 30,
+            tip: true,
+          }),
+        ],
+      }).points[0] ?? null,
+    );
+  assert.deepEqual(
+    painted(() => 12),
+    ["week w1", "hours 21", "kind features"],
+  );
+  assert.deepEqual(painted("size"), [
+    "week w1",
+    "hours 21",
+    "size 12",
+    "kind features",
+  ]);
+});
+
 test("a chart refuses an interval over dates written as strings, whatever else it draws", () => {
   const draw = (/** @type {any[]} */ ...marks) =>
     Plot.plot({ x: { type: "utc" }, marks });

@@ -1189,6 +1189,21 @@ export const eventSpec = (
   return spec;
 };
 
+export const asksAgent = (
+  registry: ComposedRegistry | null,
+  event: Readonly<{
+    readonly kind?: unknown;
+    readonly verb?: unknown;
+    readonly meaning?: unknown;
+  }>,
+): boolean => {
+  const { meaning } = event;
+  const state = Predicate.isObject(meaning) ? meaning["state"] : undefined;
+  const origin = Predicate.isObject(state) ? state["origin"] : undefined;
+  if (registry === null || !Predicate.isString(origin)) return false;
+  return eventSpec(elementDeclaration(registry, origin), event)?.attention === true;
+};
+
 /** Same fold destination and construction, independent of `detail` payload domain. */
 export const sameStateOperation = (
   recordedValue: unknown,

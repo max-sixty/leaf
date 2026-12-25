@@ -1432,6 +1432,53 @@ test("a tap on a chart reads the point under it", async ({ browser, serve }) => 
   await expect(page.locator(PREVIEW)).toHaveCount(0);
 });
 
+test("a finger moves the view across a chart zoomed into, and reads no point on the way", async ({
+  browser,
+  serve,
+}) => {
+  const page = await mobilePage(browser, (await serve(VALUES_PAGE)).url);
+  const chart = page.locator("#hours");
+  await expect(chart.locator("svg[role=img]")).toBeVisible();
+  const box = await boxOf(chart.locator("svg[role=img]"));
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [
+    [x - 25, y],
+    [x + 25, y],
+  ]);
+  for (let step = 1; step <= 10; step += 1)
+    await dispatchTouch(cdp, "touchMove", [
+      [x - 25 - 8 * step, y],
+      [x + 25 + 8 * step, y],
+    ]);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await page.waitForFunction(() => visualViewport!.scale > 2);
+
+  const read = await chart.locator(".lf-chart-at").evaluateHandle((ring) => {
+    const seen = { shown: false };
+    new MutationObserver(() => {
+      seen.shown ||= ring.getAttribute("display") !== "none";
+    }).observe(ring, { attributes: true, attributeFilter: ["display"] });
+    return seen;
+  });
+  // A finger's place counts from the zoomed window's own corner.
+  const { left, width, middle } = await page.evaluate(() => {
+    const { offsetLeft, offsetTop, width, height } = visualViewport!;
+    const drawing = document.querySelector("#hours svg[role=img]")!;
+    const { top, bottom } = drawing.getBoundingClientRect();
+    const seen = [Math.max(top - offsetTop, 0), Math.min(bottom - offsetTop, height)];
+    return { left: offsetLeft, width, middle: (seen[0]! + seen[1]!) / 2 };
+  });
+  await dispatchTouch(cdp, "touchStart", [[width * 0.8, middle]]);
+  for (let step = 1; step <= 10; step += 1)
+    await dispatchTouch(cdp, "touchMove", [[width * (0.8 - 0.06 * step), middle]]);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await expect
+    .poll(() => page.evaluate(() => visualViewport!.offsetLeft))
+    .toBeGreaterThan(left + 20);
+  expect(await read.evaluate(({ shown }) => shown)).toBe(false);
+});
+
 test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
   const split = chartMarkup(
     "split",
@@ -1529,6 +1576,27 @@ test(
     await expect(details).toHaveText(["hours 21", "week w1"]);
   },
 );
+
+test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
+  page,
+  serve,
+}) => {
+  const painted = chartMarkup(
+    "painted",
+    `{ariaLabel: "Orders by day: Leipzig 47, Rotterdam 18", color: {legend: true}, marks: [
+  Plot.barY([{day: "Mon", site: "Leipzig", n: 47}, {day: "Tue", site: "Rotterdam", n: 18}],
+    {x: "day", y: "n", fill: (d) => d.site, stroke: () => "#7f1d1d", strokeWidth: (d) => d.site === "Leipzig" ? 2.5 : 1.2, channels: {late: (d) => d.n / 10}})]}`,
+  );
+  await openPage(
+    page,
+    (await serve(leafPage("painted", `<h1 id="t">Orders</h1>${painted}`))).url,
+  );
+  const bar = page.locator("#painted [data-lf-plot=bar] rect").first();
+  await expect(bar).toBeVisible();
+  await bar.hover();
+  await expect(page.locator(PREVIEW)).toBeVisible();
+  expect(await said(page)).toEqual(["Leipzig", "late 4.7", "n 47", "day Mon"]);
+});
 
 test("a chart's author picks which marks say their values and their words", async ({
   page,

@@ -975,3 +975,34 @@ test("a point leaves out how its mark is painted unless a column says it", () =>
     "kind features",
   ]);
 });
+
+test("a chart refuses an interval over dates written as strings, whatever else it draws", () => {
+  const draw = (/** @type {any[]} */ ...marks) =>
+    Plot.plot({ x: { type: "utc" }, marks });
+  const days = [
+    { day: "2026-03-02", n: 3 },
+    { day: "2026-03-03", n: 5 },
+  ];
+  const line = Plot.line(days, { x: "day", y: "n" });
+  const by = { x: "day", y: "n", interval: "day" };
+  for (const mark of [Plot.rectY(days, by), Plot.dotY(days, by)])
+    assert.throws(
+      () => draw(line, mark),
+      /an interval reads "2026-03-02", a string where it takes a date/,
+    );
+
+  assert.throws(
+    () =>
+      Plot.plot({
+        x: { interval: "day" },
+        marks: [Plot.barY(days, { x: "day", y: "n" })],
+      }),
+    /an interval reads "2026-03-02"/,
+  );
+
+  draw(line, Plot.rectY(days, { ...by, x: (/** @type {any} */ d) => new Date(d.day) }));
+  draw(Plot.rectY([{ day: null, n: 3 }], by));
+  Plot.plot({
+    marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
+  });
+});

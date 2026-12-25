@@ -1,8 +1,7 @@
 /** How an agent's replies draw in a thread: an answer taking the working message's
  *  place, the working message while the agent works, what an answer's head says it
  *  leaves, and the widgets its markup carries. */
-import { execFile, spawn } from "node:child_process";
-import readline from "node:readline";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as ThreadsAgentReplies from "../../../in_page/threads_agent_replies.ts";
@@ -52,6 +51,7 @@ import {
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
   THREAD_DIFF_PAGE,
+  withCodexClaim as holdCodexClaim,
 } from "./support.ts";
 
 const execFileAsync = promisify(execFile);
@@ -88,22 +88,6 @@ async function runPy<T>(
   return JSON.parse(stdout) as T;
 }
 
-const CLAIM_CODEX_PY = `import os, secrets, sys
-from pathlib import Path
-from leaf.base import harness, leases, service, sessions, state
-from leaf.records import transaction
-from leaf.records.event_contracts import hand_over
-d = Path(sys.argv[1])
-turn = {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
-s = sessions.write_session({**sessions.ensure_session("codex-thread", {"pid": os.getpid()}), **turn})
-service.publish_claim(d, {"page": str(d.resolve()), "id": "codex-thread", "harness": harness.HARNESSES["codex"].name, "agent": "Codex", "cwd": str(Path.cwd()), "ts": state.now_iso(), "generation": s["generation"], "acquisition": secrets.token_hex(16)})
-lp = leases.waiter_lease_path(d, service.page_claim(d)["id"])
-lease = leases.take_wait_lease(lp)
-assert lease
-with transaction.PageTransaction(d) as tx: hand_over(tx)
-print("ready", flush=True)
-sys.stdin.read()`;
-
 async function withCodexClaim(
   pageDir: string,
   env: NodeJS.ProcessEnv,
@@ -115,34 +99,11 @@ async function withCodexClaim(
     ) => Promise<PostedReply>,
   ) => Promise<void>,
 ): Promise<void> {
-  const child = spawn(VENV_PYTHON, ["-P", "-c", CLAIM_CODEX_PY, pageDir], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const errChunks: string[] = [];
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (c: string) => errChunks.push(c));
-  const exited = new Promise<number | null>((r) => child.once("exit", (c) => r(c)));
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (l) =>
-      l.trim() === "ready" ? resolve() : reject(new Error(l)),
-    );
-    child.once("error", reject);
-    void exited.then((c) =>
-      reject(new Error(`claimForCodex (${String(c)}):\n${errChunks.join("")}`)),
-    );
-  });
-  lines.close();
-  try {
-    await body((address, text, opts) =>
+  await holdCodexClaim(pageDir, env, () =>
+    body((address, text, opts) =>
       postReply(pageDir, address, text, env, { ...opts, identity: CODEX }),
-    );
-  } finally {
-    child.stdin.end();
-    await exited;
-  }
+    ),
+  );
 }
 
 interface PostedReply {

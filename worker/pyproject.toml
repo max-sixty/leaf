@@ -9,6 +9,9 @@ version = "0"
 requires-python = ">=3.12"
 dependencies = ["leaf"]
 
+[project.scripts]
+answer-choice = "leaf_website.saved_choice:main"
+
 [tool.uv.sources]
 leaf = { workspace = true }
 

@@ -3,12 +3,14 @@ modules share."""
 
 import pytest
 from in_page import margin_card, margin_refresh
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
     leaf_page,
     open_page,
     regions_side_by_side,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
@@ -16,8 +18,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, text_field
 
 COMMENT_ON_QUESTION = {
@@ -302,7 +302,7 @@ def seeded_thread(page, page_dir, passage):
     page.keyboard.type(f"A thread on {passage}.")
     with sending(page, f"the comment on {passage}"):
         page.keyboard.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(page_dir)[-1]
+    sent = read_events(page_dir)[-1]
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     leave_card(page)
     return sent

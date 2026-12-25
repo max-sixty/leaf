@@ -27,6 +27,7 @@ from render_harness import (
     margins_laid_out,
     open_page,
     pane_scroll_behavior,
+    rendered,
     resized,
     rgb_pixel,
     round_trip,
@@ -57,7 +58,6 @@ from browser.margin import (
 )
 from browser.threads import THREAD_BARS_TAKE_ROOM, append_agent_reply
 from leaf.serving import media as media_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, text_field
 from leaf_dev.in_page import control_name, layout_passes
 from leaf_dev.rings import ring_faults, rings_drawn

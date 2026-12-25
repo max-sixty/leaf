@@ -48,6 +48,7 @@ import {
   RecordAction,
   type SourceElement,
   type SourceNode,
+  sourceInline,
   sourceText,
   TakeBack,
   widgetProps,
@@ -57,6 +58,7 @@ import {
 import {
   afterPresentation,
   agentName,
+  authoredPage,
   drawnFrom,
   onPress,
   PresentCopy,
@@ -68,16 +70,23 @@ import { actionPress, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
-import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
+import { drawInline } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
-import { aims, placedTip, tooltip } from "/runtime/lib/tooltip.js";
+import {
+  aims,
+  nextTurn,
+  placedTip,
+  StandingTooltips,
+  tooltip,
+} from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
+import { type Appearance, hang, openPages } from "./pictures.js";
 
 type Json = Schema.Json;
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -85,6 +94,9 @@ type Values = typeof Values.Type;
 
 // How long the user's hands are off the controls before what they set is recorded.
 const PAUSE_MS = 1000;
+// How long a pointer rests on an option before the pictures hang, so one crossing the
+// settings hangs none.
+const REST_MS = 140;
 // Two presses of a button nearer than this are one double press.
 const DOUBLE_MS = 600;
 // On each button that sends the form: whether what it sent stands (`chosen`) or has been
@@ -114,6 +126,9 @@ const pick = (values: Values, names: readonly string[]) =>
 // ---------- the form ----------
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+// A control may belong to a picture's page, whose classes aren't this page's.
+const isSelect = (control: Control | undefined): control is HTMLSelectElement =>
+  control?.localName === "select";
 
 const Field = Schema.Struct({
   name: Schema.String,
@@ -131,7 +146,7 @@ const Field = Schema.Struct({
 type Field = typeof Field.Type;
 
 const kindOf = ([first, ...others]: readonly Control[]): Field["kind"] => {
-  if (first instanceof HTMLSelectElement)
+  if (isSelect(first))
     return first.multiple ? "boxes" : others.length ? "texts" : "one";
   if (first?.type === "radio") return "one";
   // A box with a `value` is one of a list, though its author has taken the others away.
@@ -153,11 +168,11 @@ const offered = (option: HTMLOptionElement) =>
 
 const chosenIn = (controls: readonly Control[]) =>
   controls.flatMap((control) =>
-    control instanceof HTMLSelectElement
+    isSelect(control)
       ? [...control.options]
           .filter((option) => option.selected && offered(option))
           .map((option) => option.value)
-      : control instanceof HTMLInputElement && control.checked
+      : "checked" in control && control.checked
         ? [control.value]
         : [],
   );
@@ -168,7 +183,7 @@ const optionsIn = (controls: readonly Control[]) =>
   kindOf(controls) !== "boxes"
     ? []
     : controls.flatMap((control) =>
-        control instanceof HTMLSelectElement
+        isSelect(control)
           ? [...control.options].map((option) => option.value)
           : [control.value],
       );
@@ -203,7 +218,7 @@ const write = (controls: readonly Control[], value: Json) =>
     const own = Array.isArray(value) ? value[at] : value;
     const on = (option: string) =>
       Array.isArray(value) ? value.includes(option) : value === option;
-    if (control instanceof HTMLSelectElement) {
+    if (isSelect(control)) {
       const options = [...control.options];
       if (!control.multiple) {
         if ((chosenIn([control])[0] ?? null) === own) return false;
@@ -329,6 +344,8 @@ const FormArgs = Schema.Struct({
   seen: Schema.Number,
   /** Whether something in a live sample of the preview has focus. */
   sampleFocused: Schema.Boolean,
+  /** What each option of the setting the user aims at sets, as form data. */
+  outcomes: Schema.NullOr(Schema.Array(Schema.String)),
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -451,6 +468,45 @@ const reading = (
         telling = false;
       };
 
+      // Pictures the preview with each of `outcomes` set, in a copy of the page for each.
+      const picture = async (outcomes: readonly string[]) => {
+        const frames = [
+          ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
+        ];
+        const copies = await openPages(authoredPage(get), host, frames);
+        // The user may have gone on to another setting.
+        if (!frames.every(({ isConnected }) => isConnected)) return;
+        const standing = values();
+        for (const [at, copy] of copies.entries()) {
+          const fields = fieldsIn(copy);
+          const kinds = [...fields].map(([name, all]) => ({
+            name,
+            kind: kindOf(all),
+            options: optionsIn(all),
+          }));
+          // The page as it stands first, twice since a script may answer one setting by
+          // changing another, so that the option moves only what a press on it would.
+          for (const next of [standing, standing, settingsOf(outcomes[at]!, kinds)])
+            tell(
+              [...fields].flatMap(([name, all]) =>
+                name in next ? write(all, next[name]!) : [],
+              ),
+            );
+          const { attributes, properties } = appearanceOf(
+            kinds.map((field) => ({ ...field, value: read(fields.get(field.name)!) })),
+          );
+          for (const [name, value] of Object.entries(attributes))
+            copy.setAttribute(name, value);
+          for (const [name, value] of Object.entries(properties))
+            copy.style.setProperty(name, value);
+          // A script may draw from those attributes, as it hears that Leaf has drawn the
+          // page or in an observer, which hears of them before the next line.
+          copy.ownerDocument.dispatchEvent(new Event("lf-page-interface"));
+        }
+        await null;
+        send(Message.Pictured({ shows: copies.length > 0 && hang(frames, copies) }));
+      };
+
       let shown = args.mine;
       fill();
       report("page");
@@ -491,18 +547,24 @@ const reading = (
             };
           }),
         );
+        // The form whose button or option an event is on.
+        const pressedIn = ({ target }: Event) => {
+          const form = (target as Element)
+            .closest(
+              "button, label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]",
+            )
+            ?.closest("form");
+          return form && within(host, form) ? form : null;
+        };
+        const sends = ({ target }: Event) =>
+          Boolean((target as Element).closest(`[${STANDING}]`));
         // A press on a setting leaves the user where they are in the preview, so they can
         // tune the look of what has focus there.
         const pressedFromPreview = (event: Event) => {
           const at = document.activeElement;
-          const form = (event.target as Element)
-            .closest(
-              `button:not([${STANDING}]), label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]`,
-            )
-            ?.closest("form");
           return Boolean(
-            form &&
-            within(host, form) &&
+            pressedIn(event) &&
+            !sends(event) &&
             at &&
             at !== host &&
             host.contains(at) &&
@@ -511,10 +573,24 @@ const reading = (
             (args.sampleFocused || !at.matches("lf-sample iframe")),
           );
         };
+        // While a phone's keyboard types in a setting, the settings stand on it
+        // (`--lf-keyboard`, defaults.css). A press that took focus as it starts would drop
+        // them from under the finger, so the setting keeps it until the press has landed.
+        const typedInOnKeyboard = (event: Event) => {
+          const at = document.activeElement;
+          return at instanceof HTMLElement &&
+            at.matches(":read-write") &&
+            pressedIn(event)?.contains(at) &&
+            getComputedStyle(host).getPropertyValue("--lf-keyboard")
+            ? at
+            : null;
+        };
+        const leavesFocus = (event: Event) =>
+          pressedFromPreview(event) || typedInOnKeyboard(event) !== null;
         host.addEventListener(
           "mousedown",
           (event) => {
-            if (pressedFromPreview(event)) event.preventDefault();
+            if (leavesFocus(event)) event.preventDefault();
           },
           { signal },
         );
@@ -522,12 +598,15 @@ const reading = (
           "click",
           (event) => {
             const target = event.target as Element;
+            // Sending ends the typing. Enter in a setting clicks the button too, with no
+            // `detail`, and leaves the user there.
+            if (event.detail && sends(event)) typedInOnKeyboard(event)?.blur();
             const control = target.closest("label")?.control;
             if (
               event.defaultPrevented ||
               !control ||
               target.closest("a, button, input") ||
-              !pressedFromPreview(event)
+              !leavesFocus(event)
             )
               return;
             // A label moves focus to its control as it presses it, and `click` doesn't.
@@ -661,7 +740,14 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
+          const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
           args = next;
+          if (aimed)
+            void picture(aimed).catch((error: unknown) => {
+              // Such as a canvas that holds another site's picture, which can't be read.
+              reportError(error);
+              if (same(args.outcomes, aimed)) send(Message.Pictured({ shows: false }));
+            });
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           shown = next.mine;
           const writing = document.activeElement;
@@ -839,25 +925,27 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
     ),
   );
 
-// In Leaf's layout an option keeps the words of its `<small>` out of its face
-// (defaults.css), and shows them in Leaf's tooltip as the user aims at it.
+// In Leaf's layout, aiming at an option shows a picture of what each option of its setting
+// would give, with the words of their `<small>`s, which stand out of an option's face
+// (defaults.css). Where no picture shows a difference, its own words show as a tooltip.
 const tipping = (host: HTMLElement) =>
   aims(host, {
-    things: 'form fieldset > label:has(> input[type="radio"][value]):has(> small)',
-    shown: () => host.querySelector(".lf-preview") !== null,
+    things:
+      'form fieldset > :is(label:has(> input[type="radio"][value]), [command="--set"])',
+    shown: () => host.querySelector(".lf-preview, .lf-playground-pictures") !== null,
+    rest: REST_MS,
   }).pipe(
-    Stream.map((label) => {
-      const radio = label?.querySelector<HTMLInputElement>(":scope > input");
-      const small = label?.querySelector(":scope > small");
+    Stream.map((option) => {
+      const setting =
+        option && within(host, option) && drawnFrom(option.parentElement!);
       return Message.AimedOption({
-        tip:
-          label && radio && small && within(host, label)
-            ? {
-                name: radio.name,
-                value: radio.value,
-                words: inlineFromNodes(small),
-              }
-            : null,
+        tip: setting
+          ? {
+              setting: setting.key,
+              option: drawnFrom(option)!.key,
+              turn: nextTurn(),
+            }
+          : null,
       });
     }),
   );
@@ -971,6 +1059,24 @@ function partsOf({ children = [] }: Props): Parts {
   };
 }
 
+/** The options of `setting`, a fieldset of radios or presets, with what each sets, as form
+ *  data, and the words of its `<small>`. */
+const optionsOf = (setting: SourceElement, id: string | undefined) =>
+  setting.children.flatMap((node) => {
+    if (typeof node === "string") return [];
+    const own = node.children.filter((each) => typeof each !== "string");
+    const { name, value } =
+      own.find((each) => attrOf(each, "type") === "radio")?.attrs ?? {};
+    const query = isPreset(node, id)
+      ? (node.attrs.value ?? "")
+      : name && value !== undefined
+        ? new URLSearchParams([[name, value]]).toString()
+        : null;
+    return query === null
+      ? []
+      : [{ node, query, small: own.find(({ tag }) => tag === "small") }];
+  });
+
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
  *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
  *  name goes to the fieldset that holds them all, or else to their form. */
@@ -1029,10 +1135,12 @@ const sentIn = (state: WidgetState | undefined): Values | null => {
 const Props = Schema.Struct(widgetProps);
 type Props = typeof Props.Type;
 
+// The option the user aims at, and its setting, by the keys of the author's nodes, and its
+// turn among the page's tooltips.
 const Tip = Schema.Struct({
-  name: Schema.String,
-  value: Schema.String,
-  words: InlineSchema,
+  setting: Schema.String,
+  option: Schema.String,
+  turn: Schema.Number,
 });
 
 const Buttons = Schema.Array(
@@ -1057,6 +1165,10 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { query: Schema.String, time: Schema.Number },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
+  /** Escape, a press or another tooltip puts away one whose turn is before `below`. */
+  PutAway: { below: Schema.Number },
+  /** Whether the pictures of the setting aimed at show a difference. */
+  Pictured: { shows: Schema.Boolean },
   /** The form was submitted by the button at `button`, or by Enter in a field, when the
    *  browser names the first one. `spoken` is what each `<output name>` said. */
   Submitted: {
@@ -1106,6 +1218,10 @@ const Model = Schema.Struct({
   pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
+  /** The setting whose pictures or words were put away, until the user aims elsewhere. */
+  away: Schema.NullOr(Schema.String),
+  /** Whether the pictures of the setting aimed at show a difference, once drawn. */
+  pictured: Schema.NullOr(Schema.Boolean),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
 });
@@ -1296,12 +1412,36 @@ const SampleHost = Html.component({
 const declares = (property: string, value: string) =>
   CSS.supports(property, value) && !CSS.supports(property, `${value};`);
 
+/** Where CSS reads each field on the tag. */
+function appearanceOf(
+  fields: readonly Pick<Field, "name" | "kind" | "value">[],
+): Appearance {
+  const attributes: Record<string, string> = {};
+  const properties: Record<string, string> = {};
+  for (const { name, kind, value } of fields) {
+    if (!/^[\w-]+$/.test(name)) continue;
+    attributes[`data-lf-playground-field-${name}`] = words(value);
+    const property = `--lf-playground-field-${name}`;
+    const declared = kind === "text" ? JSON.stringify(words(value)) : words(value);
+    if (declares(property, declared)) properties[property] = declared;
+  }
+  return { attributes, properties };
+}
+
 export const Playground = Html.component({
   name: "Playground",
   props: Props,
   model: Model,
   message: Message,
-  reads: { agent: AgentName },
+  reads: {
+    agent: AgentName,
+    putAway: {
+      provider: StandingTooltips,
+      optional: true,
+      report: ({ tip, pictured }) => (pictured && tip?.turn) || 0,
+      onChange: (below) => Message.PutAway({ below }),
+    },
+  },
 }).make({
   init: ({ props }) => {
     const unsent = props.kept?.unsent;
@@ -1319,6 +1459,8 @@ export const Playground = Html.component({
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
       tip: null,
+      away: null,
+      pictured: null,
       deck: null,
     };
   },
@@ -1409,7 +1551,20 @@ export const Playground = Html.component({
       }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
-    AimedOption: ($, { tip }) => $.evolve({ tip }),
+    // Every option of a setting has the same pictures.
+    AimedOption: ($, { tip }) =>
+      tip && tip.setting === $.model.away
+        ? $
+        : $.evolve({
+            tip,
+            away: null,
+            pictured: tip?.setting === $.model.tip?.setting ? $.model.pictured : null,
+          }),
+    PutAway: ($, { below }) => {
+      const { tip } = $.model;
+      return tip && tip.turn < below ? $.evolve({ tip: null, away: tip.setting }) : $;
+    },
+    Pictured: ($, { shows }) => $.evolve({ pictured: shows }),
     // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
       const { props, model } = $;
@@ -1653,6 +1808,53 @@ export const Playground = Html.component({
         .on("blur", Message.AimedPreset({ query: null }));
     };
 
+    // The setting the user aims at, and its options.
+    const { tip, pictured } = model;
+    const setting = [...drawn].find(({ key }) => key === tip?.setting);
+    const options = setting ? optionsOf(setting, props.id) : [];
+    const small = options.find(({ node }) => node.key === tip?.option)?.small;
+    const drawPictures = () =>
+      h.div
+        .class("lf-ui lf-playground-pictures")
+        .attr("data-lf-runtime", "")
+        .attr("aria-hidden", "true")
+        .attr("data-lf-playground-drawn", pictured ? "" : undefined)
+        .attr(
+          "data-lf-playground-one",
+          setting?.attrs["data-pictures"] === "one" ? "" : undefined,
+        )
+        .style({ "--lf-playground-pictures": String(options.length) })
+        .popover("manual", true)
+        .children(
+          options.map(({ node, query, small }) =>
+            h.div
+              .key(node.key)
+              .class("lf-playground-outcome")
+              .attr("data-lf-pointed", node.key === tip?.option ? "" : undefined)
+              .attr(
+                "data-lf-playground-stands",
+                Object.entries(settingsOf(query, model.fields)).every(([name, value]) =>
+                  same(values[name], value),
+                )
+                  ? ""
+                  : undefined,
+              )
+              .children(
+                h.div.class("lf-playground-picture"),
+                h.b.children(
+                  drawInline(
+                    h,
+                    sourceInline({
+                      ...node,
+                      children: node.children.filter((each) => each !== small),
+                    }),
+                  ),
+                ),
+                small && drawInline(h, sourceInline(small)),
+              ),
+          ),
+        );
+
     // The form that sticks and, where it is alone, the preview are what Leaf scrolls.
     const blocks = children.filter(
       (node): node is SourceElement =>
@@ -1671,6 +1873,7 @@ export const Playground = Html.component({
       if (typeof node === "string") return drawSource(h, node);
       const attrs = {
         "data-lf-scroll": scrolls(node),
+        "data-lf-playground-aimed-at": node === setting ? "" : undefined,
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });
@@ -1691,15 +1894,7 @@ export const Playground = Html.component({
       });
     };
 
-    const attributes: Record<string, string> = {};
-    const properties: Record<string, string> = {};
-    for (const { name, kind, value } of model.fields) {
-      if (!/^[\w-]+$/.test(name)) continue;
-      attributes[`data-lf-playground-field-${name}`] = words(value);
-      const property = `--lf-playground-field-${name}`;
-      const declared = kind === "text" ? JSON.stringify(words(value)) : words(value);
-      if (declares(property, declared)) properties[property] = declared;
-    }
+    const { attributes, properties } = appearanceOf(model.fields);
 
     // Each submit button answers the playground's question by its digit in the form's
     // order. Questions offers it too where the user would send nothing there that they
@@ -1737,7 +1932,9 @@ export const Playground = Html.component({
       });
 
     const { mine, acted, seen, sampleFocused } = model;
-    const args = { interactive, children, mine, acted, seen, sampleFocused };
+    const outcomes =
+      pictured !== false && options.length ? options.map(({ query }) => query) : null;
+    const args = { interactive, children, mine, acted, seen, sampleFocused, outcomes };
     return drawRoot(h, (root) => {
       const box = root
         .ref(Root)
@@ -1761,14 +1958,20 @@ export const Playground = Html.component({
             view: () =>
               contents(h, [
                 ...children.map(draw),
+                outcomes && drawPictures(),
                 props.id &&
-                  model.tip &&
+                  small &&
+                  !outcomes &&
                   placedTip(h, {
-                    at: `#${CSS.escape(props.id)} label:has(> input[name="${CSS.escape(model.tip.name)}"][value="${CSS.escape(model.tip.value)}"])`,
+                    at: `#${CSS.escape(props.id)} [data-lf-playground-aimed-at] > :nth-child(${
+                      setting!.children
+                        .filter((each) => typeof each !== "string")
+                        .findIndex(({ key }) => key === tip!.option) + 1
+                    })`,
                     side: "bottom",
                     hoverable: true,
-                    detail: [drawInline(h, model.tip.words)],
-                    dismissed: Message.AimedOption({ tip: null }),
+                    detail: [drawInline(h, sourceInline(small))],
+                    dismissed: Message.PutAway({ below: Infinity }),
                   }),
               ]),
           }),

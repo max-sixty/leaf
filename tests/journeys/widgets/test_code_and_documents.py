@@ -5,6 +5,7 @@ from base64 import b64encode
 import pytest
 from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
@@ -13,17 +14,16 @@ from render_harness import (
     held_frames,
     leaf_page,
     open_page,
+    rendered,
     resized,
     scroll_settled,
     select_words,
     sending,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -98,7 +98,7 @@ def closed_documents(serve, count):
     )
     for at in range(count):
         lines = "".join(f"line {line} of document {at}\n" for line in range(40))
-        page_data_model.cmd_data_set(serve.page_dir, f"text-{at}", lines)
+        set_data(serve.page_dir, f"text-{at}", lines)
     return url
 
 
@@ -206,7 +206,7 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
+    set_data(serve.page_dir, "log-text", text)
     page = open_page(request.getfixturevalue(engine), url)
     assert page.locator("#log code").text_content() == text
     expect(page.locator("#log .lf-text-document-run")).to_have_count(8)
@@ -344,9 +344,7 @@ def test_travel_to_a_comment_past_a_document_s_bound_scrolls_to_it(browser, serv
     with sending(page, "the comment on a late paragraph"):
         page.keyboard.press("ControlOrMeta+Enter")
     told(page)
-    root = next(
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
-    )
+    root = next(e for e in read_events(serve.page_dir) if e["kind"] == "comment")
     page.close()
     page = open_page(browser, url)
     document = page.locator("#rules")
@@ -390,7 +388,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(lines) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(lines) + "\n")
     page = open_page(browser, url)
     expect(page.locator("#log .lf-text-document-run")).to_have_count(8)
     page.evaluate(ROW_CHANGES)
@@ -409,7 +407,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
         (removed, {"edited": [], "added": 0, "removed": 1, "runs": 1}),
         (grown, {"edited": [], "added": 100, "removed": 0, "runs": 1}),
     ):
-        page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(text) + "\n")
+        set_data(serve.page_dir, "log-text", "\n".join(text) + "\n")
         told(page)
         rendered(page)
         assert page.locator("#log code").text_content() == "\n".join(text) + "\n"
@@ -417,7 +415,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     # A run filled to twice its rows splits, and the text stays whole.
     runs = page.locator("#log .lf-text-document-run").count()
     split = [*grown[:600], *[f"split {at}" for at in range(200)], *grown[600:]]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(split) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(split) + "\n")
     told(page)
     rendered(page)
     assert page.locator("#log code").text_content() == "\n".join(split) + "\n"
@@ -435,7 +433,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     # Past the walk's cap: a line added at the top and every line indented.
     page.evaluate(ROW_CHANGES)
     indented = ["# added", *(f"    {line}" for line in split)]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(indented) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(indented) + "\n")
     told(page)
     rendered(page)
     assert page.locator("#log code").text_content() == "\n".join(indented) + "\n"
@@ -444,9 +442,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     # Past the cap again with every line in its place, so each run keeps its first
     # line and first row: the rows still count their places.
     reindented = [f"  {line}" for line in indented]
-    page_data_model.cmd_data_set(
-        serve.page_dir, "log-text", "\n".join(reindented) + "\n"
-    )
+    set_data(serve.page_dir, "log-text", "\n".join(reindented) + "\n")
     told(page)
     rendered(page)
     page.locator(ROWS).nth(1000).evaluate(
@@ -472,7 +468,7 @@ def test_a_split_run_colours_from_its_own_grammar_state(browser, serve):
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(lines) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(lines) + "\n")
     page = open_page(browser, url)
     # 122 lines in the second run, which grows to 250 rows, with a string over lines
     # 250 to 260.
@@ -487,7 +483,7 @@ def test_a_split_run_colours_from_its_own_grammar_state(browser, serve):
         for at in range(140, 262)
     ]
     grown = [*lines[:140], *block, *lines[140:]]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(grown) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(grown) + "\n")
     told(page)
     rendered(page)
     page.locator(ROWS).nth(258).evaluate("row => row.scrollIntoView({block: 'center'})")
@@ -496,7 +492,7 @@ def test_a_split_run_colours_from_its_own_grammar_state(browser, serve):
     # Ten lines added below the split point: the run splits at line 256, and the new
     # text's first change, at line 328, falls in its second part.
     split = [*grown[:328], *(f"added_{at} = {at}" for at in range(10)), *grown[328:]]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(split) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(split) + "\n")
     told(page)
     rendered(page)
     fresh = open_page(browser, url)

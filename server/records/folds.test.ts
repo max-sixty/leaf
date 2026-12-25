@@ -6,7 +6,7 @@
  *   `threadOutlet`, all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
- * - `questions.ts`: `applyTaskGates`
+ * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks-workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
@@ -93,7 +93,9 @@ import {
   threadMarkupReading,
   translatedRanks,
 } from "./projection";
+import { discussedBy, heldBy } from "./questions";
 import {
+  type WorkRecord,
   answered,
   collection,
   ended,
@@ -1389,3 +1391,47 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
 void AuthoredOrders;
 void WorkReading;
+
+describe("questions a thread holds", () => {
+  const within = new Map([
+    ["choice", ["case", "choice"]],
+    ["option", ["case", "choice", "option"]],
+    ["chart", ["case", "chart"]],
+  ]);
+  const choice: WorkRecord = {
+    id: "widget:choice",
+    source: { kind: "widget", id: "choice", tag: "lf-options" },
+    thread: null,
+    message: null,
+    prompt: { text: "Which?", target: "case" },
+    answer: null,
+    end: null,
+    ...on("user"),
+  };
+
+  test.each([
+    {
+      at: "a row the asking widget draws",
+      element: "choice",
+      datum: "1",
+      holds: false,
+    },
+    {
+      at: "a part the asking widget draws",
+      element: "choice",
+      part: "1",
+      holds: false,
+    },
+    { at: "words in the asking widget", element: "choice", quote: "Two", holds: true },
+    { at: "a row in one of its options", element: "option", datum: "1", holds: true },
+    {
+      at: "a row of the evidence beside it",
+      element: "chart",
+      datum: "1",
+      holds: true,
+    },
+  ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
+    expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
+    expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
+  });
+});

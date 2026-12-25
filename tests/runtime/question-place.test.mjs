@@ -14,6 +14,7 @@ import {
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
+import { locationAt } from "/runtime/records/walks.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
@@ -845,6 +846,16 @@ test("the question walk starts again at the question let go of, ahead of the thr
   try {
     assert.equal(letGoAt(widget.id), `question:${widget.id}`);
     assert.equal(letGoAt(null), `thread:${thread}`);
+    // Drawn, each is the stop of a user standing in it.
+    const view = document.createElement("div");
+    view.className = "lf-page-thread";
+    view.dataset.lfThread = thread;
+    view.innerHTML = '<div class="lf-msg-body"><div id="w-both"><b>One</b></div></div>';
+    document.querySelector("main").append(view);
+    const standing = (selector) =>
+      QUESTION_WALK.on(readAtom, locationAt(document.querySelector(selector)));
+    assert.equal(standing(".lf-page-thread"), `thread:${thread}`);
+    assert.equal(standing("#w-both b"), `question:${widget.id}`);
   } finally {
     publish([], [], []);
     document.body.replaceChildren();

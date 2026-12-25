@@ -5,7 +5,9 @@
  * (pointer-claim.js). A stroke belongs to the comment draft of the target under its first
  * point, or of the target nearest a point in empty space. Until the user leaves the mode,
  * later strokes join the same draft wherever they start, while it still holds a drawing.
- * Lifting a stroke opens the draft's box.
+ * Lifting a stroke opens the draft's box. After a finger's stroke the box waits for a tap
+ * to take the user, since the on-screen keyboard would come up over the page and take the
+ * next stroke as typing.
  *
  * The drafts are the one record of the strokes drawn (box-acts.js, `setDraftDrawing`), and
  * `liveStroke` is the one being drawn; the page's ink shows both (drawing-ink.js). `z` or
@@ -41,6 +43,7 @@ import {
   resolveAnchor,
   elementOf,
 } from "../../readings/anchor-resolution.js";
+import { coarsePointer } from "../../base/pointer.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -458,7 +461,10 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             const held = draftDrawing(anchor);
             const strokes = [...(held?.strokes ?? []), points];
             latest.set({ anchor, left: false });
-            openBox(anchor, { drawing: captured(strokes, frame, anchor, reference) });
+            openBox(anchor, {
+              drawing: captured(strokes, frame, anchor, reference),
+              focus: !coarsePointer.matches,
+            });
             live.set(null);
             announce(held ? "Stroke added to the drawing." : "Drawing captured.");
           };

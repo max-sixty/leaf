@@ -1024,7 +1024,7 @@ function commit(props       , model       ) {
       RecordAction.make({
         verb: "tune",
         detail: { values },
-        says: "Changed the playground's settings",
+        says: `Changed ${named(props)}`,
       }).pipe(
         Command.map((delivery) =>
           delivery === "admitted"
@@ -1488,12 +1488,32 @@ const hearing = (
     },
     { signal },
   );
-  return onPress((start) =>
-    holdRangePreview(start, signal, host, focusedSample, () =>
-      send(Message.RestoreSampleFocus()),
+  const stops = [
+    onPress((start) =>
+      holdRangePreview(start, signal, host, focusedSample, () =>
+        send(Message.RestoreSampleFocus()),
+      ),
     ),
-  );
+    onPress((start) => (ours(start) ? unmovedByScroll(start) : null)),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
 };
+
+/** Chrome on Android moves a slider as a finger lands on it, and leaves it there when the
+ *  finger goes on to scroll the page, which cancels the press. So it goes back to where it
+ *  stood, and says so as a field the user moves does. */
+function unmovedByScroll(start              ) {
+  const range = start.composedPath()[0];
+  if (!(range instanceof HTMLInputElement) || range.type !== "range") return null;
+  const { value } = range;
+  return (end       ) => {
+    if (end.type !== "pointercancel" || range.value === value) return;
+    range.value = value;
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+}
 
 function holdRangePreview(
   start              ,
@@ -2342,15 +2362,25 @@ export const Playground = Html.component({
       const inRow = (index        ) =>
         [...submits, ...resets.keys()].some((node) => node === nodes[index]);
       const at = nodes.findIndex((_, index) => inRow(index));
+      const end = nodes.findLastIndex((_, index) => inRow(index));
+      // What the page shows after its buttons, such as what came of a press.
+      const after = (index        ) => {
+        const node = nodes[index] ;
+        if (at < 0 || index <= end) return false;
+        return typeof node === "string"
+          ? node.trim() !== ""
+          : node.tag !== "lf-playground-output" && !Object.hasOwn(node.attrs, "hidden");
+      };
+      const kept = drawn.filter((_, index) => after(index));
       return [
         box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-        box(
-          "lf-playground-sends",
-          drawn.filter((_, index) => inRow(index)),
-        ),
+        box("lf-playground-sends", [
+          ...drawn.filter((_, index) => inRow(index)),
+          ...(kept.length ? [box("lf-playground-after", kept)] : []),
+        ]),
         box(
           "lf-playground-part",
-          drawn.filter((_, index) => index > at && !inRow(index)),
+          drawn.filter((_, index) => index > at && !inRow(index) && !after(index)),
         ),
       ];
     };

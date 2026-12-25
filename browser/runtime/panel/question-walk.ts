@@ -7,19 +7,16 @@
    a thread by the opening `t` uses, and an action handed back, which has none, by travel.
 
    A walk can also keep to one region of the page, as a tally's Next question does
-   (`nextWithin`). Pressed from outside the region, it goes on from where the question
-   walk last landed there, else from what the user sees of the region.
+   (`nextWithin`). Pressed from outside the region, it goes on from the question the user
+   last stood on there, else from what they see of the region.
 
    Experimental: change this freely. */
 import { Atom, Effect } from "/vendor/effect-ui.js";
-import {
-  createStateAtom,
-  readAtom,
-  weakFamily,
-  type AtomRead,
-} from "../base/state-atom.js";
+import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
 import type { Arrive } from "../dom/arrival-plan.js";
+import { onCurrentLocation } from "../dom/focus.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, under } from "../lib/shadow-tree.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { readingBlock } from "../readings/reading-place.js";
@@ -27,6 +24,7 @@ import { readingRegionFor } from "../readings/reading-regions.js";
 import {
   placeOf,
   questionAsked,
+  questionAt,
   questionHolding,
   questionIn,
 } from "../records/current-target.js";
@@ -44,7 +42,7 @@ import {
   type Stop,
   type Walk,
   type WalkOrigin,
-  type Walks,
+  Walks,
 } from "../records/walks.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { isNews } from "../state/thread/model.js";
@@ -108,9 +106,10 @@ function stopsAmong(get: AtomRead, items: readonly WorkListItem[]) {
 }
 type Among = ReturnType<typeof stopsAmong>;
 
-// The stop `at` is on: the thread holding the user; else the item their Questions card
-// shows; else the question a thread asks them, or the innermost holding their place;
-// else the innermost widget an action was handed back on.
+// The stop `at` is on: the question drawn around the user in a thread's view; else the
+// thread; else the item their Questions card shows; else the question a thread asks
+// them, or the innermost holding their place; else the innermost widget an action was
+// handed back on.
 function stopAt(
   { stops, records, placeNames }: Among,
   get: AtomRead,
@@ -119,17 +118,16 @@ function stopAt(
   if (at?.kind !== "current-location") return null;
   const card = closestAcross(at.node, QUESTION_CARD)?.getAttribute("data-lf-key");
   const shown = card && get(workListsAtom).questions.find(({ id }) => id === card);
+  const candidates = { all: records, placeNames, contexts: readWork(get).contexts };
+  const drawn = at.thread ? questionHolding(candidates, at.node) : null;
   const stop =
+    (drawn && drawn.thread === at.thread && stops.find(({ id }) => id === drawn.id)) ||
     (at.thread &&
       stops.find(({ kind, id }) => kind === "thread" && id === at.thread)) ||
     (shown && stops.find(({ key }) => key === questionStop(shown).key));
   if (stop) return stop.key;
   const question =
-    questionAsked(get, at.node) ??
-    questionHolding(
-      { all: records, placeNames, contexts: readWork(get).contexts },
-      placeOf(get, at.place),
-    );
+    questionAsked(get, at.node) ?? questionHolding(candidates, placeOf(get, at.place));
   const placed = question
     ? stops.find(({ kind, id }) => kind === "question" && id === question.id)
     : stops.findLast((one) => {
@@ -202,19 +200,18 @@ const walkWithin = (region: Element) =>
 export const questionsList = (node: Element | null) =>
   Boolean(node && QUESTION_WALK.on(readAtom, locationAt(node)));
 
-export function createQuestionWalk({
-  walks,
+export const createQuestionWalk = Effect.fnUntraced(function* ({
   notifications,
   arriveAtRecord,
   openPageThread,
   arrive,
 }: {
-  walks: Walks["Service"];
   notifications: NotificationsService;
   arriveAtRecord: ReturnType<typeof createQuestionView>["arriveAtRecord"];
   openPageThread: OpenThread;
   arrive: Arrive;
 }) {
+  const walks = yield* Walks;
   function arriveAtElement(find: () => Element | null) {
     const intent = retainUserIntent({ available: () => Boolean(find()) });
     const where = find();
@@ -248,12 +245,25 @@ export function createQuestionWalk({
     return Boolean(await openPageThread(stop.message ?? stop.id, { part, intent }));
   }
 
-  // The stop either walk last landed on.
-  const last = createStateAtom<PlacedStop | null>(null);
+  // The question the user last went to, which a tally's step goes on from, or null once
+  // they went anywhere else. Tab passes over what it crosses, so it changes neither.
+  let last: { key: string | null; place: WeakRef<Element> } | null = null;
+  yield* registered(() =>
+    onCurrentLocation((node, cause) => {
+      if (cause === "step" || !node) return;
+      const place = placeOf(readAtom, node);
+      const key = QUESTION_WALK.on(readAtom, locationAt(node, place));
+      // A thread's card can hand the user back to its passage, which is on no stop.
+      if (!key && place && last?.place.deref() === place) return;
+      last =
+        place && (key || questionAt(readAtom, node))
+          ? { key, place: new WeakRef(place) }
+          : null;
+    }),
+  );
   const arriving = (walk: StandingWalk): Walk<PlacedStop> => ({
     ...walk,
     arrive: (stop) => Effect.promise(() => arriveAt(stop)),
-    landed: (stop) => void last.set(stop),
   });
   const walk = arriving(QUESTION_WALK);
   const within = weakFamily((region: Element) => arriving(walkWithin(region)));
@@ -284,20 +294,18 @@ export function createQuestionWalk({
     const inRegion = within(region);
     const step = (from: WalkOrigin | { stop: string }) => walks.step(inRegion, 1, from);
     const here = walkOrigin();
-    const inside = under(here.place, region);
-    if (inside && (here.kind === "current-location" || here.kind === "enter"))
-      return step(here);
-    const was = last.peek();
-    if (was) {
-      if (readAtom(inRegion.stops).some(({ key }) => key === was.key))
-        return step({ stop: was.key });
-      if (was.place?.isConnected && under(was.place, region))
-        return step(locationAt(was.place));
+    const on = here.kind === "current-location" || here.kind === "enter";
+    if (on && under(here.place, region)) return step(here);
+    const place = last?.place.deref();
+    if (last && place) {
+      const { key } = last;
+      if (key && readAtom(inRegion.stops).some((stop) => stop.key === key))
+        return step({ stop: key });
+      if (place.isConnected && under(place, region)) return step(locationAt(place));
     }
-    if (inside && here.kind === "at") return step(here);
     const reading = readingBlock(readingRegionFor(region) ?? null, region);
     return step(reading ? { node: reading, place: reading, kind: "view" } : here);
   }
 
   return { walk, arriveAtItem, goToQuestion, nextWithin };
-}
+});

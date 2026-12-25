@@ -44,6 +44,7 @@ import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
 import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
+import { anchorForRange } from "/runtime/readings/anchor-resolution.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
@@ -1088,4 +1089,31 @@ test("an authored label moved into a widget's box keeps its name", () => {
   assert.equal(generatedOver(moved, x), null);
   assert.equal(named(readAtom, drawn), "");
   assert.equal(generatedOver(drawn, x), x.firstElementChild);
+});
+
+test("a passage at either shadow host edge excludes its staged words", () => {
+  Object.assign(registry, {
+    "lf-late-stage": { shadow: true },
+    $layer: { identity: "passage-shadow-host-edges" },
+  });
+  document.body.innerHTML =
+    '<main><p id="before">The words before it.</p>' +
+    '<lf-late-stage id="late"><p>The words it stages.</p></lf-late-stage>' +
+    '<p id="after">The words after it.</p></main>';
+  const host = /** @type {Element} */ (document.getElementById("late"));
+  shadowStage(host, [...host.childNodes]);
+  const before = /** @type {Text} */ (document.getElementById("before")?.firstChild);
+  const after = /** @type {Text} */ (document.getElementById("after")?.firstChild);
+  const range = document.createRange();
+  range.setStart(before, 0);
+  range.setEnd(host, 0);
+  const leading = anchorForRange(range)?.quote ?? null;
+  range.setStartAfter(host);
+  range.setEnd(after, after.data.length);
+  const trailing = anchorForRange(range)?.quote ?? null;
+  assert.deepEqual(
+    [leading, trailing],
+    ["The words before it.", "The words after it."],
+  );
+  delete registry["lf-late-stage"];
 });

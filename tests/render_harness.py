@@ -78,7 +78,7 @@ from interact_support import (
     wait_for,
     write_record,
 )
-from model_folds import CELLS, leaf_page
+from model_folds import leaf_page
 from PIL import Image
 from playwright.sync_api import (
     BrowserContext,
@@ -374,29 +374,6 @@ CARRIED_PAGE = leaf_page(
 <p id="lede">Where the decision stands, for the record.</p>
 {CARRIED_DECISION}
 """,
-)
-
-
-# The words a widget renders from an attribute — a column's heading, a metric's number —
-# with room around them, so a drag across one is an ordinary drag and not a two-pixel
-# feat. Both column labels differ, so a quote can only anchor where it was picked.
-SAID_PAGE = leaf_page(
-    "said",
-    """
-<h1 id="h">This week</h1>
-<div class="cells" id="numbers">
-  <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
-</div>
-<lf-board id="board">
-  <lf-column id="col-now" label="In flight">
-    <lf-card id="c-importer" label="Wire the importer"><strong>Wire the importer</strong> Half done.</lf-card>
-  </lf-column>
-  <lf-column id="col-next" label="Queued">
-    <lf-card id="c-backfill" label="Backfill the index"><strong>Backfill the index</strong> Waiting on the importer.</lf-card>
-  </lf-column>
-</lf-board>
-""",
-    head=CELLS,
 )
 
 
@@ -862,16 +839,15 @@ def sending(page, what, *, until=round_trip):
 
 
 def back_gesture(page):
-    """Make the close request Android's back gesture makes. An Escape keydown nothing
-    cancels is the same request, so the page's listeners are kept from hearing it. The
-    page makes its watcher in the repaint frame after what it closes opens, which a
-    finger can't beat but a driver can, so the gesture waits out two frames first."""
+    """Make the close request Android's back gesture makes, on a page opened with
+    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
+    that script keeps the page's listeners from hearing it. The page makes its watcher in
+    the repaint frame after what it closes opens, which a finger can't beat but a driver
+    can, so the gesture waits out two frames first."""
     page.evaluate(
         """() => new Promise((resolve) => requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            addEventListener('keydown', (event) => {
-              if (event.key === 'Escape') event.stopImmediatePropagation();
-            }, {capture: true, once: true});
+            window.lfBrowserBack.gesture = true;
             resolve();
           })))"""
     )
@@ -937,11 +913,6 @@ def cursor_at(page, x, y):
         }""",
         [x, y],
     )
-
-
-def comparison_view(url):
-    """Whether `url` is a comparison's `/api/view` request."""
-    return "/api/view?" in url
 
 
 def holding(page, held, count, what):
@@ -1402,24 +1373,6 @@ def held_stale(context):
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
-
-
-FIRST_PAINT = """() => performance
-  .getEntriesByType('paint')
-  .some(entry => entry.name === 'first-contentful-paint')"""
-
-
-def displayed(page):
-    """Wait for first contentful paint before measuring pre-runtime geometry.
-
-    Visibility checks can force layout before a render-blocking stylesheet arrives;
-    first contentful paint excludes that unstyled reading."""
-    try:
-        page.wait_for_function(FIRST_PAINT)
-    except PlaywrightTimeout as error:
-        raise AssertionError(
-            f"{page.url} never reported a first contentful paint"
-        ) from error
 
 
 def stored_drafts(page) -> dict:
@@ -2563,31 +2516,6 @@ def expect_panel_says(page, words, *, says=True):
             f"{'not' if says else 'still'} {words!r} "
             f"(the live region last said {said!r})"
         ) from None
-
-
-def expect_error_waits_in_menu(page, message, *, press=None, run=False):
-    """Expect the newest error to say exactly `message` from the Leaf menu, under
-    Errors, with the Leaf icon's dot marking it unseen, and to offer the press named
-    `press` there, or none; the menu is put away again, by that press where `run` is
-    set.
-
-    That is where an error waits that the panel's field cannot say (transport/errors.js): one
-    about a box outside the panel, such as a passage's anchored comment box, or about nothing while
-    the field holds words."""
-    expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
-    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
-    newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
-    expect(newest.locator(".lf-fp-error-words b")).to_have_text(message)
-    offered = newest.locator(".lf-fp-error-press")
-    if press is None:
-        expect(offered).to_have_count(0)
-    else:
-        expect(offered).to_have_text(press)
-    if run:
-        offered.click()
-        panel_settled(page, open=False)
-    else:
-        close_panel_menu(page)
 
 
 def expect_questions_answered(page, answered: str) -> None:
@@ -3957,25 +3885,6 @@ def select(page, start, end, steps=8):
     """Drag and release a selection."""
     hold_selection(page, start, end, steps)
     page.mouse.up()
-
-
-# Where a word first stands among the words of the element with an id, or of the shadow
-# root that element hosts, for a drag to start or end on: its left and right edges and
-# the middle of its line. A stylesheet's text is no word.
-WORD_AT = """([id, word]) => {
-  const holder = document.getElementById(id);
-  const walker = document.createTreeWalker(
-    holder.shadowRoot ?? holder, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const at = node.data.indexOf(word);
-    if (at < 0 || node.parentElement?.localName === "style") continue;
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, at + word.length);
-    const box = range.getBoundingClientRect();
-    return {x: box.x, right: box.right, y: box.y + box.height / 2};
-  }
-}"""
 
 
 def select_words(page, passage):

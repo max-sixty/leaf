@@ -140,31 +140,24 @@ export const createThreadWalk = ({
 
 
 
- )                   => {
-  // The drafts the walk has left or opened since it last landed.
-  const passed = new Set        ();
-  return {
-    ...THREAD_WALK,
-    near: (at) =>
-      at.kind === "enter"
-        ? null
-        : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
-    arrive: ({ key, thread }) =>
-      Effect.promise(async () => {
-        const from = draftStoodOn(readAtom);
-        if (from) passed.add(from);
-        if (!thread) passed.add(key);
-        return Boolean(
-          await (thread
-            ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
-            : showDraft(key)),
-        );
-      }),
-    // Those drafts go from view, their words kept, as the last thread's view does.
-    landed({ key }) {
-      passed.delete(key);
-      for (const draft of passed) closeDraft(draft);
-      passed.clear();
-    },
-  };
-};
+ )                   => ({
+  ...THREAD_WALK,
+  near: (at) =>
+    at.kind === "enter"
+      ? null
+      : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
+  arrive: ({ key, thread }) =>
+    Effect.promise(async () =>
+      Boolean(
+        await (thread
+          ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
+          : showDraft(key)),
+      ),
+    ),
+  // The drafts the walk left go from view, their words kept, as the last thread's view
+  // does. One it didn't stays, since closing a row in Threads closes Threads, which the
+  // user may have opened.
+  landed: ({ key }, left) => {
+    for (const draft of left) if (draft && draft !== key) closeDraft(draft);
+  },
+});

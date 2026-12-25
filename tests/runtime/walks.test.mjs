@@ -10,6 +10,8 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { letGo } from "/runtime/dom/focus-layers.js";
 import { focusDestination } from "/runtime/dom/focus.js";
+import { startScroll } from "/runtime/dom/scrolling.js";
+import { CHANGE_WALK } from "/runtime/panel/change-walk.js";
 import { restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
 import { Notifications } from "/runtime/transport/notifications.js";
@@ -67,6 +69,8 @@ async function walking(t, names, more = {}) {
   /** @type {{ key: string, ends: (arrived: boolean) => void, stopped: boolean }[]} */
   const arrivals = [];
   const landed = /** @type {string[]} */ ([]);
+  /** @type {(string | null)[][]} */
+  const left = [];
   const walk = {
     id: "thread",
     keys: ["t", "Shift+t"],
@@ -94,7 +98,10 @@ async function walking(t, names, more = {}) {
         if (arrived && place) focusDestination(place, "move");
         return arrived;
       }),
-    landed: ({ key }) => landed.push(key),
+    landed: ({ key }, stops) => {
+      landed.push(key);
+      left.push(stops);
+    },
     ...more,
   };
   return {
@@ -103,10 +110,31 @@ async function walking(t, names, more = {}) {
     keep: (kept) => documentRuntime.registry.set(stops, kept.map(stopOf)),
     arrivals,
     landed,
+    left,
     said,
     stand: (name) => focusDestination(document.getElementById(name), "move"),
   };
 }
+/** A surface of Leaf's chrome holding the user, who stands on no place of the page there.
+ *  @param {string} [thread] the thread it draws */
+function inSurface(thread) {
+  const view = document.createElement("div");
+  if (thread) {
+    view.dataset.lfThreadView = "";
+    view.dataset.lfThread = thread;
+  }
+  view.tabIndex = -1;
+  view.classList.add("lf-chrome");
+  document.querySelector("main")?.after(view);
+  focusDestination(view, "move");
+  return view;
+}
+/** Draws `node` in the window, `top` from its head. */
+const drawAt = (/** @type {any} */ node, /** @type {number} */ top) => {
+  const box = new DOMRect(0, top, 100, 20);
+  node.getBoundingClientRect = () => box;
+  node.getClientRects = () => [box];
+};
 const headings = (arrivals) => arrivals.map(({ key }) => key);
 
 test("a repeat goes on from the stop being arrived at, and the newest arrival alone lands", async (t) => {
@@ -138,21 +166,19 @@ test("a repeat goes on from the stop being arrived at, and the newest arrival al
   assert.equal(headings(arrivals).at(-1), "a");
 });
 
-test("another input ends the chain, and the arrival still lands", async (t) => {
+test("another input ends the arrival, and the next press starts from the user", async (t) => {
   const { walks, walk, arrivals, landed, stand } = await walking(t, ["a", "b", "c"]);
   stand("a");
   const first = walks.step(walk, 1);
   press("x");
-  arrivals[0].ends(true);
-  assert.equal(await first, true);
-  assert.deepEqual(landed, ["b"]);
-
-  // Pressed again before it lands, the walk starts from where the user is.
-  stand("a");
+  assert.equal(await first, false);
+  assert.equal(arrivals[0].stopped, true);
+  assert.equal(stepping(), false);
   walks.step(walk, 1);
   pressPage();
   walks.step(walk, 1);
   assert.deepEqual(headings(arrivals), ["b", "b", "b"]);
+  assert.deepEqual(landed, []);
 });
 
 test("a control's walk goes on from its stop at each press of the control", async (t) => {
@@ -216,18 +242,11 @@ test("an arrival that fails lands nowhere and leaves the walk ready", async (t) 
 
 test("a thread with no place on the page is where the next press starts until the user acts", async (t) => {
   const { walks, walk, arrivals, stand } = await walking(t, ["a", "b"]);
-  const view = document.createElement("div");
-  view.dataset.lfThreadView = "";
-  view.dataset.lfThread = "g2";
-  view.tabIndex = -1;
-  document.querySelector("main")?.after(view);
-  // Leaf's chrome holds the view, so it stands for no place on the page.
-  view.classList.add("lf-chrome");
+  const view = inSurface("g2");
   const parkedAt = () => {
     const { kind, thread } = walkOrigin();
     return kind === "at" ? thread : null;
   };
-  focusDestination(view, "move");
   letGo();
   assert.equal(parkedAt(), "g2");
   // An arrival that doesn't land leaves the user there.
@@ -236,7 +255,15 @@ test("a thread with no place on the page is where the next press starts until th
   arrivals[0].ends(false);
   await missed;
   assert.equal(parkedAt(), "g2");
-  // A press on the page, or arriving anywhere on it, ends it.
+  // So does a surface of Leaf's they pass through on the way.
+  inSurface();
+  letGo();
+  assert.equal(parkedAt(), "g2");
+  // A scroll, a press on the page, or arriving anywhere on it, ends it.
+  startScroll(document.documentElement);
+  assert.equal(parkedAt(), null);
+  focusDestination(view, "move");
+  letGo();
   pressPage();
   assert.equal(parkedAt(), null);
   focusDestination(view, "move");
@@ -259,4 +286,99 @@ test("a walk is joined only at the stop the user is on, and rests in the field w
   assert.equal(restingWalk(readAtom)?.text, "Stop 2 of 2");
   stop();
   assert.equal(restingWalk(readAtom), null);
+});
+
+test("a place let go of is where the next press starts while the window shows it", async (t) => {
+  const { stand } = await walking(t, ["a", "b"]);
+  const a = document.getElementById("a");
+  drawAt(a, 100);
+  stand("a");
+  letGo();
+  const parked = () => (walkOrigin().kind === "at" ? walkOrigin().place : null);
+  assert.equal(parked(), a);
+  inSurface();
+  letGo();
+  assert.equal(parked(), a);
+  drawAt(a, -500);
+  assert.equal(parked(), null);
+});
+
+test("a surface closing while a step is under way leaves the walk going on", async (t) => {
+  const { walks, walk, arrivals, landed, stand } = await walking(t, ["a", "b", "c"]);
+  stand("a");
+  walks.step(walk, 1);
+  // The card the user stood in, then a surface of Leaf's that shows no thread.
+  inSurface("g2");
+  letGo();
+  inSurface();
+  letGo();
+  const second = walks.step(walk, 1);
+  assert.deepEqual(headings(arrivals), ["b", "c"]);
+  arrivals[1].ends(false);
+  assert.equal(await second, false);
+  // Landing nowhere leaves the user where they let go.
+  assert.equal(walkOrigin().thread, "g2");
+  const third = walks.step({ ...walk, near: () => "c" }, 1);
+  arrivals[2].ends(true);
+  assert.equal(await third, true);
+  assert.deepEqual(landed, ["c"]);
+  letGo();
+  assert.notEqual(walkOrigin().thread, "g2");
+});
+
+test("a landing hears every stop its steps left, by a key or a pip", async (t) => {
+  const { walks, walk, arrivals, left, stand } = await walking(t, ["a", "b", "c"]);
+  const lands = async (/** @type {Promise<boolean> | undefined} */ arriving) => {
+    arrivals.at(-1)?.ends(true);
+    assert.equal(await arriving, true);
+    return left.at(-1);
+  };
+  stand("a");
+  walks.step(walk, 1);
+  assert.deepEqual(await lands(walks.step(walk, 1)), ["a", "b"]);
+  stand("a");
+  walks.step(walk, 1);
+  assert.deepEqual(await lands(walks.step(walk, -1)), ["a", "b"]);
+  t.after(walks.rest(walk));
+  stand("a");
+  assert.deepEqual(await lands(restingWalk(readAtom)?.jump?.(2)), ["a"]);
+  // Steps given up are no part of a later landing.
+  stand("a");
+  walks.step(walk, 1);
+  press("Escape");
+  stand("b");
+  assert.deepEqual(await lands(walks.step(walk, 1)), ["b"]);
+});
+
+test("a step from the only stop goes back to it", async (t) => {
+  const { walks, walk, arrivals, landed, stand } = await walking(t, ["a"]);
+  stand("a");
+  const again = walks.step(walk, 1);
+  arrivals[0].ends(true);
+  assert.equal(await again, true);
+  assert.deepEqual(landed, ["a"]);
+});
+
+test("a stop that left the walk as the user reached it is said by name alone", async (t) => {
+  const { walks, walk, arrivals, keep, said, stand } = await walking(t, [
+    "a",
+    "b",
+    "c",
+  ]);
+  stand("a");
+  const step = walks.step(walk, 1);
+  keep(["a", "c"]);
+  arrivals[0].ends(true);
+  await step;
+  assert.deepEqual(said, ["The b"]);
+});
+
+test("a change a new version has replaced is not arrived at", async (t) => {
+  await walking(t, ["a"]);
+  const at = document.getElementById("a");
+  const arrive = (/** @type {any} */ change) =>
+    Effect.runPromise(CHANGE_WALK.arrive(/** @type {any} */ ({ change })));
+  assert.equal(await arrive({ at, blocks: [at], gap: null }), true);
+  const gone = document.createElement("p");
+  assert.equal(await arrive({ at: gone, blocks: [gone], gap: null }), false);
 });

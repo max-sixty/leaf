@@ -1,21 +1,33 @@
 """Grade local packages and page-local widgets through Leaf's canonical linter.
 
 A Promptfoo `python` assertion. Verifies that the saved page selects at least one local
-package copy (`local_packages`), that `page check` exited cleanly when recorded, and
-that `lint_page_packages` reports zero canonical `css-*` or `js-*` findings across local
-packages and `page/widgets/*.js`.
+package copy (`local_package_roots`), that `page check` exited cleanly when recorded,
+and that `bin/leaf page _lint-packages` reports zero canonical `css-*` or `js-*`
+findings across local packages and `page/widgets/*.js`.
 """
 
+import json
 from pathlib import Path
 
-from leaf.source.package_lint import lint_page_packages, local_packages
+from leaf_dev import ROOT
+from leaf_dev.arms import run_leaf
 from leaf_dev.draw_failures import reading
+from leaf_dev.page_io import local_package_roots
+
+
+def lint_page_packages(page: Path) -> list[dict]:
+    """Run Leaf's canonical package linter (`bin/leaf page _lint-packages`) and return
+    its finding dicts."""
+    if not local_package_roots(page) and not (page / "page" / "widgets").is_dir():
+        return []
+    result = run_leaf(ROOT, None, "page", "_lint-packages", str(page), check=True)
+    return list(json.loads(result.stdout).get("findings", []))
 
 
 def get_assert(output: str, context: dict) -> dict:
     metadata = context["providerResponse"]["metadata"]
     page = Path(metadata["work"]) / "page"
-    packages = local_packages(page)
+    packages = local_package_roots(page)
     if not packages:
         return {
             "pass": False,
@@ -36,7 +48,7 @@ def get_assert(output: str, context: dict) -> dict:
             ]
             problems.extend(errors or [f"page check failed (status {plain['status']})"])
 
-    lint_findings = [f.json() for f in lint_page_packages(page)]
+    lint_findings = lint_page_packages(page)
     for finding in lint_findings:
         problems.append(f"[{finding['code']}]: {finding['text']}")
 

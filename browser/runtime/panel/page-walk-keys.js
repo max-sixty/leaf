@@ -59,60 +59,54 @@ const page = (...rows          )           => ({
   rows,
 });
 
-const scopes                           = {
-  reading: page(
-    step("thread.next", "t", "Next thread or draft"),
-    step("thread.previous", "Shift+t", "Previous thread or draft"),
-    step("page.down", "d", "page down"),
-    step("page.up", "u", "page up"),
-    step("scroll.down", "j", "scroll down"),
-    step("scroll.up", "k", "scroll up"),
-    {
-      command: "reading.align.top",
-      title: "Align current item at top",
-      keys: [],
-      through: { command: GO_TO_OPEN, binding: "z" },
-      does: "runs",
-      travels: true,
-      touch: {
-        words: "Align current item at top",
-        group: "navigate",
-        retains: true,
-      },
+export const READING_KEYS = page(
+  step("thread.next", "t", "Next thread or draft"),
+  step("thread.previous", "Shift+t", "Previous thread or draft"),
+  step("page.down", "d", "page down"),
+  step("page.up", "u", "page up"),
+  step("scroll.down", "j", "scroll down"),
+  step("scroll.up", "k", "scroll up"),
+  {
+    command: "reading.align.top",
+    title: "Align current item at top",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "z" },
+    does: "runs",
+    travels: true,
+    touch: {
+      words: "Align current item at top",
+      group: "navigate",
+      retains: true,
     },
-  ),
-  questions: page(
-    step("question.next", "q", "Next question"),
-    step("question.previous", "Shift+q", "Previous question"),
-  ),
-};
-const Scope = Schema.Literals(["reading", "questions", "changes"]);
-const WalkScope = UiAtom.family(
-  Atom.family((scope                   ) =>
-    Atom.make((get)                  => {
-      if (scope !== "changes") return scopes[scope] ;
-      const chosen = get(selectedBaseAtom);
-      if (chosen === null) return null;
-      const does = chosen === get(comparisonBaseAtom) ? "runs" : "pending";
-      return {
-        scope: "changes",
-        stands: "page",
-        title: "In Changes",
-        mode: { says: "Changes", exit: "changes.exit" },
-        rows: [
-          step("change.next", "h", "Next change", does),
-          step("change.previous", "Shift+h", "Previous change", does),
-          {
-            command: "changes.exit",
-            title: "hide changes",
-            keys: ["Escape"],
-            does: "runs",
-          },
-        ],
-      };
-    }).pipe(Atom.withEquality(Equal.equals)),
-  ),
-  { name: "WalkScope", schema: Schema.NullOr(KeyScope) },
+  },
+);
+export const QUESTION_KEYS = page(
+  step("question.next", "q", "Next question"),
+  step("question.previous", "Shift+q", "Previous question"),
+);
+const ChangesScope = UiAtom.share(
+  Atom.make((get)                  => {
+    const chosen = get(selectedBaseAtom);
+    if (chosen === null) return null;
+    const does = chosen === get(comparisonBaseAtom) ? "runs" : "pending";
+    return {
+      scope: "changes",
+      stands: "page",
+      title: "In Changes",
+      mode: { says: "Changes", exit: "changes.exit" },
+      rows: [
+        step("change.next", "h", "Next change", does),
+        step("change.previous", "Shift+h", "Previous change", does),
+        {
+          command: "changes.exit",
+          title: "hide changes",
+          keys: ["Escape"],
+          does: "runs",
+        },
+      ],
+    };
+  }).pipe(Atom.withEquality(Equal.equals)),
+  { name: "ChangesScope", schema: Schema.NullOr(KeyScope) },
 );
 
 class PressWalkKey extends Command.Service              ()("leaf/PressWalkKey", {
@@ -125,12 +119,9 @@ const WalkKeysMessage = UiSchema.TaggedEnum({
  *  (document-root.ts, which also sets their order in the reference). */
 export const WalkKeys = Html.component({
   name: "WalkKeys",
-  props: Schema.Struct({ scope: Scope }),
+  props: Schema.Struct({ scope: KeyScope }),
   model: Schema.Null,
   message: WalkKeysMessage,
-  reads: {
-    scope: { provider: WalkScope, select: (_model, { scope }) => scope },
-  },
 }).make({
   init: () => null,
   update: {
@@ -138,14 +129,25 @@ export const WalkKeys = Html.component({
   },
   view: (h) =>
     contents(h, [
-      h.reads.scope &&
-        KeyScopeRows(h, {
-          props: { scope: h.reads.scope },
-          onEmit: {
-            Pressed: ({ command }) => WalkKeysMessage.Pressed({ command }),
-          },
-        }),
+      KeyScopeRows(h, {
+        props: { scope: h.props.scope },
+        onEmit: {
+          Pressed: ({ command }) => WalkKeysMessage.Pressed({ command }),
+        },
+      }),
     ]),
+});
+/** Changes' keys, while the user compares. */
+export const ChangesKeys = Html.component({
+  name: "ChangesKeys",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { scope: ChangesScope },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    contents(h, [h.reads.scope && WalkKeys(h, { props: { scope: h.reads.scope } })]),
 });
 
 /** What the keys do, with the change walk at rest in the panel's field. */

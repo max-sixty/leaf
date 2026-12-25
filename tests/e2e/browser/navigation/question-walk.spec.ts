@@ -1931,6 +1931,39 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   await expect(page.locator("#third-now")).toHaveAttribute("selected", "");
 });
 
+test("the walk goes on from a widget's question in a thread that asks one in words too", async ({
+  page,
+  serve,
+}) => {
+  const said = { author: "agent" as const, agent: "Claude", revision: 1 };
+  const served = await serve(
+    leafPage("Two asks", '<h1>Two asks</h1><p id="trip">We leave on Friday.</p>'),
+    {
+      events: [
+        {
+          ...said,
+          kind: "comment",
+          id: "ask",
+          anchor: { element: "trip" },
+          question: true,
+          text: "Who is coming?",
+        },
+        {
+          ...said,
+          kind: "reply",
+          parent: "ask",
+          text: 'And how?\n\n<lf-options id="how"><lf-option id="how-train">Train</lf-option><lf-option id="how-car">Car</lf-option></lf-options>',
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  for (const at of [1, 2, 1, 2]) {
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, `Question ${at} of 2`);
+  }
+});
+
 test("a click on an answer in a thread leaves the user on the thread", async ({
   page,
   serve,

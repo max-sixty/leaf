@@ -1441,6 +1441,63 @@ test(
   },
 );
 
+test(
+  "a finger zooms an open image, comments on it, and closes it by a tap beside it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Viewer taps",
+        `<h1>Viewer taps</h1><p><img id="shot" src="${SHOT_SRC.before}" width="300" height="150" alt="First"></p>` +
+          `<p><button id="under" style="width: 100%; height: 600px">Under the viewer</button></p>`,
+      ),
+      { files: shotFiles() },
+    );
+    const page = await openSized(browser, served.url, 390, 844, { hasTouch: true });
+    const viewer = viewerOf(page);
+    const zoom = viewer.locator(".lf-media-viewer-zoom");
+    await page.locator("#shot").tap();
+    const image = viewer.locator("img.pswp__img");
+    await expect(image).toBeVisible();
+    await image.tap();
+    await expect(zoom).toHaveText("Fit");
+    await zoom.tap();
+    await expect(zoom).toHaveText("100%");
+    const beside = async () => {
+      const { x, y, height } = (await image.boundingBox())!;
+      await page.touchscreen.tap(x + 20, y + height + 60);
+    };
+    await beside();
+    await expect(viewer).toBeHidden();
+    await page.locator("#shot").tap();
+    await expect(image).toBeVisible();
+    const pressed = page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          document
+            .querySelector("#under")!
+            .addEventListener("click", () => resolve("under"));
+          document
+            .querySelector(".lf-media-viewer")!
+            .addEventListener("close", () => setTimeout(resolve, 500, "nothing"));
+        }),
+    );
+    await beside();
+    await beside();
+    await expect(viewer).toBeHidden();
+    expect(await pressed).toBe("nothing");
+
+    await page.locator("#shot").tap();
+    await btn(viewer, "Comment on the image").tap();
+    await expect(viewer).toBeHidden();
+    await expect(page.locator("leaf-text:focus")).toBeVisible();
+    await page.keyboard.type("Too dark");
+    expect((await storedDrafts(page))['comment:[["element","shot"]]']?.text).toBe(
+      "Too dark",
+    );
+  },
+);
+
 test("standalone media images zoom by click and keyboard", async ({ page, serve }) => {
   const { before: shot, after } = SHOT_SRC;
   const served = await serve(

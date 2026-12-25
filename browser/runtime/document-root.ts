@@ -94,7 +94,12 @@ import { keyReading } from "./dom/keyboard/shown-keys.js";
 import { scopesAround } from "./dom/keyboard/key-location.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
-import { WalkKeys } from "./panel/page-walk-keys.js";
+import {
+  ChangesKeys,
+  QUESTION_KEYS,
+  READING_KEYS,
+  WalkKeys,
+} from "./panel/page-walk-keys.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { capturedKeys } from "./panel/page-keys/controller.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
@@ -387,17 +392,17 @@ export const ChromeRoot = Html.component({
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
         UndoKeys(h, {}),
-        WalkKeys(h, { key: "reading", props: { scope: "reading" } }),
+        WalkKeys(h, { key: "reading", props: { scope: READING_KEYS } }),
         MediaKeys(h, {}),
         PageKeys(h, {}),
         DesignKeys(h, {}),
         DesignLegend(h, {}),
-        WalkKeys(h, { key: "questions", props: { scope: "questions" } }),
+        WalkKeys(h, { key: "questions", props: { scope: QUESTION_KEYS } }),
         HintKeys(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
         PickerKeys(h, {}),
-        WalkKeys(h, { key: "changes", props: { scope: "changes" } }),
+        ChangesKeys(h, {}),
         PickerHints(h, {}),
         BlockControls(h, {}),
         LinkPreview(h, {}),

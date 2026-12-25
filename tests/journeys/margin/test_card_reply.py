@@ -4,9 +4,7 @@ import pytest
 from browser.margin import LONG_THREAD_ROOT, open_long_thread
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_harness import scroll_settled, sending, told
-
-from leaf.source.render_probes import rendered
+from render_harness import rendered, scroll_settled, sending, told
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

@@ -10,10 +10,9 @@ from playwright.sync_api import expect
 from render_harness import (
     leaf_page,
     open_page,
+    rendered,
     resized,
 )
-
-from leaf.source.render_probes import rendered
 
 LEAD = "".join(
     f"<p>Paragraph {n}, there to give the page length.</p>" for n in range(30)

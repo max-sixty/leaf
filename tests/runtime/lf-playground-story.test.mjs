@@ -125,7 +125,7 @@ test("what the user set is recorded once they pause, and the rest is left to the
     assert.deepEqual(record(s), {
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
-      says: "Changed the playground's settings",
+      says: "Changed “Which card?”",
     });
     s.props((current) => ({
       ...current,

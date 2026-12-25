@@ -794,22 +794,26 @@ function check(host             ) {
 }
 
 /* The height of a form sticking over the preview in Leaf's layout, so that the preview's
- * own sticky headers and keyboard landings clear it. No CSS reads another box's height. */
+ * own sticky headers and keyboard landings clear it, and of the buttons at its foot, so
+ * that on a phone a setting shows over them. No CSS reads another box's height. */
 const sticking = (host             ) =>
   Stream.callback     ((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const deck = host.querySelector(":scope > form") ;
+        const foot = deck.querySelector(":scope > footer");
         const observer = sizeObserver(() => {
           const sticks = getComputedStyle(deck).position === "sticky";
           Queue.offerUnsafe(
             queue,
             Message.MeasuredDeck({
               height: sticks ? Math.round(deck.getBoundingClientRect().height) : 0,
+              foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
             }),
           );
         });
         observer.observe(deck);
+        if (foot) observer.observe(foot);
         return observer;
       }),
       (observer) => Effect.sync(() => observer.disconnect()),
@@ -1011,7 +1015,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedKey: { button: Schema.NullOr(Schema.Number) },
   /** Whether something in a live sample has focus, as the samples report it. */
   SampleFocused: { focused: Schema.Boolean },
-  MeasuredDeck: { height: Schema.Number },
+  MeasuredDeck: { height: Schema.Number, foot: Schema.Number },
 });
 const Message = PlaygroundMessage;
 
@@ -1044,7 +1048,7 @@ const Model = Schema.Struct({
   pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
-  deck: Schema.NullOr(Schema.Number),
+  deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
 });
 
@@ -1085,12 +1089,15 @@ const set = (props       , model       , mine        ) =>
     [Pause.make(), ...hold(props, mine)],
   ]         ;
 
-const record = (mine        ) => [
+/** What an undo calls the playground. */
+const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "your choice");
+
+const record = (props       , mine        ) => [
   Command.interrupt(Pause),
   RecordAction.make({
     verb: "tune",
     detail: { values: mine },
-    says: "Changed the playground's settings",
+    says: `Changed ${named(props)}`,
   }).pipe(
     Command.map((delivery) =>
       Message.Recorded({ values: mine, admitted: delivery === "admitted" }),
@@ -1249,7 +1256,7 @@ export const Playground = Html.component({
       if (!model.unsent || !props.state?.tune?.available) return $;
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false }).run(...record(model.mine));
+      return $.evolve({ unsent: false }).run(...record($.props, model.mine));
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
@@ -1351,13 +1358,12 @@ export const Playground = Html.component({
       const { says: said = "", value = "" } =
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
-      const label = props.attrs?.label;
       return $.evolve({
         unsent: false,
         replaced: null,
         pressed: { chosen, at: time },
       }).run(
-        ...(model.unsent ? record(model.mine) : []),
+        ...(model.unsent ? record(props, model.mine) : []),
         RecordAction.make({
           verb: "choose",
           detail: {
@@ -1367,9 +1373,7 @@ export const Playground = Html.component({
             ),
             ...(Object.keys(says).length && { says }),
           },
-          says: name
-            ? `Chose “${said}”`
-            : `Sent ${label ? `“${label}”` : "your choice"}`,
+          says: name ? `Chose “${said}”` : `Sent ${named(props)}`,
         }).pipe(Command.asNoop),
       );
     },
@@ -1379,7 +1383,7 @@ export const Playground = Html.component({
         : $,
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
-    MeasuredDeck: ($, { height }) => $.evolve({ deck: height }),
+    MeasuredDeck: ($, deck) => $.evolve({ deck }),
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -1624,7 +1628,8 @@ export const Playground = Html.component({
         .style({
           ...properties,
           ...(model.deck !== null && {
-            "--lf-playground-deck": `${model.deck}px`,
+            "--lf-playground-deck": `${model.deck.height}px`,
+            "--lf-playground-foot-height": `${model.deck.foot}px`,
           }),
         })
         .onMount(Form(args));

@@ -2207,6 +2207,11 @@ test(
       await cover(height);
       await standsOn(714 - height);
     }
+    // The height without Safari's bar over the page, as iOS 27.2 can give it.
+    await cover(230);
+    await rendered(page);
+    await standsOn(384);
+    await cover(330);
     await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1.7));
     await rendered(page);
     await standsOn(384);

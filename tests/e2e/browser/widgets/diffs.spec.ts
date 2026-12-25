@@ -2408,6 +2408,12 @@ test(
           await page.mouse.click(press.x + press.width / 2, press.y + press.height / 2);
           await expect(field).toBeFocused();
           await expect(field).toBeInViewport({ ratio: 1 });
+          const [name, box] = [
+            (await row.boundingBox())!,
+            (await field.boundingBox())!,
+          ];
+          expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+          expect(box.y).toBeLessThan(name.y + name.height + 24);
         };
 
         const before = await tops();
@@ -2432,6 +2438,23 @@ test(
         const afterSend = await tops();
         expectClose(afterSend[0], before[0], 1);
         expectClose(afterSend[1], before[1], 1);
+
+        // Read past the file's end, its Comment doesn't stand over its conversation.
+        await page.evaluate(() =>
+          (document.activeElement as HTMLElement | null)?.blur(),
+        );
+        await page
+          .locator("lf-diff .lf-diff-file-thread-outlet")
+          .evaluate((at) => at.scrollIntoView({ block: "start" }));
+        await scrollSettled(page);
+        await rendered(page);
+        expect(
+          await page.locator("lf-diff .lf-diff-file-comment").evaluate((press) => {
+            const { x, y, width, height } = press.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            return top !== null && press.contains(top);
+          }),
+        ).toBe(false);
       });
     }
   },

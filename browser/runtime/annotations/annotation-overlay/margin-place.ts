@@ -14,8 +14,8 @@
 
    Resolve moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
-   on it, so the page never moves, unless the next thread is on another part of the
-   target, as on another minute of a replay: the user then travels to it, and the widget
+   on it, so the page never moves, unless the next thread is on a part its widget has
+   yet to draw, as another minute of a replay: the user then travels to it, and the widget
    draws that part. Where its passage holds no other thread, the card moves on to one on
    another passage of the same target, the one a keyboard arrival at the target shows
    (`pickThreadEntryForTarget`); at a target with no other thread the

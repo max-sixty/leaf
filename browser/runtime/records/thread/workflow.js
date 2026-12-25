@@ -197,18 +197,18 @@ export const ownTaskWord = (
   task.reason === "terminal"
     ? waitsInAgent(agent)
     : task.reason !== null
-    ? leafSays(REASON_WORDS[task.reason])
-    : task.state === "stalled"
-      ? leafSays(REASON_WORDS.quiet)
-      : agentSays(
-          task.state === "running"
-            ? "On it"
-            : task.state === "on_hold" && task.waiting_on
-              ? `Waiting on ${task.waiting_on}`
-              : task.state === "later"
-                ? "Later"
-                : "Still to do",
-        );
+      ? leafSays(REASON_WORDS[task.reason])
+      : task.state === "stalled"
+        ? leafSays(REASON_WORDS.quiet)
+        : agentSays(
+            task.state === "running"
+              ? "On it"
+              : task.state === "on_hold" && task.waiting_on
+                ? `Waiting on ${task.waiting_on}`
+                : task.state === "later"
+                  ? "Later"
+                  : "Still to do",
+          );
 
 // Whose turn a thread is while it isn't resolved: the user's where the record that
 // speaks for it (`leading`) waits on them, else the agent's, with the record, whose

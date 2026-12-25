@@ -47,6 +47,7 @@ import {
   sha256Digest,
 } from "./html";
 import {
+  type ComposedPage,
   LAYER_FILE,
   composePageFromSnapshots,
   packageStamp,
@@ -1036,37 +1037,14 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
     revision: number,
     activationName: string,
     activatedAt: string,
+    vocabulary: RevisionCacheService["vocabulary"],
   ): Effect.fn.Return<
     LoadedRevision,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const pathService = yield* Path.Path;
     const artifact = yield* readRevisionArtifactByActivation(pageDir, activationName);
-    const packages = yield* readLayerPackages({ packages: artifact.packages }, pageDir);
-    const rawPageRegistryBytes = artifact.resources.get(PAGE_DECLARATIONS)?.data;
-    let rawPageRegistry: string | undefined;
-    if (rawPageRegistryBytes !== undefined) {
-      const decoded = decodeUtf8Strict(rawPageRegistryBytes);
-      if (Result.isFailure(decoded)) {
-        return yield* pageUnreadable(
-          `page/registry.json is not UTF-8: ${decoded.failure}`,
-          pageDir,
-        );
-      }
-      rawPageRegistry = decoded.success;
-    }
-    const pageWidgets = [...artifact.resources.keys()]
-      .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-      .map((p) => p.slice(1));
-    const composed = yield* composePageFromSnapshots({
-      packages,
-      packageNames: artifact.packages,
-      rawPageRegistry,
-      pageRegistryPath: "page/registry.json",
-      pageWidgets,
-      layerPath: pathService.join(pageDir, LAYER_FILE),
-    });
+    const composed = yield* vocabulary(artifact, pageDir);
     const htmlDecoded = decodeUtf8Strict(artifact.html);
     if (Result.isFailure(htmlDecoded)) {
       return yield* pageUnreadable(
@@ -1088,6 +1066,29 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
   },
 );
 
+class VocabularyKey extends Data.Class<{
+  readonly pageDir: string;
+  readonly pkgStamp: string;
+  readonly packages: string;
+  readonly declarations: string | undefined;
+  readonly widgets: string;
+}> {}
+
+const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
+  key: VocabularyKey,
+) {
+  const pathService = yield* Path.Path;
+  const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
+  return yield* composePageFromSnapshots({
+    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir),
+    packageNames,
+    rawPageRegistry: key.declarations,
+    pageRegistryPath: "page/registry.json",
+    pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
+    layerPath: pathService.join(key.pageDir, LAYER_FILE),
+  });
+});
+
 class RevisionCacheKey extends Data.Class<{
   readonly pageDir: string;
   readonly revision: number;
@@ -1106,6 +1107,16 @@ export interface RevisionCacheService {
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   >;
+  /** The vocabulary `artifact` is read in, which revisions of the same packages and page
+   *  declarations share. */
+  readonly vocabulary: (
+    artifact: RevisionArtifact,
+    pageDir: string,
+  ) => Effect.Effect<
+    ComposedPage,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  >;
 }
 
 /**
@@ -1113,6 +1124,8 @@ export interface RevisionCacheService {
  * keyed structurally by `(pageDir, revision, activationName, activatedAt,
  * pkgStamp)` so any package file edit invalidates the cached composed registry
  * with zero mutable lookup side maps.
+ *
+ * @effect-expect-leaking FileSystem | Path
  */
 export class RevisionCache extends Context.Service<
   RevisionCache,
@@ -1123,6 +1136,43 @@ export class RevisionCache extends Context.Service<
     Effect.gen(function* () {
       // Content-addressed `activationName` maps immutably to its `layer.packages`.
       const manifestPackages = new Map<string, ReadonlyArray<string>>();
+      const vocabularies = yield* Cache.make({
+        capacity: 16,
+        requireServicesAt: "lookup",
+        lookup: composeVocabulary,
+      });
+
+      const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
+        "RevisionCache.vocabulary",
+      )(function* (artifact, pageDir) {
+        const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;
+        const declarations =
+          declared === undefined
+            ? Result.succeed(undefined)
+            : decodeUtf8Strict(declared);
+        if (Result.isFailure(declarations)) {
+          return yield* pageUnreadable(
+            `page/registry.json is not UTF-8: ${declarations.failure}`,
+            pageDir,
+          );
+        }
+        const key = new VocabularyKey({
+          pageDir,
+          pkgStamp: yield* packageStamp(artifact.packages, pageDir),
+          packages: JSON.stringify(artifact.packages),
+          declarations: declarations.success,
+          widgets: JSON.stringify(
+            [...artifact.resources.keys()]
+              .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
+              .map((p) => p.slice(1))
+              .sort(),
+          ),
+        });
+        return yield* Cache.get(vocabularies, key).pipe(
+          Effect.tapError(() => Cache.invalidate(vocabularies, key)),
+        );
+      });
+
       const cache = yield* Cache.make({
         capacity: 64,
         requireServicesAt: "lookup",
@@ -1132,6 +1182,7 @@ export class RevisionCache extends Context.Service<
             key.revision,
             key.activationName,
             key.activatedAt,
+            vocabulary,
           ),
       });
 
@@ -1166,7 +1217,7 @@ export class RevisionCache extends Context.Service<
         },
       );
 
-      return { load };
+      return { load, vocabulary };
     }),
   );
 }

@@ -32,11 +32,12 @@ import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
+import { RevisionCache, loadRevision } from "../source/revisions";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { writeDraft } from "./drafts";
 import { unleasedPageReadingMeta } from "./page-inputs";
 import { startPageServer } from "./page-server";
-import { ServingRuntime } from "./runtime";
+import { type ExecutingArtifact, ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
 import { HandoverRunner, WakeNotifier } from "./services";
 
@@ -1137,6 +1138,94 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(draftsHeaderRes.headers.get("leaf-layer")).toBe(r1UpdatedLayer);
         }),
       ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("reads a package once for the revisions that share it, and again once it changes", async () => {
+    const reads: Array<string> = [];
+    const counting = Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (fs) =>
+        FileSystem.make({
+          ...fs,
+          readFile: (target) =>
+            Effect.suspend(() => {
+              if (target.includes(`/${PACKAGES_DIR}/my-look/`)) reads.push(target);
+              return fs.readFile(target);
+            }),
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { tempRoot, pageDir } = yield* setupLivePage;
+          const pkgDir = pathService.join(tempRoot, "my-look");
+          yield* fs.makeDirectory(pkgDir);
+          yield* fs.writeFileString(
+            pathService.join(pkgDir, "registry.json"),
+            JSON.stringify({ "lf-look": { description: "A look." } }),
+          );
+          yield* fs.writeFileString(
+            pathService.join(pkgDir, "theme.css"),
+            ":root { --accent: teal; }\n",
+          );
+          yield* cmdInit(pageDir, {
+            selected: [`./${pathService.relative(process.cwd(), pkgDir)}`],
+          });
+          const revise = Effect.fnUntraced(function* (words: string) {
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              SAMPLE_PAGE_HTML.replace("Hello from Leaf Effect v4.", words),
+            );
+            const activated = yield* activateSource(pageDir);
+            expect(activated.error).toBeNull();
+            return activated.revision!;
+          });
+          const second = yield* revise("Second");
+          const third = yield* revise("Third");
+          yield* fs.makeDirectory(pathService.join(pageDir, "page"));
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "page", "registry.json"),
+            JSON.stringify({ "lf-mine": { description: "The page's own." } }),
+          );
+          const fourth = yield* revise("Fourth");
+
+          yield* Effect.gen(function* () {
+            const runtime = yield* ServingRuntime;
+            const open = Effect.fnUntraced(function* (revision: number) {
+              const { artifact } = yield* loadRevision(pageDir, revision);
+              return yield* runtime.executing(artifact, pageDir);
+            });
+            const theme = (executing: ExecutingArtifact) =>
+              new TextDecoder().decode(executing.resources.get("/theme.css")?.data);
+
+            yield* open(second);
+            reads.length = 0;
+            expect(Object.keys((yield* open(third)).registry)).not.toContain("lf-mine");
+            expect(reads).toEqual([]);
+            expect(Object.keys((yield* open(fourth)).registry)).toContain("lf-mine");
+
+            yield* fs.writeFileString(
+              pathService.join(pageDir, PACKAGES_DIR, "my-look", "theme.css"),
+              ":root { --accent: crimson; }\n",
+            );
+            expect(theme(yield* open(third))).toContain("crimson");
+          }).pipe(
+            Effect.provide(Layer.mergeAll(ServingRuntime.layer, RevisionCache.layer)),
+          );
+        }),
+      ).pipe(
+        Effect.provide(
+          NoopWakeLayer.pipe(
+            Layer.provideMerge(LiveAgentsLayer),
+            Layer.provideMerge(counting),
+            Layer.provideMerge(BunServices.layer),
+          ),
+        ),
+      ),
     );
   });
 

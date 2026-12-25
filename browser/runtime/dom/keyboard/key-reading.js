@@ -20,8 +20,10 @@
 
    A nearer scope keeps a key it declares even while the command behind it is
    unavailable, so a letter never changes its meaning to an outer command's as a control
-   disables; the browser keeps its own answer to that press. Scopes side by side at the
-   page's level keep only the keys they would answer.
+   disables; the browser keeps its own answer to that press. A `pending` command is Leaf's
+   to answer once what it waits for lands, so its key meanwhile does nothing, the
+   browser's answer included. Scopes side by side at the page's level keep only the keys
+   they would answer.
 
    Escape closes one step rather than naming a command, so it passes a step that is
    unavailable. After the user's own scopes it takes the surfaces standing `open` beside
@@ -285,6 +287,8 @@ const KeyCommand = Schema.Struct({
 export const KeyReading = Schema.Struct({
   // Each key that runs a command here, and the command.
   bindings: Schema.Array(KeyBinding),
+  // The keys of commands still waiting, which do nothing and the browser never answers.
+  waits: Schema.Array(Schema.String),
   // What `?` lists, innermost scope first.
   commands: Schema.Array(KeyCommand),
   // What Escape and a close request do next, or null where they are the browser's.
@@ -469,6 +473,7 @@ export function readKeys(input          , quick         )             {
   // The command each key runs, and each key a nearer scope keeps from outer ones.
   const runs = new Map               ();
   const kept = new Set        ();
+  const waits           = [];
   // Each command a key of it reaches, innermost first, and whether the page offers it at
   // its own place (`side`).
   const offered                                                             = [];
@@ -501,6 +506,7 @@ export function readKeys(input          , quick         )             {
       );
       for (const binding of reaches) {
         if (row.does === "runs") runs.set(binding, offer);
+        if (row.does === "pending") waits.push(binding);
         if (
           row.does === "runs" ||
           row.does === "pending" ||
@@ -542,6 +548,7 @@ export function readKeys(input          , quick         )             {
       ...[...runs].map(([binding, offer]) => bound(binding, offer)),
       ...(closes ? [bound("Escape", closes)] : []),
     ],
+    waits,
     // A command is listed where a key of it works, where the printed keys are off or it
     // has none, and only for the innermost scope that offers it. At the page's own place,
     // a scope about what the user is on lists before the page's untitled one, and a row the

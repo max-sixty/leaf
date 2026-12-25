@@ -184,6 +184,11 @@ lf-medicine-week .strip ul {
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px 16px;
 }
+lf-medicine-week .strip ul[data-n="6"],
+lf-medicine-week .strip ul[data-n="7"] {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 lf-medicine-week .strip li {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
@@ -226,7 +231,7 @@ lf-medicine-week .ring a:first-child {
 }
 
 /* Kept out of the box: a cup under each of its days. */
-lf-medicine-week button.cup-row {
+lf-medicine-week .cup-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 388px) repeat(7, minmax(0, 1fr));
   align-items: center;
@@ -241,6 +246,11 @@ lf-medicine-week button.cup-row {
 @media (hover: hover) {
   lf-medicine-week .cup-row:hover {
     background: color-mix(in srgb, var(--lf-ink) 6%, transparent);
+  }
+}
+@media screen and (width > 77.5rem) {
+  lf-medicine-week .cup-name {
+    grid-column: 2 / calc(var(--first-cup, 0) + 3);
   }
 }
 lf-medicine-week .cup-time {
@@ -314,8 +324,25 @@ lf-medicine-week .time {
   grid-column: 1;
   grid-row: calc(var(--t) + 2);
   align-self: center;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
   font-weight: 700;
   font-size: 17px;
+}
+lf-medicine-week .time-note {
+  padding: 2px 5px;
+  margin-inline-start: -5px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--amber);
+}
+@media (hover: hover) {
+  lf-medicine-week .time-note:hover {
+    background: rgb(255 255 255 / 0.12);
+  }
 }
 lf-medicine-week .names {
   grid-column: 2;
@@ -630,6 +657,170 @@ lf-medicine-week figcaption .whole {
   text-decoration: underline;
   text-decoration-color: var(--rule);
   text-underline-offset: 3px;
+}
+lf-medicine-week .exchange {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 11px;
+  font-size: 14px;
+  line-height: 1.36;
+}
+lf-medicine-week .exchange-user {
+  color: var(--sheet-ink);
+}
+lf-medicine-week .exchange-agent {
+  padding-top: 6px;
+  border-top: 1px solid var(--sheet-rule);
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .exchange-agent b {
+  color: var(--sheet-ink);
+  font-weight: 600;
+}
+lf-medicine-week .exchange-links {
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .exchange-links a {
+  color: #17594f;
+  text-underline-offset: 2px;
+}
+lf-medicine-week .home-card {
+  padding: 12px 15px 13px;
+  font-size: 14.5px;
+  line-height: 1.38;
+}
+lf-medicine-week .home-card .paper-head {
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid var(--sheet-ink);
+  font-size: 13px;
+}
+lf-medicine-week .home-card dl,
+lf-medicine-week .slot-events {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  padding-top: 4px;
+}
+lf-medicine-week .home-card :is(dt, dd),
+lf-medicine-week .slot-events :is(dt, dd) {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--sheet-rule);
+}
+lf-medicine-week .home-card dt,
+lf-medicine-week .slot-events dt {
+  font-weight: 600;
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .home-status {
+  padding-top: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sheet-ink);
+}
+lf-medicine-week .slot-card {
+  padding: 10px 14px 11px;
+}
+lf-medicine-week .slot-card :is(th, td) {
+  padding: 4px 6px;
+}
+lf-medicine-week .slot-card .slot-events {
+  margin-top: 2px;
+  font: 400 13px/1.3 var(--lf-sans);
+}
+lf-medicine-week .slot-card .slot-events :is(dt, dd) {
+  padding: 3px 0;
+}
+lf-medicine-week .slot-card .home-status {
+  padding-top: 6px;
+}
+lf-medicine-week .early-close {
+  position: absolute;
+  inset-block: calc(26px * (1 + var(--lanes))) 0;
+  border-inline-start: 1.5px dashed var(--amber-ink);
+}
+lf-medicine-week .early-close b {
+  position: absolute;
+  top: 100%;
+  left: calc(
+    clamp(56px, var(--day, 0) * 100cqw, 100cqw - 56px) - var(--day, 0) * 100cqw
+  );
+  translate: -50% 18px;
+  color: var(--amber-ink);
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+lf-medicine-week .weight-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin-top: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 15px;
+}
+lf-medicine-week .weight-info {
+  display: grid;
+  gap: 2px;
+}
+lf-medicine-week .weight-rule {
+  font-size: 14px;
+  color: var(--amber-ink);
+  font-weight: 600;
+}
+lf-medicine-week .weight-summary {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+lf-medicine-week .weight-summary b,
+lf-medicine-week .weight-latest {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+lf-medicine-week .weight-delta {
+  color: var(--amber-ink);
+  font-weight: 700;
+}
+lf-medicine-week .weight-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+lf-medicine-week .weight-add label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .weight-add input {
+  width: 68px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--lf-ink);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+lf-medicine-week .job-thread {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--quiet);
+  line-height: 1.35;
+}
+lf-medicine-week .daily-val {
+  display: block;
+  padding-top: 2px;
+  color: var(--sheet-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 lf-medicine-week .reading {
   padding-top: 6px;
@@ -1651,11 +1842,13 @@ lf-medicine-week .one-label.here .label {
   lf-medicine-week .strip {
     grid-template-columns: minmax(0, 1fr);
   }
-  lf-medicine-week .strip ul {
+  lf-medicine-week .strip ul,
+  lf-medicine-week .strip ul[data-n="6"],
+  lf-medicine-week .strip ul[data-n="7"] {
     grid-auto-flow: row;
     grid-template-columns: 1fr 1fr;
   }
-  lf-medicine-week button.cup-row {
+  lf-medicine-week .cup-row {
     grid-template-columns: minmax(0, 1fr) auto auto;
     padding: 8px;
     font-size: 15px;
@@ -1726,7 +1919,14 @@ lf-medicine-week .one-label.here .label {
     grid-row: 1;
     grid-column: calc(var(--t) + 2);
     justify-self: center;
+    justify-items: center;
     font-size: 14px;
+  }
+  lf-medicine-week .time-note {
+    display: none;
+  }
+  lf-medicine-week .weight-add input {
+    min-height: 44px;
   }
   lf-medicine-week .well {
     grid-column: calc(var(--t) + 2);
@@ -1755,7 +1955,15 @@ lf-medicine-week .one-label.here .label {
   lf-medicine-week .answer {
     padding-top: 14px;
   }
-  lf-medicine-week :is(.reading .link, .phone, .leaflets a, .jumps a) {
+  lf-medicine-week
+    :is(
+      .reading .link,
+      .phone,
+      .leaflets a,
+      .jumps a,
+      .exchange-links a,
+      .receipt .link
+    ) {
     display: inline-block;
     padding-block: 10px;
   }
@@ -1782,38 +1990,35 @@ lf-medicine-week .one-label.here .label {
     padding: 6px 0 0;
   }
   lf-medicine-week .names-time {
-    display: block;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     grid-column: 1 / -1;
     font-weight: 700;
   }
+  lf-medicine-week .time-note-inline {
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--amber);
+  }
   lf-medicine-week .name {
     min-height: 46px;
-    grid-template-columns: 28px minmax(0, 1fr) 20px;
+    grid-template-columns: 28px minmax(0, 1fr) auto 20px;
     font-size: 14px;
   }
-  lf-medicine-week .name {
-    row-gap: 0;
-  }
   lf-medicine-week .name:is(.name, .inside) {
-    grid-template-columns: 28px minmax(0, 1fr) 20px;
+    grid-template-columns: 28px minmax(0, 1fr) auto 20px;
+  }
+  lf-medicine-week .name:is(.ask, .fetch, .out):not(.inside) {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
   }
   lf-medicine-week .name .n {
-    padding-bottom: 5px;
+    padding-bottom: 0;
   }
-  lf-medicine-week .name :is(.sign, .what, .tick) {
-    grid-area: 1 / 1 / 3 / 2;
-  }
-  lf-medicine-week .name .what {
-    grid-column: 2;
-  }
-  lf-medicine-week .name .tick {
-    grid-column: 3;
-  }
-  lf-medicine-week .name .n {
-    grid-area: 1 / 2 / 3 / 3;
-    align-self: end;
-    justify-self: end;
-    line-height: 1.2;
+  lf-medicine-week .name :is(.sign, .what, .n, .tick) {
+    grid-area: auto;
   }
   lf-medicine-week .choices {
     grid-auto-flow: row;
@@ -1851,26 +2056,42 @@ lf-medicine-week .one-label.here .label {
     min-height: 100px;
   }
   lf-medicine-week .box-row {
+    position: relative;
     grid-template-columns: 1fr auto;
     padding-block: 4px 8px;
+  }
+  lf-medicine-week .box-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 32px;
+    background: var(--lf-paper);
+    z-index: 2;
+  }
+  lf-medicine-week .over {
+    z-index: 1;
   }
   lf-medicine-week .left input {
     min-height: 44px;
   }
-  lf-medicine-week .shut b span {
+  lf-medicine-week .shut b span,
+  lf-medicine-week .early-close b span {
     display: none;
   }
   lf-medicine-week .left {
     position: relative;
-    z-index: 1;
+    z-index: 3;
     background: var(--lf-paper);
   }
   lf-medicine-week :is(.box-name, .until) {
     position: relative;
-    z-index: 1;
+    z-index: 3;
     justify-self: start;
     padding-inline-end: 6px;
     background: var(--lf-paper);
+  }
+  lf-medicine-week .bar-track {
+    position: relative;
+    z-index: 0;
   }
   lf-medicine-week .until {
     position: absolute;

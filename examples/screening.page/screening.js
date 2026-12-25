@@ -32,7 +32,8 @@ export const CRITERIA = {
     short: "Music",
     letters: {
       m: "Music, on its own",
-      x: "Music as one part of several",
+      a: "Music in its own arm or period",
+      x: "Music bundled with other treatments",
       u: "Not clear what",
       n: "Music wasn’t tested",
     },
@@ -88,9 +89,15 @@ export const LEVERS = [
   ["who", "m", "A mixed group, some with dementia", "mixed groups"],
   [
     "what",
+    "a",
+    "Music in its own arm or period",
+    "multi-arm or cross-over trials with a music arm",
+  ],
+  [
+    "what",
     "x",
-    "Music as one part of a package, or one treatment of several",
-    "packages with music in them",
+    "Music bundled with other treatments",
+    "bundled packages with music in them",
   ],
   ["kind", "s", "Single cases", "single cases"],
   ["kind", "p", "Trials announced but not finished", "trials not finished"],
@@ -109,7 +116,7 @@ export const LEVERS = [
 ];
 export const FIRST = {
   who: { d: "in", m: "ask", r: "ask", u: "ask", c: "out", n: "out" },
-  what: { m: "in", x: "ask", u: "ask", n: "out" },
+  what: { m: "in", a: "ask", x: "ask", u: "ask", n: "out" },
   kind: {
     r: "in",
     c: "in",
@@ -139,9 +146,12 @@ export const plain = (part, letter) =>
   letter !== "u" && !LEVERS.some((lever) => lever[0] === part && lever[1] === letter);
 
 /** What a criterion says beyond its first wording, under a later version's rules. */
-export const amended = (part, rules) =>
+export const amended = (part, rules, skip = []) =>
   LEVERS.filter(
-    ([of, letter]) => of === part && rules[of][letter] !== FIRST[of][letter],
+    ([of, letter]) =>
+      of === part &&
+      rules[of][letter] !== FIRST[of][letter] &&
+      !skip.includes(`${of}.${letter}`),
   )
     .map(([of, letter, , name]) => {
       const word = rules[of][letter];
@@ -188,9 +198,11 @@ export const parted = (draft) => ({
 });
 
 /** Whether a text holds every one of some words. */
+const norm = (text) => text.toLowerCase().replace(/[-–—]/g, " ");
 export const holds = (text, sought) => {
-  const words = sought.toLowerCase().split(/\s+/).filter(Boolean);
-  return words.length > 0 && words.every((word) => text.toLowerCase().includes(word));
+  const words = norm(sought).split(/\s+/).filter(Boolean);
+  const hay = norm(text);
+  return words.length > 0 && words.every((word) => hay.includes(word));
 };
 export const wholeText = ({ title, abstract }) => `${title} ${abstract}`;
 
@@ -291,10 +303,21 @@ export function fold(data, state, draft = null) {
   const rerun = new Set(data.rerun);
   const sample = new Set(data.sample);
 
+  const standingRules = data.rules ?? [];
+  const unsureIds = new Set(standingRules.flatMap((rule) => rule.unsure ?? []));
+  const rescuedIds = new Set(
+    standingRules.flatMap((rule) =>
+      (rule.changed ?? []).filter((id) => !unsureIds.has(id)),
+    ),
+  );
+
   const papers = data.papers.map((paper, order) => {
     const code = PARTS.map(
       (part, at) => corrected.get(`${paper.id}/${part}`) ?? paper.code[at],
     ).join("");
+    const firstCode = PARTS.map((part, at) => paper.was?.[part] ?? paper.code[at]).join(
+      "",
+    );
     const pair = paired.get(paper.id);
     // The copy that stays of the papers this one is paired with, where that is another.
     const kept = keptOf(paper.twin ?? paper.id);
@@ -376,7 +399,8 @@ export function fold(data, state, draft = null) {
     }
     // What the agent said before anyone corrected it, under the criteria decided by.
     row.first =
-      paper.twin && twinned ? twice : propose(paper.code, under(settled?.version));
+      paper.twin && twinned ? twice : propose(firstCode, under(settled?.version));
+    row.firstCode = firstCode;
     row.overruled =
       !check &&
       row.first.to !== "ask" &&
@@ -385,6 +409,14 @@ export function fold(data, state, draft = null) {
     row.settled = settled;
     row.flag = flag;
     row.laterAt = flag === "later" ? single.at : "";
+    row.priority =
+      flag === "later"
+        ? 3
+        : flag === "missed" || rescuedIds.has(paper.id)
+          ? 0
+          : unsureIds.has(paper.id)
+            ? 1
+            : 2;
     row.lane = settled
       ? settled.to === "in"
         ? "in!"
@@ -421,9 +453,15 @@ export function fold(data, state, draft = null) {
   for (const row of papers) lanes[row.lane].push(row);
   const place = new Map(data.sample.map((id, at) => [id, at]));
   lanes.check.sort((a, b) => place.get(a.paper.id) - place.get(b.paper.id));
-  // A paper left for later waits behind the ones not yet looked at.
+  // Rescued exclusions and agent-flagged unsure papers come first; left-for-later waits last.
   lanes.ask.sort((a, b) =>
-    a.laterAt < b.laterAt ? -1 : a.laterAt > b.laterAt ? 1 : a.order - b.order,
+    a.priority !== b.priority
+      ? a.priority - b.priority
+      : a.laterAt < b.laterAt
+        ? -1
+        : a.laterAt > b.laterAt
+          ? 1
+          : a.order - b.order,
   );
   for (const lane of ["in!", ...REASONS.map((on) => `${on}!`)])
     lanes[lane].sort((a, b) =>
@@ -437,6 +475,34 @@ export function fold(data, state, draft = null) {
   const settled = papers.filter((row) => row.settled);
   const read = data.sample.map((id) => checked.get(id)).filter(Boolean);
   const wrong = read.filter(({ said }) => said !== "out");
+  const ruleSummaries = standingRules.map((rule) => {
+    const unsure = new Set(rule.unsure ?? []);
+    const changed = new Set(rule.changed ?? []);
+    const checked = new Set(rule.checked ?? []);
+    // Include papers whose active proposal moved under this rule's levers (e.g. bundled x -> out).
+    const leverMoved = new Set();
+    for (const key of rule.levers ?? []) {
+      const [part, letter] = key.split(".");
+      if (rules[part]?.[letter] === FIRST[part]?.[letter]) continue;
+      const at = PARTS.indexOf(part);
+      for (const id of checked) {
+        const row = byId.get(id);
+        if (row && row.code[at] === letter && !unsure.has(id)) leverMoved.add(id);
+      }
+    }
+    const moved = [...new Set([...changed, ...leverMoved])].filter(
+      (id) => !unsure.has(id),
+    );
+    const unsureOpen = [...unsure].filter((id) => !byId.get(id)?.settled);
+    return {
+      ...rule,
+      checked: [...checked],
+      moved,
+      unsure: [...unsure],
+      unsureOpen,
+      untouched: [...checked].filter((id) => !moved.includes(id) && !unsure.has(id)),
+    };
+  });
   return {
     papers,
     byId,
@@ -444,6 +510,7 @@ export function fold(data, state, draft = null) {
     versions: locked,
     version: now,
     rules,
+    standingRules: ruleSummaries,
     settled: settled.length,
     waiting: papers.length - settled.length,
     singles: settled.filter(({ settled: { by, on } }) => by === "one" && on !== "twice")
@@ -665,6 +732,20 @@ export function paragraphs(text) {
   return list;
 }
 
+/** Excluded trial protocols that meet the population, music and agitation criteria. */
+export const ongoingStudies = (all) =>
+  all.papers.filter(
+    ({ code, twinned }) =>
+      !twinned &&
+      code[0] === "d" &&
+      "ma".includes(code[1]) &&
+      code[2] === "p" &&
+      "ab".includes(code[3]),
+  );
+
+const lowerLead = (text) =>
+  /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+
 /** What the methods section can say today. */
 export function methods(data, all) {
   const { sample, versions, lanes } = all;
@@ -675,6 +756,7 @@ export function methods(data, all) {
   const first = data.papers.length - data.rerun.length;
   const again = all.papers.filter(({ waits }) => waits.size).length;
   const overruled = all.papers.filter((row) => row.overruled).length;
+  const ongoing = ongoingStudies(all);
   const several = (n, words) => (n ? words : "");
   return [
     `On ${day(versions[0].at)} 2026 we searched Europe PMC for openly licensed records and found ${first}; running the search again on 21 December 2026 added ${data.rerun.length}. ${plural(twice, "duplicate")} ${twice === 1 ? "was" : "were"} removed, each confirmed by a reviewer beside the record kept.`,
@@ -725,6 +807,21 @@ export function methods(data, all) {
     ...(all.waiting
       ? [
           `${plural(all.waiting, "record")} ${all.waiting === 1 ? "is" : "are"} not settled yet, so none of these figures is final.`,
+        ]
+      : []),
+    ...(all.standingRules?.length
+      ? [
+          `During screening, ${plural(all.standingRules.length, "standing rule")} ${all.standingRules.length === 1 ? "was" : "were"} added to settle borderline cases (${all.standingRules
+            .map(
+              (each) =>
+                `${lowerLead(each.rule)} — ${each.checked.length} checked, ${each.moved.length} moved`,
+            )
+            .join("; ")}).`,
+        ]
+      : []),
+    ...(ongoing.length
+      ? [
+          `${plural(ongoing.length, "excluded trial protocol")} ${ongoing.length === 1 ? "meets" : "meet"} the population, music and agitation criteria and ${ongoing.length === 1 ? "is" : "are"} tracked as ongoing studies.`,
         ]
       : []),
     `The search, as typed: ${data.query}`,

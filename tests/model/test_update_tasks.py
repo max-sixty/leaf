@@ -3,6 +3,7 @@ answers, named by every workflow that delivers toward it, and listed once on the
 by its next actor."""
 
 import model_folds as model
+import pytest
 from interact_support import (
     PAGE,
     PAGE_GROUP,
@@ -12,6 +13,8 @@ from interact_support import (
     append_command,
     declare_on_page,
     last_deliverable_seq,
+    leaf,
+    owed,
     queue_board_registry,
     receive_through,
     stamp_version,
@@ -287,3 +290,55 @@ def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
             {"kind": "reply", "parent": started["id"], "responds": started["id"]},
         )
     ]
+
+
+@pytest.mark.parametrize("handed", [False, True], ids=["unheard", "handed"])
+def test_an_undo_reopens_a_finished_pick_only_once_the_agent_had_the_later_one(
+    page_dir, handed
+):
+    """The agent finishes the user's pick, and the user picks another and takes it
+    back. An agent never told of the second has nothing left to do; one that was may
+    have acted on it, so it owes the first again."""
+    (page_dir / "index.html").write_text(
+        model.leaf_page(
+            "Fig",
+            '<lf-group id="which" label="Which fig?"><lf-options id="fig">'
+            '<lf-option id="left" label="Left">Left</lf-option>'
+            '<lf-option id="right" label="Right">Right</lf-option>'
+            "</lf-options></lf-group>",
+        )
+    )
+    stamp_version(page_dir)
+
+    def pick(option):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "fig",
+                "verb": "choose",
+                "detail": {"value": [option]},
+                "answered": True,
+            },
+        )
+
+    first = pick("left")
+    receive_through(page_dir, last_deliverable_seq(page_dir))
+    done = leaf("task", "status", page_dir, first["id"], "done")
+    assert done.exit_code == 0, done.output
+    second = pick("right")
+    if handed:
+        receive_through(page_dir, last_deliverable_seq(page_dir))
+    append_command(
+        page_dir,
+        {
+            "kind": "undo",
+            "author": "user",
+            "undoes": second["id"],
+            "answered": True,
+        },
+    )
+    again = [first["id"]] if handed else []
+    assert [item["input"] for item in owed(state_json(page_dir))] == again

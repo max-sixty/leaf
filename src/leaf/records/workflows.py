@@ -167,13 +167,22 @@ def agent_inputs(work) -> set[str]:
 
 def _page_action_clocks(
     events: list, by_id: dict[str, dict]
-) -> tuple[dict[tuple[str, str, str], int], dict[str, int]]:
-    """For page actions: latest seq each coordinate changed (action or undo of one)
-    and latest `task_status` `done` seq settling a page action on each widget."""
+) -> tuple[
+    dict[tuple[str, str, str], int], dict[tuple[str, str, str], int], dict[str, int]
+]:
+    """For page actions: latest seq each coordinate changed (action or undo of one),
+    latest seq an undo there withdrew an action the agent knew of, and so may have acted
+    on, and latest `task_status` `done` seq settling a page action on each widget."""
     coord_seq: dict[tuple[str, str, str], int] = {}
+    reopened_seq: dict[tuple[str, str, str], int] = {}
     settled_widget_seq: dict[str, int] = {}
+    known: set[str] = set()
     for event in events:
         kind = event["kind"]
+        if kind == "pickup" and event["phase"] != "failed":
+            known.update(event["events"])
+        elif kind in {"start", "task_status"}:
+            known.add(event["item"])
         if kind == "task_status" and event["state"] == "done":
             action = by_id.get(event["item"])
             if (
@@ -191,19 +200,20 @@ def _page_action_clocks(
             and action["meaning"]["scope"] == "page"
         ):
             coord_seq[event_coordinate(action)] = event["seq"]
-    return coord_seq, settled_widget_seq
+            if kind == "undo" and action["id"] in known:
+                reopened_seq[event_coordinate(action)] = event["seq"]
+    return coord_seq, reopened_seq, settled_widget_seq
 
 
 def _page_action_unsettled(
     source: dict,
-    coord_seq: dict[tuple[str, str, str], int],
+    reopened_seq: dict[tuple[str, str, str], int],
     settled_widget_seq: dict[str, int],
 ) -> bool:
-    """Whether a press the agent owes on a page widget has changed since its widget's
-    latest `task_status` `done`."""
-    return coord_seq[event_coordinate(source)] > settled_widget_seq.get(
-        source["widget"], 0
-    )
+    """Whether a press the agent owes on a page widget was made since its widget's
+    latest `task_status` `done`, or brought back since from one the agent knew of."""
+    latest = max(source["seq"], reopened_seq.get(event_coordinate(source), 0))
+    return latest > settled_widget_seq.get(source["widget"], 0)
 
 
 def page_action_batches(work) -> dict[str, str]:
@@ -413,7 +423,7 @@ def handed_over(
         elif event["kind"] == "action" and revision > event["revision"]:
             stamped.add(event["id"])
 
-    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
+    coord_seq, reopened_seq, settled_widget_seq = _page_action_clocks(events, by_id)
     owed_page: dict[str, list[dict]] = {}
     in_thread: dict[str, list[tuple]] = {}
     for source, spec, on_page in actions.values():
@@ -432,7 +442,7 @@ def handed_over(
         if unit not in byid and not owed and spec.get("record"):
             continue
         if owed:
-            if _page_action_unsettled(source, coord_seq, settled_widget_seq):
+            if _page_action_unsettled(source, reopened_seq, settled_widget_seq):
                 owed_page.setdefault(widget, []).append(source)
         elif widget in byid and source["id"] not in stamped:
             workflows.append(workflow(source))

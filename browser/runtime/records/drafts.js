@@ -644,7 +644,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
-              unanswered,
+              unanswered: unanswered.length > 0 ? unanswered : undefined,
               record,
             }),
             keepalive,

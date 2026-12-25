@@ -201,10 +201,10 @@ export const barePassage = (get          ) => {
 // page search's does, ends it too, however soon focus leaves the box again. The passage's
 // own field took them if the caret is in it, though the browser can say so only once the
 // user has left it.
-const retireBarePassage = () => {
-  const passage = barePassage(readAtom);
+const retireBarePassage = (get          ) => {
+  const passage = barePassage(get);
   if (!passage || (pageSelection() && !anchoringIsReady())) return;
-  const box = stood.peek()?.element;
+  const box = get(stood.atom)?.element;
   if (box && under(userCaret()?.element ?? null, box)) return;
   if (!sameAnchor(selectedWords(), passage)) putAwayBox();
 };
@@ -375,7 +375,7 @@ function selectionChanged() {
     const selection = pageSelection();
     if (coarsePointer.matches && selection && !automatic) rememberPassage(selection);
   }
-  retireBarePassage();
+  retireBarePassage(readAtom);
 }
 // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same box. Typing in a
 // box never does, whatever is selected elsewhere.

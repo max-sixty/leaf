@@ -236,11 +236,13 @@ def patch_manifest(
 
     The selected runtime's package runner owns the script and its declared
     dependencies, so a comparison cannot mix one arm's producer with another's
-    environment or data contract. `env` carries the consumer's package lookup state.
-    A failed run raises with the script's stderr.
+    environment or data contract. An older arm ships the script in Python, so its name
+    comes from the arm. `env` carries the consumer's package lookup state. A failed run
+    raises with the script's stderr.
     """
+    (script,) = (runtime / "packages/diff/scripts").glob("patch_manifest.*")
     produced = subprocess.run(
-        [str(runtime / "bin/leaf"), "package", "run", "diff", "patch_manifest.py"],
+        [str(runtime / "bin/leaf"), "package", "run", "diff", script.name],
         env=env,
         input=patch.encode("utf-8"),
         capture_output=True,

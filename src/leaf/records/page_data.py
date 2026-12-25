@@ -30,8 +30,6 @@ from leaf.log.replaced_revisions import replaced_bindings
 from leaf.records.transaction import PageTransaction
 from leaf.source.data import (
     PUBLICATION,
-    data_of,
-    read_data,
     read_source,
     source_file,
     write_data,
@@ -103,16 +101,6 @@ def working_data_bindings(
             *authored_readings(page_dir, registry),
         ],
     )
-
-
-def bound_data(page_dir: Path, registry: dict, events: list) -> dict:
-    """The page's data (`data.read_data`) less each source no revision or message of
-    the page binds, such as a file the page grants an editor alone or one only a
-    source not yet activated binds (`data.data_of`)."""
-    bindings, _errors = page_bindings(
-        events, page_data_document_readings(page_dir, events, registry)
-    )
-    return data_of(read_data(page_dir, registry), bindings)
 
 
 def page_data_binding_inventory(

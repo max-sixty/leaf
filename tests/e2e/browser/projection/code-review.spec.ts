@@ -133,7 +133,7 @@ function newFilePatch(filePath: string, lines: number): string {
 }
 
 async function patchManifest(patch: string, env: NodeJS.ProcessEnv): Promise<unknown> {
-  const args = ["package", "run", "diff", "patch_manifest.py"];
+  const args = ["package", "run", "diff", "patch_manifest.ts"];
   return JSON.parse(await runLeaf(args, env, { input: patch }));
 }
 

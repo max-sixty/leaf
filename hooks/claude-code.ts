@@ -55,7 +55,7 @@
  * band says Leaf paused. A report of an instruction that fails is that
  * instruction's own failure (`instructions.py`) and pauses nothing, and a manual `leaf`
  * command still runs. The background watch runs only while the module delivers, since
- * otherwise nothing would hand over what it wakes for (`background-watch.py`).
+ * otherwise nothing would hand over what it wakes for (`background-watch.ts`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
@@ -384,15 +384,10 @@ function pause($: EngineInterface, diagnostic: string) {
   show($, []);
 }
 
-/** The diagnostic of a launch that exited with `code`, ending in its `stderr`. The
- * terminal draws only the first 2000 characters of a transcript row, and a traceback
- * ends with its error, so its last line leads. uv states its error first. */
+/** The diagnostic of a launch that exited with `code`, ending in its `stderr`. */
 function exited(code: number | null, stderr: string) {
   const text = stderr.trim();
-  if (!text) return `exited with code ${code}`;
-  const last = text.slice(text.lastIndexOf("\n") + 1);
-  const led = text.includes("Traceback (most recent call last)");
-  return `exited with code ${code}: ${led ? `${last}\n${text}` : text}`;
+  return text ? `exited with code ${code}: ${text}` : `exited with code ${code}`;
 }
 
 // How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_S` in

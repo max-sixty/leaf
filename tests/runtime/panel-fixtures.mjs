@@ -130,6 +130,7 @@ export const openThread = (/** @type {string} */ key, facts = {}) => ({
   question: null,
   heading: `Thread ${key}`,
   controls: null,
+  place: null,
   onPage: null,
   ...facts,
 });

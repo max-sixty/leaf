@@ -2,8 +2,13 @@
  *  lifecycle across revisions, and element/row anchor detachment. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
-import { openPanelThread, PANEL_THREAD, writeField } from "../../harness/actions.ts";
+import type { Locator, Page } from "playwright/test";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
@@ -28,6 +33,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
 import {
@@ -1418,6 +1424,143 @@ test("a tap on a quote opens its thread", async ({ browser, browserName, serve }
   }
 });
 
+test("a finger held on a page's button takes its words, and a tap or a drag still works it", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "holds a finger through Chromium's DevTools");
+  const served = await serve(
+    leafPage(
+      "Flats",
+      `<h1 id="t">Flats</h1>
+<p><button id="flat" style="touch-action: none">Hampshire St, two rooms</button></p>`,
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  const flat = page.locator("#flat");
+  await flat.evaluate((button) => {
+    button.addEventListener("click", () => {
+      button.dataset["presses"] = String(Number(button.dataset["presses"] ?? 0) + 1);
+    });
+    button.addEventListener("pointermove", (event) => {
+      button.dataset["draggedTo"] = String(Math.round((event as PointerEvent).clientX));
+    });
+  });
+
+  // A touch Chromium is sent (`Input.dispatchTouchEvent`) never becomes a long press, so
+  // the finger is one it makes of the mouse, whose input it never says it has handled.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setEmitTouchEventsForMouse", {
+    enabled: true,
+    configuration: "mobile",
+  });
+  const finger = (
+    type: "mousePressed" | "mouseMoved" | "mouseReleased",
+    [x, y]: readonly [number, number],
+  ) => {
+    const button = "left" as const;
+    cdp
+      .send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button,
+        buttons: 1,
+        clickCount: 1,
+      })
+      .catch(() => {});
+  };
+  const selected = () => page.evaluate(() => String(getSelection()));
+  const box = (await flat.boundingBox())!;
+  const at = [box.x + 40, box.y + box.height / 2] as const;
+
+  finger("mousePressed", at);
+  await expect.poll(selected).toBe("Hampshire");
+  finger("mouseReleased", at);
+  const field = selectionField(page);
+  await expect(field).toHaveAttribute("placeholder", "Comment on “Hampshire”");
+  await expect(flat).not.toHaveAttribute("data-presses");
+
+  finger("mousePressed", at);
+  finger("mouseReleased", at);
+  await expect(flat).toHaveAttribute("data-presses", "1");
+
+  finger("mousePressed", at);
+  for (const step of [20, 40, 60]) {
+    const x = Math.round(at[0]) + step;
+    finger("mouseMoved", [x, at[1]]);
+    await expect(flat).toHaveAttribute("data-dragged-to", String(x));
+  }
+  finger("mouseReleased", [at[0] + 60, at[1]]);
+  await rendered(page);
+  await expect(flat).toHaveAttribute("data-presses", "1");
+  expect(await selected()).toBe("Hampshire");
+
+  await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+  await field.tap();
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+  await page.keyboard.insertText("Is this the one by the bakery?");
+  await sending(page, "a comment on the button's words", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  const sent = (await served.readEvents()).findLast(({ kind }) => kind === "comment");
+  expect(sent).toMatchObject({ anchor: { quote: "Hampshire" } });
+});
+
+test(
+  "a mouse pressed and moved on a page's button only presses it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Flats",
+        `<h1 id="t">Flats</h1><p><button id="flat">Hampshire St, two rooms</button></p>
+<p id="more">See <a id="link" href="#t">every flat on the list</a></p>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const flat = page.locator("#flat");
+    await flat.evaluate((button) => {
+      button.addEventListener("click", () => button.toggleAttribute("data-pressed"));
+    });
+    const box = (await flat.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 20, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 20, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(flat).toHaveAttribute("data-pressed", "");
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+
+    // Words a drag from outside took in the button leave its press working too.
+    const heading = (await page.locator("#t").boundingBox())!;
+    await select(
+      page,
+      [heading.x + 4, heading.y + heading.height / 2],
+      [box.x + 60, y],
+    );
+    await page.mouse.click(box.x + 40, y);
+    await expect(flat).not.toHaveAttribute("data-pressed");
+
+    // A link's too.
+    const link = (await page.locator("#link").boundingBox())!;
+    const more = (await page.locator("#more").boundingBox())!;
+    const line = link.y + link.height / 2;
+    await select(page, [more.x + 2, line], [link.x + link.width - 4, line]);
+    await page.mouse.click(link.x + 30, line);
+    await expect(page).toHaveURL(/#t$/);
+  },
+);
+
 test("taking words inside a mark keeps them and design mode comments on their block", async ({
   page,
   serve,
@@ -2039,5 +2182,101 @@ test(
     await dwelt(page);
     await expect(hand).toHaveCount(0);
     await expect(preview).toBeHidden();
+  },
+);
+
+const KITE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60"/></svg>',
+)}`;
+const POINTED_PAGE = leafPage(
+  "Kites",
+  `<h1 id="t">Kites over the bay</h1>
+<p id="words">The red kite flew over the harbour wall all afternoon.</p>
+<p><button id="press" type="button"><img src="${KITE}" alt="Press"></button>
+<span id="guarded" onmousedown="event.preventDefault()">Guarded</span></p>
+<figure><img id="picture" src="${KITE}" alt="A kite"><figcaption>A kite</figcaption></figure>
+<svg width="120" height="60" role="img" aria-label="A shape"><rect id="shape" width="120" height="60"/></svg>
+<p><canvas id="canvas" width="120" height="60"></canvas>
+<video id="video" width="120" height="60"></video>
+<span id="unselectable" style="user-select: none; -webkit-user-select: none">Badge</span></p>`,
+);
+
+test(
+  "a plain click or tap lets go of the words selected before it unless a control takes it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, page, serve }) => {
+    const served = await serve(POINTED_PAGE);
+    await openPage(page, served.url);
+    const selected = (on: Page) => on.evaluate(() => getSelection()?.toString() ?? "");
+    const choose = async () => {
+      await page.locator("#t").click();
+      const { x, right, y, height } = await wordBox(page.locator("#words"), "red kite");
+      await select(page, [x + 1, y + height / 2], [right - 1, y + height / 2]);
+      await rendered(page);
+      expect(await selected(page)).toBe("red kite");
+    };
+    const click = (id: string, options?: Parameters<Locator["click"]>[0]) => () =>
+      page.locator(id).click(options);
+    const cases: readonly [string, string, () => Promise<void>][] = [
+      ["a picture", "", click("#picture")],
+      ["a drawn shape", "", click("#shape")],
+      ["a canvas", "", click("#canvas")],
+      ["a video", "", click("#video")],
+      ["words that can't be selected", "", click("#unselectable")],
+      ["a picture in a button", "red kite", click("#press")],
+      ["a press the page cancels", "red kite", click("#guarded")],
+      ["a Shift-click", "red kite", click("#picture", { modifiers: ["Shift"] })],
+      [
+        "Leaf's control",
+        "red kite",
+        click(".lf-anchored-comment-box .lf-response-trigger"),
+      ],
+    ];
+    for (const [name, left, press] of cases)
+      await test.step(name, async () => {
+        await choose();
+        await press();
+        expect.soft(await selected(page), name).toBe(left);
+      });
+
+    await test.step("what c quotes, and where Tab goes on from", async () => {
+      await choose();
+      await page.locator("#press").click();
+      await page.keyboard.press("c");
+      await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+        "“red kite”",
+      );
+      await page.keyboard.press("Escape");
+      await choose();
+      await page.locator("#picture").click();
+      if (browserName === "firefox") {
+        await page.keyboard.press("Tab");
+        await expect(page.locator("#video")).toBeFocused();
+        await choose();
+        await page.locator("#picture").click();
+      }
+      await page.keyboard.press("c");
+      await expect(page.getByLabel("Comment on the page")).toBeFocused();
+      await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+    });
+
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    await openPage(phone, served.baseUrl);
+    for (const [id, left] of [
+      ["#picture", ""],
+      ["#press", "red kite"],
+    ] as const)
+      await test.step(`a tap on ${id}`, async () => {
+        await phone.evaluate(() => {
+          const words = document.querySelector("#words")!.firstChild!;
+          getSelection()!.setBaseAndExtent(words, 4, words, 12);
+        });
+        await phone.locator(id).tap();
+        await rendered(phone);
+        expect.soft(await selected(phone), `a tap on ${id}`).toBe(left);
+      });
   },
 );

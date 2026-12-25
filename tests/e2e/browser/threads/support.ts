@@ -69,6 +69,33 @@ export const widgetFiles = (
   ),
 });
 
+/** A page whose widget draws some items only in some months (`month-items.ts`). */
+export async function serveMonthItems(
+  serve: ServeFixture,
+  tag = "lf-month-items",
+): Promise<ServedPage> {
+  const served = await serve(
+    leafPage("Beds", `<h1 id="t">Beds</h1><${tag} id="beds" source="plan"></${tag}>`),
+    {
+      files: widgetFiles(
+        tag,
+        {
+          description: "Items by month.",
+          attributes: { required: ["id"] },
+          content: "empty",
+          inputs: {
+            plan: { contract: "text-document", source: "source", property: "plan" },
+          },
+          example: `<${tag} id="example"></${tag}>`,
+        },
+        "month-items.js",
+      ),
+    },
+  );
+  await served.setData("plan", "Pears, a plum and a fig.");
+  return served;
+}
+
 export const VERDICT_FILES = widgetFiles(
   "lf-verdict",
   {

@@ -1895,6 +1895,41 @@ test("a widget whose first draw throws null reports one failure", async () => {
   }
 });
 
+test("a view that gives drawRoot what stands in the root, not the root, is told what to return", async () => {
+  const Keyed = Html.component({
+    name: "Keyed",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      drawRoot(
+        h,
+        /** @type {any} */ (
+          () => withKeys(h, { title: "Keyed", rows: [] }, () => h.div.children("drawn"))
+        ),
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Keyed);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="keyed-${tags}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error.message);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /drawRoot's callback returns the root it is given/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
   const { errors, deliver, el, mountedTree } = await mountThrower("bad");
   try {
@@ -4451,7 +4486,14 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     assert.equal(plan.read(), null);
     assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
-      { verb: "write", detail: { value: "New words" }, says: "Wrote plan", attempt },
+      {
+        verb: "write",
+        detail: { value: "New words" },
+        says: "Wrote plan",
+        attempt,
+        // What its undo gives back.
+        wrote: { ctx: "widget:write:plan", text: "New words" },
+      },
     ]);
     assert.equal(plan.read(), null);
 
@@ -5004,7 +5046,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../src/leaf/source/render-probes/replay.js");
+    await import("../../server/render/render-probes/replay.js");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];
@@ -5068,7 +5110,7 @@ test("the render check's replay draws every widget's state again and waits for w
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
-      await import("../../src/leaf/source/render-probes/replay.js");
+      await import("../../server/render/render-probes/replay.js");
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });

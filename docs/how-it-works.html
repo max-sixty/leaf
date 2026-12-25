@@ -478,8 +478,9 @@
             <a
               href="https://github.com/max-sixty/leaf/blob/main/notes/whole-sessions.md"
               >24 test sessions</a
-            >, an agent with Leaf worked 1.3 to 1.7 times as long as the same agent
-            asked for a plain HTML page, and cost 1.6 to 2.3 times as much.
+            >
+            with Opus 5.6, an agent with Leaf worked 1.3 to 1.7 times as long as the
+            same agent asked for a plain HTML page, and cost 1.6 to 2.3 times as much.
             <a href="#tokens">Where the tokens go</a>.
           </li>
           <li id="before-share">
@@ -598,12 +599,11 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep -E '[-]m leaf|leaf.*[s]erver/main.ts'
+          <pre><code class="language-bash">ps ax | grep 'leaf.*[s]erver/main.ts'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
-            The first command lists Leaf’s processes, apart from the side panel and the
-            browser. Some show twice, as <code>uv</code> and as the Python it runs. The
-            second shows the address that the Python listens on.
+            The first command lists Leaf’s Bun processes, apart from the side panel and
+            the browser. The second shows the address that a page server listens on.
             <code>leaf page list</code> prints each page with its address and session,
             and <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
@@ -839,8 +839,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
         <h3 id="machine-network">What leaves the machine</h3>
         <p id="network-leaf">
           Leaf has no account, no API key, no telemetry and no update check. A page
-          loads Leaf’s scripts, styles and fonts from its own server. The first session
-          after an install downloads about 55 MB of Python packages from PyPI.
+          loads Leaf’s scripts, styles and fonts from its own server. Leaf ships its
+          server dependencies inside the install, so starting a session downloads no
+          packages.
           <a class="source" href="https://github.com/max-sixty/leaf/blob/main/bin/leaf"
             >bin/leaf</a
           >
@@ -873,16 +874,12 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Google’s.
           </p>
           <p id="network-uv">
-            Leaf runs through
-            <a href="https://docs.astral.sh/uv/"><code>uv</code></a> and
-            <a href="https://bun.sh/">Bun</a>, which you install yourself.
-            <code>uv.lock</code> pins each package by version and hash, and
-            <code>uv</code> resolves them again if you have set it to another package
-            index. It also downloads Python where the machine has none from 3.12 on. The
-            first session starts the download whether or not it makes a page, except in
-            <code>agy</code>, where the agent’s first
-            <code>leaf</code>
-            command does. An update downloads the packages it changes.
+            Leaf runs on <a href="https://bun.sh/">Bun</a> (1.4.5 or newer), which you
+            install yourself. Its server dependencies ship inside the install, so
+            starting a session downloads nothing from a package index. Only
+            <code>leaf package run</code> uses
+            <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
+            Python helper script.
           </p>
         </details>
 
@@ -1039,8 +1036,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <li id="removal-files">
               Delete <code>~/.local/state/leaf</code>, <code>~/.config/leaf</code> and
               any project’s <code>.leaf</code>. Claude Code also leaves its copy of the
-              plugin in <code>~/.claude/plugins/cache/leaf</code>, and
-              <code>uv</code> keeps the packages in its own cache.
+              plugin in <code>~/.claude/plugins/cache/leaf</code>.
             </li>
           </ol>
         </details>
@@ -1109,9 +1105,16 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                 <th scope="row">Claude Code</th>
                 <td>
                   A line above the prompt lists your pages and the questions waiting on
-                  you. Needs version 2.1.301 or later. In the desktop app’s Claude Code
-                  settings, turn off <em>Auto-open files Claude writes</em>, or each
-                  edit puts the page’s raw file in front of the live page.
+                  you. Needs version 2.1.301 or later. To install Leaf for the VS Code
+                  extension, run
+                  <code>claude plugin install leaf --marketplace max-sixty/leaf</code>
+                  in a shell, or
+                  <a
+                    href="vscode://anthropic.claude-code/install-plugin?plugin=leaf&amp;marketplace=max-sixty/leaf"
+                    >open its install dialog</a
+                  >. In the desktop app’s Claude Code settings, turn off
+                  <em>Auto-open files Claude writes</em>, or each edit puts the page’s
+                  raw file in front of the live page.
                 </td>
               </tr>
               <tr id="harness-codex" data-harness="codex">

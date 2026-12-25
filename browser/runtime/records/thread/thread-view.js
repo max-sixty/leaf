@@ -41,6 +41,7 @@ import {
   headNewsView,
   Resolution,
   nextUnreadView,
+  threadNavView,
 } from "./thread-head.js";
 import { ThreadKeys, threadRows } from "./thread-keys.js";
 import { newsNoticeView } from "./held-news.js";
@@ -215,7 +216,7 @@ function quoteView(
     where || quote.status
       ? [
           quote.status
-            ? h.span
+            ? h.bdi
                 .key("status")
                 .class("lf-anchor-status")
                 .children(voicedNodes(h, quote.status))
@@ -254,6 +255,7 @@ function quoteView(
       ? h.p
           .key("label")
           .class("lf-quote-label")
+          .attr("dir", "auto")
           .attr("data-lf-opens", quote.localReading ? "" : undefined)
           .attr(
             "title",
@@ -268,6 +270,7 @@ function quoteView(
           .key("words")
           .attr("id", quoteId)
           .class("lf-thread-quote")
+          .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
           .children(drawInline(h, quote.quoteInline))
@@ -438,50 +441,9 @@ export const ThreadCardView = Html.component({
                       props.unread,
                       ThreadCardMessage.ClickedNextUnread(),
                     ),
-                    line.count >= 2
-                      ? h.span
-                          .key("nav")
-                          .class("lf-margin-preview-nav")
-                          .children(
-                            actionPress(
-                              h,
-                              "symbol",
-                              "lf-margin-preview-step",
-                              "Previous thread",
-                              { action: "previous", key: "previous" },
-                              (press) =>
-                                press
-                                  .attr("data-lf-carry", "previous")
-                                  .attr("disabled", line.index === 0 ? "" : undefined)
-                                  .on(
-                                    "click",
-                                    ThreadCardMessage.ClickedStep({ delta: -1 }),
-                                  ),
-                            ),
-                            h.span
-                              .key("position")
-                              .class("lf-margin-preview-position")
-                              .children(`${line.index + 1}/${line.count}`),
-                            actionPress(
-                              h,
-                              "symbol",
-                              "lf-margin-preview-step",
-                              "Next thread",
-                              { action: "next", key: "next" },
-                              (press) =>
-                                press
-                                  .attr("data-lf-carry", "next")
-                                  .attr(
-                                    "disabled",
-                                    line.index === line.count - 1 ? "" : undefined,
-                                  )
-                                  .on(
-                                    "click",
-                                    ThreadCardMessage.ClickedStep({ delta: 1 }),
-                                  ),
-                            ),
-                          )
-                      : null,
+                    threadNavView(h, line, (delta) =>
+                      ThreadCardMessage.ClickedStep({ delta }),
+                    ),
                     actionPress(
                       h,
                       "symbol",

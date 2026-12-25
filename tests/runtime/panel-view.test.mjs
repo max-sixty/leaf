@@ -32,6 +32,7 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
+import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   LATEST_VERSION_COMMAND,
@@ -364,6 +365,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       head: { backLabel: null, title: "Thread", quiet: false },
       thread: openThread("t-1", {
         heading: "Thread title",
+        place: { index: 0, count: 2 },
         onPage: { inMessage: false },
       }),
       stage: {
@@ -443,6 +445,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
+      s.expectMount(HoldCardSeats({ open: [] }));
       s.click(HtmlLocator.role("button", { name: "Question" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "user", enters: false }],
@@ -464,6 +467,13 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "threads", enters: false }],
       ]);
+      s.expect(Locator.attr("class", "lf-margin-preview-position")).toHaveText("1/2");
+      s.expect(HtmlLocator.role("button", { name: "Previous thread" })).toHaveAttribute(
+        "disabled",
+        "",
+      );
+      s.click(HtmlLocator.role("button", { name: "Next thread" }));
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.stepThread", { delta: 1 }]]);
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.showOnPage", {}]]);
       s.click(HtmlLocator.role("button", { name: "Expand" }));

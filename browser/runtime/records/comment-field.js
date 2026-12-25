@@ -102,7 +102,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
-import { StopPips, WalkStopsSchema } from "./walk-position.js";
+import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
   registerDraftEditor,
@@ -364,7 +364,7 @@ export const CommentFieldProps = Schema.Struct({
   extraSendKeys: Schema.optional(Schema.Array(Schema.String)),
   // The drawing the draft holds beside its words, in the shelf (`shelf`).
   drawing: Schema.optional(Schema.NullOr(ShelfDrawing)),
-  // Whether the box stands in a thread, which Escape leaves it for.
+  // Whether the box stands in a thread, which Escape leaves it for where the user has keys.
   inThread: Schema.optional(Schema.Boolean),
   // Whether the user's own act in the box begins their writing there, as a thread's
   // reply's does (records/editor-sessions.js, `engage`).
@@ -1477,7 +1477,9 @@ const CommentFieldNoDeps = Html.component({
               : null,
             keys: {
               box: boxKeys(props, scope, h.reads.atStart),
-              leaves: Boolean(props.inThread),
+              // A finger sees nothing change as the words let go of a caret whose
+              // keyboard has gone, so its back gesture takes the next step.
+              leaves: Boolean(props.inThread) && advertises,
             },
             hint: raw && !place.here ? place.hint : "",
             focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,

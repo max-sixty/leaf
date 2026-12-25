@@ -246,35 +246,40 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   rounds integers above `Number.MAX_SAFE_INTEGER`. Before cutover, check whether any
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
   `page events` instead of round-tripping through `JSON.parse`.
-- **A command on Bun leaves no `leaf_command` record:** Python records each run on the
-  pages it acted on (`observation_log.record_command`), and `leaf-dev logs usage` and
-  `page_timings.py` count those records. `page events`, `observations`, `reference` and
-  `inspect` therefore read there as never run, so their counts say nothing about use.
-  Give `server/` one writer before the commands an agent replies with move, since a
-  reply's timing is read from these records.
-- **Persisted `Record` JSON Schema spelling (`build/browser/protocol-baseline.json`):**
-  Python's hand-rolled `object_schema` dicts differ in spelling from Effect
-  `Schema.toJsonSchemaDocument`. Re-seed `protocol-baseline.json` once per record when
-  TypeScript takes ownership instead of carrying a permanent 130-line schema
-  normalizer.
-- **`bridge.py` custom binary framing (`struct.Struct(">cI")` + heartbeat threads):**
-  Since `KEY` hashes the bridge file itself, replace the custom wire framing with a
-  simpler Effect stream protocol when hooks and sandbox dispatch cut over.
-- **`state.schema.json` vs generated TS types:** Unify into one Effect `Schema` in
-  Stage 3 once its Python consumers (`tests/interact_support.py`, `dev/leaf_dev/docs.py`)
-  move.
-- **Multi-record session/claim/service locking complexity (`sessions.py`, `claims.py`,
-  `service.py`):** Simplify in one clean Stage 3B cut once Python no longer shares those
-  records; replace unrouted `server/commands/page-list.ts`, `server/agents/claims.ts`,
-  and unused `FileLock.acquireForStart` / `FileLock.supersede` in that same cut.
-- **Wave 3 cleanup items:**
-  - Deduplicate `errorCode` (`server/platform/fs-ops.ts`, `server/platform/file-lock.ts`),
-    `randomHex`, and timing-safe comparison helpers in `server/platform/`.
-  - Triage `tests/model/` (~70k lines; 71/77 files import `leaf`) with an explicit
-    ledger before Wave 3 deletion.
-  - Decouple `dev/leaf_dev/` (94/201 `dev/` files import internal `leaf.*`) and
-    surviving Python test helpers off internal `leaf.*` imports ahead of Wave 3
-    deletion.
+- **Immediate post-cutover PR — freeze and delete `src/leaf/`:**
+  - Switch `build/browser/contract-types.mjs` off `uv run python` (emit TS types
+    directly from `kernel-registry.json`, `state.schema.json`, and TS schemas).
+  - Have `build/browser/protocol.mjs` guard the TypeScript-owned state-home records
+    (`session-state@1`, `bridge@1`, `bridge-session@1`).
+  - Move `leaf-dev bench --read server` and `leaf-dev preview` off internal `leaf.*`
+    imports; adopt the rule that `dev/` stays Python without importing `leaf`.
+  - Delete `tests/model/` from a short explicit triage ledger instead of porting 1:1,
+    and remove `.venv` usage from the 5 remaining TypeScript Playwright e2e specs.
+  - Delete `src/leaf/`, `.config/importlinter.ini`, and server runtime dependencies
+    from `pyproject.toml`.
+- **Post-cutover Effect-idiom and porting cleanup backlog:**
+  - Stop silently swallowing typed errors (~349 `Effect.ignore`/`orElseSucceed`
+    sites, including 38 in `server/agents/hooks.ts`, where a corrupted session file
+    currently exits 0 instead of reporting at the hook boundary).
+  - Replace repeated inner `provide(...)` / `withFsPath(...)` wrappers (~200 sites)
+    with `Effect.fn` trailing combinators.
+  - Replace manual `serverScope` / `activeServer` / `closedRef` lifecycle tracking
+    and `unknown` errors in `worker/server/agent.ts` with `RcRef` and typed errors.
+  - Replace the `pendingArtifacts` side map in `server/serving/runtime.ts` (which
+    clears past 128 entries and can race) by attaching the artifact on the cache key
+    excluded from structural equality.
+  - Unify the duplicate website page shell in `worker/server/http.ts` with
+    `server/serving/page-server.ts`.
+  - Remove Python bit-exact JSON hashing in `server/source/data.ts` once historical
+    stored-page verification clears.
+  - Unify duplicate session-phase derivation in `server/records/activity.ts` with
+    `server/agents/sessions.ts`.
+  - Split multi-domain `server/records/tasks-workflows.ts` and prune dangling
+    `src/leaf/` comments across `server/`.
+  - Fold `hooks/scripts/background-watch.ts` into `leaf hook --watch`.
+  - Consolidate repeated page reads behind a `PageStore` service, tighten `endServer`
+    PID `SIGTERM` handling, evaluate replacing `server/serving/tail.ts` with
+    `JsonPatch`, and simplify `bigint` microsecond timestamps where `DateTime` suffices.
 
 ## Staged plan
 
@@ -477,14 +482,13 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   feature edits in `src/leaf/records/`, `src/leaf/log/`, or `src/leaf/serving/`;
   reconcile intervening `src/leaf/` commits into `server/` before each cutover and
   Wave 3.
-- Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
-  and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
-  3–4. Keep one server process per page.
+- `leaf package run` runs a package's `.ts` scripts on Leaf's own Bun and its PEP 723
+  Python scripts through an optional host `uv`. Keep one server process per page.
 - **Distribution (Option A2) and `bin/leaf` refusals:** Ship committed `server/*.ts` run
   by host `bun >= 1.4.5` with generated, tree-shaken `server/vendor/` bundles +
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
   `dist/leaf.mjs` and no compiled binaries). Keep `bin/leaf`'s five specific Bun
-  refusal messages. Stages 1–3 require both `uv` and `bun`; Stage 4 drops `uv`.
+  refusal messages.
 - **Container CLI routing:** `worker/Dockerfile` and `worker/leaf_website/server.py`
   route through `bin/leaf` (landed in `#11366`) so switched Python CLI handlers can be
   deleted per command without waiting for the hosted website port.

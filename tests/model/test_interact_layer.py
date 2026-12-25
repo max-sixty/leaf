@@ -672,16 +672,17 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         ["thread", "reply", "page", "--for", "c1", "--text", "export"],
     ],
 )
-def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch, args):
-    fake_uv = tmp_path / "uv"
-    fake_uv.write_text(
-        '#!/bin/sh\nfor cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
-    )
-    fake_uv.chmod(0o755)
+def test_shim_dispatches_every_command_through_one_bun_run(tmp_path, monkeypatch, args):
     fake_bun = tmp_path / "bun"
-    fake_bun.write_text("#!/bin/sh\necho 1.4.5\n")
+    fake_bun.write_text(
+        '#!/bin/sh\n[ "$*" = --version ] && echo 1.4.5 && exit\n'
+        'for cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
+    )
     fake_bun.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.delenv("SANDBOX_RUNTIME", raising=False)
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    monkeypatch.delenv("WSL_INTEROP", raising=False)
     shim = PLUGIN_ROOT / "bin" / "leaf"
 
     result = subprocess.run(
@@ -692,25 +693,16 @@ def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch,
     )
     assert result.returncode == 0, result.stderr
     dispatched = result.stdout.splitlines()
-    # One dispatch shape for every command, stated whole rather than as flags
-    # that appear somewhere in it: an index named here would take the host's say
-    # away, and the project has to be the payload beside the launcher rather
-    # than whatever project the caller's directory sits in. `--no-dev` because
-    # the dev group is the suite and the repo's own scripts, neither a harness's to
-    # install. The module rather than the `leaf` console script because a long
-    # payload path turns the console script into a `/bin/sh` trampoline. `-P`
-    # because `-m` would otherwise put the caller's directory first on the module
-    # path, where a `leaf.py` would run in Leaf's place.
+    # One Bun dispatch shape for every command, stated whole: `--no-install`
+    # keeps Bun offline, `--no-env-file` and `--config=/dev/null` isolate Leaf
+    # from the caller's project config, and `--tsconfig-override` resolves
+    # Effect and vendored dependencies out of the payload beside the launcher.
     assert dispatched == [
-        "run",
-        "-q",
-        "--no-dev",
-        "--project",
-        str(PLUGIN_ROOT),
-        "python",
-        "-P",
-        "-m",
-        "leaf",
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={PLUGIN_ROOT}/server/vendor/tsconfig.json",
+        f"{PLUGIN_ROOT}/server/platform/start.js",
         *args,
     ]
 
@@ -739,7 +731,7 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     )
     # A harness's copy carries no `.git`, so the time it was made is the only date it
     # has, which the files' own dates needn't show: a harness may keep the source's.
-    layer = cached / "src" / "leaf" / "source" / "layer.py"
+    layer = cached / "server" / "source" / "layer.ts"
     os.utime(layer, (1_790_000_000, 1_790_000_000))
     copied_at = datetime.fromtimestamp(layer.stat().st_ctime, UTC)
     elsewhere = tmp_path / "unrelated-project"
@@ -817,7 +809,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "hooks/hooks.json",
         "hooks/claude-code.ts",
         "hooks/codex.json",
-        "hooks/scripts/background-watch.py",
+        "hooks/scripts/background-watch.ts",
         ".antigravity-plugin/plugin.json",
         "hooks.json",
         "sidecars/leaf/sidecar.json",
@@ -884,139 +876,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         for path in shipped_payload()
         if path.suffix == ".lock"
     ] == ["uv.lock"]
-
-
-def test_the_launcher_resolves_through_the_hosts_own_index(tmp_path):
-    """A closed local index fails without falling back to the shipped lock's URLs.
-
-    A fresh cache makes uv consult the index. Allow uv's local HTTP request even
-    when the rest of the suite uses UV_OFFLINE; forbid interpreter downloads and
-    ignore host index configuration so this test needs only loopback networking.
-    """
-    installed = install_payload(tmp_path / "leaf")
-    unconfigured = {
-        name: value
-        for name, value in os.environ.items()
-        if not name.startswith("UV_INDEX")
-        and name
-        not in {"UV_DEFAULT_INDEX", "UV_FIND_LINKS", "UV_NO_INDEX", "UV_OFFLINE"}
-    }
-    mirrored = subprocess.run(
-        [installed / "bin" / "leaf", "--help"],
-        cwd=tmp_path,
-        env={
-            **unconfigured,
-            "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
-            "UV_DEFAULT_INDEX": "http://127.0.0.1:1/simple",
-            "UV_NO_CONFIG": "1",
-            "UV_PYTHON": sys.executable,
-            "UV_PYTHON_DOWNLOADS": "never",
-            "UV_HTTP_RETRIES": "0",
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    output = mirrored.stdout + mirrored.stderr
-    assert mirrored.returncode != 0, output
-    assert "127.0.0.1:1" in output, output
-    assert "pypi.org" not in output and "pythonhosted.org" not in output, output
-
-
-def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
-    """`bin/leaf` re-locks against a mirror omitting PEP 700 upload times without
-    failing on a root `[tool.uv]` resolver window such as `exclude-newer`."""
-    # Carry any scalar `[tool.uv]` resolver settings from the real `pyproject.toml`,
-    # so re-adding `exclude-newer` fails this mirror test directly.
-    root_uv = (
-        tomllib.loads((PLUGIN_ROOT / "pyproject.toml").read_text())
-        .get("tool", {})
-        .get("uv", {})
-    )
-    uv_scalars = [
-        f"{key} = {json.dumps(value)}"
-        for key, value in root_uv.items()
-        if not isinstance(value, (dict, list))
-    ]
-    uv_table = "[tool.uv]\n" + "\n".join(uv_scalars) + "\n" if uv_scalars else ""
-
-    backend = (
-        '[build-system]\nrequires = ["uv_build>=0.9"]\nbuild-backend = "uv_build"\n'
-    )
-    project = tmp_path / "plugin"
-    (project / "bin").mkdir(parents=True)
-    shutil.copy2(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
-    (project / "src/leaf").mkdir(parents=True)
-    (project / "src/leaf/__init__.py").write_text("")
-    (project / "src/leaf/__main__.py").write_text(
-        "import demo_dep, sys; print(demo_dep.VALUE, *sys.argv[1:])\n"
-    )
-    (project / "pyproject.toml").write_text(
-        '[project]\nname = "leaf"\nversion = "0"\nrequires-python = ">=3.12"\n'
-        'dependencies = ["demo-dep>=1"]\n'
-        f"{backend}{uv_table}"
-    )
-    (project / "uv.lock").write_text(
-        'version = 1\nrevision = 5\nrequires-python = ">=3.12"\n'
-        '[[package]]\nname = "demo-dep"\nversion = "1.0.0"\n'
-        'source = { registry = "https://pypi.org/simple" }\n'
-        '[[package]]\nname = "leaf"\nversion = "0"\n'
-        'source = { editable = "." }\n'
-        'dependencies = [{ name = "demo-dep" }]\n'
-        '[package.metadata]\nrequires-dist = [{ name = "demo-dep", specifier = ">=1" }]\n'
-    )
-
-    home = tmp_path / "home"
-    home.mkdir()
-    env = {
-        name: value for name, value in os.environ.items() if not name.startswith("UV_")
-    } | {
-        "HOME": str(home),
-        "XDG_CONFIG_HOME": str(home / ".config"),
-        "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
-        "UV_PYTHON": sys.executable,
-        "UV_PYTHON_DOWNLOADS": "never",
-        "UV_OFFLINE": "1",
-    }
-
-    # uv reads this local PEP 503 index through the host's normal index setting.
-    # Its wheel link names no upload time.
-    dependency = tmp_path / "dependency"
-    (dependency / "src/demo_dep").mkdir(parents=True)
-    (dependency / "src/demo_dep/__init__.py").write_text("VALUE = 'mirror-ok'\n")
-    (dependency / "pyproject.toml").write_text(
-        '[project]\nname = "demo-dep"\nversion = "1.0.0"\n' + backend
-    )
-    index = tmp_path / "simple"
-    package = index / "demo-dep"
-    subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", package, dependency],
-        cwd=tmp_path,
-        env=env,
-        check=True,
-    )
-    (wheel,) = package.glob("*.whl")
-    (package / "index.html").write_text(f'<a href="{wheel.name}">{wheel.name}</a>')
-
-    uv_cfg = home / ".config/uv"
-    uv_cfg.mkdir(parents=True)
-    (uv_cfg / "uv.toml").write_text(
-        f'[[index]]\nurl = "{index.as_uri()}"\ndefault = true\n'
-    )
-
-    launched = subprocess.run(
-        [project / "bin/leaf", "hello"],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert launched.returncode == 0, launched.stdout + launched.stderr
-    # Only the launcher speaks, saying what a copy's first command waits on.
-    [said] = launched.stderr.splitlines()
-    assert "first run downloads its environment" in said
-    assert launched.stdout.strip() == "mirror-ok hello"
 
 
 def test_the_payload_is_text():
@@ -3649,11 +3508,14 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     what a modified click would take, and its keyup half has no place in a table of
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
     hears a key as the user staying on the page. The text field notes whether a Return
-    typed before its editor loads held Shift, and answers no key.
+    typed before its editor loads held Shift, and answers no key. dom/native-selection.js
+    asks at each key what is selected, since a busy page is given the key before
+    `selectionchange`, and answers none.
     base/field-keys.js hands the keyboard a key pressed in Leaf's chrome at the chrome's
     root, before a page's listener on `body` hears it, and stops a field's keys at the
-    field and hands each keydown to the keyboard; it answers none. dom/focus.js reads keys as the end of a label press and as a
-    Tab's step; neither answers a command. The interaction log records keys and answers
+    field and hands each keydown to the keyboard; it answers none. dom/focus.js reads a key as the user's latest input and as a Tab's
+    step, and readings/user-place.js as naming the place they look at; none answers a
+    command. The interaction log records keys and answers
     none. A control standing over a page block, such as a code block's Copy, hands Tab
     back to its block. A span Leaf offers as a button takes a button's Enter and Space
     as their default action (lib/controls.js), on any page; the keyboard names that
@@ -3688,9 +3550,11 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "keyboard.js": 1,
         "keys.js": 1,
         "user-inputs.js": 1,
+        "native-selection.js": 1,
         "prepaint.js": 1,
         "text-field.js": 1,
-        "focus.js": 2,
+        "focus.js": 1,
+        "user-place.js": 1,
         "interaction-log.js": 1,
         "block-controls.js": 1,
         "controls.js": 1,

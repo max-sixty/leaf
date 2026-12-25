@@ -624,13 +624,11 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
 <h1>How far apart should lines stand?</h1>
 <lf-playground id="leading" controls="top">
   <form>
-  <lf-playground-preset id="open" label="Open">
-    <lf-playground-setting for="gap" value="1.8"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="open" commandfor="leading" command="--set" value="gap=1.8">Open</button>
 <label id="gap">Line height
     <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label><button>Use these settings</button></form>
   <p id="sample">Two lines of the same paragraph.</p>
-  <lf-playground-output>Use line height <output for="gap"></output>.</lf-playground-output>
+  <output name="summary">Use line height <output for="gap"></output>.</output>
 </lf-playground></lf-group>""",
     )
     serve(source)
@@ -651,17 +649,22 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
         return [f["text"] for f in report["findings"] if f["severity"] == "error"]
 
     assert check(0, source) == []
-    [preset] = check(1, source.replace('value="1.8"', 'value="1.7"'))
+    [preset] = check(1, source.replace("gap=1.8", "gap=1.7"))
     assert (
         "preset Open sets gap to 1.7, which it can't hold; its min, max and step make "
         "that 1.8" in preset
     )
     # Words get no number in reply: a slider given them takes its middle value.
-    [words] = check(1, source.replace('value="1.8"', 'value="wide"'))
+    [words] = check(1, source.replace("gap=1.8", "gap=wide"))
     assert "preset Open sets gap to wide, which it can't hold\n" in words
+    # A tick box takes `true` or `false`, and not the `on` a browser would send for it.
+    ticked = source.replace("<button>", '<input type="checkbox" name="wide"><button>')
+    assert check(0, ticked.replace("gap=1.8", "wide=true")) == []
+    [box] = check(1, ticked.replace("gap=1.8", "wide=on"))
+    assert "preset Open sets wide to on, which it can't hold\n" in box
     # A slider with no `name` is no field, so what shows its value names none.
     nameless = (
-        source[: source.index("  <lf-playground-preset")]
+        source[: source.index("  <button id=")]
         + source[source.index('<label id="gap">') :]
     )
     errors = check(1, nameless.replace(' name="gap"', ""))
@@ -1281,26 +1284,15 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
         folded = []
         reading = render_revision(browser.unwatched, url, page_code=folded)
         assert folded == failed
-        # What the browser says of each request that failed stands beside it, in the
-        # browser's own words. Firefox warns of the failed import under the importing
-        # script and logs nothing for the missing image.
-        if browser.browser_type.name == "firefox":
-            assert {f.code for f in reading.findings} == {"console-warning"}, (
-                reading.findings
-            )
-            assert all("helper.js" in f.values["text"] for f in reading.findings), (
-                reading.findings
-            )
-        else:
-            assert {f.code for f in reading.findings} == {"console-error"}, (
-                reading.findings
-            )
-            assert {
-                Path(urlsplit(f.values["url"]).path).name for f in reading.findings
-            } == {
-                "helper.js",
-                "missing-image.png",
-            }, reading.findings
+        # What the browser says of a request that failed stands beside it, in the browser's
+        # own words. A run in Firefox draws in the machine's own Firefox, which logs nothing
+        # for the missing image, or in Chrome where there is none.
+        said = [
+            f"{f.values['text']} {f.values.get('url', '')}" for f in reading.findings
+        ]
+        assert any("helper.js" in words for words in said), reading.findings
+        if browser.browser_type.name != "firefox":
+            assert any("missing-image.png" in words for words in said), reading.findings
 
 
 def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, serve):

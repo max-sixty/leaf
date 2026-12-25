@@ -5319,6 +5319,28 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         assert status == 200
         assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
 
+        # Reload without a key behind a proxy that strips its prefix (`/triage`).
+        status, _, _ = request(
+            "GET",
+            f"{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 200
+        status, _, _ = request(
+            "GET",
+            f"/triage{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 401
+
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.
         status, direct_headers, direct_body = request("GET", f"/?t={TOKEN}")

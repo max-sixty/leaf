@@ -1,7 +1,7 @@
 /* The update of a thread's view as a story (`Story`, effect/ui/testing):
    what each press asks of the owner, and what the view keeps of the quote, with no
    thread or page behind them. What the owner does with each event, and the drawing
-   itself, are the browser suite's (tests/browser/threads/). */
+   itself, are the browser suite's (tests/e2e/browser/threads/). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";

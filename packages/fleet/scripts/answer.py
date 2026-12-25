@@ -5,8 +5,8 @@
 """Answer what the user asked of Fleet's agent, and say how it stands on its row.
 
 Run as `leaf package run fleet answer.py PAGE ACTION LINE [--failed]`: PAGE is the Fleet
-page's directory, ACTION the id of the user's `launch`, `end` or `ask` action, and LINE
-the few words its row in Fleet's sidebar shows. The first answer to an action also takes
+page's directory, ACTION the id of the action that made the request, and LINE the few
+words its row in Fleet's sidebar shows. The first answer to an action also takes
 `--text`, and `--question` where the user has to do something, and opens
 the thread that holds it, as `leaf thread create` does. Later ones change the row's
 words alone, as when a launch that failed has since started, and what the agent says of
@@ -28,7 +28,6 @@ from launch import HarnessError, leaf
 from order import fetch, fleet_listing, state_file
 
 SOURCE = "fleet-answers"
-VERBS = ("launch", "end", "ask")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -37,7 +36,7 @@ def main(argv: list[str] | None = None) -> None:
         description="Answer what the user asked, and say how it stands on its row.",
     )
     parser.add_argument("page", type=Path, help="the Fleet page's directory")
-    parser.add_argument("action", help="the id of the user's launch, end or ask action")
+    parser.add_argument("action", help="the id of the action that made the request")
     parser.add_argument("line", help="how the request stands, in a few words")
     parser.add_argument(
         "--failed", action="store_true", help="the request couldn't be carried out"
@@ -54,12 +53,12 @@ def main(argv: list[str] | None = None) -> None:
         (
             event["detail"]["request"]
             for event in log
-            if event["id"] == args.action and event.get("verb") in VERBS
+            if event["id"] == args.action and "request" in event.get("detail", {})
         ),
         None,
     )
     if request is None:
-        parser.error(f"the page holds no launch, end or ask action {args.action}")
+        parser.error(f"the page holds no request {args.action}")
     url = fleet_listing(Path(page))[0]["url"]
     # Every request's answer is one value, so answers given at once take turns to read
     # it, add their own and write it back.

@@ -55,10 +55,6 @@ from leaf.log.events import logged_fragment
 from leaf.records import revisioning as revisioning_model
 from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
-from leaf.records.authored_checks.admission import (
-    check_markup,
-    message_reading,
-)
 from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
@@ -563,55 +559,6 @@ def test_a_widget_takes_the_attributes_any_element_takes():
         assert refused(attributes) == [
             ("attribute-schema", "additionalProperties", [])
         ], attributes
-
-
-def test_a_message_refuses_a_playground_preset_without_an_id(
-    tmp_path, initialized_page
-):
-    """A preset carries the id a comment on it records, since without one the comment
-    lands on the whole playground. Message markup refuses a preset without one before
-    any browser draws it, where a reply's playground otherwise reaches the user with
-    only a static check."""
-    page_dir = initialized_page(tmp_path / "page", ("playground",))
-
-    def playground(preset):
-        return (
-            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a" controls="top">'
-            '<form><input type="range" name="size" max="4" value="2" /><button>Use these settings</button></form>'
-            f"{preset}"
-            "<lf-playground-output>Use it.</lf-playground-output>"
-            "</lf-playground></lf-group>"
-        )
-
-    def preset(ident):
-        return (
-            f'<lf-playground-preset{ident} label="Loud">'
-            '<lf-playground-setting for="size" value="4"></lf-playground-setting>'
-            "</lf-playground-preset>"
-        )
-
-    def reply(markup):
-        try:
-            check_markup(
-                page_dir,
-                "reply",
-                markup,
-                [],
-                reading=message_reading(
-                    page_dir, files_model.latest_revision(page_dir)
-                ),
-            )
-        except Rejected as refused:
-            return refused.findings
-        return []
-
-    assert reply(playground(preset(' id="preset-loud"'))) == []
-    assert found(
-        reply(playground(preset(""))),
-        "attribute-schema",
-        "<lf-playground-preset>",
-        keyword="required",
-    )
 
 
 def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):

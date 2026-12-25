@@ -124,11 +124,14 @@ beside or just before the control, and optional or lengthy detail after it:
 </lf-group>
 ```
 
-On a quick-answer page, open with the question and collapse optional detail below it. On a
-dashboard, review, or comparison, place a compact decision beside the top finding, in a
-sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane
-`<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions in normal
-flow, and place per-entry questions beside their entry or claim.
+On a page that asks for one decision, ask it on the opening screen, after a line or two
+saying what you found and, where you recommend an answer, which. Show in its group the
+comparison that settles it, such as what each option does to the failing case, so the
+user can answer without scrolling. Put the working behind it, such as the diagnosis, the
+patch or the log, below, collapsed when long. A compact decision can also stay in view
+in a sticky sidebar that fits one screen without inner scrolling, or in a workspace or
+pane `<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions
+in normal flow, and place per-entry questions beside their entry or claim.
 
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the

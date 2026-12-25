@@ -699,10 +699,10 @@ IN_FORCE_PAGE = leaf_page(
   <div id="ab-card-preview">
     <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
   </div>
-  <lf-playground-output id="ab-card-instruction">Use a
+  <output name="summary" id="ab-card-instruction">Use a
     <output for="radius"></output>px corner radius and a
     <output for="tone"></output> tone.
-  </lf-playground-output>
+  </output>
 </lf-playground></lf-group>
 <lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
 <lf-table id="ab-callers" answers="Delete, Keep"><table>
@@ -758,7 +758,7 @@ ACTIONS_IN_FORCE = [
         {
             "values": {"radius": 20, "tone": "bold"},
             "changed": ["radius", "tone"],
-            "instruction": "Use a 20px corner radius and a bold tone.",
+            "says": {"summary": "Use a 20px corner radius and a bold tone."},
         },
         ANSWERED,
     ),

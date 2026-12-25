@@ -13,6 +13,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import (
     commands_ran,
+    focus,
     render_floating_panel,
     shown_window,
     thread_reading,
@@ -86,7 +87,6 @@ from render_harness import leaf_page as titled_page
 
 from browser.threads import dispatch_paste, paste_image
 from leaf.agents import thread as thread_model
-from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
@@ -910,6 +910,10 @@ def test_questions_shows_a_question_as_its_message_and_reply_comes_back(browser,
     expect(card.locator(".lf-msg")).to_have_count(1)
     expect(card.locator("li")).to_have_count(2)
     expect(card).to_contain_text("#4812 manual")
+    # The height the card holds is the whole message's.
+    held = "(c) => [parseFloat(c.style.minHeight), c.getBoundingClientRect().height]"
+    least, height = card.evaluate(held)
+    assert least == pytest.approx(height, abs=1)
 
     card.locator(".lf-fp-work-head .lf-fp-reply").click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
@@ -1147,7 +1151,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
     root = events_model.read_events(serve.page_dir)[-1]["id"]
-    page = floating(browser, url)
+    page = floating(browser, live_url(url))
     threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
@@ -1183,20 +1187,12 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
-    live = files_model.latest_revision(serve.page_dir)
-    assert live is not None
-    digest = files_model.revision_name(serve.page_dir, live).partition("-")[2]
-    append_carried_log_record(
+    stamp_page(
         serve.page_dir,
-        {
-            "kind": "activation",
-            "author": "page",
-            "revision": live + 1,
-            "activation": f"r{live + 1}-{digest}",
-            "moved": {root: None},
-        },
+        LONG_PAGE.replace("<p id='p3'>Paragraph 3.", "<p id='other'>Another."),
+        "2",
     )
-    told(page)
+    wait_for_revision(page, 2)
     expect(page.locator(".lf-fp-head .lf-fp-work-page")).to_have_count(0)
     settled(page)
     after = page.evaluate(SEATS)
@@ -7153,7 +7149,7 @@ def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_th
     field(page).click()
     dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the pasted image")
-    page.locator("body").focus()
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
@@ -7178,7 +7174,7 @@ def dictating_under_a_thread(browser, serve):
     page.wait_for_function("() => window.lfRecognizers.length === 1")
     page.evaluate(HEARD, "Keep the")
     expect(field(page)).to_have_js_property("value", "Keep the")
-    page.locator("body").focus()
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     return url, page

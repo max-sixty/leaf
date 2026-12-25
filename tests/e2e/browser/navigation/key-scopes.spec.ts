@@ -49,7 +49,9 @@ import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.t
 import {
   appendAgentReply,
   appendComment,
+  PANEL_REPLY,
   THREAD_DIFF_PAGE,
+  waitNavIdle,
 } from "../threads/support.ts";
 import {
   ADDRESSED_PAGE,
@@ -1618,6 +1620,150 @@ test("a back gesture takes the step escape would", async ({ browser, serve }) =>
   expect(await keyScopesInPage.call("browserBacks", page)).toBe(1);
 });
 
+test("android back returns from a list thread to its list and never reopens a closed panel", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(BROWSER_BACK);
+  await openPage(page, served.url);
+  const host = page.locator(PANEL);
+
+  const androidBack = async () => {
+    const before = await keyScopesInPage.call("browserBacks", page);
+    await backGestureWithBrowserBack(page);
+    await rendered(page);
+    const after = await keyScopesInPage.call("browserBacks", page);
+    if (after > before && (await page.evaluate(() => window.navigation.canGoBack))) {
+      await waitNavIdle(page);
+      await page.goBack();
+      return "traversed" as const;
+    }
+    return after > before ? ("left" as const) : ("closed" as const);
+  };
+
+  // Open Threads and tap a thread.
+  await page.locator(".lf-fp-leaf").tap();
+  await panelSettled(page, true, "threads");
+  const rows = page.locator(`${panelView("threads")} .lf-fp-thread`);
+  await expect(rows).toHaveCount(2);
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+
+  // Back #1 returns to Threads, Back #2 closes the panel, Back #3 leaves the page.
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+  expect(await androidBack()).toBe("left");
+  await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+
+  // After typing a reply and dismissing the keyboard, Back still steps straight to Threads
+  // without eating a press on the reply box, keeping the draft.
+  await page.locator(".lf-fp-leaf").tap();
+  await panelSettled(page, true, "threads");
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  await page.locator(PANEL_REPLY).tap();
+  await expect(page.locator(PANEL_REPLY)).toBeFocused();
+  await page.keyboard.type("Draft on list thread");
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+  expect(await androidBack()).toBe("left");
+  await page.locator(".lf-fp-leaf").tap();
+  await panelSettled(page, true, "threads");
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await expect(page.locator(PANEL_REPLY)).toHaveJSProperty(
+    "value",
+    "Draft on list thread",
+  );
+  // Keyboard Escape on a thread opened from Threads still closes the whole panel in one press.
+  await waitNavIdle(page);
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+
+  // Even while the earlier Threads entry still sits behind this entry, a thread opened
+  // from a page badge closes on one Back without reopening Threads.
+  const pin = page.locator('.lf-margin-marker[data-lf-kinds="comment"]').first();
+  await expect(pin).toBeVisible();
+  await pin.tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+
+  // Return to the list entry, open thread 1, resolve it (which opens thread 2), and check
+  // Back unwinds thread 2 → thread 1 → Threads → closed → leaves without reopening.
+  await waitNavIdle(page);
+  await page.goBack();
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  await rows.nth(0).tap();
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  await page.locator(".lf-fp-head .lf-resolve").tap();
+  await expect
+    .poll(() => page.evaluate(() => window.navigation.currentEntry!.index))
+    .toBe(2);
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "thread");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("traversed");
+  await panelSettled(page, true, "threads");
+  await waitNavIdle(page);
+  expect(await androidBack()).toBe("closed");
+  await panelSettled(page, false);
+  expect(await androidBack()).toBe("left");
+});
+
+test("a back gesture from a reply box puts its thread away and keeps the words", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(INLINE_PAGE, {
+    events: [anchoredComment("p", "bold text")],
+  });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(BROWSER_BACK);
+  await openPage(page, served.url);
+  const pin = page.locator('.lf-margin-marker[data-lf-kinds="comment"]').first();
+  await expect(pin).toBeVisible();
+  await pin.tap();
+  await panelSettled(page, true, "thread");
+  await page.locator(PANEL_REPLY).tap();
+  await expect(page.locator(PANEL_REPLY)).toBeFocused();
+  await page.keyboard.type("It held");
+
+  // The phone's own back has put its keyboard away before the page hears one.
+  await backGestureWithBrowserBack(page);
+  await panelSettled(page, false);
+  expect(await keyScopesInPage.call("browserBacks", page)).toBe(0);
+
+  await pin.tap();
+  await panelSettled(page, true, "thread");
+  await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "It held");
+});
+
 test("a close request takes one step at a time", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE);
   await page.addInitScript(BROWSER_BACK);
@@ -1977,18 +2123,6 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.move(middle[0], middle[1]);
   await page.mouse.down();
   expect(await currentLocationRing(page)).toBeNull();
-  await page.evaluate(() => {
-    const init: PointerEventInit = {
-      bubbles: true,
-      composed: true,
-      pointerId: 99,
-      pointerType: "touch",
-      isPrimary: true,
-      button: 0,
-    };
-    document.body.dispatchEvent(new PointerEvent("pointerdown", init));
-    dispatchEvent(new PointerEvent("pointerup", init));
-  });
   expect(await availableCommands(page)).toEqual(currentLocation);
   await expect(page.locator("#first-question-decision[data-lf-question]")).toHaveCount(
     1,

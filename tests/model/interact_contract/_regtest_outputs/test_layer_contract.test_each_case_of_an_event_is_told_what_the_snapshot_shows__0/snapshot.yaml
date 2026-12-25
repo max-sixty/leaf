@@ -1867,28 +1867,27 @@ pick on the page:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers a page question and opens a task on you. The user is usually
-        still reading and may choose again: rewriting the page around the answer
-        moves their place and can show a choice they dropped. So the answer alone
-        changes nothing else on the page except the questions answered earlier,
-        as below, and what came of it goes where they pressed before your turn ends:
-        inside a form right after its last button, and otherwise right under the
-        widget. Say what you found or changed and what is still open, but not what
-        they picked or sent, which the page already shows. Once it has led to finished
-        work outside the page, such as a fix, have the question’s heading say the
-        outcome, and correct every part that still asks for that work or shows things
-        as they were, your advice, the page’s title and opening and any patch included.
-        Work that failed or is half done still reads as open. Of the questions answered
-        on the page, keep the options and the evidence of the latest until they
-        say they are done or move on, and say whether picking another would replace
-        what you did or add to it. In the revision that reports this answer, settle
-        each one answered earlier, unless its work failed or is half done, as its
+        It answers a page question and opens a task on you. The user may still be
+        reading there and choose again, so keep the options and the evidence of
+        the question they answered last until they say they are done or move on.
+        Before your turn ends, say what came of the answer where they pressed: inside
+        a form right after its last button, and otherwise right under the widget.
+        Say what you found or changed, what is still open, and whether picking another
+        would replace what you did or add to it, but not what they picked or sent,
+        which the page already shows. In the same revision, correct every other
+        part the answer made untrue, such as advice they turned down, a plan or
+        patch drawn on another pick, and the page’s title and opening. Settle each
+        question answered earlier, unless its work failed or is half done, as its
         widget’s instructions say: `settled` on an `lf-options`, for example, folds
         it to a line that names the pick, and the user can still open it. Cut the
-        words over it to what a later reader needs. If they choose again, put the
-        question back in its heading before you start. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        words over it to what a later reader needs. Once no question holds up the
+        work, have the page open on what was agreed before you start it (`SKILL.md`,
+        "Respond to input"). Once the work is finished, have the question’s heading
+        say the outcome; work that failed or is half done still reads as open. If
+        they choose again, put the question back in its heading before you start.
+        Before work it unblocks, run `leaf task status <page> <event-id> running
+        --text "<the work>"`; always end with `leaf task status <page> <event-id>
+        done`.
 
 pick on a page with a held task:
   event:
@@ -1914,28 +1913,27 @@ pick on a page with a held task:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers a page question and opens a task on you. The user is usually
-        still reading and may choose again: rewriting the page around the answer
-        moves their place and can show a choice they dropped. So the answer alone
-        changes nothing else on the page except the questions answered earlier,
-        as below, and what came of it goes where they pressed before your turn ends:
-        inside a form right after its last button, and otherwise right under the
-        widget. Say what you found or changed and what is still open, but not what
-        they picked or sent, which the page already shows. Once it has led to finished
-        work outside the page, such as a fix, have the question’s heading say the
-        outcome, and correct every part that still asks for that work or shows things
-        as they were, your advice, the page’s title and opening and any patch included.
-        Work that failed or is half done still reads as open. Of the questions answered
-        on the page, keep the options and the evidence of the latest until they
-        say they are done or move on, and say whether picking another would replace
-        what you did or add to it. In the revision that reports this answer, settle
-        each one answered earlier, unless its work failed or is half done, as its
+        It answers a page question and opens a task on you. The user may still be
+        reading there and choose again, so keep the options and the evidence of
+        the question they answered last until they say they are done or move on.
+        Before your turn ends, say what came of the answer where they pressed: inside
+        a form right after its last button, and otherwise right under the widget.
+        Say what you found or changed, what is still open, and whether picking another
+        would replace what you did or add to it, but not what they picked or sent,
+        which the page already shows. In the same revision, correct every other
+        part the answer made untrue, such as advice they turned down, a plan or
+        patch drawn on another pick, and the page’s title and opening. Settle each
+        question answered earlier, unless its work failed or is half done, as its
         widget’s instructions say: `settled` on an `lf-options`, for example, folds
         it to a line that names the pick, and the user can still open it. Cut the
-        words over it to what a later reader needs. If they choose again, put the
-        question back in its heading before you start. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        words over it to what a later reader needs. Once no question holds up the
+        work, have the page open on what was agreed before you start it (`SKILL.md`,
+        "Respond to input"). Once the work is finished, have the question’s heading
+        say the outcome; work that failed or is half done still reads as open. If
+        they choose again, put the question back in its heading before you start.
+        Before work it unblocks, run `leaf task status <page> <event-id> running
+        --text "<the work>"`; always end with `leaf task status <page> <event-id>
+        done`.
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -2022,28 +2020,27 @@ pick a thread's open question is about:
         thread still waits on them: `leaf thread resolve <page> <message>`, the
         message being its id after `message:`. Leave one that still needs the user.
     - text: >-
-        It answers a page question and opens a task on you. The user is usually
-        still reading and may choose again: rewriting the page around the answer
-        moves their place and can show a choice they dropped. So the answer alone
-        changes nothing else on the page except the questions answered earlier,
-        as below, and what came of it goes where they pressed before your turn ends:
-        inside a form right after its last button, and otherwise right under the
-        widget. Say what you found or changed and what is still open, but not what
-        they picked or sent, which the page already shows. Once it has led to finished
-        work outside the page, such as a fix, have the question’s heading say the
-        outcome, and correct every part that still asks for that work or shows things
-        as they were, your advice, the page’s title and opening and any patch included.
-        Work that failed or is half done still reads as open. Of the questions answered
-        on the page, keep the options and the evidence of the latest until they
-        say they are done or move on, and say whether picking another would replace
-        what you did or add to it. In the revision that reports this answer, settle
-        each one answered earlier, unless its work failed or is half done, as its
+        It answers a page question and opens a task on you. The user may still be
+        reading there and choose again, so keep the options and the evidence of
+        the question they answered last until they say they are done or move on.
+        Before your turn ends, say what came of the answer where they pressed: inside
+        a form right after its last button, and otherwise right under the widget.
+        Say what you found or changed, what is still open, and whether picking another
+        would replace what you did or add to it, but not what they picked or sent,
+        which the page already shows. In the same revision, correct every other
+        part the answer made untrue, such as advice they turned down, a plan or
+        patch drawn on another pick, and the page’s title and opening. Settle each
+        question answered earlier, unless its work failed or is half done, as its
         widget’s instructions say: `settled` on an `lf-options`, for example, folds
         it to a line that names the pick, and the user can still open it. Cut the
-        words over it to what a later reader needs. If they choose again, put the
-        question back in its heading before you start. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        words over it to what a later reader needs. Once no question holds up the
+        work, have the page open on what was agreed before you start it (`SKILL.md`,
+        "Respond to input"). Once the work is finished, have the question’s heading
+        say the outcome; work that failed or is half done still reads as open. If
+        they choose again, put the question back in its heading before you start.
+        Before work it unblocks, run `leaf task status <page> <event-id> running
+        --text "<the work>"`; always end with `leaf task status <page> <event-id>
+        done`.
 
 decided suggestion:
   event:
@@ -2059,36 +2056,38 @@ decided suggestion:
     - when: {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
       text: >-
         The user decided a suggestion; `detail.outcome` says which way: `accept`
-        keeps the lf-new branch and `reject` the lf-old one. In the next revision,
-        write the kept branch in as plain prose with its ids and remove the suggestion.
+        keeps the lf-new branch and `reject` the lf-old one. The page already shows
+        it, and the user may be aiming at the next one, so while other suggestions
+        on the page wait, leave the page as it is unless something else has to change.
+        Then write each kept branch in as plain prose with its ids and remove its
+        suggestion.
     - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers a page question and opens a task on you. The user is usually
-        still reading and may choose again: rewriting the page around the answer
-        moves their place and can show a choice they dropped. So the answer alone
-        changes nothing else on the page except the questions answered earlier,
-        as below, and what came of it goes where they pressed before your turn ends:
-        inside a form right after its last button, and otherwise right under the
-        widget. Say what you found or changed and what is still open, but not what
-        they picked or sent, which the page already shows. Once it has led to finished
-        work outside the page, such as a fix, have the question’s heading say the
-        outcome, and correct every part that still asks for that work or shows things
-        as they were, your advice, the page’s title and opening and any patch included.
-        Work that failed or is half done still reads as open. Of the questions answered
-        on the page, keep the options and the evidence of the latest until they
-        say they are done or move on, and say whether picking another would replace
-        what you did or add to it. In the revision that reports this answer, settle
-        each one answered earlier, unless its work failed or is half done, as its
+        It answers a page question and opens a task on you. The user may still be
+        reading there and choose again, so keep the options and the evidence of
+        the question they answered last until they say they are done or move on.
+        Before your turn ends, say what came of the answer where they pressed: inside
+        a form right after its last button, and otherwise right under the widget.
+        Say what you found or changed, what is still open, and whether picking another
+        would replace what you did or add to it, but not what they picked or sent,
+        which the page already shows. In the same revision, correct every other
+        part the answer made untrue, such as advice they turned down, a plan or
+        patch drawn on another pick, and the page’s title and opening. Settle each
+        question answered earlier, unless its work failed or is half done, as its
         widget’s instructions say: `settled` on an `lf-options`, for example, folds
         it to a line that names the pick, and the user can still open it. Cut the
-        words over it to what a later reader needs. If they choose again, put the
-        question back in its heading before you start. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        words over it to what a later reader needs. Once no question holds up the
+        work, have the page open on what was agreed before you start it (`SKILL.md`,
+        "Respond to input"). Once the work is finished, have the question’s heading
+        say the outcome; work that failed or is half done still reads as open. If
+        they choose again, put the question back in its heading before you start.
+        Before work it unblocks, run `leaf task status <page> <event-id> running
+        --text "<the work>"`; always end with `leaf task status <page> <event-id>
+        done`.
 
 form sent on the page:
   event:
@@ -2116,28 +2115,27 @@ form sent on the page:
         ask, and have the page's opening and totals follow. What they have changed
         since they sent it stays.
     - text: >-
-        It answers a page question and opens a task on you. The user is usually
-        still reading and may choose again: rewriting the page around the answer
-        moves their place and can show a choice they dropped. So the answer alone
-        changes nothing else on the page except the questions answered earlier,
-        as below, and what came of it goes where they pressed before your turn ends:
-        inside a form right after its last button, and otherwise right under the
-        widget. Say what you found or changed and what is still open, but not what
-        they picked or sent, which the page already shows. Once it has led to finished
-        work outside the page, such as a fix, have the question’s heading say the
-        outcome, and correct every part that still asks for that work or shows things
-        as they were, your advice, the page’s title and opening and any patch included.
-        Work that failed or is half done still reads as open. Of the questions answered
-        on the page, keep the options and the evidence of the latest until they
-        say they are done or move on, and say whether picking another would replace
-        what you did or add to it. In the revision that reports this answer, settle
-        each one answered earlier, unless its work failed or is half done, as its
+        It answers a page question and opens a task on you. The user may still be
+        reading there and choose again, so keep the options and the evidence of
+        the question they answered last until they say they are done or move on.
+        Before your turn ends, say what came of the answer where they pressed: inside
+        a form right after its last button, and otherwise right under the widget.
+        Say what you found or changed, what is still open, and whether picking another
+        would replace what you did or add to it, but not what they picked or sent,
+        which the page already shows. In the same revision, correct every other
+        part the answer made untrue, such as advice they turned down, a plan or
+        patch drawn on another pick, and the page’s title and opening. Settle each
+        question answered earlier, unless its work failed or is half done, as its
         widget’s instructions say: `settled` on an `lf-options`, for example, folds
         it to a line that names the pick, and the user can still open it. Cut the
-        words over it to what a later reader needs. If they choose again, put the
-        question back in its heading before you start. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        words over it to what a later reader needs. Once no question holds up the
+        work, have the page open on what was agreed before you start it (`SKILL.md`,
+        "Respond to input"). Once the work is finished, have the question’s heading
+        say the outcome; work that failed or is half done still reads as open. If
+        they choose again, put the question back in its heading before you start.
+        Before work it unblocks, run `leaf task status <page> <event-id> running
+        --text "<the work>"`; always end with `leaf task status <page> <event-id>
+        done`.
 
 pick inside a thread:
   event:

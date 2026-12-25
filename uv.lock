@@ -14,7 +14,6 @@ resolution-markers = [
 members = [
     "leaf",
     "leaf-dev",
-    "leaf-website",
 ]
 
 [[package]]
@@ -696,7 +695,6 @@ dependencies = [
     { name = "linkify-it-py" },
     { name = "markdown-it-py" },
     { name = "mdit-py-plugins" },
-    { name = "playwright" },
     { name = "psutil" },
     { name = "pywhatwgurl" },
     { name = "referencing" },
@@ -718,7 +716,6 @@ dev = [
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "leaf-dev" },
-    { name = "leaf-website" },
     { name = "packaging" },
     { name = "pillow" },
     { name = "playwright" },
@@ -741,7 +738,6 @@ requires-dist = [
     { name = "linkify-it-py", specifier = ">=2" },
     { name = "markdown-it-py", specifier = ">=4" },
     { name = "mdit-py-plugins", specifier = ">=0.4" },
-    { name = "playwright", specifier = ">=1.64" },
     { name = "psutil", specifier = ">=6" },
     { name = "pywhatwgurl", specifier = ">=0.1.2" },
     { name = "referencing", specifier = ">=0.28.4" },
@@ -763,7 +759,6 @@ dev = [
     { name = "hypothesis", specifier = ">=6" },
     { name = "import-linter", specifier = ">=2.17" },
     { name = "leaf-dev", editable = "dev" },
-    { name = "leaf-website", editable = "worker" },
     { name = "packaging", specifier = ">=22" },
     { name = "pillow", specifier = ">=12.1" },
     { name = "playwright", specifier = ">=1.65" },
@@ -784,6 +779,7 @@ source = { editable = "dev" }
 dependencies = [
     { name = "click" },
     { name = "pillow" },
+    { name = "playwright" },
     { name = "pyyaml" },
     { name = "selenium" },
 ]
@@ -792,20 +788,10 @@ dependencies = [
 requires-dist = [
     { name = "click", specifier = ">=8" },
     { name = "pillow", specifier = ">=12.1" },
+    { name = "playwright", specifier = ">=1.65" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "selenium", specifier = ">=4.51" },
 ]
-
-[[package]]
-name = "leaf-website"
-version = "0"
-source = { editable = "worker" }
-dependencies = [
-    { name = "leaf" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "leaf", editable = "." }]
 
 [[package]]
 name = "linkify-it-py"

@@ -275,6 +275,44 @@ test(
 );
 
 test(
+  "a drawing on an Arabic page looks as it does elsewhere",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const drawings = (dir: string) => `<section dir="${dir}" id="${dir}">
+<lf-chart id="${dir}-chart"><pre>{ariaLabel: "Errors", marginLeft: 100, color: {legend: true},
+  marks: [Plot.barX([{team: "الفواتير", n: 12}, {team: "الحسابات", n: 42}], {x: "n", y: "team", fill: "team"})]}</pre></lf-chart>
+<lf-diagram id="${dir}-diagram"><pre>
+xychart-beta horizontal
+  x-axis ["الفواتير", "الحسابات"]
+  bar [12, 42]
+</pre></lf-diagram>
+<svg class="lf-drawing" viewBox="0 0 300 40"><text x="20" y="25">نسخ كامل.</text></svg></section>`;
+    const served = await serve(
+      leafPage("Drawings", `${drawings("ltr")}${drawings("rtl")}`),
+      { packages: ["diagram"] },
+    );
+    await openPage(page, served.url);
+
+    /** Where each word of a section's drawings stands across its drawing. */
+    const places = (dir: string) =>
+      page.locator(`#${dir} :is(svg text, [class$="-swatch"])`).evaluateAll((words) =>
+        words.map((word) => {
+          const drawing = word.closest("lf-chart, svg")!.getBoundingClientRect();
+          const across = word.getBoundingClientRect().left - drawing.left;
+          return [word.textContent, Math.round(across)] as const;
+        }),
+      );
+    const elsewhere = await places("ltr");
+    const words = elsewhere.map(([said]) => said);
+    expect(words.filter((said) => said === "الفواتير")).toHaveLength(3);
+    expect(words).toContain("نسخ كامل.");
+    expect(await places("rtl")).toEqual(elsewhere);
+    const sketched = page.locator("#rtl svg.lf-drawing text");
+    expect(await sketched.evaluate(readsDirection, "نسخ كامل.")).toBe("rtl");
+  },
+);
+
+test(
   "a widget's line starts where its words do, and a boxed label keeps its direction",
   ALL_ENGINES,
   async ({ browser, serve }) => {
@@ -321,6 +359,83 @@ test(
       expect(
         await page.locator(".lf-filter-trigger").evaluate(readsDirection, label),
       ).toBe("rtl");
+    });
+  },
+);
+
+test(
+  "words quoted from an Arabic page keep their beginning and their side",
+  ALL_ENGINES,
+  async ({ browser, serve }) => {
+    const heading = "خطة الترحيل";
+    const ts = "2026-06-01T10:00:00Z";
+    const about = { kind: "comment", author: "user", revision: 1, ts } as const;
+    const served = await serve(
+      leafPage(heading, `<h1>${heading}</h1><p id="lede">${LONG}</p>`).replace(
+        '<html lang="en">',
+        '<html lang="ar" dir="rtl">',
+      ),
+      {
+        events: [
+          {
+            ...about,
+            id: "q",
+            text: `${LONG}\n\n> ${LONG}`,
+            anchor: { element: "lede", quote: LONG },
+          },
+        ],
+      },
+    );
+    const page = await openPage(
+      await browser.newPage({ locale: "ar-EG", viewport: { width: 390, height: 760 } }),
+      served.url,
+    );
+    const panel = page.locator(".lf-floating-panel");
+    await test.step("words selected on the page", async () => {
+      await page.evaluate(() =>
+        getSelection()!.selectAllChildren(document.querySelector("#lede")!),
+      );
+      const words = panel.locator(".lf-compose-placeholder-words");
+      const quoted = LONG.slice(0, 38);
+      await expect(words).toContainText(`“${quoted}`);
+      expect(await words.evaluate(cutsItsEnd, quoted)).toEqual([true, false]);
+      await page.evaluate(() => getSelection()!.removeAllRanges());
+    });
+
+    await test.step("the thread's quote, its place and a message's quote", async () => {
+      const thread = await openPanelThread(page, "q");
+      const sides = await thread.evaluate((node) =>
+        [".lf-thread-quote", ".lf-msg-body blockquote"].map((selector) => {
+          const { borderLeftWidth, borderRightWidth } = getComputedStyle(
+            node.querySelector(selector)!,
+          );
+          return [parseFloat(borderLeftWidth) > 0, parseFloat(borderRightWidth) > 0];
+        }),
+      );
+      expect(sides).toEqual([
+        [false, true],
+        [false, true],
+      ]);
+      expect(
+        await thread.locator(".lf-quote-label").evaluate((node) => {
+          const [label, head] = [node, node.parentElement!].map((each) =>
+            each.getBoundingClientRect(),
+          );
+          return head!.right - label!.right;
+        }),
+      ).toBeLessThan(1);
+      // The day, then the time, read from the right.
+      expect(
+        await thread
+          .locator("time[data-lf-clock]")
+          .first()
+          .evaluate((node) => {
+            const [day, time] = [...node.children].map((each) =>
+              each.getBoundingClientRect(),
+            );
+            return day!.left > time!.left;
+          }),
+      ).toBe(true);
     });
   },
 );

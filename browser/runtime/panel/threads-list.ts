@@ -183,11 +183,14 @@ export const threadsListView = <Msg>(
   const threadRow = (row: ThreadRow, asOption = combobox) =>
     h.lazy(ThreadRowView, row, asOption, asOption && row.key === selectedKey);
   const emptyEl =
-    open.length || held || (searched && drafts.length) || !inventoried
+    open.length || (searched && drafts.length) || !inventoried
       ? null
       : h.p
           .key("empty")
           .class("lf-rows-empty")
+          // Unsaid under a notice that holds a row, its room kept so the news arriving
+          // moves nothing.
+          .style({ visibility: held ? "hidden" : undefined })
           .children(searched ? "Nothing matches." : `${NO_OPEN_THREADS}.`);
   const phaseEl = inventoried
     ? null

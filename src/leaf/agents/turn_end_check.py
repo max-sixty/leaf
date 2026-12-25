@@ -83,7 +83,7 @@ from leaf.base.sessions import session_lock_path, session_record
 from leaf.base.state import flocked
 
 # What the fork is asked, kept beside this module rather than in the shipped skill.
-REFERENCE = Path(__file__).with_name("turn-end-check.md")
+REFERENCE = Path(__file__).parents[3] / "server" / "agents" / "turn-end-check.md"
 # The agent's guidance that the fork judges asks by, each a paragraph named by its
 # reference and its opening words: what goes in Questions, and which action asks for
 # permission and which is a step.

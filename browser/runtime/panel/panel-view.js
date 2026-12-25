@@ -41,6 +41,7 @@ import {
   Resolution,
   nextUnreadView,
   headNewsView,
+  threadNavView,
 } from "../records/thread/thread-head.js";
 import {
   Command,
@@ -68,13 +69,13 @@ import { latestOffered,                      } from "../features/version-picker.
 import { asSearchField } from "../dom/control-labels.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
+import { fitsWhole, scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
 import {
   focusDestination,
   focusLost,
   focused,
-  getLastLocation,
+  lastPlace,
   onCurrentLocation,
 } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
@@ -160,6 +161,7 @@ import {
   ShowNews,
   ShowThreadOnPage,
   ShowVersion,
+  StepThread,
   TakeLatest,
   ToggleExpand,
   ToggleFind,
@@ -522,22 +524,34 @@ const readyLine = (h   , ready        ) =>
     .class("lf-fp-ready")
     .children(
       h.span.attr("data-lf-voice", "leaf").children(ready),
-      actionPress(
-        h,
-        "inline",
-        "lf-compose-press",
-        undefined,
-        { key: "latest" },
-        (press) =>
-          press
-            .attr("data-lf-control", "")
-            .attr("tabindex", "-1")
-            .on("mousedown", () => undefined, keepsFocus)
-            .on("click", FloatingPanelMessage.PressedReady())
-            .onMount(StandsWhereTheUserIs({}))
-            .children(actionName("open-latest")),
-      ),
+      linePress(h, "open-latest", FloatingPanelMessage.PressedReady()),
     );
+// An error the panel says over the field's words (transport/errors.js, `lineError`),
+// whose words go where its press does.
+const errorLine = (
+  h   ,
+  { id, words, action }                                                      ,
+) =>
+  h.span
+    .key("error")
+    .class("lf-fp-ready lf-fp-error-line")
+    .children(
+      h.span
+        .attr("data-lf-voice", "leaf")
+        .on("click", FloatingPanelMessage.PressedError({ id }))
+        .children(words),
+      action && linePress(h, action, FloatingPanelMessage.PressedError({ id })),
+    );
+const linePress = (h   , action        , pressed                      ) =>
+  actionPress(h, "inline", "lf-compose-press", undefined, { key: action }, (press) =>
+    press
+      .attr("data-lf-control", "")
+      .attr("tabindex", "-1")
+      .on("mousedown", () => undefined, keepsFocus)
+      .on("click", pressed)
+      .onMount(StandsWhereTheUserIs({}))
+      .children(actionName(action)),
+  );
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -731,13 +745,22 @@ const panelPressed =
     return undefined;
   };
 
+// What the user is using in `view`: its message, where that fits, as one being edited
+// does with its Save, or the control alone.
+const inUse = (view             ) => {
+  const control = view.querySelector(":focus");
+  const message = control?.closest(".lf-msg");
+  return message && fitsWhole(message) ? message : control;
+};
+
 // The open view standing, from its mount until it goes: it stands for the opening it
 // shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in
 // the draw that puts it up (`beforeCommit`), and declares the open thread's parts as its
 // own (thread.js, `declareView`). A thread's view stands on its foot, beside the field,
 // and keeps what stands there as the room the box gives it changes, read back or not
-// (dom/scrolling.js, `keepFoot`). Where the box reaches the window's top, a line the
-// field gains takes its room from the view rather than carrying the view up, so the view
+// (dom/scrolling.js, `keepFoot`), as far as that leaves in sight what the user is using
+// in the view, such as a message they edit. Where the box reaches the window's top, a
+// line the field gains takes its room from the view rather than carrying the view up, so the view
 // gives way at its top and its words move up with the field, as they do while the box
 // has room. The user asked for this over the view keeping its scroll and giving way at
 // its foot, which lets a long reply cover the agent's last line.
@@ -749,7 +772,7 @@ export const PresentView = Mount.make(
       Effect.sync(() => {
         const unstand = standView(opening, route);
         declareView(view);
-        const unkeep = route === "thread" ? keepFoot(view) : null;
+        const unkeep = route === "thread" ? keepFoot(view, () => inUse(view)) : null;
         return () => {
           unkeep?.();
           unstand();
@@ -824,7 +847,7 @@ export const PanelWalk = Mount.make(
       // that landing rather than lending it to a row the user won't land on.
       const droppedFromStop = () => {
         if (stopKey === undefined || !focusLost(readAtom)) return false;
-        const last = getLastLocation();
+        const last = lastPlace().node;
         return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
       };
       const syncRove = (walkTo               , defaultAtKey               ) => {
@@ -1070,6 +1093,11 @@ const headView = (
                   controls?.unread ?? null,
                   FloatingPanelMessage.PressedNextUnread({ thread: thread.key }),
                   `unread:${thread.key}`,
+                )
+              : null,
+            thread
+              ? threadNavView(h, thread.place, (delta) =>
+                  FloatingPanelMessage.PressedStepThread({ delta }),
                 )
               : null,
             onPage
@@ -2041,6 +2069,7 @@ export const FloatingPanelView = (
       PressedBack: ($) => $.run(GoBack.make()),
       PressedClose: ($) => $.run(ClosePanel.make()),
       PressedShowOnPage: ($) => $.run(ShowThreadOnPage.make()),
+      PressedStepThread: ($, { delta }) => $.run(StepThread.make({ delta })),
       PressedNextUnread: ($, { thread }) => $.run(NextUnread.make({ thread })),
       PressedNews: ($, { thread }) => $.run(ShowNews.make({ thread })),
       OfferedUnread: ($) => $.run(OfferUnread.make()),
@@ -2303,6 +2332,7 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
+                      boxes?.error ? errorLine(h, boxes.error) : null,
                       boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")

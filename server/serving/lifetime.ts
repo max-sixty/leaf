@@ -1,0 +1,199 @@
+/**
+ * Server lifetime supervision (`watchServiceLifetime`), page scope keying, and
+ * diagnostic fault/exit recording backed by canonical `@1` `PageServices`.
+ */
+import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
+import { Claims } from "../agents/claims";
+import { FileLock } from "../platform/file-lock";
+import { SERVING_LOCK } from "../platform/leases";
+import { errorMessage } from "../platform/refusals";
+import { appendObservations } from "../records/observations";
+import { canonicalPath, initialized } from "../storage/files";
+import { pageKeyOfCanonical } from "../storage/state-home";
+import { PageServices } from "./service-record";
+
+const ORPHAN_GRACE_MS = 1_000;
+
+/** Page scope cookie/localStorage key `<page-key[:16]>/`. */
+export const pageScope = (canonicalPageDir: string): string =>
+  `${pageKeyOfCanonical(canonicalPageDir).slice(0, 16)}/`;
+
+const faultDetail = (error: unknown): string => {
+  const message = errorMessage(error);
+  const stack = error instanceof Error ? (error.stack ?? "") : "";
+  const raw = stack.includes(message) ? stack : `${message}\n${stack}`;
+  return raw.slice(0, 1000).trim();
+};
+
+/**
+ * Record a deduplicated server fault observation in `observations.jsonl`
+ * without blocking on the trace lock.
+ */
+export const noteServerFault = Effect.fn("lifetime.noteServerFault")(function* (
+  pageDir: string,
+  kind: string,
+  error: unknown,
+  lastDetail: string | null,
+  extra?: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<
+  string | null,
+  never,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const detail = faultDetail(error);
+  if (detail === lastDetail) return lastDetail;
+  const hasLog = yield* initialized(pageDir).pipe(Effect.orElseSucceed(() => false));
+  if (!hasLog) return detail;
+  const errorName =
+    error instanceof Error
+      ? error.name
+      : typeof error === "object" && error !== null
+        ? "Error"
+        : typeof error;
+  const wrote = yield* appendObservations(
+    pageDir,
+    [
+      {
+        source: "server",
+        type: kind,
+        error: errorName,
+        detail,
+        ...(extra ?? {}),
+      },
+    ],
+    { wait: false },
+  ).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
+  return wrote ? detail : lastDetail;
+});
+
+/** Record a non-blocking `server_exit` observation. */
+export const recordServerExit = Effect.fn("lifetime.recordServerExit")(function* (
+  pageDir: string,
+  status: number,
+  reason: string,
+  detail?: string,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  const hasLog = yield* initialized(pageDir).pipe(Effect.orElseSucceed(() => false));
+  if (!hasLog) return;
+  yield* appendObservations(
+    pageDir,
+    [
+      {
+        source: "server",
+        type: "server_exit",
+        status,
+        reason,
+        ...(detail !== undefined && detail.length > 0 ? { detail } : {}),
+      },
+    ],
+    { wait: false },
+  ).pipe(Effect.ignore);
+});
+
+export type ServiceEndReason = "stopped" | "replaced" | "orphaned";
+
+/**
+ * Supervise `service@15.json` desired state and session ownership from inside
+ * the serving process. Resolves with the reason that ended the server once it
+ * should stop.
+ */
+export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
+  function* (
+    pageDir: string,
+    serverId: string,
+    options?: {
+      readonly pollMs?: number | undefined;
+      readonly orphanGraceMs?: number | undefined;
+    },
+  ): Effect.fn.Return<
+    ServiceEndReason,
+    never,
+    Scope.Scope | FileSystem.FileSystem | Path.Path | FileLock | PageServices | Claims
+  > {
+    const scope = yield* Scope.Scope;
+    const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
+    const pageServices = yield* PageServices;
+    const claims = yield* Claims;
+    const canonicalDir = yield* canonicalPath(pageDir).pipe(
+      Effect.orElseSucceed(() => pageDir),
+    );
+    const pollMs = options?.pollMs ?? 1_000;
+    const orphanGraceMs = options?.orphanGraceMs ?? ORPHAN_GRACE_MS;
+
+    let orphanedAtMs: number | null = null;
+    let lastError: string | null = null;
+
+    while (true) {
+      let delayMs = pollMs;
+      const check = yield* Effect.gen(function* () {
+        const service = yield* pageServices.readService(canonicalDir);
+        if (service === undefined || !service.enabled) {
+          return "stopped" as const;
+        }
+        if (service.serverId !== serverId) {
+          return "replaced" as const;
+        }
+        if (service.lifetime === "persistent") {
+          delayMs = pollMs * 2;
+          orphanedAtMs = null;
+          return null;
+        }
+        const held = (yield* claims.holder(canonicalDir)) !== null;
+        if (held) {
+          orphanedAtMs = null;
+          return null;
+        }
+        const nowMs = yield* Clock.currentTimeMillis;
+        if (orphanedAtMs === null) {
+          orphanedAtMs = nowMs;
+          return null;
+        }
+        if (nowMs - orphanedAtMs >= orphanGraceMs) {
+          const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
+          // Hold `serving.lock` into the server's Scope once orphan status is confirmed,
+          // so no start reads the server as running before it stops naming itself.
+          const lockScope = yield* Scope.make();
+          const acquired = yield* fileLock
+            .acquire(servingLockPath, { deadline: "0 millis" })
+            .pipe(
+              Scope.provide(lockScope),
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
+          if (acquired) {
+            const stillUnheld = yield* claims.holder(canonicalDir).pipe(
+              Effect.map((holder) => holder === null),
+              Effect.onError(() => Scope.close(lockScope, Exit.void)),
+            );
+            if (stillUnheld) {
+              yield* Scope.addFinalizer(scope, Scope.close(lockScope, Exit.void));
+              return "orphaned" as const;
+            }
+            yield* Scope.close(lockScope, Exit.void);
+          } else {
+            yield* Scope.close(lockScope, Exit.void);
+          }
+        }
+        return null;
+      }).pipe(Effect.result);
+
+      if (check._tag === "Success") {
+        lastError = null;
+        if (check.success !== null) return check.success;
+      } else {
+        lastError = yield* noteServerFault(
+          canonicalDir,
+          "lifetime_check_failed",
+          check.failure,
+          lastError,
+        );
+      }
+
+      yield* Effect.sleep(Duration.millis(delayMs));
+    }
+  },
+);

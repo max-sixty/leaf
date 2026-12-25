@@ -164,16 +164,16 @@ import {
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
 import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
-import { entryInputCount } from "../dom/user-inputs.js";
+import { entryInputCount, inputCount } from "../dom/user-inputs.js";
 import {
   focusDestination,
   focused,
-  onCurrentLocation,
-  onPressTurn,
+  shownFocusAtom,
   resumePress,
   visibleFocus,
 } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
@@ -656,6 +656,18 @@ export function pushEntry(url: string | URL | null | undefined, state: unknown =
   write("pushState", state, named(url));
 }
 
+const entryMoved = window.navigation
+  ? eventInvalidation(window.navigation, "currententrychange")
+  : null;
+
+/** Earlier history entries, from the one just behind back to the start. */
+export function earlierEntries(get: AtomRead) {
+  const current = window.navigation?.currentEntry;
+  if (!entryMoved || !current) return [];
+  get(entryMoved);
+  return window.navigation.entries().slice(0, current.index).reverse();
+}
+
 // A rename renames the entry the user is on, at `url`, or at its own address where
 // `url` is absent. One asked for while a navigation is under way waits for it to end,
 // since a history write aborts the navigation in Chromium and Firefox alike, and a
@@ -756,7 +768,7 @@ function prepareEntry() {
 // Travel's departure transaction, the one rule for whether a route that travels is a
 // Back step: it is where it moves the page, or lands the user on a stop they weren't
 // on, which is where its arrival puts focus on something the user's focus wasn't in
-// (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
+// (records/walks.js). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
 // screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,
@@ -1050,8 +1062,7 @@ export function mountHistory({
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
   showed = (window.lfCheckpoint.arrived as EntryRecord | null)?.shown ?? false;
   const readShown = () => nextRender(focusShows);
-  onCurrentLocation(readShown);
-  onPressTurn(readShown);
+  documentRuntime.registry.subscribe(shownFocusAtom, readShown);
   addEventListener("focus", readShown);
   readCheckpoint = () => {
     const record = readRecord(place);
@@ -1199,10 +1210,15 @@ export function mountHistory({
     // change, and still a navigation step: its target may have been shut since.
     if (event.formData || !(hashChange || event.sourceElement)) return;
     // Travel goes once the browser has followed the link, moving the page and focus, and
-    // the page has heard it, unless the page cancelled it or answered by moving on.
+    // the page has heard it, unless the page cancelled it or answered by moving on, or
+    // the user has acted since.
+    const followedAt = inputCount();
     const land = () => {
       const arrive =
-        !event.defaultPrevented && location.href === url.href && followFragment(url);
+        !event.defaultPrevented &&
+        location.href === url.href &&
+        inputCount() === followedAt &&
+        followFragment(url);
       if (arrive) void arrive();
     };
     // No `hashchange` comes of a link the page handles itself, so the next one heard may

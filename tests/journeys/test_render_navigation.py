@@ -469,7 +469,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
     page.get_by_role("button", name="Close Keyboard shortcuts").click()
-    page.locator("body").focus()
+    focus.release_focus(page)
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
     comment.click()
@@ -559,7 +559,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.keyboard.press("1")
     expect(note).to_be_focused()
 
-    page.locator("body").focus()
+    focus.release_focus(page)
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
     reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
@@ -1627,7 +1627,12 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     # margin's rail, which the browser reveals. The card stands right after the rail,
     # so the next Tab goes into it.
     page.locator("h1").hover()
-    page.mouse.wheel(0, 20000)
+    page.mouse.wheel(
+        0,
+        page.evaluate(
+            "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
+        ),
+    )
     page.wait_for_function(f"() => !({shown})()")
     scroll_settled(page)
     page.keyboard.press("Tab")

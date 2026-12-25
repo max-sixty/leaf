@@ -25,19 +25,23 @@ from interact_support import (
 from interact_support import (
     append_carried_log_record as append_event,
 )
+from journeys.website_server._support import get, write_manifest
 from playwright.sync_api import BrowserContext, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
-from process.website_server import (  # noqa: F401
-    _no_harness_outlives_its_test_fixture,
-    accept_in_turn,
-    get,
-    write_manifest,
-)
 
+from leaf.agents.codex import prepare_codex_delivery, record_taken
+from leaf.agents.thread import fail_answer
 from leaf.base.event_reader import read_events
 from leaf.base.files import revision_name
-from leaf.base.sessions import session_record
+from leaf.base.harnesses.base import EmbeddedHarness
+from leaf.base.sessions import (
+    close_session_turn,
+    session_record,
+    start_session_turn,
+    turn_open,
+)
 from leaf.serving.served_state.page import tab_events
+from leaf.serving.served_state.service import PageStateService
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.journey import _journey as journey
@@ -46,7 +50,6 @@ from leaf_dev.commands.journey import run as journey_run
 from leaf_dev.commands.site import previews as refresh_previews
 from leaf_dev.commands.site import verify as verify_site
 from leaf_dev.reply_phases import turn_phases
-from leaf_website import server as website_server
 
 
 class _Read:
@@ -719,7 +722,7 @@ def test_a_missing_publication_reports_the_real_source_validation_reading(
     page_dir, invalid_source
 ):
     """A success reply cannot hide a rejected source or an unchanged valid one."""
-    state_service = website_server.PageStateService(page_dir)
+    state_service = PageStateService(page_dir)
     revision = state_service.page_state()["active"]["revision"]
     comment = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "Change the heading"}
@@ -864,11 +867,17 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    prepared = website_server.prepare_codex_delivery(
+    prepared = prepare_codex_delivery(
         page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
+        EmbeddedHarness(
+            session="hosted-thread", agent=website.WEBSITE_AGENT, pid=os.getpid()
+        ),
     )
-    accept_in_turn(prepared, "hosted-thread")
+    assert start_session_turn(
+        "hosted-thread", "app-server-turn", session_record("hosted-thread")
+    )
+    assert turn_open(session_record("hosted-thread"), "app-server-turn")
+    assert record_taken(prepared.payload, "hosted-thread", "app-server-turn")
 
     handling = page_state(page_dir)
     assert handling["activity"]["state"] == "running"
@@ -876,10 +885,9 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
     # Another page's comment is not this gate's turn, whatever this page is doing.
     assert not journey.still_answering(handling, "another-event")
 
-    website_server.WebsiteCodexHarness("codex")._finish_turn(
-        page_dir,
+    assert close_session_turn(
         "hosted-thread",
-        {"id": "app-server-turn", "status": "completed", "error": None},
+        "app-server-turn",
         expected=session_record("hosted-thread"),
     )
 
@@ -913,12 +921,17 @@ def test_the_deploy_gate_reads_a_durable_harness_failure(page_dir):
     from leaf.records.event_contracts import event_record_error
     from leaf.source.vocabulary import load_registry
 
-    harness = website_server.WebsiteCodexHarness("codex")
     comment = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    reply = harness.failure_answer(page_dir, comment["id"], "startup_failed")
+    reply = fail_answer(
+        page_dir,
+        comment["id"],
+        "startup_failed",
+        website.FAILURE_ANSWERS["startup_failed"],
+        attempt=f"website-agent-{comment['id']}",
+    )
     replies = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert reply is not None
     assert [event["id"] for event in replies] == [reply["id"]]
@@ -927,7 +940,6 @@ def test_the_deploy_gate_reads_a_durable_harness_failure(page_dir):
     assert journey.turn_failed(replies)
     assert journey.deployment_answer(replies, comment["id"]) is None
     assert not owed_answers(page_dir)
-    assert harness.attach(page_dir, comment["id"]) is None
 
 
 def test_the_deploy_gate_stops_on_the_first_failure():
@@ -955,7 +967,7 @@ def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
     root = {"kind": "comment", "author": "user", "id": "root"}
     for text in (
         "deployment verified",
-        *website_server.FAILURE_ANSWERS.values(),
+        *website.FAILURE_ANSWERS.values(),
         # Wordings this adapter has already written into pages that outlive it.
         "I couldn’t generate a reply just now. Please send a new message to try again.",
         "I finished without posting a reply. Please send a new message to try again.",
@@ -1506,7 +1518,8 @@ def test_a_reload_that_never_presented_is_told_apart_from_a_stale_answer(
 def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     page_dir, tmp_path, monkeypatch
 ):
-    """Run the exact container fixture through its real admission API."""
+    """Run the exact container fixture against a real server, with only the standard
+    library to import, as in the container."""
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="heat-first">').replace(
             'id="backfill-first"', 'id="heat-opt-window"'
@@ -1517,18 +1530,32 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/examples/heat-loss": ("page", "example")})
     monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
-    result = subprocess.run(
-        [sys.executable, "-c", verify_site.SAVED_STATE_FIXTURE],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-    )
+    log = tmp_path / "server.log"
+    with (
+        website.logged(log) as output,
+        website.serving(
+            [*website.serve_site(), "--port", "0"],
+            output,
+            lambda: website.ready_origin(log, "container_http_ready", "/health"),
+            STATED_TIMEOUT,
+        ) as origin,
+    ):
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", verify_site.saved_state_fixture(origin)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+        )
     assert result.returncode == 0, result.stderr
     seeded = json.loads(result.stdout)
     events = {event["id"]: event for event in read_events(private)}
     assert events[seeded["choice"]]["detail"]["value"] == ["heat-opt-window"]
     assert events[seeded["comment"]]["text"] == "Saved before the container stopped."
+    # The site answers the choice in words on the page, which goes live as another revision
+    assert seeded["revision"] == max(
+        event["revision"] for event in events.values() if event["kind"] == "activation"
+    )
     assert seeded["revision_name"] == (
         revision_name(private, seeded["revision"]) + ".html"
     )

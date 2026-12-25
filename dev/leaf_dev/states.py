@@ -2,15 +2,14 @@
 
 A state is one surface: a page, by the name `leaf-dev probe` also takes
 (`named_source`), and the input that brings a fresh tab there (`State.drive`, none for
-the page as it loads). `STATES` holds a state at rest for each page the corpus
-composes, named after its file (`corpus.sources`), and the surfaces a user reaches by
-acting. Where a change touches a surface no state reaches, add one state for it, never
-one per size, scheme or pointer: `--viewport`, `--scheme` and `--touch` choose those
-for every state a run opens, in stills and probe alike, and a surface laid out
-differently on a phone is still one state. A state names its own window only where
-its surface appears in no other, such as a card in a short window or the floating
-panel's view of a thread on a phone; `--viewport` replaces it, and `--touch` or
-`--no-touch` sets its pointer (`browser.chosen_window`).
+the page as it loads). `STATES` holds a state at rest for each authored page, named
+after its file, and the surfaces a user reaches by acting. Where a change touches a
+surface no state reaches, add one state for it, never one per size, scheme or pointer:
+`--viewport`, `--scheme` and `--touch` choose those for every state a run opens, in
+stills and probe alike, and a surface laid out differently on a phone is still one
+state. A state names its own window only where its surface appears in no other, such as a
+card in a short window or the floating panel's view of a thread on a phone; `--viewport`
+replaces it, and `--touch` or `--no-touch` sets its pointer (`browser.chosen_window`).
 A state may name a region whose before/after bounds frame stills' comparison,
 retaining related controls without shrinking their details behind unrelated viewport
 changes.
@@ -45,7 +44,7 @@ from leaf_dev.browser import (
     ticked,
     unfold_row,
 )
-from leaf_dev.corpus import sources as corpus_sources
+from leaf_dev.example_data import authored_sources
 from leaf_dev.in_page import raised_errors, state_drives, threads_in_panel
 from leaf_dev.serving import PageClient, served_page
 
@@ -5377,6 +5376,6 @@ STATES = (
     State("sort-pane", "rust-sort", pane_focused),
     State("sort-aim-cut", "rust-sort", aim_cut_by_pane),
     State("sort-design-label-cut", "rust-sort", design_label_cut_by_pane),
-    # Each page the corpus composes, as it loads, named after its file.
-    *(State(source.stem, source.stem) for source in corpus_sources()),
+    # Each authored page as it loads, named after its file.
+    *(State(source.stem, source.stem) for source in authored_sources()),
 )

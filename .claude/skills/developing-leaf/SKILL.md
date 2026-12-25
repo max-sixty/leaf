@@ -93,7 +93,7 @@ module header give its options.
   and each geometry fault the change adds, such as a focus ring that a clip cuts. Fix
   those faults before handoff. A change that moves a rule to another sheet, layer or
   selector can affect any page, so read the style lists as well as the crops: the
-  catalogue has a state for every page the corpus composes. Where no state reaches a
+  catalogue has a state for every authored page. Where no state reaches a
   surface the change touches, add one to `STATES` (`dev/leaf_dev/states.py`).
 - **A command for one surface**, such as `placement cards` for where thread cards
   stand, runs that surface through every case in a list it keeps. `leaf-dev --help`

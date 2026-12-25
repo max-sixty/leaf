@@ -89,6 +89,26 @@ from leaf.records.tasks import TaskReading, update_task
 from leaf.source.registry.kernel import verb_writers
 
 
+def _users_actions(work) -> list[tuple[dict, dict]]:
+    """The user's actions in force on `work`'s page and in its threads (a
+    `WorkReading`), each with its verb's declaration, less those not sent yet."""
+    page = work.page
+    return [
+        (source, spec)
+        for projection in ([page.projection] if page is not None else [])
+        + [work.thread.projection]
+        for source, spec in projection.actions.values()
+        if source["author"] == "user" and not unsent(source)
+    ]
+
+
+def requests(work) -> list[dict]:
+    """The presses that ask the agent to act and owe no answer for it, of `work` (a
+    `WorkReading`): the user's action in force at each place whose verb declares
+    `attention`, whether or not the agent has heard of it."""
+    return [source for source, spec in _users_actions(work) if spec.get("attention")]
+
+
 def attention_reading(readings) -> dict:
     """The questions, requests and work in hand an update can change.
 
@@ -104,7 +124,6 @@ def attention_reading(readings) -> dict:
     is never part of work in hand.
     """
     work = readings.work
-    page = work.page
     thread = work.thread
     workflows = work.workflows
     in_hand = [
@@ -114,15 +133,9 @@ def attention_reading(readings) -> dict:
         for task in work.log.open_own_tasks
         if task["source"]["subject"]["kind"] != "page"
     ]
-    inputs = [
-        (source, spec)
-        for projection in ([page.projection] if page is not None else [])
-        + [thread.projection]
-        for source, spec in projection.actions.values()
-        if source["author"] == "user" and not unsent(source)
-    ]
+    inputs = _users_actions(work)
     return {
-        "requests": [source["id"] for source, spec in inputs if spec.get("attention")],
+        "requests": [source["id"] for source in requests(work)],
         "questions": [
             item["id"]
             for item in work.questions["unanswered"]

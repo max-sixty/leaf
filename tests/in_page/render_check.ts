@@ -318,6 +318,16 @@ export function focusInThread(): "reply" | "card" | null {
   return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? "reply" : "card";
 }
 
+/** The thread the focus stands in, by its logged id and whether the page or the chrome
+ *  draws it, or null outside every thread. */
+export function focusedThread(): string | null {
+  const at = focused(readAtom);
+  const thread = at && closestAcross(at, THREAD);
+  if (!thread) return null;
+  const by = thread.matches("[data-lf-thread-view]") ? "chrome" : "page";
+  return `${thread.getAttribute("data-lf-thread")} in the ${by}`;
+}
+
 /** Whether the render driver has marked a rendering turn it asked for presented by the
  *  time an IntersectionObserver that turn delivers to runs (`requestFrame`,
  *  `framePresented`, src/leaf/source/render-probes/driver.js). */

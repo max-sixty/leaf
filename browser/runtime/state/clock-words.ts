@@ -1,6 +1,6 @@
 /* The clock time behind an age or a time, as the tooltip of the element that shows it
    (lib/tooltip.js, the one face): resting the pointer on it, or a step onto it, as Go-to
-   makes to an age (panel/page-keys/go-to-sequence.js, `pageAges`), shows when it was.
+   makes to an age (panel/page-keys/go-to-targets.ts, `pageAges`), shows when it was.
 
    The kit's tooltip stands on a button or a link alone, and a time is neither, so this
    hears the aim with `aims` and places the face as a widget does for a place of its own.

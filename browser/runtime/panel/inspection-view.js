@@ -27,17 +27,6 @@ const rectangle = ({
  ) => ({ x, y, width, height });
 
 
-let loadingReading                             = null;
-
-// Load `/probes/view.js` only when About opens; retry on the next opening if a fetch failed.
-function loadReading() {
-  return (loadingReading ??= import("/probes/view.js")
-    .then((module) => module.readViewChecks)
-    .catch((error) => {
-      loadingReading = null;
-      throw error;
-    }));
-}
 
 function captureContext() {
   const visual = window.visualViewport;
@@ -83,7 +72,7 @@ export async function captureOpeningView() {
   if (offlineInteractive) unavailable = "Layout probes are unavailable in an export.";
   else {
     try {
-      reader = await loadReading();
+      reader = (await import("/probes/view.js")).readViewChecks;
     } catch (error) {
       unavailable = `Layout probes unavailable: ${describeFailure(error)}`;
     }

@@ -1,0 +1,291 @@
+{
+  "lf-low-water": {
+    "description": "A year of low water at the places she takes children tide-pooling, drawn from a `shore` source: the sea's height through the weeks over the ledges she knows, the hours those are bare in daylight while she is free, and the wind and waves as far as they are forecast. She pulls the height that counts, sets her hours, picks a place and a day, holds it, and hands over the note to the other families. A comment on a day names it as its `datum`, `<place>/<date>T<time of the low water>`, such as `natural-bridges/2027-01-03T14:19`; one on a ledge names `<place>/<ledge>`, such as `natural-bridges/anemones`; one on a family names `family/<id>`. A link to `#<id>:<datum>` opens that day. The rules are in `page/model.js`. What she records: `rule`: what counts, her hours and the shortest time, as she last set them. `correct`: She corrected the height the agent read for a ledge from her notes. `hold`: She held a day, or let one go. The agent puts it in her calendar as written, or takes it out, and watches the forecast for it. `letter`: The note for a day as she has it so far, not yet handed over; `<day>/off` names the one that calls it off. `send`: She handed over the note for a day. The agent sends it as written to the families named.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "place": {
+          "description": "The place the page opens at, by its id in the source.",
+          "type": "string"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "shore": {
+        "contract": "shore",
+        "source": "source",
+        "property": "shore"
+      }
+    },
+    "verbs": {
+      "rule": {
+        "detail": {
+          "properties": {
+            "says": {
+              "description": "The rules in words.",
+              "type": "string"
+            },
+            "height": {
+              "description": "What has to be bare: a ledge's id, which stands at its own height at each place, or one height for all of them, in feet above MLLW.",
+              "type": ["string", "number"]
+            },
+            "who": {
+              "description": "Who the day is for.",
+              "enum": ["family", "class"]
+            },
+            "free": {
+              "description": "On a day off, the earliest she can set out and the latest she would be on the rocks, in minutes past midnight.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "school": {
+              "description": "The same on a school day.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "class": {
+              "description": "The same with the class, on a school day.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minutes": {
+              "description": "The shortest time worth going for.",
+              "type": "number"
+            },
+            "waves": {
+              "description": "The highest waves, in feet, she would go in at each place she has set.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "says",
+            "height",
+            "who",
+            "free",
+            "school",
+            "class",
+            "minutes",
+            "waves"
+          ]
+        }
+      },
+      "correct": {
+        "unit": "ledge",
+        "detail": {
+          "properties": {
+            "ledge": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            },
+            "ft": {
+              "type": "number"
+            }
+          },
+          "required": ["ledge", "says", "ft"]
+        }
+      },
+      "hold": {
+        "attention": true,
+        "unit": "day",
+        "detail": {
+          "properties": {
+            "day": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            },
+            "held": {
+              "type": "boolean"
+            },
+            "entry": {
+              "description": "The calendar entry, a line to an item.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rules": {
+              "description": "The rules it is held by, without `waves`, which always takes the latest.",
+              "type": "object",
+              "properties": {
+                "height": {
+                  "description": "What has to be bare: a ledge's id, which stands at its own height at each place, or one height for all of them, in feet above MLLW.",
+                  "type": ["string", "number"]
+                },
+                "who": {
+                  "description": "Who the day is for.",
+                  "enum": ["family", "class"]
+                },
+                "free": {
+                  "description": "On a day off, the earliest she can set out and the latest she would be on the rocks, in minutes past midnight.",
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "school": {
+                  "description": "The same on a school day.",
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "class": {
+                  "description": "The same with the class, on a school day.",
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minutes": {
+                  "description": "The shortest time worth going for.",
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "required": ["day", "says", "held", "entry"]
+        }
+      },
+      "letter": {
+        "unsent": true,
+        "unit": "day",
+        "detail": {
+          "properties": {
+            "day": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": ["day", "text"]
+        }
+      },
+      "send": {
+        "attention": true,
+        "unit": "day",
+        "detail": {
+          "properties": {
+            "day": {
+              "type": "string"
+            },
+            "says": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "text": {
+              "type": "string"
+            },
+            "off": {
+              "description": "True where the note says that a day people were told of is off.",
+              "type": "boolean"
+            }
+          },
+          "required": ["day", "says", "to", "text", "off"]
+        }
+      }
+    },
+    "example": "<lf-low-water id=\"shore\" source=\"shore\"></lf-low-water>"
+  },
+  "$data": {
+    "contracts": {
+      "shore": {
+        "description": "What the tide page draws from. `stations`: NOAA's highs and lows (`hilo`: local time, feet above MLLW, H or L) and constituents (`harcon`: name, amplitude in feet, phase against Greenwich) by station; Santa Cruz has no constituents. `forecast`: hourly wind (knots), waves (feet, seconds), rain and cloud from `from` by spot, null past the end of what is forecast. `places`: hers, each with its station, its forecast spot, minutes to drive, the waves and gusts she calls too much, and its ledges, each read from a line of her notes. `class`: the pupils she takes, and who hears about it. `families`: with what each has said, and the earliest it can come where it said so. `calendar`: school holidays, weekly and single engagements. `holds` and `moves`: what the agent has put in her calendar and moved, with the day it did so. `now`: when all this was gathered.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "read": {
+              "type": "string"
+            },
+            "now": {
+              "type": "string"
+            },
+            "home": {
+              "type": "string"
+            },
+            "stations": {
+              "type": "object"
+            },
+            "forecast": {
+              "type": "object"
+            },
+            "coast": {
+              "type": "array"
+            },
+            "places": {
+              "type": "array"
+            },
+            "calendar": {
+              "type": "object"
+            },
+            "families": {
+              "type": "array"
+            },
+            "trips": {
+              "type": "array"
+            },
+            "holds": {
+              "type": "array"
+            },
+            "moves": {
+              "type": "array"
+            },
+            "class": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "read",
+            "now",
+            "home",
+            "class",
+            "stations",
+            "forecast",
+            "coast",
+            "places",
+            "calendar",
+            "families",
+            "trips",
+            "holds",
+            "moves"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

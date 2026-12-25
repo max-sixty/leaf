@@ -241,7 +241,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   // A thread's jumps over its messages (records/thread/thread-view.js, `jump`).
   "first-message": { name: "Go to the first message", icon: "up" },
   "latest-message": { name: "Go to the latest message", icon: "down" },
-  // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-sequence.js,
+  // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-jumps.ts,
   // `PAGE_EDGES`).
   top: { name: "Go to the top", icon: "up" },
   bottom: { name: "Go to the bottom", icon: "down" },

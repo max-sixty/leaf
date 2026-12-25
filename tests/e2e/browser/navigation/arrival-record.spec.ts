@@ -1104,6 +1104,59 @@ test("a visit whose address moves via pushState or replaceState while starting o
   }
 });
 
+const ADDRESSED_PAGE = leafPage(
+  "Page tabs",
+  `<header><h1>Title</h1></header><lf-tabs id="views" flow="page"><lf-tab id="first" label="First">${LINES}<p id="deep">A passage far down the first tab.</p><section id="stop" tabindex="-1"><h2>A section that takes focus</h2>${LINES}</section></lf-tab><lf-tab id="second" label="Second"><p>A short view.</p></lf-tab></lf-tabs>`,
+);
+
+for (const width of [1200, 390])
+  test(
+    `an address naming a thread and a fragment opens the thread, on a visit, a reload and Back (width=${width})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const id = "a0000010";
+      const served = await serve(ADDRESSED_PAGE, {
+        events: [
+          userComment("Why?", { element: "deep", quote: "A passage far down" }, { id }),
+        ],
+      });
+      const address = new URL(served.url);
+      address.searchParams.set("thread", id);
+      const thread = page.locator(`.lf-page-thread[data-lf-thread="${id}"]`);
+      const passage = page.locator("#deep");
+      for (const { fragment, tab, holds } of [
+        { fragment: "first", tab: "First", holds: true },
+        { fragment: "second", tab: "Second", holds: false },
+        { fragment: "stop", tab: "First", holds: false },
+      ])
+        await test.step(`#${fragment}`, async () => {
+          const shown = async () => {
+            await waitUntilReady(page);
+            await scrollSettled(page);
+            await expect(thread).toBeVisible();
+            await expect(page.getByRole("tab", { name: tab })).toHaveAttribute(
+              "aria-selected",
+              "true",
+            );
+            if (holds) await expect(passage).toBeInViewport();
+            else await expect(page.locator(`#${fragment}`)).toBeInViewport();
+            expect(new URL(page.url()).searchParams.get("thread")).toBe(id);
+          };
+          address.hash = fragment;
+          await page.goto("about:blank");
+          await page.goto(address.href);
+          await shown();
+          if (fragment !== "stop") return;
+          await page.reload();
+          await shown();
+          await page.goto("about:blank");
+          await page.goBack();
+          await shown();
+        });
+    },
+  );
+
 test(
   "a reload and a live version keep a tab panel's place and active tab",
   { tag: ["@firefox", "@webkit"] },
@@ -1253,3 +1306,40 @@ test("a version arriving while the window is away keeps the ring as it was", asy
     },
   );
 });
+
+// WebKit focuses the element the fragment names as it applies the step, and while the page
+// scrolls it does so before the return has begun.
+test(
+  "a step Back while the page is scrolling returns to where the user was",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const section = (id: string) =>
+      `<section id="${id}" tabindex="-1"><h2>${id}</h2></section>${LINES}`;
+    const served = await serve(
+      leafPage(
+        "Sections that take focus",
+        `<h1>Sections</h1><p><a href="#first">To the first</a> <a href="#second">To the second</a></p>${LINES}${section("first")}${section("second")}`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.getByRole("link", { name: "To the first" }).click();
+    await expect(page.locator("#first")).toBeFocused();
+    await scrollSettled(page);
+    await page.evaluate(() => scrollTo(0, 0));
+    await scrollSettled(page);
+    await page.getByRole("link", { name: "To the second" }).click();
+    await expect(page.locator("#second")).toBeFocused();
+    await scrollSettled(page);
+    await page.evaluate(() => {
+      addEventListener("scroll", () => history.back(), { once: true });
+      scrollBy(0, -200);
+    });
+    await page.waitForFunction(
+      () => location.hash === "#first" && window.navigation.transition === null,
+    );
+    await rendered(page);
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(100);
+    await expect(page.locator("#first")).not.toBeFocused();
+  },
+);

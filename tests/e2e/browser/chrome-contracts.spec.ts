@@ -2198,14 +2198,17 @@ test(
     expect(long.drawn.caret).toBeCloseTo(long.rest.caret, 0);
     expect(long.drawn.scrolled).toBe(long.rest.scrolled);
 
-    // Focus that leaves and comes back before the frame.
-    await panel.evaluate((node) => {
+    // Focus that leaves and comes back before the frame finds the field held already.
+    const [once, again] = await panel.evaluate((node) => {
       const field = node as HTMLElement;
-      field.blur();
-      field.focus();
-      field.blur();
-      field.focus();
+      const refocused = () => {
+        field.blur();
+        field.focus();
+        return field.getBoundingClientRect().top;
+      };
+      return [refocused(), refocused()];
     });
+    expect(again).toBe(once);
     await rendered(page);
     expect(await panel.evaluate((node) => (node as HTMLElement).style.transform)).toBe(
       "",

@@ -37,6 +37,7 @@ import {
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
+  callOnActiveShadow,
   chooseCommentTarget,
   clearOfThePanel,
   composeWith,
@@ -1234,21 +1235,10 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     readonly cells: string[];
   }
 
-  const reading = async (): Promise<LineReading[]> => {
-    const evalResult = (await cdp.send("Runtime.evaluate", {
-      expression: "document.activeElement",
-    })) as { result: { objectId: string } };
-    const { node } = (await cdp.send("DOM.describeNode", {
-      objectId: evalResult.result.objectId,
-      depth: 1,
-    })) as { node: { shadowRoots: readonly { backendNodeId: number }[] } };
-    const { object } = (await cdp.send("DOM.resolveNode", {
-      backendNodeId: node.shadowRoots[0]!.backendNodeId,
-    })) as { object: { objectId: string } };
-    const called = (await cdp.send("Runtime.callFunctionOn", {
-      objectId: object.objectId,
-      returnByValue: true,
-      functionDeclaration: `function() {
+  const reading = (): Promise<LineReading[]> =>
+    callOnActiveShadow<LineReading[]>(
+      cdp,
+      `function() {
         return [...this.querySelectorAll('.cm-line')].map(line => ({
           text: line.textContent,
           heading: line.classList.contains('lf-md-heading'),
@@ -1259,9 +1249,7 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
           cells: [...line.querySelectorAll('.lf-md-cell')].map(c => c.textContent),
         }));
       }`,
-    })) as { result: { value: LineReading[] } };
-    return called.result.value;
-  };
+    );
 
   try {
     let lines = await reading();

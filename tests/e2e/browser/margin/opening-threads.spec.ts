@@ -29,22 +29,33 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { takeBrowserErrors } from "../../harness/watches.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
 import { commentNote, PANEL } from "../navigation/helpers.ts";
 import { executableRevision, ticked } from "../projection/helpers.ts";
-import { appendComment, cardAtRest } from "../threads/support.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  cardAtRest,
+  markerFor,
+} from "../threads/support.ts";
 import {
   ACTION_ON_QUESTION,
+  ACTION_PAGE,
   COMMENT_ON_QUESTION,
+  COMMENT_ON_SUGGESTION,
   commentOn,
+  expectBoxNear,
   expectNear,
   LONG_THREAD,
   LONG_THREAD_PAGE,
   LONG_THREAD_ROOT,
   openNewPage,
+  openPageMap,
   PARAGRAPH_ON_QUESTION,
+  putCardAway,
   readCardOutline,
+  readEdges,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -52,27 +63,6 @@ test.use({ watchShifts: false });
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const openingThreads = inPage<typeof MarginOpeningThreads>(
   "tests/in_page/margin_opening_threads.js",
-);
-
-const COMMENT_ON_SUGGESTION = {
-  kind: "comment",
-  author: "user" as const,
-  revision: 1,
-  text: "Check this wording before accepting it.",
-  anchor: { element: "sug-refill" },
-};
-
-const ACTION_PAGE = SUGGESTION_PAGE.replace(
-  '<main class="layout-column">',
-  '<main class="layout-column"><section id="action-section">',
-).replace(
-  "</main>",
-  `
-<lf-draft id="draft-ops"><pre>
-  Run the migration before deploying.
-</pre></lf-draft>
-<div style="height: 500px" aria-hidden="true"></div>
-    </section></main>`,
 );
 
 const HIDDEN_TAB_PAGE = leafPage(
@@ -129,13 +119,18 @@ const FRAMED_PAGE = leafPage(
   <iframe title="The phone" srcdoc="<button>Basket</button>"></iframe></figure>`,
 );
 
+const MOVED_WORDS = '<p id="moved-words">Words a revision moves.</p>';
 const MOVED_PASSAGE_PAGE = leafPage(
   "a passage a revision moves into a closed tab",
   `
   <lf-tabs id="views">
-    <lf-tab id="view-open" label="Open"><p id="moved-words">Words a revision moves.</p></lf-tab>
+    <lf-tab id="view-open" label="Open">${MOVED_WORDS}</lf-tab>
     <lf-tab id="view-closed" label="Closed"><p id="other-words">Other words.</p></lf-tab>
   </lf-tabs>`,
+);
+const MOVED_TO_CLOSED_TAB = MOVED_PASSAGE_PAGE.replace(MOVED_WORDS, "").replace(
+  '<p id="other-words">Other words.</p>',
+  `<p>Other words.</p>${MOVED_WORDS}`,
 );
 
 const REWORDED_PAGE = leafPage(
@@ -204,21 +199,16 @@ function watchPanelThreads(page: Page): Promise<void> {
   });
 }
 
+const readPanelThreads = (page: Page) =>
+  page.evaluate(() => (window as WatchPanelWindow).panelThreads);
+
 function answeredComment(
   served: ServedPage,
   text: string,
   anchor: Readonly<Record<string, unknown>>,
 ): string {
   const root = appendComment(served, text, { anchor });
-  served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Claude",
-    parent: root,
-    responds: root,
-    revision: 1,
-    text: "Noted.",
-  });
+  appendAgentReply(served, root, "Noted.", { responds: root });
   return root;
 }
 
@@ -229,14 +219,6 @@ async function leaveCard(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
     true,
   );
-}
-
-async function putCardAway(page: Page): Promise<void> {
-  const preview = page.locator(".lf-margin-preview");
-  if (await page.locator(".lf-margin-preview:not([inert])").isVisible()) {
-    await preview.locator(".lf-margin-preview-close").click();
-  }
-  await expect(preview).toBeHidden();
 }
 
 async function seededThread(
@@ -333,9 +315,7 @@ test("Page Map opens a thread anchored to a drawn zero-area SVG line", async ({
   const line = page.locator("#hline");
   expect(await line.evaluate((node) => node.getBoundingClientRect().height)).toBe(0);
   expect(await line.evaluate((node) => node.checkVisibility())).toBe(true);
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+p");
-  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const dialog = await openPageMap(page);
   await expect(dialog).toBeVisible();
   await dialog
     .getByRole("button", { name: "Open thread: Check this line.", exact: true })
@@ -363,9 +343,7 @@ test("a Page Map row opens a thread where every opening does", async ({
     await test.step(how, async () => {
       const page = await openNewPage(browser, served.url);
       await marginsLaidOut(page);
-      await page.keyboard.press("g");
-      await page.keyboard.press("Shift+p");
-      const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+      const dialog = await openPageMap(page);
       const row = dialog.getByRole("button", {
         name: "Open thread: Worth a look.",
         exact: true,
@@ -531,23 +509,19 @@ test(
       for (const key of keys) await page.keyboard.press(key);
     };
 
-    const ways: Array<
+    const allWays: Array<
       readonly [string, () => Promise<void>, typeof summer, readonly (typeof summer)[]]
     > = [
-      ...(browserName !== "webkit"
-        ? [
-            [
-              "Back from there",
-              async () => {
-                await press("t");
-                await expect(winter).toBeVisible();
-                await page.goBack();
-              },
-              summer,
-              [] as const,
-            ] as const,
-          ]
-        : []),
+      [
+        "Back from there",
+        async () => {
+          await press("t");
+          await expect(winter).toBeVisible();
+          await page.goBack();
+        },
+        summer,
+        [],
+      ],
       ["t", () => press("t"), winter, [summer]],
       ["Shift+t", () => press("Shift+t"), winter, [summer]],
       ["q", () => press("q"), winter, [summer]],
@@ -600,6 +574,8 @@ test(
         [summer],
       ],
     ];
+    // WebKit puts focus on the tab's panel after the return, which closes the card.
+    const ways = browserName === "webkit" ? allWays.slice(1) : allWays;
 
     await press("t");
     for (const [way, go, landing, back] of ways) {
@@ -607,9 +583,7 @@ test(
         await expect(summer).toBeVisible();
         await go();
         await expect(landing).toBeInViewport();
-        expect(
-          await page.evaluate(() => (window as WatchPanelWindow).panelThreads),
-        ).toEqual([]);
+        expect(await readPanelThreads(page)).toEqual([]);
         for (const thread of back) {
           await press("Shift+t");
           await expect(thread).toBeVisible();
@@ -617,13 +591,10 @@ test(
       });
     }
     await expect(textField(summer)).toHaveJSProperty("value", "On the hour");
-    const errors = takeBrowserErrors(page);
-    expect(
-      errors.every(
-        (p) => p.code === "words-left-screen" && p.values["words"] === "On the hour",
-      ),
-      JSON.stringify(errors),
-    ).toBe(true);
+    drainBrowserErrors(page, {
+      code: "words-left-screen",
+      values: { words: "On the hour" },
+    });
   },
 );
 
@@ -658,15 +629,11 @@ test(
     await expect(page.locator("#winter-words")).toBeInViewport();
     await expect(summer).toBeHidden();
     await rendered(page);
-    expect(
-      await page.evaluate(() => (window as WatchPanelWindow).panelThreads),
-    ).toEqual([]);
+    expect(await readPanelThreads(page)).toEqual([]);
     await page.keyboard.press("Enter");
     await page.keyboard.press("t");
     await expect(winter).toBeVisible();
-    expect(
-      await page.evaluate(() => (window as WatchPanelWindow).panelThreads),
-    ).toEqual([]);
+    expect(await readPanelThreads(page)).toEqual([]);
   },
 );
 
@@ -691,13 +658,10 @@ test("a search into another tab keeps an unsent reply at hand", async ({
     "value",
     "On the hour",
   );
-  const errors = takeBrowserErrors(page);
-  expect(
-    errors.every(
-      (p) => p.code === "words-left-screen" && p.values["words"] === "On the hour",
-    ),
-    JSON.stringify(errors),
-  ).toBe(true);
+  drainBrowserErrors(page, {
+    code: "words-left-screen",
+    values: { words: "On the hour" },
+  });
 });
 
 test("on a phone, hidden passages open in the panel and Show on page lands on the marker", async ({
@@ -732,7 +696,7 @@ test("on a phone, hidden passages open in the panel and Show on page lands on th
   await test.step("Show on page lands on the thread's marker", async () => {
     const page = await openNewPage(browser, served.url);
     await resized(page, 390, 844);
-    const marker = page.locator('[data-lf-margin-for="open-words"] .lf-margin-marker');
+    const marker = markerFor(page, "open-words");
     await marker.click();
     const view = page.locator(".lf-fp-view");
     await expect(view.locator(".lf-page-thread")).toBeVisible();
@@ -778,7 +742,7 @@ test(
     await page.frameLocator("#phone iframe").getByRole("button").click();
     await expect(frame).toBeFocused();
     await rendered(page);
-    await expect(card).toBeHidden();
+    expect(await card.isHidden()).toBe(true);
 
     await page.locator("#before").click();
     await page.keyboard.press("Tab");
@@ -791,7 +755,6 @@ test("a card open across a revision opens where its passage stands", async ({
   browser,
   serve,
 }) => {
-  const moved = '<p id="moved-words">Words a revision moves.</p>';
   for (const installation of ["in-place", "fresh"] as const) {
     for (const passage of ["drawn", "in-a-closed-tab"] as const) {
       await test.step(`${installation} / ${passage}`, async () => {
@@ -808,10 +771,7 @@ test("a card open across a revision opens where its passage stands", async ({
         await page.locator(".lf-margin-preview-close").focus();
         let revised =
           passage === "in-a-closed-tab"
-            ? MOVED_PASSAGE_PAGE.replace(moved, "").replace(
-                '<p id="other-words">Other words.</p>',
-                `<p>Other words.</p>${moved}`,
-              )
+            ? MOVED_TO_CLOSED_TAB
             : MOVED_PASSAGE_PAGE.replace("Other words.", "Revised words.");
         if (installation === "fresh") {
           revised = executableRevision(revised, "fresh");
@@ -855,15 +815,7 @@ test(
     const link = card.locator(".lf-msg .lf-msg-link").first();
     await link.focus();
     await expect(link).toBeFocused();
-    const moved = '<p id="moved-words">Words a revision moves.</p>';
-    await served.publish(
-      2,
-      MOVED_PASSAGE_PAGE.replace(moved, "").replace(
-        '<p id="other-words">Other words.</p>',
-        `<p>Other words.</p>${moved}`,
-      ),
-      "Revise it",
-    );
+    await served.publish(2, MOVED_TO_CLOSED_TAB, "Revise it");
     await waitForRevision(page, 2);
     await expect(card).toBeHidden();
     await expect(
@@ -1185,7 +1137,7 @@ test("a card opens on its first unread reply in LTR and RTL", async ({
       await page.evaluate((dir) => {
         document.documentElement.dir = dir;
       }, direction);
-      await page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click();
+      await markerFor(page, "open").click();
       const transcript = page.locator(".lf-margin-preview .lf-thread-transcript");
       const first = transcript.locator(".lf-msg").nth(1);
       await expect(first).toBeVisible();
@@ -1339,16 +1291,20 @@ test("a new anchored comment keeps the user's thread view across widths", async 
         "comment",
         "Check the January failure mode.",
       ]);
+      const expectPassageStayed = async () => {
+        expectBoxNear(
+          (await page.locator("#mounts-p").boundingBox())!,
+          passageBefore,
+          1,
+        );
+      };
       const preview = page.locator(".lf-margin-preview");
       if (!expectsCard) {
         const panelThread = page.locator(PANEL_THREAD);
         await expect(panelThread).toContainText(String(sent["text"]));
         await expect(panelThread).toBeFocused();
         await expect(preview).toBeHidden();
-        const passageAfter = (await page.locator("#mounts-p").boundingBox())!;
-        for (const k of ["x", "y", "width", "height"] as const) {
-          expectNear(passageAfter[k], passageBefore[k], 1);
-        }
+        await expectPassageStayed();
         return;
       }
       await expect(preview).toBeVisible();
@@ -1368,10 +1324,7 @@ test("a new anchored comment keeps the user's thread view across widths", async 
         "value",
         "the next thought",
       );
-      const passageAfter = (await page.locator("#mounts-p").boundingBox())!;
-      for (const k of ["x", "y", "width", "height"] as const) {
-        expectNear(passageAfter[k], passageBefore[k], 1);
-      }
+      await expectPassageStayed();
       await page.keyboard.press("Escape");
       await expect(thread).toBeFocused();
       await leaveCard(page);
@@ -1418,7 +1371,7 @@ test("arriving on a commented element shows its thread beside it and Alt-click r
     );
 
     await passage.evaluate((node) => node.removeAttribute("tabindex"));
-    const marker = page.locator('[data-lf-margin-for="mounts-p"] .lf-margin-marker');
+    const marker = markerFor(page, "mounts-p");
     await marker.click();
     await expect(preview.locator("leaf-text")).toBeFocused();
     await passage.click();
@@ -1511,7 +1464,7 @@ test("a card is one press to leave however it came to its thread", async ({
       const stood =
         second === "note"
           ? await commentNote(page, "#heater-p")
-          : page.locator('[data-lf-margin-for="heater-p"] .lf-margin-marker');
+          : markerFor(page, "heater-p");
       await stood.focus();
       await page.keyboard.press("Enter");
       await expect(card).not.toHaveAttribute("data-lf-thread", shown);
@@ -1597,9 +1550,7 @@ test("tabbing between a block's fields opens no thread over them", async ({
   answeredComment(served, "Let me type the numbers.", { element: "tune" });
   await openPage(page, served.url);
   await resized(page, 1201, 900);
-  await expect(
-    page.locator('[data-lf-margin-for="tune"] .lf-margin-marker'),
-  ).toBeVisible();
+  await expect(markerFor(page, "tune")).toBeVisible();
   const card = page.locator(".lf-margin-preview .lf-page-thread");
 
   await page.locator("#heading").click();
@@ -1755,12 +1706,12 @@ test("a card open on one thread moves to another the user clicks", async ({
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1440, 900);
   const preview = page.locator(".lf-margin-preview");
-  await page.locator('[data-lf-margin-for="gutters"] .lf-margin-marker').click();
+  await markerFor(page, "gutters").click();
   await expect(preview).toBeVisible();
   await rendered(page);
   await cardAtRest(page);
   let stood = await readCardOutline(preview);
-  const lines = page.locator('[data-lf-margin-for="lines"] .lf-margin-marker');
+  const lines = markerFor(page, "lines");
   await expect(lines).toHaveCount(2);
   for (const [passage, marker] of [
     ["another", lines.first()],
@@ -1777,13 +1728,7 @@ test("a card open on one thread moves to another the user clicks", async ({
 });
 
 test("a shared passage steps between single-thread cards", async ({ page, serve }) => {
-  const secondComment = {
-    kind: "comment",
-    author: "user" as const,
-    revision: 1,
-    text: "Keep the second thread separate.",
-    anchor: { element: "bracket" },
-  };
+  const secondComment = commentOn("bracket", "Keep the second thread separate.");
   const served = await serve(QUESTION_PAGE, {
     events: [COMMENT_ON_QUESTION, secondComment],
   });
@@ -1798,37 +1743,16 @@ test("a shared passage steps between single-thread cards", async ({ page, serve 
   await expect(reply).toBeFocused();
   const previous = preview.getByRole("button", { name: "Previous thread" });
   const nextThread = preview.getByRole("button", { name: "Next thread" });
-  const controls = await preview.evaluate((node) =>
-    Object.fromEntries(
-      [".lf-margin-preview-nav", ".lf-resolve", ".lf-margin-preview-close"].map(
-        (selector) => {
-          const box = node.querySelector(selector)!.getBoundingClientRect();
-          return [
-            selector,
-            { left: box.left, right: box.right, middle: box.top + box.height / 2 },
-          ];
-        },
-      ),
-    ),
-  );
-  expectNear(
-    controls[".lf-resolve"]!.middle,
-    controls[".lf-margin-preview-close"]!.middle,
-    1,
-    controls,
-  );
-  expectNear(
-    controls[".lf-margin-preview-nav"]!.middle,
-    controls[".lf-resolve"]!.middle,
-    1,
-    controls,
-  );
-  expect(controls[".lf-margin-preview-nav"]!.right).toBeLessThan(
-    controls[".lf-resolve"]!.left,
-  );
-  expect(controls[".lf-resolve"]!.right).toBeLessThan(
-    controls[".lf-margin-preview-close"]!.left,
-  );
+  const [nav, resolve, close] = [
+    await readEdges(preview.locator(".lf-margin-preview-nav")),
+    await readEdges(preview.locator(".lf-resolve")),
+    await readEdges(preview.locator(".lf-margin-preview-close")),
+  ];
+  const mid = (e: { top: number; bottom: number }) => (e.top + e.bottom) / 2;
+  expectNear(mid(resolve), mid(close), 1, { nav, resolve, close });
+  expectNear(mid(nav), mid(resolve), 1, { nav, resolve, close });
+  expect(nav.right).toBeLessThan(resolve.left);
+  expect(resolve.right).toBeLessThan(close.left);
   await expect(previous).toBeDisabled();
   await expect(nextThread).toBeEnabled();
   const readButtonColors = () =>
@@ -1911,6 +1835,7 @@ test("an open preview reconciles arriving threads and hands focus to Close when 
   await scrollSettled(page);
   await preview.getByRole("button", { name: "Previous thread" }).click();
   await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1/2");
+  await expect(preview.locator(".lf-thread-reply leaf-text")).toBeFocused();
   await nextThread.focus();
   await expect(nextThread).toBeFocused();
 
@@ -2032,7 +1957,7 @@ test("opening a margin marker by keyboard closes a standing panel thread", async
   await panelSettled(page, true, "thread");
   await expect(page.locator(PANEL_THREAD)).toContainText("Whole-page question.");
 
-  const marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker');
+  const marker = markerFor(page, "open");
   await marker.focus();
   await page.keyboard.press("Enter");
   const preview = page.locator(".lf-margin-preview");
@@ -2046,25 +1971,18 @@ test("margin card place lands focus once across card transitions", async ({
   page,
   serve,
 }) => {
-  const base = { kind: "comment", author: "user" as const, revision: 1 };
   const served = await serve(QUESTION_PAGE, {
     events: [
-      { ...base, text: "First on paragraph.", anchor: { element: "mounts-p" } },
-      { ...base, text: "Second on paragraph.", anchor: { element: "mounts-p" } },
-      {
-        ...base,
-        text: "Quoted phrase on same paragraph.",
-        anchor: { element: "mounts-p", quote: "January" },
-      },
+      commentOn("mounts-p", "First on paragraph."),
+      commentOn("mounts-p", "Second on paragraph."),
+      commentOn("mounts-p", "Quoted phrase on same paragraph.", "January"),
     ],
   });
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const card = page.locator(".lf-margin-preview");
   const thread = card.locator(".lf-page-thread");
-  const marker = page
-    .locator('[data-lf-margin-for="mounts-p"] .lf-margin-marker')
-    .first();
+  const marker = markerFor(page, "mounts-p").first();
   await marker.focus();
   await page.keyboard.press("Enter");
   await expect(thread).toBeFocused();
@@ -2161,12 +2079,12 @@ test("revision moving a quoted thread keeps transcript scroll and focus", async 
   serve,
 }) => {
   const root = {
+    ...commentOn(
+      "plan",
+      "Check the manual review step before automating.",
+      "Manual review first.",
+    ),
     id: "a".repeat(32),
-    kind: "comment",
-    author: "user" as const,
-    revision: 1,
-    text: "Check the manual review step before automating.",
-    anchor: { element: "plan", quote: "Manual review first." },
   };
   const replies = Array.from({ length: 8 }, (_, idx) => {
     const index = idx + 1;
@@ -2256,12 +2174,8 @@ test("closed margin card with draft reply stays closed on agent reply", async ({
   serve,
 }) => {
   const root = {
+    ...commentOn("plan", "Check this passage.", "Manual review first."),
     id: "b".repeat(32),
-    kind: "comment",
-    author: "user" as const,
-    revision: 1,
-    text: "Check this passage.",
-    anchor: { element: "plan", quote: "Manual review first." },
   };
   const served = await serve(REWORDED_PAGE, { events: [root] });
   await openPage(page, served.baseUrl);
@@ -2287,7 +2201,7 @@ test("closed margin card with draft reply stays closed on agent reply", async ({
   });
   await told(page);
   await rendered(page);
-  await expect(card).toBeHidden();
+  expect(await card.isHidden()).toBe(true);
 });
 
 test(
@@ -2307,7 +2221,7 @@ test(
       isMobile: true,
     });
     await marginsLaidOut(page);
-    const marker = page.locator('[data-lf-margin-for="work"] .lf-margin-marker');
+    const marker = markerFor(page, "work");
     const thread = page.locator(".lf-floating-panel .lf-page-thread");
 
     const tapAt = async (top: number) => {
@@ -2371,7 +2285,7 @@ test("a tap brings a wide table clear of its thread", async ({ browser, serve })
     });
   });
   await marginsLaidOut(page);
-  const marker = page.locator('[data-lf-margin-for="table"] .lf-margin-marker');
+  const marker = markerFor(page, "table");
   await pressVisible(page, marker, { touch: true });
   await expect(page.locator(".lf-floating-panel .lf-page-thread")).toBeVisible();
   await panelSettled(page);
@@ -2415,11 +2329,7 @@ test("a keyboard over the page leaves a long thread by its words", async ({
     .locator("#mid")
     .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
   await marginsLaidOut(page);
-  await pressVisible(
-    page,
-    page.locator('[data-lf-margin-for="mid"] .lf-margin-marker'),
-    { touch: true },
-  );
+  await pressVisible(page, markerFor(page, "mid"), { touch: true });
   const card = page.locator(".lf-margin-preview");
   await expect(card).toBeVisible();
   await scrollSettled(page);

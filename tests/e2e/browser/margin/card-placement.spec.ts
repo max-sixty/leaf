@@ -1,15 +1,17 @@
 /** Where an open margin thread card stands beside its target, and how it holds still
  *  through news, presses, reflows and scrolls, panes included. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as MarginCardPlacement from "../../../in_page/margin_card_placement.ts";
 import { PANEL_THREAD, textField, threadRow } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
-import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  runLeaf,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import {
   marginsLaidOut,
   openPage,
@@ -24,18 +26,20 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { PANEL } from "../navigation/helpers.ts";
-import { appendAgentReply, appendComment } from "../threads/support.ts";
+import { appendAgentReply, appendComment, markerFor } from "../threads/support.ts";
 import { expectKeyFaces } from "../widgets/helpers.ts";
 import {
   ACTION_ON_QUESTION,
   claimPage,
   COMMENT_ON_QUESTION,
   commentOn,
+  expectBoxNear,
   expectNear,
   LONG_THREAD_ROOT,
   marginCardInPage,
   openNewPage,
   PARAGRAPH_ON_QUESTION,
+  readFixturePage,
 } from "./helpers.ts";
 
 const marginCardPlacement = inPage<typeof MarginCardPlacement>(
@@ -108,9 +112,6 @@ const NESTED_PANE_PAGE = leafPage(
   },
 );
 
-const markerFor = (page: Page, id: string) =>
-  page.locator(`[data-lf-margin-for="${id}"] .lf-margin-marker`);
-
 const readWordsRight = (page: Page) =>
   page.evaluate(() => document.querySelector("main h1")!.getBoundingClientRect().right);
 
@@ -121,15 +122,36 @@ const readCutTop = (card: Locator) =>
     ),
   );
 
-function expectBoxNear(
-  actual: { x: number; y: number; width: number; height: number },
-  expected: { x: number; y: number; width: number; height: number },
-  tol: number,
-) {
-  for (const k of ["x", "y", "width", "height"] as const) {
-    expectNear(actual[k], expected[k], tol, { k, expected, actual });
-  }
-}
+const readCutEdge = (card: Locator) =>
+  card.evaluate(
+    (el) =>
+      el.getBoundingClientRect().top +
+      Number.parseFloat((el as HTMLElement).style.getPropertyValue("--lf-cut-top")),
+  );
+
+const boxJson = (loc: Locator) =>
+  loc.evaluate(
+    (node) => node.getBoundingClientRect().toJSON() as { top: number; bottom: number },
+  );
+
+const showOnPage = (page: Page) =>
+  page
+    .locator(PANEL)
+    .getByRole("button", { name: "Show on page", exact: true })
+    .click();
+
+const readPaneCard = (page: Page, footId = "pane-body") =>
+  page.evaluate(
+    (id) => ({
+      card: document.querySelector(".lf-margin-preview")!.getBoundingClientRect().top,
+      bottom: document.getElementById("pane-sec")!.getBoundingClientRect().bottom,
+      foot: document.getElementById(id)!.getBoundingClientRect().bottom,
+    }),
+    footId,
+  );
+
+const cardWrites = (writes: readonly ScrollWrite[]) =>
+  writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview")));
 
 async function startWorking(
   pageDir: string,
@@ -200,12 +222,33 @@ async function scrollWrites(
 }
 
 async function assertHeadLineWithNews(
-  page: Page,
-  served: ServedPage,
-  root: string,
-  firstId: string,
+  serve: ServeFixture,
+  open: (url: string) => Promise<Page>,
   options: { readonly finger: boolean; readonly title?: string },
 ) {
+  const served = await serve(PANEL_PAGE);
+  const root = served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Keep the logo where it is",
+    anchor: { element: "h-how" },
+    ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
+  }).id;
+  if (options.title) {
+    served.appendEvent({
+      kind: "thread_title",
+      author: "agent",
+      thread: root,
+      title: options.title,
+    });
+  }
+  const first = appendAgentReply(served, root, "The status line can drop one.");
+  if (options.title) {
+    appendComment(served, "Make the banner quieter", { anchor: { element: "h-how" } });
+  }
+  const page = await open(served.url);
+
   await page.locator(".lf-margin-marker").first().click();
   const preview = page.locator(".lf-margin-preview");
   await expect(preview.getByText("Keep the logo where it is")).toBeVisible();
@@ -218,7 +261,7 @@ async function assertHeadLineWithNews(
     author: "agent",
     agent: "Codex",
     session: "playwright-summary",
-    message: firstId,
+    message: first.id,
     text: "The status line can drop one weight.",
   });
   appendAgentReply(served, root, "And the banner can keep its own.");
@@ -247,36 +290,29 @@ async function assertHeadLineWithNews(
     expect(tBox.x + tBox.width).toBeLessThanOrEqual(nBox.x + 0.5);
   }
 
-  const handle = await notice.elementHandle();
-  let stands: Record<string, number>;
-  try {
-    stands = await line.evaluate((lineEl, noticeEl) => {
-      const box = (n: Element) => n.getBoundingClientRect();
-      const presses = [...lineEl.querySelectorAll(".lf-thread-meta-actions button")];
-      const thread = lineEl.closest(".lf-page-thread")!;
-      return {
-        left: box(lineEl).left,
-        right: box(lineEl).right,
-        bottom: box(lineEl).bottom,
-        notice: box(noticeEl).left,
-        end: box(presses.at(-1)!).right,
-        head: box(thread.querySelector(".lf-thread-transcript .lf-msg-head")!).top,
-        edit: box(
-          thread.querySelector(
-            ".lf-thread-transcript .lf-msg-head .lf-msg-controls > .lf-msg-edit svg",
-          )!,
-        ).left,
-        time: box(thread.querySelector(".lf-thread-transcript .lf-msg-head time")!)
-          .right,
-      };
-    }, handle!);
-  } finally {
-    await handle?.dispose();
-  }
-  expect(stands["left"]).toBeLessThanOrEqual(stands["notice"]!);
-  expect(stands["end"]).toBeLessThanOrEqual(stands["right"]! + 0.5);
-  expect(stands["bottom"]).toBeLessThanOrEqual(stands["head"]! + 0.5);
-  if (options.finger) expect(stands["time"]).toBeLessThanOrEqual(stands["edit"]! + 0.5);
+  const stands = await line.evaluate((lineEl) => {
+    const box = (n: Element) => n.getBoundingClientRect();
+    const presses = [...lineEl.querySelectorAll(".lf-thread-meta-actions button")];
+    const thread = lineEl.closest(".lf-page-thread")!;
+    return {
+      left: box(lineEl).left,
+      right: box(lineEl).right,
+      bottom: box(lineEl).bottom,
+      notice: box(lineEl.querySelector(".lf-thread-news")!).left,
+      end: box(presses.at(-1)!).right,
+      head: box(thread.querySelector(".lf-thread-transcript .lf-msg-head")!).top,
+      edit: box(
+        thread.querySelector(
+          ".lf-thread-transcript .lf-msg-head .lf-msg-controls > .lf-msg-edit svg",
+        )!,
+      ).left,
+      time: box(thread.querySelector(".lf-thread-transcript .lf-msg-head time")!).right,
+    };
+  });
+  expect(stands.left).toBeLessThanOrEqual(stands.notice);
+  expect(stands.end).toBeLessThanOrEqual(stands.right + 0.5);
+  expect(stands.bottom).toBeLessThanOrEqual(stands.head + 0.5);
+  if (options.finger) expect(stands.time).toBeLessThanOrEqual(stands.edit + 0.5);
 
   const card = preview.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
   const times = await card.evaluate((node) =>
@@ -421,8 +457,6 @@ test.describe("margin card placement", () => {
     const preview = page.locator(".lf-margin-preview");
     await expect(preview).toBeVisible();
     await rendered(page);
-    const boxJson = (loc: Locator) =>
-      loc.evaluate((node) => node.getBoundingClientRect().toJSON());
     const [card, row] = [await boxJson(preview), await boxJson(thread)];
     await sending(page, "the pick", () =>
       page.locator("#row").click({ position: { x: 20, y: 10 } }),
@@ -456,11 +490,6 @@ test.describe("margin card placement", () => {
     await resized(page, 1400, 900);
     await rendered(page);
     const thread = page.locator('[data-lf-margin-for="row"]');
-    const boxJson = (loc: Locator) =>
-      loc.evaluate(
-        (node) =>
-          node.getBoundingClientRect().toJSON() as { top: number; bottom: number },
-      );
     const row = await boxJson(thread);
     await sending(page, "the pick", () =>
       page.locator("#two").click({ position: { x: 20, y: 10 } }),
@@ -492,60 +521,46 @@ test.describe("margin card placement", () => {
     page,
     serve,
   }) => {
-    const served = await serve(PANEL_PAGE);
-    const title = "The banner's weight against the status line and the logo";
-    const root = served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Keep the logo where it is",
-      anchor: { element: "h-how" },
-      ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
-    }).id;
-    served.appendEvent({ kind: "thread_title", author: "agent", thread: root, title });
-    const first = appendAgentReply(served, root, "The status line can drop one.");
-    appendComment(served, "Make the banner quieter", { anchor: { element: "h-how" } });
-
-    await openPage(page, served.url);
-    await resized(page, 1200, 900);
-    await assertHeadLineWithNews(page, served, root, first.id, {
-      finger: false,
-      title,
-    });
+    await assertHeadLineWithNews(
+      serve,
+      async (url) => {
+        await openPage(page, url);
+        await resized(page, 1200, 900);
+        return page;
+      },
+      {
+        finger: false,
+        title: "The banner's weight against the status line and the logo",
+      },
+    );
   });
 
   test("a touch card head line holds a whole notice and keeps Edit clear of time", async ({
     browser,
     serve,
   }) => {
-    const served = await serve(PANEL_PAGE);
-    const root = served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Keep the logo where it is",
-      anchor: { element: "h-how" },
-      ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
-    }).id;
-    const first = appendAgentReply(served, root, "The status line can drop one.");
-    const page = await openNewPage(browser, served.url, {
-      viewport: { width: 1408, height: 844 },
-      hasTouch: true,
-      isMobile: true,
-    });
-    await assertHeadLineWithNews(page, served, root, first.id, { finger: true });
+    await assertHeadLineWithNews(
+      serve,
+      (url) =>
+        openNewPage(browser, url, {
+          viewport: { width: 1408, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        }),
+      { finger: true },
+    );
   });
 
   test("crossing between desktop and small screen moves thread, caret, and draft cleanly", async ({
     browser,
     serve,
   }) => {
-    const served = await serve(QUESTION_PAGE, {
-      events: [ACTION_ON_QUESTION, COMMENT_ON_QUESTION],
-    });
+    const serveCommented = () =>
+      serve(QUESTION_PAGE, { events: [ACTION_ON_QUESTION, COMMENT_ON_QUESTION] });
 
     for (const opened of ["marker", "show on page"] as const) {
       await test.step(`replying draft crosses both ways (${opened})`, async () => {
+        const served = await serveCommented();
         const page = await openNewPage(browser, served.url);
         await resized(page, 1440, 900);
         const marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]');
@@ -557,10 +572,7 @@ test.describe("margin card placement", () => {
             .getByRole("button", { name: "Open in panel", exact: true })
             .click();
           await expect(card).toBeHidden();
-          await page
-            .locator(PANEL)
-            .getByRole("button", { name: "Show on page", exact: true })
-            .click();
+          await showOnPage(page);
           await expect(card).toBeVisible();
         }
         await textField(card, { name: "Reply", exact: true }).click();
@@ -585,10 +597,7 @@ test.describe("margin card placement", () => {
         await marginsLaidOut(page);
         await expect(field).toBeFocused();
         await expect(card).toBeHidden();
-        await page
-          .locator(PANEL)
-          .getByRole("button", { name: "Show on page", exact: true })
-          .click();
+        await showOnPage(page);
         await expect(card).toBeVisible();
         await expect(page.locator(".lf-fp-view")).toHaveCount(0);
         const typed = card.locator("leaf-text");
@@ -605,6 +614,7 @@ test.describe("margin card placement", () => {
     }
 
     await test.step("an empty opening caret crosses to the small screen", async () => {
+      const served = await serveCommented();
       const page = await openNewPage(browser, served.url);
       await resized(page, 1440, 900);
       await page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click();
@@ -621,6 +631,7 @@ test.describe("margin card placement", () => {
     });
 
     await test.step("widening leaves a user reading in the panel and p moves to card", async () => {
+      const served = await serveCommented();
       const page = await openNewPage(browser, served.url);
       await resized(page, 390, 760);
       await marginsLaidOut(page);
@@ -643,10 +654,10 @@ test.describe("margin card placement", () => {
     page,
     serve,
   }) => {
-    const served = await serve(QUESTION_PAGE, { events: [COMMENT_ON_QUESTION] });
-    const commentId = String(
-      (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
-    );
+    const commentId = "c-reopen";
+    const served = await serve(QUESTION_PAGE, {
+      events: [{ ...COMMENT_ON_QUESTION, id: commentId }],
+    });
     served.appendEvent({
       kind: "resolve",
       author: "agent",
@@ -669,10 +680,7 @@ test.describe("margin card placement", () => {
     await marginsLaidOut(page);
     await expect(inPanel).toBeFocused();
     await expect(card).toBeHidden();
-    await page
-      .locator(PANEL)
-      .getByRole("button", { name: "Show on page", exact: true })
-      .click();
+    await showOnPage(page);
     await expect(card).toBeVisible();
     await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
   });
@@ -681,18 +689,19 @@ test.describe("margin card placement", () => {
     "a reopened thread's card stands where a press on its words stands it",
     { tag: "@firefox" },
     async ({ page, serve }) => {
+      const root = "c-words";
       const served = await serve(LEAVING_PANEL_PAGE, {
         events: [
-          commentOn(
-            "words",
-            "A comment on this.",
-            "nobody has borrowed them in nine years",
-          ),
+          {
+            ...commentOn(
+              "words",
+              "A comment on this.",
+              "nobody has borrowed them in nine years",
+            ),
+            id: root,
+          },
         ],
       });
-      const root = String(
-        (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
-      );
       appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
       await openPage(page, served.url);
       await resized(page, 1100, 860);
@@ -713,10 +722,7 @@ test.describe("margin card placement", () => {
       await sending(page, "the reopening", () =>
         page.locator(PANEL).getByRole("button", { name: "Reopen" }).first().click(),
       );
-      await page
-        .locator(PANEL)
-        .getByRole("button", { name: "Show on page", exact: true })
-        .click();
+      await showOnPage(page);
       await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
       expectBoxNear(await stands(), pressed, 0.5);
 
@@ -765,10 +771,7 @@ test.describe("margin card placement", () => {
       await page.mouse.move(60, 300);
       await page.mouse.wheel(0, -3000);
       await page.waitForFunction(() => scrollY === 0);
-      await page
-        .locator(PANEL)
-        .getByRole("button", { name: "Show on page", exact: true })
-        .click();
+      await showOnPage(page);
       await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
       const shown = await landed();
       expectNear(shown[0], walked[0], 1, { walked, shown });
@@ -889,13 +892,7 @@ test.describe("margin card placement", () => {
   });
 
   test("a focused thread covers the page's choice hints", async ({ page, serve }) => {
-    const dir = path.join(REPO_ROOT, "tests", "fixtures", "pages");
-    const html = fs.readFileSync(path.join(dir, "thread-choice-hints.html"), "utf8");
-    const events = fs
-      .readFileSync(path.join(dir, "thread-choice-hints.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
+    const { html, events } = readFixturePage("thread-choice-hints");
     const served = await serve(html, { events });
     await openPage(page, served.url);
     await resized(page, 1100, 900);
@@ -1018,19 +1015,17 @@ test.describe("margin card placement", () => {
       { length: 30 },
       (_, n) => `<p id="row-${n}">The export wrote tenant ${n} to its archive.</p>`,
     ).join("");
+    const root = "c-row2";
     const served = await serve(
       leafPage(
         "Scrolled away",
         "<p>The export copies each tenant into its own archive.</p>".repeat(3) +
           `<div id="log" data-bound="start" style="--lf-bound: 10rem">${rows}</div>`,
       ),
-      { events: [commentOn("row-2", "Why did tenant 2 retry?")] },
+      { events: [{ ...commentOn("row-2", "Why did tenant 2 retry?"), id: root }] },
     );
     await openPage(page, served.url);
     await resized(page, 1440, 900);
-    const root = String(
-      (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
-    );
     await markerFor(page, "row-2").click();
     const card = page.locator(".lf-margin-preview");
     await expect(card).toBeVisible();
@@ -1192,19 +1187,7 @@ test.describe("margin card placement", () => {
         await markerFor(page, "pane-sec").click();
         const card = page.locator(".lf-margin-preview");
         await expect(card).toHaveAttribute("data-lf-thread-placement", "below");
-        const read = () =>
-          page.evaluate(
-            (footId) => ({
-              card: document
-                .querySelector(".lf-margin-preview")!
-                .getBoundingClientRect().top,
-              bottom: document.getElementById("pane-sec")!.getBoundingClientRect()
-                .bottom,
-              foot: document.getElementById(footId)!.getBoundingClientRect().bottom,
-            }),
-            foot,
-          );
-        const at = await read();
+        const at = await readPaneCard(page, foot);
         await page.evaluate(
           (by) => document.getElementById("pane-body")!.scrollBy(0, by),
           at.bottom - at.foot + 60,
@@ -1212,20 +1195,16 @@ test.describe("margin card placement", () => {
         await rendered(page);
         await expect(card).toHaveAttribute("data-lf-plane", "region");
 
-        let before = await read();
-        let writes = await scrollWrites(page, [5, 5, -5, 5], "pane-body");
+        let before = await readPaneCard(page, foot);
         expect(
-          writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview"))),
+          cardWrites(await scrollWrites(page, [5, 5, -5, 5], "pane-body")),
         ).toEqual([]);
-        expectNear((await read()).card, before.card, 0.5);
+        expectNear((await readPaneCard(page, foot)).card, before.card, 0.5);
 
-        before = await read();
-        writes = await scrollWrites(page, [5, 5, -5, 5]);
-        expect(
-          writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview"))),
-        ).toEqual([]);
+        before = await readPaneCard(page, foot);
+        expect(cardWrites(await scrollWrites(page, [5, 5, -5, 5]))).toEqual([]);
         await expect(card).toHaveAttribute("data-lf-thread-placement", "below");
-        const after = await read();
+        const after = await readPaneCard(page, foot);
         expectNear(after.card - after.foot, before.card - before.foot, 0.5);
       });
     }
@@ -1274,26 +1253,18 @@ test.describe("margin card placement", () => {
     });
 
     await test.step("outer pane's edge holds the clipped card in region plane without writes", async () => {
-      const read = () =>
-        page.evaluate(() => ({
-          card: document.querySelector(".lf-margin-preview")!.getBoundingClientRect()
-            .top,
-          bottom: document.getElementById("pane-sec")!.getBoundingClientRect().bottom,
-          foot: document.getElementById("pane-body")!.getBoundingClientRect().bottom,
-        }));
-      const at = await read();
+      const at = await readPaneCard(page);
       await page.evaluate(
         (by) => document.getElementById("inner")!.scrollBy(0, by),
         at.bottom - at.foot + 60,
       );
       await rendered(page);
       await expect(card).toHaveAttribute("data-lf-plane", "region");
-      const before = await read();
-      const writes = await scrollWrites(page, [5, 5, -5, 5], "pane-body");
-      expect(
-        writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview"))),
-      ).toEqual([]);
-      expectNear((await read()).card, before.card, 0.5);
+      const before = await readPaneCard(page);
+      expect(cardWrites(await scrollWrites(page, [5, 5, -5, 5], "pane-body"))).toEqual(
+        [],
+      );
+      expectNear((await readPaneCard(page)).card, before.card, 0.5);
     });
   });
 
@@ -1446,23 +1417,25 @@ test.describe("margin card placement", () => {
       await marginsLaidOut(page);
     };
 
+    const openUncut = async (targetId: string, label = targetId) => {
+      await markerFor(page, targetId).click();
+      await expect(card).toBeVisible();
+      await rendered(page);
+      expect(await readCutTop(card), label).toBeLessThanOrEqual(0);
+    };
+
     for (const width of [800, 1440]) {
       await resized(page, width, 900);
       for (const targetId of ["log", "row-0", "doc--preview"] as const) {
         await scrollTargetTo520(targetId);
-        await markerFor(page, targetId).click();
-        await expect(card).toBeVisible();
-        await rendered(page);
-        expect(await readCutTop(card), `${width} ${targetId}`).toBeLessThanOrEqual(0);
+        await openUncut(targetId, `${width} ${targetId}`);
         await close.click();
         await expect(card).toBeHidden();
       }
     }
 
     await scrollTargetTo520("log");
-    await markerFor(page, "log").click();
-    await expect(card).toBeVisible();
-    await rendered(page);
+    await openUncut("log");
     await page.evaluate(() => {
       document.getElementById("log")!.scrollTop = 120;
     });
@@ -1477,22 +1450,18 @@ test.describe("margin card placement", () => {
     });
     await scrollSettled(page, "#log");
     await rendered(page);
-    await markerFor(page, "row-0").click();
-    await expect(card).toBeVisible();
-    await rendered(page);
-    expect(await readCutTop(card)).toBeLessThanOrEqual(0);
+    await openUncut("row-0");
     await page.evaluate(() => {
       document.getElementById("log")!.scrollTop = 60;
     });
     await scrollSettled(page, "#log");
     await rendered(page);
     await expect.poll(() => readCutTop(card)).toBeGreaterThan(5);
-    const cutEdge = await card.evaluate(
-      (el) =>
-        el.getBoundingClientRect().top +
-        Number.parseFloat((el as HTMLElement).style.getPropertyValue("--lf-cut-top")),
+    expectNear(
+      await readCutEdge(card),
+      (await page.locator("#log").boundingBox())!.y,
+      0.5,
     );
-    expectNear(cutEdge, (await page.locator("#log").boundingBox())!.y, 0.5);
   });
 
   test("a card on a playground top bar control uses the window height", async ({
@@ -1573,12 +1542,7 @@ test.describe("margin card placement", () => {
     await scrollSettled(page, "#bar-pg > form");
     await rendered(page);
     await expect.poll(() => readCutTop(card)).toBeGreaterThan(5);
-    const cutEdge = await card.evaluate(
-      (el) =>
-        el.getBoundingClientRect().top +
-        Number.parseFloat((el as HTMLElement).style.getPropertyValue("--lf-cut-top")),
-    );
-    expectNear(cutEdge, barBox.y, 1);
+    expectNear(await readCutEdge(card), barBox.y, 1);
   });
 
   test("a card in a workspace side tab stays clear of the tab strip", async ({

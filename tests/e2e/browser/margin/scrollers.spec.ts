@@ -6,7 +6,7 @@ import type * as MarginScrollers from "../../../in_page/margin_scrollers.ts";
 import { openDevtools } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
+import { PANEL_PAGE } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -23,6 +23,7 @@ import {
   dispatchResizes,
   expectNear,
   openNewPage,
+  PANE_PIN_PAGE,
   readEdges,
   rectsMeet,
   rowFor,
@@ -46,15 +47,6 @@ type DeepWin = Window & {
 type NonlinearWin = Window & {
   __nonlinear: { host: HTMLElement; position: string };
 };
-
-const PANE_PIN_PAGE = leafPage(
-  "a pin in a pane",
-  `<div id="pin-split"><lf-pane id="pin-pane" label="Findings"><div>
-    <div style="height: 200px"></div><p id="pane-top">The first finding, commented on.</p>
-    <div style="height: 1600px"></div><p id="pane-end">The last finding.</p>
-  </div></lf-pane><lf-pane id="other-pane" label="Notes"><div><p>Notes.</p></div></lf-pane></div>`,
-  { head: regionsSideBySide("pin-split"), layout: "workspace" },
-);
 
 const SCALED_DECK_PAGE = leafPage(
   "a scaled deck",

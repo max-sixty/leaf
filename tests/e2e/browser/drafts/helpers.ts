@@ -3,7 +3,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { Browser, BrowserContext, Locator, Page } from "playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  CDPSession,
+  Locator,
+  Page,
+} from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
@@ -439,4 +445,28 @@ export async function clearOfThePanel(page: Page, locator: Locator): Promise<boo
     const foot = covers ? b.top : innerHeight;
     return box.height > 0 && box.top >= 0 && box.bottom <= foot + 0.5;
   });
+}
+
+/** Run `functionDeclaration` with `this` bound to the active element's closed shadow root
+ *  via Chromium DevTools. */
+export async function callOnActiveShadow<T>(
+  cdp: CDPSession,
+  functionDeclaration: string,
+): Promise<T> {
+  const focused = (await cdp.send("Runtime.evaluate", {
+    expression: "document.activeElement",
+  })) as { result: { objectId: string } };
+  const { node } = (await cdp.send("DOM.describeNode", {
+    objectId: focused.result.objectId,
+    depth: 1,
+  })) as { node: { shadowRoots: readonly { backendNodeId: number }[] } };
+  const { object } = (await cdp.send("DOM.resolveNode", {
+    backendNodeId: node.shadowRoots[0]!.backendNodeId,
+  })) as { object: { objectId: string } };
+  const called = (await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId,
+    returnByValue: true,
+    functionDeclaration,
+  })) as { result: { value: T } };
+  return called.result.value;
 }

@@ -1,6 +1,6 @@
-/* Compiled from margin_opening_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/opening-threads.spec.ts and its journeys namesake do
-   inside the page: opening a thread by its route, and the contributions its rows hold
-   beside the thread's marker. */
+/* Compiled from margin_opening_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/opening-threads.spec.ts does inside the page:
+   opening a thread by its route, and the contributions its rows hold beside the
+   thread's marker. */
 import {
   details,
 

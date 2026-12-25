@@ -12,7 +12,11 @@ import {
 import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
 import type * as MarginCard from "../../../in_page/margin_card.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import {
+  QUESTION_PAGE,
+  regionsSideBySide,
+  SUGGESTION_PAGE,
+} from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { openPage } from "../../harness/waits.ts";
@@ -137,6 +141,72 @@ export function readCardOutline(card: Locator): Promise<readonly [number, number
   });
 }
 
+export const COMMENT_ON_SUGGESTION = {
+  kind: "comment",
+  author: "user" as const,
+  revision: 1,
+  text: "Check this wording before accepting it.",
+  anchor: { element: "sug-refill" },
+};
+
+export const ACTION_PAGE = SUGGESTION_PAGE.replace(
+  '<main class="layout-column">',
+  '<main class="layout-column"><section id="action-section">',
+).replace(
+  "</main>",
+  '<lf-draft id="draft-ops"><pre>\n  Run the migration before deploying.\n</pre></lf-draft>' +
+    '<div style="height: 500px" aria-hidden="true"></div></section></main>',
+);
+
+export const PANE_PIN_PAGE = leafPage(
+  "a pin in a pane",
+  `<div id="pin-split"><lf-pane id="pin-pane" label="Findings"><div>
+    <div style="height: 200px"></div><p id="pane-top">The first finding, commented on.</p>
+    <div style="height: 1600px"></div><p id="pane-end">The last finding.</p>
+  </div></lf-pane><lf-pane id="other-pane" label="Notes"><div><p>Notes.</p></div></lf-pane></div>`,
+  { head: regionsSideBySide("pin-split"), layout: "workspace" },
+);
+
+// Classic scrollbars take width on Linux/Windows and on macOS with a mouse; styling
+// `::-webkit-scrollbar` forces a classic bar on every host under Chromium without
+// `--hide-scrollbars`.
+export const THREAD_BARS_TAKE_ROOM = `(() => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(\`
+    .lf-margin-thread .lf-thread-transcript:not(a),
+    .lf-fp-view:not(a) { scrollbar-width: auto; scrollbar-color: auto; }
+    .lf-margin-thread .lf-thread-transcript::-webkit-scrollbar,
+    .lf-fp-view::-webkit-scrollbar { width: 11px; }\`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+})()`;
+
+export async function putCardAway(page: Page): Promise<void> {
+  const preview = page.locator(".lf-margin-preview");
+  if (await page.locator(".lf-margin-preview:not([inert])").isVisible()) {
+    await preview.locator(".lf-margin-preview-close").click();
+  }
+  await expect(preview).toBeHidden();
+}
+
+type FixtureEvent = NonNullable<
+  NonNullable<Parameters<ServeFixture>[1]>["events"]
+>[number];
+
+export function readFixturePage(name: string): {
+  readonly html: string;
+  readonly events: FixtureEvent[];
+} {
+  const dir = path.join(REPO_ROOT, "tests", "fixtures", "pages");
+  return {
+    html: fs.readFileSync(path.join(dir, `${name}.html`), "utf8"),
+    events: fs
+      .readFileSync(path.join(dir, `${name}.jsonl`), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as FixtureEvent),
+  };
+}
+
 export const MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
   '<p id="replace">',
   '<a id="before-margin-entries" href="#replace">Before margin entries</a><p id="replace">',
@@ -184,6 +254,26 @@ export function expectNear(
   const msg =
     detail === undefined ? `${actual} vs ${expected}` : JSON.stringify(detail);
   expect(Math.abs(actual - expected), msg).toBeLessThanOrEqual(tolerance);
+}
+
+export function expectBoxNear(
+  actual: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+  expected: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+  tolerance: number,
+): void {
+  for (const k of ["x", "y", "width", "height"] as const) {
+    expectNear(actual[k], expected[k], tolerance, { k, expected, actual });
+  }
 }
 
 export function readMainColumn(page: Page): Promise<readonly [number, number]> {

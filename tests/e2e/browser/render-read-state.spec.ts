@@ -1,6 +1,4 @@
 /** Durable user acknowledgement through the rendered Thread surfaces. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import type * as AdoptedState from "../../in_page/adopted_state.ts";
 import type * as RenderReadState from "../../in_page/render_read_state.ts";
@@ -14,7 +12,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../harness/session.ts";
+import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
   holdMatching,
   oneFrame,
@@ -40,6 +38,7 @@ import {
   expectNear,
   expectReported,
   overlappedWords,
+  readFixturePage,
   scrollInstant,
 } from "./margin/helpers.ts";
 import { expectPreviewWords, setVisibility } from "./startup/helpers.ts";
@@ -463,18 +462,7 @@ test("reading a thread moves nothing in it", async ({
 });
 
 test("a card its placement brings into view is read", async ({ browser, serve }) => {
-  const html = fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "pages", "thread-choice-hints.html"),
-    "utf8",
-  );
-  const events = fs
-    .readFileSync(
-      path.join(REPO_ROOT, "tests", "fixtures", "pages", "thread-choice-hints.jsonl"),
-      "utf8",
-    )
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l));
+  const { html, events } = readFixturePage("thread-choice-hints");
   const served = await serve(html, { events });
   const context = await browser.newContext({
     viewport: { width: 1200, height: 900 },

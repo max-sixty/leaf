@@ -798,7 +798,7 @@ test("one target has one primary margin entry and inline secondary margin entrie
 });
 
 test(
-  "reactions raised from a suggestion's action take its Enter",
+  "reactions raised from a suggestion's action take its Enter and Space",
   { tag: "@firefox" },
   async ({ browser, serve }) => {
     for (const start of ["accept", "reject"] as const) {
@@ -814,7 +814,21 @@ test(
         } else {
           await row.locator(":scope > .lf-margin-more").click();
         }
+        const reactions = row.locator('[data-lf-margin-entry-owner="responses"]');
+        // None is chosen as they open, so the press that would have taken the action
+        // puts them away and hands the user back to it.
+        for (const key of ["Enter", "Space"]) {
+          await page.keyboard.press("e");
+          await expect(reactions).toHaveCount(6);
+          await expect(row.locator(".lf-margin-options")).toBeFocused();
+          await page.keyboard.press(key);
+          await expect(reactions).toHaveCount(0);
+          await expect(
+            row.locator(`[data-lf-margin-entry-key=${start}]`),
+          ).toBeFocused();
+        }
         await page.keyboard.press("e");
+        await page.keyboard.press("ArrowRight");
         await expect(page.locator(":focus")).toHaveAccessibleName("👍");
         await sending(page, "the 👍 reaction", () => page.keyboard.press("Enter"));
         await expect(

@@ -1,11 +1,11 @@
 /* Compiled from reactions.ts by build/typescript.mjs; edit that file. */ /* The comment box's reaction row and the reactions `e` raises in the margin.
 
    An open anchored comment box owns its general response disclosure: reactions only
-   contribute declared actions to it, and `e` opens that local group focused on its
-   first reaction. With no anchored comment box open, `e` raises the reactions on the
-   target the user has named in that target's existing margin cluster. In a thread, `e`
-   is the thread's: it opens the reactions of the agent's latest reply there
-   (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
+   contribute declared actions to it, and `e` opens that local group focused on the
+   reactions, none of them chosen. With no anchored comment box open, `e` raises the
+   reactions on the target the user has named in that target's existing margin cluster.
+   In a thread, `e` is the thread's: it opens the reactions of the agent's latest reply
+   there (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
    force on its target (composing/box-view.js, `boxChoices`) on a live page,
    and a press of one reacts there (`reactOnBox`).
 
@@ -69,7 +69,7 @@ import {                readAtom } from "../base/state-atom.js";
 import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
 import { handBack } from "../dom/focus-layers.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import { nativePress, stepFocus } from "../dom/keyboard/bindings.js";
+import { stepFocus } from "../dom/keyboard/bindings.js";
 
 import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -201,16 +201,13 @@ export const marginReactionsLayer = Layer.effectDiscard(
   }),
 );
 // The reactions' keys while they stand: digits choose, arrows and Tab move, Enter or
-// Space press the choice focus is on, and Escape and any key no row binds put them away.
+// Space press the choice focus is on, as the browser presses a button, and Escape and any
+// key no row binds, those two among them while none is chosen, put them away.
 const listKeys = Atom.make((get)                  => {
   if (!get(standingReactions)) return null;
   const live = (available         ) =>
     available ? ("runs"         ) : ("unavailable"         );
   const choices = Math.min(reactionEmoji().length, 9);
-  // Whether focus is on one of the choices, whose Enter and Space are the list's; on
-  // anything else they are that control's own. Read again as focus moves.
-  focused(get);
-  const onChoice = Boolean(offered?.hasCurrentLocation());
   const rows           = [
     {
       command: "reaction.choose",
@@ -234,14 +231,12 @@ const listKeys = Atom.make((get)                  => {
       repeat: true,
       does: live(true),
     },
-    // Leaf's own press, since a printed key the list doesn't take puts it away, Space
-    // among them (`reaction.cancel`).
     {
       command: "response.activate",
       listed: "keys",
       keys: PRESS,
       title: "choose",
-      does: live(onChoice),
+      does: "browser",
     },
     // A key no row binds puts the list away too, and a printed one runs nothing else,
     // as in Go-to and a reply's reactions.
@@ -286,17 +281,16 @@ const pressLayer = Press.toLayer(
         // The choices the margin shows for the reactions, in the order Tab walks them.
         const raised = registry.get(standingReactions);
         const choices = raised ? marginEntryChoices(raised.target) : [];
-        const at = focused((atom) => registry.get(atom));
         // The list stands whole around the ring, so the step says no position.
         if (command === "reaction.move") stepFocus(choices, binding ?? "Tab");
         else if (command === "reaction.cancel") putAwayReactions(true);
-        else if (command === "response.activate") {
-          // The choice focus is on, where it is one of the list's.
-          if (choices.some((choice) => choice === at)) nativePress(at)?.();
-        } else if (command === "reaction.choose" && binding !== null) {
+        else if (command === "reaction.choose" && binding !== null) {
           const ordinal = +binding - 1;
           const emoji = reactionEmoji()[ordinal];
-          if (emoji) offered?.activate(choiceKey(emoji, ordinal), { origin: at });
+          if (emoji)
+            offered?.activate(choiceKey(emoji, ordinal), {
+              origin: focused((atom) => registry.get(atom)),
+            });
         }
       });
   }),
@@ -448,10 +442,12 @@ export function putAwayReactions(back         ) {
   const raised = marginReactions.peek();
   if (!raised || raised.closing) return;
   const { from } = raised;
+  const at = focused(readAtom);
   const owed =
     back &&
     (Boolean(offered?.hasCurrentLocation()) ||
-      (focused(readAtom) === document.body && !pressLed()));
+      Boolean(at?.matches(".lf-margin-options")) ||
+      (at === document.body && !pressLed()));
   const covered = owed && Boolean(from?.matches(".lf-margin-entry")) && !drawn(from);
   closeReactions({ back: owed && !covered, covered });
 }

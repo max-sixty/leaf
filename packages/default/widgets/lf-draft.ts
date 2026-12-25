@@ -863,9 +863,9 @@ const draftSubscriptions = (
   editing &&
     Subscription.make("Draft.away", id, (draftId) =>
       listenEvents<DraftMsg>((send, signal) => {
-        const within = (path: EventTarget[]) =>
-          path.some(
-            (node) =>
+        const draftOn = (path: EventTarget[]) =>
+          path.find(
+            (node): node is Element =>
               node instanceof Element &&
               node.localName === "lf-draft" &&
               node.id === draftId,
@@ -878,13 +878,18 @@ const draftSubscriptions = (
             pressed = false;
           };
         });
-        const stopAway = onPressAway((path) => !within(path), leave);
+        const stopAway = onPressAway((path) => !draftOn(path), leave);
         document.addEventListener(
           "focusout",
           (event) => {
-            if (pressed || !within(event.composedPath())) return;
+            const left = draftOn(event.composedPath());
+            if (!left || pressed || event.relatedTarget) return;
             setTimeout(() => {
-              if (document.hasFocus() && document.activeElement === document.body)
+              if (
+                left.isConnected &&
+                document.hasFocus() &&
+                document.activeElement === document.body
+              )
                 leave();
             });
           },

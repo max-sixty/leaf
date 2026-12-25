@@ -36,7 +36,6 @@ import { boxOf, pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,
   emptyWidget,
-  everyRequest,
   holdingNextEvent,
   packageWorkspace,
   refuseEvent,
@@ -355,7 +354,7 @@ test("a refused conversation gives its words back unless the user wrote others",
   await openPage(page, (await packageWorkspace(serve)).url);
   const { workspace, press } = workspaceOf(page);
   const field = workspace.getByRole("textbox", { name: "New conversation" });
-  const held = await holdMatching(page, everyRequest);
+  const held = await holdMatching(page, () => true);
   for (const later of [null, "A later draft"])
     await test.step(later ? "over a later draft" : "into an empty box", async () => {
       await field.fill("Refused conversation");

@@ -116,21 +116,27 @@ export async function oneFrame(target: ReadyTarget): Promise<void> {
 }
 
 /** Wait until the runtime has rendered every update queued by input so far
- *  (`render_probes.py:rendered`). */
-export async function rendered(target: ReadyTarget): Promise<void> {
+ *  (`render_probes.py:rendered`). By default every fact in `renderingState()` must be
+ *  settled; pass `facts` to select specific facts, such as `["updatesSettled"]` while
+ *  holding a preparation open. */
+export async function rendered(
+  target: ReadyTarget,
+  facts?: readonly string[],
+): Promise<void> {
   const asked = await requestFrame(target);
   const handle = await target.waitForFunction(
-    (frame: number) => {
+    ([frame, selected]: readonly [number, readonly string[] | null]) => {
       if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
-      const state = globalThis.__leafRenderDriver.renderingState();
-      const record = state as Readonly<Record<string, boolean>>;
+      const state = globalThis.__leafRenderDriver.renderingState() as Readonly<
+        Record<string, boolean>
+      >;
+      const settled = selected
+        ? selected.every((fact) => Boolean(state[fact]))
+        : Object.values(state).every(Boolean);
       const win = window as WatchGlobals;
-      return (
-        Object.values(record).every(Boolean) &&
-        (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen())
-      );
+      return settled && (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen());
     },
-    asked,
+    [asked, facts ?? null] as const,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
   await handle.dispose();
@@ -723,7 +729,7 @@ export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
 ): Promise<Locator> {
-  await rendered(page);
+  await rendered(page, ["updatesSettled"]);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {

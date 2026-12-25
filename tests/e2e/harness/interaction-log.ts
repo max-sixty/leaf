@@ -51,12 +51,9 @@ export function interactionLogged(
   });
 }
 
-/** The file the server keeps the log in, beside its own request records. */
-export const observationsPath = (pageDir: string): string =>
-  path.join(pageDir, "observations.jsonl");
-
+/** Records the server kept in `observations.jsonl`, beside its own request records. */
 export function readObservations(pageDir: string): Observation[] {
-  const file = observationsPath(pageDir);
+  const file = path.join(pageDir, "observations.jsonl");
   if (!fs.existsSync(file)) return [];
   return fs
     .readFileSync(file, "utf8")

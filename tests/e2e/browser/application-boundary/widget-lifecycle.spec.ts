@@ -19,7 +19,6 @@ import { pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,
   emptyWidget,
-  everyRequest,
   holdingNextEvent,
   LOCAL_DECLARATION,
   LOCAL_FILES,
@@ -108,7 +107,7 @@ test("a page's own registry and widget go through the captured controller", asyn
   await expect(page.locator("#package-options .lf-pick")).toHaveCount(2);
 
   await test.step("a refused action goes back to the value before it", async () => {
-    const held = await holdMatching(page, everyRequest);
+    const held = await holdMatching(page, () => true);
     await choose.click();
     await expect(said).toHaveText("chosen");
     await expect(local).toHaveAttribute("data-delivery", "pending");
@@ -145,7 +144,7 @@ test("a page's own registry and widget go through the captured controller", asyn
   });
 
   await test.step("an undo draws in its own task, sends once, and a refusal restores", async () => {
-    const held = await holdMatching(page, everyRequest);
+    const held = await holdMatching(page, () => true);
     const [target] = await boundary.call("undoTargets", local, "choose");
     // The reading Leaf answers the undo with draws it already, and the same undo again
     // in the same task sends nothing, as it stands taken back.
@@ -294,7 +293,7 @@ for (const lifetime of ["light", "shadow-child", "shadow-host"] as const) {
     });
 
     await test.step("a failed render is reported once, shows its error and settles", async () => {
-      const held = await holdMatching(page, everyRequest);
+      const held = await holdMatching(page, () => true);
       await page.evaluate(() => {
         (window as unknown as LifetimeWindow).__failLocalRender = true;
       });

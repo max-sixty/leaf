@@ -53,10 +53,11 @@ beforeEach((t) => {
 
 /** Run the log's own delays until `reached`. */
 async function until(t, reached) {
-  while (!reached()) {
+  for (let tick = 0; !reached() && tick < 100; tick += 1) {
     t.mock.timers.tick(250);
     await setImmediate();
   }
+  assert.ok(reached(), "interaction log never reached the expected state");
 }
 
 test("a stalled log keeps the user's click and sheds the moves around it", async (t) => {

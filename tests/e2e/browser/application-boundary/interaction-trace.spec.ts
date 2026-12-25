@@ -1,17 +1,10 @@
 /** The tab's interaction log: what it records of a gesture, and what it leaves out. Its
  *  bounded backlog is `tests/runtime/interaction-log.test.mjs`. */
-import fs from "node:fs";
-import {
-  pageComment,
-  PANEL_THREAD,
-  threadRow,
-  writeField,
-} from "../../harness/actions.ts";
+import { openPanelThread, pageComment, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import {
   interactionLogged,
   type Observation,
-  observationsPath,
   readObservations,
   setFullTrace,
 } from "../../harness/interaction-log.ts";
@@ -66,8 +59,8 @@ for (const full of [false, true]) {
       page.locator("#trace-end").click(),
     ]);
 
-    const trace = fs.readFileSync(observationsPath(served.pageDir), "utf8");
     const rows = readObservations(served.pageDir);
+    const trace = JSON.stringify(rows);
     const pressed = rows.filter((row) => row.type === "keydown");
     const letters = pressed
       .map((row) => row.key ?? "")
@@ -229,14 +222,14 @@ test("the trace times a reply once, when the panel first shows its words", async
 
   // Unrelated preparation keeps the page from counting as presented, while the reply's
   // own words are already visible, so the record doesn't wait on it.
-  const row = await threadRow(page, asked);
   await preparation.call("prepare", page.locator("#timing-local button"), "timing");
-  await Promise.all([interactionLogged(page, "reply_visible"), row.click()]);
-  await expect(
-    page.locator(
-      `${PANEL_THREAD}[data-lf-thread="${asked}"] .lf-msg[data-lf-author=agent] .lf-msg-text`,
-    ),
-  ).toHaveText("The roof comes first.");
+  const [, thread] = await Promise.all([
+    interactionLogged(page, "reply_visible"),
+    openPanelThread(page, asked),
+  ]);
+  await expect(thread.locator(".lf-msg[data-lf-author=agent] .lf-msg-text")).toHaveText(
+    "The roof comes first.",
+  );
   expect(
     await preparation.call("drawingsPending", page, "timing-local"),
   ).toBeGreaterThan(0);

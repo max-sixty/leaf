@@ -13,7 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { interactionLogged } from "../../harness/interaction-log.ts";
+import { interactionLogged, readObservations } from "../../harness/interaction-log.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
@@ -632,13 +632,9 @@ test.describe("agent replies", () => {
       await thread.locator(".lf-msg").first().click();
       await clickFlushed;
 
-      const obs = await runPy<Record<string, unknown>[]>(
-        "import json, sys; from pathlib import Path; from leaf.log import observation_log; " +
-          "print(json.dumps(observation_log.read_observations(Path(sys.argv[1]))))",
-        env,
-        [served.pageDir],
+      const feedback = readObservations(served.pageDir).filter(
+        (r) => r.type === "reply_visible",
       );
-      const feedback = obs.filter((r) => r["type"] === "reply_visible");
       expect(
         feedback.some(
           (r) =>

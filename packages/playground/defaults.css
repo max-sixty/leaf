@@ -689,6 +689,12 @@ lf-playground[controls="rail"] {
         overflow-y: auto;
         --lf-holds-height: 1;
       }
+      /* A keyboard leaves too little of the window for them and the field it types in. */
+      @media (pointer: coarse) {
+        :scope:has(:read-write:focus) .lf-playground-after {
+          display: none;
+        }
+      }
       /* Answers of many words stand two to a line, so the strip shows them all. */
       :where(.lf-playground-sends > [name]) {
         max-inline-size: calc(50% - var(--lf-sp-2) / 2);

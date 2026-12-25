@@ -1,0 +1,229 @@
+/** Leaf's render gate, as `leaf page check --render` runs it, and what these specs
+ *  share of tables and scrollbars. */
+import path from "node:path";
+import { NodeServices } from "@effect/platform-node";
+import { Effect } from "effect";
+import { type Browser, expect, type Page } from "playwright/test";
+import {
+  addTestWidgetPackage,
+  leafPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
+import type { IsolatedSession } from "../../harness/session.ts";
+import { openPage } from "../../harness/waits.ts";
+
+interface Finding {
+  readonly code: string;
+  readonly at: string;
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly severity: "error" | "advice";
+  /** Whether the finding says the browser could not read the page. */
+  readonly unread: boolean;
+  /** The words `leaf page check` prints. */
+  readonly text: string;
+}
+
+interface RawFinding {
+  readonly code: string;
+  readonly at?: string;
+  readonly values?: Readonly<Record<string, unknown>>;
+}
+
+interface GateOptions {
+  readonly desktop?: { readonly width: number; readonly height: number };
+  readonly servedTimeoutMs?: number;
+}
+
+// The server compiles without the DOM's types, so its own types don't load here.
+const SERVER_FINDINGS: string = "../../../../server/render/findings.ts";
+const SERVER_FORMAT_FINDING: string = "../../../../server/render/format-finding.ts";
+const SERVER_VERSION: string = "../../../../server/render/version.ts";
+const SERVER_PAGE_CODE: string = "../../../../server/render/page-code.ts";
+
+interface ServerFindings {
+  dedupeFindings(findings: readonly RawFinding[]): RawFinding[];
+}
+
+interface ServerFormatFinding {
+  formatRenderFinding(finding: RawFinding): Omit<Finding, "at"> & {
+    readonly at?: string;
+  };
+}
+
+interface ServerVersion {
+  renderRevision(
+    browser: Browser,
+    url: string,
+    options?: GateOptions,
+  ): Effect.Effect<
+    { readonly findings: readonly RawFinding[]; readonly complete: boolean },
+    never,
+    NodeServices.NodeServices
+  >;
+}
+
+interface ServerPageCode {
+  runPageCode(
+    browser: Browser,
+    url: string,
+  ): Effect.Effect<readonly RawFinding[], never, NodeServices.NodeServices>;
+}
+
+/** Findings as `leaf page check` (`server/render/format-finding.ts`) words them, each
+ *  once. */
+export async function worded(found: readonly RawFinding[]): Promise<Finding[]> {
+  if (!found.length) return [];
+  const [{ dedupeFindings }, { formatRenderFinding }] = (await Promise.all([
+    import(SERVER_FINDINGS),
+    import(SERVER_FORMAT_FINDING),
+  ])) as [ServerFindings, ServerFormatFinding];
+  return dedupeFindings(found).map((one) => {
+    const formatted = formatRenderFinding(one);
+    return { ...formatted, at: formatted.at ?? "" };
+  });
+}
+
+/** Every finding of the render gate on the page at `url`, using the test worker's
+ *  browser in-process, and whether the gate read the whole page. */
+export async function renderRevision(
+  browser: Browser,
+  url: string,
+  options: GateOptions = {},
+): Promise<{ readonly findings: Finding[]; readonly complete: boolean }> {
+  const server = (await import(SERVER_VERSION)) as ServerVersion;
+  const reading = await Effect.runPromise(
+    server
+      .renderRevision(browser, url, options)
+      .pipe(Effect.provide(NodeServices.layer)),
+  );
+  return {
+    findings: await worded(reading.findings),
+    complete: reading.complete,
+  };
+}
+
+/** What the page's own scripts and console report as the page loads at `url`. */
+export async function runPageCode(
+  browser: Browser,
+  url: string,
+): Promise<readonly RawFinding[]> {
+  const server = (await import(SERVER_PAGE_CODE)) as ServerPageCode;
+  return Effect.runPromise(
+    server.runPageCode(browser, url).pipe(Effect.provide(NodeServices.layer)),
+  );
+}
+
+export const REPLAY_THROWS_PAGE = leafPage(
+  "Replay throws",
+  '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
+);
+
+/** The package whose widget throws when its state is set again. */
+export function replayThrowsPackages(session: IsolatedSession): string[] {
+  const pkg = path.join(session.dir, "replay-package");
+  addTestWidgetPackage(pkg, "lf-replay-throws", {
+    moduleFixture: "replay-throws.js",
+    declaration: {
+      verbatim: undefined,
+      example: undefined,
+      attributes: {
+        properties: { state: { enum: ["idle", "working"] } },
+        required: ["id", "state"],
+      },
+      content: "empty",
+      verbs: {
+        state: {
+          writer: "agent",
+          unit: "widget",
+          text: true,
+          record: { kind: "value", attr: "state" },
+        },
+      },
+    },
+  });
+  return [pkg];
+}
+
+/** Expect a diagram too wide for its box to scroll with its drawing clear of a scrollbar
+ *  `track` px tall (0 for an overlay one). The drawing's own blank bottom padding holds
+ *  up to 15px of track, and a wider one grows the box by the rest. Paper has no
+ *  scrollbar, so the box there is the drawing's height. */
+export async function expectDiagramClearOfTrack(
+  page: Page,
+  serve: ServeFixture,
+  track: number,
+): Promise<void> {
+  const served = await serve(
+    leafPage(
+      "Fan out",
+      `<h1>Fan out</h1><lf-diagram id="flow"><pre>
+flowchart TD
+  Gate[handle_request] --> A[read_session_cookie] &amp; B[check_request_origin] &amp; C[verify_signed_token]
+  Gate --> D[load_session_record] &amp; E[apply_rate_limit] &amp; F[write_audit_entry]
+</pre></lf-diagram>`,
+      track
+        ? {
+            head: `<style>.lf-diagram-drawing::-webkit-scrollbar { height:${track}px }</style>`,
+          }
+        : {},
+    ),
+  );
+  await page.setViewportSize({ width: 678, height: 900 });
+  await openPage(page, served.url);
+  const diagram = page.locator("#flow");
+  await expect(diagram.locator("svg")).toBeVisible();
+  const read = () =>
+    diagram.evaluate((box) => {
+      const svg = box.querySelector("svg")!;
+      const scroller = box.querySelector<HTMLElement>(".lf-diagram-drawing")!;
+      const ink = svg.getBBox({ stroke: true });
+      const bottom = new DOMPoint(ink.x, ink.y + ink.height).matrixTransform(
+        svg.getScreenCTM()!,
+      ).y;
+      const bounds = box.getBoundingClientRect();
+      return {
+        height: bounds.height,
+        svg: svg.getBoundingClientRect().height,
+        track: scroller.offsetHeight - scroller.clientHeight,
+        scrolls: scroller.scrollWidth > scroller.clientWidth,
+        clear: bounds.bottom - bottom,
+      };
+    });
+  const drawn = await read();
+  expect(drawn).toMatchObject({
+    scrolls: true,
+    track,
+    height: drawn.svg + Math.max(0, track - 15),
+  });
+  expect(drawn.clear).toBeGreaterThanOrEqual(Math.max(15, track + 1));
+  await page.emulateMedia({ media: "print" });
+  const printed = await read();
+  expect(printed.height).toBe(printed.svg);
+}
+
+/** A table wider than the column, every cell one word that can't break. */
+export const WIDE_TABLE_PAGE = leafPage(
+  "wide",
+  `
+<h1 id="t">Sessions</h1>
+<p id="p">One row, and more of it than the measure holds.</p>
+<table id="sessions">
+<thead><tr>${Array.from({ length: 8 }, (_, i) => `<th>heading_number_${i}</th>`).join("")}</tr></thead>
+<tbody><tr>${Array.from({ length: 8 }, (_, i) => `<td>value_number_${i}</td>`).join("")}</tr></tbody>
+</table>
+`,
+);
+
+/** One thing a browser probe found, before it is worded. */
+export interface ProbeFinding {
+  readonly code: string;
+  readonly at: string;
+  readonly [value: string]: unknown;
+}
+
+/** A probe's finding as the gate hands it on, its measurements under `values`. */
+export const asFinding = ({ code, at, ...values }: ProbeFinding) => ({
+  code,
+  at,
+  values,
+});

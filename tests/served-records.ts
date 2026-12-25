@@ -1,7 +1,8 @@
 /**
  * Served thread, workflow, activity, tail, gesture, question-value, and state
  * records folded through the live Bun TypeScript server (`server/`), consumed
- * by `tests/served.mjs` for Node runtime tests.
+ * by `tests/served.mjs` for Node runtime tests. Pass `--gestures` to fold
+ * `tests/gesture_cases.json` before and after each gesture instead.
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Path, Result } from "effect";
@@ -57,6 +58,7 @@ import {
 } from "../server/source/registry";
 import type { LoadedRevision } from "../server/source/revisions";
 import { pluginRoot } from "../server/storage/files";
+import gestureCasesJson from "./gesture_cases.json";
 import stateDefinitionCasesJson from "./state_definition_cases.json";
 
 const NOW = "2026-09-19T12:00:00+00:00";
@@ -695,6 +697,26 @@ const build = Effect.gen(function* () {
         { heldBasis: options.held },
       )) as unknown as ServedReading | ServedTail;
     });
+
+  if (Bun.argv.includes("--gestures")) {
+    const page = leafPage("Gesture cases", gestureCasesJson.page);
+    const cases = [];
+    for (const entry of gestureCasesJson.cases) {
+      const gesture = { ...entry.gesture, attempt: "gesture-case-attempt" };
+      cases.push({
+        ...entry,
+        gesture,
+        before: yield* servedReading(page, entry.log),
+        after: yield* servedReading(page, [...entry.log, gesture]),
+      });
+    }
+    return {
+      // The vocabulary the browser captures the page under, as a page fetches it.
+      registry: { ...defaultLayer, $layer: { identity: "gesture-cases" } },
+      page: gestureCasesJson.page,
+      cases,
+    };
+  }
 
   const servedAnswer = (
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],

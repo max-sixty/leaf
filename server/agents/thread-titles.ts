@@ -139,6 +139,8 @@ type TitleGenerate = (
     readonly title: string;
     readonly model?: string | undefined;
     readonly durationMs?: number | undefined;
+    readonly apiDurationMs?: number | undefined;
+    readonly costUsd?: number | undefined;
     readonly inputTokens?: number | null | undefined;
     readonly outputTokens?: number | null | undefined;
   },
@@ -436,6 +438,10 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
                   title: typeof val["title"] === "string" ? val["title"] : "",
                   model: res.model,
                   durationMs: res.durationMs,
+                  ...(res.apiDurationMs !== undefined
+                    ? { apiDurationMs: res.apiDurationMs }
+                    : {}),
+                  ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
                   inputTokens: res.usage.inputTokens,
                   outputTokens: res.usage.outputTokens,
                 };

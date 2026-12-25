@@ -151,6 +151,19 @@ export const latestRevision = (events: ReadonlyArray<EventRecord>): number | nul
   return latest;
 };
 
+/** The newest revision, for work that a page without one refuses. */
+export const requireRevision = Effect.fn("revisions.requireRevision")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+): Effect.fn.Return<number, RefusedError, Path.Path> {
+  const revision = latestRevision(events);
+  if (revision !== null) return revision;
+  const pathService = yield* Path.Path;
+  return yield* new RefusedError({
+    reason: `no active revision; write ${pathService.join(pageDir, "index.html")} first`,
+  });
+});
+
 /** Stamped version number -> revision number for every `version` event. */
 export const versionRevisions = (
   events: ReadonlyArray<EventRecord>,

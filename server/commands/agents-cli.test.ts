@@ -796,6 +796,17 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     30_000,
   );
 
+  it.live("a thread on a page with no revision yet is told to write one", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");
+      const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      assert.deepStrictEqual(
+        [refused.exitCode, refused.error],
+        [1, `no active revision; write ${pageDir}/index.html first`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a write that admission refuses answers with its finding", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');

@@ -47,6 +47,7 @@ import {
   type LoadedRevision,
   type RevisionCache,
   loadRevision,
+  requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
@@ -474,6 +475,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const openThread: ThreadService["openThread"] = Effect.fn("Thread.openThread")(
         function* (txn, body, options) {
+          const revision = yield* provide(requireRevision(txn.pageDir, txn.events));
           const hasAnchor = Boolean(
             options?.quote || options?.element || options?.part,
           );
@@ -488,13 +490,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           const checked = yield* provide(
             checkMessageMarkup(txn.pageDir, body, txn.events, { active }),
           );
-          const revision = active?.revision ?? null;
 
           const event: Record<string, unknown> = {
             kind: "comment",
             author: "agent",
             ...(options?.identity ?? {}),
-            ...(revision !== null ? { revision } : {}),
+            revision,
             text: body,
           };
 

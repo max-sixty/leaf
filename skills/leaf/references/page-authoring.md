@@ -108,12 +108,13 @@ in the page's own CSS. Leaf adds none of its own there, so what you leave unstyl
 in the browser's black Times, and a picture shows at its own size however narrow its box.
 A theme gives ordinary HTML a look that page styles override. Leaf’s widgets, classes
 and panel keep their styling either way: an unlayered page rule for a bare control,
-disclosure or code block (`button`, `a`, `details`, `pre`) stops at those Leaf draws, in
-a widget as in its panel and thread cards. A heavier selector
-(`button:hover`, `.card button`) or an `!important` reaches them, so give your own
-controls a class and name it (`.card .action`), or name a widget’s id to restyle that
-widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,
-leaves Leaf’s icons in the page as they are. Set
+disclosure or code block (`button`, `details`, `pre`) stops at Leaf’s panel and thread
+cards, and in a widget at the elements that wear a class of Leaf’s, as its buttons,
+disclosures and code blocks do. It still reaches a widget’s few plain links, labels and
+inline `code`. A heavier selector (`button:hover`, `.card button`) or an `!important`
+reaches them, so give your own controls a class and name it (`.card .action`), or name a
+widget’s id to restyle that widget (`#triage button`). A rule for your drawings, such as
+`svg` or `.story svg`, leaves Leaf’s icons in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. A page with light colours only opens white for someone who
 keeps their browser dark. To follow the browser, set `color-scheme: light dark` on

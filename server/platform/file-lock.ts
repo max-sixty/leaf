@@ -80,7 +80,7 @@ export interface AcquireOptions {
   readonly directory?: boolean | undefined;
   /** Maximum duration to wait on contention before failing with `LockTimeoutError`. */
   readonly deadline?: Duration.Input | undefined;
-  /** Interval between non-blocking `LOCK_EX | LOCK_NB` retries (default `10 millis`). */
+  /** Interval between non-blocking `LOCK_EX | LOCK_NB` retries (default `1 millis`). */
   readonly pollInterval?: Duration.Input | undefined;
 }
 
@@ -90,7 +90,9 @@ export interface TakeLeaseOptions {
   readonly pollInterval?: Duration.Input | undefined;
 }
 
-const DEFAULT_POLL_INTERVAL: Duration.Input = "10 millis";
+// A person's send waits here while Claude's hooks hold the page's log, and whoever asks first once
+// it is free takes it, so a longer interval lets others pass the send again and again.
+const DEFAULT_POLL_INTERVAL: Duration.Input = "1 millis";
 const CONTENDED_ERRNOS = new Set([
   os.constants.errno.EWOULDBLOCK,
   os.constants.errno.EAGAIN,

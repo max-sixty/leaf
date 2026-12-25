@@ -415,7 +415,7 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): ChosenUnit | null {
   return null;
 }
 
-const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
+export const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
   for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
     const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };

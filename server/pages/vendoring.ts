@@ -179,15 +179,18 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
   }
 });
 
-/** `readLayerRecord`, which gives a page that `page init` would refuse that refusal. */
-export const readServableLayer = (pageDir: string) =>
-  readLayerRecord(pageDir).pipe(
-    Effect.tapError((error) =>
-      error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
-        ? refuseUnreadable(pageDir)
-        : Effect.void,
-    ),
-  );
+/** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would
+ *  refuse the page too. */
+export const refuseAsInit =
+  (pageDir: string) =>
+  <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
+    reading.pipe(
+      Effect.tapError((error) =>
+        error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+          ? refuseUnreadable(pageDir)
+          : Effect.void,
+      ),
+    );
 
 const planPage = Effect.fn("vendoring.planPage")(function* (
   pageDir: string,

@@ -22,7 +22,7 @@ import {
 } from "../source/anchor-capture";
 import { declaredDataBindings, readContracts } from "../source/data";
 import { type SourceDocument, parseSourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -935,6 +935,19 @@ const refusedErrorToFindings = (
           text: err.reason,
         },
       ];
+
+/** The page's layer record, or a refusal that says what a check of the page says. */
+export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
+  const layer = yield* readLayerRecord(pageDir);
+  if (layer === null) {
+    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
+    return yield* new RefusedError({
+      reason: finding.text,
+      findings: [finding],
+    });
+  }
+  return layer;
+});
 
 /**
  * Validate `pageDir`'s saved `index.html`, layer, samples, and local resources.

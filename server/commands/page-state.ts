@@ -23,7 +23,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { loggedHere } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { drawVisuals } from "../pages/drawing";
-import { readServableLayer } from "../pages/vendoring";
+import { refuseAsInit } from "../pages/vendoring";
 import { noteFindings, resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -74,6 +74,7 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
+import { requireLayerRecord } from "../records/source-checks";
 import type { DuplicateEventIdError } from "../records/transaction";
 import {
   type StoredData,
@@ -649,18 +650,6 @@ interface LoadedPageContext {
   readonly workflows: ReadonlyArray<ServedWorkflow>;
 }
 
-const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
-  const layer = yield* readServableLayer(pageDir);
-  if (layer === null) {
-    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
-    return yield* new RefusedError({
-      reason: finding.text,
-      findings: [finding],
-    });
-  }
-  return layer;
-});
-
 const loadActiveRevision = Effect.fnUntraced(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
@@ -691,7 +680,9 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   const presenceService = yield* Presence;
   const pageServices = yield* PageServices;
   const resolvedPageDir = yield* canonicalPath(pageDir);
-  const layer = yield* requireLayerRecord(resolvedPageDir);
+  const layer = yield* requireLayerRecord(resolvedPageDir).pipe(
+    refuseAsInit(resolvedPageDir),
+  );
   const activeLoaded = yield* loadActiveRevision(resolvedPageDir, events, preloaded);
 
   const registry: ComposedRegistry | null =

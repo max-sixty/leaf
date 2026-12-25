@@ -426,9 +426,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
               "wait",
               { id: readStep.presented.id },
               findings,
-            ).pipe(
-              Effect.orElseSucceed(() => false),
-            );
+            ).pipe(Effect.orElseSucceed(() => false));
             const out: Readonly<Record<string, unknown>> = {
               ...readStep.presented,
               ...(findings.length > 0 && !queued

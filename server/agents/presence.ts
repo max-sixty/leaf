@@ -25,6 +25,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
+import type { RefusedError } from "../platform/refusals";
 import {
   type PresenceReading,
   type Turn,
@@ -421,7 +422,10 @@ export interface PresenceService {
       readonly nowIso?: string | undefined;
       readonly preloaded?: LoadedRevision | null | undefined;
     },
-  ) => Effect.Effect<PageWorkReading, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<
+    PageWorkReading,
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly sessionTurnRunning: (
     sessionId: string,
   ) => Effect.Effect<
@@ -623,7 +627,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         },
       ): Effect.fn.Return<
         PageWorkReading,
-        RecordCorruptError | PlatformError.PlatformError
+        RefusedError | RecordCorruptError | PlatformError.PlatformError
       > {
         const present = yield* presence(pageDir, events);
         return yield* withFsPath(readPageWork(pageDir, events, present, options));

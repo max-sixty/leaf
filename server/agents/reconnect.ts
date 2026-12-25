@@ -61,7 +61,7 @@ export interface ReconnectService {
   readonly moveServers: (
     harness: HarnessInstance,
     startedMs: number,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<ReadonlyArray<SourceFinding>>;
   readonly serveAgain: (
     harness: HarnessInstance,
     startedMs: number,
@@ -217,6 +217,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       const moveServers: ReconnectService["moveServers"] = Effect.fn(
         "Reconnect.moveServers",
       )(function* (harness, startedMs) {
+        const refused: Array<SourceFinding> = [];
         const list = yield* claims
           .list(harness.session)
           .pipe(Effect.orElseSucceed((): ReadonlyArray<ResolvedClaim> => []));
@@ -234,8 +235,16 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
                 yield* serverControl.moveServer(pageDir, lock);
               }
             }),
-          ).pipe(Effect.ignore);
+          ).pipe(
+            Effect.catchTag("RefusedError", (err) =>
+              Effect.sync(() =>
+                refused.push(agentFindings.moveRefused(pageDir, err.reason)),
+              ),
+            ),
+            Effect.ignore,
+          );
         }
+        return refused;
       });
 
       const claimFrom = (
@@ -346,8 +355,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           );
         }
 
-        yield* moveServers(harness, startedMs);
-        return found;
+        return [...found, ...(yield* moveServers(harness, startedMs))];
       });
 
       const takeMoved: ReconnectService["takeMoved"] = Effect.fn("Reconnect.takeMoved")(

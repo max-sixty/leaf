@@ -958,7 +958,10 @@ export interface DeliveryService {
       readonly besideLine?: boolean | undefined;
       readonly ownerSession?: string | null | undefined;
     },
-  ) => Effect.Effect<DeliveryBatch, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<
+    DeliveryBatch,
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly recordDelivery: (
     batches: ReadonlyArray<DeliveryBatch>,
   ) => Effect.Effect<DeliveryPayload, RecordCorruptError | PlatformError.PlatformError>;
@@ -982,7 +985,10 @@ export interface DeliveryService {
     txn: PageTransactionHandle,
     named: ReadonlyArray<EventRecord>,
     options?: { readonly ownerSession?: string | null | undefined },
-  ) => Effect.Effect<DeliveryBatch, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<
+    DeliveryBatch,
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly readDelivery: (
     deliveryId: string,
   ) => Effect.Effect<DeliveryPayload, RefusedError | DeliveryInfraError>;
@@ -1021,7 +1027,7 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    RecordCorruptError | PlatformError.PlatformError
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
   >;
   readonly enteredBatches: (
     harness: HarnessInstance,
@@ -1408,7 +1414,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               }),
             ),
           ).pipe(
-            Effect.catchTag("DeliveryRefusedError", (err) =>
+            Effect.catchTag(["DeliveryRefusedError", "RefusedError"], (err) =>
               noteFindings(
                 agentFindings.deliveryPageUnread(batch.page, err.reason),
               ).pipe(Effect.as(undefined)),

@@ -4,6 +4,8 @@
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
+ * - The shell that starts the child exits at once, so the child is no descendant of its
+ *   caller: a harness that stops its background watch may stop every descendant of it.
  * - `additionalFds.fd3 = { type: "output" }` gives the child FD 3 as a one-way
  *   JSON answer pipe readable via `handle.getOutputFd(3)`.
  * - `additionalFds.fd4 = startLock.fd` passes the parent's `StartLock` directly
@@ -98,7 +100,7 @@ export const startDetached = <A>(
         : undefined;
 
     const handle = yield* spawner.spawn(
-      ChildProcess.make(options.command, args, {
+      ChildProcess.make("/bin/sh", ["-c", '"$@" &', "leaf", options.command, ...args], {
         ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
         detached: true,
@@ -114,6 +116,7 @@ export const startDetached = <A>(
 
     // Detach immediately so closing the spawn scope never kills the child.
     yield* Effect.asVoid(handle.unref);
+    yield* handle.exitCode;
 
     const readFirstLine = handle
       .getOutputFd(DETACHED_ANSWER_FD)

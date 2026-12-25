@@ -87,7 +87,10 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
           const wants = needsTurn(txn.events, batch, pageWork.work, sessionId);
           return { data, wants };
         }),
-    ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    ).pipe(
+      Effect.catchIf(isAbsentError, () => Effect.undefined),
+      Effect.catchTag("RefusedError", () => Effect.undefined),
+    );
     if (reading !== undefined) {
       batches.push(reading.data);
       if (reading.wants) wakes = true;

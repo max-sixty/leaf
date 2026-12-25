@@ -25,9 +25,11 @@ it names the real control or gesture, seeds the state it needs and says what res
 inspect. An optional package's scenarios go on a page of their own, and full-page
 regression journeys that don't belong in the showcase under `tests/fixtures/pages/`.
 
-The corpus (`dev/leaf_dev/corpus.py`) composes all of these, and the suite fails when a
-widget, idiom, declared attribute or enum value of the shipped vocabulary appears on no
-corpus page. Where a content shape changes what a user sees, a page shows it too.
+The suite fails when a widget, idiom, declared attribute or enum value of the shipped
+vocabulary appears on none of these pages. Where a content shape changes what a user
+sees, a page shows it too. The corpus (`dev/leaf_dev/corpus.py`) composes them all on one
+page, but for those that need a document of their own (`whole_document`), such as a page
+that selects `ui` alone and draws the whole window.
 
 ## Companions
 

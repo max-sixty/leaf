@@ -2138,8 +2138,8 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
     assert draft_reading() == before
 
 
-# Each surface a page-level key opens, by the keys that open it from the page, and the
-# control that shows the page has one to open: a page with no thread has no card. Escape
+# Each surface a page-level key opens, by the keys that open it from the page, and whether
+# the page has one for them to open: a page with no thread has no card. Escape
 # unwinds any of them to the page (dom/keyboard/AGENTS.md); the ones Go-to opens take the
 # most presses. A new surface joins by its keys.
 #
@@ -2155,11 +2155,8 @@ def left_to_leaf(key, command):
     whenever nothing else has it may bind the key itself: S is Fleet's Sweep, and L puts
     off a paper in the screening example."""
     return lambda page: (
-        not any(
-            key in keys
-            for offered, keys in keyboard.available_commands(page).items()
-            if offered != command
-        )
+        page.evaluate("document.activeElement === document.body")
+        or key in keyboard.available_commands(page).get(command, [])
     )
 
 
@@ -2207,12 +2204,6 @@ def surface_findings(page, *, leaks=False):
     Nothing happens between one trip's close and the next trip's keys, so the reading
     a trip closes on is the next trip's starting point; only a surface's first trip
     reads whether it opened."""
-    # Whether the page offers each surface, read before the round trips start.
-    offered = {
-        surface: not door
-        or (door(page) if callable(door) else page.locator(door).first.is_visible())
-        for surface, (_, door) in SURFACES.items()
-    }
     left_alone(page)
 
     def press(keys):
@@ -2225,6 +2216,17 @@ def surface_findings(page, *, leaks=False):
             page.keyboard.press("Escape")
             rendered(page)
         return reader_state(page)
+
+    def round_to(home, keys):
+        # A page that shows a thread's subject only once asked has the panel draw the
+        # thread at one press and the page at the next, so a round is twice the threads.
+        for _ in range(2 * thread_reading.open_thread_count(page) + 1 if home else 1):
+            press(keys)
+            opened = render_check.focused_thread(page)
+            state = unwind()
+            if opened == home:
+                return state
+        raise AssertionError(f"{'+'.join(keys)} never came back to thread {home}")
 
     def settled_state(reading):
         # The live region retains the last spoken command. A panel can mark a
@@ -2242,23 +2244,29 @@ def surface_findings(page, *, leaks=False):
 
     findings = []
     left = reader_state(page)
-    for surface, (keys, _) in SURFACES.items():
-        if not offered[surface]:
+    for surface, (keys, door) in SURFACES.items():
+        # Whether the page offers the surface where the user now is, since a widget that
+        # holds the focus may have taken the key.
+        if door and not door(page):
             continue
         press(keys)
         opened = reader_state(page) != left and SHOWN.get(surface, lambda _: True)(page)
+        home = render_check.focused_thread(page)
         first = settled_state(left := unwind())
         if not opened:
             findings.append(f"{'+'.join(keys)} opened no {surface}")
             continue
         trips = [live_counts(page)] if leaks else []
-        # `t` opens the next thread at each press, and a page may show each in a view of
-        # its own, so a later trip takes the walk round to the thread the first opened.
-        walk = thread_reading.open_thread_count(page) if surface == "thread card" else 1
+        if home:
+            # `t` goes on to the next thread at each press, and a page may show each in a
+            # view of its own, so each trip goes round to one thread. The first press may
+            # have built the view the thread then stands in, so the second names it.
+            press(keys)
+            home = render_check.focused_thread(page)
+            unwind()
+            first = settled_state(left := round_to(home, keys))
         for _ in range(LEAK_TRIPS if leaks else 1):
-            for _ in range(walk):
-                press(keys)
-                left = unwind()
+            left = round_to(home, keys)
             if leaks:
                 trips.append(live_counts(page))
             if changes := state_changes(first, settled_state(left)):

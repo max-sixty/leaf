@@ -23,7 +23,6 @@
 :root {
   color-scheme: light dark;
   --lf-paper: light-dark(#f8efe3, #1c1310);
-  --lf-muted: color-mix(in oklab, var(--lf-paper), var(--lf-ink) 72%);
   --lf-ink: light-dark(#3a241c, #f4e6d0);
   --lf-accent: light-dark(#7d2f55, #e59dbf);
   --lf-sans:
@@ -50,6 +49,11 @@
   --warm: light-dark(#ffb52b, #ffc24a);
   --cool: light-dark(#bccbd6, #52626f);
   --sheet: light-dark(#fffdf8, #2a1d17);
+}
+/* Leaf's quietest words would read under 4.5:1 in this ink. */
+[part~="panel"],
+[part~="comment-box"] {
+  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
 }
 body {
   margin: 0;
@@ -516,7 +520,7 @@ lf-seating svg {
   stroke: var(--lf-ok);
   stroke-width: 2.5;
 }
-.table:focus-visible .cloth {
+.room .table.table:focus-visible .cloth {
   stroke: var(--lf-ok);
   stroke-width: 3;
 }

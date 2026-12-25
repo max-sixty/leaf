@@ -325,16 +325,14 @@ const Pile = Mount.makeStream("lf-still-broken/Pile", {}, (host) =>
       ),
     );
     sizes.observe(host);
-    // The keys work from the start: the list takes the focus that nothing else has.
+    // The keys work from the start: the pile takes the focus that nothing else has.
     nextFrame(() => {
       frameCode();
-      const row = document.querySelector("lf-still-broken .row[aria-current]");
       if (
-        row &&
         document.activeElement === document.body &&
         matchMedia("(pointer: fine)").matches
       )
-        focusDestination(row, "return");
+        focusDestination(host.closest("lf-still-broken"), "return");
     });
     on("pointerdown", (event) => {
       if (event.button !== 0 || event.target.closest(".year")) return;

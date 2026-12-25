@@ -36,6 +36,11 @@
   --touch-wash: light-dark(#dde7fb, #1a3051);
   --row: 22px;
 }
+/* Leaf's quietest words would read under 4.5:1 in this ink. */
+[part~="panel"],
+[part~="comment-box"] {
+  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
+}
 body {
   margin: 0;
   background: var(--lf-ground);

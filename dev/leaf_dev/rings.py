@@ -42,8 +42,8 @@ from leaf_dev.in_page import focus_rings
 # Subordinate 1.5px bracketed Tier 2 reference marks are excluded (`isReferenceMark`,
 # in_page/focus_rings.ts). A contour written out as `2px solid var(--lf-accent)`, such
 # as an element mark's pointer feedback, paints the same pixels and is not one. A shape in
-# a drawing takes the ring as its stroke, in the ring's ink, since an outline would follow
-# its bounding box.
+# a drawing takes the ring as its stroke, in the ring's ink or its mark's
+# (`--lf-shape-ink`), since an outline would follow its bounding box.
 RING_CARRIERS = {
     "outline": ("outline", "outline-style"),
     "box-shadow": ("box-shadow",),
@@ -52,7 +52,7 @@ RING_CARRIERS = {
 RING_TOKEN = {
     "outline": re.compile(r"--lf-(?:focus-ring|band-ink)(?![\w-])"),
     "box-shadow": re.compile(r"--lf-focus-shadow(?![\w-])"),
-    "stroke": re.compile(r"--lf-ok(?![\w-])"),
+    "stroke": re.compile(r"--lf-(?:ok|shape-ink)(?![\w-])"),
 }
 _ring_sessions = WeakKeyDictionary()
 

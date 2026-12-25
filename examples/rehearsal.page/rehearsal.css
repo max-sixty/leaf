@@ -1267,6 +1267,9 @@ lf-rehearsal .post {
     background: var(--lf-paper);
     border-block: 1px solid var(--faint);
 
+    & .leaf {
+      display: none;
+    }
     & .asks {
       flex: 0 0 100%;
       box-sizing: border-box;

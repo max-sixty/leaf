@@ -78,8 +78,9 @@ lf-still-broken :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+lf-still-broken:focus-visible .row[aria-current],
 lf-still-broken .row:focus-visible {
-  outline-color: var(--soft);
+  outline: 2px solid var(--soft);
   outline-offset: -2px;
 }
 /* Where a neighbour or a clipped line would cut the ring, it stands inside. */

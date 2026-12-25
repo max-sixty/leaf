@@ -199,7 +199,7 @@ export const makeStage = (Msg) =>
         }
         // The ledges' names keep clear of one another.
         const names = [...root.querySelectorAll(".ledges [data-ft]")];
-        const need = box.narrow ? 25 : 21;
+        const need = box.narrow ? 25 : 24;
         const spots = names.map((name) => yAt(Number(name.dataset.ft)));
         for (let i = 1; i < spots.length; i++)
           spots[i] = Math.max(spots[i], spots[i - 1] + need);

@@ -1681,14 +1681,15 @@ const Rehearsal = Html.component({
 
 const talked = (h, datum) =>
   h.reads.spoken.split(" ").includes(datum) ? " talked" : "";
-// Leaf's own icon, at the desk's top corner, so that its notices rise clear of the desk.
-const leaf = (h) =>
+// Leaf's own icon, at the desk's top corner, so that its notices rise clear of the desk, or
+// among the tabs on the podium.
+const leaf = (h, seat) =>
   h.div
     .key("leaf")
     .class("leaf")
     .children(
       (h.props.children ?? [])
-        .filter((child) => child.tag === "lf-leaf-icon")
+        .filter((child) => child.attrs?.class === seat)
         .map((child) => drawSource(h, child)),
     );
 const press = (h, words, message) =>
@@ -2988,7 +2989,7 @@ function dock(h, model, reading) {
         .key("shut")
         .class("shut")
         .attr("aria-label", "Put this away"),
-      model.narrow ? null : leaf(h),
+      leaf(h, "desk-seat"),
     );
 }
 
@@ -3263,7 +3264,7 @@ function phoneTabs(h, model, reading) {
         "Memo",
         data.memos.length ? shortDay(data.memos.at(-1).date) : "none",
       ),
-      model.narrow ? leaf(h) : null,
+      leaf(h, "tabs-seat"),
     );
 }
 

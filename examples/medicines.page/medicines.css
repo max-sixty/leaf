@@ -462,6 +462,10 @@ lf-medicine-week .sign {
   font-size: 16px;
   line-height: 1;
 }
+lf-medicine-week .sign::before {
+  content: attr(data-letters);
+  content: attr(data-letters) / "";
+}
 lf-medicine-week .sign.ready {
   border: 1.5px solid currentColor;
 }
@@ -673,17 +677,15 @@ lf-medicine-week .sheet h4 {
     serif;
 }
 lf-medicine-week .sheet .line {
+  margin-bottom: 0;
   padding: 5px 0;
   border-top: 1px solid var(--sheet-rule);
 }
 lf-medicine-week .sheet .line:not(.near) {
   font-size: 16px;
 }
-lf-medicine-week .paper ul {
+lf-medicine-week .sheet ul {
   padding-bottom: 3px;
-}
-lf-medicine-week .paper li:last-child {
-  margin-bottom: 0;
 }
 lf-medicine-week .paper .near {
   color: var(--sheet-quiet);

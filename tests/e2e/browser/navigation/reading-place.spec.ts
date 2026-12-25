@@ -35,13 +35,7 @@ import { takeBrowserErrors } from "../../harness/watches.ts";
 import { lineKey } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, waitNavIdle } from "../threads/support.ts";
 import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
-import {
-  addressCodes,
-  CHIPS,
-  pageAtRest,
-  PANEL,
-  waitUntilPresented,
-} from "./helpers.ts";
+import { CHIPS, pageAtRest, PANEL, waitUntilPresented } from "./helpers.ts";
 
 const reading = inPage<
   Omit<typeof ReadingPlace, "blockRead" | "placeRead"> & {
@@ -535,6 +529,13 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 </pre></lf-diff>
 `,
 );
+
+const allChipCodes = (page: Page) =>
+  page
+    .locator(CHIPS)
+    .evaluateAll((nodes) =>
+      nodes.map((n) => (n as HTMLElement).dataset["lfHintCode"] ?? ""),
+    );
 
 const readEntry = (page: Page) =>
   page.evaluate(() => ({
@@ -2526,7 +2527,7 @@ ${context}
       await page.locator("#align-heading").focus();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
-      const codes = await addressCodes(page);
+      const codes = await allChipCodes(page);
       expect(codes.length).toBeGreaterThan(0);
       expect(codes.every((c) => !c.includes("z"))).toBe(true);
       await page.keyboard.press("Escape");
@@ -2902,7 +2903,7 @@ ${context}
       await page.locator("#away").scrollIntoViewIfNeeded();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
-      const codes = await addressCodes(page);
+      const codes = await allChipCodes(page);
       expect(codes.length).toBeGreaterThan(0);
       expect(codes.every((c) => !c.includes("v"))).toBe(true);
       await page.keyboard.press("v");

@@ -49,6 +49,14 @@ const COMMENT_ON_QUESTION = commentOn(
 );
 const UNID_SELECTION_PAGE = PANEL_PAGE.replace('<p id="how-cap">', "<p>");
 
+// Wrap `<lf-board>` in a column-width `<div>` so the board does not take the wide-widget
+// breakout and its status-only margin rows stay in the open desktop right rail rather
+// than being withheld off-rail.
+const RAIL_BOARD_PAGE = BOARD_PAGE.replace(
+  '<lf-board id="sprint">',
+  '<div><lf-board id="sprint">',
+).replace("</lf-board>", "</lf-board></div>");
+
 interface ArrivalWindow extends Window {
   lfArrivals?: { mapped: boolean; iterations: string }[];
   lfArrivalEnds?: number;
@@ -703,7 +711,7 @@ test("unit claim arrivals share one window with the open Page Map", async ({
   page,
   serve,
 }) => {
-  const served = await serve(BOARD_PAGE);
+  const served = await serve(RAIL_BOARD_PAGE);
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
 

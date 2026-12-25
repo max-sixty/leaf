@@ -20,6 +20,7 @@ import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
+import { writablePageDir } from "../pages/renewal";
 import {
   pagePictureCommand,
   pageReadCommand,
@@ -199,7 +200,7 @@ const pageCloseCommand = resultCommand(
   PageReleaseResultSchema,
   ({ page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* cmdClose(pageDir);
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(Command.withDescription("Stop holding a page whose work is done."));

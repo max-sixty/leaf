@@ -1,6 +1,5 @@
 /**
- * Worktrees and branches a session declares as its own, stored in unified
- * `SessionState.changes` under `sessions/<key>.lock`.
+ * Worktrees and branches a session declares as its own (`SESSION_CHANGES`).
  */
 import { Effect, FileSystem, Path, type PlatformError, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -150,9 +149,7 @@ export const cmdSessionSet = Effect.fn("sessionChanges.set")(function* (
     branches: namedBranches,
     seen,
   };
-  yield* sessions.updateState(harness.session, (cur) =>
-    Effect.succeed([{ ...cur, changes: stored }, undefined] as const),
-  );
+  yield* sessions.updateChanges(harness.session, () => stored);
 
   return {
     session: stored.session,
@@ -191,26 +188,17 @@ export const noteSessionMove = Effect.fn("sessionChanges.noteMove")(function* (
   FileSystem.FileSystem | Path.Path | Sessions
 > {
   const sessions = yield* Sessions;
-  const currentState = yield* sessions.readState(sessionId);
-  if (currentState?.changes === undefined) return;
+  if ((yield* sessions.readChanges(sessionId)) === undefined) return;
   const at = yield* worktreeRoot(cwd);
   if (at === undefined) return;
-
-  yield* sessions.updateState(sessionId, (cur) => {
-    const record = cur.changes;
-    if (record === undefined || record.seen === at || record.worktrees.includes(at)) {
-      return Effect.succeed([undefined, undefined] as const);
-    }
-    const line =
-      `Leaf: ${at} isn't among the worktrees you named as yours. If your work is ` +
-      "there, run `leaf session set` again with the whole list.";
-    return Effect.succeed([
-      {
-        ...cur,
-        changes: { ...record, seen: at },
-        queuedLines: [...(cur.queuedLines ?? []), line],
-      },
-      undefined,
-    ] as const);
-  });
+  const moved = yield* sessions.updateChanges(sessionId, (record) =>
+    record === undefined || record.seen === at || record.worktrees.includes(at)
+      ? undefined
+      : { ...record, seen: at },
+  );
+  if (moved === undefined) return;
+  yield* sessions.queueLines(sessionId, [
+    `Leaf: ${at} isn't among the worktrees you named as yours. If your work is ` +
+      "there, run `leaf session set` again with the whole list.",
+  ]);
 });

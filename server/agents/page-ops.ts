@@ -25,6 +25,7 @@ import {
   type PresenceReading,
   type ServedAnswer,
   type WorkState,
+  startHolds,
   answerCommand,
   workState,
 } from "../records/activity";
@@ -428,6 +429,21 @@ export const agentFindings = {
       "revive-refused",
       "advice",
       `${page}: server was down and did not start again: ${error}`,
+      { page, error },
+    ),
+  unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "unready-reinit",
+      "advice",
+      `re-initialized ${page}, but index.html will not activate until \`leaf page check\` passes:\n` +
+        errors.map((error) => `  - ${error}`).join("\n"),
+      { page, errors },
+    ),
+  renewalRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "renewal-refused",
+      "advice",
+      `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
       { page, error },
     ),
   serverStaysDown: (page: string): StructuredFinding =>
@@ -1217,49 +1233,52 @@ export const formatOwnTaskChoices = (
   );
 };
 
-/** Format running items for wake messages. */
-export const formatRunningList = (
-  items: ReadonlyArray<Readonly<{ readonly item: string; readonly label: string }>>,
-): string => items.map((r) => `${r.item} (${r.label})`).join(", ");
-
-/** Extract currently running items from `WorkState` (answers + own tasks in state `"running"`). */
-export const runningWorkItems = (
-  work: WorkState,
-): ReadonlyArray<{
+export interface RunningItem {
   readonly item: string;
-  readonly label: string;
   readonly text: string;
-}> => {
-  const out: Array<{
-    readonly item: string;
-    readonly label: string;
-    readonly text: string;
-  }> = [];
-  const seen = new Set<string>();
-  const startByItem = work.durable.log.starts;
+  readonly ts: string;
+}
 
-  for (const item of work.answers) {
-    if (item.state !== "running" || seen.has(item.input)) continue;
-    seen.add(item.input);
-    const start = startByItem.get(item.input);
-    out.push({
-      item: item.input,
-      label: item.subject.id ?? item.input,
-      text:
-        start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
-    });
+/** The items the page still shows as "On it" by the agent's word, with their ages. */
+export const formatRunningList = (
+  items: ReadonlyArray<RunningItem>,
+  nowMs: number,
+): string => {
+  const one = items.length === 1;
+  const named = items
+    .map(({ item, text, ts }) => {
+      const minutes = Math.floor((nowMs - Date.parse(ts)) / 60_000);
+      return `${item} (“${text}”, for ${minutes} min)`;
+    })
+    .join("; ");
+  return (
+    `${items.length} item${one ? "" : "s"} you marked running read${one ? "s" : ""} ` +
+    `On it until you answer or settle ${one ? "it" : "each"}: ${named}`
+  );
+};
+
+/**
+ * The items the claimant's session has marked running and still holds, by the id its
+ * start named: updates owed an answer, then its own open tasks.
+ */
+export const runningWorkItems = (work: WorkState): ReadonlyArray<RunningItem> => {
+  const session = work.presence.claim_session;
+  const found = new Map<string, RunningItem>();
+  for (const owed of work.answers) {
+    const start = owed.started_by.find(
+      (entry) =>
+        entry.session === session &&
+        entry.seq >= (owed.handed_seq ?? owed.seq) &&
+        startHolds(entry, work.presence),
+    );
+    if (start !== undefined) {
+      found.set(start.item, { item: start.item, text: start.text, ts: start.ts });
+    }
   }
-  for (const task of work.durable.log.openOwnTasks) {
-    const stood = work.activity.own_tasks.find((t) => t.id === task.id) ?? task;
-    if (stood.state !== "running" || seen.has(task.id)) continue;
-    seen.add(task.id);
-    const start = startByItem.get(task.id);
-    out.push({
-      item: task.id,
-      label: task.prompt.text ?? task.id,
-      text:
-        start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
-    });
+  for (const { id, start, state } of work.activity.own_tasks) {
+    if (state !== "running" || start === null || start.session !== session) continue;
+    if (found.has(id)) continue;
+    found.set(id, { item: id, text: start.text, ts: start.ts });
   }
-  return out;
+  return [...found.values()];
 };

@@ -13,6 +13,7 @@ import {
 } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
+import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -26,7 +27,6 @@ import type { EventRefusedError } from "../records/findings";
 import type { DuplicateEventIdError } from "../records/transaction";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
-import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
 const CREATE_STATUSES = ["waiting", "running", "later", "on_hold"] as const;
@@ -286,7 +286,7 @@ const taskCreateCommand = resultCommand(
   EventRecord,
   ({ gates, page, parent, status, subject, text, title }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* cmdTaskCreate(pageDir, subject, title, {
         status,
         text: Option.getOrUndefined(text),
@@ -336,7 +336,7 @@ const taskStatusCommand = resultCommand(
   EventRecord,
   ({ gates, item, page, status, text }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,

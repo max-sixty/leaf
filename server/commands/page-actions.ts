@@ -23,6 +23,7 @@ import { cmdStamp } from "../records/stamping";
 import type { DuplicateEventIdError } from "../records/transaction";
 import { readAndTell } from "../serving/handover";
 import { resolvePageDir, statIfExists } from "../storage/files";
+import { writablePageDir } from "../pages/renewal";
 import { readBodyInput } from "./body-input";
 
 const READ_NICENESS = 10;
@@ -80,7 +81,7 @@ export const pageStampCommand = resultCommand(
   EventRecord,
   ({ file, page, replace, text }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       let replacement: readonly [string, string] | undefined;
       if (replace.length > 0) {
         if (replace.length !== 2) {
@@ -144,7 +145,7 @@ export const pageReportCommand = resultCommand(
   EventRecord,
   ({ fields, page, verb, widget }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
       return yield* mapEventWriteErrors(

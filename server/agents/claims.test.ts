@@ -61,7 +61,7 @@ const makeLayer = (
 
 describe("agents/claims", () => {
   it.live(
-    "publishes flat immutable claims without symlink partitions, enforces holder/refuseHeld/mayReceive, and never locks claims.lock on reads or wakes",
+    "publishes flat immutable claims with a link per session, enforces holder/refuseHeld/mayReceive, and never locks claims.lock on reads or wakes",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -112,11 +112,14 @@ describe("agents/claims", () => {
           assert.isTrue(claimantMatches(pub1, harnessA));
           assert.isFalse(claimantMatches(pub1, harnessB));
 
-          // Verify flat storage ONLY: no subdirectories or symlinks inside claims/!
-          const claimDirEntries = yield* fs.readDirectoryEntries(home.claimsHome);
-          assert.strictEqual(claimDirEntries.length, 1);
-          assert.strictEqual(claimDirEntries[0]!.type, "File");
-          assert.isTrue(claimDirEntries[0]!.name.endsWith("@68.json"));
+          const claimName = pathService.basename(
+            PAGE_CLAIM.file(home.claimPath(pageA), pathService),
+          );
+          const linkOf = (session: string) =>
+            fs
+              .readLink(pathService.join(home.sessionClaims(session), claimName))
+              .pipe(Effect.orElseSucceed(() => null));
+          assert.strictEqual(yield* linkOf("sess-a"), pageA);
 
           // Re-publishing by same session preserves original `ts`.
           const prep2 = yield* claims.prepare(harnessA, pageA, "/work/a");
@@ -176,9 +179,17 @@ describe("agents/claims", () => {
           yield* claims.publish(pageB, takeB);
           assert.strictEqual((yield* claims.list("sess-b")).length, 1);
 
-          // Remove clears claim.
+          // A takeover moves the link, and removing the claim removes it.
+          yield* claims.publish(
+            pageA,
+            yield* claims.prepare(harnessB, pageA, "/work/b"),
+          );
+          assert.isNull(yield* linkOf("sess-a"));
+          assert.strictEqual(yield* linkOf("sess-b"), pageA);
+          yield* claims.remove(pageA);
           yield* claims.remove(pageB);
           assert.isNull(yield* claims.read(pageB));
+          assert.isFalse(yield* fs.exists(home.sessionClaims("sess-b")));
         }).pipe(
           Effect.provide(
             makeLayer(
@@ -247,6 +258,8 @@ describe("agents/claims", () => {
 
           assert.deepStrictEqual(yield* claims.list(), []);
           assert.isNull(yield* claims.read(gonePage));
+          const home = yield* StateHome;
+          assert.isFalse(yield* fs.exists(home.sessionClaims("s-live")));
         }).pipe(
           Effect.provide(
             makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
@@ -288,6 +301,7 @@ describe("agents/claims", () => {
               `/state/leaf/sessions/${sid}.completions.lock`,
             completionPath: (sid, cid) =>
               `/state/leaf/sessions/${sid}.completion.${cid}`,
+            sessionClaims: (sid) => `/state/leaf/claims/${sid}`,
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
             deliveryPath: (id) => `/state/leaf/deliveries/${id}.json`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,

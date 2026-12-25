@@ -5,6 +5,7 @@ import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { ANSWER_REF_RE, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
+import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
@@ -12,7 +13,6 @@ import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import type { DuplicateEventIdError } from "../records/transaction";
 import { collapse } from "../source/passages";
-import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 
@@ -107,7 +107,7 @@ const threadCreateCommand = resultCommand(
           exitCode: 2,
         });
       }
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const body = yield* readBodyInput(text, file);
       if (body === undefined) {
         return yield* new RefusedError({
@@ -358,7 +358,7 @@ const threadReplyCommand = resultCommand(
             exitCode: 2,
           });
         }
-        const pageDir = yield* resolvePageDir(args.destination);
+        const pageDir = yield* writablePageDir(args.destination);
         return yield* mapThreadErrors(
           thread.postReply(pageDir, { parent: args.message.value }, replyOpts),
         );
@@ -409,7 +409,7 @@ const threadEditCommand = resultCommand(
   Schema.Struct({ records: Schema.Array(EventRecord) }),
   ({ file, message, page, text, title }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const renamesOnly =
         Option.isSome(title) && Option.isNone(text) && Option.isNone(file);
       const body = renamesOnly ? undefined : yield* readBodyInput(text, file);
@@ -460,7 +460,7 @@ const threadSummarizeCommand = resultCommand(
   EventRecord,
   ({ file, fromMessage, label, page, text, throughMessage }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const body = (yield* readBodyInput(text, file)) ?? "";
       const thread = yield* Thread;
       const record = yield* mapThreadErrors(
@@ -489,7 +489,7 @@ const threadResolveCommand = resultCommand(
   EventRecord,
   ({ message, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdResolve(pageDir, message));
     }).pipe(Effect.provide(LiveAgentsLayer)),
@@ -507,7 +507,7 @@ const threadReopenCommand = resultCommand(
   EventRecord,
   ({ message, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdReopen(pageDir, message));
     }).pipe(Effect.provide(LiveAgentsLayer)),

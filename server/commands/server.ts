@@ -27,6 +27,7 @@ import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { resolvePageDir } from "../storage/files";
+import { renewForCommand } from "../pages/renewal";
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
@@ -56,24 +57,37 @@ const ServePayloadSchema = Schema.fromJsonString(
   }),
 );
 
+const hostFlag = Flag.String("host").pipe(
+  Flag.optional,
+  Flag.withDescription(
+    "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone. Kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session arrived at, else loopback.",
+  ),
+);
+const portFlag = Flag.Int("port").pipe(
+  Flag.withSchema(PositiveInt),
+  Flag.optional,
+  Flag.withDescription(
+    "Listen on this port instead of one the system picks. Kept for later starts.",
+  ),
+);
+const SESSION_LIFETIME =
+  "`session`: this session claims the page, and the server stops once no live session " +
+  "holds it (`persistent` from a shell outside any session)";
+const PERSISTENT_LIFETIME =
+  "`persistent`: claims nothing; only `leaf server stop` ends it, and every later start " +
+  "of the page is persistent too";
+
 const serverStartCommand = resultCommand(
   "start",
   {
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    host: Flag.String("host").pipe(
-      Flag.optional,
-      Flag.withDescription("Hostname or IP address advertised in the page URL."),
-    ),
-    port: Flag.Int("port").pipe(
-      Flag.withSchema(PositiveInt),
-      Flag.optional,
-      Flag.withDescription("Fixed TCP port to bind."),
-    ),
+    host: hostFlag,
+    port: portFlag,
     lifetime: Flag.Literals("lifetime", ["session", "persistent"] as const).pipe(
       Flag.withDefault("session" as const),
-      Flag.withDescription("Server lifetime policy (`session` or `persistent`)."),
+      Flag.withDescription(`${SESSION_LIFETIME}; ${PERSISTENT_LIFETIME}.`),
     ),
     alongside: Flag.Boolean("alongside").pipe(
       Flag.withDefault(false),
@@ -91,6 +105,7 @@ const serverStartCommand = resultCommand(
       const claim = taking
         ? yield* claims.prepare(harness, pageDir, process.cwd())
         : null;
+      yield* renewForCommand(pageDir);
       const started = yield* startPage(pageDir, {
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
@@ -109,7 +124,12 @@ const serverStartCommand = resultCommand(
       }
       return started;
     }).pipe(Effect.provide(LiveLayer)),
-).pipe(Command.withDescription("Start a page's server and print its URL."));
+).pipe(
+  Command.withShortDescription("Start a page's server and print its URL."),
+  Command.withDescription(
+    "Start a page's server in the background and print its `url`. A page already served keeps its URL unless --host or --port changes it. Refuses to take a page from another live session, which `leaf page claim` does. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you.",
+  ),
+);
 
 const serverRunCommand = Command.make(
   "run",
@@ -117,15 +137,8 @@ const serverRunCommand = Command.make(
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    host: Flag.String("host").pipe(
-      Flag.optional,
-      Flag.withDescription("Hostname or IP address advertised in the page URL."),
-    ),
-    port: Flag.Int("port").pipe(
-      Flag.withSchema(PositiveInt),
-      Flag.optional,
-      Flag.withDescription("Fixed TCP port to bind."),
-    ),
+    host: hostFlag,
+    port: portFlag,
     lifetime: Flag.Literals("lifetime", [
       "session",
       "persistent",
@@ -133,7 +146,9 @@ const serverRunCommand = Command.make(
     ] as const).pipe(
       Flag.withDefault("session" as const),
       Flag.withDescription(
-        "Server lifetime (`session`, `persistent`, or loopback-only `temporary`).",
+        `${SESSION_LIFETIME}; ${PERSISTENT_LIFETIME}; \`temporary\`: a server of its own on ` +
+          "loopback, claiming nothing, until interrupted or until the process that ran " +
+          "this command exits.",
       ),
     ),
   },
@@ -148,6 +163,7 @@ const serverRunCommand = Command.make(
         const portVal = Option.getOrUndefined(port);
 
         if (lifetime === "temporary") {
+          yield* renewForCommand(pageDir);
           const handle = yield* startTemporaryPageServer(pageDir, {
             host: hostVal,
             port: portVal,
@@ -168,6 +184,7 @@ const serverRunCommand = Command.make(
         const claim = taking
           ? yield* claims.prepare(harness, pageDir, process.cwd())
           : null;
+        yield* renewForCommand(pageDir);
 
         let here: ManagedServerHandle | undefined;
         const started = yield* startPage(pageDir, {

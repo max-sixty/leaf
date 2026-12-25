@@ -680,6 +680,26 @@ def test_each_tap_through_a_pass_on_a_phone_brings_up_the_next_question(browser,
         expect(page.locator("lf-deck [data-lf-deck-settling]")).to_have_count(0)
 
 
+def test_own_words_sent_by_a_tap_on_a_phone_bring_up_the_next_question(browser, serve):
+    page = open_page(
+        browser,
+        serve(named_source("catch-up")),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 500}, has_touch=True
+        ),
+    )
+    question = page.locator(f"{SHOWN} h2").first
+    asked = question.inner_text()
+    choice = page.locator(f"{SHOWN} .lf-options-write").first
+    write(text_field(choice, name="Something else", exact=True), "By the stairs")
+    expect(question).not_to_be_in_viewport()
+    with sending(page, "the answer"):
+        choice.get_by_role("button", name="Answer", exact=True).tap()
+    page.wait_for_function(LANDED)
+    expect(question).not_to_have_text(asked)
+    expect(question).to_be_in_viewport(ratio=1)
+
+
 def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     """A digit that answers a card brings the user to the next card's question once it
     has settled, so its digits answer it. Once the pass is over, the end frame says what

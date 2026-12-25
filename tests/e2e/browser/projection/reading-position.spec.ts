@@ -970,16 +970,14 @@ test("question repaints keep the scrolled Questions view reading across resize",
 // Safari folds its bar away under a finger that scrolls, so the window grows mid-drag.
 test("a page follows the finger while the browser's bar changes the window's height", async ({
   browser,
+  browserName,
   serve,
 }) => {
-  const paragraphs = Array.from(
-    { length: 60 },
-    (_, i) => `<p id="line-${i}">Reading paragraph ${i}, a line of its own.</p>`,
-  ).join("");
+  test.skip(browserName !== "chromium", "drags with Chromium's touch events");
   const served = await serve(
     leafPage(
       "Reading by finger",
-      `<lf-pane id="reading" label="Reading"><div>${paragraphs}</div></lf-pane>`,
+      `<lf-pane id="reading" label="Reading"><div>${landmarks(0, 60)}</div></lf-pane>`,
     ),
   );
   const page = await browser.newPage({
@@ -987,7 +985,6 @@ test("a page follows the finger while the browser's bar changes the window's hei
     viewport: { width: 390, height: 600 },
   });
   await openPage(page, served.url);
-  await scrollSettled(page);
   const touch = await openDevtools(page);
   const tops: number[] = [];
   let y = 500;
@@ -1008,9 +1005,9 @@ test("a page follows the finger while the browser's bar changes the window's hei
   await resized(page, 390, 680);
   await drag(6);
   await dispatchTouch(touch, "touchEnd", []);
+  expect(tops[5]).toBeGreaterThan(0);
   expect(tops.at(-1)).toBeGreaterThan(tops[5]);
   expect(tops).toEqual(tops.toSorted((a, b) => a - b));
-  await page.close();
 });
 
 for (const newerReading of [false, true]) {

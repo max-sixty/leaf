@@ -218,8 +218,9 @@ faulthandler_exit_on_timeout = true
 [tool.vulture]
 paths = ["build", "dev", "evals", "hooks", "src", "packages", "skills", "tests"]
 # The callers build/typescript.mjs writes beside each in-page module bind every export,
-# those only another in-page module imports included.
-exclude = ["vendor/", "node_modules/", "*/in_page/[!_]*.py"]
+# those only another in-page module imports included, and only they name the class in
+# `in_page/__init__.py` that they are made of.
+exclude = ["vendor/", "node_modules/", "*/in_page/*.py"]
 min_confidence = 60
 ignore_decorators = [
   "@*.command",

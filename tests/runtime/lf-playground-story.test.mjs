@@ -245,6 +245,37 @@ test("a value changed since it was sent is the user's, though the page has it to
     assert.deepEqual(s.model.mine, { tone: "loud" });
   }));
 
+test("a preset or a reset after a choice was sent is one change, and gives back what it replaced", () => {
+  const sent = { title: "Field note", tone: "loud" };
+  const reading = verbs({ tune: { tone: "loud" }, choose: sent });
+  // The page starts on a quiet tone, which is the user's again once they sent a loud one.
+  story(reading, (s) => {
+    const preset = (time) =>
+      Message.PressedPreset({ query: "tone=quiet&title=Two", time });
+    s.send(preset(1000));
+    s.send(read({ title: "Two" }));
+    assert.equal(s.model.unsent, false);
+    s.send(preset(3000));
+    assert.deepEqual(s.model.mine, { tone: "loud" });
+  });
+  story(reading, (s) => {
+    s.send(read({ tone: "loud", title: "Two" }));
+    s.send(Message.WasReset({ form: 0 }));
+    s.send(read());
+    assert.equal(s.model.unsent, false);
+    s.send(Message.WentBack({ form: 0 }));
+    assert.deepEqual(s.model.mine, { tone: "loud", title: "Two" });
+  });
+  // What was sent is the page's own again, so going back to it leaves nothing to record.
+  story(verbs({ choose: { ...sent, tone: "quiet" } }), (s) => {
+    s.send(read({ tone: "loud" }));
+    s.send(Message.WentBack({ form: 0 }));
+    s.send(read());
+    assert.deepEqual(s.model.mine, {});
+    assert.equal(s.model.unsent, false);
+  });
+});
+
 test("a press takes back the answer it gave, but Enter and a double press don't", () =>
   story(verbs({ choose: { title: "Field note", tone: "quiet", act: "hold" } }), (s) => {
     s.send(press(1, { entered: true }));

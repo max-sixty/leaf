@@ -1,5 +1,5 @@
 /** The headings Leaf draws over a playground's presets, choices and scene. */
-import type { Page } from "@playwright/test";
+import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";

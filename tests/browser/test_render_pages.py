@@ -5,6 +5,7 @@ import json
 import math
 import re
 import shutil
+from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -52,6 +53,7 @@ from render_harness import (
     LONG_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
+    clocked,
     consume_browser_errors,
     expect_open_threads,
     expect_preview_words,
@@ -391,6 +393,60 @@ def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, ser
         }"""
     )
     assert all(overrun <= 0 for overrun in overruns), overruns
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_sort_film_holds_still_when_reading_source_and_on_the_final_summary(
+    request, serve, engine
+):
+    """Jumping to the source pane on a phone stops the off-screen film from starting
+    autoplay on its own, while staying on the film still autoplays even on a shorter
+    phone screen; and the final step's longer summary keeps the source pane still."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("rust-sort"))
+
+    phone_browser = clocked(
+        SimpleNamespace(
+            new_context=lambda **kw: eng.new_context(
+                **{
+                    **kw,
+                    "viewport": {"width": 411, "height": 659},
+                    "reduced_motion": "no-preference",
+                }
+            )
+        ),
+        native_frames=True,
+    )
+    page = open_page(phone_browser, url)
+    page.locator('a.sort-source-link[href="#sort-source-pane"]').click()
+    scroll_settled(page)
+    page.clock.run_for(2500)
+    rendered(page)
+    expect(page.locator("#sort-film .sort-play")).to_have_text("Play")
+    expect(page.locator("#sort-film .sort-moment-count")).to_have_text("1")
+
+    # Control: staying on the film still autoplays on a shorter phone screen, and
+    # scrubbing to the final step's longer summary does not shift the source pane.
+    watching = open_page(phone_browser, url)
+    watching.clock.run_for(2500)
+    rendered(watching)
+    expect(watching.locator("#sort-film .sort-play")).to_have_text("Pause")
+
+    shift = watching.evaluate(
+        """async () => {
+          const scrub = document.querySelector('#sort-film .sort-scrub');
+          const code = document.querySelector('#code-merge-sort');
+          const stepTo = async (v) => {
+            scrub.value = v;
+            scrub.dispatchEvent(new Event('input', {bubbles: true}));
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return Math.round(code.getBoundingClientRect().top);
+          };
+          const atStart = await stepTo(0);
+          return (await stepTo(scrub.max)) - atStart;
+        }"""
+    )
+    assert shift == 0, f"final step shifted source pane by {shift}px"
 
 
 def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve):

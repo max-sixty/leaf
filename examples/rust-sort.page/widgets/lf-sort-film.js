@@ -181,17 +181,18 @@ const WatchStage = Mount.makeStream(
           Effect.sync(() => {
             clearTimeout(timer);
             if (autoplay && !matchMedia(REDUCED_MOTION).matches)
-              timer = setTimeout(
-                () =>
-                  send(
-                    SortMessage.AutoplayDue({
-                      shown:
-                        stage.checkVisibility() &&
-                        stage.ownerDocument.visibilityState === "visible",
-                    }),
-                  ),
-                AUTO_PLAY_DELAY,
-              );
+              timer = setTimeout(() => {
+                // Don't start once the reader has scrolled past the stage (e.g. to read source).
+                const { top, bottom } = stage.getBoundingClientRect();
+                send(
+                  SortMessage.AutoplayDue({
+                    shown:
+                      stage.checkVisibility() &&
+                      stage.ownerDocument.visibilityState === "visible" &&
+                      top + bottom > 0,
+                  }),
+                );
+              }, AUTO_PLAY_DELAY);
           }),
         );
       }),

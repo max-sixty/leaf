@@ -1405,7 +1405,7 @@ export const Playground = Html.component({
             ),
             ...(Object.keys(says).length && { says }),
           },
-          says: name ? `Chose “${said}”` : `Sent ${named(props)}`,
+          says: `${name ? "Chose" : "Pressed"} “${said}”`,
         }).pipe(Command.asNoop),
       );
     },

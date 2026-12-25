@@ -19,7 +19,11 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { type NoFollowFileStat, readRegularFileNoFollow } from "../platform/fs-ops";
+import {
+  type NoFollowFileStat,
+  fileCtimeMs,
+  readRegularFileNoFollow,
+} from "../platform/fs-ops";
 import {
   FILE_BINDINGS_FILE,
   atomicReplaceFiles,
@@ -789,7 +793,8 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
 
 /**
  * Stat-plus-symlink observation of a bound file without reading its bytes
- * (`file_bindings.observed`).
+ * (`file_bindings.observed`), including sub-millisecond `ctimeMs` so
+ * same-millisecond or mtime-restored rewrites move the page's reading.
  */
 export const observedFile = Effect.fnUntraced(function* (
   filePath: string,
@@ -800,5 +805,6 @@ export const observedFile = Effect.fnUntraced(function* (
     Effect.orElseSucceed(() => false),
   );
   const stamp = yield* fileStamp(filePath);
-  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
+  const ctime = yield* fileCtimeMs(filePath);
+  return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
 });

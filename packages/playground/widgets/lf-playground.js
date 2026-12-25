@@ -61,6 +61,7 @@ import {
   onPress,
   PresentCopy,
   says as wordsOf,
+  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress,                  } from "/runtime/lib/controls.js";
@@ -805,7 +806,15 @@ const sticking = (host             , changes                         ) =>
       listenEvents     ((send) => {
         const deck = host.querySelector(":scope > form");
         const foot = deck?.querySelector(":scope > footer");
-        const measure = () =>
+        const measure = () => {
+          // Safari leaves the field typed in where it was as the form makes room for the
+          // keyboard, which can put it behind the buttons.
+          if (deck)
+            scrollIntoView(deck.querySelector(":read-write:focus"), {
+              block: "nearest",
+              within: deck,
+              kept: true,
+            });
           send(
             Message.MeasuredDeck({
               height:
@@ -815,6 +824,7 @@ const sticking = (host             , changes                         ) =>
               foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
             }),
           );
+        };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
         const observer = sizeObserver(measure);

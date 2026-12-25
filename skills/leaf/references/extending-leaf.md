@@ -258,6 +258,9 @@ then, or its rows aren't data. Then:
   `user-select: all`, with `-webkit-user-select` for Safari, makes a selection take the
   whole part, but then the user can't copy less.
 - Put the marks before your own `aria-description`, which their `label` would replace.
+- Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
+  after a press on a row that can't take it, `c` comments on whatever holds the row, or
+  on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
@@ -441,7 +444,8 @@ the current one, with `step` raised at each landing.
 From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a row's
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
-`ComposeThread.make({ datum })` opens the comment box. From `effect-widget.js`,
+`ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
+id of a drawing that declares its parts in `visual`. From `effect-widget.js`,
 `.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
 take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
 resolved threads under one line, which you style by `.lf-resolved-threads` and

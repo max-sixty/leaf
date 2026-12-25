@@ -112,6 +112,30 @@ def test_a_preview_source_uses_its_checkout_layer_and_media(tmp_path):
     assert watched_sidecar.relevant(str((media / "fresh.png").resolve()))
 
 
+def test_a_page_takes_its_files_from_the_pin_and_the_tree(tmp_path, monkeypatch):
+    """What the tree can't hold of a page's own files, such as a typeface, reaches the
+    page from the pinned assets. Where both hold a file the tree's stands, so an author
+    sees a change to one before publishing it."""
+    monkeypatch.setattr(leaf_assets, "CACHE", tmp_path / "cache")
+    source = tmp_path / "checkout" / "examples" / "sample.html"
+    pinned = tmp_path / "cache" / "a-revision" / "examples" / "sample.page"
+    lock = tmp_path / "checkout" / leaf_assets.LOCK
+    for path, content in {
+        lock: '{"repository": "max-sixty/leaf-assets", "revision": "a-revision"}',
+        source: "<main></main>",
+        source.with_suffix(".page") / "sample.css": "tree",
+        pinned / "sample.css": "pin",
+        pinned / "fonts" / "face.woff2": "pin",
+    }.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    assert preview.incoming_files(source) == {
+        "index.html": b"<main></main>",
+        "page/sample.css": b"tree",
+        "page/fonts/face.woff2": b"pin",
+    }
+
+
 def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatch):
     """A base arm's copy of a source (`arms.arm_source`) builds as this checkout's own
     sources do: a product document has its parts composed, and a fixture with no layer

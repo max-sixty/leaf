@@ -152,10 +152,12 @@ const readingOf = (planets, filters) => {
 // The facet the chart's dots take their colors from.
 const coloring = ({ attrs }) => (attrs?.color === "how" ? 1 : 0);
 
-// The chart's two axes, as places among the ranges.
+// The chart's two axes, as places among the ranges. An axis left unset is whichever of
+// sunlight and size the other isn't, so setting one never draws a value against itself.
 const axesOf = ({ attrs }) => {
   const place = (key) => RANGES.findIndex((range) => range.key === key);
-  return { x: place(attrs?.x ?? "light"), y: place(attrs?.y ?? "size") };
+  const x = attrs?.x ?? (attrs?.y === "light" ? "size" : "light");
+  return { x: place(x), y: place(attrs?.y ?? (x === "size" ? "light" : "size")) };
 };
 // Where a value stands along a range of the chart. A year stands in the middle of its bin.
 const onAxis = (range, value) =>

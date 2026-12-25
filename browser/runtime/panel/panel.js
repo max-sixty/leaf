@@ -130,9 +130,10 @@
  *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a place
  *   on the page it would stand over once landed (`clearFor`) puts it away. In a thread,
  *   the first Escape leaves its reply field since the caret is the innermost thing open,
- *   and the second puts the view away; an `q` walk from a thread's view also clears it to
- *   show the next stop. One Escape puts away a thread opened over a list, such as Threads
- *   or Questions, as it does any other view; Back returns to that list, as the ‹ does.
+ *   and the second puts the view away. A `q` walk on to a stop the view leaves in sight
+ *   keeps it open, which the user chose. One Escape puts away a thread opened over a list,
+ *   such as Threads or Questions, as it does any other view; Back returns to that list, as
+ *   the ‹ does.
  *   The user chose this over Escape stepping back to Threads at the thread's row, with a
  *   second Escape putting the list away. A thread's view also goes when a route, such as
  *   the `t` walk, opens a thread's card on the page or takes the user into a comment's
@@ -373,11 +374,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import {
-  agentLayout,
-  chosenGrouping,
-
-} from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 
 
 
@@ -409,9 +406,6 @@ import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
-
-
 
 
 
@@ -477,7 +471,6 @@ function panelCore({
   registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
-  questions,
   withdraw,
   threadOpening,
   showElement,
@@ -499,13 +492,11 @@ function panelCore({
   const workLists = createWorkLists({
     workListActions,
     withdraw,
-    questions,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     threadActions,
     resumeDraft,
-    questionLeads: questions.leads,
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
@@ -767,7 +758,7 @@ function panelCore({
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
-  const keys = createPanelKeys(leaf, workLists, questions);
+  const keys = createPanelKeys(leaf, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.

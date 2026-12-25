@@ -470,9 +470,10 @@ test("Page Map keyed reconciliation preserves user current location", async ({
   await mapSearch(dialog).fill("Action");
   const retained = mapButton(dialog, "Action 12");
   await retained.focus();
-  const scroll = await dialog
-    .locator(".lf-page-map-list")
-    .evaluate((list) => (list.scrollTop = list.scrollHeight - list.clientHeight));
+  const scroll = await dialog.locator(".lf-page-map-list").evaluate((list) => {
+    list.scrollTop = list.scrollHeight;
+    return list.scrollTop;
+  });
 
   expect(await marginPageMap.call("reorderKeyed", retained)).toEqual({
     sameNode: true,

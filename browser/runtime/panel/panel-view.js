@@ -524,22 +524,34 @@ const readyLine = (h   , ready        ) =>
     .class("lf-fp-ready")
     .children(
       h.span.attr("data-lf-voice", "leaf").children(ready),
-      actionPress(
-        h,
-        "inline",
-        "lf-compose-press",
-        undefined,
-        { key: "latest" },
-        (press) =>
-          press
-            .attr("data-lf-control", "")
-            .attr("tabindex", "-1")
-            .on("mousedown", () => undefined, keepsFocus)
-            .on("click", FloatingPanelMessage.PressedReady())
-            .onMount(StandsWhereTheUserIs({}))
-            .children(actionName("open-latest")),
-      ),
+      linePress(h, "open-latest", FloatingPanelMessage.PressedReady()),
     );
+// An error the panel says over the field's words (transport/errors.js, `lineError`),
+// whose words go where its press does.
+const errorLine = (
+  h   ,
+  { id, words, action }                                                      ,
+) =>
+  h.span
+    .key("error")
+    .class("lf-fp-ready lf-fp-error-line")
+    .children(
+      h.span
+        .attr("data-lf-voice", "leaf")
+        .on("click", FloatingPanelMessage.PressedError({ id }))
+        .children(words),
+      action && linePress(h, action, FloatingPanelMessage.PressedError({ id })),
+    );
+const linePress = (h   , action        , pressed                      ) =>
+  actionPress(h, "inline", "lf-compose-press", undefined, { key: action }, (press) =>
+    press
+      .attr("data-lf-control", "")
+      .attr("tabindex", "-1")
+      .on("mousedown", () => undefined, keepsFocus)
+      .on("click", pressed)
+      .onMount(StandsWhereTheUserIs({}))
+      .children(actionName(action)),
+  );
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -2298,6 +2310,7 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
+                      boxes?.error ? errorLine(h, boxes.error) : null,
                       boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")

@@ -1,10 +1,9 @@
 # Extending Leaf
 
-How to write a widget, a theme or a package. Start from
-`leaf package init PACKAGE --widget TAG`, which makes a widget that works, and change
-it. A widget that only one page uses needs no package: its declaration goes in the
-page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its CSS in the
-page's own stylesheet. This guide holds what neither the starting widget nor a check
+Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that works, and
+change it. A widget that only one page uses needs no package: its declaration goes in
+the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its CSS in
+the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$verbs` and `$awaits` in
@@ -169,9 +168,9 @@ else.
 options, or the lists say only "Answered".
 
 **What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in the tab that made it. After a reload, and in
-another tab, Undo says `recorded “ask”`, with the verb's own name, so name a verb in a
-word the user would know.
+Friday"`, and Undo names the press by it in the tab that made it. In another tab, Undo
+says `recorded “ask”`, with the verb's own name, so name a verb in a word the user would
+know.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors and Send are
@@ -227,13 +226,12 @@ WidgetField(h, {
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass `unit`, the value the action's `detail` will name, in `WidgetField`'s props
 and as the third argument of each `draft`, or every row shows the same words. Leave it
-out only where a field's words start a new unit; Undo can't put those words back there.
+out only where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused. Undo puts them back too where the verb declares
-`record: { kind: "body" }`, or `words: true` for words beside what it records. A verb
-that sends words in a `detail` schema of its own, such as a decision with its reason,
-loses them on Undo unless the widget saves them to the draft again.
+answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
+only where the verb declares `record: { kind: "body" }`, or `words: true` for words
+beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
 `watch(callback, { input: field })`, so that Resume writing (`g i`) finds it. Set it
@@ -242,9 +240,10 @@ later changes, and a key pressed in the empty field would replace the words kept
 Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
-`.attrs()`, and give the row `.key(key)`, so that the user can comment on it. `origin`
-comes from the input's reading, or is `null` for data the page didn't bind. The tag must
-declare `inputs` even then, or its rows aren't data. Then:
+`.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
+an answer whose `unit` is the key goes to the row. `origin` comes from the input's
+reading, or is `null` for data the page didn't bind. The tag must declare `inputs` even
+then, or its rows aren't data. Then:
 
 - With `identity`, a comment follows that subject wherever it moves and whatever its
   numbers become. Give one where a row is a lasting thing, such as a server or a room.

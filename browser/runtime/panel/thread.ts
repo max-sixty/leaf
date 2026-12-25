@@ -76,7 +76,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { threadsInPanel } from "../records/thread/threads-in-panel.js";
 import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
-import { nextOpenThread } from "./navigation.js";
+import { nextOpenThread } from "./thread-walk.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user

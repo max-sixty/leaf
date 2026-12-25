@@ -67,8 +67,9 @@ const FALLBACK_TITLE_CHARS = 80;
 const fittedExcerpt = (raw: string, limit: number): string | null => {
   const collapsed = collapse(raw);
   if (collapsed.length === 0) return null;
-  if (collapsed.length <= limit) return collapsed;
-  const cut = collapsed.slice(0, limit);
+  const characters = Array.from(collapsed);
+  if (characters.length <= limit) return collapsed;
+  const cut = characters.slice(0, limit).join("");
   const lastSpace = cut.lastIndexOf(" ");
   const prefix = lastSpace > Math.floor(limit / 2) ? cut.slice(0, lastSpace) : cut;
   return `${prefix.replace(/[.,;:!?-]+$/, "").trim()}…`;
@@ -87,20 +88,21 @@ export const titleEvent = (
   title,
 });
 
-/** Deterministic fallback title from the opening message or anchored quote. */
+/** The first words said in a thread, which a reaction may have opened. */
+const firstWords = (thread: FoldedThread): string | null =>
+  spokenMessages(thread)
+    .map((message) => message["text"])
+    .find((text): text is string => typeof text === "string" && text !== "") ?? null;
+
+/** Deterministic fallback title from the first words said or the anchored quote. */
 export const fallbackTitle = (thread: FoldedThread): string | null => {
-  const opening = spokenMessages(thread)[0];
-  const openingText =
-    opening !== undefined && typeof opening["text"] === "string"
-      ? opening["text"]
-      : undefined;
   const anchorQuote =
     thread.anchor !== null && typeof thread.anchor["quote"] === "string"
       ? thread.anchor["quote"]
-      : undefined;
+      : null;
 
-  for (const raw of [openingText, anchorQuote]) {
-    if (raw !== undefined) {
+  for (const raw of [firstWords(thread), anchorQuote]) {
+    if (raw !== null) {
       const fitted = fittedExcerpt(raw, FALLBACK_TITLE_CHARS);
       if (fitted !== null) return fitted;
     }
@@ -252,16 +254,11 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               if (threadId === undefined) return null;
               const thread = work.durable.threads.get(threadId);
               if (thread === undefined || thread.title !== null) return null;
-              const opening = spokenMessages(thread)[0];
               const quote =
                 thread.anchor !== null && typeof thread.anchor["quote"] === "string"
                   ? thread.anchor["quote"]
                   : null;
-              const text =
-                opening !== undefined && typeof opening["text"] === "string"
-                  ? opening["text"]
-                  : null;
-              return { threadId, quote, text, events: txn.events };
+              return { threadId, quote, text: firstWords(thread), events: txn.events };
             }),
           ).pipe(
             Effect.flatMap(

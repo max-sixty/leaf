@@ -616,7 +616,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
 describe("tasks, goals, workflows, activity, and facts", () => {
   test("answerRef segment percent-encoding, TaskReading, goalLeads with all-digit task IDs", () => {
     const ref = answerRef("/tmp/a b!(c)", "inp1", "sess-1");
-    expect(ref.endsWith(":/tmp/a%20b!(c)")).toBe(true);
+    expect(ref.endsWith(":/tmp/a%20b%21%28c%29")).toBe(true);
 
     const events: Array<EventRecord> = [
       ev({

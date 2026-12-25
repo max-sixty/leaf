@@ -453,6 +453,33 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
           const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
           assert.strictEqual(fb, "Verify release checklist before shipping");
 
+          // A reaction that opens a thread says no words, and a cut keeps whole characters.
+          const opened = yield* withPageTransaction(pageDir, {}, (txn) =>
+            txn
+              .appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                emoji: "🎉",
+              })
+              .pipe(Effect.map((r) => r.record)),
+          );
+          const said = yield* withPageTransaction(pageDir, {}, (txn) =>
+            txn
+              .appendAdmitted({
+                kind: "reply",
+                author: "user",
+                revision: 1,
+                parent: opened.id,
+                text: `x${"🍃".repeat(100)}`,
+              })
+              .pipe(Effect.map((r) => r.record)),
+          );
+          assert.strictEqual(
+            fallbackTitle(buildThreads([opened, said], new Map()).get(opened.id)!),
+            `x${"🍃".repeat(79)}…`,
+          );
+
           const c3 = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({

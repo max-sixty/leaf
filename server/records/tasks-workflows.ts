@@ -267,9 +267,16 @@ export const answerAddress = (record: UpdateTaskRecord): AnswerAddress => {
   };
 };
 
-/** Encode each path segment for `answerRef` keys while preserving `/` separators. */
+/**
+ * Encode each path segment for `answerRef` keys while preserving `/` separators, and
+ * every character a shell reads, since an agent pastes the key into a command.
+ */
 const quotePath = (value: string): string =>
-  value.split("/").map(encodeURIComponent).join("/");
+  value
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/")
+    .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 
 export const answerRef = (
   pageDir: string,

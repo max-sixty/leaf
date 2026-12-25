@@ -291,11 +291,15 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
 
         const claimed: Array<string> = [];
         const candidates = yield* toServe(harness);
-        const cwd = directory ?? ".";
 
         for (const pageDir of candidates) {
           const outcome = yield* Effect.gen(function* () {
-            const claim = yield* claims.prepare(harness, pageDir, cwd);
+            const prior = yield* claims.read(pageDir);
+            const claim = yield* claims.prepare(
+              harness,
+              pageDir,
+              directory ?? prior?.claim.cwd ?? ".",
+            );
             yield* claimFrom(harness, pageDir, claim, startedMs);
             return true as const;
           }).pipe(
@@ -388,12 +392,15 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .list(moved)
             .pipe(Effect.orElseSucceed((): ReadonlyArray<ResolvedClaim> => []));
           const untaken: Array<SourceFinding> = [];
-          const cwd = directory ?? ".";
 
           for (const resolved of priorClaims) {
             const pageDir = resolved.claim.page;
             const ok = yield* Effect.gen(function* () {
-              const claim = yield* claims.prepare(harness, pageDir, cwd);
+              const claim = yield* claims.prepare(
+                harness,
+                pageDir,
+                directory ?? resolved.claim.cwd,
+              );
               yield* claimFrom(holder, pageDir, claim, startedMs);
               return true;
             }).pipe(Effect.orElseSucceed(() => false));

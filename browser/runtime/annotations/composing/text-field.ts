@@ -219,10 +219,6 @@ sheet.replaceSync(`
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
     resize: none; overflow: hidden; field-sizing: content; }
   .cm-line { padding-inline: 0; }
-  /* What a host stands below its last line, as a draft does Save on a phone, comes into
-     view with a caret there. */
-  .cm-line:last-child, .cm-line:last-child * {
-    scroll-margin-block-end: var(--lf-field-foot, 0px); }
   /* A space after a line's last word hangs past its end, as in a textarea and in the
      sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
      line and carrying the word to the next one, as CodeMirror's \`break-spaces\`

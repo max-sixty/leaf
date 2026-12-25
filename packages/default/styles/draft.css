@@ -311,11 +311,7 @@ lf-draft > pre {
       display: none;
     }
     lf-draft {
-      --lf-draft-foot: max(10px, var(--lf-aim-floor) / 2);
-      padding-block-end: var(--lf-draft-foot);
-      /* The marks' reach below the last line: Safari takes every tap just above its
-         keyboard. */
-      --lf-field-foot: calc(var(--lf-draft-foot) + var(--lf-aim-floor) / 2);
+      padding-block-end: max(10px, var(--lf-aim-floor) / 2);
     }
     .lf-draft-tools {
       position: absolute;
@@ -325,6 +321,22 @@ lf-draft > pre {
       margin: 0;
       translate: 0 calc(50% + 0.5px);
       opacity: 1;
+    }
+    /* While the words are being edited, the marks keep that seat only where it shows:
+       otherwise they stand above the keyboard, clear of the strip over it where Safari
+       takes every tap for its address button. */
+    lf-draft:has(.lf-draft-edit) .lf-draft-tools {
+      position: sticky;
+      align-self: end;
+      inset-block-end: calc(var(--lf-keyboard, var(--lf-foot-room)) + var(--lf-sp-3));
+      inset-inline-end: auto;
+      margin-block-end: calc(
+        -1 * max(10px, var(--lf-aim-floor) / 2) - var(--lf-draft-bar) / 2
+      );
+      margin-inline-end: calc(
+        var(--lf-block-control-inset) - 1px - var(--lf-draft-inset)
+      );
+      translate: none;
     }
   }
 }

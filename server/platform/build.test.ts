@@ -52,9 +52,9 @@ const started = (root: string) =>
     .readdirSync(path.join(root, "server/platform"))
     .filter((name) => name.startsWith("start.js"));
 const bundled = (root: string) =>
-  fs
-    .readFileSync(path.join(root, "server/platform/start.js"), "utf8")
-    .includes("@bytecode");
+  (fs.statSync(path.join(root, "server/platform/start.js.jsc"), {
+    throwIfNoEntry: false,
+  })?.size ?? 0) > 0;
 const settled = { timeout: 60_000 };
 const listed = { code: 0, out: '{"pages":[]}\n' };
 

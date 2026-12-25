@@ -37,9 +37,10 @@ if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {
       // Where the bundle stands when it runs, which finds Leaf's files as this folder does.
       define: { "import.meta.dirname": "module.path" },
     });
+    // The bytecode last, since a copy that has it doesn't build again.
     for (const [kind, file] of [
-      ["bytecode", "start.js.jsc"],
       ["entry-point", "start.js"],
+      ["bytecode", "start.js.jsc"],
     ]) {
       const output = outputs.find((each) => each.kind === kind);
       if (!output)

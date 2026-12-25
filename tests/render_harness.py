@@ -3990,14 +3990,12 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
 GESTURE_FRAMES = 24
 
 
-def gesture_writes(
-    page, by, scroller: Locator | None = None, gesture: InPage | None = None
-):
-    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
-    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
-    and return each DOM write it caused, numbered by the frame it came in, with what its
-    settle wrote under its last, and how many frames it took. The pointer is moved off
-    the page's controls first, so the scroll brings nothing new under it.
+def gesture_writes(page, by, gesture: InPage | None = None):
+    """Scroll the page by `by` in one gesture of `GESTURE_FRAMES` frames, each moving it
+    an equal share (`scrolling.scrollGesture`), and return each DOM write it caused,
+    numbered by the frame it came in, with what its settle wrote under its last, and how
+    many frames it took. The pointer is moved off the page's controls first, so the
+    scroll brings nothing new under it.
 
     With `gesture`, a test module's export that calls `scrollGesture` with a sample of
     its own and takes the same arguments, it also returns that sample's reading beside
@@ -4005,7 +4003,7 @@ def gesture_writes(
     rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
     anchor recalculation, after its frame callbacks, so read in one it stands where the
     frame before drew it."""
-    box = scroller or page.locator(":root")
+    box = page.locator(":root")
     page.mouse.move(2, 300)
     rendered(page)
     start = box.evaluate("box => box.scrollTop")

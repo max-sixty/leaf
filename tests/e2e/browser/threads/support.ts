@@ -14,7 +14,13 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
-import { evaluateProbe } from "../../harness/waits.ts";
+import {
+  evaluateProbe,
+  goToVersions,
+  panelControl,
+  panelSettled,
+  pressVisible,
+} from "../../harness/waits.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
@@ -257,6 +263,25 @@ export async function showHeldNews(card: Locator): Promise<void> {
   await expect(notice).toBeVisible();
   await notice.evaluate((n) => (n as HTMLElement).click());
   await expect(notice).toHaveCount(0);
+}
+
+/** Enter the screenshot tool through the Leaf menu and wait for it to dim the page and
+ *  for the panel to fold to its row. Where it is `nested` in a standing Design mode,
+ *  which a press on the Leaf icon would end, the menu is the one behind Versions. */
+export async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
+  if (nested) {
+    await goToVersions(page);
+    await page.keyboard.press("Escape");
+  }
+  await pressVisible(
+    page,
+    await panelControl(page, "command:capture.area.open", "annotate"),
+  );
+  const surface = page.getByRole("region", { name: "Capture area", exact: true });
+  await expect(surface).toBeVisible();
+  await expect(surface.locator(".lf-region-selection")).toBeHidden();
+  await panelSettled(page, false);
+  return surface;
 }
 
 export const seatPatch = (filePath = "app.py"): string =>

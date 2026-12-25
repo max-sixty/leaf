@@ -88,10 +88,13 @@ async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
   await page.route("**/api/news*", async (route) => {
     const request = route.request();
     if (!request.url().includes("pages=1")) return route.continue();
-    // The server holds its stream open, so this takes the news it opens with.
+    // The server holds its stream open, so this takes the news it opens with. WebKit
+    // leaves the cookies out of a request's headers.
     const held = new AbortController();
+    const cookies = await page.context().cookies(request.url());
+    const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
     const own = await fetch(request.url().replace("?pages=1", ""), {
-      headers: await request.allHeaders(),
+      headers: { cookie },
       signal: held.signal,
     });
     const news = await own.body!.getReader().read();

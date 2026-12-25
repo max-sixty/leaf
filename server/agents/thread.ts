@@ -46,7 +46,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { type SourceDocument } from "../source/html";
-import { collapse, pagePassages } from "../source/passages";
+import { collapse, drawnMarkup, pagePassages } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
 import {
   type LoadedRevision,
@@ -72,6 +72,7 @@ import {
   parseAnswerRef,
   passagesLines,
   refusedFromFindings,
+  startEvent,
   threadMessage,
   widgetAsks,
 } from "./page-ops";
@@ -283,7 +284,7 @@ const messageIdsOf = (events: ReadonlyArray<EventRecord>): ReadonlyArray<string>
 const answeredWidgetsAdvice = (
   events: ReadonlyArray<EventRecord>,
   message: string,
-  rewritten: SourceDocument | null,
+  rewritten: SourceDocument,
 ): ReadonlyArray<StructuredFinding> => {
   const drawn = threadStructure(events).fragments.get(message);
   if (drawn === undefined) return [];
@@ -298,12 +299,11 @@ const answeredWidgetsAdvice = (
       rests.set(event.widget, new Set(event.meaning.depends));
     }
   }
-  const kept = rewritten !== null ? rewritten.ids : new Set<string>();
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
     const rec = drawn.byId.get(widget);
     const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
-    const allKept = [...ids].every((id) => kept.has(id));
+    const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }
   return out;
@@ -617,8 +617,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               ? { emoji: options.emoji }
               : { text: options?.text ?? "" };
 
-          const identity =
-            options?.identity ?? (yield* harnesses.messageIdentity) ?? {};
+          const identity = options?.identity ?? (yield* harnesses.messageIdentity);
 
           const outcome = yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
@@ -833,13 +832,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 if (options?.running !== undefined) {
                   const replyId = newEventId(txn.events);
                   eventFields["id"] = replyId;
-                  follow.push({
-                    kind: "start",
-                    author: "agent",
-                    ...identity,
-                    item: replyId,
-                    text: collapse(options.running),
-                  });
+                  const turn = yield* sessions.actingTurn(identity?.session);
+                  follow.push(startEvent(replyId, options.running, identity, turn));
                 }
                 if (options?.resolve) {
                   follow.push({
@@ -1068,11 +1062,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     }),
                   );
                   notes.push(
-                    ...answeredWidgetsAdvice(
-                      txn.events,
-                      message,
-                      checked.hasLfElement ? checked.fragment : null,
-                    ),
+                    ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
                   );
                   for (const summaries of activeSummaries(
                     txn.events,
@@ -1097,7 +1087,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     ...(identity ?? {}),
                     message,
                     text,
-                    ...(active !== null && checked.hasLfElement
+                    ...(active !== null && drawnMarkup(text) !== ""
                       ? { revision: active.revision }
                       : {}),
                   });

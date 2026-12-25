@@ -130,6 +130,21 @@ export const newEventId = (events: ReadonlyArray<EventRecord>): string => {
   }
 };
 
+/** The event that starts `item`, in the turn its session acts in. */
+export const startEvent = (
+  item: string,
+  text: string,
+  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
+  turn: string | null,
+): Readonly<Record<string, unknown>> => ({
+  kind: "start",
+  author: "agent",
+  ...(identity ?? {}),
+  ...(turn !== null ? { turn } : {}),
+  item,
+  text: collapse(text),
+});
+
 /** Build shared `task` / `task_status` / `reply.task` fields. */
 export const taskFields = (
   state: string | undefined,

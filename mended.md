@@ -11,3 +11,5 @@ own A (a comment on a chart's point fails `page check --render`): mended in 06d2
 own B (a message may reuse an id that an earlier version of the page held): mended in 49e81c0b2d
 threads 12: mended in 4804a5489b; `drawnReadings` (source/data.ts) and `valueCopies` (source/passages.ts) are there for `dropped-quote` to use
 threads, also seen (a reply's `start` has no turn; an edit whose HTML has no Leaf widget has no revision): taken
+threads 15: taken
+threads 13 is hold 5 (claude/bun-mend-commands); threads 14 is routes R1 (claude/bun-mend-page)

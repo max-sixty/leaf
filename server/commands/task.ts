@@ -9,6 +9,7 @@ import {
   newEventId,
   pageSubject,
   refusedFromFindings,
+  startEvent,
   taskFields,
 } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
@@ -89,20 +90,6 @@ type TaskCmdError =
   | FileLockError
   | LockTimeoutError;
 
-const buildStartEvent = (
-  item: string,
-  text: string,
-  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
-  turn: string | null,
-): Readonly<Record<string, unknown>> => ({
-  kind: "start",
-  author: "agent",
-  ...(identity ?? {}),
-  ...(turn !== null ? { turn } : {}),
-  item,
-  text: collapse(text),
-});
-
 /** Create an own task on `pageDir`. */
 const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   pageDir: string,
@@ -173,7 +160,7 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         taskEvent["id"] = taskId;
         const [record] = yield* tx.appendAllAdmitted([
           taskEvent,
-          buildStartEvent(taskId, options!.text!, identity, turn),
+          startEvent(taskId, options!.text!, identity, turn),
         ]);
         return record!;
       }
@@ -220,7 +207,7 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
         ]);
       }
       if (status === "running") {
-        const startEv = buildStartEvent(item, options!.text!, identity, turn);
+        const startEv = startEvent(item, options!.text!, identity, turn);
         if (options?.gates && options.gates.length > 0) {
           const [, startRecord] = yield* tx.appendAllAdmitted([
             {

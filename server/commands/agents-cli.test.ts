@@ -47,6 +47,8 @@ const madePage = Effect.fn("test.madePage")(function* (
           ...(JSON.parse(stdout) as {
             readonly id: string;
             readonly error: string;
+            readonly turn?: string;
+            readonly records?: ReadonlyArray<{ readonly revision?: number }>;
             readonly widget?: {
               readonly parts?: ReadonlyArray<{ readonly id: string }>;
             };
@@ -59,7 +61,7 @@ const madePage = Effect.fn("test.madePage")(function* (
         };
       }),
     );
-  return { pageDir, write, leaf };
+  return { env, pageDir, write, leaf };
 });
 
 const codes = (result: {
@@ -968,6 +970,35 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         twice.findings?.map(({ code, values }) => [code, values["found"]]),
         [["unplaced-quote", 2]],
       );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a reply that starts a task names its turn, and an edit its revision", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "cli-page",
+          hook_event_name: "UserPromptSubmit",
+          prompt: "go",
+          prompt_id: "turn-1",
+        }),
+        { env },
+      );
+      const reply = yield* leaf(
+        ...["thread", "reply", pageDir, id, "--text=On it."],
+        ...["--task=Do it", "--running=Doing it"],
+      );
+      assert.isString(reply.turn, reply.error);
+      const started = yield* withPageTransaction(pageDir, {}, ({ events }) =>
+        Effect.succeed(events.find((event) => event.kind === "start")),
+      ).pipe(Effect.provide(FileLock.layer));
+      assert.strictEqual(started?.turn, reply.turn);
+
+      const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
+      assert.strictEqual(edit.records?.[0]?.revision, 1);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

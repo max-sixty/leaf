@@ -7,6 +7,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import { holdRoutes, openPage, rendered } from "../harness/waits.ts";
+import { drawOver } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -39,32 +40,6 @@ declare global {
     revokedPreviewUrls: string[];
     lfUnwatched<T>(act: () => T): T;
   }
-}
-
-type Stroke = readonly (readonly [number, number])[];
-
-/** Enter Draw mode at the stroke's start, then draw it across `target`'s box. */
-async function drawOver(
-  page: Page,
-  target: Locator,
-  stroke: Stroke = [
-    [0.22, 0.62],
-    [0.5, 0.25],
-    [0.78, 0.62],
-  ],
-): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const [start, ...rest] = stroke.map(
-    ([x, y]) =>
-      [Math.round(box.x + box.width * x), Math.round(box.y + box.height * y)] as const,
-  );
-  await page.mouse.move(...start!);
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.down();
-  for (const point of rest) await page.mouse.move(...point, { steps: 8 });
-  await page.mouse.up();
 }
 
 async function openContext(page: Page, serve: ServeFixture) {

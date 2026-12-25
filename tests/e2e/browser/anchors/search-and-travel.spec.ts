@@ -426,13 +426,9 @@ test("page search across closed tabs walks matches, selects during re-search, an
     );
 
   const inFreshPage = async (fn: (page: Page) => Promise<void>) => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
-    try {
-      await openPage(page, served.url);
-      await fn(page);
-    } finally {
-      await page.close();
-    }
+    const page = await browser.newPage();
+    await openPage(page, served.url);
+    await fn(page);
   };
 
   await test.step("Tab walks matches in closed tabs in order and Enter/n continues", () =>

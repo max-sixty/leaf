@@ -935,63 +935,59 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
     ["mouse", true],
   ] as const) {
     await test.step(`${activation} (superseded=${superseded})`, async () => {
-      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
-      try {
-        await openPage(page, served.url);
-        await expect(page.locator("lf-diff details")).toHaveCount(2);
-        await expect(page.locator("lf-diff [data-line]")).toHaveCount(0);
-        await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(0);
-        await expect(
-          page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
-        ).toHaveCount(1);
+      const page = await browser.newPage();
+      await openPage(page, served.url);
+      await expect(page.locator("lf-diff details")).toHaveCount(2);
+      await expect(page.locator("lf-diff [data-line]")).toHaveCount(0);
+      await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(0);
+      await expect(
+        page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
+      ).toHaveCount(1);
 
-        await page.locator("lf-diff summary").first().click();
-        await expect(
-          page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']"),
-        ).toHaveCount(1);
-        await expect(
-          page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
-        ).toHaveCount(0);
+      await page.locator("lf-diff summary").first().click();
+      await expect(
+        page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']"),
+      ).toHaveCount(1);
+      await expect(
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
+      ).toHaveCount(0);
 
-        if (activation === "keyboard") await resized(page, 400, 900);
-        const quote = await threadHead(page, thread!);
-        await expect(quote).not.toHaveAttribute("data-lf-detached", "");
-        await diffHoldsInPage.call("holdDiffs", page);
-        await showOnPage(page, activation === "keyboard");
-        await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
-        const search = page.locator("lf-diff .lf-diff-search input");
-        if (superseded) {
-          await search.click();
-          await expect(search).toBeFocused();
-        }
-        await diffHoldsInPage.call("releaseDiffs", page);
-        const second = page.locator(
-          "lf-diff [data-lf-datum-label='second.py · new line 1']",
-        );
-        await expect(second).toBeInViewport();
-        await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(1);
-        const reply = page.locator("lf-diff .lf-diff-thread-outlet leaf-text");
-        if (superseded) {
-          await expect(search).toBeFocused();
-          await (await threadRow(page, thread!)).click();
-        }
-        await landed(page);
-        await expect(second).toHaveAttribute("data-lf-mark", /\bhere\b/);
-        await expect(
-          page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
-        ).toHaveCount(0);
-
-        const details = page.locator("lf-diff .lf-diff-file > details").nth(1);
-        await details.evaluate((el) => {
-          (el as HTMLDetailsElement).open = false;
-        });
-        await expect(reply).toHaveCount(0);
-        await threadHead(page, thread!);
-        await showOnPage(page, true);
-        await landed(page);
-      } finally {
-        await page.close();
+      if (activation === "keyboard") await resized(page, 400, 900);
+      const quote = await threadHead(page, thread!);
+      await expect(quote).not.toHaveAttribute("data-lf-detached", "");
+      await diffHoldsInPage.call("holdDiffs", page);
+      await showOnPage(page, activation === "keyboard");
+      await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
+      const search = page.locator("lf-diff .lf-diff-search input");
+      if (superseded) {
+        await search.click();
+        await expect(search).toBeFocused();
       }
+      await diffHoldsInPage.call("releaseDiffs", page);
+      const second = page.locator(
+        "lf-diff [data-lf-datum-label='second.py · new line 1']",
+      );
+      await expect(second).toBeInViewport();
+      await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(1);
+      const reply = page.locator("lf-diff .lf-diff-thread-outlet leaf-text");
+      if (superseded) {
+        await expect(search).toBeFocused();
+        await (await threadRow(page, thread!)).click();
+      }
+      await landed(page);
+      await expect(second).toHaveAttribute("data-lf-mark", /\bhere\b/);
+      await expect(
+        page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
+      ).toHaveCount(0);
+
+      const details = page.locator("lf-diff .lf-diff-file > details").nth(1);
+      await details.evaluate((el) => {
+        (el as HTMLDetailsElement).open = false;
+      });
+      await expect(reply).toHaveCount(0);
+      await threadHead(page, thread!);
+      await showOnPage(page, true);
+      await landed(page);
     });
   }
 });

@@ -177,9 +177,7 @@ test("internal focus moves publish before old markup is collected", async ({
 }) => {
   const served = await serve(leafPage("Focus lifetime", "<h1>Focus lifetime</h1>"));
   await openPage(page, served.url);
-  const cdp: { current: Awaited<ReturnType<typeof openDevtools>> | null } = {
-    current: null,
-  };
+  const cdp = browserName === "chromium" ? await openDevtools(page) : null;
 
   try {
     for (const removed of [
@@ -261,9 +259,8 @@ test("internal focus moves publish before old markup is collected", async ({
 
         const heard = await currentLocationInPage.call("heard", page);
         expect(heard.at(-1)).toEqual(["two", "move"]);
-        if (browserName === "chromium") {
-          cdp.current ??= await openDevtools(page);
-          await cdp.current.send("HeapProfiler.collectGarbage");
+        if (cdp) {
+          await cdp.send("HeapProfiler.collectGarbage");
           expect(
             await page.evaluate(
               () =>
@@ -279,7 +276,7 @@ test("internal focus moves publish before old markup is collected", async ({
       });
     }
   } finally {
-    await cdp.current?.detach();
+    await cdp?.detach();
   }
 });
 
@@ -497,7 +494,9 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
     }
     await page.mouse.move(2, 2);
     await page.evaluate((html: string) => {
-      document.getElementById("changed")!.innerHTML = html;
+      const p = document.getElementById("changed")!;
+      if (p.innerHTML !== html) p.innerHTML = html;
+      else p.normalize();
     }, CHANGED_INNER);
     await page.waitForFunction(
       () =>
@@ -647,7 +646,6 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
     await expect(page.locator(".lf-preview .lf-preview-word")).toHaveText(
       "About the phrase?",
     );
-    await reset();
   });
 
   await test.step("repeating a marked phrase unmarks it and refuses press until copy leaves", async () => {
@@ -964,11 +962,7 @@ test("a widget staged again moves its thread mark and draft mark", async ({
     );
     await renderAnchors.call("stageAgain", page.locator("#late-around"), stagedMarkup);
     await rendered(page);
-    expect(
-      (await paintedPairs("lf-mark")).filter(
-        ([text]) => text === "inside the stage hold",
-      ),
-    ).toEqual([["inside the stage hold", true]]);
+    expect(await paintedPairs("lf-mark")).toEqual([["inside the stage hold", true]]);
   });
 
   await test.step("draft mark in a widget staged again moves to the new stage", async () => {

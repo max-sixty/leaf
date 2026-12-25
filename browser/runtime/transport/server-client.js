@@ -331,6 +331,7 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 
+
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
 // user to be done (`midUse`), and while it is too soon after the last reload, until
 // Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
@@ -412,6 +413,7 @@ function createServerClient({
   });
 
   let unloadAsked = false;
+  let leafReloading = false;
   let layerReloading = false;
   let agentStopped = false;
   // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
@@ -430,6 +432,7 @@ function createServerClient({
 
   function reloadDocumentFn() {
     unloadAsked = true;
+    leafReloading = true;
     location.reload();
   }
 
@@ -771,6 +774,7 @@ function createServerClient({
         unloadAsked = false;
         return asked;
       },
+      leafReloads: () => leafReloading,
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
       takeReload: () => {

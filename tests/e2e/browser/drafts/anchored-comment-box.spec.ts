@@ -962,7 +962,7 @@ for (const hiddenTab of [false, true] as const) {
     await expect(edit).toBeFocused();
     await edit.press("ControlOrMeta+a");
     await edit.press("Backspace");
-    await edit.blur();
+    await page.locator("#fold > summary").focus();
     if (hiddenTab) {
       await page.getByRole("tab", { name: "Reading", exact: true }).focus();
       await page.keyboard.press("Enter");

@@ -17,9 +17,9 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 ```
 
 `values` holds the enabled, named fields of that form, an empty one as `""`, or as
-`null` for a number or a radio group with none picked. A checkbox with no `value` is
-`true` or `false`, in CSS and presets too, and a multiple choice or the boxes of one
-name, each with its own `value`, are a list. A field for a password, a card number, its
+`null` for a number, or a radio group or select with none picked. A checkbox with no
+`value` is `true` or `false`, in CSS and presets too, and a multiple choice or the boxes
+of one name, each with its own `value`, are a list. A field for a password, a card number, its
 security code or a one-time code (`autocomplete="cc-number"`, `cc-csc` or
 `one-time-code`) sends nothing. `changed` lists the fields that differ from what your
 markup and scripts started them on. It doesn't say what the reader decided: go ahead

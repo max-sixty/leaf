@@ -10,6 +10,7 @@ import {
   panelField,
   openThreads,
   pageComment,
+  reviseSource,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -914,4 +915,76 @@ test("Open latest press whose revision failed to load stays spent and waits for 
     await page.unroute("**/revisions/*", loadRoute);
   }
   await consumeBrowserErrors(page, "failed to load");
+});
+
+// The page has no stamped version, as while an agent works on it. Leaf, not the user,
+// loads the document again to take in new code: once while the user reads it, and once
+// while they are in another window.
+test("Leaf's own reload counts changes only for a user who was away", async ({
+  page,
+  serve,
+}) => {
+  const said: string[] = [];
+  await page.exposeFunction("leafSaid", (words: string) => said.push(words));
+  await page.addInitScript(() => {
+    document.hasFocus = () => sessionStorage.getItem("test-away") === null;
+    const say = (window as Window & { leafSaid?: (words: string) => void }).leafSaid!;
+    new MutationObserver(() => {
+      const words = document.querySelector(".lf-live")?.textContent;
+      if (words) say(words);
+    }).observe(document, { childList: true, characterData: true, subtree: true });
+  });
+  const counts = () => [
+    ...new Set(said.filter((words) => /changes? since/.test(words))),
+  ];
+  const goAway = () =>
+    page.evaluate(() => {
+      sessionStorage.setItem("test-away", "");
+      window.dispatchEvent(new Event("blur"));
+    });
+  const comeBack = () =>
+    page.evaluate(() => {
+      sessionStorage.removeItem("test-away");
+      window.dispatchEvent(new Event("focus"));
+    });
+  const opened = () => page.evaluate(() => performance.timeOrigin);
+
+  const served = await serve(LIVE_V1);
+  fs.writeFileSync(path.join(served.pageDir, "events.jsonl"), "", "utf8");
+  await reviseSource(served, executableRevision(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  await page.locator("#live-reading").click();
+  const first = await opened();
+  await saveSource(served, page, executableRevision(LIVE_V2, "two"));
+  await expect(page).toHaveTitle("Live second");
+  await waitForRevision(page, 2);
+  const second = await opened();
+  expect(second).not.toBe(first);
+
+  // Leaving posts what the user saw, after anything the reload had to say.
+  await goAway();
+  await expect
+    .poll(async () =>
+      (await served.readEvents()).filter(({ kind }) => kind === "seen").at(-1),
+    )
+    .toMatchObject({ revision: 2 });
+  // The page they left takes a revision in place before the one it reloads for, and both
+  // changes are new to them.
+  await saveSource(served, page, executableRevision(LIVE_V3, "two"));
+  await expect(page).toHaveTitle("Live third");
+  await waitForRevision(page, 3);
+  expect(await opened()).toBe(second);
+  await saveSource(
+    served,
+    page,
+    executableRevision(LIVE_V3.replace("Tail 17.", "Tail 17, rewritten."), "three"),
+  );
+  await waitForRevision(page, 4);
+  expect(await opened()).not.toBe(second);
+  expect(counts()).toEqual([]);
+
+  await comeBack();
+  await expect
+    .poll(counts)
+    .toEqual([expect.stringContaining("2 changes since your last visit")]);
 });

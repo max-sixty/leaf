@@ -25,7 +25,7 @@ import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkSource, loggedId } from "../records/source-checks";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef, buildStartEvent } from "../records/tasks-workflows";
 import {
   activeSummaries,
   isAnswer,
@@ -624,7 +624,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             });
           }
 
-          const identity =
+          const identity: Partial<VoiceIdentity> =
             options?.identity ?? (yield* harnesses.messageIdentity) ?? {};
 
           const outcome = yield* provide(
@@ -839,13 +839,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 if (options?.running !== undefined) {
                   const replyId = newEventId(txn.events);
                   eventFields["id"] = replyId;
-                  follow.push({
-                    kind: "start",
-                    author: "agent",
-                    ...identity,
-                    item: replyId,
-                    text: collapse(options.running),
-                  });
+                  follow.push(
+                    buildStartEvent(
+                      replyId,
+                      options.running,
+                      identity,
+                      yield* sessions.actingTurn(identity.session),
+                    ),
+                  );
                 }
                 if (options?.resolve) {
                   follow.push({

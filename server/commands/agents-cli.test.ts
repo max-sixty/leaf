@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Clock, Effect, FileSystem, Layer, Path } from "effect";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
@@ -10,6 +10,73 @@ import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
+  it.live("work a reply starts waits on a dialog open in the terminal", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-cli-dialog-",
+      });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      const configDir = pathService.join(dir, "claude");
+      const env = {
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        CLAUDE_CONFIG_DIR: configDir,
+        CLAUDE_CODE_SESSION_ID: "s1",
+        CLAUDE_PID: String(process.pid),
+      };
+      const run = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+        const ran = yield* runMainCli(args, { env });
+        assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
+        return JSON.parse(ran.stdout);
+      });
+      yield* run(["page", "init", pageDir]);
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        "<!doctype html><html><head><title>Seeds</title></head><body><p>Thistle</p></body></html>",
+      );
+      yield* run(["page", "claim", pageDir]);
+      const prompted = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "s1",
+          hook_event_name: "UserPromptSubmit",
+          prompt_id: "p1",
+        }),
+        { env },
+      );
+      assert.strictEqual(prompted.exitCode, 0, prompted.stderr);
+      const thread = yield* run([
+        ...["thread", "create", pageDir],
+        ...["--title", "Seeds", "--text", "Which first?"],
+      ]);
+      const reply = yield* run([
+        ...["thread", "reply", pageDir, thread.id, "--text", "Looking."],
+        ...["--task", "Look", "--running", "Reading"],
+      ]);
+
+      yield* fs.makeDirectory(pathService.join(configDir, "sessions"), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(
+        pathService.join(configDir, "sessions", "s1.json"),
+        JSON.stringify({
+          sessionId: "s1",
+          pid: process.pid,
+          status: "waiting",
+          statusUpdatedAt: (yield* Clock.currentTimeMillis) + 1000,
+        }),
+      );
+      const state = yield* run(["page", "state", pageDir]);
+      assert.strictEqual(state.activity.intervention, "terminal");
+      const [task] = state.tasks;
+      assert.deepStrictEqual(
+        [task.id, task.state, task.reason],
+        [reply.id, "running", "terminal"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "executes thread, task, delivery, session, wait, and hook commands end-to-end via server/main.ts",
     () =>

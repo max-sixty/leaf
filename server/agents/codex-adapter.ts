@@ -28,6 +28,7 @@ import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
 import { KERNEL_PROTOCOL, launcher } from "../storage/files";
+import { PageServices } from "../serving/service-record";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -42,7 +43,9 @@ import {
 } from "./harnesses/index";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
+import { ServerControl } from "./server-control";
 import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
+import { checkServerState, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
@@ -371,6 +374,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | Claims
   | Presence
   | Delivery
+  | PageServices
+  | ServerControl
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
@@ -381,6 +386,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const claims = yield* Claims;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
+  const pageServices = yield* PageServices;
+  const serverControl = yield* ServerControl;
 
   yield* checkQueueCommand(codexPath);
 
@@ -412,6 +419,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const heldAdapter = adapterLease.value;
 
       const offers = makeOffers(codexPath, harness);
+      const servers = new Map<string, ServerStatus>();
       let failures = 0;
       let passes = 0;
 
@@ -439,16 +447,21 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         const passOutcome = yield* Effect.gen(function* () {
           const held = yield* claims.held(harness.session);
           let waits = false;
-          for (const resolved of held) {
-            const pageWaits = yield* withPageTransaction(
-              resolved.claim.page,
-              {},
-              (txn) =>
-                Effect.gen(function* () {
-                  const reading = yield* presence.readWork(txn.pageDir, txn.events);
-                  const batch = yield* delivery.deliverable(txn, { reading });
-                  return needsTurn(txn.events, batch, reading.work, harness.session);
-                }),
+          for (const { claim } of held) {
+            const { revive } = yield* checkServerState(
+              claim.page,
+              servers,
+              pageServices,
+            );
+            if (revive) {
+              yield* serverControl.revive(claim.page, harness).pipe(Effect.ignore);
+            }
+            const pageWaits = yield* withPageTransaction(claim.page, {}, (txn) =>
+              Effect.gen(function* () {
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const batch = yield* delivery.deliverable(txn, { reading });
+                return needsTurn(txn.events, batch, reading.work, harness.session);
+              }),
             ).pipe(Effect.orElseSucceed(() => false));
             if (pageWaits) waits = true;
           }

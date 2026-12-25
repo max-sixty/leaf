@@ -129,7 +129,7 @@ const waitAcknowledgement = (
   );
 };
 
-interface ServerStatus {
+export interface ServerStatus {
   readonly dueMs: number;
   readonly state: "up" | "revived" | "lost";
 }
@@ -175,7 +175,7 @@ const checkLeasesHeld = (held: ReadonlyArray<HeldLock>): Effect.Effect<boolean> 
     return true;
   });
 
-const checkServerState = (
+export const checkServerState = (
   pageDir: string,
   servers: Map<string, ServerStatus>,
   pageServices: PageServices["Service"],

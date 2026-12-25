@@ -20,6 +20,7 @@ import { Claims } from "../agents/claims";
 import { LiveLayer } from "../live-layer";
 import { Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
+import { PageServices } from "../serving/service-record";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 
@@ -111,6 +112,9 @@ const codexTask = Effect.gen(function* () {
   );
 
   const page = at("page");
+  const server = PageServices.use((services) => services.runningServer(page)).pipe(
+    Effect.provide(context),
+  );
   yield* leaf(["page", "init", page]);
   yield* fs.writeFileString(pathService.join(page, "index.html"), PAGE_HTML);
   yield* Effect.acquireRelease(leaf(["server", "start", page]), () =>
@@ -125,7 +129,7 @@ const codexTask = Effect.gen(function* () {
   );
   yield* eventually(adapter);
 
-  return { adapter, context, host, leaf, noAdapter, page, session };
+  return { adapter, context, host, leaf, noAdapter, page, server, session };
 });
 
 describe("integration/codex-adapter", () => {
@@ -143,6 +147,26 @@ describe("integration/codex-adapter", () => {
         claims.map(({ claim }) => claim.page),
         [task.page],
       );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("starts a page's server again when it dies between turns", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+      const died = yield* eventually(task.server);
+
+      yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+        spawner.exitCode(ChildProcess.make("pkill", ["-KILL", "-f", task.page])),
+      );
+
+      const again = yield* eventually(
+        task.server.pipe(
+          Effect.map((server) =>
+            server?.serverId === died.serverId ? undefined : server,
+          ),
+        ),
+      );
+      assert.strictEqual(again.port, died.port);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

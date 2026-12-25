@@ -689,10 +689,7 @@ def _revision_advice(
     """What `page check` would advise on the revisions activated since the agent's last
     reply, read from the log before this one (`events`), so a revision that answers a
     message needs no check before its reply. It leaves out the thread the reply places
-    or closes itself (`settled`).
-
-    A reply that answers an input also lists the lines the page has gained since the
-    later of that input and the agent's last reply (`new-words`)."""
+    or closes itself (`settled`)."""
     revision = checked.revision.candidate
     last = max(
         (
@@ -716,36 +713,9 @@ def _revision_advice(
     if not fresh:
         return advice
     # The reply holds the `restated` marks of the revision it put live.
-    log = [*events, record]
-    advice += covered_rewrites(page_dir, log, last, checked)
+    advice += covered_rewrites(page_dir, [*events, record], last, checked)
     advice += source_advice(page_dir, checked)
-    asked = next(
-        (
-            event.get("revision", 0)
-            for event in events
-            if event["id"] == record.get("responds")
-        ),
-        0,
-    )
-    since = max(last, asked)
-    if (
-        asked
-        and since < revision
-        and (gained := _gained_lines(page_dir, log, since, revision))
-    ):
-        advice.append(Finding("new-words", values={"lines": gained}))
     return advice
-
-
-def _gained_lines(page_dir: Path, events: list, since: int, revision: int) -> list[str]:
-    from leaf.agents.page_repair import lines, reading
-
-    before, now = (
-        lines(reading(page_dir, events, shown).passages()).split("\n")
-        for shown in (since, revision)
-    )
-    kept = set(before)
-    return [line.strip() for line in now if line.strip() and line not in kept]
 
 
 def post_answer(reference: str, text=None, **options) -> dict:

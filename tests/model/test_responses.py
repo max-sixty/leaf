@@ -322,26 +322,6 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     )
 
 
-def test_an_answer_lists_what_the_page_has_come_to_say(page_dir):
-    stamp_version(page_dir)
-    source = page_dir / "index.html"
-    asked = append_command(
-        page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Refund once."},
-    )
-    reference = response_reference(page_dir, asked)
-
-    def lines_after(line):
-        source.write_text(
-            source.read_text().replace("</main>", f"<p>{line}</p></main>")
-        )
-        notes = command_notes("thread", "reply", reference, "--done", "--text", line)
-        return [note.values["lines"] for note in notes if note.code == "new-words"]
-
-    assert lines_after("A second refund fails.") == [["A second refund fails."]]
-    assert lines_after("It returns nothing.") == []
-
-
 @pytest.mark.parametrize("earlier", [None, "progress", "failure-markup"])
 def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, earlier):
     """A revision that answers a message gets no `page check` before its reply, so

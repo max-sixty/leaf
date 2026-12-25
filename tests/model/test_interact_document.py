@@ -4753,7 +4753,7 @@ def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
         assert edits() == standing
 
 
-def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
+def test_the_agent_hears_that_the_users_edit_covers_its_rewording(page_dir):
     """`page check` and the first reply on a revision both say so, formatting alone
     included, until a fresh `restated` or the user's own text makes the page and the
     source say the same."""
@@ -4775,7 +4775,7 @@ def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
 
     def heard():
         """Whether each covered draft carries an old mark, by a reply that puts the save
-        live and by the check after it, and the lines the reply says the page gained."""
+        live and by the check after it."""
         asked = append_command(
             page_dir,
             {
@@ -4794,27 +4794,26 @@ def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
             for findings in (noted, check_findings(page_dir)[1])
         )
         assert covered == checked
-        gained = [f.values["lines"] for f in noted if f.code == "new-words"]
-        return covered, [line for lines in gained for line in lines]
+        return covered
 
     write = _decided(page_dir, "Ship the flag dark.")
     write("Ship it to everyone.")
-    assert heard() == ([False], [])
+    assert heard() == [False]
     write("Ship it to **everyone**.")
-    assert heard() == ([False], [])
+    assert heard() == [False]
     write("Ship it to a tenth.", attrs=" restated")
-    assert heard() == ([], ["Ship it to a tenth."])
+    assert heard() == []
 
     edit("Ship it on Monday.")
     write("Ship it to a half.", attrs=" restated")
     edit("Ship it on Tuesday.")
-    assert heard() == ([True], [])
+    assert heard() == [True]
     write("Ship it on Tuesday.")
-    assert heard() == ([], [])
+    assert heard() == []
 
     write("Ship it next year.", attrs=" restated")
     edit("Ship it next May.")
-    assert heard() == ([], [])
+    assert heard() == []
 
 
 def test_transition_attributes_do_not_require_earned_or_first_version_retractions(

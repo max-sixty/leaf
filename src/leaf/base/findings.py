@@ -2133,12 +2133,6 @@ _TEXT = {
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
     ),
-    "new-words": lambda at, v: (
-        "since the user wrote, the page has come to say the lines below. Where one says"
-        " what a change of yours does, try a case that its words cover and"
-        " you haven't tried. Where the case fails, or you can't try it, correct the page"
-        " and your answer.\n" + "\n".join(f"- {line}" for line in v["lines"])
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (

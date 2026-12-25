@@ -7,31 +7,6 @@ from urllib.parse import urlsplit
 
 import pytest
 from browser.margin import _refreshes_restate_no_margin_name
-from browser.test_render_check import (
-    BOUNDED_WORKSPACE_PAGE,
-    BUNDLED_WIDGET_TAGS,
-    DIAGRAM_FAMILIES,
-    DRAWN_LABELS_PAGE,
-    EXPECTED_STALL_MS,
-    FRAMED_TABLES_PAGE,
-    RESIZE_PATH,
-    _added,
-    adopted_sheet_findings,
-    axe_findings,
-    has_open_thread,
-    held_scroller_findings,
-    pressable_paper_findings,
-    resize_findings,
-    rest_findings,
-    scroll_findings,
-    short_aim_findings,
-    short_aim_findings_in_every_tab,
-    surface_findings,
-    typed_box_findings,
-    unread_syntax,
-    unshown_key_findings,
-    untouched_resize_findings,
-)
 from in_page import render_check, restore_cases
 from interact_support import (
     WIDGET_FIXTURES,
@@ -39,6 +14,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
 )
+from leaf_support import latest_revision
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
@@ -68,11 +44,41 @@ from render_cases_widgets import (
     prefixed_visual_layer,
     visual_widgets,
 )
+from render_check_readings import (
+    BOUNDED_WORKSPACE_PAGE,
+    BUNDLED_WIDGET_TAGS,
+    DIAGRAM_FAMILIES,
+    DRAWN_LABELS_PAGE,
+    EXPECTED_STALL_MS,
+    FRAMED_TABLES_PAGE,
+    RESIZE_PATH,
+    SAMPLE_FAULT,
+    _added,
+    _panel,
+    adopted_sheet_findings,
+    axe_findings,
+    has_open_thread,
+    held_scroller_findings,
+    pressable_paper_findings,
+    resize_findings,
+    rest_findings,
+    scroll_findings,
+    short_aim_findings,
+    short_aim_findings_in_every_tab,
+    surface_findings,
+    typed_box_findings,
+    unread_syntax,
+    unshown_key_findings,
+    untouched_resize_findings,
+)
 from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
+    OUTSTANDING,
+    PageNotReady,
     at_rest,
+    evaluate_probe,
     leaf_page,
     margins_laid_out,
     names,
@@ -80,19 +86,20 @@ from render_harness import (
     open_views_holding,
     plant_quiet_word,
     primed,
+    reader_state,
     render_revision,
+    rendered,
     resized,
     root_overflow,
+    start_near_work,
     still_page,
     take_browser_errors,
+    wait_until_ready,
 )
 
-from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
-from leaf.source import render_probes as render_probes_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
 from leaf_dev.browser import chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
@@ -482,18 +489,16 @@ def test_page_fixture_renders(browser, serve, source):
         "framing": [
             str(finding)
             for probe in ("trappedMargins", "splitEdges")
-            for finding in render_probes_model.evaluate_probe(page, probe)
+            for finding in evaluate_probe(page, probe)
             if not finding["chrome"]
         ],
         "apparatus among authored": [
             str(Finding.read(stray))
-            for stray in render_probes_model.evaluate_probe(
-                page, "apparatusAmongAuthored"
-            )
+            for stray in evaluate_probe(page, "apparatusAmongAuthored")
         ],
         "words in form controls": [
             str(Finding.read(said))
-            for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
+            for said in evaluate_probe(page, "wordsInFormControls")
             # A page's own widget may let its button's words be quoted (`data-lf-said`).
             if set(re.findall(r"^<([\w-]+)", said["at"])) & BUNDLED_WIDGET_TAGS
         ],
@@ -501,7 +506,7 @@ def test_page_fixture_renders(browser, serve, source):
     # Work the page holds until the reader nears it, such as a live sample's page,
     # stays started once it starts, so the journeys that compare the page with itself
     # start it all first.
-    render_probes_model.start_near_work(page)
+    start_near_work(page)
     findings |= {
         "scrolled": scroll_findings(page),
         "closed surfaces": surface_findings(page),
@@ -554,7 +559,7 @@ def test_the_corpus_opens_without_firefox_console_warnings(firefox_browser, serv
     included, so the shift watch also judges those switches."""
     page = open_page(firefox_browser, serve(named_source("corpus")))
     # A sample starts its page as it nears the window, so every one starts first.
-    render_probes_model.start_near_work(page)
+    start_near_work(page)
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
@@ -1054,12 +1059,6 @@ body { max-width: 768px; margin-inline: auto; }
     )
 
 
-from browser.test_render_check import (
-    SAMPLE_FAULT,
-    _panel,
-)
-
-
 @pytest.mark.shifts_unsurveyed
 def test_the_render_check_reports_a_compact_spill(browser, serve):
     """The box that takes the page past a phone's window is named once, at the widths it
@@ -1424,7 +1423,7 @@ def test_a_handover_waits_while_arrivals_land_and_ends_once_they_stop(browser, s
     # One arrival never lands, and above it each new one lands a step after the next
     # has taken its place, so the arrivals left swing between two and three.
     render_check.churn_arrivals(page, step_ms)
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
+    with pytest.raises(PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     render_check.stop_churn(page)
     assert unready.value.stage == "arrived", unready.value
@@ -1469,7 +1468,7 @@ def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, s
     wait_until_ready(page)
     render_check.paint_endlessly(page.locator("#t"))
 
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
+    with pytest.raises(PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     assert unready.value.stage == "rendering"
     assert str(unready.value) == (
@@ -1487,7 +1486,7 @@ def test_the_readiness_wait_names_the_region_still_presenting(browser, serve):
     wait_until_ready(page)
     render_check.present_never(page, "t")
 
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
+    with pytest.raises(PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     assert unready.value.stage == "presented"
     assert str(unready.value) == (
@@ -1495,3 +1494,321 @@ def test_the_readiness_wait_names_the_region_still_presenting(browser, serve):
         f" no progress in {EXPECTED_STALL_MS}ms,"
         " and its presentation still waited on widget:t:render"
     )
+
+
+def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
+    url = serve(
+        leaf_page(
+            "arrival transition",
+            '<h1 id="title">Arrival transition</h1>'
+            '<p id="arrival" style="transition: color 60s linear !important">'
+            "At rest.</p>",
+            head="<style>#arrival.lf-arrived { color: rgb(72, 48, 24); }</style>",
+        )
+    )
+
+    def start_transition(page):
+        page.add_init_script(
+            # The paragraph arrives when the runtime mounts the authored tree, after
+            # the document has parsed, so the transition starts once it stands: its
+            # resting colour is read, then changed before the page presents.
+            """new MutationObserver((_, observer) => {
+              const target = document.querySelector("#arrival");
+              if (!target) return;
+              observer.disconnect();
+              getComputedStyle(target).color;
+              target.classList.add("lf-arrived");
+            }).observe(document, { childList: true, subtree: true });"""
+        )
+
+    arrival = arrival_findings(primed(browser.unwatched, start_transition), url)
+    assert (
+        "[first visit] color transitioned on p#arrival before presentation" in arrival
+    )
+
+
+def test_rest_runs_its_timer_callbacks_before_reading(browser, serve):
+    """A delayed passive write is observed with ten times the callback's CPU work."""
+    work = 10
+    page = still_page(browser, serve(leaf_page("Rest clock", "<p>Reading</p>")))
+    page.evaluate(
+        """work => {
+            Object.defineProperty(window, 'lfWrites', {
+                configurable: true,
+                set(writes) {
+                    Object.defineProperty(window, 'lfWrites', {
+                        value: writes, writable: true, configurable: true
+                    });
+                    setTimeout(() => {
+                        let total = 0;
+                        for (let i = 0; i < 500000 * work; i++) total += Math.sqrt(i);
+                        window.restWork = total;
+                        document.body.setAttribute('data-late', 'yes');
+                    }, 4000);
+                }
+            });
+        }""",
+        work,
+    )
+    assert any("data-late" in finding for finding in at_rest(page))
+
+
+def test_rest_waits_for_contained_arrival_before_arming(browser, serve):
+    source = leaf_page(
+        "Contained arrival",
+        '<lf-sample id="sample"><template id="content" data-sample>'
+        "<p>Example</p></template></lf-sample>",
+    )
+    page = still_page(browser, serve(source))
+    child = page.frames[1]
+    wait_until_ready(child)
+    render_check.defer_arrival(child)
+
+    page.clock.run_for(1100)
+    assert child.evaluate(OUTSTANDING, {"held": None, "through": None}) == "arrived"
+    # The arrival lands once a wait asks the sample's readiness, so it lands before rest
+    # arms only where rest waits on the sample.
+    render_check.arrive_on_readiness_read(child)
+    assert at_rest(page) == []
+    assert child.locator("body").get_attribute("data-arrived") == "yes"
+
+
+def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve):
+    """The round-trip oracle detects user loss and permits equivalent markup."""
+    page = browser.new_page()
+    page.set_content(
+        '<main><h1>Reading</h1><label>Draft <input value="kept words"></label>'
+        "<button>Continue</button><button>Continue</button>"
+        "<div id=scroll>Scrollable words</div>"
+        "<div id=editable contenteditable=true>Editable words</div>"
+        "<div hidden>Cached content</div></main>"
+    )
+    field = page.get_by_role("textbox", name="Draft")
+    field.focus()
+    field.evaluate("node => node.setSelectionRange(2, 5, 'backward')")
+    first = reader_state(page)
+
+    # Implementation-only state and an anonymous wrapper have no user effect.
+    page.locator("main").evaluate(
+        "node => { node.dataset.internalEpoch = 'next'; "
+        "node.querySelector('h1').innerHTML = '<span>Reading</span>'; }"
+    )
+    assert reader_state(page) == first
+
+    # Property state is invisible to raw HTML; selection and focus are independent
+    # of accessibility. Rendered boxes catch layout without reading CSS spellings.
+    for change, restore in (
+        ("node.value = 'lost words'", "node.value = 'kept words'"),
+        ("node.setSelectionRange(0, 0)", "node.setSelectionRange(2, 5, 'backward')"),
+        ("node.disabled = true", "node.disabled = false"),
+    ):
+        field.evaluate(f"node => {{ {change}; }}")
+        assert reader_state(page) != first, change
+        field.evaluate(f"node => {{ {restore}; }}")
+        field.focus()
+        field.evaluate("node => node.setSelectionRange(2, 5, 'backward')")
+        assert reader_state(page) == first
+
+    button = page.get_by_role("button", name="Continue").first
+    button.evaluate("node => node.tabIndex = -1")
+    assert reader_state(page) != first, "losing a Tab route must be observable"
+    button.evaluate("node => node.removeAttribute('tabindex')")
+    assert reader_state(page) == first
+    scroll = page.locator("#scroll")
+    for tab_index in (-1, 0):
+        scroll.evaluate("(node, value) => node.tabIndex = value", tab_index)
+        assert reader_state(page) != first, "a stale scroll stop must be observable"
+        scroll.evaluate("node => node.removeAttribute('tabindex')")
+        assert reader_state(page) == first
+
+    editable = page.locator("#editable")
+    editable.evaluate("node => node.removeAttribute('contenteditable')")
+    assert reader_state(page) != first, "losing an editing route must be observable"
+    editable.evaluate("node => node.setAttribute('contenteditable', 'true')")
+    assert reader_state(page) == first
+
+    button.focus()
+    assert reader_state(page) != first, "focus loss must be observable"
+    on_button = reader_state(page)
+    page.get_by_role("button", name="Continue").last.focus()
+    assert reader_state(page) != on_button, "same-name controls have different focus"
+    field.focus()
+    field.evaluate("node => node.setSelectionRange(2, 5, 'backward')")
+    page.locator("main").evaluate("node => node.style.paddingLeft = '20px'")
+    assert reader_state(page) != first, "layout history must be observable"
+
+    # A labeled native editable can omit its words from accessibility's reading.
+    # Its text and native Selection still matter, independently of focus.
+    page.set_content(
+        '<button>Continue</button><div contenteditable role="textbox" '
+        'aria-label="Editable draft">kept words</div>'
+    )
+    editable = page.get_by_role("textbox", name="Editable draft")
+    button = page.get_by_role("button", name="Continue")
+    button.focus()
+    page.evaluate("() => getSelection().removeAllRanges()")
+    before = reader_state(page)
+    editable.evaluate("node => node.textContent = 'lost words'")
+    assert reader_state(page) != before, "editable source loss alone must be observable"
+    editable.evaluate("node => node.textContent = 'kept words'")
+    assert reader_state(page) == before
+    editable.evaluate("node => node.innerHTML = '<span>kept words</span>'")
+    assert reader_state(page) == before, "an editable wrapper has no user effect"
+
+    select_words = (
+        "(node, [anchor, focus]) => { const text = node.querySelector('span').firstChild; "
+        "getSelection().setBaseAndExtent(text, anchor, text, focus); }"
+    )
+    editable.evaluate(select_words, [5, 2])
+    before = reader_state(page)
+    editable.evaluate(select_words, [0, 0])
+    assert reader_state(page) != before, "editable selection loss must be observable"
+    editable.evaluate(select_words, [5, 2])
+    assert reader_state(page) == before
+    editable.evaluate("node => node.innerHTML = '<span><span>kept words</span></span>'")
+    editable.evaluate(
+        "node => { const text = node.querySelector('span span').firstChild; "
+        "getSelection().setBaseAndExtent(text, 5, text, 2); }"
+    )
+    assert reader_state(page) == before, (
+        "selection coordinates must survive equivalent wrappers"
+    )
+
+    for text_offset, element_offset in ((0, 0), (10, 1)):
+        editable.evaluate(
+            "(node, offset) => getSelection().collapse(node.querySelector('span span').firstChild, offset)",
+            text_offset,
+        )
+        text_endpoint = reader_state(page)
+        editable.evaluate(
+            "(node, offset) => getSelection().collapse(node, offset)", element_offset
+        )
+        assert reader_state(page) == text_endpoint, (
+            "equivalent element and text endpoints must have the same caret reading"
+        )
+    editable.evaluate(
+        "node => { const text = node.querySelector('span span').firstChild; "
+        "getSelection().setBaseAndExtent(text, 5, text, 2); }"
+    )
+
+    button.focus()
+    assert page.evaluate("() => getSelection().toString()") == "pt "
+    before = reader_state(page)
+    editable.evaluate(
+        "node => { const text = node.querySelector('span span').firstChild; "
+        "text.data = 'lost words'; getSelection().setBaseAndExtent(text, 5, text, 2); }"
+    )
+    button.focus()
+    assert reader_state(page) != before, (
+        "an unfocused editable source loss must be observable"
+    )
+    editable.evaluate(
+        "node => { const text = node.querySelector('span span').firstChild; "
+        "text.data = 'kept words'; getSelection().setBaseAndExtent(text, 5, text, 2); }"
+    )
+    button.focus()
+    assert reader_state(page) == before
+    page.evaluate("() => getSelection().collapseToStart()")
+    button.focus()
+    assert reader_state(page) != before, (
+        "an unfocused editable caret loss must be observable"
+    )
+
+    page.set_content(
+        '<div contenteditable role="textbox" aria-label="Multiline draft">'
+        "first<br>second</div>"
+    )
+    editable = page.get_by_role("textbox", name="Multiline draft")
+    editable.focus()
+    editable.evaluate("node => getSelection().collapse(node, 1)")
+    before = reader_state(page)
+    editable.evaluate("node => getSelection().collapse(node, 2)")
+    assert reader_state(page) != before, (
+        "a caret crossing an explicit break must be observable"
+    )
+    after = reader_state(page)
+    editable.evaluate(
+        "node => { node.innerHTML = '<span>first</span><br><span>second</span>'; "
+        "getSelection().collapse(node, 2); }"
+    )
+    assert reader_state(page) == after, (
+        "linebreak offsets must permit equivalent wrappers"
+    )
+    editable.evaluate("node => getSelection().collapse(node, 1)")
+    assert reader_state(page) == before
+
+    editable.evaluate("node => node.innerHTML = 'first<br><br><br>second'")
+    editable.evaluate("node => getSelection().collapse(node, 2)")
+    before = reader_state(page)
+    editable.evaluate("node => getSelection().collapse(node, 3)")
+    assert reader_state(page) != before, (
+        "a caret crossing an empty line must be observable"
+    )
+
+    page.set_content(
+        '<div contenteditable role="textbox" aria-label="Multiline draft">'
+        "<div>first</div><div>second</div></div>"
+    )
+    editable = page.get_by_role("textbox", name="Multiline draft")
+    editable.focus()
+    editable.evaluate("node => getSelection().collapse(node.firstChild.firstChild, 5)")
+    before = reader_state(page)
+    editable.evaluate("node => getSelection().collapse(node.lastChild.firstChild, 0)")
+    assert reader_state(page) != before, (
+        "a caret crossing a block line must be observable"
+    )
+    after = reader_state(page)
+    editable.evaluate(
+        "node => { node.firstChild.innerHTML = '<span>first</span>'; "
+        "node.lastChild.innerHTML = '<span>second</span>'; "
+        "getSelection().collapse(node.lastChild.firstChild.firstChild, 0); }"
+    )
+    assert reader_state(page) == after, "caret geometry must permit equivalent wrappers"
+    editable.evaluate(
+        "node => getSelection().collapse(node.firstChild.firstChild.firstChild, 5)"
+    )
+    assert reader_state(page) == before
+
+    # A real closed-root editor exposes its source through its public field API,
+    # even while focus is elsewhere and accessibility only reports the host.
+    page.goto(
+        serve(
+            leaf_page(
+                "Reader state",
+                '<button>Continue</button><leaf-text aria-label="Draft" '
+                'style="display:block;width:400px;height:70px"></leaf-text>',
+            )
+        )
+    )
+    wait_until_ready(page)
+    draft = page.locator('leaf-text[aria-label="Draft"]')
+    draft.evaluate(
+        "field => { field.value = 'kept words'; field.setSelectionRange(2, 5, 'backward'); }"
+    )
+    page.get_by_role("button", name="Continue", exact=True).focus()
+
+    # This arm probes the field reading. The served Leaf page may finish placing
+    # unrelated chrome while these property-only changes are made, and the panel's own
+    # field is read too, unchanged throughout, so it is set aside.
+    def fields():
+        return [line for line in reader_state(page) if line.startswith("field: ")]
+
+    panel = [line for line in fields() if '"kept words"' not in line]
+
+    def draft_reading():
+        return [line for line in fields() if line not in panel]
+
+    before = draft_reading()
+    assert len(before) == 1
+    draft.evaluate(
+        "field => { field.value = 'lost words'; field.setSelectionRange(2, 5, 'backward'); }"
+    )
+    assert draft_reading() != before, "an unfocused draft loss must be observable"
+    draft.evaluate(
+        "field => { field.value = 'kept words'; field.setSelectionRange(2, 5, 'backward'); }"
+    )
+    assert draft_reading() == before
+    draft.evaluate("field => field.setSelectionRange(0, 0)")
+    assert draft_reading() != before, "an unfocused caret loss must be observable"
+    draft.evaluate("field => field.setSelectionRange(2, 5, 'backward')")
+    assert draft_reading() == before

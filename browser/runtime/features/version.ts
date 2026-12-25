@@ -78,7 +78,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
+import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { keeps } from "../lib/keeps.js";
@@ -89,6 +89,7 @@ import {
   authoredRootOf,
   pageSourceAtom,
   pageSourceDrawn,
+  sealed,
   sourceParentsOf,
   type SourceElement,
   type SourceNode,
@@ -220,6 +221,9 @@ export function captureInitialDocument() {
     declared.innerHTML = root.innerHTML;
     copy.prepend(declared);
   }
+  inert.head.replaceChildren(
+    ...[...document.head.children].map((node) => inert.importNode(node, true)),
+  );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     source,
@@ -266,6 +270,53 @@ async function authoredDocument(url: string, signal?: AbortSignal) {
     parsed.body.replaceWith(holder);
   }
   return parsed;
+}
+
+type ShownRevision = Readonly<{
+  source: HTMLElement;
+  headNodes: ReadonlySet<Element>;
+  root: string | null;
+}>;
+
+/** The revision showing, as its author wrote it: `<body>` in a document of its own whose
+ *  `<html>` and head are that revision's too (`source`), the head's nodes it brought
+ *  (`headNodes`), and the delivery root removed when comparing it with the next (`root`).
+ *  `Versions` alone writes it, as it starts and as it installs each revision. */
+const shownRevision = Atom.make<ShownRevision | null>(null).pipe(Atom.keepAlive);
+
+/** What a frame running `authoredPage` runs first. It shares this page's origin, so a
+ *  script of the author's that saves as fields change would save this page's: the frame's
+ *  scripts read and write a copy of what is stored, which goes with the frame. */
+function storeApart() {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    const { get } = Object.getOwnPropertyDescriptor(window, name)!;
+    let copy: Record<string, string> | undefined;
+    const methods = {
+      getItem: (key: string) => copy![key] ?? null,
+      setItem: (key: string, value: unknown) => void (copy![key] = `${value}`),
+      removeItem: (key: string) => void delete copy![key],
+      clear: () => Object.keys(copy!).forEach(methods.removeItem),
+    };
+    Object.defineProperty(window, name, {
+      get: () => (copy ??= Object.assign(Object.create(methods), get!.call(window))),
+    });
+  }
+}
+
+/** The revision showing as its author wrote it, inert, with the scripts and styles a
+ *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
+ *  scripts, so nothing there reaches the log, and what its scripts store stays there.
+ *  Leaf's elements stay undrawn there. */
+export function authoredPage(get: AtomRead): Document {
+  const page = get(shownRevision)!.source.ownerDocument.cloneNode(true) as Document;
+  for (const script of page.querySelectorAll(
+    'script[data-lf-runtime]:not([type="importmap"])',
+  ))
+    script.remove();
+  const first = page.createElement("script");
+  first.textContent = `(${storeApart})()`;
+  page.head.prepend(first);
+  return page;
 }
 
 const authoredDocumentEffect = (
@@ -322,7 +373,7 @@ function reviseAttributes(
 function activateHead(
   doc: Document,
   revision: ServedRevision,
-  authoredHeadNodes: Set<Element>,
+  authoredHeadNodes: ReadonlySet<Element>,
   sheets: RevisionSource["sheets"],
 ) {
   const leaving = [...authoredHeadNodes];
@@ -374,10 +425,10 @@ export const versionToken = (currentStamp: number | null) =>
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
-// with no id names nothing in the base document, so the comparison holds no earlier
-// words for it, and the block it replaced reads as taken out. An opaque widget holds
-// nothing either: what the user reads there is its module's rendering, not the source
-// words the two revisions hold.
+// with no id names nothing in the base document, so it holds earlier words only where it
+// keeps most of those of the block it replaced (`pairByWords`), and that block otherwise
+// reads as taken out. An opaque widget holds how its source differs, since what the user
+// reads there is its module's rendering, which the comparison can't draw as it was.
 type Committed = Pick<ReturnType<typeof diffWith>, "marked" | "paired" | "words">;
 const NOTHING_COMMITTED: Committed = Object.freeze({
   marked: new Set<Element>(),
@@ -445,10 +496,12 @@ export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
 // again only when written, never when an atom it reads through `get` changes, so a
 // revision could not read it again.
 const comparisonLoad = ({
+  modes,
   notifications,
   errors,
   serverClient,
 }: {
+  modes: PageModesService;
   notifications: Context.Service.Shape<typeof Notifications>;
   errors: Context.Service.Shape<typeof Errors>;
   serverClient: ServerClientService;
@@ -459,7 +512,7 @@ const comparisonLoad = ({
     if (!base || !drawn) return Effect.void;
     const failed = (report?: () => void) =>
       Effect.sync(() => {
-        compare(OFF);
+        modes.leave("changes");
         report?.();
       });
     return Effect.scoped(
@@ -586,7 +639,7 @@ export function toggleChangeCard(change: Change) {
     return null;
   const opened = current.opened === change ? null : change;
   compare({ ...current, opened });
-  return opened ? "showing the change" : "change hidden";
+  return opened ? "Change shown" : "Change hidden";
 }
 
 export function closeChangeCard() {
@@ -597,9 +650,8 @@ export function closeChangeCard() {
 
 // The comparison's one writer: its marks go on the page in place of the ones it stood
 // on, so a block that stays marked across a revision is written once, and the state is
-// published once they have settled. Ending it leaves the page mode it held.
+// published once they have settled.
 function compare(next: ComparisonState) {
-  if (next.phase === "off") leavePageMode("changes");
   const prior = shownReading(comparisonState.peek()).marked;
   const { marked } = shownReading(next);
   for (const block of prior)
@@ -614,10 +666,14 @@ function compare(next: ComparisonState) {
 // happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
 // faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
 // its rendering hold immediately.
+const changesMode: PageMode = {
+  id: "changes",
+  ended: () => compare(OFF),
+};
 export function showComparison(base: ComparisonBase) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
-  enterPageMode("changes", () => endComparison({ spoken: false }));
+  getService(PageModes).enter(changesMode);
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus
@@ -649,7 +705,7 @@ export function changesSince(base: ComparisonBase) {
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
   if (comparisonState.peek().phase === "off") return;
-  compare(OFF);
+  getService(PageModes).leave("changes");
   if (spoken)
     getService(Notifications).notice("Changes hidden", {
       about: "comparison",
@@ -857,19 +913,23 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           signal: yield* Effect.abortSignal,
         });
         yield* Atom.mount(
-          comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
+          comparisonLoad({
+            modes: yield* PageModes,
+            notifications,
+            errors: yield* Errors,
+            serverClient,
+          }),
         );
 
-        // The revision showing, as its author wrote it: `<body>` in a document of its own
-        // whose `<html>` holds that revision's attributes too (`source`), the head's
-        // nodes it brought (`headNodes`), and the delivery root removed when comparing
-        // it with the next (`root`), beside every root a revision has been served from.
-        let shown = {
+        const shown = () => registry.get(shownRevision)!;
+        const show = (next: ShownRevision) => registry.set(shownRevision, sealed(next));
+        show({
           source: initialDocument.source,
           headNodes: initialDocument.authoredHeadNodes,
           root: layerRoot(document),
-        };
-        const seenAssetRoots: string[] = shown.root ? [shown.root] : [];
+        });
+        // Every root a revision has been served from.
+        const seenAssetRoots: string[] = [shown().root].filter((root) => root !== null);
         // The newest revision's document, loading or loaded (`RevisionSource`).
         let arriving: {
           revision: number;
@@ -899,7 +959,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
-          const held = [...shown.headNodes];
+          const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
           const sheets = yield* Effect.forEach(
             links.filter((link) => !held.some((node) => node.isEqualNode(link))),
@@ -939,7 +999,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           const view = continuity.captureView();
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
-          const outgoing = shown;
+          const outgoing = shown();
           const outgoingNodes = registry.get(pageSourceAtom);
           const source = pageDocument(doc);
           const carry = captureCarry(live, outgoing.source);
@@ -1008,10 +1068,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 "data-lf-layout",
                 doc.documentElement.getAttribute("data-lf-layout"),
               );
-              shown = {
+              show({
                 ...outgoing,
                 headNodes: activateHead(doc, target, outgoing.headNodes, sheets),
-              };
+              });
               // The revision holds its region until the root says it has drawn the
               // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
               // sync Scheduler, in the task of the root's flush, so `placeAgain` and the
@@ -1038,7 +1098,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 carry.held,
                 currentIntent.handoff,
               );
-              shown = { ...shown, source, root: layerRoot(doc) };
+              show({ ...shown(), source, root: layerRoot(doc) });
             }),
             land: () =>
               continuity.landContinuity(async () => {
@@ -1177,7 +1237,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           return () => {
             if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
-              held: shown.root,
+              held: shown().root,
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
@@ -1216,7 +1276,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           installArrival: continuity.installArrival,
           captureView: continuity.captureView,
           captureControls: () =>
-            continuity.departing(pageState(pageDocument(), shown.source)),
+            continuity.departing(pageState(pageDocument(), shown().source)),
         };
       }),
     );

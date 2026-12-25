@@ -5,18 +5,19 @@ from html import escape
 
 import pytest
 from in_page import diff_holds
+from leaf_support import clear_data, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     leaf_page,
     open_page,
+    rendered,
     scroll_settled,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import patch_manifest
 
 
@@ -46,7 +47,7 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
             f'<lf-diff id="native"><pre>{escape(patch)}</pre></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
+    set_data(serve.page_dir, "patch-data", patch)
     context = browser.new_context(
         viewport={"width": 390 if touch else 1280, "height": 844},
         has_touch=touch,
@@ -174,7 +175,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
             </style>""",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
+    set_data(serve.page_dir, "patch-data", patch)
     context = browser.new_context(
         viewport={"width": 1280, "height": 900},
         has_touch=touch,
@@ -590,7 +591,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
             layout="workspace" if pane else "column",
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "change",
         patch_manifest(
@@ -700,7 +701,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             f'<lf-diff id="patch" source="change" view="{view}" collapsed></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "change",
         patch_manifest(
@@ -791,7 +792,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         # Drawing new evidence does not take ownership of a selection made while that
         # drawing is in flight. Hold the drawing to make the ordering exact.
         diff_holds.hold_diffs(page)
-        page_data_model.cmd_data_set(
+        set_data(
             serve.page_dir,
             "change",
             patch_manifest(
@@ -810,7 +811,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         expect(row).to_have_attribute("aria-selected", "false")
     search.fill("")
     # A source update replaces the producer inventory, rather than leaving stale rows.
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "change",
         patch_manifest(patch("src/reader.py", "preserve_case = True")),
@@ -823,5 +824,5 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     next_row.click()
     expect(page.locator("#patch pre")).to_contain_text("preserve_case = True")
     # Clearing the input clears the derived inventory too.
-    page_data_model.cmd_data_clear(serve.page_dir, "change")
+    clear_data(serve.page_dir, "change")
     expect(tree.get_by_role("treeitem")).to_have_count(0)

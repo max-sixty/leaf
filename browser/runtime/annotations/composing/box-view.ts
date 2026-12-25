@@ -98,7 +98,7 @@ import {
   toggleOptions,
   toggleSuggest,
 } from "./box-acts.js";
-import { removeDrawing, undoStroke } from "./drawing.js";
+import { Draw } from "./drawing.js";
 import { drawingPicture } from "./drawing-context.js";
 
 /** The ids of the box's Other responses, of the quote its field is described by and of
@@ -219,11 +219,14 @@ const BoxEvents = UiSchema.TaggedEnum({
   PressedReaction: { emoji: Schema.String },
 });
 type BoxEvents = (typeof BoxEvents)["Type"];
-type Threads = Context.Service.Shape<typeof ThreadActions>["threadActions"];
+type Services = {
+  readonly threads: Context.Service.Shape<typeof ThreadActions>["threadActions"];
+  readonly draw: Context.Service.Shape<typeof Draw>;
+};
 const acts: {
   readonly [K in BoxEvents["_tag"]]: (
     event: Extract<BoxEvents, { readonly _tag: K }>,
-    threads: Threads,
+    services: Services,
   ) => unknown;
 } = {
   // A press on the box at rest, which leaves focus on its target until the press opens
@@ -233,20 +236,20 @@ const acts: {
     if (target) commentOnTarget(target);
   },
   Edited: ({ draft, value }) => saveWords(draft, value),
-  Sending: ({ raw, alternate, lands }, threads) =>
+  Sending: ({ raw, alternate, lands }, { threads }) =>
     void send(raw, { alternate, lands }, threads),
   // Taking the last stroke off returns the user to the words.
-  UndidStroke: () => {
-    undoStroke(draftNow()?.anchor);
+  UndidStroke: (_event, { draw }) => {
+    draw.undo(draftNow()?.anchor ?? null);
     const input = stood.peek()?.input;
     if (input && !draftNow()?.drawing) focusDestination(input, "return");
   },
-  RemovedDrawing: () => removeDrawing(draftNow()?.anchor ?? null),
+  RemovedDrawing: (_event, { draw }) => draw.remove(draftNow()?.anchor ?? null),
   PressedTrigger: ({ method }) => toggleOptions(method),
   ClosedOptions: () => closeOptions(),
   LeftOptions: () => leaveOptions(readAtom),
   PressedSuggest: toggleSuggest,
-  PressedReaction: ({ emoji }, threads) => reactOnBox(emoji, threads),
+  PressedReaction: ({ emoji }, { threads }) => reactOnBox(emoji, threads),
 };
 class Hear extends Command.Service<Hear>()("leaf/AnchoredCommentBox.hear", {
   args: { event: BoxEvents },
@@ -255,12 +258,13 @@ class Hear extends Command.Service<Hear>()("leaf/AnchoredCommentBox.hear", {
  *  a send and a reaction post by, for as long as the document's root stands. */
 export const boxActsLayer = Hear.toLayer(
   Effect.gen(function* () {
-    const { threadActions } = yield* ThreadActions;
+    const { threadActions: threads } = yield* ThreadActions;
+    const services = { threads, draw: yield* Draw };
     return ({ event }) =>
       Effect.sync(() =>
-        (acts[event._tag] as (event: BoxEvents, threads: Threads) => unknown)(
+        (acts[event._tag] as (event: BoxEvents, services: Services) => unknown)(
           event,
-          threadActions,
+          services,
         ),
       );
   }),
@@ -716,7 +720,7 @@ export const AnchoredCommentBox = Html.component({
                     .attr("aria-label", "Other responses"),
                 )
                 .children(
-                  optionKeys(h, reactions),
+                  offer.open ? optionKeys(h, reactions) : null,
                   responsePress(
                     h,
                     "lf-anchored-comment-box-suggest",

@@ -33,13 +33,13 @@ stays in the log and sets nothing.
 
 To read a page's documents, state or instructions, Leaf takes the merged vocabulary
 without validating it. It validates the vocabulary, parses the layer's stylesheets and
-checks what its modules import only where it uses the whole layer: to serve, check,
-export or inspect the page, or to capture a revision that names one of the layer's
-files. Leaf's own suite checks the packages Leaf ships, so no page command reads what
-their modules import, and `page init` on a selection of those alone composes only their
-vocabulary. So where a package breaks after `page init`, `page check` and `server start`
-refuse the page and name the repair, and hooks and read-only commands go on working
-where nothing they read is broken.
+reads what its modules import, to find a widget module that nothing loads, only where it
+uses the whole layer: to serve, check, export or inspect the page, or to capture a
+revision that names one of the layer's files. Leaf's own suite checks the packages Leaf
+ships, so no page command reads what their modules import, and `page init` on a
+selection of those alone composes only their vocabulary. So where a package breaks after
+`page init`, `page check` and `server start` refuse the page and name the repair, and
+hooks and read-only commands go on working where nothing they read is broken.
 
 Where a package is gone, or its registry no longer merges or fails what reads it,
 read-only commands stop too. Hooks skip that page and go on with the session's others,
@@ -58,7 +58,8 @@ so that a Leaf which would misread it doesn't try.
   logged value another way, such as whether a reaction is owed an answer, even though no
   schema moved. A new kind counts because a reader silently skips any kind it doesn't
   know.
-- **A record outside the log**, which is a `state.Record` or the comment box's draft
+- **A record outside the log**, which is a `defineRecord` record
+  (`server/storage/records.ts`), `layer.json`, or the comment box's draft
   (`$events.draft`). Raise that record's own `since` by one when its schema changes or a
   value in it takes another meaning. A new kind of record starts at `1`. Raising the
   protocol moves no `since` but `layer.json`'s, which is the protocol.

@@ -597,6 +597,25 @@ describe("agents/harnesses", () => {
             ),
             "After DB Rename",
           );
+
+          // A session that hasn't said how it stands is still that session.
+          yield* fs.writeFileString(
+            ccSessionFile,
+            JSON.stringify({
+              pid: process.pid,
+              sessionId: "cc-ttl",
+              name: "Resumed CC",
+            }),
+          );
+          yield* TestClock.adjust(Duration.millis(1100));
+          assert.isNull(yield* harnesses.liveTurn(ccHarness));
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "claude-code", id: "cc-ttl", generation: "g1" },
+              null,
+            ),
+            "Resumed CC",
+          );
         }).pipe(
           Effect.provide(
             makeTestLayer(

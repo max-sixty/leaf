@@ -85,7 +85,7 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
   Schema.Struct({
     sessionId: Schema.String,
     pid: Schema.Int,
-    statusUpdatedAt: Schema.Finite,
+    statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
     cwd: Schema.optional(Schema.NullOr(Schema.String)),
@@ -187,7 +187,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         let newest: ClaudeRegistryEntry | undefined;
         for (const record of records) {
           if (!(yield* proc.pidAlive(record.pid))) continue;
-          if (newest === undefined || record.statusUpdatedAt > newest.statusUpdatedAt) {
+          if (
+            newest === undefined ||
+            (record.statusUpdatedAt ?? 0) > (newest.statusUpdatedAt ?? 0)
+          ) {
             newest = record;
           }
         }
@@ -347,7 +350,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
         const current = yield* currentRecord(harness.session);
-        if (current === undefined || typeof current.status !== "string") return null;
+        if (typeof current?.status !== "string") return null;
+        if (typeof current.statusUpdatedAt !== "number") return null;
         const mapped = LIVE_STATUS_MAP[current.status];
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);

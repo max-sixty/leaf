@@ -1918,6 +1918,11 @@ test(
     await openThreads(page);
     const thread = await openPanelThread(page, root);
     const field = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
+    // The user has read to the end, where the last answer is.
+    await page
+      .locator(`${PANEL} .lf-fp-view`)
+      .evaluate((view) => view.scrollTo(0, view.scrollHeight));
+    await rendered(page);
     await field.tap();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
     await page.keyboard.insertText(
@@ -1937,6 +1942,8 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await rendered(page);
     await expect(thread.getByText("Answer 7.")).toBeInViewport({ ratio: 0.9 });
+    // The panel goes down with the keyboard.
+    drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );
 

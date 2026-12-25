@@ -247,6 +247,11 @@ export class FileLock extends Context.Service<
               errno === 0 ? Effect.void : Effect.fail(flockFailed(filePath, errno)),
             );
           };
+          // The copy of Leaf that holds the thread's file may be gone.
+          worker.onerror = () => {
+            closeFdQuiet(waiting);
+            resume(retryExclusive(fd, filePath));
+          };
           worker.postMessage(waiting);
           return Effect.sync(() => {
             interrupted = true;

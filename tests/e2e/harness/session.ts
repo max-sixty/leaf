@@ -31,11 +31,8 @@ export function exampleMediaDir(): string {
   );
 }
 
-/** Canonical Leaf CLI command: routes through `bin/leaf` (Bun), with `LEAF_BIN`
- *  override for custom launcher runs. */
-export const LEAF_COMMAND: readonly [string, ...string[]] = [
-  process.env["LEAF_BIN"] ?? path.join(REPO_ROOT, "bin", "leaf"),
-];
+/** This checkout's launcher. */
+export const LEAF = path.join(REPO_ROOT, "bin", "leaf");
 
 /** Bound on one browser probe, action, expectation, or CLI wait (matches Python SERVED_TIMEOUT_MS). */
 export const SERVED_TIMEOUT_MS = 120_000;

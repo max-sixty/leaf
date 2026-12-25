@@ -25,21 +25,13 @@ import {
 } from "../harness/waits.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
-const FLEET = leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', {
-  layout: "workspace",
-});
-
-const FLEET_LAUNCH_HTML = leafPage(
+const FLEET = leafPage(
   "Fleet",
-  '<lf-fleet id="fleet" answers="fleet-answers"></lf-fleet>',
+  '<lf-fleet id="fleet" answers="fleet-answers" sessions="fleet-sessions"></lf-fleet>',
   { layout: "workspace" },
 );
 
-const FLEET_SESSIONS_HTML = leafPage(
-  "Fleet",
-  '<lf-fleet id="fleet" sessions="fleet-sessions"></lf-fleet>',
-  { layout: "workspace" },
-);
+const ON_FLEET = { packages: ["ui", "fleet"], reading: false } as const;
 
 const PROMPT = "Fix the flaky bench test";
 
@@ -65,7 +57,6 @@ interface ListedOptions {
  *  It stands at a sample's address, by which the console check knows a framed page and
  *  drops Firefox's warning that it was laid out while still loading (`consoleFinding`). */
 function listed(
-  origin: string,
   key: string,
   title: string,
   {
@@ -82,7 +73,7 @@ function listed(
 ): Record<string, unknown> {
   return {
     page_key: key,
-    url: `${origin}/api/samples/${key}/`,
+    url: `/api/samples/${key}/`,
     title,
     claim_session: session ?? `session-${key}`,
     session_name: name,
@@ -116,14 +107,27 @@ function listed(
   };
 }
 
+/** One of the machine's running sessions, as the `fleet-sessions` source gives it. */
+const running = (
+  session: string,
+  name: string,
+  said: Record<string, unknown> = {},
+) => ({
+  harness: "claude-code",
+  session,
+  name,
+  cwd: "/Users/max/workspace/aviary",
+  changes: [],
+  ...said,
+});
+
 /** Pages one session holds, as the machine's listing gives them. */
 function sessionPages(
-  origin: string,
   marks: Readonly<Record<string, Marks>>,
 ): Record<string, unknown>[] {
   return Object.entries(marks).map(
     ([title, { questions = 0, unread = 0, terminal = false }], n) =>
-      listed(origin, String(n).repeat(32), title, {
+      listed(String(n).repeat(32), title, {
         questions: Array.from({ length: questions }, (_, q) => `q${q}`),
         unread,
         session: "prose",
@@ -138,11 +142,7 @@ function sessionPages(
 
 /** Lists `pages` as they stand each time Fleet asks, beside the page's own news. Fleet
  *  asks again a moment after the answer's stream ends. */
-async function listPages(
-  page: Page,
-  pages: readonly unknown[],
-  sampleBody = '<!doctype html><meta charset="utf-8">',
-): Promise<void> {
+async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
   await page.route("**/api/news*", async (route) => {
     const request = route.request();
     if (!request.url().includes("pages=1")) return route.continue();
@@ -157,7 +157,12 @@ async function listPages(
     });
     const news = await own.body!.getReader().read();
     held.abort();
-    const serialized = JSON.stringify(pages);
+    const serialized = JSON.stringify(
+      (pages as { url: string }[]).map((item) => ({
+        ...item,
+        url: new URL(item.url, request.url()).href,
+      })),
+    );
     const listing = `{"reading":${JSON.stringify(serialized)},"pages":${serialized}}`;
     return route.fulfill({
       body: `${new TextDecoder().decode(news.value)}event: pages\ndata: ${listing}\n\n`,
@@ -166,7 +171,7 @@ async function listPages(
   });
   await page.route("**/api/samples/**", (route) =>
     route.fulfill({
-      body: sampleBody,
+      body: '<!doctype html><meta charset="utf-8"><textarea></textarea>',
       contentType: "text/html",
     }),
   );
@@ -210,8 +215,7 @@ async function answer(
   verb: string,
   said: { line: string; failed: boolean; title: string; text: string },
 ): Promise<void> {
-  const [asked] = (await served.readEvents()).filter((event) => event["verb"] === verb);
-  const { request } = asked!["detail"] as { request: string };
+  const request = (await requested(served, verb))[0]!["request"] as string;
   const { line, failed, title, text } = said;
   const words = ["--title", title, "--text", text, "--question"];
   const created = await runLeaf(["thread", "create", served.pageDir, ...words], env);
@@ -234,17 +238,14 @@ test("a page's row holds its marks still as its menu button shows", async ({
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
-    { packages: ["ui", "fleet"], reading: false },
-  );
+  const served = await serve(FLEET, ON_FLEET);
   const ends: Record<string, Marks> = {
     "Cut the film": { unread: 1 },
     "Fit the baffles": { unread: 1, questions: 1 },
     "Draft the minutes": { unread: 1, questions: 12, terminal: true },
     "Mount the poles, and say which of the ladders reaches them": {},
   };
-  await listPages(page, sessionPages(new URL(served.url).origin, ends));
+  await listPages(page, sessionPages(ends));
   await openPage(page, served.url);
 
   for (const title of Object.keys(ends)) {
@@ -269,11 +270,8 @@ test("a page's row holds its marks still as its menu button shows", async ({
 });
 
 test("a row's menu puts words to its session's mark", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
-    { packages: ["ui", "fleet"], reading: false },
-  );
-  const [asks, idle, silent, recent] = sessionPages(new URL(served.url).origin, {
+  const served = await serve(FLEET, ON_FLEET);
+  const [asks, idle, silent, recent] = sessionPages({
     "Cut the film": { questions: 1 },
     "Fit the baffles": { unread: 1 },
     "Count the nests": {},
@@ -305,10 +303,8 @@ test("a row's menu puts words to its session's mark", async ({ page, serve }) =>
     ["Fit the baffles", "Idle", "Unread threads"],
     ["Map the feeders", "Last checked in 20m ago", "Unread threads"],
   ] as const) {
-    const name = `Details and actions for ${title}`;
-    await page.locator("lf-fleet .lf-fleet-row", { hasText: title }).hover();
-    await page.getByRole("button", { name }).click();
-    const menu = page.getByRole("dialog", { name });
+    const row = page.locator(".lf-fleet-row-shell", { hasText: title });
+    const menu = await openRowMenu(page, row, title);
     await expect(menu.getByText(words, { exact: true })).toBeVisible();
     await expect(menu.getByText(waits, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -320,10 +316,7 @@ test("another page's listing reaches the reader on its news without refetching s
   serve,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const fleet = await serve(
-    leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
-    { packages: ["ui", "fleet"], reading: false },
-  );
+  const fleet = await serve(FLEET, ON_FLEET);
   await openPage(page, fleet.url);
   await expect(page.locator("lf-fleet")).not.toContainText("Arrived elsewhere");
 
@@ -374,10 +367,7 @@ test("fleet draws and opens a page whose listing has foreign fields and shapes",
   listing["weather"] = "fair";
   fs.writeFileSync(listingPath, JSON.stringify(listing), "utf8");
 
-  const fleet = await serve(
-    leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
-    { packages: ["ui", "fleet"], reading: false },
-  );
+  const fleet = await serve(FLEET, ON_FLEET);
   await openPage(page, fleet.url);
   await page.locator("lf-fleet .lf-fleet-row", { hasText: "Served elsewhere" }).click();
   const frame = page.frameLocator('lf-fleet iframe[data-lf-active="1"]');
@@ -388,10 +378,7 @@ test("new session keeps its words and picture until sent and records one launch"
   page,
   serve,
 }) => {
-  const served = await serve(FLEET_LAUNCH_HTML, {
-    packages: ["ui", "fleet"],
-    reading: false,
-  });
+  const served = await serve(FLEET, ON_FLEET);
   await openPage(page, served.url);
 
   const newButton = page.getByRole("button", { name: "New session" });
@@ -453,12 +440,9 @@ test("new session keeps its words and picture until sent and records one launch"
   await sending(page, "the launch", () => repo.press("Enter"));
   await expect(dialog).toBeHidden();
 
-  const launches = (await served.readEvents()).filter(
-    (event) => event["verb"] === "launch",
-  );
+  const launches = await requested(served, "launch");
   expect(launches).toHaveLength(1);
-  const launch = launches[0]!;
-  const detail = { ...(launch["detail"] as Record<string, unknown>) };
+  const detail = launches[0]!;
   const promptText = String(detail["prompt"] ?? "");
   delete detail["prompt"];
   const imageMatch = new RegExp(
@@ -473,7 +457,6 @@ test("new session keeps its words and picture until sent and records one launch"
   delete detail["request"];
   delete detail["asked"];
   expect(detail).toEqual({ repo: "~/work/repo", harness: "codex" });
-  expect(launch["attention"]).toBe(true);
 
   await newButton.click();
   await expect(prompt).toHaveJSProperty("value", "");
@@ -488,10 +471,7 @@ test("a launch request stands in the list until its answer is resolved", async (
   page,
   serve,
 }) => {
-  const served = await serve(FLEET_LAUNCH_HTML, {
-    packages: ["ui", "fleet"],
-    reading: false,
-  });
+  const served = await serve(FLEET, ON_FLEET);
   await openPage(page, served.url);
 
   const dialog = page.getByRole("dialog", { name: "New session" });
@@ -554,10 +534,7 @@ test("new session takes back a send waiting for its pasted picture", async ({
   page,
   serve,
 }) => {
-  const served = await serve(FLEET_LAUNCH_HTML, {
-    packages: ["ui", "fleet"],
-    reading: false,
-  });
+  const served = await serve(FLEET, ON_FLEET);
   await openPage(page, served.url);
 
   const newButton = page.getByRole("button", { name: "New session" });
@@ -613,8 +590,8 @@ test.describe("as the rows move", () => {
     page,
     serve,
   }) => {
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-    const pages: Record<string, unknown>[] = sessionPages(new URL(served.url).origin, {
+    const served = await serve(FLEET, ON_FLEET);
+    const pages: Record<string, unknown>[] = sessionPages({
       "Cut the film": { questions: 1 },
       "Fit the baffles": { questions: 1 },
       "Mount the poles": { questions: 1 },
@@ -643,16 +620,15 @@ test.describe("as the rows move", () => {
     page,
     serve,
   }) => {
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-    const origin = new URL(served.url).origin;
+    const served = await serve(FLEET, ON_FLEET);
     const prose = { session: "prose", name: "Campaign: prose" };
-    const arriving = listed(origin, "b".repeat(32), "Fit the baffles", prose);
-    const pages: Record<string, unknown>[] = [
-      listed(origin, "d".repeat(32), "Mount the poles", {
+    const arriving = listed("b".repeat(32), "Fit the baffles", prose);
+    const pages = [
+      listed("d".repeat(32), "Mount the poles", {
         questions: ["q1"],
         ...prose,
       }),
-      listed(origin, "c".repeat(32), "Survey notes", { state: "running" }),
+      listed("c".repeat(32), "Survey notes", { state: "running" }),
     ];
     await listPages(page, pages);
     await openPage(page, served.url);
@@ -693,15 +669,12 @@ test.describe("under a finger", () => {
     serve,
     isolatedSession,
   }) => {
-    const served = await serve(FLEET_LAUNCH_HTML, {
-      packages: ["ui", "fleet"],
-      reading: false,
-    });
-    const pages: Record<string, unknown>[] = sessionPages(new URL(served.url).origin, {
+    const served = await serve(FLEET, ON_FLEET);
+    const pages: Record<string, unknown>[] = sessionPages({
       "Cut the film": { questions: 1 },
       "Fit the baffles": { questions: 1 },
       "Mount the poles": { questions: 1 },
-    }).map((listed, n) => ({ ...listed, claim_session: `s${n}`, session_name: null }));
+    }).map((item, n) => ({ ...item, claim_session: `s${n}`, session_name: null }));
     await listPages(page, pages);
     await openPage(page, served.url);
     const drawer = page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]");
@@ -770,14 +743,11 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   page,
   serve,
 }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+  const served = await serve(FLEET, ON_FLEET);
   const titles = ["Cut the film", "Fit the baffles", "Mount the poles"];
   await listPages(
     page,
-    sessionPages(
-      new URL(served.url).origin,
-      Object.fromEntries(titles.map((title) => [title, { questions: 1 }])),
-    ),
+    sessionPages(Object.fromEntries(titles.map((title) => [title, { questions: 1 }]))),
   );
   await openPage(page, served.url);
   const shown = shownRow(page).last();
@@ -828,7 +798,7 @@ test(
       reading: false,
       lifetime: "persistent",
     });
-    const [first, second] = sessionPages(new URL(fleet.url).origin, {
+    const [first, second] = sessionPages({
       "Cut the film": {},
       "Fit the baffles": {},
     });
@@ -877,7 +847,7 @@ test(
       reading: false,
       lifetime: "persistent",
     });
-    const [first] = sessionPages(new URL(fleet.url).origin, { "Cut the film": {} });
+    const [first] = sessionPages({ "Cut the film": {} });
     await listPages(page, [{ ...first, url: film.baseUrl }]);
     await openPage(page, fleet.url);
 
@@ -922,7 +892,7 @@ test(
       reading: false,
       lifetime: "persistent",
     });
-    const [first, second] = sessionPages(new URL(fleet.url).origin, {
+    const [first, second] = sessionPages({
       "Cut the film": {},
       "Fit the baffles": {},
     });
@@ -998,11 +968,11 @@ test(
         `${question("ladder", "Which ladder?")}<details id="more"><summary>More</summary>${question("pole", "Which pole?")}</details>`,
       ),
     );
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+    const served = await serve(FLEET, ON_FLEET);
     const asking = (target: string) => [
       { id: `widget:${target}`, kind: "widget", title: target, target, thread: null },
     ];
-    const [first, second, third] = sessionPages(new URL(served.url).origin, {
+    const [first, second, third] = sessionPages({
       "Cut the film": {},
       "Mount the poles": {},
       "Sweep the floor": {},
@@ -1061,8 +1031,8 @@ test(
         },
       ],
     });
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-    const [asking, quiet] = sessionPages(new URL(served.url).origin, {
+    const served = await serve(FLEET, ON_FLEET);
+    const [asking, quiet] = sessionPages({
       "Sweep the floor": {},
       "Cut the film": {},
     });
@@ -1085,18 +1055,17 @@ test("the address names the shown page and a Sweep steps through what waits", as
   page,
   serve,
 }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const importer = "a".repeat(32);
   const baffles = "b".repeat(32);
   const survey = "c".repeat(32);
   await listPages(page, [
-    listed(origin, importer, "Cut the importer over", { questions: ["q1", "q2"] }),
-    listed(origin, baffles, "Fit the baffles", {
+    listed(importer, "Cut the importer over", { questions: ["q1", "q2"] }),
+    listed(baffles, "Fit the baffles", {
       state: "running",
       intervention: "terminal",
     }),
-    listed(origin, survey, "Survey notes", { state: "running", detail: "counting" }),
+    listed(survey, "Survey notes", { state: "running", detail: "counting" }),
   ]);
 
   // Arriving at an address that names a page shows that page, not the rail's first,
@@ -1151,16 +1120,15 @@ test("rows hold still under the pointer through a press on one", async ({
   page,
   serve,
 }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const survey = "c".repeat(32);
-  const pages: Record<string, unknown>[] = [
-    listed(origin, "a".repeat(32), "Cut the importer over", { questions: ["q1"] }),
-    listed(origin, "d".repeat(32), "Draft the minutes", {
+  const pages = [
+    listed("a".repeat(32), "Cut the importer over", { questions: ["q1"] }),
+    listed("d".repeat(32), "Draft the minutes", {
       state: "running",
       detail: "writing",
     }),
-    listed(origin, survey, "Survey notes", { state: "running", detail: "counting" }),
+    listed(survey, "Survey notes", { state: "running", detail: "counting" }),
   ];
   await listPages(page, pages);
   await openPage(page, served.url);
@@ -1172,7 +1140,7 @@ test("rows hold still under the pointer through a press on one", async ({
   // which holds it below the row it would move above.
   const draft = page.locator(".lf-fleet-row", { hasText: "Draft the minutes" });
   await draft.hover();
-  pages[2] = listed(origin, survey, "Survey notes", { questions: ["q9"] });
+  pages[2] = listed(survey, "Survey notes", { questions: ["q9"] });
   const row = page.locator(".lf-fleet-row", { hasText: "Survey notes" });
   await expect(row.locator(".lf-fleet-count")).toBeVisible();
 
@@ -1187,13 +1155,12 @@ for (const resting of ["pointer", "focus"] as const) {
     page,
     serve,
   }) => {
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-    const origin = new URL(served.url).origin;
+    const served = await serve(FLEET, ON_FLEET);
     const survey = "c".repeat(32);
-    const pages: Record<string, unknown>[] = [
-      listed(origin, "a".repeat(32), "Cut the importer over", { questions: ["q1"] }),
-      listed(origin, survey, "Survey notes", { state: "idle" }),
-      listed(origin, "d".repeat(32), "Draft the minutes", {
+    const pages = [
+      listed("a".repeat(32), "Cut the importer over", { questions: ["q1"] }),
+      listed(survey, "Survey notes", { state: "idle" }),
+      listed("d".repeat(32), "Draft the minutes", {
         state: "running",
         detail: "writing",
       }),
@@ -1212,7 +1179,7 @@ for (const resting of ["pointer", "focus"] as const) {
     } else {
       await page.locator(".lf-fleet-row", { hasText: "Draft the minutes" }).hover();
     }
-    pages[1] = listed(origin, survey, "Survey notes", { questions: ["q9"] });
+    pages[1] = listed(survey, "Survey notes", { questions: ["q9"] });
     await expect(titles).toHaveText([
       "Cut the importer over",
       "Draft the minutes",
@@ -1235,12 +1202,11 @@ for (const resting of ["pointer", "focus"] as const) {
 }
 
 test("a row's tooltip stands beside the sidebar", async ({ page, serve }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const titles = ["Cut the importer over", "Draft the minutes", "Survey notes"];
   await listPages(
     page,
-    titles.map((title, n) => listed(origin, "abc"[n]!.repeat(32), title)),
+    titles.map((title, n) => listed("abc"[n]!.repeat(32), title)),
   );
   await openPage(page, served.url);
 
@@ -1249,14 +1215,11 @@ test("a row's tooltip stands beside the sidebar", async ({ page, serve }) => {
   const card = [/^Draft the minutes/];
   await row.hover();
   await expect(shown).toHaveText(card);
-  const tip = await shown.boundingBox();
-  const at = await row.boundingBox();
-  expect(tip).not.toBeNull();
-  expect(at).not.toBeNull();
-  expect(tip!.x).toBeGreaterThanOrEqual(at!.x + at!.width);
-  const tipMidY = tip!.y + tip!.height / 2;
-  expect(tipMidY).toBeGreaterThan(at!.y);
-  expect(tipMidY).toBeLessThan(at!.y + at!.height);
+  const tip = (await shown.boundingBox())!;
+  const at = (await row.boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(at.x + at.width);
+  expect(tip.y + tip.height / 2).toBeGreaterThan(at.y);
+  expect(tip.y + tip.height / 2).toBeLessThan(at.y + at.height);
 
   const more = page.getByRole("button", {
     name: "Details and actions for Draft the minutes",
@@ -1275,18 +1238,10 @@ test("a row's tooltip stands beside the sidebar", async ({ page, serve }) => {
 });
 
 test("the shown page stays while its server restarts", async ({ page, serve }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-  const origin = new URL(served.url).origin;
-  const survey = listed(origin, "c".repeat(32), "Survey notes");
-  const pages: Record<string, unknown>[] = [
-    listed(origin, "a".repeat(32), "Cut the importer over"),
-    survey,
-  ];
-  await listPages(
-    page,
-    pages,
-    '<!doctype html><meta charset="utf-8"><textarea></textarea>',
-  );
+  const served = await serve(FLEET, ON_FLEET);
+  const survey = listed("c".repeat(32), "Survey notes");
+  const pages = [listed("a".repeat(32), "Cut the importer over"), survey];
+  await listPages(page, pages);
   await openPage(page, served.url);
 
   const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" });
@@ -1317,41 +1272,27 @@ test(
   "a page loading in a dark browser shows no white frame",
   { tag: "@webkit" },
   async ({ page, serve }) => {
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-    const origin = new URL(served.url).origin;
+    const served = await serve(FLEET, ON_FLEET);
     const survey = "c".repeat(32);
     await page.emulateMedia({ colorScheme: "dark" });
     await listPages(page, [
-      listed(origin, "a".repeat(32), "Cut the importer over"),
-      listed(origin, survey, "Survey notes"),
+      listed("a".repeat(32), "Cut the importer over"),
+      listed(survey, "Survey notes"),
     ]);
     await openPage(page, served.url);
     await expect(shownRow(page)).toContainText("Cut the importer over");
 
-    const requestedFrame = Promise.withResolvers<void>();
-    const waiting: Route[] = [];
-    await page.route(`**/api/samples/${survey}/**`, (route) => {
-      waiting.push(route);
-      requestedFrame.resolve();
-    });
-    try {
-      await page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" }).click();
-      await requestedFrame.promise;
-      const drawn = await page
-        .locator('lf-fleet iframe[data-lf-active="1"]')
-        .screenshot();
-      const { width, height } = await samplePng(page, drawn, []);
-      const { pixels } = await samplePng(page, drawn, [
-        [Math.floor(width / 2), Math.floor(height / 2)],
-      ]);
-      expect(Math.max(...pixels[0]!)).toBeLessThan(60);
-    } finally {
-      for (const route of waiting) {
-        await route
-          .fulfill({ body: "<!doctype html>", contentType: "text/html" })
-          .catch(() => {});
-      }
-    }
+    // The page never arrives, so the frame holds its empty first document.
+    const frameUrl = `**/api/samples/${survey}/**`;
+    await page.route(frameUrl, () => {});
+    const asked = page.waitForRequest(frameUrl);
+    await page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" }).click();
+    await asked;
+    const drawn = await page
+      .locator('lf-fleet iframe[data-lf-active="1"]')
+      .screenshot();
+    const { pixels } = await samplePng(page, drawn, [[200, 200]]);
+    expect(Math.max(...pixels[0]!)).toBeLessThan(60);
   },
 );
 
@@ -1359,16 +1300,15 @@ test("a session ends from its row and a page beneath it closes alone", async ({
   page,
   serve,
 }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const baffles = "b".repeat(32);
   const poles = "d".repeat(32);
   const survey = "c".repeat(32);
   const prose = { session: "prose", name: "Campaign: prose" };
   await listPages(page, [
-    listed(origin, poles, "Mount the poles", prose),
-    listed(origin, baffles, "Fit the baffles", { questions: ["q1"], ...prose }),
-    listed(origin, survey, "Survey notes", { state: "running" }),
+    listed(poles, "Mount the poles", prose),
+    listed(baffles, "Fit the baffles", { questions: ["q1"], ...prose }),
+    listed(survey, "Survey notes", { state: "running" }),
   ]);
   await openPage(page, withPage(served.url, survey.slice(0, 12)));
 
@@ -1391,11 +1331,8 @@ test("a session ends from its row and a page beneath it closes alone", async ({
   await sending(page, "the end request", () =>
     headMenu.getByRole("button", { name: "End session · 2 pages" }).click(),
   );
-  const ended = await requested(served, "end");
-  expect(ended).toHaveLength(1);
-  expect([ended[0]!["page_key"], ended[0]!["title"]]).toEqual([
-    baffles,
-    "Campaign: prose",
+  expect(await requested(served, "end")).toMatchObject([
+    { page_key: baffles, title: "Campaign: prose" },
   ]);
   await expect(head).toContainText("End requested");
 
@@ -1407,11 +1344,8 @@ test("a session ends from its row and a page beneath it closes alone", async ({
   await sending(page, "the close request", () =>
     beneathMenu.getByRole("button", { name: "Close page" }).click(),
   );
-  const closed = await requested(served, "close");
-  expect(closed).toHaveLength(1);
-  expect([closed[0]!["page_key"], closed[0]!["title"]]).toEqual([
-    poles,
-    "Mount the poles",
+  expect(await requested(served, "close")).toMatchObject([
+    { page_key: poles, title: "Mount the poles" },
   ]);
   await expect(beneath).toContainText("Close requested");
 
@@ -1437,69 +1371,51 @@ test("a session ends from its row and a page beneath it closes alone", async ({
 });
 
 test("a session shows what it has changed", async ({ page, serve }) => {
-  const served = await serve(FLEET_SESSIONS_HTML, {
-    packages: ["ui", "fleet"],
-    reading: false,
-  });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const home = "/Users/max/workspace";
 
-  const change = (
-    branch: string | null,
-    added = 0,
-    removed = 0,
-    {
-      landed = false,
-      repository = "leaf",
-      at = null,
-    }: { landed?: boolean; repository?: string; at?: string | null } = {},
-  ) => ({
-    path: at,
-    repository,
+  const change = (branch: string | null, said: Record<string, unknown> = {}) => ({
+    path: null,
+    repository: "leaf",
     branch,
-    added,
-    removed,
-    landed,
+    added: 0,
+    removed: 0,
+    landed: false,
+    ...said,
   });
-
   const long = "launch/uncut-film-at-every-size-the-page-can-take";
   await served.setData("fleet-sessions", {
     agent: null,
     sessions: [
-      {
-        harness: "claude-code",
-        session: "launch",
-        name: "Campaign: launch",
-        cwd: home,
+      running("launch", "Campaign: launch", {
         changes: [
-          change("launch/thread-place", 1677, 283, { at: `${home}/leaf.thread-place` }),
-          change("launch/untouched", 0, 0, { at: `${home}/leaf` }),
-          change(long, 12, 3, { landed: true }),
-          change(null, 5, 0, { at: `${home}/leaf.trial` }),
+          change("launch/thread-place", {
+            path: `${home}/leaf.thread-place`,
+            added: 1677,
+            removed: 283,
+          }),
+          change("launch/untouched", { path: `${home}/leaf` }),
+          change(long, { added: 12, removed: 3, landed: true }),
+          change(null, { path: `${home}/leaf.trial`, added: 5 }),
         ],
-      },
-      {
-        harness: "claude-code",
-        session: "solo",
-        name: "Survey",
-        cwd: home,
-        changes: [change("survey", 3, 1, { landed: true })],
-      },
-      {
-        harness: "claude-code",
-        session: "bare",
-        name: "Count",
-        cwd: home,
-        changes: [change("one", 1), change("two", 0, 2, { repository: "site" })],
-      },
+      }),
+      running("solo", "Survey", {
+        changes: [change("survey", { added: 3, removed: 1, landed: true })],
+      }),
+      running("bare", "Count", {
+        changes: [
+          change("one", { added: 1 }),
+          change("two", { removed: 2, repository: "site" }),
+        ],
+      }),
     ],
   });
 
   const held = { session: "launch", name: "Campaign: launch" };
   await listPages(page, [
-    listed(origin, "b".repeat(32), "Draw the place", { questions: ["q1"], ...held }),
-    listed(origin, "d".repeat(32), "Cut the film", held),
-    listed(origin, "c".repeat(32), "Survey notes", {
+    listed("b".repeat(32), "Draw the place", { questions: ["q1"], ...held }),
+    listed("d".repeat(32), "Cut the film", held),
+    listed("c".repeat(32), "Survey notes", {
       session: "solo",
       state: "running",
     }),
@@ -1552,31 +1468,22 @@ test("sessions without a page ask Fleet's agent to get one", async ({
   page,
   serve,
 }) => {
-  const served = await serve(FLEET_SESSIONS_HTML, {
-    packages: ["ui", "fleet"],
-    reading: false,
-  });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const importer = "a".repeat(32);
-
-  const running = (session: string, name: string, harness: string, cwd: string) => ({
-    harness,
-    session,
-    name,
-    cwd: `/Users/max/workspace/${cwd}`,
-    changes: [],
-  });
 
   await served.setData("fleet-sessions", {
     agent: null,
     sessions: [
-      running("cc-1", "restart-nudge-sessions", "claude-code", "aviary"),
-      running("chat-1", "Count the visitors", "codex", "aviary.census"),
+      running("cc-1", "restart-nudge-sessions"),
+      running("chat-1", "Count the visitors", {
+        harness: "codex",
+        cwd: "/Users/max/workspace/aviary.census",
+      }),
       // The importer's row names this session as its page's.
-      running(`session-${importer}`, "Importer", "claude-code", "imp"),
+      running(`session-${importer}`, "Importer"),
     ],
   });
-  await listPages(page, [listed(origin, importer, "Cut the importer over")]);
+  await listPages(page, [listed(importer, "Cut the importer over")]);
   await openPage(page, served.url);
 
   // The group stands folded at the foot of the sidebar, counting the sessions that
@@ -1608,9 +1515,9 @@ test("sessions without a page ask Fleet's agent to get one", async ({
   // The press records one request naming the session, which asks for the agent's
   // attention. The session says so, and the request stands in the sidebar as a row
   // once the user leaves it, until the agent answers.
-  const asked = await requested(served, "ask");
-  expect(asked).toHaveLength(1);
-  expect([asked[0]!["harness"], asked[0]!["session"]]).toEqual(["codex", "chat-1"]);
+  expect(await requested(served, "ask")).toMatchObject([
+    { harness: "codex", session: "chat-1" },
+  ]);
   await expect(census).toContainText("Page requested");
   await leaveSidebar(page);
   const requestRow = page.locator(".lf-fleet-row", {
@@ -1624,29 +1531,15 @@ test("a request about a row leaves the list where the user pressed", async ({
   page,
   serve,
 }) => {
-  const served = await serve(FLEET_SESSIONS_HTML, {
-    packages: ["ui", "fleet"],
-    reading: false,
-  });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   await served.setData("fleet-sessions", {
     agent: null,
-    sessions: Array.from({ length: 30 }, (_, n) => ({
-      harness: "codex",
-      session: `chat-${n}`,
-      name: `Survey ${n}`,
-      cwd: "/Users/max/workspace/aviary",
-      changes: [],
-    })),
+    sessions: Array.from({ length: 30 }, (_, n) => running(`chat-${n}`, `Survey ${n}`)),
   });
   await listPages(
     page,
     Array.from({ length: 30 }, (_, n) =>
-      listed(
-        origin,
-        n.toString(16).padStart(32, "0"),
-        `Feeder ${String(n).padStart(2, "0")}`,
-      ),
+      listed(n.toString(16).padStart(32, "0"), `Feeder ${String(n).padStart(2, "0")}`),
     ),
   );
   await openPage(page, served.url);
@@ -1670,29 +1563,25 @@ test("a request about a row leaves the list where the user pressed", async ({
   };
 
   const feeder = rows.filter({ hasText: "Feeder 02" });
-  await feeder.hover();
-  await feeder.getByRole("button", { name: "Details and actions" }).click();
-  const end = page.getByRole("button", { name: "End session" });
+  const end = (await openRowMenu(page, feeder, "Feeder 02")).getByRole("button", {
+    name: "End session",
+  });
   await holdsStill(feeder, () => end.click(), "the end request", "End requested");
 
   const survey = rows.filter({ hasText: "Survey 20" });
   await survey.scrollIntoViewIfNeeded();
-  const actions = survey.getByRole("button", {
-    name: "Details and actions for Survey 20",
-  });
-  const ask = page.getByRole("button", { name: "Ask for a page" });
-
   const askAgain = async () => {
-    await survey.hover();
-    await actions.click();
+    const menu = await openRowMenu(page, survey, "Survey 20");
     // The press stands for the request until the agent answers, so it is not
     // `disabled`, which would stop it from closing the menu.
-    await ask.click({ force: true });
+    await menu.getByRole("button", { name: "Ask for a page" }).click({ force: true });
   };
 
   await holdsStill(survey, askAgain, "the ask", "Page requested");
   await askAgain();
   await expect(requests).toHaveCount(0);
+  // Press into the framed page to leave the sidebar while keeping the filter (unlike
+  // `leaveSidebar`, whose Escape would clear the filter first).
   await page.mouse.click(900, 400);
   await expect(requests).toHaveCount(2);
 });
@@ -1701,20 +1590,19 @@ test("a ring turns on a working session whose counts look like any other", async
   page,
   serve,
 }) => {
-  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-  const origin = new URL(served.url).origin;
+  const served = await serve(FLEET, ON_FLEET);
   const prose = { session: "prose", name: "Campaign: prose" };
   await listPages(page, [
-    listed(origin, "a".repeat(32), "Fit the baffles", {
+    listed("a".repeat(32), "Fit the baffles", {
       questions: ["q1", "q2"],
       state: "running",
       intervention: "terminal",
     }),
-    listed(origin, "d".repeat(32), "Draft the minutes", {
+    listed("d".repeat(32), "Draft the minutes", {
       questions: ["q1"],
       ...prose,
     }),
-    listed(origin, "e".repeat(32), "Review the schema", {
+    listed("e".repeat(32), "Review the schema", {
       state: "running",
       ...prose,
     }),

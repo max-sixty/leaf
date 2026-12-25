@@ -18,7 +18,7 @@ import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
-import { currentLocationIn, focused, focusLost, heldByLabel } from "../../dom/focus.js";
+import { currentLocationIn, focused, focusLost } from "../../dom/focus.js";
 import { landAtReading } from "../../dom/focus-layers.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
@@ -105,11 +105,11 @@ const presses = pressRecords<PagePress>();
 // The intent to select page words, while a press does: from a primary button's press on
 // them until a finger's or pen's release or a mouse's mouseup. A newer input supersedes it.
 // It belongs to the content it began on, since a reading region can take focus after the
-// pointerdown, and a press on a label holds the user where they were until its click
-// (dom/focus.js, `heldByLabel`).
+// pointerdown. A press leaves the user where they were until it takes focus somewhere
+// (dom/focus.js, `focused`), so focus still there doesn't end the intent.
 const selecting = createStateAtom<UserIntent | null>(null);
 const selectFrom = (source: Node | null) =>
-  selecting.set(retainUserIntent({ source, fallback: heldByLabel() }));
+  selecting.set(retainUserIntent({ source, fallback: focused(readAtom) }));
 // Whether a press is on Leaf's own controls, the box's included, which hold what is offered
 // until it is over: the press closes a box, whose words the field would else offer in place
 // of the control under the pointer.

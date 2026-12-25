@@ -16,8 +16,8 @@
  *   box's start or end, by its top. They are on it while focus named their place last,
  *   while it is a text field, wherever the pointer has gone since, until they scroll, and
  *   while the pointer rests on it. A pointer that named their place last and rests on
- *   another control, or on a question (user-place.js, `pointed`), makes that the place
- *   while it stays there. So a field they type in or an option they are about to press
+ *   another control, or on a question (user-place.js, `underPointer`), makes that the
+ *   place while it stays there. So a field they type in or an option they are about to press
  *   stays put, and the words above it move. What follows stands in once the control is
  *   gone, hidden or left, and where the control can't mark a place: where it rides a
  *   stuck box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card
@@ -103,12 +103,13 @@ import {
 } from "../dom/scrolling.js";
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { recentPlaceInput, focused } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
   focusInSight,
-  pointed,
+  recentPlaceInput,
+  underPointer,
   pointsAt,
   readingAt,
   readingLine,
@@ -666,7 +667,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     (recentPlaceInput() === "focus" ||
       (typesText(held) && !scrolledSinceFocus(box)) ||
       pointsAt(held));
-  const at = onHeld ? held : recentPlaceInput() === "pointer" ? pointed() : null;
+  const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
   const currentLocation = at && !stuckBox(at) ? at : null;
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;

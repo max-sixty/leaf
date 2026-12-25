@@ -385,27 +385,6 @@ test("overflowing scroll boxes lend and release temporary Tab stops cleanly", as
     await expect(box).toBeFocused();
     await expect(box).not.toHaveAttribute("tabindex", /.*/);
   }
-
-  // Repeated unfocused pointer presses reuse the lent tabindex without churn until a click outside.
-  await page.locator("h1").click();
-  await page.evaluate(async () => {
-    const words = document.getElementById("words")!;
-    const at = {
-      bubbles: true,
-      composed: true,
-      isPrimary: true,
-      pointerId: 1,
-      button: 0,
-    };
-    for (let i = 0; i < 2; i += 1) {
-      words.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }));
-      words.dispatchEvent(new PointerEvent("pointerup", at));
-      await new Promise<void>((r) => setTimeout(r));
-    }
-  });
-  await expect(box).toHaveAttribute("tabindex", "-1");
-  await page.locator("h1").click();
-  await expect(box).not.toHaveAttribute("tabindex", /.*/);
 });
 
 test("scroll boxes in live panel replies and late DOM additions get reach marks and focus", async ({
@@ -901,6 +880,42 @@ test(
     await page.keyboard.type("r");
     await expect(why).toHaveValue("It is short");
     await expect(why).toBeFocused();
+  },
+);
+
+test(
+  "typing goes on in a field that a redraw moves, unless a script let go of it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Moved field",
+        '<p id="one">One.</p><div id="held"><textarea aria-label="Why"></textarea></div><p id="two">Two.</p>',
+      ),
+    );
+    await openPage(page, served.url);
+    const why = page.getByRole("textbox", { name: "Why" });
+    const redraw = (blurs: boolean) =>
+      page.evaluate((lets) => {
+        if (lets) (document.activeElement as HTMLElement).blur();
+        const held = document.getElementById("held")!;
+        const parent = held.parentElement as HTMLElement & {
+          moveBefore?: (node: Node, child: Node | null) => void;
+        };
+        const before = held.previousElementSibling?.id === "two" ? "one" : null;
+        const child = before ? document.getElementById(before) : null;
+        if (parent.moveBefore) parent.moveBefore(held, child);
+      }, blurs);
+    await why.click();
+    await page.keyboard.type("It is shot");
+    await page.keyboard.press("ArrowLeft");
+    await redraw(false);
+    await page.keyboard.type("r");
+    await expect(why).toHaveValue("It is short");
+    await expect(why).toBeFocused();
+    await redraw(true);
+    await rendered(page);
+    await expect(why).not.toBeFocused();
   },
 );
 

@@ -29,9 +29,7 @@ modes have each been rebuilt whole.
 
 In order.
 
-1. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
-   listeners start at import rather than with the root.
-2. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
+1. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
    `let` state left (the comment box's is `unfollow` and `waiting`), unscoped
    registrations, `getService()` lookups, and imperative `atom-read` sites. A read that
    something drawn or kept depends on becomes a derived Atom, a view's read or a
@@ -40,11 +38,11 @@ In order.
    taking out what it kept in step doesn't count. The census misses two reads of the
    floating box's `data-lf-placement` attribute in `floating-response.ts`, the size
    observer's guard and the `ready` that `box-acts.ts` calls. Both should read `placed`.
-3. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+2. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
    synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
    have a widget seat's reading refuse a comment box before the box moves there
    (`StandBox`).
-4. **A last look.** For each boundary still standing, name what a user or a package relies
+3. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

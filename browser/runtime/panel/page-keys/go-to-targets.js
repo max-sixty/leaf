@@ -358,7 +358,10 @@ export function targetReading({
 
     // One target wears each page key: the first to come to it, while no code already
     // held begins with it.
-    const worn = [...found.flatMap(({ member }) => held.code(member) ?? []), ...held.spent];
+    const worn = [
+      ...found.flatMap(({ member }) => held.code(member) ?? []),
+      ...held.spent,
+    ];
     const named = found.map((one) => {
       const code = one.named?.binding && one.named.code;
       const had = held.code(one.member);

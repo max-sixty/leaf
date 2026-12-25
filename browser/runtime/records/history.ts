@@ -168,11 +168,11 @@ import { entryInputCount, inputCount } from "../dom/user-inputs.js";
 import {
   focusDestination,
   focused,
-  onCurrentLocation,
-  onPressTurn,
+  shownFocusAtom,
   resumePress,
   visibleFocus,
 } from "../dom/focus.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -1050,8 +1050,7 @@ export function mountHistory({
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
   showed = (window.lfCheckpoint.arrived as EntryRecord | null)?.shown ?? false;
   const readShown = () => nextRender(focusShows);
-  onCurrentLocation(readShown);
-  onPressTurn(readShown);
+  documentRuntime.registry.subscribe(shownFocusAtom, readShown);
   addEventListener("focus", readShown);
   readCheckpoint = () => {
     const record = readRecord(place);

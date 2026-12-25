@@ -66,7 +66,7 @@ THREAD_REGION = ".lf-margin-preview:visible, .lf-fp-opened:visible"
 def keyboard_modality(page: Page) -> None:
     """Press Tab, so focus placed next draws as the keyboard's, and wait until the Tab's
     step has ended. Focus arriving before then is the step's own, which opens the
-    focused control's preview (dom/focus.js, `stepping`). The step ends in a timer the
+    focused control's preview (dom/focus.js, `steppedOnto`). The step ends in a timer the
     Tab's keydown queued, and a timer queued now runs after it."""
     page.keyboard.press("Tab")
     page.evaluate("() => new Promise((done) => setTimeout(done))")

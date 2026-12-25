@@ -1542,7 +1542,7 @@ export function createMarginProjection({
   // A control a draw took away while it held focus, as a card's Edit gives way to the
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
-  // task later (dom/focus.js, `readDeparture`).
+  // task later (dom/focus.js, `onCurrentLocation`).
   //
   // A card holding the reply the user is writing stays wherever focus goes: Tab walks
   // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),

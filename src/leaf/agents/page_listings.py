@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 PAGE_LISTINGS_DIR = "page-listings"
 _SERVED = read_json(
-    Path(__file__).parents[1] / "serving" / "served_state" / "state.schema.json"
+    Path(__file__).parents[3] / "server" / "serving" / "state.schema.json"
 )["$defs"]
 # What stands for each field a listing holds nothing readable for.
 DEFAULTS = {

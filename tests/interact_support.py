@@ -1034,7 +1034,12 @@ def _served_state_validator(against: tuple[str, ...]):
 
     schema = with_leaf_resources(
         json.loads(
-            Path(served_page.__file__).with_name("state.schema.json").read_text()
+            (
+                Path(__file__).resolve().parents[1]
+                / "server"
+                / "serving"
+                / "state.schema.json"
+            ).read_text()
         )
     )
 

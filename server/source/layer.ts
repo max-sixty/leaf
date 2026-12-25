@@ -59,6 +59,10 @@ const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
 const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
 
+export const LAYER_RECORD_SCHEMA = Schema.Struct({
+  packages: Schema.UniqueArray(Schema.NonEmptyString),
+});
+
 export interface LayerRecord {
   readonly packages: ReadonlyArray<string>;
 }
@@ -192,18 +196,16 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
     return yield* findingsToRefusedError([finding]);
   }
 
-  const packages = parsed["packages"];
-  if (
-    !Array.isArray(packages) ||
-    !packages.every((item) => Predicate.isString(item) && item.length > 0) ||
-    new Set(packages).size !== packages.length
-  ) {
+  const decoded = Schema.decodeUnknownResult(LAYER_RECORD_SCHEMA)({
+    packages: parsed["packages"],
+  });
+  if (Result.isFailure(decoded)) {
     return yield* wrapLayerUnavailable(
       `${layerPath}: \`packages\` must be a list of unique non-empty strings`,
     );
   }
 
-  return { packages: [...packages] };
+  return { packages: [...decoded.success.packages] };
 });
 
 /**
@@ -353,13 +355,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
 
     const gitMarker = yield* lstatIfExists(pathService.join(root, ".git"));
     if (gitMarker === undefined) {
-      const archivePath = pathService.join(
-        root,
-        "src",
-        "leaf",
-        "source",
-        "archived.txt",
-      );
+      const archivePath = pathService.join(root, "server", "source", "archived.txt");
       const archiveText = yield* fs
         .readFileString(archivePath)
         .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));

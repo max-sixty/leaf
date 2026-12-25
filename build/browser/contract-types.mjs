@@ -1,7 +1,7 @@
 /** Derive structural TypeScript records from the kernel's admission schema for each
  * event record (`$events.kinds` in browser/runtime/kernel-registry.json), which the page
  * protocol holds, and the state the server serves the runtime
- * (src/leaf/serving/served_state/state.schema.json), which it doesn't; and the values of
+ * (server/serving/state.schema.json), which it doesn't; and the values of
  * each page-wide declaration an author writes (`$authored`), and package data
  * contracts (each package's `registry.json`, `$data.contracts`). Value constraints
  * (patterns, ranges, and conditional clauses) stay with the schemas' readers. Widget
@@ -9,21 +9,21 @@
  *
  * The served state refers to its own definitions as `#/$defs/<Name>`, each of which
  * becomes `Served<Name>`, to its whole response as `#`, which becomes `ServedState`
- * (an event response carries one), and to the schemas `registry.schema.leaf_resources` names
+ * (an event response carries one), and to the schemas `server/source/schema.ts` names
  * by `leaf:` reference: `leaf:event/<kind>` and `leaf:message/<kind>` become that
  * kind's `EventMap` entry, `leaf:event` an `Event`, and `leaf:verb` `ServedVerb`,
- * generated from the schema
- * Python composes. A reference may point to one property, as
- * `leaf:event/comment#/properties/anchor` does. An object closed with
- * `unevaluatedProperties` reads as closed, as one with `additionalProperties: false`
+ * generated from `VerbSpecSchema` in `server/source/registry.ts`. A reference may point
+ * to one property, as `leaf:event/comment#/properties/anchor` does. An object closed
+ * with `unevaluatedProperties` reads as closed, as one with `additionalProperties: false`
  * does.
  *
- * `protocolSchemas` reads those schemas, with each `state.Record`'s, as one value: the
+ * `protocolSchemas` reads those schemas, with each `defineRecord`'s, as one value: the
  * types are generated from it, and `protocol.mjs` compares logged events and records
  * with the baseline.
  */
 import { execFileSync } from "node:child_process";
 import { glob, readFile } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ANNOTATIONS = new Set([
@@ -115,7 +115,9 @@ function typeOf(input, referenceName = reference) {
       // this reader knows.
       if (
         schema.additionalProperties === undefined
-          ? !schema.properties && schema.unevaluatedProperties !== false
+          ? !schema.properties &&
+            schema.unevaluatedProperties !== false &&
+            schema.maxProperties !== 0
           : schema.additionalProperties !== false
       )
         fields.push(
@@ -207,44 +209,44 @@ function servedTypes(schema, verb) {
   return `${definitions.join("\n")}\nexport type ServedState = ${typeOf(state)};\n`;
 }
 
-// The schemas whose home is Python: those `leaf:` references name
-// (`registry.schema.leaf_resources`), and each `state.Record`'s
-// (`leaf_dev.declared_records`).
-function pythonSchemas(root) {
-  const program = `
-import json
-from leaf.source.registry.schema import leaf_resources
-from leaf.base.schema import DECLARATION_SCHEMA
-from leaf_dev import declared_records
-records = {
-    kind: {"since": record.since, "schema": record.schema}
-    for kind, record in declared_records().items()
-}
-print(json.dumps({"references": leaf_resources(), "records": records, "widget": DECLARATION_SCHEMA}))
-`;
+// The schemas whose home is `server/`: `leaf:` references (`server/source/schema.ts`),
+// `VerbSpecSchema` and `ElementDeclarationSchema` (`server/source/registry.ts`), and
+// every `@<since>` record declared via `defineRecord` (`build/browser/server-schemas.mjs`).
+function serverSchemas(root) {
+  const rootDir = fileURLToPath(root);
   return JSON.parse(
-    execFileSync("uv", ["run", "--quiet", "python", "-c", program], {
-      cwd: fileURLToPath(root),
-      encoding: "utf8",
-    }),
+    execFileSync(
+      "bun",
+      [
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        `--tsconfig-override=${path.join(rootDir, "server/vendor/tsconfig.json")}`,
+        path.join(rootDir, "build/browser/server-schemas.mjs"),
+      ],
+      {
+        cwd: rootDir,
+        encoding: "utf8",
+      },
+    ),
   );
 }
 
 /** Every schema the generated types and the page protocol read (`protocol.mjs`): the
  * kernel event records and browser commands (`$events`), `$authored`, the served state, the
- * verb (`verbs`), and each `state.Record` with the `since` that numbers its shape. */
+ * verb (`verbs`), and each persisted record with the `since` that numbers its shape. */
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { references, records, widget } = pythonSchemas(root);
+  const { references, records, widget } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
     authored: $authored,
-    served: await read("src/leaf/serving/served_state/state.schema.json"),
+    served: await read("server/serving/state.schema.json"),
     verb: references["leaf:verb"],
     widget,
-    // The anchored comment box's draft (`$events.draft`) beside the `state.Record`s.
+    // The anchored comment box's draft (`$events.draft`) beside the server's records.
     records: {
       ...records,
       draft: {
@@ -316,5 +318,5 @@ async function packageDataTypes(root) {
 }
 
 export async function contractTypes(root, { events, authored, served, verb, widget }) {
-  return `/* Generated from kernel-registry.json, state.schema.json and schema.VERB_SCHEMA by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+  return `/* Generated from kernel-registry.json, state.schema.json and VerbSpecSchema by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
 }

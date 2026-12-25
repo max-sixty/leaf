@@ -34,7 +34,7 @@ type Part =
   | {
       readonly kind: "object";
       readonly digest: string;
-      readonly children: Readonly<Record<string, Part>>;
+      readonly children: ReadonlyMap<string, Part>;
     };
 
 export type TailPatchOp =
@@ -131,9 +131,9 @@ const namedItems = (
   return null;
 };
 
-const buildObjectPart = (children: Readonly<Record<string, Part>>): Part => {
+const buildObjectPart = (children: ReadonlyMap<string, Part>): Part => {
   const chunks: Array<string> = [];
-  for (const [key, child] of Object.entries(children)) {
+  for (const [key, child] of children) {
     chunks.push(key, partToken(child));
   }
   return {
@@ -146,14 +146,14 @@ const buildObjectPart = (children: Readonly<Record<string, Part>>): Part => {
 const toParts = (value: unknown, earlier: Part | undefined): Part => {
   if (Predicate.isObject(value) && !Array.isArray(value)) {
     const sameKind = earlier !== undefined && earlier.kind === "object";
-    const earlierChildren = sameKind ? earlier.children : {};
-    const children: Record<string, Part> = {};
+    const earlierChildren = sameKind ? earlier.children : undefined;
+    const children = new Map<string, Part>();
     const keys = Object.keys(value);
-    let unchanged = sameKind && keys.length === Object.keys(earlierChildren).length;
+    let unchanged = sameKind && keys.length === (earlierChildren?.size ?? 0);
     for (const key of keys) {
-      const prev = earlierChildren[key];
+      const prev = earlierChildren?.get(key);
       const next = toParts(value[key], prev);
-      children[key] = next;
+      children.set(key, next);
       if (next !== prev) unchanged = false;
     }
     if (unchanged && earlier !== undefined) return earlier;
@@ -326,15 +326,16 @@ const diffParts = (
 
   if (current.kind === "object" && held.kind === "object") {
     const obj = value as Readonly<Record<string, unknown>>;
-    for (const [key, child] of Object.entries(current.children)) {
-      if (key in held.children) {
-        diffParts(held.children[key]!, child, obj[key], [...path, key], patch);
+    for (const [key, child] of current.children) {
+      const prev = held.children.get(key);
+      if (prev !== undefined) {
+        diffParts(prev, child, obj[key], [...path, key], patch);
       } else {
         patch.push({ at: [...path, key], value: obj[key] });
       }
     }
-    for (const key of Object.keys(held.children)) {
-      if (!(key in current.children)) {
+    for (const key of held.children.keys()) {
+      if (!current.children.has(key)) {
         patch.push({ at: [...path, key] });
       }
     }

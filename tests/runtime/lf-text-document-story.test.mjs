@@ -126,7 +126,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     // The preview/source switcher delegates to the shared TabViews component.
     assert.deepEqual(
       Scene.children(s.view, TabViews).map(({ props: p }) =>
-        p.panels.map(({ id, label }) => ({ id, label })),
+        p.facts.panels.map(({ id, label }) => ({ id, label })),
       ),
       [
         [

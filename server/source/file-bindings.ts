@@ -14,12 +14,17 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { errorMessage } from "../platform/refusals";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { type NoFollowFileStat, readRegularFileNoFollow } from "../platform/fs-ops";
+import {
+  type NoFollowFileStat,
+  readRegularFileNoFollow,
+  systemErrorMessage,
+} from "../platform/fs-ops";
 import {
   FILE_BINDINGS_FILE,
   atomicReplaceFiles,
@@ -347,7 +352,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: `Could not access the bound file: ${err.message}.`,
+          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
           access: true,
         }),
     ),
@@ -371,7 +376,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: `Could not access the bound file: ${err.message}.`,
+          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
           access: true,
         }),
     ),
@@ -407,7 +412,7 @@ const targetForBinding = Effect.fnUntraced(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: `Could not access the bound file: ${err.message}.`,
+          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
           access: true,
         }),
     ),
@@ -446,14 +451,14 @@ export const readFile = Effect.fn("fileBindings.readFile")(function* (
         FileLockError: (err) =>
           Effect.fail(
             new FileBindingError({
-              message: `Could not access the bound file: ${err.message}.`,
+              message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
               access: true,
             }),
           ),
         LockTimeoutError: (err) =>
           Effect.fail(
             new FileBindingError({
-              message: `Could not access the bound file: ${err.message}.`,
+              message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
               access: true,
             }),
           ),
@@ -505,7 +510,7 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
   const fileLock = yield* FileLock;
   const mapLockErr = (err: { readonly message: string }) =>
     new FileBindingError({
-      message: `Could not access the bound file: ${err.message}.`,
+      message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
       access: true,
     });
 
@@ -677,7 +682,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: err.message,
+          message: errorMessage(err),
           access: false,
         }),
     ),

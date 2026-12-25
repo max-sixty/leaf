@@ -21,6 +21,7 @@ from interact_support import (
     running_http_server,
     write_handover,
 )
+from leaf_support import ASSETS, DEFAULT_PACKAGE, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
@@ -85,13 +86,11 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.base import leases as leases_model
-from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import scheme as render_check_scheme
 from leaf.pages.render_check.preview import own_tags
-from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.package import read_package
@@ -1648,10 +1647,10 @@ def test_the_state_wait_follows_a_source_rewritten_under_it(browser, serve):
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "First.\n")
+    set_data(serve.page_dir, "notes", "First.\n")
     page = open_page(browser, url)
     held = render_check_scheme.served(page, url, "/api/state").json()
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "Second.\n")
+    set_data(serve.page_dir, "notes", "Second.\n")
     expect(page.locator("#notes code")).to_have_text("Second.\n")
     expect(page.locator("body")).not_to_have_attribute(
         "data-lf-reading", held["reading"]
@@ -1715,13 +1714,13 @@ def test_the_state_wait_follows_a_source_back_to_the_version_the_page_shows(
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "First.\n")
+    set_data(serve.page_dir, "notes", "First.\n")
     page = open_page(browser, url)
     reads = []
     page.route("**/api/state*", lambda route: reads.append(route))
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "Second.\n")
+    set_data(serve.page_dir, "notes", "Second.\n")
     held = render_check_scheme.served(page, url, "/api/state").json()
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "First.\n")
+    set_data(serve.page_dir, "notes", "First.\n")
     for read in reads:
         read.continue_()
     page.unroute("**/api/state*")
@@ -2861,8 +2860,8 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
         [
             read_package(root)
             for root in (
-                schema_model.ASSETS,
-                schema_model.DEFAULT_PACKAGE,
+                ASSETS,
+                DEFAULT_PACKAGE,
                 COMMAND_HUB_PACKAGE,
             )
         ]
@@ -2986,7 +2985,7 @@ AIM_FLOOR_RULE = "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floo
 
 
 def aim_selectors():
-    sheet = composed_sheet(schema_model.ASSETS / "shadow.css", schema_model.ASSETS)
+    sheet = composed_sheet(ASSETS / "shadow.css", ASSETS)
     rules = [
         rule
         for rule in tinycss2.parse_stylesheet(
@@ -3510,8 +3509,8 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
     calls = call_node("last()", "app.py", 2, status="added")
     for depth in range(60):
         calls = call_node(f"call_{depth}()", "app.py", 1, children=[calls])
-    page_data_model.cmd_data_set(serve.page_dir, "calls-data", call_diff(calls))
-    page_data_model.cmd_data_set(
+    set_data(serve.page_dir, "calls-data", call_diff(calls))
+    set_data(
         serve.page_dir,
         "patch-data",
         "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"

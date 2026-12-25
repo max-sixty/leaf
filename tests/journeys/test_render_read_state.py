@@ -5,10 +5,13 @@ import time
 import pytest
 from in_page import focus, widget_preparation
 from interact_support import served_thread
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
+    PROBE_POLL_MS,
+    SERVED_TIMEOUT_MS,
     _traffic,
     expect_preview_words,
     leaf_page,
@@ -16,6 +19,7 @@ from render_harness import (
     open_threads,
     panel_settled,
     panel_view,
+    rendered,
     round_trip,
     select,
     sending,
@@ -24,20 +28,11 @@ from render_harness import (
 )
 
 from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import (
-    PROBE_POLL_MS,
-    SERVED_TIMEOUT_MS,
-    rendered,
-)
 from leaf_dev.browser import PANEL_THREAD
 
 
 def _read_events(page_dir):
-    return [
-        event for event in events_model.read_events(page_dir) if event["kind"] == "read"
-    ]
+    return [event for event in read_events(page_dir) if event["kind"] == "read"]
 
 
 # The panel's control at rest, which a test focuses to stand the user in the panel.
@@ -355,7 +350,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     ("notice") or walking back with t ("return") shows it, and the reply's body is read
     once shown."""
     url = serve(LONG_LINE_DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
+    set_data(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
     page.wait_for_function(
         "document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -369,7 +364,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         page.keyboard.press("ControlOrMeta+Enter")
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
@@ -441,7 +436,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
     Threads lists rows rather than messages, so the page seat is the only copy in view.
     The answer arrives below the window's foot, where it is drawn at once."""
     url = serve(LONG_LINE_DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
+    set_data(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
     page.wait_for_function(
         "document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -455,7 +450,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
         page.keyboard.press("ControlOrMeta+Enter")
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     # The user lets go of the thread the send left them on and scrolls back up, so the

@@ -48,7 +48,7 @@ import {
   unsent,
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
-import { drawnReadings, readContracts, readData } from "../source/data";
+import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import {
@@ -639,11 +639,12 @@ export const eventClauses = (
 export const notePages = Effect.fn("pageOps.notePages")(function* (
   pageDirs: ReadonlyArray<string>,
   entry: Readonly<Record<string, unknown>>,
+  options?: { readonly wait?: boolean },
 ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
   if (pageDirs.length === 0) return;
   const stamped = { observation: randomHex(16), ...entry };
   for (const dir of pageDirs) {
-    yield* noteObservation(dir, stamped);
+    yield* noteObservation(dir, stamped, options);
   }
 });
 
@@ -884,7 +885,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     registry,
     page: pageDoc,
     priorIds: new Set(events.flatMap((event) => event.replaced?.ids ?? [])),
-    contracts: yield* readContracts(canonical),
+    supplied: yield* suppliedSources(canonical),
     threadId: options?.threadId ?? null,
     replacing: options?.replacing ?? null,
   });

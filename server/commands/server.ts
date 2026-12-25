@@ -155,8 +155,6 @@ const serverRunCommand = Command.make(
     Effect.scoped(
       Effect.gen(function* () {
         const outerScope = yield* Scope.Scope;
-        const signalExit = yield* SignalExit;
-        yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
         const pageDir = yield* resolvePageDir(page);
         const hostVal = Option.getOrUndefined(host);
         const portVal = Option.getOrUndefined(port);

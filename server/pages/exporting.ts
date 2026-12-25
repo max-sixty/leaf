@@ -69,7 +69,7 @@ import {
   quotePath,
   safeUnquote,
 } from "../source/urls";
-import { canonicalPath, pluginRoot } from "../storage/files";
+import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { capturePageSnapshot } from "./snapshot";
 
@@ -1013,6 +1013,12 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const draft = options?.draft === true;
   let version: number | null = options?.version ?? null;
 
+  if ((yield* statIfExists(outPath))?.type === "Directory") {
+    return yield* new RefusedError({
+      reason: `${outPath} is a directory; name the file to write`,
+      exitCode: 2,
+    });
+  }
   if (draft && version !== null) {
     return yield* new RefusedError({
       reason: "--draft and --version cannot be used together",

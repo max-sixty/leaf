@@ -87,4 +87,19 @@ describe("commands/page-export (page init, media and export)", () => {
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("`page export` onto a folder is refused before the page is read", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* leaf("page", "init", at("p"));
+      yield* fs.makeDirectory(at("d"));
+      assert.deepStrictEqual(yield* leaf("page", "export", at("p"), "--out", at("d")), {
+        exitCode: 2,
+        answer: {
+          error: `${at("d")} is a directory; name the file to write`,
+          findings: [],
+        },
+      });
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

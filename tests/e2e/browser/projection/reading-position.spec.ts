@@ -1006,7 +1006,7 @@ test("a page follows the finger while the browser's bar changes the window's hei
   await drag(6);
   await dispatchTouch(touch, "touchEnd", []);
   expect(tops[5]).toBeGreaterThan(0);
-  expect(tops.at(-1)).toBeGreaterThan(tops[5]);
+  expect(tops.at(-1)).toBeGreaterThan(tops[5]!);
   expect(tops).toEqual(tops.toSorted((a, b) => a - b));
 });
 

@@ -996,6 +996,21 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
+          // A mark's `interval` rounds a date down before any scale reads it, so one written
+          // as a string rounds to no date, and Plot leaves its row out without a word.
+          [
+            "\nfunction maybeIntervalK(",
+            `
+function floorOf(interval, value) {
+  const floor = interval.floor(value);
+  if (typeof value === "string" && floor instanceof Date && isNaN(floor))
+    throw new Error(\`a mark's interval reads "\${value}", a string where it takes a date. Give the mark dates, as in x: (d) => new Date(d.day)\`);
+  return floor;
+}
+
+function maybeIntervalK(`,
+          ],
+          ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',

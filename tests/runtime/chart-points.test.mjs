@@ -947,3 +947,28 @@ test("crossing series lands at the nearest position along the plot's axis", () =
   assert.deepEqual(lines(across), ["kind fixes", "hours 14", "week w2"]);
   assert.equal(cross(reading, across, 0), from);
 });
+
+test("a chart refuses an interval over dates written as strings, whatever else it draws", () => {
+  const draw = (/** @type {any[]} */ ...marks) =>
+    Plot.plot({ x: { type: "utc" }, marks });
+  const days = [
+    { day: "2026-03-02", n: 3 },
+    { day: "2026-03-03", n: 5 },
+  ];
+  const line = Plot.line(days, { x: "day", y: "n" });
+  const by = { x: "day", y: "n", interval: "day" };
+  for (const mark of [
+    Plot.rectY(days, by),
+    Plot.dotY(days, by),
+  ])
+    assert.throws(
+      () => draw(line, mark),
+      /a mark's interval reads "2026-03-02", a string where it takes a date/,
+    );
+
+  draw(line, Plot.rectY(days, { ...by, x: (/** @type {any} */ d) => new Date(d.day) }));
+  draw(Plot.rectY([{ day: null, n: 3 }], by));
+  Plot.plot({
+    marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
+  });
+});

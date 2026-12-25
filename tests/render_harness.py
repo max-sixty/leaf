@@ -3437,19 +3437,6 @@ def command_reference_rows(page, heading):
     return page.locator(f'[role=group][aria-labelledby="{heading_id}"]')
 
 
-# The page shell's box on screen: where the document's room starts and ends. The runtime
-# reads the same edge as `shellRight` (dom/geometry.js). This is the suite's one spelling of it, read off the DOM
-# rather than through that function, so a test comparing it with a region's box compares
-# two independent readings. An expression, so a larger evaluate can embed it and take it in
-# the same pass as what it is compared against.
-SHELL_BOX = """(() => {
-  const b = document.body;
-  const left = b.getBoundingClientRect().left;
-  return { left, right: left + b.clientWidth, width: b.clientWidth,
-           centre: left + b.clientWidth / 2 };
-})()"""
-
-
 # A Range over `words` in an element's text, which may stand in several text nodes, as a
 # code block's boxed lines and colour tokens hold it: the first run, or the last where
 # `last` is true. A function, so a larger evaluate can embed it as `(WORDS_RANGE)(el, w)`.

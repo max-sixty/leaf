@@ -3,9 +3,7 @@
 import html
 
 from interact_support import WIDGET_FIXTURES
-from model_folds import CELLS
 from render_harness import (
-    SHELL_BOX,
     leaf_page,
 )
 
@@ -77,22 +75,6 @@ def written_anchors(page_dir, html, limit=40):
     return anchors
 
 
-TWIN_V1 = leaf_page(
-    "twin",
-    """
-<h1 id="t">Twin</h1>
-<section id="twin">
-<p id="p-original">Cache warmup runs first. The version stamp never lands. Retries are capped at three.</p>
-</section>
-""",
-)
-# A copy the anchor was not made on, added above it — so first-match now finds the wrong
-# one, and only the neighbours the capture stored say which was meant.
-TWIN_V2 = TWIN_V1.replace(
-    '<p id="p-original">',
-    '<p id="p-added">Queue drain runs first. The version stamp never lands. Retries are capped at four.</p>\n'
-    '<p id="p-original">',
-)
 PICTURE_PAGE = leaf_page(
     "pictures",
     """
@@ -303,74 +285,6 @@ flowchart TD
   Gate[handle_request] --> A[read_session_cookie] &amp; B[check_request_origin] &amp; C[verify_signed_token]
   Gate --> D[load_session_record] &amp; E[apply_rate_limit] &amp; F[write_audit_entry]
 """
-# A drawing wider than the column on purpose — six nodes across lay out near 1150px
-# against 720 — and a board beside it held to `wide` by its own `data-width`, so what the
-# assertions turn on is the width each declares rather than that both are widgets.
-WIDE_DIAGRAM_PAGE = leaf_page(
-    "wide diagram",
-    """
-<h1 id="t">Flow</h1>
-<lf-diagram id="flow"><pre>
-graph LR
-  R[request] --> C{cookie valid?}
-  C -->|yes| S[read session from Redis]
-  S -->|hit| H[handle]
-  S -->|miss/outage| F[verify signed fallback]
-  F --> H
-  C -->|no| L[login]
-  H --> O[write response]
-</pre></lf-diagram>
-<lf-board id="plan" data-width="wide">
-  <lf-column id="d1" label="Todo"><lf-card id="dk1" label="One"><strong>One</strong></lf-card></lf-column>
-  <lf-column id="d2" label="Doing"></lf-column>
-  <lf-column id="d3" label="Done"></lf-column>
-</lf-board>
-""",
-)
-# A drawing no layout fits in a 760px window, so its box scrolls and takes a tab stop of
-# its own.
-SCROLLING_DIAGRAM_PAGE = leaf_page(
-    "scrolling diagram",
-    f"""
-<h1 id="t">Calls</h1>
-<lf-diagram id="flow"><pre>
-{FAN_OUT}</pre></lf-diagram>
-""",
-)
-# What a diagram is doing with the width it was given, beside what the board on the same
-# page is doing with the width it was given: the drawing's own size, the box around it,
-# and whether that box had to scroll. Whether the page did is `root_overflow`'s.
-DIAGRAM_ROOM = """() => {
-    const holder = document.querySelector('#flow .lf-diagram-drawing');
-    const svg = holder.querySelector('svg');
-    const board = document.getElementById('plan');
-    const main = document.querySelector('main'), ms = getComputedStyle(main);
-    // The room an available block takes: the shell's width less a gutter each side.
-    const room = parseFloat(ms.getPropertyValue('--lf-shell-width'))
-        - 2 * parseFloat(ms.getPropertyValue('--lf-col-pad'));
-    return { drawn: svg.getBoundingClientRect().width,
-             natural: svg.viewBox.baseVal.width,
-             box: holder.clientWidth,
-             room,
-             wide: parseFloat(getComputedStyle(document.body)
-                       .getPropertyValue('--lf-wide')),
-             board: board.getBoundingClientRect().width,
-             column: main.querySelector('h1').getBoundingClientRect().width,
-             scrolls: holder.scrollWidth > holder.clientWidth };
-}"""
-# A diagram whose renderer rejects the type, leaving the message and the source it
-# choked on visible. Its first line is as long as a real source's. A short line lets
-# the width check pass even without the rule that keeps the source in the column.
-BROKEN_DIAGRAM_PAGE = leaf_page(
-    "broken diagram",
-    """
-<h1 id="t">Broken</h1>
-<lf-diagram id="bad"><pre>
-sankey-beta
-  POST /api/event {kind: "action", widget: "lf-board", detail: {unit: "card-heater"}},Board,1
-</pre></lf-diagram>
-""",
-)
 
 
 def chart_markup(chart_id: str, body: str) -> str:
@@ -378,52 +292,6 @@ def chart_markup(chart_id: str, body: str) -> str:
     return f'<lf-chart id="{chart_id}"><pre>\n{html.escape(body, quote=False)}\n</pre></lf-chart>'
 
 
-# A margin with the page's own apparatus in it, and drawings either side of what the free
-# margin can hold. A rail is what most shipped pages that carry a wide widget also carry,
-# so this is the ordinary case rather than a corner.
-DIAGRAM_AND_RAIL_PAGE = leaf_page(
-    "diagram and rail",
-    f"""
-<h1 id="t">Sessions</h1>
-<lf-suggestion id="sug-copy">
-  <lf-old><p id="old-line">Refill every feeder each morning.</p></lf-old>
-  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>
-</lf-suggestion>
-<lf-diagram id="small"><pre>
-graph LR
-  S[Redis] -->|hit| H[handle]
-  S -->|miss| F[cookie]
-  F --> H
-</pre></lf-diagram>
-<lf-diagram id="flow"><pre>
-{FAN_OUT}</pre></lf-diagram>
-""",
-)
-
-# Where each drawing sits against its available box and the controls it must not
-# reach. The drawing centres on the box's axis (shared with the wide band).
-DRAWING_PLACEMENT = """() => {
-    const prose = document.querySelector('main h1').getBoundingClientRect();
-    const col = { left: prose.left, right: prose.right };
-    const acts = document.querySelector('[data-lf-margin-for="sug-copy"]');
-    // The drawing's own rect and the box's. A drawing wider than its box keeps a rect
-    // that runs on past it — the layout's answer, not the user's — so what is painted
-    // over the margin is the box's edge and what is lost off the scroll's start edge is
-    // the drawing's left against the box's.
-    const at = (id) => {
-        const holder = document.querySelector(`#${id} .lf-diagram-drawing`);
-        const b = holder.querySelector('svg').getBoundingClientRect();
-        const h = holder.getBoundingClientRect();
-        const boxAxis = (h.left + h.right) / 2;
-        return { left: b.left, right: b.right, width: b.width,
-                 offAxis: (b.left + b.right) / 2 - boxAxis,
-                 box: { left: h.left, right: h.right },
-                 scrolls: holder.scrollWidth > holder.clientWidth };
-    };
-    return { col, place: acts.closest('.lf-margin-cluster')?.dataset.lfPlace,
-             rail: acts.getBoundingClientRect().left,
-             small: at('small'), flow: at('flow') };
-}"""
 # Widgets that declare each width beside one that declares none, so what the assertions
 # turn on is the declaration and not the tag: the board takes all the room, the diff the
 # capped width from the prose's edge, and the code block keeps the column.
@@ -520,156 +388,6 @@ LONG_LINE_DIFF_PAGE = leaf_page(
 )
 
 
-# main's content box, body's, the page's own box, and where each named element stands in
-# them. Read together in one pass because the whole subject is their relation: a width
-# means nothing here except against the column it is or isn't wider than.
-ROOM_GEOMETRY = (
-    """() => {
-    // A content box: inside the border as well as the padding.
-    const span = (el) => {
-        const s = getComputedStyle(el), b = el.getBoundingClientRect();
-        const left = b.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
-        const right = b.right - parseFloat(s.borderRightWidth)
-            - parseFloat(s.paddingRight);
-        return { left, right, width: right - left, centre: (left + right) / 2 };
-    };
-    const box = (id) => {
-        const el = document.getElementById(id);
-        if (!el) return null;
-        const b = el.getBoundingClientRect();
-        return { left: b.left, right: b.right, width: b.width,
-                 top: b.top, bottom: b.bottom,
-                 centre: (b.left + b.right) / 2 };
-    };
-    // The CSS shell's box. It is not the window: the root owns document scrolling and
-    // reserves a stable gutter.
-    // `room` above is the body's content box; this reading includes the full shell so
-    // the test can tell which edge that room came out of.
-    return { column: span(document.getElementById('prose') || document.querySelector('main h1')),
-             room: span(document.body), pageBox: """
-    + SHELL_BOX
-    + """,
-             board: box('sprint'), diff: box('patch'), prose: box('prose'),
-             widePatch: box('wide-patch') };
-}"""
-)
-# A wide widget inside each of the two kinds of holder: a box that paints (the quoted
-# frame, the option's card, the metric, a nested task's rail, the note a code block
-# builds, the page's own div) and a wrapper that doesn't (a plain section). The divs are
-# the case the theme cannot name: each draws its box in the page's own style, and being
-# no flow, keeps what it holds inside it.
-FRAMED_WIDE_PAGE = leaf_page(
-    "framed",
-    """
-<h1 id="t">Framed</h1>
-<section id="loose">
-  <lf-board id="in-section">
-    <lf-column id="s1" label="Todo"><lf-card id="sk1" label="One"><strong>One</strong></lf-card></lf-column>
-    <lf-column id="s2" label="Done"></lf-column>
-  </lf-board>
-</section>
-<lf-sample id="quoted" label="a board">
-  <lf-board id="in-sample">
-    <lf-column id="q1" label="Todo"><lf-card id="qk1" label="One"><strong>One</strong></lf-card></lf-column>
-    <lf-column id="q2" label="Done"></lf-column>
-  </lf-board>
-</lf-sample>
-<lf-group id="pick-decision" label="Should the option include evidence?"><h2 id="pick-decision-h">Should the option include evidence?</h2>
-<lf-options id="pick">
-  <lf-option id="opt-a" label="With evidence">    <strong>With evidence</strong> <lf-diagram id="in-card"><pre>
-graph LR
-  A[request] --> B[queue]
-  B --> C[worker]
-</pre></lf-diagram>
-  </lf-option>
-  <lf-option id="opt-b" label="Without"><strong>Without</strong></lf-option>
-</lf-options></lf-group>
-<lf-group id="row-pick-decision" label="Where should the cable run?"><h2 id="row-pick-decision-h">Where should the cable run?</h2>
-<lf-options id="row-pick">
-  <lf-option id="row-a">Along the fence line
-    <lf-diagram id="in-row"><pre>
-graph LR
-  A[house] --> B[shed]
-  B --> C[feeder]
-  C --> D[bath]
-  D --> E[gate]
-  E --> F[pole]
-  F --> G[box]
-</pre></lf-diagram>
-  </lf-option>
-  <lf-option id="row-b">Under the lawn in a trench</lf-option>
-</lf-options></lf-group>
-<lf-board id="evidence">
-  <lf-column id="e1" label="Todo"><lf-card id="ek1" label="With evidence">    <strong>With evidence</strong> <lf-diagram id="in-board-card"><pre>
-graph LR
-  A[request] --> B[queue]
-  B --> C[worker]
-</pre></lf-diagram>
-  </lf-card></lf-column>
-  <lf-column id="e2" label="Done"></lf-column>
-</lf-board>
-<div class="cells" id="nums">
-  <section id="me1">
-    <dl><dt>p95, with the path it measures</dt><dd><strong>410ms</strong></dd></dl>
-    <lf-diagram id="in-metric"><pre>
-graph LR
-  A[request] --> B[queue]
-  B --> C[worker]
-</pre></lf-diagram>
-  </section>
-</div>
-<section id="plan">
-  <div id="t-outer" class="nested-frame"><strong>Rebuild the feeders</strong>
-    <div id="t-inner" class="nested-frame"><strong>Fit the baffles</strong>
-      <lf-diagram id="in-task"><pre>
-graph LR
-  A[request] --> B[queue]
-  B --> C[worker]
-</pre></lf-diagram>
-    </div>
-  </div>
-</section>
-<lf-code id="walk" hi="2"><pre><code class="language-python">
-def bracket(temp):
-    if temp &lt; 0:
-        return "steel"
-    return "cedar"
-</code></pre>
-  <lf-note id="line-note" at="2">Freezing is the only threshold that matters.
-    <lf-diagram id="in-note"><pre>
-graph LR
-  A[request] --> B[queue]
-  B --> C[worker]
-</pre></lf-diagram>
-  </lf-note>
-</lf-code>
-<div id="own-box" style="border: 1px solid #999; padding: 10px; --lf-block-frame: 1">
-  <lf-diagram id="in-own-box"><pre>
-graph LR
-  A[request] --> B[queue]
-  B --> C[worker]
-</pre></lf-diagram>
-</div>
-""",
-    head=CELLS,
-).replace(
-    "</head>",
-    "<style>.nested-frame > .nested-frame { --lf-block-frame: 1; "
-    "border-inline-start: 1px solid var(--lf-rule); padding-inline-start: 1rem; }"
-    "</style></head>",
-)
-
-# The room the document leaves at each end beyond `main`, beside the floating panel's
-# footprint at the window's foot: from its row's top edge down. The reading is the
-# flow's own: what stands above the page's first block and what is left under its last.
-CHROME_ROOM = """() => {
-    const scroller = document.scrollingElement;
-    const box = document.querySelector('main').getBoundingClientRect();
-    const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
-    return { head: box.top + scroller.scrollTop,
-             foot: scroller.scrollHeight - (box.bottom + scroller.scrollTop),
-             panel: row.height ? innerHeight - row.top : 0 };
-}"""
 # Where the two things in the right margin stand, and how much of the board is over the
 # controls. The controls stand in the rail, and they hang off the column rather than out
 # of the rail's strip, so the strip's own edge says nothing about where they are.
@@ -695,84 +413,6 @@ reaches this part of the page.</p>
   <lf-column id="l1" label="Todo"><lf-card id="lk1" label="Two"><strong>Two</strong></lf-card></lf-column>
   <lf-column id="l2" label="Done"></lf-column>
 </lf-board>
-""",
-)
-
-
-RAIL_BANDS = """() => {
-    const box = (el) => {
-        const b = el.getBoundingClientRect();
-        return { left: b.left, right: b.right, top: b.top, bottom: b.bottom,
-                 width: b.width };
-    };
-    const body = document.body, bs = getComputedStyle(body);
-    const bb = body.getBoundingClientRect();
-    const m = document.querySelector('main');
-    const ms = getComputedStyle(m), mb = m.getBoundingClientRect();
-    return { rows: [...document.querySelectorAll(
-                 '[data-lf-margin-for="sug-copy"], [data-lf-margin-for="sug-card"]'
-             )].map(r => ({
-                 ...box(r), for: r.dataset.lfMarginFor, place: r.dataset.lfPlace,
-                 pressable: r.contains(document.elementFromPoint(
-                   (box(r).left + box(r).right) / 2, (box(r).top + box(r).bottom) / 2)) })),
-             plan: box(document.getElementById('plan')),
-             later: box(document.getElementById('later')),
-             column: box(document.querySelector("main h1")),
-             pageLeft: bb.left + parseFloat(bs.paddingLeft),
-             pageGutter: parseFloat(ms.paddingLeft),
-             pageRight: bb.right - parseFloat(bs.paddingRight) };
-}"""
-
-
-# A drawing inside a tab panel: the panel's card is the frame a wide exhibit may not
-# leave, the graph is drawn wider than the frame's own inset, and no room the page has
-# can be given to it — so scrolling is the layer's honest answer. Beside it a line of
-# code short enough to fit, which must carry no mark. The cut box is a drawing on
-# purpose: a cut line of code announces itself by being a line, where a graph that
-# continues past its edge looks exactly like a graph that ends there.
-CUT_BOXES_PAGE = leaf_page(
-    "cut boxes",
-    f"""
-<h1 id="t">Flow</h1>
-<lf-tabs id="views">
-  <lf-tab id="flow-tab" label="Behaviour">
-    <lf-diagram id="flow"><pre>
-{FAN_OUT}</pre></lf-diagram>
-  </lf-tab>
-</lf-tabs>
-<pre id="short">one short line</pre>
-""",
-)
-# A five-step plan drawn left to right, the shape three agent-written pages gave their
-# plan, and the same five steps drawn top-down beside it: laid out left to right the
-# chain runs past the room a 1440px window gives it, and the stack fits the column. The
-# row of calls still outgrows the column once laid out for it, so it is the drawing a
-# fade marks, and the stack is the control a fade must not appear on. The two branches
-# side by side fit a desktop column as written and a phone's only drawn compactly.
-PLAN_STEPS = """\
-  A[1. Snapshot the primary and restore it on the new cluster] --> B[2. Start logical replication from the old primary]
-  B --> C[3. Verify row counts and checksums on every table]
-  C --> D[4. Cut writes over during the maintenance window]
-  D --> E[5. Retire the old primary after seven quiet days]
-"""
-LONG_CHAIN_PAGE = leaf_page(
-    "long chain",
-    f"""
-<h1 id="t">Plan</h1>
-<lf-diagram id="calls"><pre>
-{FAN_OUT}</pre></lf-diagram>
-<lf-diagram id="chain"><pre>
-flowchart LR
-{PLAN_STEPS}</pre></lf-diagram>
-<lf-diagram id="stack"><pre>
-flowchart TD
-{PLAN_STEPS}</pre></lf-diagram>
-<lf-diagram id="branches"><pre>
-flowchart TD
-  W[Agent writes the page] --> C{{Does the markup pass the check?}}
-  C -->|yes| D[Browser draws the widgets and the page]
-  C -->|no| F[Agent fixes the markup and tries again]
-</pre></lf-diagram>
 """,
 )
 

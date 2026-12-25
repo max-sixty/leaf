@@ -11,8 +11,11 @@ import {
   withAnswering,
 } from "./detached";
 import { FileLock } from "./file-lock";
+import { ProcessInfo } from "./process-info";
 
-const TestLayer = Layer.mergeAll(FileLock.layer, BunServices.layer);
+const TestLayer = Layer.mergeAll(FileLock.layer, ProcessInfo.layer).pipe(
+  Layer.provideMerge(BunServices.layer),
+);
 
 const detachedModulePath = (pathService: Path.Path) =>
   pathService.resolve(import.meta.dirname, "detached.ts");
@@ -316,6 +319,32 @@ runMain(program);
           "detached child StartLock release",
         );
         assert.isFalse(yield* locks.probeHeld(lockPath));
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live(
+    "leaves a child that is nobody's descendant once its starter has its answer",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const locks = yield* FileLock;
+        const processInfo = yield* ProcessInfo;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-det-apart-" });
+        const { pid } = yield* Effect.acquireRelease(
+          startDetached({
+            command: "/bin/sh",
+            args: ["-c", 'echo "{\\"pid\\": $$}" >&"$1"; exec sleep 600'],
+            what: "long-lived server",
+            lock: yield* locks.acquireForStart(pathService.join(dir, "serving.lock")),
+            cwd: dir,
+            answerSchema: Schema.Struct({ pid: Schema.Int }),
+          }),
+          (child) => Effect.sync(() => process.kill(child.pid, "SIGKILL")),
+        );
+        const above = (yield* processInfo.ancestry(pid)).map((each) => each.pid);
+        assert.include(above, pid);
+        assert.notInclude(above, process.pid);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

@@ -1358,7 +1358,8 @@ for (const [opened, ended] of [
       await expect(thread.getByRole("button", { name: "1 new" })).toBeVisible();
 
       await end.click();
-      await expect(byEvent(thread, answer)).toBeVisible();
+      await rendered(page);
+      expect(await byEvent(thread, answer).isVisible()).toBe(true);
       await expect(message.locator(".lf-msg-text")).toHaveText(
         ended === "Save" ? "Short comment. Is it up?" : "Short comment.",
       );

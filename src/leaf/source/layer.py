@@ -678,7 +678,7 @@ def payload_server_inputs(root: Path) -> list[Path]:
     served = [
         read_package(root / "browser", (RUNTIME_ENTRY,), RUNTIME_DIRS),
         read_package(root / "dist/kernel", (RUNTIME_ENTRY,), ("runtime",)),
-        read_package(root / "src/leaf/source", (), ("render-probes",)),
+        read_package(root / "server/render", (), ("render-probes",)),
     ]
     return [
         *payload_python_inputs(root),

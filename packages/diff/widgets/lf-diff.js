@@ -485,7 +485,7 @@ function replacementFile(files                                        )         
 }
 
 // What the widget can present, which it alone judges: the diff package's
-// `patch_manifest.py` preserves the evidence, and an entry refused here reports when
+// `patch_manifest.ts` preserves the evidence, and an entry refused here reports when
 // its listing appears, even when its textual file stays closed.
 // `tests/diff_patch_cases.json` is the table of cases.
 function parsedFiles(source        )                                       {

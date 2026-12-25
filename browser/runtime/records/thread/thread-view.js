@@ -222,7 +222,7 @@ function quoteView(
     where || quote.status
       ? [
           quote.status
-            ? h.span
+            ? h.bdi
                 .key("status")
                 .class("lf-anchor-status")
                 .children(voicedNodes(h, quote.status))
@@ -261,6 +261,7 @@ function quoteView(
       ? h.p
           .key("label")
           .class("lf-quote-label")
+          .attr("dir", "auto")
           .attr("data-lf-opens", quote.localReading ? "" : undefined)
           .attr(
             "title",
@@ -275,6 +276,7 @@ function quoteView(
           .key("words")
           .attr("id", quoteId)
           .class("lf-thread-quote")
+          .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
           .children(drawInline(h, quote.quoteInline))

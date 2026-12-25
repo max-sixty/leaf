@@ -4,12 +4,15 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
 import time
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import ROOT, STATED_TIMEOUT
@@ -35,14 +38,44 @@ def before_leaf_command(monkeypatch, session: str) -> None:
     hooks_model.main("claude-code")
 
 
+def before_leaf_command_bun(session: str) -> None:
+    """Run Claude Code's Bun hook before a `leaf` command in `session`."""
+    state_model.state_home()
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": session,
+        "tool_name": "Bash",
+        "tool_input": {"command": "leaf page claim page"},
+    }
+    started = subprocess.run(
+        [LAUNCHER, "hook", "--harness", "claude-code"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert started.returncode == 0, started.stderr
+
+
 @pytest.fixture
 def bridged(monkeypatch):
     """A Claude Code session whose hook before a `leaf` command ran and whose
     shell is sandboxed."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bridged")
-    before_leaf_command(monkeypatch, "bridged")
+    before_leaf_command_bun("bridged")
     monkeypatch.setenv("SANDBOX_RUNTIME", "1")
     # The bridge is reached directly here, not through a proxy the host may name.
+    for name in ("HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
+def python_bridged(monkeypatch):
+    """Python bridge fixture for direct `leaf.base.bridge` unit tests."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bridged")
+    before_leaf_command(monkeypatch, "bridged")
+    monkeypatch.setenv("SANDBOX_RUNTIME", "1")
     for name in ("HTTP_PROXY", "http_proxy"):
         monkeypatch.delenv(name, raising=False)
 
@@ -82,7 +115,59 @@ def test_a_bridged_command_keeps_its_stdin_streams_and_status(page_dir):
     )
     assert refused.returncode == 1
     assert refused.stdout == ""
-    assert "Expecting property name" in json.loads(refused.stderr)["error"]
+    assert (
+        "hook expects the harness's JSON payload on stdin"
+        in json.loads(refused.stderr)["error"]
+    )
+
+
+@pytest.mark.usefixtures("bridged")
+def test_a_command_whose_connection_drops_runs_once(page_dir, monkeypatch):
+    """The proxy drops the connection once the thread is on the page and before the
+    command prints. The caller hears that the bridge closed, and its thread isn't
+    posted again."""
+    log = page_dir / "events.jsonl"
+
+    def posted() -> int:
+        return log.read_text().count("Said once") if log.exists() else 0
+
+    requests = 0
+
+    class Handler(socketserver.StreamRequestHandler):
+        def handle(self):
+            nonlocal requests
+            requests += 1
+            request = self.rfile.readline()
+            _, target, _ = request.split(b" ")
+            headers = b""
+            while (line := self.rfile.readline()) != b"\r\n":
+                headers += line
+            stated = re.search(rb"(?i)content-length: (\d+)", headers)
+            assert stated
+            length = int(stated[1])
+            address = urlsplit(target.decode())
+            with socket.create_connection((address.hostname, address.port)) as bridge:
+                bridge.sendall(request + headers + b"\r\n" + self.rfile.read(length))
+                self.wfile.write(bridge.recv(65536))
+                deadline = time.monotonic() + STATED_TIMEOUT
+                while posted() < requests and time.monotonic() < deadline:
+                    time.sleep(0.001)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler) as proxy:
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
+        ran = subprocess.run(
+            [LAUNCHER, "thread", "create", str(page_dir)]
+            + ["--element", "plan", "--title", "Once", "--text", "Said once"],
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        proxy.shutdown()
+    assert ran.returncode == 1
+    assert "bridge closed before the command finished" in ran.stderr
+    assert (requests, posted()) == (1, 1)
 
 
 @pytest.mark.parametrize("apart", [True, False])
@@ -153,7 +238,7 @@ def test_a_bridged_command_reads_a_socket_stdin_it_names(page_dir):
             check=False,
         )
     assert read.returncode == 1
-    assert "invalid JSON (Expecting property name" in read.stdout
+    assert "invalid JSON (" in read.stdout
 
 
 def test_a_background_job_keeps_the_bridge_while_the_job_stands(
@@ -229,7 +314,7 @@ def test_every_copy_that_ships_this_bridge_reaches_the_same_one(tmp_path):
     assert addressed.stdout == f"{copy / 'bridge.py'} {bridge_model.KEY}\n"
 
 
-@pytest.mark.usefixtures("bridged")
+@pytest.mark.usefixtures("python_bridged")
 def test_a_bridged_command_runs_on_the_interpreter_of_the_copy_that_sent_it(
     tmp_path, monkeypatch, capfd
 ):

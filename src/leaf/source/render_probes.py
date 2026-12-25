@@ -41,7 +41,7 @@ HANDOVER_DEADLINE_MS = 240_000
 # synchronous call, so polling this often costs the page nothing it would notice.
 PROBE_POLL_MS = 4
 
-PROBE_ROOT = Path(__file__).with_name("render-probes")
+PROBE_ROOT = Path(__file__).parents[3] / "server" / "render" / "render-probes"
 PROBE_ROUTE = f"/{RENDER_PROBES_DIR}/index.js"
 DRIVER_SOURCE = PROBE_ROOT / "driver.js"
 WINDOW_ERRORS_SOURCE = PROBE_ROOT / "init.js"

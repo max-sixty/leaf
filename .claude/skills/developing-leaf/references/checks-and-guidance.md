@@ -32,7 +32,7 @@ incidental markup restrictions.
 Where a refusal keeps a guarantee (`skills/leaf/SOUL.md`, "Let the agent decide"), say
 how to fix it where the author can act; `findings.py`'s header says where a code
 declares that it refuses. Use the owning parser or validator rather than repeating its
-rules, and let its message reach the author: `patch_manifest.py` stores a patch as
+rules, and let its message reach the author: `patch_manifest.ts` stores a patch as
 given, and `lf-diff` reports a file it can't draw with an `error` event. A reader's
 current limitation alone doesn't justify a restriction. Where the author must judge the
 evidence, report the observation without making it a requirement, and say what was

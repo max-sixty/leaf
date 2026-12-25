@@ -14,9 +14,11 @@
 
    Resolve moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
-   on it, so the page never moves. Where its passage holds no other thread, the card
-   moves on to one on another passage of the same target, the one a keyboard arrival at
-   the target shows (`pickThreadEntryForTarget`); at a target with no other thread the
+   on it, so the page never moves, unless the next thread is on a part its widget has
+   yet to draw, as another minute of a replay: the user then travels to it, and the widget
+   draws that part. Where its passage holds no other thread, the card moves on to one on
+   another passage of the same target, the one a keyboard arrival at the target shows
+   (`pickThreadEntryForTarget`); at a target with no other thread the
    card closes, and a user who was in it is let go beside the target, as the card's
    Escape does, so nothing stands where the card stood. Landing that user on the target
    instead raised the empty comment box that rests beside a focused target
@@ -82,6 +84,7 @@ import { threadReading } from "../../features/margin-model.js";
 
 /** One unified decision for what the open card shows and where focus lands after a
  *  reading (`decideCardTransition`). */
+
 
 
 
@@ -311,6 +314,7 @@ export function decideCardTransition({
     kind: "advance",
     intent: advanced,
     moved,
+    travels: left === "travels",
     landing:
       posture === "in-card"
         ? "card"

@@ -13,6 +13,7 @@ import {
   openPanelThread,
   selectionField,
   textField,
+  threadRow,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -3340,4 +3341,80 @@ test("a reader on a file keeps their line as a file above leaves", async ({
   await expect(files).toHaveCount(2);
   await rendered(page);
   expectClose((await line.boundingBox())!.y, before, 1);
+});
+
+test("comments on code open with their starts beside the line numbers", async ({
+  page,
+  serve,
+}) => {
+  const indent = " ".repeat(16);
+  const first =
+    'log.warning("booking %s: its text was refused, so the next run has it", booking)';
+  const filler = Array.from({ length: 60 }, (_, i) => `line_${i} = ${i}`);
+  const patch = patchFile("reminders.py", 1, [
+    ...filler,
+    `${indent}${first}`,
+    `${indent}release(connection, booking)`,
+    `${indent}failed += 1`,
+    ...filler,
+  ]);
+  const served = await serve(
+    leafPage(
+      "Review",
+      `<h1>Review</h1><lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
+    ),
+  );
+  const line = (text: string) => JSON.stringify(["reminders.py", "new", indent + text]);
+  const on = (quote: string, datum: string, from?: string) =>
+    appendComment(served, "Which runs?", {
+      anchor: {
+        element: "patch",
+        datum: line(datum),
+        ...(from && { from: line(from) }),
+        quote,
+        prefix: "",
+        suffix: "",
+      },
+    });
+  const lines = on(
+    `${first} release(connection, booking) failed += 1`,
+    "failed += 1",
+    first,
+  );
+  const middle = on("its text was", first);
+  const end = on("booking)", first);
+  const short = on("failed += 1", "failed += 1");
+  // Narrower than the code's box, and wider than what the numbers leave of it.
+  const wide = on(first.slice(4, 44), first);
+  await resized(page, 390, 700);
+  await openPage(page, served.url);
+  // Each opens from where the one before it left the code.
+  for (const [root, starts] of [
+    [lines, "failed"],
+    [middle],
+    [short, "failed"],
+    [end],
+    [wide, "warning"],
+    [end],
+    [lines, "failed"],
+  ] as const) {
+    await (await threadRow(page, root)).click();
+    await rendered(page);
+    await scrollSettled(page, "#patch code[data-code]");
+    if (!starts) continue;
+    const row = page.locator("#patch .lf-diff-line", { hasText: starts });
+    const [start, numbers] = await row.evaluate((row, starts) => {
+      const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (!words.nextNode()!.textContent!.includes(starts));
+      const range = document.createRange();
+      const node = words.currentNode;
+      range.setStart(node, node.textContent!.indexOf(starts));
+      range.setEnd(node, range.startOffset + 1);
+      return [
+        range.getBoundingClientRect().left,
+        row.querySelector(".lf-diff-line-number")!.getBoundingClientRect().right,
+      ];
+    }, starts);
+    expect(start!).toBeGreaterThanOrEqual(numbers!);
+  }
 });

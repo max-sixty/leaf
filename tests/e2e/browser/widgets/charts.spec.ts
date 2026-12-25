@@ -1489,7 +1489,7 @@ test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
     page,
     (await serve(leafPage("split", `<h1 id="t">Minutes</h1>${split}`))).url,
   );
-  const bar = page.locator("#split [data-lf-plot=bar] rect").nth(1);
+  const bar = page.locator("#split [data-lf-plot=bar] rect").first();
   await expect(bar).toBeVisible();
   await bar.hover();
   await expect(page.locator(PREVIEW)).toBeVisible();
@@ -1544,16 +1544,17 @@ test(
   },
 );
 
-test("a click on a bar lets go of the words selected before it", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(CLIMBS_PAGE)).url);
-  await page.locator("#t").selectText();
-  expect(await selectedText(page)).toBe("Climbs");
-  await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
-  expect(await selectedText(page)).toBe("");
-});
+test(
+  "a click on a bar lets go of the words selected before it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(CLIMBS_PAGE)).url);
+    await page.locator("#t").selectText();
+    expect(await selectedText(page)).toBe("Climbs");
+    await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
+    expect(await selectedText(page)).toBe("");
+  },
+);
 
 test(
   "after a click on the chart the next point shows its preview",

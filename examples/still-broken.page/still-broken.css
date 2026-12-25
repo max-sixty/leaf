@@ -46,13 +46,15 @@ body {
   --faint-other: light-dark(#df9a4e, #94632a);
   --select: light-dark(#e8ebe4, #252a25);
   --pad: 24px;
-  --pile: clamp(240px, 30dvh, 420px);
+  --pile: clamp(172px, 20dvh, 290px);
   font: 400 13px/1.5 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 lf-still-broken {
   outline: none;
   display: block;
+  --lf-bottom: 60px;
+  scroll-margin-block-end: var(--lf-bottom);
 }
 lf-still-broken :is(h1, h2, h3, p, ul, ol, pre, blockquote) {
   margin: 0;
@@ -84,7 +86,8 @@ lf-still-broken .row:focus-visible {
   outline-offset: -2px;
 }
 /* Where a neighbour or a clipped line would cut the ring, it stands inside. */
-lf-still-broken :is(.tab, .facts a, summary):focus-visible {
+lf-still-broken
+  :is(.tab, .facts a, summary, .exchange-row, .code, .back):focus-visible {
   outline-offset: -3px;
 }
 lf-still-broken .sr {
@@ -122,8 +125,8 @@ lf-still-broken .top {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: baseline;
-  gap: 4px 24px;
-  padding: 14px var(--pad) 10px;
+  gap: 3px 24px;
+  padding: 10px var(--pad) 8px;
 }
 lf-still-broken .lead {
   grid-area: 1 / 1;
@@ -153,6 +156,7 @@ lf-still-broken .tab {
   padding: 4px 0;
   border-bottom: 2px solid transparent;
   color: var(--soft);
+  white-space: nowrap;
 }
 lf-still-broken .tab b {
   display: inline-block;
@@ -166,6 +170,14 @@ lf-still-broken .tab:hover {
 lf-still-broken .tab[aria-pressed="true"] {
   border-color: var(--on);
   color: var(--ink);
+}
+lf-still-broken .tab-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+  vertical-align: middle;
+  background: var(--ink);
 }
 lf-still-broken select {
   appearance: none;
@@ -243,6 +255,9 @@ lf-still-broken .line.closed {
 lf-still-broken .line.kept.on {
   stroke: var(--ink);
 }
+lf-still-broken .talked {
+  fill: var(--ink);
+}
 lf-still-broken .range {
   fill: var(--select);
 }
@@ -314,7 +329,7 @@ lf-still-broken .bench {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   align-items: start;
-  margin-top: 18px;
+  margin-top: 12px;
   border-top: 1px solid var(--ink);
 }
 lf-still-broken .list {
@@ -330,11 +345,43 @@ lf-still-broken .list {
 lf-still-broken .row {
   align-items: start;
   display: grid;
-  grid-template-columns: 1ch 5ch 1fr;
+  grid-template-columns: 1ch 5ch 1fr auto;
   gap: 8px;
   width: 100%;
   padding: 4px 12px;
   line-height: 16px;
+}
+lf-still-broken .row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+lf-still-broken .row-meta .cmts.many {
+  color: var(--ink);
+  font-weight: 600;
+}
+lf-still-broken .row-thread {
+  display: block;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  flex: none;
+}
+lf-still-broken .row-thread.attention {
+  fill: var(--ink);
+}
+lf-still-broken .row[aria-current] .row-meta,
+lf-still-broken .row[aria-current] .row-meta .cmts.many {
+  color: inherit;
+}
+lf-still-broken .row[aria-current] .row-thread {
+  stroke: currentColor;
+}
+lf-still-broken .row[aria-current] .row-thread.attention {
+  fill: currentColor;
 }
 lf-still-broken .row .title {
   white-space: normal;
@@ -450,6 +497,76 @@ lf-still-broken .steps button {
   height: 32px;
   text-align: center;
 }
+lf-still-broken .steps .ask {
+  width: auto;
+  height: 28px;
+  padding: 0 9px;
+  margin-right: 8px;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  font-size: 12px;
+  white-space: nowrap;
+}
+lf-still-broken .steps .ask:hover {
+  border-color: var(--ink);
+  background: var(--select);
+}
+lf-still-broken .steps .ask kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0.6;
+}
+lf-still-broken .exchange {
+  border-bottom: 1px solid var(--rule);
+  background: var(--still-wash);
+}
+lf-still-broken .exchange-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  width: 100%;
+  padding: 7px 16px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+lf-still-broken .exchange-row + .exchange-row {
+  border-top: 1px solid var(--rule);
+}
+lf-still-broken .exchange-row:hover {
+  background: var(--select);
+}
+lf-still-broken .exchange-quote {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+lf-still-broken .exchange-reply {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--soft);
+}
+lf-still-broken .exchange-reply b {
+  font-weight: 600;
+  color: var(--ink);
+}
+lf-still-broken .exchange-meta {
+  grid-column: 2;
+  justify-self: end;
+  color: var(--soft);
+  white-space: nowrap;
+}
+lf-still-broken .exchange-row.attention .exchange-meta {
+  color: var(--ink);
+  font-weight: 600;
+}
 lf-still-broken .steps button:hover {
   background: var(--select);
 }
@@ -488,8 +605,11 @@ lf-still-broken .own {
   font-size: 12px;
   color: var(--soft);
 }
+lf-still-broken .own.moved {
+  color: var(--ink);
+}
 lf-still-broken .says {
-  padding: 2px 0 10px;
+  padding: 2px 0 8px;
   text-wrap: pretty;
 }
 lf-still-broken .diff {
@@ -520,10 +640,39 @@ lf-still-broken .diff .then::before {
 lf-still-broken .diff .now {
   background: var(--wash);
 }
+lf-still-broken .diff .now.latest {
+  background: var(--gone-wash);
+}
 lf-still-broken .diff .now::before {
   content: "+";
   color: var(--on);
   font-weight: 600;
+}
+lf-still-broken .diff .now.latest::before {
+  color: var(--gone);
+}
+lf-still-broken .diff .floor {
+  margin-top: 2px;
+  background: var(--other-wash);
+}
+lf-still-broken .diff .floor::before {
+  content: "!";
+  color: var(--other);
+  font-weight: 600;
+}
+lf-still-broken .diff .env-tag {
+  font-size: 11px;
+  color: var(--soft);
+}
+lf-still-broken .moved-with {
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--soft);
+}
+lf-still-broken .moved-with button {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 lf-still-broken .others {
   padding: 4px 10px 0 26px;
@@ -567,7 +716,7 @@ lf-still-broken .told b {
 
 lf-still-broken .code li {
   display: grid;
-  grid-template-columns: 3ch 1fr;
+  grid-template-columns: 3ch minmax(0, 1fr);
   gap: 10px;
   padding: 0 8px 0 0;
   white-space: pre-wrap;
@@ -608,7 +757,7 @@ lf-still-broken .mend {
 
 /* The releases it was tried on. */
 lf-still-broken .track {
-  padding-top: 18px;
+  padding-top: 12px;
   font-size: 12px;
 }
 lf-still-broken .span {
@@ -867,6 +1016,9 @@ lf-still-broken .part li {
 lf-still-broken .part li {
   position: relative;
 }
+lf-still-broken .part:last-child li:last-child {
+  margin-bottom: 0;
+}
 lf-still-broken .line {
   display: flex;
   justify-content: space-between;
@@ -966,12 +1118,38 @@ lf-still-broken .about h2 {
   lf-still-broken .steps {
     grid-area: auto;
     order: -1;
-    justify-content: space-between;
-    margin: 0 -10px;
+    justify-content: flex-start;
+    gap: 2px;
+    margin: 0;
+    padding-right: 44px;
   }
   lf-still-broken .steps button {
-    width: 44px;
+    width: 40px;
     height: 40px;
+  }
+  lf-still-broken .steps .ask {
+    width: auto;
+    height: 36px;
+    margin-right: 6px;
+  }
+  lf-still-broken .steps .ask kbd {
+    display: none;
+  }
+  lf-still-broken .exchange-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 8px var(--pad);
+  }
+  lf-still-broken .exchange-quote,
+  lf-still-broken .exchange-reply {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+  }
+  lf-still-broken .exchange-meta {
+    grid-column: 1;
+    justify-self: start;
   }
   lf-still-broken .facts {
     grid-row: auto;
@@ -992,6 +1170,9 @@ lf-still-broken .about h2 {
     border-top: 1px solid var(--rule);
   }
   lf-still-broken .head {
+    order: -2;
+  }
+  lf-still-broken .exchange {
     order: -2;
   }
   lf-still-broken .words {
@@ -1035,6 +1216,11 @@ lf-still-broken .about h2 {
     line-height: 1.3;
     white-space: normal;
   }
+  /* Inside, in the colour of its words, since the pressed one is filled. */
+  lf-still-broken .do:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
   lf-still-broken .do + .do {
     border-left: 1px solid var(--rule);
   }
@@ -1062,11 +1248,15 @@ lf-still-broken .about h2 {
   }
   lf-still-broken .tabs {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 25ch;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
     font-size: 12px;
   }
   lf-still-broken .tab {
-    padding: 5px 0 4px;
+    padding: 8px 0 6px;
+  }
+  lf-still-broken .row {
+    padding: 10px var(--pad);
   }
   lf-still-broken :is(.pick, .unrange) {
     grid-area: 3 / 2;
@@ -1074,7 +1264,9 @@ lf-still-broken .about h2 {
     font-size: 12px;
   }
   lf-still-broken .pick {
-    grid-area: 3 / 1;
+    grid-area: 3 / 1 / 4 / -1;
+    flex-wrap: wrap;
+    gap: 6px 12px;
     justify-self: start;
     max-width: 100%;
   }
@@ -1112,7 +1304,7 @@ lf-still-broken .about h2 {
     max-width: none;
     font-size: 11px;
     letter-spacing: -0.02em;
-    white-space: nowrap;
+    white-space: normal;
   }
   lf-still-broken .bar {
     padding: 0 76px 0 var(--pad);

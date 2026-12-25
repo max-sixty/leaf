@@ -40,7 +40,7 @@
  *   framed page, and the rows go on holding while the pointer stays on the sidebar.
  *
  * A Sweep (`s`) steps through every open question on the user and every question waiting
- * in an agent's terminal across unparked pages (`sweepStops`, taken as it starts),
+ * in an agent's window across unparked pages (`sweepStops`, taken as it starts),
  * opening each page at its question, with a bar saying which stop of how many, and
  * whether the user has answered it since.
  *
@@ -50,7 +50,7 @@
  * action as that draft's generation, which empties the dialog once the log takes it and
  * gives the words back if it refuses them. Images pasted into the prompt upload as the
  * page's media, as in a comment, and the launcher gives the session each file's path
- * (`scripts/launch.py`). The verb asks for the agent's attention:
+ * (`scripts/launch.ts`). The verb asks for the agent's attention:
  * Fleet's agent starts the session and answers in a thread on the page
  * (`instructions/author.md`). End session, beside Park in a session's `···`, saying how
  * many pages it takes where the session holds several, records the `end` action
@@ -64,7 +64,7 @@
  *
  * Sessions without a page, a band folded at the foot of the sidebar, lists the
  * machine's running agent sessions that hold no page Fleet lists, from the
- * `fleet-sessions` data that `scripts/sessions.py` keeps from each harness's own list
+ * `fleet-sessions` data that `scripts/sessions.ts` keeps from each harness's own list
  * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
  * page, in its `···`, records the `ask` action naming the session, which asks for the
  * agent's attention as End session does: Fleet's agent messages that session to open a
@@ -80,7 +80,7 @@
  * refusal opens the dialog again on the
  * words. The agent
  * records which thread answers a request and the row's words in the `answers` input
- * (`fleet-answers` data, `scripts/answer.py`), and the row then opens that thread. The
+ * (`fleet-answers` data, `scripts/answer.ts`), and the row then opens that thread. The
  * verb's state keeps each request apart, by the id it carries.
  *
  * A page the user picks opens with focus in it: a press on its row, on its session's
@@ -1615,13 +1615,10 @@ function pageMenuItems(
             .attr("data-lf-tone", "ok")
             .children("Questions"),
           waitsTerminal
-            ? item(
-                "terminal",
-                ">_",
-                page.activity.observed || "Question waiting in the terminal",
-                "Terminal",
-                { target: null, thread: null },
-              )
+            ? item("terminal", ">_", page.standing.text, null, {
+                target: null,
+                thread: null,
+              })
             : null,
           page.questions.map(({ id, title, kind, target, thread }) =>
             item(
@@ -2052,7 +2049,7 @@ const Fleet = Html.component({
       return focus ? step.run(focus) : step;
     },
     // End session names one of the session's pages, by which Fleet's agent finds the
-    // session (`scripts/end.py`).
+    // session (`scripts/end.ts`).
     EndSession: ($, { key }) => {
       const entry = railEntries($.reads.pages ?? NO_PAGES).find(
         (each) => each.key === key,

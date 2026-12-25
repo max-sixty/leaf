@@ -1,5 +1,5 @@
 {
-  "description": "Cases of the rule that says whether what waits on the user in a Fleet row changed (`waitingChanged` in packages/fleet/widgets/model.ts, `waiting_changed` in packages/fleet/scripts/order.py), which both implementations must answer alike. `questions` holds the row's Questions item ids, and `unread` the id of the newest unread message of each of its unread threads (`last_unread`). A null reading is a row missing from the listing.",
+  "description": "Cases of the rule that says whether what waits on the user in a Fleet row changed (`waitingChanged` in packages/fleet/widgets/listing.ts), which the sidebar and `packages/fleet/scripts/order.ts` share. `questions` holds the row's Questions item ids, and `unread` the id of the newest unread message of each of its unread threads (`last_unread`). A null reading is a row missing from the listing.",
   "cases": [
     {
       "name": "nothing changed",

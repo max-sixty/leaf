@@ -5,9 +5,8 @@ records/field-frame.js, `data-lf-send-pointed` and `data-lf-send-armed`)."""
 import pytest
 from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from playwright.sync_api import expect
-from render_harness import open_page, sending
+from render_harness import open_page, rendered, sending
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 # How long the pointer rests on Send before it takes a press (`DWELL` in browser/runtime/lib/rest-arming.ts).

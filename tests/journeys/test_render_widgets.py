@@ -6,12 +6,12 @@ from itertools import combinations
 
 import pytest
 import turbohtml
-from click.testing import CliRunner
 from in_page import reading_regions
 from interact_support import (
     _start,
     record_claim,
 )
+from leaf_support import read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SUGGESTION_PAGE,
@@ -29,6 +29,7 @@ from render_harness import (
     leaf_page,
     open_page,
     opened_tab,
+    rendered,
     resized,
     round_trip,
     sending,
@@ -37,6 +38,7 @@ from render_harness import (
     undo,
     undo_offered,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
@@ -44,11 +46,7 @@ from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
 from journeys import _field_values, first_thread_head
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
@@ -380,7 +378,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     expect(first_thread_head(page, serve.page_dir)).to_contain_text("src/summary.rs")
     comments = [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment" and event.get("text")
     ]
     assert comments[-1]["anchor"]["datum"] == line.get_attribute("data-lf-datum")
@@ -480,7 +478,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
@@ -581,7 +579,7 @@ def test_a_narrow_rename_header_reserves_basenames_before_folders(
         ),
         packages=("diff",),
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "patch-data",
         f"diff --git a/{previous} b/{path}\nsimilarity index 50%\n"
@@ -692,7 +690,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     round_trip(page)
     reaction = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment" and event.get("emoji")
     )
     assert reaction["anchor"]["element"] == owner
@@ -776,7 +774,7 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     ).to_have_attribute("aria-pressed", "true")
     action = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "notification-playground"
     )
     assert action["detail"]["values"] == {
@@ -790,14 +788,12 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "tone": "urgent",
     }
     assert action["detail"]["says"]["summary"] == (
-        "Build it as deployment-notification.html, test it in a browser with 4 releases "
-        "at once, then show me the source here."
+        "Build the status strip with the urgent tone as deployment-notification.html, "
+        "test it in a browser with 4 releases at once, then show me the source here."
     )
 
     logged_action = next(
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["id"] == action["id"]
+        event for event in read_events(serve.page_dir) if event["id"] == action["id"]
     )
     with transaction_model.PageTransaction(serve.page_dir) as transaction:
         delivery_model.record_pickup(
@@ -881,7 +877,7 @@ body { font-family: system-ui, sans-serif; }
     assert "notification-configuration" in result_source
     assert "layout-workspace" not in result_source
     assert 'notification-artifact" hidden' not in result_source
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "notification-artifact",
         artifact.read_text(encoding="utf-8"),
@@ -894,11 +890,7 @@ body { font-family: system-ui, sans-serif; }
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
     expect(leaf).to_have_attribute("aria-label", creating)
-    settled = CliRunner().invoke(
-        cli_model.cli,
-        ["task", "status", str(serve.page_dir), logged_action["id"], "done"],
-    )
-    assert settled.exit_code == 0, settled.output
+    run_leaf("task", "status", serve.page_dir, logged_action["id"], "done")
     told(page)
 
     source_widget = page.locator("#notification-artifact-source")
@@ -936,16 +928,14 @@ body { font-family: system-ui, sans-serif; }
     round_trip(page)
     comment = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
     # The receipt stands in a card the page's script drew, which carries an id.
     assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["id"] == comment["id"]
+        event for event in read_events(serve.page_dir) if event["id"] == comment["id"]
     )
 
     with transaction_model.PageTransaction(serve.page_dir) as transaction:
@@ -970,7 +960,7 @@ body { font-family: system-ui, sans-serif; }
         "</article>",
     )
     artifact.write_text(second_artifact, encoding="utf-8")
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "notification-artifact",
         artifact.read_text(encoding="utf-8"),
@@ -1049,7 +1039,7 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
         box.press("ControlOrMeta+Enter")
     asked = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
     assert asked["anchor"]["element"] == "planets"
@@ -1144,7 +1134,11 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     expect(showing).to_have_text("570")
     # What the revision changed is tinted for a moment, the legend's dots with it.
     explorer.evaluate(
-        "el => Promise.all(el.getAnimations({subtree: true}).map(cue => cue.finished))"
+        """el => Promise.all(
+          el.getAnimations({subtree: true})
+            .filter(cue => cue.timeline === document.timeline)
+            .map(cue => cue.finished),
+        )"""
     )
     legend = explorer.locator(".facet-how .value").evaluate_all(
         """values => values.map(value => [
@@ -1264,6 +1258,48 @@ def test_planet_explorer_pinch_zooms_without_filtering(chromium_browser, serve):
 
     pinch_target("#planets .plot")
     pinch_target("#planets .bars")
+
+
+def test_planet_explorer_draws_a_box_aslant_and_scrolls_up_and_down(
+    chromium_browser, serve
+):
+    """A finger dragged corner to corner on the chart filters planets and leaves the page
+    where it was. One dragged up, a little aslant as a thumb goes, scrolls the page and
+    leaves every planet."""
+    page = open_page(
+        chromium_browser,
+        serve(named_source("data-explorer")),
+        context=chromium_browser.new_context(
+            viewport={"width": 393, "height": 664}, has_touch=True, is_mobile=True
+        ),
+    )
+    showing = page.locator("#planets .count strong")
+    chart = page.locator("#planets .plot").bounding_box()
+    cdp = devtools(page)
+
+    def drag(across, down):
+        x, y = chart["x"] + 120, chart["y"] + 180
+        for step in range(11):
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove" if step else "touchStart",
+                    "touchPoints": [
+                        {"x": x + across * step / 10, "y": y + down * step / 10}
+                    ],
+                },
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    drag(90, -120)
+    expect(showing).not_to_have_text("5,840")
+    assert page.evaluate("scrollY") == 0
+    page.locator("#planets .chip").first.click()
+    page.locator("#planets .chip").first.click()
+    expect(showing).to_have_text("5,840")
+    drag(30, -120)
+    page.wait_for_function("() => scrollY > 0")
+    expect(showing).to_have_text("5,840")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
@@ -1439,7 +1475,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         playground.get_by_role("button", name="Build query").click()
     action = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "release-query-playground"
     )
     assert action["detail"] == {

@@ -235,10 +235,14 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     }
   }
 
-  const nextPackages = selected.map((sel) => {
-    const copy = copiesBySelector.get(sel);
-    return copy !== undefined ? `./${PACKAGES_DIR}/${copy.name}` : sel;
-  });
+  const nextPackages = [
+    ...new Set(
+      selected.map((sel) => {
+        const copy = copiesBySelector.get(sel);
+        return copy !== undefined ? `./${PACKAGES_DIR}/${copy.name}` : sel;
+      }),
+    ),
+  ];
   const dropped = held.filter((pkg) => !nextPackages.includes(pkg));
 
   let changed =

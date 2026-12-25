@@ -102,4 +102,18 @@ describe("commands/page-export (page init, media and export)", () => {
       });
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("`page init` keeps a package named twice once", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      const args = ["reading", "diff", "reading"].flatMap((name) => [
+        "--package",
+        name,
+      ]);
+      const { answer } = yield* leaf("page", "init", at("p"), ...args);
+      assert.deepStrictEqual(answer.packages, ["reading", "diff"]);
+      yield* fs.writeFileString(at("p/index.html"), "<p>x");
+      assert.strictEqual((yield* leaf("page", "state", at("p"))).exitCode, 0);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

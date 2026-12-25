@@ -1,0 +1,906 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`agents/agent-context > agent-context catalogue matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
+{
+  "budget_summary": {
+    "delivery_clauses_distinct_count": 35,
+    "delivery_clauses_distinct_total_chars": 14767,
+    "delivery_framing_chars": {
+      "cut_short": 154,
+      "inline_opening": 79,
+      "pointer_context_many": 206,
+      "pointer_context_one": 205,
+      "pointer_xml": 76,
+      "wait_ack_bare": 163,
+      "wait_ack_claude": 156,
+      "wait_ack_codex": 173,
+    },
+    "fork_prompts_static_chars": {
+      "line_fork_idle": 998,
+      "line_fork_running": 1059,
+      "summary_fork": 2291,
+      "turn_end_check_static_without_page_text": 7719,
+    },
+    "lifecycle_notices_chars": {
+      "session_start_compact": 240,
+      "session_start_compact_with_instructions": 419,
+      "summary_fork_handed": 170,
+      "summary_fork_told": 281,
+      "turn_end_check_found_fixed": 256,
+      "turn_end_check_found_overtaken": 1184,
+      "turn_end_check_found_unfixed_current": 356,
+      "turn_end_check_found_unfixed_earlier": 381,
+      "turn_end_check_owed": 303,
+      "turn_end_check_told_again_widget": 443,
+      "turn_end_check_told_new_thread": 413,
+      "turn_end_check_unasked": 303,
+    },
+    "remedies_chars": {
+      "answer_instruction": 109,
+      "attention_opening": 21,
+      "due_promise": 324,
+      "nothing_listening_codex_listening": 172,
+      "nothing_listening_codex_unwatched": 171,
+      "owed_update": 96,
+      "running_list": 126,
+      "unpicked_antigravity": 108,
+      "unpicked_claude": 96,
+      "unpicked_codex_listening": 148,
+      "unpicked_codex_unwatched": 117,
+      "unpicked_embedded": 104,
+    },
+    "typical_delivery_envelope_bytes": {
+      "action_page_question": {
+        "events_bytes": 666,
+        "handling_bytes": 357,
+        "threads_bytes": 2,
+        "total_bytes": 1428,
+      },
+      "comment_single": {
+        "events_bytes": 517,
+        "handling_bytes": 3357,
+        "threads_bytes": 454,
+        "total_bytes": 4749,
+      },
+      "reply_with_dead_progress_and_summary": {
+        "events_bytes": 486,
+        "handling_bytes": 3476,
+        "threads_bytes": 1033,
+        "total_bytes": 5497,
+      },
+      "resolve_only": {
+        "events_bytes": 287,
+        "handling_bytes": 489,
+        "threads_bytes": 456,
+        "total_bytes": 1617,
+      },
+    },
+    "typical_event_clause_chars": {
+      "action_in_thread": 3461,
+      "action_page_question": 1769,
+      "comment_untitled": 3302,
+      "edit_rewrite": 3707,
+      "reaction_on_reply": 4013,
+      "reply_titled": 3410,
+      "resolve": 476,
+    },
+    "wakes_chars": {
+      "wake_due_task": 324,
+      "wake_input": 93,
+      "wake_owed_update": 293,
+    },
+  },
+  "delivery_clauses_index": {
+    "c01": {
+      "applies_to": [
+        "handling.comment",
+        "handling.reply",
+      ],
+      "chars": 603,
+      "opening": "The user's message is an emoji, a reaction to what it is",
+      "when": [
+        {
+          "required": [
+            "emoji",
+          ],
+        },
+      ],
+    },
+    "c02": {
+      "applies_to": [
+        "handling.comment",
+      ],
+      "chars": 372,
+      "opening": "The user wrote this with no passage selected, so it has",
+      "when": [
+        {
+          "required": [
+            "viewing",
+          ],
+        },
+      ],
+    },
+    "c03": {
+      "applies_to": [
+        "handling.comment",
+      ],
+      "chars": 721,
+      "opening": "The user drew on the page. \`drawing.says\`, when present,",
+      "when": [
+        {
+          "required": [
+            "drawing",
+          ],
+        },
+      ],
+    },
+    "c04": {
+      "applies_to": [
+        "handling.comment",
+        "handling.reply",
+      ],
+      "chars": 171,
+      "opening": "The message links an image in Markdown, as",
+      "when": [
+        {
+          "properties": {
+            "text": {
+              "pattern": "\\]\\(/media/",
+            },
+          },
+          "required": [
+            "text",
+          ],
+        },
+      ],
+    },
+    "c05": {
+      "applies_to": [
+        "handling.comment",
+      ],
+      "chars": 105,
+      "opening": "A suggestion proposes exact replacement text. Apply it",
+      "when": [
+        {
+          "properties": {
+            "suggestion": {
+              "const": true,
+            },
+          },
+          "required": [
+            "suggestion",
+          ],
+        },
+      ],
+    },
+    "c06": {
+      "applies_to": [
+        "handling.comment",
+      ],
+      "chars": 705,
+      "opening": "A design comment is about how the page looks or behaves.",
+      "when": [
+        {
+          "properties": {
+            "about": {
+              "const": "design",
+            },
+          },
+          "required": [
+            "about",
+          ],
+        },
+      ],
+    },
+    "c07": {
+      "applies_to": [
+        "handling.comment",
+        "handling.reply",
+        "handling.edit",
+      ],
+      "chars": 239,
+      "opening": "The user wrote this while unsubmitted widget work stood",
+      "when": [
+        {
+          "required": [
+            "unsent",
+          ],
+        },
+      ],
+    },
+    "c08": {
+      "applies_to": [
+        "handling.reply",
+      ],
+      "chars": 108,
+      "opening": "The batch's \`threads\` holds the thread's context; \`leaf",
+      "when": [
+        "always",
+      ],
+    },
+    "c09": {
+      "applies_to": [
+        "handling.reply",
+      ],
+      "chars": 244,
+      "opening": "This thread's entry in the batch's \`threads\` has a",
+      "when": [
+        {
+          "properties": {
+            "thread": {
+              "required": [
+                "summary_hint",
+              ],
+            },
+          },
+          "required": [
+            "thread",
+          ],
+        },
+      ],
+    },
+    "c10": {
+      "applies_to": [
+        "handling.reply",
+      ],
+      "chars": 688,
+      "opening": "The user's message answered your questions in \`settled\`,",
+      "when": [
+        {
+          "required": [
+            "settled",
+          ],
+        },
+      ],
+    },
+    "c11": {
+      "applies_to": [
+        "handling.reply",
+      ],
+      "chars": 356,
+      "opening": "Your questions in \`waiting\`, asked with a widget in this",
+      "when": [
+        {
+          "required": [
+            "waiting",
+          ],
+        },
+      ],
+    },
+    "c12": {
+      "applies_to": [
+        "handling.edit",
+      ],
+      "chars": 405,
+      "opening": "The user rewrote their message \`message\`: \`text\` is the",
+      "when": [
+        {
+          "properties": {
+            "text": {
+              "minLength": 1,
+            },
+          },
+        },
+      ],
+    },
+    "c13": {
+      "applies_to": [
+        "handling.edit",
+      ],
+      "chars": 365,
+      "opening": "The user deleted their message \`message\`: \`was\` is what",
+      "when": [
+        {
+          "properties": {
+            "text": {
+              "maxLength": 0,
+            },
+          },
+        },
+      ],
+    },
+    "c14": {
+      "applies_to": [
+        "handling.edit",
+      ],
+      "chars": 366,
+      "opening": "Where a summary in this thread's \`summaries\` lists",
+      "when": [
+        {
+          "properties": {
+            "thread": {
+              "properties": {
+                "summaries": {
+                  "minItems": 1,
+                },
+              },
+              "required": [
+                "summaries",
+              ],
+            },
+          },
+          "required": [
+            "thread",
+          ],
+        },
+      ],
+    },
+    "c15": {
+      "applies_to": [
+        "handling.edit",
+      ],
+      "chars": 133,
+      "opening": "The message is a suggestion, so \`text\` is now its exact",
+      "when": [
+        {
+          "properties": {
+            "suggestion": {
+              "const": true,
+            },
+            "text": {
+              "minLength": 1,
+            },
+          },
+          "required": [
+            "suggestion",
+          ],
+        },
+      ],
+    },
+    "c16": {
+      "applies_to": [
+        "handling.resolve",
+      ],
+      "chars": 476,
+      "opening": "The user resolved the thread, which takes it off their",
+      "when": [
+        "always",
+      ],
+    },
+    "c17": {
+      "applies_to": [
+        "handling.reopen",
+      ],
+      "chars": 192,
+      "opening": "The user reopened a closed thread. Reopening needs no",
+      "when": [
+        "always",
+      ],
+    },
+    "c18": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 41,
+      "opening": "The user already sees the action applied.",
+      "when": [
+        "always",
+      ],
+    },
+    "c19": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 80,
+      "opening": "The log keeps this action across later revisions, so",
+      "when": [
+        {
+          "allOf": [
+            {
+              "not": {
+                "properties": {
+                  "verb": {
+                    "const": "decide",
+                  },
+                },
+                "required": [
+                  "verb",
+                ],
+              },
+            },
+            {
+              "not": {
+                "properties": {
+                  "meaning": {
+                    "properties": {
+                      "scope": {
+                        "const": "thread",
+                      },
+                    },
+                    "required": [
+                      "scope",
+                    ],
+                  },
+                },
+                "required": [
+                  "meaning",
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    },
+    "c20": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 388,
+      "opening": "The user decided a suggestion; \`detail.outcome\` says",
+      "when": [
+        {
+          "properties": {
+            "verb": {
+              "const": "decide",
+            },
+          },
+          "required": [
+            "verb",
+          ],
+        },
+      ],
+    },
+    "c21": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 152,
+      "opening": "If you need clarification, ask in a thread on the",
+      "when": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "properties": {
+                  "meaning": {
+                    "properties": {
+                      "scope": {
+                        "const": "thread",
+                      },
+                    },
+                    "required": [
+                      "scope",
+                    ],
+                  },
+                },
+                "required": [
+                  "meaning",
+                ],
+              },
+              {
+                "properties": {
+                  "detail": {
+                    "required": [
+                      "values",
+                      "changed",
+                    ],
+                  },
+                },
+                "required": [
+                  "detail",
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    "c22": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 322,
+      "opening": "If you need clarification, ask in a thread on the",
+      "when": [
+        {
+          "properties": {
+            "detail": {
+              "required": [
+                "values",
+                "changed",
+              ],
+            },
+            "meaning": {
+              "properties": {
+                "scope": {
+                  "const": "page",
+                },
+              },
+              "required": [
+                "scope",
+              ],
+            },
+          },
+          "required": [
+            "meaning",
+            "detail",
+          ],
+        },
+      ],
+    },
+    "c23": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 38,
+      "opening": "This action owes no answer of its own.",
+      "when": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "answer",
+                ],
+              },
+              {
+                "required": [
+                  "command",
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    "c24": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 368,
+      "opening": "The user pressed a button and looks there for what comes",
+      "when": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "answer",
+                ],
+              },
+              {
+                "properties": {
+                  "meaning": {
+                    "properties": {
+                      "scope": {
+                        "const": "thread",
+                      },
+                    },
+                    "required": [
+                      "scope",
+                    ],
+                  },
+                },
+                "required": [
+                  "meaning",
+                ],
+              },
+            ],
+          },
+          "required": [
+            "command",
+          ],
+        },
+      ],
+    },
+    "c25": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 366,
+      "opening": "Your questions in \`waiting\`, asked in a thread about",
+      "when": [
+        {
+          "required": [
+            "waiting",
+          ],
+        },
+      ],
+    },
+    "c26": {
+      "applies_to": [
+        "handling.undo",
+      ],
+      "chars": 275,
+      "opening": "The user withdrew the event in \`withdrawn\`: don't answer",
+      "when": [
+        "always",
+      ],
+    },
+    "c27": {
+      "applies_to": [
+        "handling.report",
+      ],
+      "chars": 272,
+      "opening": "A worker reported provisional state for a page widget,",
+      "when": [
+        "always",
+      ],
+    },
+    "c28": {
+      "applies_to": [
+        "handling.error",
+      ],
+      "chars": 131,
+      "opening": "The page's runtime reported a failure the user saw. Fix",
+      "when": [
+        "always",
+      ],
+    },
+    "c29": {
+      "applies_to": [
+        "handling.render",
+      ],
+      "chars": 266,
+      "opening": "Leaf's render check read the revision you handed over,",
+      "when": [
+        "always",
+      ],
+    },
+    "c30": {
+      "applies_to": [
+        "answering.reply",
+      ],
+      "chars": 2748,
+      "opening": "If the event asks for work, first post one line in its",
+      "when": [
+        "always",
+      ],
+    },
+    "c31": {
+      "applies_to": [
+        "answering.reply",
+      ],
+      "chars": 472,
+      "opening": "The user's decisions in \`discussed\` are what their",
+      "when": [
+        {
+          "required": [
+            "discussed",
+          ],
+        },
+      ],
+    },
+    "c32": {
+      "applies_to": [
+        "answering.reply",
+      ],
+      "chars": 554,
+      "opening": "Replies render as Markdown in a narrow card; keep points",
+      "when": [
+        "always",
+      ],
+    },
+    "c33": {
+      "applies_to": [
+        "answering.reply",
+      ],
+      "chars": 118,
+      "opening": "The widget is in a thread message: continue the work the",
+      "when": [
+        {
+          "properties": {
+            "meaning": {
+              "properties": {
+                "scope": {
+                  "const": "thread",
+                },
+              },
+              "required": [
+                "scope",
+              ],
+            },
+          },
+          "required": [
+            "meaning",
+          ],
+        },
+      ],
+    },
+    "c34": {
+      "applies_to": [
+        "answering.reply",
+        "answering.status",
+      ],
+      "chars": 431,
+      "opening": "Your tasks in the batch's \`on_hold\` are on hold for what",
+      "when": [
+        {
+          "required": [
+            "on_hold",
+          ],
+        },
+      ],
+    },
+    "c35": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 1496,
+      "opening": "It answers a page question and opens a task on you. The",
+      "when": [
+        "always",
+      ],
+    },
+  },
+  "delivery_framing": {
+    "cut_short": "If your harness cut this output short, \`leaf page state <page>\` lists the answers you owe, and \`leaf page state <page> <message>\` prints one thread whole.",
+    "inline_opening": "Leaf has new input for your turn. Read this complete delivery before answering.",
+    "pointer_context_many": "Leaf has 2 updates from the user on <page> for your turn. Read them with \`leaf delivery read 1111111122222222\` before answering.
+
+\`\`\`xml
+<leaf-delivery id="1111111122222222" operation="delivery read" />
+\`\`\`",
+    "pointer_context_one": "Leaf has 1 update from the user on <page> for your turn. Read them with \`leaf delivery read 1111111122222222\` before answering.
+
+\`\`\`xml
+<leaf-delivery id="1111111122222222" operation="delivery read" />
+\`\`\`",
+    "pointer_xml": "\`\`\`xml
+<leaf-delivery id="1111111122222222" operation="delivery read" />
+\`\`\`",
+    "wait_ack_bare": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, start \`leaf wait <page>\` as the next background task.",
+    "wait_ack_claude": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, start \`leaf wait\` as the next background task.",
+    "wait_ack_codex": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, run \`leaf wait\` in unified exec and poll it with \`write_stdin\`.",
+  },
+  "fork_prompts": {
+    "line_fork_idle": "<leaf-line-fork>
+This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
+
+Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
+
+The conversation above ends where the session last sent it to the model. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+
+<thread-json>
+
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+
+Reply with this JSON alone: {"line": "<the line>"}
+</leaf-line-fork>",
+    "line_fork_running": "<leaf-line-fork>
+This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
+
+Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
+
+The session is running a tool now, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+
+<thread-json>
+
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+
+Reply with this JSON alone: {"line": "<the line>"}
+</leaf-line-fork>",
+    "page_repair_prompt": "Leaf started you, a fork of this conversation, to repair the page at <page>. You are not the agent: do only this repair, then answer. Leaf tells the agent what you changed.
+
+Leaf's turn-end check found the page out of date here:
+- The page says the backfill runs nightly; it moved to Tuesdays. It rests on these words of the conversation: "The backfill moves to Tuesdays."
+
+The page's source is <page>/index.html, and Leaf activates what you save there. Change only that file, or a file of the page's under <page>/page where the passage is there, and leave Leaf's records in the page's directory alone.
+
+1. Find each passage: search the source for words the finding quotes or names, then read only the lines around the matches. A page can run to megabytes, so never read it whole.
+2. Check that what the finding calls out of date still is, against the page as it reads now. Where it isn't, or the fix needs a choice only the agent or the user can make, or a change to Leaf's records, such as a thread or a task, change nothing.
+3. Otherwise rewrite only what the finding names, with Edit, in the page's own register and markup. Keep every element and its id: change words, not structure.
+
+Reply with only this JSON object, no code fence: {"undone": "<what you left undone, and why>" or null}",
+    "summary_fork": "<leaf-summary-fork>
+This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to summarize an earlier stretch of the discussion as the session would. Every tool call is denied here, so don't call tools.
+
+The whole thread, as Leaf delivers it but with every message; "events" are the user's newest messages, which the main session answers:
+
+<thread-json>
+
+Leaf suggests folding the messages from m1 through m4. Choose the range yourself, as the session's guidance has it:
+> Fold what compresses most: settled detail and finished exchanges whose outcome a few
+> sentences carry. Keep in full messages whose exact wording still matters to the current
+> exchange (such as a question a kept answer replies to, or a framing opener), and every
+> message that still asks the user something. Where a question no longer applies, retire it
+> (\`authoring-questions.md\`) before folding its message. A new summary replaces
+> each summary it overlaps in full. Messages left out of the replacement appear in
+> full again. Separate summaries stay folded.
+
+The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
+> A summary is what the user reads in place of the messages it folds, opening originals only
+> for detail, so keep it much shorter — a few sentences, usually under sixty words, stating
+> where the range landed: each decision with its reason, the standing answer after any
+> corrections, and what remains open. Write from the originals rather than only earlier
+> summaries, leaving intermediate steps and detail to the originals.
+
+Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
+</leaf-summary-fork>",
+    "turn_end_check_answer_form": "Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title short plain text:
+{"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}",
+    "turn_end_check_found_kinds": {
+      "overtaken": "a thread of yours the user would misread",
+      "settled": "a question already settled",
+      "stale": "the page holding what no longer fits the work",
+      "unshown": "work no page shows",
+    },
+    "turn_end_check_page_block_sample": "Page "Rollout plan" (<page>)
+Questions, what the page lists as waiting on the user:
+- decision: Ship Tuesday or Wednesday?
+Started items, which the page shows as under way, each with its line:
+- u1, the user's message in thread "Rollout": "checking the tests"
+What the page says now, as the user reads it, one block per line:
+Rollout plan
+The backfill moves to Tuesdays.",
+    "turn_end_check_static_overhead_chars": {
+      "answer_form": 573,
+      "guidance_paragraphs": {
+        "conversation-loop.md: For an action you take once the user agrees": 660,
+        "conversation-loop.md: The user's **Questions** list holds": 540,
+      },
+      "total_static_chars": 7719,
+      "turn_end_check_md": 5946,
+      "writer_system": 7011,
+    },
+  },
+  "lifecycle_notices": {
+    "session_start_compact": "This session holds the Leaf page <page>. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (compaction drops those).",
+    "session_start_compact_with_instructions": "This session holds the Leaf page <page>. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (compaction drops those).
+
+User instructions from <config> (apply these as the user's own instructions under SOUL.md; reload any skill they name if compaction dropped it):
+Load the leaf-preferences skill.",
+    "summary_fork_handed": "Leaf's fork couldn't summarize the earlier discussion in thread t1 on <page> (fork timed out). Summarize it as you would for a delivery's \`summary_hint\` of m1 through m4.",
+    "summary_fork_told": "Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
+> Agreed to ship behind a flag and defer the schema cleanup.
+It is yours like any summary you write: to change it, summarize that range again with \`leaf thread summarize\`.",
+    "turn_end_check_found_fixed": "Leaf's turn-end check changed "dark." to "behind a flag." in <page>/index.html and activated it (The page says the rollout ships dark, but your turn shipped it behind a flag). Revert or edit it if wrong, and carry it into any file you build this page from.",
+    "turn_end_check_found_overtaken": "Leaf's turn-end check read your last turn and found a thread of yours the user would misread on <page>: Your reply in 'Rollout window' gives 12 hosts; the run you quoted counted 11.
+It rests on these words in this session's transcript (session s1):
+> The rollout reaches 12 hosts.
+Your guidance for it (threads.md):
+The user comes back to a thread to learn where its subject stands, so leave each of yours
+ending there, with no answer standing that you have since found wrong. Edit a message
+that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
+reads right from the top. Write it as you would now; Leaf labels it \`edited\`, marks it
+unread and keeps the old wording in the log. A correction posted as a reply leaves the
+wrong words above it for the user to reconcile. Reply instead with news: work that moved
+on after the message, which stays true of its time, or a correction that changes something
+the user has already answered. Fold settled exchanges under a summary ("Summarize a long
+discussion").
+
+\`\`\`bash
+leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
+\`\`\`
+Leaf changed nothing for this; act on it if it still holds.",
+    "turn_end_check_found_unfixed_current": "Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
+It rests on these words in this session's transcript (session s1):
+> Shipped the rollout behind the new flag.
+Leaf changed nothing for this; act on it if it still holds.",
+    "turn_end_check_found_unfixed_earlier": "Leaf's turn-end check read a turn before the user's latest message and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
+It rests on these words in this session's transcript (session s1):
+> Shipped the rollout behind the new flag.
+Leaf changed nothing for this; act on it if it still holds.",
+    "turn_end_check_owed": "From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions again, in the thread of message:m1 on <page>, but that thread waits on your reply: thread t1 has an unanswered user message. The question is back in Questions once you reply there, so Leaf asked nothing.",
+    "turn_end_check_told_again_widget": "From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+> Pick a window below.
+It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with \`leaf thread resolve <page> m2\` if it isn't theirs to decide.",
+    "turn_end_check_told_new_thread": "From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+> Should we roll out Tuesday or Wednesday?
+It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with \`leaf thread resolve <page> m1\` if it isn't theirs to decide.",
+    "turn_end_check_unasked": "From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions on <page> with this message:
+> <script>bad()</script>
+It refused the message, so nothing was asked: script tags are not allowed
+If it is still theirs to decide, ask it yourself (\`references/threads.md\`).",
+  },
+  "remedies": {
+    "answer_instruction": "\`leaf page state <page>\` lists what is owed, and \`leaf page state <page> <message>\` reads a thread's history.",
+    "attention_opening": "Leaf needs attention:",
+    "due_promise": "<page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild the banner). Set each with \`leaf task status <page> <id> ...\`: \`running --text "<what you are doing>"\` if you go on with it; \`on_hold --text "<what>"\` if it waits on anything else; \`later\` to defer it; or \`done|dropped --text "<detail>"\` to end it.",
+    "nothing_listening_codex_listening": "<page>: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",
+    "nothing_listening_codex_unwatched": "<page>: no delivery adapter. Start \`leaf page claim <page>\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.",
+    "owed_update": "<page>: 1 acknowledged user update with no answer (\`leaf thread reply /pages/plan:c1:5f2c9ab1\`).",
+    "running_list": "<page>: 1 item you marked running reads On it until you answer or settle it: u1 (“A worker is checking the diff”, for 40 min).",
+    "unpicked_antigravity": "<page>: 1 update you haven't picked up. Leaf's Antigravity hooks put them in your context at your next turn.",
+    "unpicked_claude": "<page>: 1 update you haven't picked up. Leaf's hook puts them in your context at your next turn.",
+    "unpicked_codex_listening": "<page>: 1 update you haven't picked up. Poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",
+    "unpicked_codex_unwatched": "<page>: 1 update you haven't picked up. Start \`leaf page claim <page>\` so later updates reach this task in new turns.",
+    "unpicked_embedded": "<page>: 1 update you haven't picked up. The harness holding this page starts its own turn for new input.",
+  },
+  "wakes": {
+    "wake_due_task": "<page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild the banner). Set each with \`leaf task status <page> <id> ...\`: \`running --text "<what you are doing>"\` if you go on with it; \`on_hold --text "<what>"\` if it waits on anything else; \`later\` to defer it; or \`done|dropped --text "<detail>"\` to end it.",
+    "wake_input": "<page> has new input, which arrives with this message. The user wrote “Add the camera first.”",
+    "wake_owed_update": "<page>: your turn left 1 user update with no answer (\`leaf thread reply /pages/plan:c1:5f2c9ab1\`), and Leaf sees no work of yours going on for it. What you say in the terminal doesn't reach the page, so if you want the user's word first, ask on the page. The user wrote “Add the camera first.”",
+  },
+}
+`;

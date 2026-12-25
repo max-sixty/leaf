@@ -272,13 +272,17 @@ ignore_names = [
 ]
 
 [tool.typos.files]
-# Generated output retains its original text, and a planet its catalogue's name. Explicit
-# filenames need --force-exclude, which the pre-commit hook already supplies.
+# Generated output retains its original text, a planet its catalogue's name, a paper its
+# title, and a wedding guest or a sung line its own language. Explicit filenames need
+# --force-exclude, which the pre-commit hook already supplies.
 extend-exclude = [
   "browser/vendor/**",
   "packages/**/vendor/**",
   "server/vendor/**",
   "examples/data-explorer.data.json",
+  "examples/rehearsal.data.json",
+  "examples/screening.jsonl",
+  "examples/seating.data.json",
 ]
 
 [tool.typos.default]
@@ -303,6 +307,9 @@ udid = "udid"
 ue = "ue"
 # markdown-it's table row token, which an edit in build/vendor.mjs names.
 tro = "tro"
+# Two names in the example pages: Ines, and Boston's Savin Hill.
+ines = "ines"
+savin = "savin"
 
 [tool.typos.default.extend-identifiers]
 # typos splits the plural of PNG into `PN` + `Gs` and "corrects" it to ONGs.

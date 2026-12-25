@@ -2270,14 +2270,15 @@ test(
         };
       });
     expect(await at()).toEqual({ scrollY: stood, clear: true });
+    // A press as the keyboard goes finds the panel where it stands.
+    const reply = page.locator(".lf-fp-field leaf-text");
+    await reply.tap();
+    await expect(reply).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await rendered(page);
     expect(await at()).toEqual({ scrollY: stood, clear: true });
 
     // A tap moves focus to the control before its click, and finds it where it was.
-    const reply = page.locator(".lf-fp-field leaf-text");
-    await reply.tap();
-    await expect(reply).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await rendered(page);
     // By that click the keyboard is going, so what the press opens stands without it.
@@ -2294,9 +2295,13 @@ test(
     );
     await view.locator(".lf-msg-edit").first().tap();
     expect(await atClick).toBe("");
-    await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    const rewrite = view.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
 
-    await writeField(view.locator(".lf-msg-editor leaf-text"), "Is this one wrong?");
+    // Save stands where Edit did, so a tap between them keeps it from being the second
+    // of a double tap.
+    await rewrite.tap();
+    await writeField(rewrite, "Is this one wrong?");
     await rendered(page);
     await page.evaluate(() => ((window as ChromeTestWindow).__releaseLate = true));
     await view.locator(".lf-msg-edit-save").tap();

@@ -32,17 +32,18 @@ import {
 } from "./geometry.js";
 
 // What keeps the keyboard up. A page in a frame says nothing of what it has focused, so a
-// frame counts. A tap on a control moves focus to it before its click, which has to find
-// it where it was.
+// frame counts.
 const typingAtom = Atom.make((get) => {
   const at = focused(get);
-  return typesText(at) || at instanceof HTMLIFrameElement || clickOwed(get);
+  return typesText(at) || at instanceof HTMLIFrameElement;
 });
+const clickOwedAtom = Atom.make(clickOwed);
 
 export function watchOnScreenKeyboard() {
   const { registry } = documentRuntime;
   let frame = 0;
   let up = false;
+  let stands = false;
   const stated = new Map<string, number | null>();
   // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
   // window `dvh` gives, while `clientHeight` stays the shorter one.
@@ -63,7 +64,10 @@ export function watchOnScreenKeyboard() {
     const { right, bottom } = layoutWindow();
     const height = windowHeight();
     up = height < bottom;
-    const stands = up && registry.get(typingAtom);
+    // A tap on a control moves focus to it before its click, which has to find it where
+    // it was. A press as the keyboard goes brings nothing back.
+    stands =
+      up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
     cancelAnimation(frame);
     if (stands) frame = nextAnimation(follow);
     // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
@@ -80,6 +84,7 @@ export function watchOnScreenKeyboard() {
   };
   visualViewport.addEventListener("resize", follow);
   registry.subscribe(typingAtom, () => up && follow());
+  registry.subscribe(clickOwedAtom, () => stands && follow());
   follow();
 }
 

@@ -1,6 +1,6 @@
 /**
  * Live HTTP + SSE integration tests for Leaf's ONE Effect v4 `PageServer`
- * (`mode: "live"`, `mode: "preview"`, and `mode: "publication"`).
+ * (`mode: "live"` and `mode: "preview"`).
  *
  * Exercises real TCP sockets on `127.0.0.1:0` and the production `HttpApp`
  * with `BunHttpPlatform.layer` — zero Playwright, zero `uv run`, and zero
@@ -1106,7 +1106,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
-  it("runs mode: 'preview' (including r2 samples!) and 'publication' on the SAME PageServer", async () => {
+  it("runs mode: 'preview' (including r2 samples!) on the SAME PageServer", async () => {
     const layer = makeTestLayer();
 
     await Effect.runPromise(
@@ -1243,22 +1243,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const eventsAfter = yield* readEvents(pageDir);
           expect(eventsAfter.filter((e) => e.kind === "comment")).toHaveLength(0);
-
-          // Publication mode on the SAME PageServer: keyless public mount, no Leaf-Runtime
-          const pub = yield* startPageServer({
-            mode: "publication",
-            snapshot: captured.sourceInput,
-            release: "rel-2026-06",
-          });
-          expect(pub.mode).toBe("publication");
-          expect(pub.pageRoot).toBe("");
-          const pubDoc = yield* Effect.promise(() => fetch(pub.url));
-          expect(pubDoc.status).toBe(200);
-          expect(pubDoc.headers.get("leaf-runtime")).toBeNull();
-          const pubState = yield* Effect.promise(() =>
-            fetch(`${pub.origin}/api/state`),
-          );
-          expect(pubState.status).toBe(200);
         }),
       ).pipe(Effect.provide(layer)),
     );

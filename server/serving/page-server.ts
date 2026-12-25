@@ -1,5 +1,5 @@
 /**
- * Leaf's ONE live, preview, and publication Effect v4 `PageServer`.
+ * Leaf's ONE live and preview Effect v4 `PageServer`.
  *
  * Mounts `PageRoutesLayer` (`routes.ts`), document/asset delivery (`assets.ts`),
  * and SSE news streaming (`sse.ts`) behind one immutable `HttpMiddleware` +
@@ -30,7 +30,6 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import type { ServedReading } from "../../browser/types/contract";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
@@ -42,7 +41,6 @@ import { StateHome } from "../storage/state-home";
 import {
   PageRequest,
   type PageRequestContext,
-  type PageServerMode,
   errorMessage,
   jsonError,
   notFound,
@@ -236,17 +234,18 @@ export const bindBunServer = (hostname: string, port: number) =>
     ),
   );
 
+type LocalPageServerMode = "live" | "preview";
+
 const pageMiddleware =
   (options: {
     readonly source: PageSource;
-    readonly mode: PageServerMode;
+    readonly mode: LocalPageServerMode;
     readonly liveSamples: SampleRegistry;
     readonly runtime: ServingRuntimeService;
     readonly token: string;
     readonly serverId: string;
     readonly basePageRoot: string;
     readonly pageScope: string;
-    readonly release: string | null;
     readonly fallbackHost: string;
     readonly shutdownSignal: Deferred.Deferred<void>;
     readonly routeContext: Context.Context<PageRouteServices>;
@@ -282,8 +281,7 @@ const pageMiddleware =
         (request.headers["accept"] ?? "").includes("text/html");
       const isSample = SAMPLE_ROUTE_RE.test(encodedPagePath);
 
-      const requiresKey =
-        !isSample && !(options.mode === "publication" && options.token === "");
+      const requiresKey = !isSample;
       let authorized = true;
       let setCookie = false;
       let typed = false;
@@ -340,9 +338,7 @@ const pageMiddleware =
             out = HttpServerResponse.setHeaders(out, {
               "Leaf-Layer": out.headers["leaf-layer"] ?? "",
               "Leaf-Server": options.serverId,
-              ...(options.release === null
-                ? { "Leaf-Runtime": options.runtime.identity }
-                : {}),
+              "Leaf-Runtime": options.runtime.identity,
             });
           }
           if (setCookie) {
@@ -453,12 +449,7 @@ const pageMiddleware =
         }
 
         const namedScope = request.headers["leaf-page"];
-        if (
-          requiresKey &&
-          namedScope !== undefined &&
-          options.release === null &&
-          namedScope !== options.pageScope
-        ) {
+        if (requiresKey && namedScope !== undefined && namedScope !== options.pageScope) {
           return yield* jsonError(ANOTHER_PAGE_MESSAGE, 409, method === "POST");
         }
 
@@ -486,7 +477,7 @@ const pageMiddleware =
           pageScope: options.pageScope,
           isSample: false,
           keyed,
-          release: options.release,
+          release: null,
           requestUrl: rawUrl,
           runtime: options.runtime,
           serverId: options.serverId,
@@ -501,7 +492,7 @@ const pageMiddleware =
         return yield* dispatch(ctx, routedRequest);
       });
 
-      if (options.release === null && !effective.peerIsLoopback) {
+      if (!effective.peerIsLoopback) {
         return yield* compressNonLoopback(produceResponse);
       }
       return yield* produceResponse;
@@ -510,7 +501,7 @@ const pageMiddleware =
 // --- Public PageServer API ---
 
 export interface StartPageServerOptions {
-  readonly mode?: PageServerMode | undefined;
+  readonly mode?: LocalPageServerMode | undefined;
   readonly pageDir?: string | undefined;
   readonly snapshot?: SnapshotSourceInput | undefined;
   readonly host?: string | undefined;
@@ -518,13 +509,11 @@ export interface StartPageServerOptions {
   readonly port?: number | undefined;
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
-  readonly release?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
-  readonly publication?: ServedReading["publication"] | undefined;
 }
 
 export interface PageServerHandle {
-  readonly mode: PageServerMode;
+  readonly mode: LocalPageServerMode;
   readonly pageDir: string;
   readonly host: string;
   readonly bindHost: string;
@@ -548,8 +537,7 @@ export interface PageServerHandle {
 }
 
 /**
- * Start Leaf's ONE Effect-scoped `PageServer` in `"live"`, `"preview"`, or
- * `"publication"` mode.
+ * Start Leaf's ONE Effect-scoped `PageServer` in `"live"` or `"preview"` mode.
  */
 export const startPageServer = Effect.fn("pageServer.startPageServer")(function* (
   options: StartPageServerOptions,
@@ -576,24 +564,16 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   const sourceContext = Context.omit(Scope.Scope)(fullContext);
   const routeContext = Context.omit(Scope.Scope)(fullContext);
 
-  const mode: PageServerMode =
-    options.mode ??
-    (options.publication !== undefined
-      ? "publication"
-      : options.snapshot !== undefined
-        ? "preview"
-        : "live");
+  const mode: LocalPageServerMode =
+    options.mode ?? (options.snapshot !== undefined ? "preview" : "live");
 
   let source: PageSource;
   let canonicalDir: string;
 
-  if (
-    mode === "preview" ||
-    (mode === "publication" && options.snapshot !== undefined)
-  ) {
+  if (mode === "preview") {
     if (options.snapshot === undefined) {
       return yield* new RefusedError({
-        reason: `${mode} mode requires a snapshot`,
+        reason: "preview mode requires a snapshot",
       });
     }
     canonicalDir = yield* canonicalPath(options.snapshot.pageDir);
@@ -604,7 +584,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   } else {
     if (options.pageDir === undefined) {
       return yield* new RefusedError({
-        reason: `${mode} mode requires a pageDir`,
+        reason: "live mode requires a pageDir",
       });
     }
     canonicalDir = yield* canonicalPath(options.pageDir);
@@ -617,18 +597,15 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     yield* readLayerPackages(layerRec, canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
-      publication: options.publication,
-      release: options.release,
     });
   }
 
-  const token = options.token ?? (mode === "publication" ? "" : randomHex(16));
+  const token = options.token ?? randomHex(16);
   const serverId = options.serverId ?? randomHex(16);
   const requestedBindHost = options.bindHost ?? options.host ?? "127.0.0.1";
   const advertisedHost = options.host ?? requestedBindHost;
   const requestedPort = options.port ?? 0;
-  const rootPath =
-    mode === "publication" && token === "" ? "" : computePageRoot(canonicalDir, token);
+  const rootPath = computePageRoot(canonicalDir, token);
   const scopeName = computePageScope(canonicalDir);
 
   const shutdownSignal = yield* Deferred.make<void>();
@@ -661,7 +638,6 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     serverId,
     basePageRoot: rootPath,
     pageScope: scopeName,
-    release: options.release ?? null,
     fallbackHost: `${advertisedHost}:${port}`,
     shutdownSignal,
     routeContext,
@@ -675,8 +651,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     Deferred.succeed(shutdownSignal, undefined).pipe(Effect.ignore),
   );
 
-  const url =
-    token.length > 0 ? `${origin}${rootPath}/?t=${token}` : `${origin}${rootPath}/`;
+  const url = `${origin}${rootPath}/?t=${token}`;
   return {
     mode,
     pageDir: canonicalDir,

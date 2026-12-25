@@ -20,7 +20,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { noteFindings } from "../platform/command-result";
+import { actingOn, noteFindings } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
@@ -1364,6 +1364,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               `unknown delivery ${JSON.stringify(deliveryId)}; ` +
               "`leaf page state <page>` lists the answers you owe",
           });
+        }
+        for (const batch of record.batches) {
+          yield* actingOn(batch.page);
         }
         return record;
       });

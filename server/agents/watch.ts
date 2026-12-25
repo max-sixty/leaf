@@ -12,6 +12,7 @@ import {
   Path,
   type Scope,
 } from "effect";
+import { flushCommandObservation } from "../platform/command-result";
 import { type FileLock, type HeldLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
@@ -263,6 +264,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   }
 
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
+  yield* flushCommandObservation("wait");
   const findings: Array<StructuredFinding> = [];
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;

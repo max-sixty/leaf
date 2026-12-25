@@ -63,9 +63,88 @@ const ThreadsCountSchema = Schema.Struct({
   unread: NonNegativeInt,
 });
 
-const ActivityPresenceSchema = Schema.Struct({
-  presence: Schema.Literals(["here", "away", "gone"]),
+const ActivityCountsSchema = Schema.Struct({
+  running: Schema.Int,
+  waiting: Schema.Int,
+  stalled: Schema.Int,
+  undelivered: Schema.Int,
 });
+
+const StallReasonSchema = Schema.Literals(["stopped", "quiet", "undelivered"]);
+const WorkKindSchema = Schema.Literals(["working", "terminal"]);
+
+const CompactActivityBaseFields = {
+  detail: Schema.String,
+  counts: ActivityCountsSchema,
+  ts: Schema.NullOr(Schema.String),
+  next_transition_at: Schema.NullOr(Schema.String),
+};
+
+const CompactActivitySchema = Schema.Union([
+  Schema.Struct({
+    ...CompactActivityBaseFields,
+    presence: Schema.Literals(["here", "away"]),
+    state: Schema.Literal("running"),
+    reason: Schema.Null,
+    intervention: Schema.NullOr(Schema.Literal("terminal")),
+    observed: Schema.String,
+    observed_kind: Schema.NullOr(WorkKindSchema),
+  }),
+  Schema.Struct({
+    ...CompactActivityBaseFields,
+    presence: Schema.Literals(["here", "away", "gone"]),
+    state: Schema.Literal("stalled"),
+    reason: StallReasonSchema,
+    intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
+    observed: Schema.Literal(""),
+    observed_kind: Schema.Null,
+  }),
+  Schema.Struct({
+    ...CompactActivityBaseFields,
+    presence: Schema.Literals(["here", "away", "gone"]),
+    state: Schema.Literal("waiting"),
+    reason: Schema.Null,
+    intervention: Schema.NullOr(Schema.Literal("reclaim")),
+    observed: Schema.Literal(""),
+    observed_kind: Schema.Null,
+  }),
+  Schema.Struct({
+    ...CompactActivityBaseFields,
+    presence: Schema.Literals(["here", "away", "gone"]),
+    state: Schema.Literal("idle"),
+    reason: Schema.Null,
+    intervention: Schema.Null,
+    observed: Schema.Literal(""),
+    observed_kind: Schema.Null,
+  }),
+]);
+
+const QuestionRowSchema = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  target: Schema.NullOr(Schema.String),
+  thread: Schema.NullOr(Schema.String),
+});
+
+const UnreadThreadSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  last_unread: Schema.String,
+});
+
+const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
+  presence: "away",
+  state: "idle",
+  reason: null,
+  intervention: null,
+  detail: "",
+  observed: "",
+  observed_kind: null,
+  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+  ts: null,
+  next_transition_at: null,
+};
 
 const RawListingEnvelopeSchema = Schema.fromJsonString(
   Schema.StructWithRest(
@@ -79,17 +158,14 @@ const RawListingEnvelopeSchema = Schema.fromJsonString(
 );
 
 const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
-const decodeTitle = Schema.decodeUnknownOption(Schema.String);
-const decodeActivityPresence = Schema.decodeUnknownOption(ActivityPresenceSchema);
-const decodeQuestions = Schema.decodeUnknownOption(
-  Schema.Array(
-    Schema.StructWithRest(
-      Schema.Struct({ title: Schema.optional(Schema.NullOr(Schema.String)) }),
-      [Schema.Record(Schema.String, Schema.Unknown)],
-    ),
-  ),
-);
+const decodeString = Schema.decodeUnknownOption(Schema.String);
+const decodeNullableString = Schema.decodeUnknownOption(Schema.NullOr(Schema.String));
+const decodeCompactActivity = Schema.decodeUnknownOption(CompactActivitySchema);
+const decodeQuestions = Schema.decodeUnknownOption(Schema.Array(QuestionRowSchema));
 const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
+const decodeUnreadThreads = Schema.decodeUnknownOption(
+  Schema.Array(UnreadThreadSchema),
+);
 
 export interface LivePageListing {
   readonly page_key: string;
@@ -111,9 +187,10 @@ export interface PageListingCandidate {
 }
 
 /**
- * Read one serving page's disposable listing from disk, falling back to safe
- * defaults for unreadable optional fields while rejecting unreadable `page`,
- * `server_id`, or `url`.
+ * Read one serving page's disposable listing from disk, substituting the
+ * schema's default for each field that is missing or carries an unreadable
+ * foreign shape (`page_listings.read_page_listing`), while rejecting unreadable
+ * `page`, `server_id`, or `url`.
  */
 export const readPageListing = Effect.fn("presence.readPageListing")(function* (
   filePath: string,
@@ -138,46 +215,65 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
   );
   if (page === undefined) return undefined;
 
+  const pageKey = pathService.parse(filePath).name;
+  const title = Option.getOrElse(decodeString(stored["title"]), () => "Untitled page");
+  const claimSession = Option.getOrElse(
+    decodeNullableString(stored["claim_session"]),
+    () => null,
+  );
+  const sessionName = Option.getOrElse(
+    decodeNullableString(stored["session_name"]),
+    () => null,
+  );
+  const sessionCwd = Option.getOrElse(
+    decodeNullableString(stored["session_cwd"]),
+    () => null,
+  );
+  const agent = Option.getOrElse(decodeString(stored["agent"]), () => "Agent");
+  const activity = Option.getOrElse(
+    decodeCompactActivity(stored["activity"]),
+    () => DEFAULT_COMPACT_ACTIVITY,
+  );
+  const questions = Option.getOrElse(decodeQuestions(stored["questions"]), () => []);
   const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
     open: 0,
     unread: 0,
   }));
-  const presenceVal = Option.match(decodeActivityPresence(stored["activity"]), {
-    onNone: () => "away" as const,
-    onSome: (activity) => activity.presence,
-  });
-  const rawQuestions = Option.getOrElse(decodeQuestions(stored["questions"]), () => []);
+  const unreadThreads = Option.getOrElse(
+    decodeUnreadThreads(stored["unread_threads"]),
+    () => [],
+  );
+
   const questionNames: Array<string> = [];
-  for (const item of rawQuestions) {
+  for (const item of questions) {
     if (typeof item.title === "string" && item.title.length > 0) {
       questionNames.push(item.title);
     }
   }
-  const activityObj =
-    typeof stored["activity"] === "object" &&
-    stored["activity"] !== null &&
-    !Array.isArray(stored["activity"])
-      ? (stored["activity"] as Readonly<Record<string, unknown>>)
-      : { presence: presenceVal };
 
-  const title = Option.getOrElse(decodeTitle(stored["title"]), () => "Untitled page");
-  const { server_id: _sid, ...publicRaw } = stored;
+  const { page: _page, server_id: _sid, ...extraFields } = stored;
   const raw: Readonly<Record<string, unknown>> = {
-    ...publicRaw,
-    page_key: pageKeyOfCanonical(page),
-    title:
-      typeof stored["title"] === "string" && stored["title"].length > 0
-        ? stored["title"]
-        : pathService.basename(page),
+    ...extraFields,
+    page_key: pageKey,
+    url: stored.url,
+    title,
+    claim_session: claimSession,
+    session_name: sessionName,
+    session_cwd: sessionCwd,
+    agent,
+    activity,
+    questions,
+    threads,
+    unread_threads: unreadThreads,
   };
 
   const listing: LivePageListing = {
-    page_key: pathService.parse(filePath).name,
+    page_key: pageKey,
     url: stored.url,
     title,
-    presence: presenceVal,
-    activity: activityObj,
-    questions: rawQuestions.length,
+    presence: activity.presence,
+    activity,
+    questions: questions.length,
     question_names: questionNames,
     threads: { open: threads.open, unread: threads.unread },
   };

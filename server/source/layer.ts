@@ -439,6 +439,27 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
 );
 
 /**
+ * Format one-line payload provenance label (`layer.provenance_label`),
+ * e.g. `abc123def456+, committed 2026-...` or `abc123def456, installed 2026-...`.
+ */
+export const provenanceLabel = (provenance: PayloadProvenance): string => {
+  const commit = provenance.commit;
+  if (!commit) {
+    return provenance.installed !== undefined
+      ? `installed ${provenance.installed}`
+      : "unknown source";
+  }
+  const label = `${commit}${provenance.dirty ? "+" : ""}`;
+  if (provenance.committed !== undefined) {
+    return `${label}, committed ${provenance.committed}`;
+  }
+  if (provenance.installed !== undefined) {
+    return `${label}, installed ${provenance.installed}`;
+  }
+  return label;
+};
+
+/**
  * Whether `recorded` (a server's stored `runtime` provenance) belongs to the
  * same Leaf checkout/install and commit as this process.
  */

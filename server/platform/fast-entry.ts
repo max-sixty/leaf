@@ -160,29 +160,19 @@ export const enforceBunFloor = (
 };
 
 /**
- * Handle `--root` and `--version` directly without loading Effect or CLI modules.
+ * Handle `--root` directly without loading Effect or CLI modules.
  * Returns `true` when the invocation was answered and `server/main.ts` can return.
  */
-export const handleFastMainFlags = (
-  rawArgs: ReadonlyArray<string>,
-  protocol: number,
-): boolean => {
-  if (rawArgs.length !== 1) return false;
-  if (rawArgs[0] === "--version") {
-    writeSyncLine(1, `leaf effect-v4/protocol-${protocol}`);
-    return true;
-  }
-  if (rawArgs[0] === "--root") {
-    let dir = path.resolve(import.meta.dirname);
-    while (true) {
-      if (fs.existsSync(path.join(dir, "bin", "leaf"))) {
-        writeSyncLine(1, fs.realpathSync(dir));
-        return true;
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) return false;
-      dir = parent;
+export const handleFastMainFlags = (rawArgs: ReadonlyArray<string>): boolean => {
+  if (rawArgs.length !== 1 || rawArgs[0] !== "--root") return false;
+  let dir = path.resolve(import.meta.dirname);
+  while (true) {
+    if (fs.existsSync(path.join(dir, "bin", "leaf"))) {
+      writeSyncLine(1, fs.realpathSync(dir));
+      return true;
     }
+    const parent = path.dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
   }
-  return false;
 };

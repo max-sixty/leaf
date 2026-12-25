@@ -7,6 +7,7 @@
  * active reading directly to callers so readers never re-parse active markup.
  */
 import { Effect, FileSystem, Path, type PlatformError } from "effect";
+import { actingOn } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
@@ -522,6 +523,7 @@ export const withActivatedPage = <A, E, R>(
 > =>
   Effect.gen(function* () {
     const resolvedPageDir = yield* canonicalPath(pageDir);
+    yield* actingOn(resolvedPageDir);
     const { held, includeShippedPackages } = options;
     const pre = yield* preCheckSource(resolvedPageDir, held, includeShippedPackages);
 

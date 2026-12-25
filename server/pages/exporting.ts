@@ -562,6 +562,7 @@ export const pageLog = (
     }
   }
 
+  const putLiveFieldSet = new Set<string>(PUT_LIVE_FIELDS);
   const out: Array<EventRecord> = [];
   for (const raw of events) {
     let next: Record<string, unknown>;
@@ -569,8 +570,8 @@ export const pageLog = (
       next = { ...raw, text: " " };
     } else if (raw.activation !== undefined) {
       next = { author: "page", kind: "activation" };
-      for (const key of PUT_LIVE_FIELDS) {
-        if (key in raw) next[key] = raw[key];
+      for (const [key, value] of Object.entries(raw)) {
+        if (putLiveFieldSet.has(key)) next[key] = value;
       }
     } else if (
       widgetStateIds.has(raw.id) ||

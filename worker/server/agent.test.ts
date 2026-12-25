@@ -79,7 +79,7 @@ describe("worker/server/agent", () => {
           const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
           const deliveryBound = Promise.withResolvers<void>();
           const commentaryObserved = Promise.withResolvers<void>();
-          const titleGenerated = Promise.withResolvers<void>();
+          const titleGenerated = Promise.withResolvers<CapturedAgentLog>();
           const layer = makeIsolatedWebsiteLayer({
             stateRoot,
             logsRef,
@@ -92,7 +92,7 @@ describe("worker/server/agent", () => {
               ) {
                 commentaryObserved.resolve();
               } else if (entry.event === "thread_title_generated") {
-                titleGenerated.resolve();
+                titleGenerated.resolve(entry);
               }
             },
           });
@@ -307,8 +307,27 @@ describe("worker/server/agent", () => {
             ).toBe("leaf_delivery");
 
             // Emit CROWDED + commentary progress BEFORE the real answer arrives.
+            // Wait until `sayProgress` actually writes the commentary reply to
+            // `events.jsonl` (since `turn_item_completed` logs before `sayProgress`).
             sendProgress.resolve();
             yield* Effect.promise(() => commentaryObserved.promise);
+            let commentaryRecorded = false;
+            for (let attempt = 0; attempt < 200; attempt += 1) {
+              const current = yield* readEvents(pageDir);
+              if (
+                current.some(
+                  (e) =>
+                    e.kind === "reply" &&
+                    e.text === "Updating the plan heading." &&
+                    e.ephemeral === true,
+                )
+              ) {
+                commentaryRecorded = true;
+                break;
+              }
+              yield* Effect.sleep("10 millis");
+            }
+            expect(commentaryRecorded).toBe(true);
 
             // Post real agent answer via Thread.postAnswer before turn finishes.
             const thread = yield* Thread;
@@ -323,7 +342,7 @@ describe("worker/server/agent", () => {
 
             turnReadyToComplete.resolve();
             yield* harness.awaitFollowers;
-            yield* Effect.promise(() => titleGenerated.promise);
+            const titleLog = yield* Effect.promise(() => titleGenerated.promise);
 
             const events = yield* readEvents(pageDir);
             const replies = events.filter((e) => e.kind === "reply");
@@ -341,9 +360,14 @@ describe("worker/server/agent", () => {
             expect(replies.some((r) => r.failure !== undefined)).toBe(false);
             expect(events.some((e) => e.kind === "handover")).toBe(true);
             expect(
+              titleLog["written"],
+              `thread_title_generated=${JSON.stringify(titleLog)}`,
+            ).toBe(true);
+            expect(
               events.some(
                 (e) => e.kind === "thread_title" && e.title === "Plan clarity",
               ),
+              `thread_title_generated=${JSON.stringify(titleLog)}`,
             ).toBe(true);
 
             // Observations recorded items, hook, token usage, and following completion.

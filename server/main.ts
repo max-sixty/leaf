@@ -12,10 +12,33 @@ import { enforceBunFloor, handleFastMainFlags } from "./platform/fast-entry";
 const rawArgs = process.argv.slice(2);
 const protocol = kernelRegistry.$events.protocol;
 
-if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
+if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs)) {
   const first = rawArgs[0];
 
-  if (first === "_bridge-run" || first === "_bridge-serve") {
+  if (rawArgs.length === 1 && first === "--version") {
+    const [
+      { BunServices },
+      { Effect },
+      { writeFdLine },
+      { payloadProvenance, provenanceLabel },
+    ] = await Promise.all([
+      import("@effect/platform-bun"),
+      import("effect"),
+      import("./platform/fs-ops"),
+      import("./source/layer"),
+    ]);
+    await Effect.runPromise(
+      payloadProvenance().pipe(
+        Effect.flatMap((prov) =>
+          writeFdLine(1, `leaf ${provenanceLabel(prov)}`).pipe(
+            Effect.catchTag("BrokenPipeError", () => Effect.void),
+          ),
+        ),
+        Effect.orDie,
+        Effect.provide(BunServices.layer),
+      ),
+    );
+  } else if (first === "_bridge-run" || first === "_bridge-serve") {
     const [
       { BunServices },
       { Cause, Effect, Layer, References },
@@ -68,7 +91,7 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
   } else {
     const [
       { BunServices },
-      { Config, Effect, Option },
+      { Config, Effect, Layer, Option },
       { Command, Flag, GlobalFlag },
       { runLeafCliMain },
       { HARNESS_SESSION_ENV_VARS },
@@ -152,6 +175,21 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
       prettyJson: Effect.gen(function* () {
         return (yield* stdoutIsTty) && !(yield* inHarnessSession);
       }),
+      onFinish: (summary) =>
+        summary.pages.length === 0
+          ? Effect.void
+          : Effect.promise(() =>
+              Promise.all([import("./agents/live-layer"), import("./agents/page-ops")]),
+            ).pipe(
+              Effect.flatMap(([{ LiveAgentsLayer }, { recordCommandObservation }]) =>
+                recordCommandObservation(summary).pipe(
+                  Effect.provide(
+                    LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer)),
+                  ),
+                ),
+              ),
+              Effect.ignore,
+            ),
     });
   }
 }

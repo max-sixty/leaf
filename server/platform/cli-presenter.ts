@@ -15,9 +15,11 @@
 import { BunServices } from "@effect/platform-bun";
 import {
   Cause,
+  Clock,
   Console,
   Context,
   Effect,
+  Exit,
   type FileSystem,
   Layer,
   Option,
@@ -34,7 +36,16 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import { CommandPath, jsonlLine, resultHelp, ResultWriter } from "./command-result";
+import {
+  CommandFlush,
+  type CommandObservationState,
+  CommandObserver,
+  CommandPath,
+  jsonlLine,
+  recordCommandFindingCodes,
+  resultHelp,
+  ResultWriter,
+} from "./command-result";
 import { stdoutIsTty, writeFdLine } from "./fs-ops";
 import { ServerChangingError } from "./leases";
 import {
@@ -52,6 +63,19 @@ export interface CliRunResult {
   readonly refusal?: RefusalJson | undefined;
 }
 
+export interface CommandObservationSummary {
+  readonly command: string;
+  readonly pages: ReadonlyArray<string>;
+  readonly startedMs: number;
+  readonly endedMs: number;
+  readonly exitCode?: number | undefined;
+  readonly printsItself: boolean;
+  readonly stdoutBytes: number;
+  readonly findingCodes: ReadonlyArray<string>;
+  readonly refused?: string | undefined;
+  readonly exception?: string | undefined;
+}
+
 export interface RunLeafCommandOptions {
   readonly version: string;
   /** When true, refusals also print a human line to stderr. */
@@ -60,6 +84,10 @@ export interface RunLeafCommandOptions {
   readonly prettyJson?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
+  /** Optional observer called with the completed command summary (`leaf_command`). */
+  readonly onFinish?:
+    | ((summary: CommandObservationSummary) => Effect.Effect<void>)
+    | undefined;
 }
 
 const PrintsItselfAnnotation = Context.Reference<boolean>(
@@ -278,6 +306,8 @@ const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
   builtIns: [...LEAF_BUILTINS],
 });
 
+const utf8Encoder = new TextEncoder();
+
 export const runLeafCommand = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
@@ -288,7 +318,8 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
   R | Command.Environment
 > =>
   Effect.gen(function* () {
-    const writeStdout = options.writeStdout ?? ((line: string) => Console.log(line));
+    const startedMs = yield* Clock.currentTimeMillis;
+    const rawWriteStdout = options.writeStdout ?? ((line: string) => Console.log(line));
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
     const sayApart = options.stderrApart ?? false;
     const formatter = CliOutput.defaultFormatter({ colors: false });
@@ -298,6 +329,20 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       Option.none(),
     );
     const activePrintsItselfRef = yield* Ref.make(false);
+    const observerRef = yield* Ref.make<CommandObservationState>({
+      pages: new Set<string>(),
+      stdoutBytes: 0,
+      findingCodes: [],
+    });
+
+    const writeStdout = (line: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        yield* Ref.update(observerRef, (prev) => ({
+          ...prev,
+          stdoutBytes: prev.stdoutBytes + utf8Encoder.encode(line).byteLength + 1,
+        }));
+        yield* rawWriteStdout(line);
+      });
 
     const presenter: CliOutput.Presenter = {
       present: Effect.fnUntraced(function* (event) {
@@ -341,11 +386,49 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
 
     const resolvedPath = resolveCommandPath(command, args).join(" ");
 
+    const flushObservation = (extra: {
+      readonly commandOverride?: string | undefined;
+      readonly exitCode?: number | undefined;
+      readonly refused?: string | undefined;
+      readonly exception?: string | undefined;
+    }): Effect.Effect<void> => {
+      if (options.onFinish === undefined) return Effect.void;
+      const onFinish = options.onFinish;
+      return Effect.gen(function* () {
+        const snapshot = yield* Ref.getAndUpdate(observerRef, (prev) => ({
+          ...prev,
+          pages: new Set<string>(),
+        }));
+        if (snapshot.pages.size === 0) return;
+        const endedMs = yield* Clock.currentTimeMillis;
+        const isPrintsItself = yield* Ref.get(activePrintsItselfRef);
+        yield* onFinish({
+          command: extra.commandOverride ?? resolvedPath,
+          pages: [...snapshot.pages],
+          startedMs,
+          endedMs,
+          exitCode: extra.exitCode,
+          printsItself: isPrintsItself,
+          stdoutBytes: snapshot.stdoutBytes,
+          findingCodes: snapshot.findingCodes,
+          refused: extra.refused,
+          exception: extra.exception,
+        }).pipe(Effect.ignore);
+      });
+    };
+
     const runLayer = Layer.mergeAll(
       LeafCliConfigLayer,
       CliOutput.layer(formatter),
       CliOutput.layerPresenter(presenter),
       Layer.succeed(CommandPath, resolvedPath),
+      Layer.succeed(CommandObserver, Option.some(observerRef)),
+      Layer.succeed(
+        CommandFlush,
+        Option.some((commandOverride?: string) =>
+          flushObservation({ commandOverride }),
+        ),
+      ),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
       Layer.succeed(ResultWriter, (value) =>
         writeStdout(
@@ -381,6 +464,9 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
               const toStderr =
                 Option.isSome(captured) &&
                 Context.get(captured.value.annotations, PrintsItselfAnnotation);
+              if (toStderr) {
+                yield* Ref.set(activePrintsItselfRef, true);
+              }
               const exitCode = Option.isSome(captured)
                 ? Context.get(captured.value.annotations, UsageExitCodeAnnotation)
                 : 2;
@@ -409,6 +495,9 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
               const base = toRefusalJson(refused);
               const refusal =
                 sandboxed !== undefined ? { ...base, error: sandboxed } : base;
+              yield* recordCommandFindingCodes(refusal.findings).pipe(
+                Effect.provideService(CommandObserver, Option.some(observerRef)),
+              );
               yield* emitRefusal(refusal, toStderr);
               return { exitCode: refused.exitCode ?? 1, refusal };
             });
@@ -428,6 +517,18 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           });
         },
       ),
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit)
+          ? flushObservation({
+              exitCode: exit.value.exitCode,
+              refused: exit.value.refusal?.error,
+            })
+          : flushObservation({
+              exception: Cause.hasInterruptsOnly(exit.cause)
+                ? "Interrupted"
+                : String(Cause.squash(exit.cause)?.constructor?.name ?? "Error"),
+            }),
+      ),
     );
   });
 
@@ -444,6 +545,9 @@ export const runLeafCliMain = <
   options: {
     readonly version: string;
     readonly prettyJson?: Effect.Effect<boolean> | undefined;
+    readonly onFinish?:
+      | ((summary: CommandObservationSummary) => Effect.Effect<void>)
+      | undefined;
   },
 ): void => {
   const program = Effect.gen(function* () {
@@ -453,6 +557,7 @@ export const runLeafCliMain = <
       version: options.version,
       stderrApart,
       prettyJson,
+      onFinish: options.onFinish,
       writeStdout: (line) =>
         writeFdLine(1, line).pipe(
           Effect.catchTag("BrokenPipeError", () => Effect.void),

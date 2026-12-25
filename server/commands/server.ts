@@ -20,7 +20,7 @@ import {
   startPage,
   startTemporaryPageServer,
 } from "../pages/hosting";
-import { printsItself } from "../platform/cli-presenter";
+import { multiValueFlags, printsItself } from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
 import { withAnswering } from "../platform/detached";
 import { writeFdLine } from "../platform/fs-ops";
@@ -257,6 +257,7 @@ const serverServeCommand = Command.make(
 ).pipe(
   Command.unlisted,
   printsItself,
+  multiValueFlags({ "--starter": 2 }),
   Command.withDescription("Detached managed page server process."),
 );
 

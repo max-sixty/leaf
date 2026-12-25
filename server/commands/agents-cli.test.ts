@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
+import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { FileLock } from "../platform/file-lock";
@@ -702,6 +703,40 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           doneOnceFixed.exitCode,
           0,
           doneOnceFixed.stderr || doneOnceFixed.stdout,
+        );
+
+        const helpCheck = yield* runMainCli(["task", "status", "--help"], {
+          env: baseEnv,
+        });
+        assert.strictEqual(helpCheck.exitCode, 0, helpCheck.stderr);
+
+        // Every CLI invocation acting on the page records a `leaf_command` observation
+        // (and `--help` records none).
+        const obs = yield* readObservations(pageDir, { types: ["leaf_command"] });
+        const tail = obs.slice(-4);
+        const enc = new TextEncoder();
+        assert.deepStrictEqual(
+          tail.map((r) => [r["command"], r["exitCode"], r["stdoutBytes"]]),
+          [
+            ["thread reply", 1, enc.encode(invalidSrcReply.stdout).byteLength],
+            ["task status", 1, enc.encode(invalidSrcDone.stdout).byteLength],
+            ["task status", 0, enc.encode(droppedWhileInvalid.stdout).byteLength],
+            ["task status", 0, enc.encode(doneOnceFixed.stdout).byteLength],
+          ],
+        );
+        assert.deepStrictEqual(tail[0]!["findingCodes"], ["invalid-source"]);
+        assert.strictEqual(typeof tail[0]!["refused"], "string");
+        assert.deepStrictEqual(tail[1]!["findingCodes"], ["invalid-source"]);
+        assert.strictEqual(typeof tail[1]!["refused"], "string");
+        assert.strictEqual(tail[2]!["refused"], undefined);
+        assert.strictEqual(tail[3]!["refused"], undefined);
+        assert.strictEqual(tail[3]!["source"], "cli");
+        assert.strictEqual(tail[3]!["session"], "cli-holds-1");
+        assert.strictEqual(typeof tail[3]!["started"], "string");
+        assert.strictEqual(typeof tail[3]!["durationMs"], "number");
+        assert.strictEqual(
+          (tail[3]!["context"] as { harness?: string } | null)?.harness,
+          "claude-code",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,

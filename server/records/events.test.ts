@@ -62,11 +62,11 @@ describe("records/events", () => {
     assert.isFalse("context" in parsed[0]!);
     assert.strictEqual(parsed[0]!.seq, 1);
     assert.strictEqual(parsed[0]!.text, "hello \u2028 world");
-    assert.deepStrictEqual(parsed[0]!.extra_field, { nested: [1, 2] });
+    assert.deepStrictEqual(Reflect.get(parsed[0]!, "extra_field"), { nested: [1, 2] });
     // Torn/array lines at seq 2..4 are skipped, preserving seq 5 for the fifth physical line.
     assert.strictEqual(parsed[1]!.seq, 5);
     assert.strictEqual(parsed[1]!.kind, "future-kernel-kind");
-    assert.deepStrictEqual(parsed[1]!.payload, { version: 99 });
+    assert.deepStrictEqual(Reflect.get(parsed[1]!, "payload"), { version: 99 });
   });
 
   it("advances Tail incrementally, defers partial lines, skips --after, and detects replacement or truncation", () => {

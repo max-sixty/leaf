@@ -997,4 +997,56 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         }
       }).pipe(Effect.provide(BunServices.layer)),
   );
+
+  it.scoped(
+    "leaf page export requires -o/--out flag (both short and long forms) and refuses positional out path",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-export-cli-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = pathService.join(dir, "page");
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }) + "\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>Export CLI</title></head><body><main><p id="p1">Hello export</p></main></body></html>',
+        );
+
+        const env = { XDG_STATE_HOME: stateHome };
+        const outLong = pathService.join(dir, "long.html");
+        const outShort = pathService.join(dir, "short.html");
+
+        const longRes = yield* runMainCli(
+          ["page", "export", pageDir, "--draft", "--runtime", "--out", outLong],
+          { env },
+        );
+        assert.strictEqual(longRes.exitCode, 0, longRes.stderr || longRes.stdout);
+        assert.strictEqual(JSON.parse(longRes.stdout).file, outLong);
+        assert.isTrue(yield* fs.exists(outLong));
+
+        const shortRes = yield* runMainCli(
+          ["page", "export", pageDir, "--draft", "--runtime", "-o", outShort],
+          { env },
+        );
+        assert.strictEqual(shortRes.exitCode, 0, shortRes.stderr || shortRes.stdout);
+        assert.strictEqual(JSON.parse(shortRes.stdout).file, outShort);
+        assert.isTrue(yield* fs.exists(outShort));
+
+        const positionalRes = yield* runMainCli(
+          ["page", "export", pageDir, outShort, "--draft", "--runtime"],
+          { env },
+        );
+        assert.strictEqual(positionalRes.exitCode, 2);
+      }).pipe(Effect.provide(BunServices.layer)),
+    30_000,
+  );
 });

@@ -403,7 +403,7 @@ describe("withPageTransaction", () => {
             ]),
         );
         expect(appended[0]!.seq).toBe(1);
-        expect(appended[0]!["context"]).toBeUndefined();
+        expect("context" in appended[0]!).toBe(false);
 
         const rawText = yield* fs.readFileString(path.join(pageDir, EVENTS_FILE));
         const stored = JSON.parse(rawText.trim()) as Record<string, unknown>;
@@ -415,7 +415,7 @@ describe("withPageTransaction", () => {
         });
 
         const readBack = parseEvents(utf8Encoder.encode(rawText));
-        expect(readBack[0]!["context"]).toBeUndefined();
+        expect("context" in readBack[0]!).toBe(false);
         expect(readBack[0]!.seq).toBe(1);
       }),
     );

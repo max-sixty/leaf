@@ -120,12 +120,9 @@ esac
 run_bun() {
     exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"
 }
-case "${1:-} ${2:-}" in
-"mcp "* | "--root "* | "page events" | "page inspect" | "page _lint-packages" | "page observations" | "page reference" | "package list")
+case "${1:-}" in
+mcp | --root)
     run_bun "$@"
-    ;;
-"package check")
-    case " $* " in *" --render "*) ;; *) run_bun "$@" ;; esac
     ;;
 esac
 if [ -n "${SANDBOX_RUNTIME:-}" ]; then

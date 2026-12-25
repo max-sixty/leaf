@@ -11,6 +11,7 @@ import {
   Schema,
   type Scope,
 } from "effect";
+import { actingOn } from "../platform/command-result";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
@@ -432,6 +433,7 @@ export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
     return yield* new RefusedError({ reason });
   }
 
+  yield* actingOn(pageDir);
   return pageDir;
 });
 

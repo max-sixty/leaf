@@ -714,16 +714,16 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         ["thread", "reply", "page", "--for", "c1", "--text", "export"],
     ],
 )
-def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch, args):
-    fake_uv = tmp_path / "uv"
-    fake_uv.write_text(
+def test_shim_dispatches_every_command_through_one_bun_run(tmp_path, monkeypatch, args):
+    fake_bun = tmp_path / "bun"
+    fake_bun.write_text(
         '#!/bin/sh\nfor cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
     )
-    fake_uv.chmod(0o755)
-    fake_bun = tmp_path / "bun"
-    fake_bun.write_text("#!/bin/sh\necho 1.4.5\n")
     fake_bun.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.delenv("SANDBOX_RUNTIME", raising=False)
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    monkeypatch.delenv("WSL_INTEROP", raising=False)
     shim = PLUGIN_ROOT / "bin" / "leaf"
 
     result = subprocess.run(
@@ -734,25 +734,16 @@ def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch,
     )
     assert result.returncode == 0, result.stderr
     dispatched = result.stdout.splitlines()
-    # One dispatch shape for every command, stated whole rather than as flags
-    # that appear somewhere in it: an index named here would take the host's say
-    # away, and the project has to be the payload beside the launcher rather
-    # than whatever project the caller's directory sits in. `--no-dev` because
-    # the dev group is the suite and the repo's own scripts, neither a harness's to
-    # install. The module rather than the `leaf` console script because a long
-    # payload path turns the console script into a `/bin/sh` trampoline. `-P`
-    # because `-m` would otherwise put the caller's directory first on the module
-    # path, where a `leaf.py` would run in Leaf's place.
+    # One Bun dispatch shape for every command, stated whole: `--no-install`
+    # keeps Bun offline, `--no-env-file` and `--config=/dev/null` isolate Leaf
+    # from the caller's project config, and `--tsconfig-override` resolves
+    # Effect and vendored dependencies out of the payload beside the launcher.
     assert dispatched == [
-        "run",
-        "-q",
-        "--no-dev",
-        "--project",
-        str(PLUGIN_ROOT),
-        "python",
-        "-P",
-        "-m",
-        "leaf",
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={PLUGIN_ROOT}/server/vendor/tsconfig.json",
+        f"{PLUGIN_ROOT}/server/main.ts",
         *args,
     ]
 
@@ -781,7 +772,7 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     )
     # A harness's copy carries no `.git`, so the time it was made is the only date it
     # has, which the files' own dates needn't show: a harness may keep the source's.
-    layer = cached / "src" / "leaf" / "source" / "layer.py"
+    layer = cached / "server" / "source" / "layer.ts"
     os.utime(layer, (1_790_000_000, 1_790_000_000))
     copied_at = datetime.fromtimestamp(layer.stat().st_ctime, UTC)
     elsewhere = tmp_path / "unrelated-project"

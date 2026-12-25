@@ -728,8 +728,8 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
     tmp_path,
 ):
     """`bin/leaf` runs every command on Bun without requiring `uv` or `.venv`:
-    read-only/local commands bypass `SANDBOX_RUNTIME`, while state-writing and
-    browser commands dispatch via `_bridge-run` with `NO_PROXY`/`no_proxy` unset."""
+    `--root` and `mcp` bypass `SANDBOX_RUNTIME`, while every other command
+    dispatches consistently via `_bridge-run` with `NO_PROXY`/`no_proxy` unset."""
     project = tmp_path / "plugin"
     launcher = project / "bin/leaf"
     launcher.parent.mkdir(parents=True)
@@ -771,17 +771,10 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
         f"{project}/server/main.ts",
     ]
 
-    # 1. Read-only and local commands bypass SANDBOX_RUNTIME directly on Bun.
+    # 1. `--root` and `mcp` bypass SANDBOX_RUNTIME directly on Bun.
     for cmd in (
         ("--root",),
         ("mcp",),
-        ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
-        ("page", "inspect", "/tmp/demo", "--revision", "1"),
-        ("page", "_lint-packages", "/tmp/demo"),
-        ("page", "observations", "/tmp/demo", "--type", "event"),
-        ("page", "reference", "/tmp/demo"),
-        ("package", "list"),
-        ("package", "check", "/tmp/kit"),
     ):
         res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1", "NO_PROXY": "localhost"})
         assert (res.returncode, res.stderr) == (0, "")
@@ -792,8 +785,15 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
     # 2. All other commands dispatch via `_bridge-run` under SANDBOX_RUNTIME=1
     #    (unsetting NO_PROXY/no_proxy) and directly on Bun outside the sandbox.
     for cmd in (
+        ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
+        ("page", "inspect", "/tmp/demo", "--revision", "1"),
+        ("page", "_lint-packages", "/tmp/demo"),
+        ("page", "observations", "/tmp/demo", "--type", "event"),
+        ("page", "reference", "/tmp/demo"),
         ("page", "list"),
         ("page", "claim", "/tmp/demo"),
+        ("package", "list"),
+        ("package", "check", "/tmp/kit"),
         ("package", "init", "/tmp/kit", "--widget", "lf-demo"),
         ("package", "install", "/tmp/kit"),
         ("package", "run", "playwright", "import_trace.py", "--help"),
@@ -887,7 +887,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     ev = subprocess.run(
         [leaf, "page", "events", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -900,7 +900,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     obs = subprocess.run(
         [leaf, "page", "observations", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -913,7 +913,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     ref = subprocess.run(
         [leaf, "page", "reference", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -927,7 +927,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     insp = subprocess.run(
         [leaf, "page", "inspect", str(page)],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -941,7 +941,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     pkg_list = subprocess.run(
         [leaf, "package", "list"],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -956,7 +956,7 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     pkg_check = subprocess.run(
         [leaf, "package", "check", str(installed / "packages/default")],
         cwd=tmp_path,
-        env=env | {"SANDBOX_RUNTIME": "1"},
+        env=env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,

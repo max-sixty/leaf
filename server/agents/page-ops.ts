@@ -12,6 +12,7 @@ import {
   Predicate,
   Result,
 } from "effect";
+import { type CommandObservationSummary } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import {
@@ -69,7 +70,14 @@ import {
   loadRevision,
 } from "../source/revisions";
 import { type JsonSchema, jsonValidator } from "../source/schema";
-import { canonicalPath, isAbsentError } from "../storage/files";
+import {
+  EVENTS_FILE,
+  canonicalPath,
+  isAbsentError,
+  statIfExists,
+} from "../storage/files";
+import { Harnesses } from "./harnesses/index";
+import { Sessions } from "./sessions";
 
 export const PAGE_SUBJECT = "page";
 export const ANSWER_REF_RE = /^([^:]+):([0-9a-f]{8}):(.+)$/;
@@ -498,15 +506,88 @@ export const eventClauses = (
 // Observation helpers
 // ============================================================================
 
-/** Append the same observation to every page in `pageDirs`. */
+/** Append the same observation to every page in `pageDirs`, keyed once across pages. */
 export const notePages = Effect.fn("pageOps.notePages")(function* (
   pageDirs: ReadonlyArray<string>,
   entry: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  if (pageDirs.length === 0) return;
+  const stamped = { observation: randomHex(16), ...entry };
   for (const dir of pageDirs) {
-    yield* noteObservation(dir, entry);
+    yield* noteObservation(dir, stamped);
   }
 });
+
+/**
+ * Record a completed CLI invocation's `leaf_command` observation across every
+ * initialized page it acted on (`observation_log.record_command`). Swallows all
+ * errors so diagnostic writes never affect a command's outcome.
+ */
+export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservation")(
+  function* (
+    summary: CommandObservationSummary,
+  ): Effect.fn.Return<
+    void,
+    never,
+    FileSystem.FileSystem | Path.Path | FileLock | Harnesses | Sessions
+  > {
+    if (summary.pages.length === 0) return;
+    const pathService = yield* Path.Path;
+    const harnesses = yield* Harnesses;
+    const sessions = yield* Sessions;
+
+    const writable: Array<string> = [];
+    for (const pageDir of summary.pages) {
+      const logStat = yield* statIfExists(pathService.join(pageDir, EVENTS_FILE)).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (logStat?.type === "File") {
+        writable.push(pageDir);
+      }
+    }
+    if (writable.length === 0) return;
+
+    const harness = yield* harnesses.fromEnv.pipe(Effect.orElseSucceed(() => null));
+    const session = harness?.session ?? null;
+    let context: Readonly<Record<string, unknown>> | null = null;
+    if (session !== null) {
+      const lifecycle = yield* sessions
+        .readLifecycle(session)
+        .pipe(Effect.orElseSucceed(() => null));
+      context = {
+        harness: harness?.name ?? null,
+        cwd: null,
+        transcript_path: lifecycle?.transcriptPath ?? null,
+        turn:
+          lifecycle === null || lifecycle.turn.kind === "unstarted"
+            ? null
+            : lifecycle.turn.id,
+        provider: lifecycle?.providerNamedTurns ?? null,
+      };
+    }
+
+    const durationMs =
+      Math.round(Math.max(0, summary.endedMs - summary.startedMs) * 10) / 10;
+    const record: Record<string, unknown> = {
+      source: "cli",
+      type: "leaf_command",
+      command: summary.command,
+      started: DateTime.formatIso(DateTime.makeUnsafe(summary.startedMs)),
+      durationMs,
+      session,
+      ...(summary.exitCode !== undefined ? { exitCode: summary.exitCode } : {}),
+      ...(!summary.printsItself ? { stdoutBytes: summary.stdoutBytes } : {}),
+      ...(summary.findingCodes.length > 0
+        ? { findingCodes: summary.findingCodes }
+        : {}),
+      ...(summary.refused !== undefined ? { refused: summary.refused } : {}),
+      ...(summary.exception !== undefined ? { exception: summary.exception } : {}),
+      context,
+    };
+
+    yield* notePages(writable, record);
+  },
+);
 
 /** Record a `watch_ended` observation across `pageDirs`. */
 export const recordWatch = Effect.fn("pageOps.recordWatch")(function* (

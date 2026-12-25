@@ -214,13 +214,19 @@ const Spoken = UiAtom.family(
 
 // ---- What is read --------------------------------------------------------------------
 
-const fetched = (path, as) =>
-  fetch(path).then((answer) => {
-    if (!answer.ok) throw new Error(`${path} answered ${answer.status}`);
+// A site holds many pages, each under a path of its own, so a file of this one is named
+// from this module. An exported page has no such address, and Leaf answers `/page/…` there.
+const fetched = (file, as) =>
+  fetch(
+    import.meta.url.startsWith("http")
+      ? new URL(`../${file}`, import.meta.url).href
+      : `/page/${file}`,
+  ).then((answer) => {
+    if (!answer.ok) throw new Error(`${file} answered ${answer.status}`);
     return answer[as]();
   });
 const ReadBook = Command.make("lf-rehearsal/ReadBook", {}, () =>
-  Effect.promise(() => fetched("/page/scores.json", "json")).pipe(
+  Effect.promise(() => fetched("scores.json", "json")).pipe(
     Effect.map((book) => Msg.Read({ book })),
   ),
 );
@@ -232,7 +238,7 @@ const Draw = Command.make(
       const drawn = await Promise.all(
         pieces.map(async (piece) => [
           piece,
-          await fetched(`/page/scores/${piece}-${layout}.svg`, "text"),
+          await fetched(`scores/${piece}-${layout}.svg`, "text"),
         ]),
       );
       return Object.fromEntries(drawn);

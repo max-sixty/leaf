@@ -35,7 +35,7 @@
 import { fieldEditor, shownView, threadView,                 } from "./panel-nodes.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
-import { agentLayout, chosenGrouping } from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
   panelAtom,

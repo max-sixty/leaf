@@ -2649,11 +2649,13 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     expect(preview).to_be_hidden()
     assert reacted() == ["🤔"]
 
-    # The list opened from its trigger by the keyboard stands on its first choice,
-    # which reads nothing more, and Enter reacts, once.
+    # The list opened from its trigger by the keyboard chooses none; an arrow goes to its
+    # first choice, which reads nothing more, and Enter reacts, once.
     page.keyboard.press("Shift")  # keyboard modality, so the focus below is visible
     trigger.focus()
     page.keyboard.press("Enter")
+    expect(strip.locator(".lf-react-palette")).to_be_focused()
+    page.keyboard.press("ArrowRight")
     thumbs = strip.locator('.lf-react[data-lf-emoji="👍"]')
     expect(thumbs).to_be_focused()
     assert thumbs.evaluate("c => c.matches(':focus-visible')")
@@ -2675,10 +2677,10 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
 
     A press that opens the list places focus on the list and lights no reaction, even
     where a key last moved the user, so an idle first choice looks like its idle
-    neighbours rather than one already given. A reaction the user added rests on its tint inside its contour, apart from
-    an idle choice, in the closed strip and the reopened list alike. Under the pointer
-    or keyboard focus its tint deepens, as an idle choice's chip rises, while the
-    contour that says it stands stays.
+    neighbours rather than one already given. A reaction the user added rests on its
+    tint inside its contour, apart from an idle choice, in the closed strip and the
+    reopened list alike. Under the pointer or keyboard focus its tint deepens, as an
+    idle choice's chip rises, while the contour that says it stands stays.
     """
     url = serve(
         leaf_page(

@@ -14,7 +14,7 @@ import {
   formatFindingText,
   formatQuoted,
 } from "../platform/refusals";
-import { type RevisionCache, latestRevision } from "../source/revisions";
+import { type RevisionCache, requireRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { withActivatedPage } from "./activation";
 import type { AgentVoice } from "./admission";
@@ -80,7 +80,6 @@ export const cmdReport = Effect.fn("reports.cmdReport")(function* (
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const detail = yield* parseReportFields(fields);
-  const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
 
@@ -89,12 +88,7 @@ export const cmdReport = Effect.fn("reports.cmdReport")(function* (
     () =>
       withActivatedPage(canonicalDir, ({ tx }) =>
         Effect.gen(function* () {
-          const revision = latestRevision(tx.events);
-          if (revision === null) {
-            return yield* new RefusedError({
-              reason: `no active revision; write ${pathService.join(tx.pageDir, "index.html")} first`,
-            });
-          }
+          const revision = yield* requireRevision(tx.pageDir, tx.events);
           const { record } = yield* tx.appendAdmitted(
             {
               kind: "report",

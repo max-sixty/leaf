@@ -58,7 +58,7 @@ import { writeRefusal } from "../records/admission";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
-import { withPageTransaction } from "../records/transaction";
+import { refusingWrites, withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
@@ -283,14 +283,7 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
         sourceError: activation.error,
       };
     }),
-  ).pipe(
-    Effect.catchTags({
-      EventRefusedError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-      DuplicateEventIdError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-    }),
-  );
+  ).pipe(refusingWrites);
 
   if (summary.owed.length > 0) {
     yield* noteFindings(

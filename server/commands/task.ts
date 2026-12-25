@@ -9,6 +9,7 @@ import {
   newEventId,
   pageSubject,
   refusedFromFindings,
+  startEvent,
   taskFields,
 } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
@@ -24,7 +25,7 @@ import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import type { DuplicateEventIdError } from "../records/transaction";
+import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
@@ -88,20 +89,6 @@ type TaskCmdError =
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
-
-const buildStartEvent = (
-  item: string,
-  text: string,
-  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
-  turn: string | null,
-): Readonly<Record<string, unknown>> => ({
-  kind: "start",
-  author: "agent",
-  ...(identity ?? {}),
-  ...(turn !== null ? { turn } : {}),
-  item,
-  text: collapse(text),
-});
 
 /** Create an own task on `pageDir`. */
 const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
@@ -173,7 +160,7 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         taskEvent["id"] = taskId;
         const [record] = yield* tx.appendAllAdmitted([
           taskEvent,
-          buildStartEvent(taskId, options!.text!, identity, turn),
+          startEvent(taskId, options!.text!, identity, turn),
         ]);
         return record!;
       }
@@ -220,7 +207,7 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
         ]);
       }
       if (status === "running") {
-        const startEv = buildStartEvent(item, options!.text!, identity, turn);
+        const startEv = startEvent(item, options!.text!, identity, turn);
         if (options?.gates && options.gates.length > 0) {
           const [, startRecord] = yield* tx.appendAllAdmitted([
             {
@@ -298,14 +285,7 @@ const taskCreateCommand = resultCommand(
         text: Option.getOrUndefined(text),
         gates,
         parent: Option.getOrUndefined(parent),
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
-      );
+      }).pipe(refusingWrites);
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
@@ -351,14 +331,7 @@ const taskStatusCommand = resultCommand(
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
-      );
+      }).pipe(refusingWrites);
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

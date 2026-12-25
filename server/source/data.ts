@@ -766,6 +766,20 @@ export const sourceReading = Effect.fn("data.sourceReading")(function* (
   return yield* readSource(pageDir, source, registry);
 });
 
+/** The reading of each source that `element`'s widget binds and draws, by source. */
+export const drawnReadings = Effect.fn("data.drawnReadings")(function* (
+  pageDir: string,
+  element: LfElementRecord,
+  registry: ComposedRegistry,
+) {
+  const drawn = new Map<string, DataSourceEntry>();
+  for (const { source } of dataBindings([element], registry)) {
+    const reading = yield* sourceReading(pageDir, source, registry);
+    if (reading !== null && reading.error === undefined) drawn.set(source, reading);
+  }
+  return drawn;
+});
+
 /**
  * Digest of all current sources' contracts, revisions, runs, error presence,
  * and validity used to key `render-reading@57` and `drawn-visuals@74` caches.

@@ -102,7 +102,7 @@ const isPinnedViewport: Effect.Effect<boolean> = Config.option(
   Effect.map((opt) => Option.isSome(opt) && opt.value === "fixed"),
 );
 
-const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
+export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   DesktopReading,
@@ -133,7 +133,7 @@ const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
   };
 });
 
-const userEngine = Effect.fn("pageCheck.userEngine")(function* (
+export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   "chromium" | "firefox",
@@ -257,7 +257,7 @@ const summarizeBrowserCheck = (
   };
 };
 
-const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")(
+export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")(
   function* (
     pageDir: string,
     snapshot: CapturedPageSnapshot,

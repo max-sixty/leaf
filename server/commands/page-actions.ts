@@ -1,7 +1,7 @@
 /**
  * `leaf page {stamp,report,picture,_read}` CLI subcommands.
  */
-import { Duration, Effect, Layer, Option, type PlatformError, Schema } from "effect";
+import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveLayer } from "../live-layer";
@@ -13,14 +13,12 @@ import {
 import { cmdPicture } from "../pages/picture";
 import { multiValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
-import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { lowerProcessPriority } from "../platform/fs-ops";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
 import { cmdReport } from "../records/reports";
 import { cmdStamp } from "../records/stamping";
-import type { DuplicateEventIdError } from "../records/transaction";
+import { refusingWrites } from "../records/transaction";
 import { readAndTell } from "../serving/handover";
 import { resolvePageDir, statIfExists } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
@@ -28,24 +26,6 @@ import { readBodyInput } from "./body-input";
 
 const READ_NICENESS = 10;
 const READ_DEADLINE = Duration.seconds(READ_DEADLINE_SECONDS);
-
-type EventWriteError =
-  | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError;
-
-const mapEventWriteErrors = <A, R>(effect: Effect.Effect<A, EventWriteError, R>) =>
-  effect.pipe(
-    Effect.catchTags({
-      EventRefusedError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message, findings: [err.finding] })),
-      DuplicateEventIdError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-    }),
-  );
 
 const PictureResultSchema = Schema.Struct({
   file: Schema.String.annotateKey({
@@ -110,7 +90,7 @@ export const pageStampCommand = resultCommand(
       const body = yield* readBodyInput(text, file);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* mapEventWriteErrors(
+      return yield* refusingWrites(
         cmdStamp(pageDir, body, {
           replace: replacement,
           voice,
@@ -151,9 +131,7 @@ export const pageReportCommand = resultCommand(
       const pageDir = yield* writablePageDir(page);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* mapEventWriteErrors(
-        cmdReport(pageDir, widget, verb, fields, { voice }),
-      );
+      return yield* refusingWrites(cmdReport(pageDir, widget, verb, fields, { voice }));
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription(

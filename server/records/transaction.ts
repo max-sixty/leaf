@@ -20,7 +20,7 @@ import {
 import { actingOn, jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
-import { type RefusedError, localNowIso } from "../platform/refusals";
+import { RefusedError, localNowIso } from "../platform/refusals";
 import { type RevisionCache, listRevisions } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import {
@@ -33,7 +33,7 @@ import {
   writeRefusal,
 } from "./admission";
 import { type EventRecord, acknowledged, loggedIds, readLockedEvents } from "./events";
-import { type EventRefusedError, eventRefused } from "./findings";
+import { EventRefusedError, eventRefused } from "./findings";
 
 export class DuplicateEventIdError extends Schema.TaggedError<
   DuplicateEventIdError,
@@ -52,6 +52,18 @@ export const SessionContext = Context.Reference<
 >("leaf/server/records/SessionContext", {
   defaultValue: () => () => Effect.succeed(null),
 });
+
+/** Turn a write that admission or the log refused into the command's refusal. */
+export const refusingWrites = <A, E, R>(
+  write: Effect.Effect<A, E | EventRefusedError | DuplicateEventIdError, R>,
+): Effect.Effect<A, E | RefusedError, R> =>
+  Effect.mapError(write, (err) =>
+    err instanceof EventRefusedError
+      ? new RefusedError({ reason: err.message, findings: [err.finding] })
+      : err instanceof DuplicateEventIdError
+        ? new RefusedError({ reason: err.message })
+        : err,
+  );
 
 export interface PageTransactionOptions {
   /** Maximum duration to wait for `events.jsonl`'s lock. `<= 0` fails immediately. */

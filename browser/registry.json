@@ -1,6 +1,6 @@
 {
   "lf-suggestion": {
-    "description": "One proposed change to content the user has already seen, with accept and reject controls.",
+    "description": "One proposed change to words the user wrote or content they have already seen, with accept and reject controls.",
     "attributes": {
       "properties": {
         "resolves": {

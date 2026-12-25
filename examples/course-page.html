@@ -102,6 +102,7 @@
       }
       .top {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
       }
       .top canvas {
         display: block;
@@ -155,33 +156,6 @@
         font-weight: 600;
       }
 
-      #look[data-lf-playground-field-arrange="beside"] .top {
-        grid-template-columns: 1fr 1.05fr;
-      }
-      #look[data-lf-playground-field-arrange="beside"] .top canvas {
-        block-size: 100%;
-        min-block-size: 27rem;
-      }
-      #look[data-lf-playground-field-arrange="poster"] .top {
-        & > * {
-          grid-area: 1 / 1;
-        }
-        & canvas {
-          block-size: 34rem;
-        }
-        /* A label pasted on the picture. */
-        & .said {
-          place-self: end start;
-          max-inline-size: 38rem;
-          margin: 1.5rem;
-          padding: 1.4rem 1.6rem 1.6rem;
-          background: var(--paper);
-        }
-        & h2 {
-          font-size: calc(var(--size) * 1.2);
-        }
-      }
-
       .evenings {
         margin: 0;
         padding: 1.5rem 2rem 2rem;
@@ -205,9 +179,32 @@
       .evenings p {
         margin: 0;
       }
+      #look[data-lf-playground-field-window="phone"] #course {
+        inline-size: 24.5rem;
+        margin-inline: auto;
+      }
+
+      /* A label pasted on the picture. */
+      #look[data-lf-playground-field-arrange="poster"] .top {
+        & > * {
+          grid-area: 1 / 1;
+        }
+        & canvas {
+          block-size: 34rem;
+        }
+        & .said {
+          place-self: end start;
+          max-inline-size: 38rem;
+          margin: 1.5rem;
+          padding: 1.4rem 1.6rem 1.6rem;
+          background: var(--paper);
+        }
+        & h2 {
+          font-size: calc(var(--size) * 1.2);
+        }
+      }
       #look[data-lf-playground-field-evenings="weeks"] .evenings {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
         gap: 0.75rem;
 
         & li {
@@ -227,9 +224,6 @@
         }
       }
       #look[data-lf-playground-field-evenings="names"] .evenings {
-        columns: 2;
-        column-gap: 2rem;
-
         & li {
           grid-template-columns: 5.5rem minmax(0, 1fr);
           break-inside: avoid;
@@ -241,9 +235,22 @@
         }
       }
 
-      #look[data-lf-playground-field-window="phone"] #course {
-        inline-size: 24.5rem;
-        margin-inline: auto;
+      @container course (width >= 40rem) {
+        #look[data-lf-playground-field-arrange="beside"] .top {
+          grid-template-columns: 1fr 1.05fr;
+
+          & canvas {
+            block-size: 100%;
+            min-block-size: 27rem;
+          }
+        }
+        #look[data-lf-playground-field-evenings="weeks"] .evenings {
+          grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+        }
+        #look[data-lf-playground-field-evenings="names"] .evenings {
+          columns: 2;
+          column-gap: 2rem;
+        }
       }
       @container course (width < 40rem) {
         #course > header {
@@ -252,45 +259,37 @@
         #course nav {
           display: none;
         }
-        #look .top {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        #look .top canvas {
-          min-block-size: 0;
-          block-size: 14rem;
-        }
-        .said {
-          padding: 1.1rem;
-        }
-        #course h2 {
+        #look .top h2 {
           font-size: calc(var(--size) * 0.68);
         }
-        #look[data-lf-playground-field-arrange="poster"] {
-          & .top canvas {
-            block-size: 32rem;
-          }
+        #look .top .said {
+          padding: 1.1rem;
+        }
+        /* The text comes first where it stands beside the picture on a wide screen. */
+        #look[data-lf-playground-field-arrange="beside"] canvas {
+          order: 1;
+          block-size: 14rem;
+        }
+        #look[data-lf-playground-field-arrange="poster"] .top {
           & .said {
             margin: 0.7rem;
             padding: 0.9rem;
           }
           & h2 {
-            font-size: calc(var(--size) * 0.85);
+            font-size: calc(var(--size) * 0.7);
           }
         }
         .evenings {
           padding: 0.5rem 1.1rem 1.25rem;
         }
-        #look .evenings {
-          display: block;
-          columns: 1;
+        .evenings li {
+          grid-template-columns: 5.5rem minmax(0, 1fr);
         }
-        #look .evenings li {
-          grid-template-columns: 4.75rem minmax(0, 1fr);
-          margin-block-end: 0.4rem;
-
-          & p {
-            grid-column: 2;
-          }
+        .evenings p {
+          grid-column: 2;
+        }
+        #look[data-lf-playground-field-evenings="weeks"] .evenings p {
+          grid-column: 1;
         }
       }
     </style>

@@ -2,7 +2,15 @@
 import { dispatchTouch, openDevtools } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, scrollSettled } from "../../harness/waits.ts";
+import {
+  dwelt,
+  openPage,
+  PREVIEW,
+  roundTrip,
+  scrollSettled,
+  sending,
+  tabOnto,
+} from "../../harness/waits.ts";
 
 // iOS Safari zooms the page onto a field set under 16px as it takes focus, and leaves it
 // zoomed. With a mouse, a field is the same size in a label and beside one.
@@ -89,4 +97,187 @@ test("a scroll that begins on a slider leaves its setting alone, and a drag sets
   await holds(dragged);
   await swipe(0.05, [0, -60]);
   await holds(dragged);
+});
+
+const PICTURES = ".lf-playground-picture";
+
+/** A setting whose options carry words, and the script and markup that draw it. */
+const lookPage = (preview: string, script = "", head = "") =>
+  leafPage(
+    "Look",
+    `<h1>Look</h1><style>${head}</style>
+<lf-playground id="look" label="Which look?" controls="top"><form>
+<fieldset><legend>Tone</legend>${["calm", "loud", "plain"]
+      .map(
+        (tone, at) =>
+          `<label id="${tone}"><input type="radio" name="tone" value="${tone}" ${at ? "" : "checked"}>${tone} <small>${tone} means this</small></label>`,
+      )
+      .join("")}</fieldset>
+<label>Size <input type="range" name="size" min="10" max="40" value="20"></label>
+<button>Use it</button></form>${preview}</lf-playground>
+<div style="block-size: 200vh"></div>
+<script>
+  const form = document.querySelector("#look form"), { tone, size } = form.elements;
+  ${script}
+</script>`,
+  );
+
+const GOLD =
+  '#look[data-lf-playground-field-tone="loud"] #said { background: gold } #look[data-lf-playground-field-tone="plain"] #said { font-weight: 900 }';
+
+// The script works one field out from another.
+const DRAWS = `
+  const said = document.querySelector("#said");
+  const draw = () => {
+    const words = tone.value + " at " + size.value;
+    if (said.textContent !== words) said.textContent = words;
+  };
+  form.addEventListener("input", ({ target }) => {
+    if (target.name === "tone") size.value = { calm: 10, loud: 30, plain: 40 }[tone.value];
+    draw();
+  });
+  draw();`;
+
+test("aiming at an option pictures every option, and leaves the page as it was", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    lookPage('<p id="said"></p><p id="beside">Words beside it</p>', DRAWS, GOLD),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const size = page.getByLabel("Size");
+  await size.focus();
+  await sending(page, "the size", async () => {
+    await page.keyboard.press("ArrowRight");
+    await page.clock.runFor(2000);
+  });
+  await page.evaluate(() => scrollTo({ top: 40, behavior: "instant" }));
+  await scrollSettled(page);
+  const standing = () =>
+    page.evaluate(() => {
+      const look = document.querySelector("#look")!;
+      return {
+        fields: look
+          .getAttributeNames()
+          .filter((name) => name.startsWith("data-lf-playground-field"))
+          .map((name) => [name, look.getAttribute(name)]),
+        form: [...new FormData(look.querySelector("form")!)],
+        focus: document.activeElement!.getAttribute("name"),
+        scroll: scrollY,
+        said: document.querySelector("#said")!.textContent,
+      };
+    });
+  const before = await standing();
+  expect(before.said).toBe("calm at 21");
+  expect(before.focus).toBe("size");
+  expect(before.scroll).toBeGreaterThan(0);
+  const recorded = await served.readEvents();
+  expect(JSON.stringify(recorded)).toContain('"size":21');
+
+  const pictures = page.locator(PICTURES);
+  const pointed = page.locator(".lf-playground-outcome[data-lf-pointed]");
+  const loud = page.locator("#loud");
+  const away = () => page.locator("h1").hover();
+  await loud.hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(3);
+  await expect(pointed).toContainText("loud means this");
+  const shots = [];
+  for (const picture of await pictures.all())
+    shots.push((await picture.screenshot()).toString("base64"));
+  expect(new Set(shots).size).toBe(3);
+  await page.locator("#plain").hover();
+  await expect(pointed).toContainText("plain means this");
+  expect(await standing()).toEqual(before);
+
+  await page.keyboard.press("Escape");
+  await expect(pictures).toHaveCount(0);
+  await away();
+  await loud.hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(3);
+  await away();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+
+  expect(await standing()).toEqual(before);
+  await page.clock.runFor(5000);
+  await roundTrip(page);
+  expect(await served.readEvents()).toEqual(recorded);
+
+  // Tab reaches an option as the pointer does, and Escape leaves the reader on it.
+  const calm = page.getByRole("radio", { name: "calm" });
+  await tabOnto(calm);
+  await expect(pictures).toHaveCount(3);
+  await expect(pointed).toContainText("calm means this");
+  await page.keyboard.press("Escape");
+  await expect(pictures).toHaveCount(0);
+  await expect(calm).toBeFocused();
+});
+
+// Words the reader selected in the preview would go as its script draws it again.
+test("words selected in the preview stay selected as the reader aims at an option", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+  await page.clock.install();
+  await openPage(page, served.url);
+  await page.locator("#said").dblclick({ position: { x: 8, y: 8 } });
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(page.locator(PREVIEW)).toHaveText("loud means this");
+  await expect(page.locator(PICTURES)).toHaveCount(0);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("calm");
+});
+
+const WORDS_CASES = {
+  "that runs a whole Leaf page": lookPage(
+    '<lf-sample id="page" label="A page"><template data-sample id="inner"><h1>A page</h1></template></lf-sample>',
+    "",
+    '#look[data-lf-playground-field-tone="loud"] { background: gold }',
+  ),
+  "that looks the same with each option": lookPage("<p>The same</p>"),
+  "that a script draws later": lookPage(
+    '<p id="said">Not yet</p>',
+    `form.addEventListener("input", () => setTimeout(() => {
+      const said = document.querySelector("#said"), next = tone.value;
+      if (said.textContent !== next) said.textContent = next;
+    }, 50));`,
+  ),
+  "too big to draw quickly": lookPage(
+    `<div id="said">${"<i>word</i> ".repeat(501)}</div>`,
+    "",
+    GOLD,
+  ),
+};
+for (const [name, source] of Object.entries(WORDS_CASES))
+  test(`the option's words show for a preview ${name}`, async ({ page, serve }) => {
+    const served = await serve(source);
+    await page.clock.install();
+    await openPage(page, served.url);
+    await page.locator("#loud").hover();
+    await dwelt(page);
+    await expect(page.locator(PREVIEW)).toHaveText("loud means this");
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+  });
+
+test("a finger on an option sets it, under words that stand on the page", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await page.clock.install();
+  await openPage(page, served.url);
+  await expect(page.getByText("loud means this")).toBeVisible();
+  await page.locator("#loud").tap();
+  await dwelt(page);
+  await expect(page.locator("#said")).toHaveText("loud at 30");
+  await expect(page.locator(PICTURES)).toHaveCount(0);
 });

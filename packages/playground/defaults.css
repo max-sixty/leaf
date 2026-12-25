@@ -561,13 +561,6 @@ lf-playground[controls] > .lf-playground-pictures {
   font: var(--lf-font-tip);
   overflow: clip;
   pointer-events: none;
-  transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
-  @starting-style {
-    translate: 0 -4px;
-    opacity: 0;
-  }
 }
 @container (width >= 44rem) {
   lf-playground[controls="rail"]
@@ -595,19 +588,15 @@ lf-playground[controls] > .lf-playground-pictures {
   margin-block-end: 6px;
   overflow: clip;
   border-radius: var(--lf-r);
+  outline: 1px solid var(--lf-border);
   background: var(--lf-paper);
 
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 1px solid var(--lf-border);
-    border-radius: inherit;
+  [data-lf-pointed] > & {
+    outline: 2px dashed var(--lf-accent);
+    outline-offset: 1px;
   }
-  [data-lf-pointed] > &::after {
-    border: 2px dashed var(--lf-accent);
-  }
-  [data-lf-playground-stands] > &::after {
-    border: 2px solid var(--lf-accent);
+  [data-lf-playground-stands] > & {
+    outline: 2px solid var(--lf-accent);
+    outline-offset: 1px;
   }
 }

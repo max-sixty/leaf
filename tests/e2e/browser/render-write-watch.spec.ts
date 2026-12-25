@@ -280,6 +280,42 @@ test("child list restatements are judged across one delivery", async ({ page }) 
   expect(actual).toEqual(expected);
 });
 
+// A playground draws each option of a setting on the page and puts the page back
+// (packages/playground/widgets/pictures.ts).
+test("only the script that hangs a playground's pictures may put a value back", async ({
+  page,
+}) => {
+  await page.goto(
+    `data:text/html,${encodeURIComponent(
+      ["pictured", "restated", "alone"]
+        .map((id) => `<p id="${id}" title="before">before</p>`)
+        .join("") + '<div class="lf-playground-picture"></div>',
+    )}`,
+  );
+  await page.evaluate(async () => {
+    const [pictured, restated, alone] = document.querySelectorAll("p");
+    const roundTrip = (node: Element) => {
+      for (const words of ["after", "before"]) {
+        node.textContent = words;
+        node.setAttribute("title", words);
+      }
+    };
+    roundTrip(pictured!);
+    restated!.textContent = "before";
+    restated!.title = "before";
+    document.querySelector(".lf-playground-picture")!.append("A picture");
+    await new Promise((resolve) => setTimeout(resolve));
+    roundTrip(alone!);
+  });
+  const failures = await consumeBrowserErrors(page, { code: "unchanged-write" });
+  expect(failures.map(({ values }) => [values["what"], values["node"]]).sort()).toEqual([
+    ["children", ["p#alone"]],
+    ["children", ["p#restated"]],
+    ["title", ["p#alone"]],
+    ["title", ["p#restated"]],
+  ]);
+});
+
 test("shadow observation does not retain discarded components", async ({
   browserName,
   watchedBrowser,

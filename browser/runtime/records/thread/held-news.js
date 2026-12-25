@@ -128,10 +128,10 @@
    under a draft; keeping only its width, which can double the rise; keeping its
    box and scrolling the transcript, which scrolls Resolve away; and holding all news while it is open, which stops
    progress showing live where the user watches it. A presentation that makes room for
-   an answer the agent owes the user itself shows that answer at once, as the
-   floating panel's thread view does (the user's decision, panel/panel.js):
-   held, the reply the user waits for stands unseen behind a small notice in their own
-   message's head row.
+   an answer the agent owes the user, to an update of theirs or to work it promised in
+   the thread, itself shows that answer at once, as the floating panel's thread view
+   does (the user's decision, panel/panel.js): held, the reply the user waits for stands
+   unseen behind a small notice in their own message's head row.
 
    `HeldReading` is the same rule for a widget's region whose rows only the log or the
    clock decides, such as the page's activity feed. The first
@@ -246,10 +246,11 @@ function messageChange(prior                            , message               
 // one its turn ended is a change the notice says nothing of, as the working message's
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
 // foot, as the answer's arrival does. `answers` is true where the agent owed the
-// thread an answer as drawn, to the user's words or their pick, and everything new comes
-// after what was said: the reply, the work under way on it and that work's fold. The
-// floating panel's view shows such news at once (`decide`). A message the log took back
-// is no news: it goes. Null where nothing differs.
+// thread an answer as drawn, to the user's words or their pick, or for work a reply
+// promised (its task has the reply's id, `tasks.py`), where progress alone is none, and
+// everything new comes after what was said: the reply, the work under way on it and
+// that work's fold. The floating panel's view shows such news at once (`decide`). A
+// message the log took back is no news: it goes. Null where nothing differs.
 export function threadChange(was               , now               ) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =
@@ -354,9 +355,14 @@ export function threadChange(was               , now               ) {
   const said = new Set(
     was.messages.flatMap(({ key, progress }) => (progress ? [] : [key])),
   );
+  const promised = (id        ) => was.source.msgs.some((message) => message.id === id);
+  const ends = (id        ) =>
+    !now.source.tasks.some((task) => task.id === id && task.next_actor === "agent");
   const answers =
     was.source.tasks.some(
-      ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
+      ({ id, source, next_actor }) =>
+        next_actor === "agent" &&
+        (source.kind === "update" || (promised(id) && (news.replies > 0 || ends(id)))),
     ) &&
     said.isSubsetOf(new Set(now.messages.map(({ key }) => key))) &&
     !settled &&

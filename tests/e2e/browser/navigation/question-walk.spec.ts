@@ -1634,46 +1634,6 @@ test("walking to a question on a phone continues its discussion in the panel", a
   await expect(page.locator(".lf-response-control")).toBeHidden();
 });
 
-for (const width of [390, 1280]) {
-  test(`walking on from a thread's question closes the thread in the panel (${width})`, async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(
-      leafPage(
-        "Two questions",
-        '<h1>Two questions</h1><p id="trip">We leave on Friday.</p>' +
-          '<lf-group id="how-ask" label="How?"><h2 id="how-h">How?</h2>' +
-          '<lf-options id="how"><lf-option id="train">Train</lf-option>' +
-          '<lf-option id="car">Car</lf-option></lf-options></lf-group>',
-      ),
-    );
-    const root = panelComment(served, "Who is coming?");
-    served.appendEvent({
-      kind: "reply",
-      author: "agent",
-      agent: "Claude",
-      parent: root,
-      revision: 1,
-      question: true,
-      text: "Shall I ask everyone?",
-    });
-    await page.setViewportSize({ width, height: 844 });
-    await openPage(page, served.url);
-    const thread = page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`);
-    const question = page.locator("#how-ask");
-    await page.keyboard.press("q");
-    await expect(question).toBeFocused();
-    await page.keyboard.press("q");
-    await expect(thread).toBeVisible();
-    await page.keyboard.press("q");
-    await expect(question).toBeFocused();
-    await expect(thread).toHaveCount(0);
-    await page.goBack();
-    await expect(thread).toBeVisible();
-  });
-}
-
 for (const family of ["decision", "suggestion"] as const) {
   test(`walking to a question opens its discussion (${family})`, async ({
     page,

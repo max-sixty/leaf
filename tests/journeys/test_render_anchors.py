@@ -3,18 +3,11 @@
 import json
 import re
 from html import escape
+from pathlib import Path
 
 import pytest
-from browser.test_render_anchors import (
-    _SYNTAX_HIGHLIGHTS,
-    DIFF_EMPTY_CONTEXT_MARKUP,
-    DIFF_INERT_SOURCE,
-    DIFF_MIXED_RENAME_SOURCE,
-    DIFF_PATCH_CASES,
-    DRAWN_PARTS_PAGE,
-)
 from click.testing import CliRunner
-from in_page import focus, page_words, render_anchors
+from in_page import focus, page_words, render_anchors, thread_reading
 from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -44,6 +37,7 @@ from render_harness import (
     panel_settled,
     resized,
     scroll_settled,
+    selection_field,
     sending,
     told,
     wait_for_revision,
@@ -67,12 +61,141 @@ from leaf_dev.in_page import layout_passes, threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-from browser.test_render_anchors import open_selected_comment
 from browser.threads import open_panel_thread
 
 from journeys import (
     first_thread_head,
 )
+
+# A diagram, which shows a thread on a box it didn't draw nowhere, beside a timeline,
+# which shows a thread on an event it didn't draw on the whole timeline.
+DRAWN_PARTS_PAGE = leaf_page(
+    "drawn parts",
+    """
+<h1 id="title">Deploy</h1>
+<lf-diagram id="flow"><pre>flowchart LR
+  build[Build] --&gt; test[Test] --&gt; ship[Ship]</pre></lf-diagram>
+<lf-timeline id="deploy-order" label="Deploy order">
+  <lf-lane label="Build">
+    <lf-event id="deploy-compile" at="0" end="4000" label="Compile"></lf-event>
+  </lf-lane>
+</lf-timeline>
+""",
+)
+
+# Syntax token ranges inside an element, in document order, with their theme variable
+# and computed highlight colour on each range's holding element.
+_SYNTAX_HIGHLIGHTS = """el => {
+  const found = [];
+  for (const [name, highlight] of CSS.highlights) {
+    if (!name.startsWith('lf-syntax-')) continue;
+    const style = `var(--lf-${name.slice('lf-syntax-'.length)})`;
+    for (const range of highlight) {
+      if (!el.contains(range.startContainer)) continue;
+      const holder = range.startContainer.parentElement;
+      found.push({
+        name,
+        style,
+        text: range.startContainer.data.slice(range.startOffset, range.endOffset),
+        color: getComputedStyle(holder, `::highlight(${name})`).color,
+        fontStyle: getComputedStyle(holder).fontStyle,
+        node: range.startContainer,
+        start: range.startOffset,
+      });
+    }
+  }
+  found.sort((a, b) =>
+    a.node === b.node
+      ? a.start - b.start
+      : a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  );
+  return found.map(({ name, style, text, color, fontStyle }) => ({
+    name, style, text, color, fontStyle,
+  }));
+}"""
+
+DIFF_PATCH_CASES = json.loads(
+    (Path(__file__).parents[1] / "diff_patch_cases.json").read_text()
+)["cases"]
+
+# Diffs the table's rows do not reach, drawn beside them on the table's page: source
+# markup Pierre must keep as data, path-only renames whose names are generated said
+# words (quoted and byte-order-marked paths among them), and the documented entity for
+# an empty final context line, which survives wrapper cleanup.
+DIFF_INERT_SOURCE = """diff --git a/example.html b/example.html
+--- a/example.html
++++ b/example.html
+@@ -1 +1 @@
+-old
++<img src=x onerror=globalThis.__lfDiffPwned=1>"""
+DIFF_MIXED_RENAME_SOURCE = '''diff --git a/app.js b/app.js
+--- a/app.js
++++ b/app.js
+@@ -1 +1 @@
+-const value = 1;
++const value = 2;
+diff --git a/old-name.js b/new-name.js
+similarity index 100%
+rename from old-name.js
+rename to new-name.js
+diff --git "a/old\\tname.js" "b/new\\tname.js"
+similarity index 100%
+rename from "old\\tname.js"
+rename to "new\\tname.js"
+diff --git "a/\\357\\273\\277old.js" "b/\\357\\273\\277new.js"
+similarity index 100%
+rename from "\\357\\273\\277old.js"
+rename to "\\357\\273\\277new.js"'''
+DIFF_EMPTY_CONTEXT_MARKUP = """diff --git a/example.txt b/example.txt
+--- a/example.txt
++++ b/example.txt
+@@ -1,2 +1,2 @@
+ visible
+&#32;
+"""
+
+
+def thread_head(page, thread_id):
+    """Open the thread in the panel, once the page reads it, and return the head of
+    its view without moving or revealing anything on the page."""
+    thread_reading.thread_row.wait(page, thread_id)
+    threads_in_panel.choose(page)
+    render_anchors.open_without_travel(page, thread_id)
+    view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
+    expect(view).to_be_visible()
+    panel_settled(page, view="thread")
+    return view.locator(".lf-thread-quote-head")
+
+
+def stranded_quotes(page):
+    """The quote of each thread the page reads whose passage it finds nowhere."""
+    stranded = []
+    for thread_id in thread_reading.thread_ids(page):
+        quote = thread_head(page, thread_id)
+        if quote.count() and quote.get_attribute("data-lf-detached") is not None:
+            stranded.append(quote.inner_text())
+    page.locator(".lf-fp-close").click()
+    panel_settled(page, open=False)
+    return stranded
+
+
+def open_selected_comment(page):
+    """Press the panel's field, which offers the completed selection."""
+    field = selection_field(page)
+    expect(field).to_be_visible()
+    field.click()
+
+
+def selected_comment_marks_chosen_start(page, chosen):
+    """The explicit Comment gesture paints the range selected before focus moved."""
+    open_selected_comment(page)
+    rendered(page)
+    return chosen.evaluate(
+        """range => {
+          const painted = [...(CSS.highlights.get('lf-pending') ?? [])][0];
+          return painted?.compareBoundaryPoints(Range.START_TO_START, range) === 0;
+        }"""
+    )
 
 
 @pytest.mark.parametrize("source", PASSAGE_SOURCES, ids=lambda source: source.stem)
@@ -1236,10 +1359,6 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     }
 
 
-from browser.test_render_anchors import (
-    selected_comment_marks_chosen_start,
-    stranded_quotes,
-)
 from render_cases_navigation import (
     anchored_comment_box_quote,
     pending_text,

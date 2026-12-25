@@ -933,7 +933,7 @@ export const loggedHere = Effect.fn("pageOps.loggedHere")(function* (
  * What the page's last drawing of the visual `element` says of a thread on `part`: a
  * note to give beside it, or a refusal where the page would show the thread nowhere.
  */
-const drawnPart = (
+export const drawnPart = (
   element: string,
   part: string,
   visual: DrawnVisual | undefined,

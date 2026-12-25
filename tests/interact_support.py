@@ -2792,12 +2792,6 @@ DRAFTED = PAGE.replace(
 )
 
 
-def drafted(page_dir):
-    """A stamped v1 carrying the note draft, its body still Claude's."""
-    (page_dir / "index.html").write_text(DRAFTED)
-    return stamped(page_dir)
-
-
 def edit(page_dir, text, widget="note", version=1):
     events = read_events(page_dir)
     revision = version_revisions(events).get(version, latest_revision(page_dir))

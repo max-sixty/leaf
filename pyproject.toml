@@ -285,7 +285,7 @@ extend-ignore-re = ["\\b[0-9a-f]{7,40}\\b", "\\(#leafs-[a-z0-9-]+\\)"]
 [tool.typos.default.extend-words]
 # The captured Worktrunk patch names this Rust UI crate.
 ratatui = "ratatui"
-# tests/*/test_interact_anchors.py aims a section anchor at `backfil-first`, one letter off an
+# server/agents/thread.test.ts aims a section anchor at `backfil-first`, one letter off an
 # id the fixture holds, because a near-miss is the typo the gate exists to refuse —
 # "corrected", the id exists and the refusal under test never fires.
 backfil = "backfil"

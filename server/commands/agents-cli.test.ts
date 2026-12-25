@@ -398,6 +398,26 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(badReply.exitCode, 2);
         assert.include(JSON.parse(badReply.stdout).error, "cannot be used together");
 
+        const mixedDetach = yield* runMainCli(
+          [
+            "thread",
+            "reply",
+            pageDir,
+            createdRecord.id,
+            "--detach",
+            "--element",
+            "p1",
+            "--text",
+            "Ambiguous.",
+          ],
+          { env: baseEnv },
+        );
+        assert.strictEqual(mixedDetach.exitCode, 2);
+        assert.include(
+          JSON.parse(mixedDetach.stdout).error,
+          "--element and --detach cannot be used together",
+        );
+
         // 3. `task create` & `task status` (including validation).
         const badTask = yield* runMainCli(
           [
@@ -1418,8 +1438,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       const env = {
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        ...sessionEnv(pathService.join(dir, "state"), "cli-dead"),
         CLAUDE_PID: "999999999",
       };
       const made = yield* runMainCli(["page", "init", page], { env });

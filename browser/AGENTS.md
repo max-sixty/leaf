@@ -61,9 +61,8 @@ they are in and the secondary controls named below.
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.
 - **A box floating over the page grows inside the window**, toward the side with room.
-  Neither its growth nor a send scrolls the page, and nor does a thread opening in the
-  floating panel, which stands at the end of the window its subject isn't in. Opening a
-  card may scroll the page, to stand the card clear of its target.
+  Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
+  stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
   move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
@@ -164,7 +163,8 @@ page and never in a tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only the sheen on work in progress runs on. Script plays
+- An animation ends by itself. Only a mark of work in progress runs on: the sheen, or
+  the turning ring in Fleet. Script plays
   motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
   setting.
 
@@ -320,7 +320,7 @@ result now and which owner is gone. Don't draw more surfaces from Effect UI whil
 old owners still decide what a press does. Add no mechanism the old surface lacked
 unless the commit says what it gives the user. Fix a fault in a surface that hasn't
 moved in its existing owner, or move the surface. `uv run leaf-dev effect-census
---check` refuses growth in the imperative forms it counts.
+--check` refuses a rise in the total of the imperative forms it counts.
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the

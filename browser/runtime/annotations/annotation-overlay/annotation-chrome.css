@@ -160,14 +160,6 @@
   .lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]) {
     z-index: calc(var(--lf-z-margin-preview) - 1);
   }
-  /* The box the user writes in stands over the floating panel, so its row covers no words
-     and the page needn't move to clear them. */
-  :is(
-    .lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]),
-    .lf-margin-preview
-  ):focus-within {
-    z-index: calc(var(--lf-z-panel) + 1);
-  }
   /* A floating surface anchored in the page's plane (floating.js) shows wherever its
      placement puts it, its anchor scrolled away or not. */
   :is(.lf-anchored-comment-box, .lf-margin-preview) {
@@ -305,7 +297,7 @@
      sized yet, so only they are held to the viewport. The selected thread's transcript is
      the card's reading scroller; metadata and reply stand outside it. Anchored to what
      it is about, it moves with the words (floating.js), and passes under the floating
-     panel the way they do, but while the user is in it. Its insets are its placement's alone:
+     panel the way they do. Its insets are its placement's alone:
      floating.js writes the edges that hold it and clears the others, so an edge the
      stylesheet set would stretch a card held by its foot. The card paints nothing
      itself: its face (`.lf-margin-preview-card`) holds the thread and draws its
@@ -462,17 +454,6 @@
       calc(-1 * var(--lf-grip-out))
       calc(var(--lf-comment-frame-bottom) - var(--lf-grip-out));
   }
-  .lf-margin-preview-nav {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0;
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-  }
-  .lf-margin-preview-position {
-    white-space: nowrap;
-  }
   .lf-margin-thread-controls .lf-next-unread {
     min-height: max(var(--lf-line), var(--lf-aim-floor));
     padding-inline: 4px;
@@ -491,13 +472,6 @@
     @media (pointer: coarse) {
       display: none;
     }
-  }
-  .lf-margin-preview-step:first-child > .lf-action-icon {
-    inset-inline-start: 4px;
-  }
-  .lf-margin-preview-step:nth-last-child(1 of .lf-margin-preview-step)
-    > .lf-action-icon {
-    inset-inline-end: 4px;
   }
   /* Only the turns scroll, each with its head: the actions and reply keep their own
      places, so the scrollbar describes the content it moves. The card grows to its

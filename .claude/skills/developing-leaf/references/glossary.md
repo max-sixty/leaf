@@ -262,7 +262,7 @@ page's own boxes.
 |---|---|---|---|
 | **Chrome** | What Leaf draws outside authored content | `.lf-chrome` | |
 | **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` | |
-| **Floating panel** | The box floating at the foot of the window (or at the top, for a thread about something in the lower half): its **row** holds the comment field and the Leaf icon, and **folded** it is the Leaf icon alone | `panel/panel.ts` | *Leaf panel* |
+| **Floating panel** | The box floating at the foot of the window: its **row** holds the comment field and the Leaf icon, and **folded** it is the Leaf icon alone | `panel/panel.ts` | *Leaf panel* |
 | **Leaf icon** | The control that opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *trigger* |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the Leaf icon and the **tab icon** (the favicon) wear | | |
 | **Leaf's icons** | The glyphs controls draw | `lib/icon-paths.ts` | |
@@ -315,7 +315,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Mode** | What changes the meaning of the user's input until they leave it; the panel's chip names it | | *stance* |
 | **Design mode** | Input becomes design comments | `l`, `about: "design"`; “Design” | *interface comment* |
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” | |
-| **Changes** | The version comparison | `panel/change-walk.ts`; “Changes” | *Comparison mode* |
+| **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” | *Comparison mode* |
 | **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” | *target picker* |
 | **Page search** | Filters or steps through text matches | `/` | |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” | *area capture* |

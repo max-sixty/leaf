@@ -1,7 +1,7 @@
 """Start a simulated iPhone that an agent can look at and touch.
 
 \b
-    uv run leaf-dev phone
+    uv run leaf-dev phone [27.2]
     ssh -F .tmp/phone/ssh iphone 'agent-device open https://leaf.page/'
 
 \b
@@ -10,6 +10,11 @@ Safari's own bars, so use this for a fault that needs one of them. The phone run
 of a few Macs that GitHub rents out (`.github/workflows/phone.yaml`), so start one when
 you have something to try, and end it when you are done. It takes some 25 minutes to
 start, and ends by itself five minutes after your last command, or after an hour.
+
+\b
+From iOS 27.3, which this starts, Safari shortens the page's window for its keyboard.
+Before that it draws the keyboard over the page. So try a change that the keyboard
+bears on in 27.2 too.
 
 \b
 Every command runs on that Mac over the SSH file this writes:
@@ -67,7 +72,8 @@ def api(path: str, *fields: str) -> dict:
 
 
 @click.command(help=__doc__)
-def phone():
+@click.argument("ios", type=click.Choice(["27.2", "27.3"]), default="27.3")
+def phone(ios: str):
     if not shutil.which("cloudflared"):
         raise click.ClickException("needs cloudflared: brew install cloudflared")
     shutil.rmtree(DOOR, ignore_errors=True)
@@ -81,6 +87,7 @@ def phone():
         "workflows/phone.yaml/dispatches",
         "--raw-field=ref=main",
         f"--raw-field=inputs[key]={key}",
+        f"--raw-field=inputs[ios]={ios}",
         "--field=return_run_details=true",
     )
     number = str(run["workflow_run_id"])

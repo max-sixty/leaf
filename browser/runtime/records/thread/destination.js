@@ -10,7 +10,7 @@
    resolution does (records/undo.js). The user chose the two places and the two presses that
    switch between them, with cards the default, and adopted a review's rules for the
    rest: the placements Leaf forces (below) never change the choice; a route that
-   travels into the panel still brings the thread's passage into view (below);
+   moves the page into the panel still brings the thread's passage into view (below);
    the choice lasts for the tab, and its two presses say so; and `t` from a thread in
    the panel stays there. That last rule needs no code of its own: under the panel
    choice every route opens a thread there, and under the cards choice only a forced
@@ -95,6 +95,7 @@ import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { seatedThreadsAtom,                } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
+import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
@@ -108,6 +109,7 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
+import { hasUnread } from "../../state/thread/model.js";
 
 
 
@@ -197,10 +199,8 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 /** What a route to a thread is asked (features/thread-routes.js, `openPageThread`):
- *  the part it lands on, whether it takes focus, travels, adds a Back step, moves
- *  scrollers and brings the passage into view beside the primary's view, the intent it
- *  keeps, the frame a card grows from, and the reader. */
-
+ *  the part it lands on, whether it takes focus, travels, adds a Back step and moves
+ *  scrollers, the intent it keeps, the frame a card grows from, and the reader. */
 
 
 
@@ -392,25 +392,35 @@ export const leave = (key        ) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in and an open one whose card the user was in (`inCard`) stay open where
- *  the reading puts them. Any other open one closes, and a resolved or withdrawn one
- *  steps on to `next`, the thread now at its place, as Resolve does, for the reader the
- *  user asked for, or closes where there is none. */
+ *  being written in, and, where the user was in its card (`inCard`), an open one or one
+ *  the agent resolved with words they haven't read, stay open where the reading puts
+ *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
+ *  now at its place, as Resolve does, for the reader the user asked for, or closes where
+ *  there is none. From the card, the user's own Resolve travels to a next thread on a
+ *  part its widget has yet to draw, as on another minute of a replay, so that it does. */
 export const leaveMargin = (
   get          ,
   key        ,
   inCard         ,
   next               ,
-)                               => {
-  const thread = threadNamed(key, get(threadStateAtom));
+)                                           => {
+  const threads = get(threadStateAtom);
+  const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
-  if (open && (inCard || editing)) return "stays";
+  const unread = thread?.resolved?.author === "agent" && hasUnread(thread);
+  if ((open && editing) || ((open || unread) && inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
-  return to ? "steps" : "closes";
+  if (!to) return "closes";
+  const then = threadNamed(to, threads);
+  return inCard &&
+    thread?.resolved?.author === "user" &&
+    awaitsDrawing(then?.anchor, then && placedThread(get, then.id))
+    ? "travels"
+    : "steps";
 };
 /** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
  *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the
@@ -459,7 +469,7 @@ export function createThreadDestinations({
   // several are drawn there, the user is at none of them. Chrome standing at no place
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
-  // asks the same of the node its origin was read from (records/current-target.js).
+  // asks the same of the node its origin was read from (records/walks.js).
   const threadAt = (get          , active                ) => {
     const held = threadIn(active);
     if (held) return held;

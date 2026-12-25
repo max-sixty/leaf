@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as DraftsAnchoredCommentBox from "../../../in_page/drafts_anchored_comment_box.ts";
+import type * as Focus from "../../../in_page/focus.ts";
 import {
   openDevtools,
   openThreads,
@@ -34,6 +35,7 @@ import {
   sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { anchoredComment } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
@@ -60,6 +62,7 @@ import {
 
 test.use({ watchShifts: false });
 
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const draftsAnchoredCommentBox = inPage<typeof DraftsAnchoredCommentBox>(
   "tests/in_page/drafts_anchored_comment_box.js",
 );
@@ -433,16 +436,61 @@ test("the page settles only once the uploaded picture stands in the shelf", asyn
   expect(await shelf.getAttribute("src")).toContain("/media/");
 });
 
-test("a box takes no words while its picture uploads", async ({ page, serve }) => {
+test("a picture that finishes uploading joins the words typed since its paste", async ({
+  page,
+  serve,
+}) => {
   const { box, held, uploadRoute } = await pictureUploading(page, serve);
   await expect(box).toBeFocused();
-  await page.keyboard.type("Early");
-  await expect(box).toHaveJSProperty("value", "");
+  await page.keyboard.type("Ely");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
   await uploadRoute.continue();
   await held.release();
   await expect(box).not.toHaveAttribute("aria-busy", "true");
-  await page.keyboard.type("Later");
-  await expect(box).toHaveJSProperty("value", "Later");
+  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
+  await page.keyboard.type("ar");
+  await expect(box).toHaveJSProperty("value", "Early");
+});
+
+/** `t` on from a draft closes its box; the picture joins the draft, which `t` finds
+ *  again with it. */
+test("a picture still uploading joins a draft the thread walk passed", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    events: [anchoredComment("p1", "Paragraph 1.")],
+  });
+  const held = await holdMatching(page, () => true, "**/api/media");
+  await openPage(page, served.url);
+  await composeWith(page, "#p3", "Kept");
+  await dispatchPaste(page.locator(BOX), SAMPLE_PNG);
+  const uploadRoute = await held.next();
+  const draft = page.locator("#lf-anchored-comment-box-draft .lf-compose-field");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("h1").click();
+  await page.keyboard.press("t");
+  await page.keyboard.press("t");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  await expect(draft).toHaveCount(0);
+  await uploadRoute.continue();
+  await held.release();
+  await expect
+    .poll(
+      async () =>
+        Object.values(await draftsOnServer(page)).some((kept) =>
+          kept?.text?.includes("![Attached image]"),
+        ),
+      { message: "the picture never reached its draft" },
+    )
+    .toBe(true);
+  await page.keyboard.press("t");
+  await expect(draft).toBeFocused();
+  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
 });
 
 test("pictures uploading for two passages each join their own comment", async ({
@@ -504,20 +552,20 @@ for (const [label, through] of [
     await compose(page, "#p3");
     await expect(box).toHaveJSProperty("value", "Kept");
     await expect(box).toHaveAttribute("aria-busy", "true");
-    await page.keyboard.type("Early");
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await page.keyboard.insertText(" early");
+    await expect(box).toHaveJSProperty("value", "Kept early");
     await uploadRoute.continue();
     await held.release();
     const shelf = page.locator(".lf-compose-media img");
     await expect(shelf).toHaveCount(1);
     await expect(box).not.toHaveAttribute("aria-busy", "true");
     await page.keyboard.insertText(" words");
-    await expect(box).toHaveJSProperty("value", "Kept words");
+    await expect(box).toHaveJSProperty("value", "Kept early words");
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(box).toHaveJSProperty("value", "Kept early");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(shelf).toHaveCount(0);
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(box).toHaveJSProperty("value", "Kept early");
   });
 }
 
@@ -916,7 +964,7 @@ for (const hiddenTab of [false, true] as const) {
     await expect(edit).toBeFocused();
     await edit.press("ControlOrMeta+a");
     await edit.press("Backspace");
-    await edit.blur();
+    await page.locator("#fold > summary").focus();
     if (hiddenTab) {
       await page.getByRole("tab", { name: "Reading", exact: true }).focus();
       await page.keyboard.press("Enter");
@@ -1029,7 +1077,7 @@ test("resume writing returns to an answer being written", async ({ page, serve }
   await openPage(page, served.url);
   const field = page.locator("#jobs .lf-options-write leaf-text");
   await writeField(field, "An answer of mine.");
-  await page.locator("body").focus();
+  await focusInPage.call("releaseFocus", page);
   await press(page, "g", "i");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "An answer of mine.");

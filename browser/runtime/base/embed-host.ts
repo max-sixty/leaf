@@ -11,7 +11,8 @@
 import { createStateAtom, type AtomRead } from "./state-atom.js";
 import { inSample } from "./sample-port.js";
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** The names a machine has for itself. */
+export const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export type EmbedMessage = { readonly type: "leaf-embed"; readonly kind: "return" };
 

@@ -69,11 +69,16 @@ if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
 // The height above an on-screen keyboard, infinite with none up, which Safari can give too
-// large (dom/on-screen-keyboard.ts).
-const keyboard = { above: Infinity };
-export const setAboveKeyboard = (height: number) => {
+// large, and whether the keyboard is on its way out (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity, going: false };
+export const setAboveKeyboard = (height: number, going: boolean) => {
   keyboard.above = height;
+  keyboard.going = going;
 };
+// Of a window `height` tall, what the keyboard leaves: all of it once the keyboard is
+// going, since what is placed then stands there without it.
+const aboveKeyboard = (height: number) =>
+  keyboard.going ? layoutWindow().bottom : Math.min(height, keyboard.above);
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -142,20 +147,22 @@ export const layoutWindow = (doc: Document = document) => ({
 });
 // What the user sees of the window, in the coordinates `getBoundingClientRect` answers in.
 // Safari on a phone answers from the visible viewport's corner and other browsers from the
-// layout viewport's, so that corner is read off where the two stand on the page.
-export const visibleWindow = () => {
+// layout viewport's, so that corner is read off where the two stand on the page. It never
+// stands above the window: Safari before iOS 27.3 gives `pageTop` a frame late, so just
+// after a scroll down it reads as if it did.
+const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
-    offsetTop: Math.round(pageTop - scrollY),
+    offsetTop: keyboard.going ? 0 : Math.max(0, Math.round(pageTop - scrollY)),
     width,
-    height: Math.min(height, keyboard.above),
+    height: aboveKeyboard(height),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = Math.min(windowHeight(), keyboard.above);
+  const height = aboveKeyboard(windowHeight());
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -666,18 +673,18 @@ export const landingBand = (
 };
 // How far up from the window's foot a landing stops for an on-screen keyboard over it and
 // the covers standing at that foot (`coverBoxes`), read where they come to rest: their reach, with the room the
-// root keeps above them or the window's foot (`--lf-landing-foot`, base.css), or null
-// where nothing states that room, as on an export. `across` narrows them to the
+// root keeps above them (`--lf-landing-foot`, base.css), or null where none stands
+// there or nothing states that room, as on an export. `across` narrows them to the
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage or `q` walks with Questions open. A fixed
-// room above the window's foot needs none of this code. Sized to the panel's row, it
-// left each of those landings under the open view; sized at half the window, it still
-// left some under a tall view, and it moved tall boxes the user already saw whole. The
-// maintainer chose to read the covers, though it may be more than landings need. Once it
-// needs more code than this, replace it with a fixed room and let those landings stand
-// under an open view.
+// thread opened in the panel lands its passage, `q` walks with Questions open, or a press
+// on words the view opens over brings them clear. A fixed room above the window's foot
+// needs none of this code. Sized to the panel's row, it left each of those landings
+// under the open view; sized at half the window, it still left some under a tall view,
+// and it moved tall boxes the user already saw whole. The maintainer chose to read the
+// covers, though it may be more than landings need. Once it needs more code than this,
+// replace it with a fixed room and let those landings stand under an open view.
 function footCover(
   rootStyle: CSSStyleDeclaration,
   boxes: Box[],
@@ -686,12 +693,12 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = Math.min(windowHeight(), keyboard.above);
+  const shown = aboveKeyboard(windowHeight());
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
-  return bottom - top + clear;
+  return top < bottom ? bottom - top + clear : null;
 }
 // How far a scroll of `box` by `by`, in its scroll offset and down positive, carries
 // `node` before `node` first stops riding it, in the same measure: the whole scroll for
@@ -777,10 +784,7 @@ export function landingInsets(scroller: Element) {
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
     bottom: root
-      ? Math.max(
-          padding.bottom,
-          footCover(style, coverBoxes(null, { rest: true })) ?? 0,
-        )
+      ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
       : padding.bottom,
   };
 }
@@ -811,7 +815,8 @@ export function shownBox(el: Element): DOMRect {
 //
 // Area, where shownBox asks only for a box, because the two want different things of
 // one: bounds are bounds whichever dimension is flat, while a ring is only worth hanging
-// where it can be seen.
+// where it can be seen. A level or upright line is seen by its stroke, so it is a part
+// though its box has no area.
 //
 // The runtime's own chrome leaves by name rather than on that test. Area only seems to
 // do the job, by luck: a suggestion hangs its controls off
@@ -888,9 +893,16 @@ function drawnFrame(part: Element): Element | null {
 }
 // The box an element's shown parts cover together: a mark hung on the element stands at
 // its corner, so a comment on one shape of a drawing stands on that shape rather than at
-// the drawing's edge. An element with no shown part has none.
+// the drawing's edge. An element with no shown part has none. A level or upright line's
+// box has no height or no width, and is a pixel there, since a clip leaves nothing of a
+// box without area (`clippedRect`).
 export const shownExtent = (el: Element) =>
-  union(shownParts(el).map((part) => part.getBoundingClientRect()));
+  union(
+    shownParts(el).map((part) => {
+      const { x, y, width, height } = part.getBoundingClientRect();
+      return new DOMRect(x, y, Math.max(width, 1), Math.max(height, 1));
+    }),
+  );
 // How far what Leaf draws round `box` reaches past its left and right edges to take in
 // a list marker beside it, in CSS pixels. The browser draws an outside marker beyond
 // its item's border box, in the column the list keeps for it, and gives the marker no

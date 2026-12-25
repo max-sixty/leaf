@@ -27,7 +27,7 @@ const WRITE_WATCH_PATH = path.join(REPO_ROOT, "tests", "write_watch.js");
 const INPUT_WORK_WATCH_PATH = path.join(REPO_ROOT, "tests", "input_work_watch.js");
 const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js");
 const TSCONFIG_PATHS = path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json");
-const PROBE_ROOT = path.join(REPO_ROOT, "src", "leaf", "source", "render-probes");
+const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
 export const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
 const WINDOW_ERRORS_SOURCE_PATH = path.join(PROBE_ROOT, "init.js");
 

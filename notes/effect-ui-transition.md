@@ -16,7 +16,7 @@ Leaf's browser code reads as if it had been designed around Effect UI from the s
   started with. Lines of code are a rough measure of that, not the aim.
 
 `uv run leaf-dev effect-census` counts the old forms still in the code, and its `--check`
-refuses a change that adds to them.
+refuses a change that raises their total.
 
 ## Where it stands
 
@@ -29,14 +29,7 @@ rebuilt whole.
 
 In order.
 
-1. **The panel's walks and dialogs**: `navigation.ts`, `question-walk.ts`,
-   `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
-   modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
-   `loadingReading`). With them goes the frame that a press in the page map waits before
-   it lands.
-2. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
-   listeners start at import rather than with the root.
-3. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
+1. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
    state (including the comment box's deferred gesture and resource variables, `unfollow`
    and `waiting`), unscoped registrations, `getService()` lookups, and imperative
    `atom-read` sites. A read that something drawn or kept depends on becomes a derived
@@ -46,11 +39,11 @@ In order.
    misses two reads of the floating box's `data-lf-placement` attribute in
    `floating-response.ts`, the size observer's guard and the `ready` that `box-acts.ts`
    calls. Both should read `placed`.
-4. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+2. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
    synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
    have a widget seat's reading refuse a comment box before the box moves there
    (`StandBox`).
-5. **A last look.** For each boundary still standing, name what a user or a package relies
+3. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -98,10 +91,10 @@ before any script runs.
   timings.
 - Stop and ask the maintainer when a change would reopen a decision, patch or work around
   Effect, edit the census, leave two owners for one job, weaken a test, reach outside its
-  scope, or need a second try at the same fault. `effect-census --check` refuses growth
-  in any class, even when another class falls. When retiring a `chrome-root`, `stage`,
-  `bus`, `hand-runtime` or `draw-wait` adds sites in another class, show the maintainer
-  both counts rather than rewriting the new sites into a form the census doesn't count.
+  scope, or need a second try at the same fault. `effect-census --check` refuses a rise
+  in the total of its classes, and prints what each gained and lost. When a change that
+  retires old forms would still raise the total, show the maintainer the counts rather
+  than rewriting the new sites into a form the census doesn't count.
 - After each $1,500 or so of spend, a fresh reviewer in another harness judges the whole
   effort from the goal, the code and the merged changes, without the overview's own
   verdict. It asks whether Leaf is closer to plain Effect UI, whether anything rebuilds

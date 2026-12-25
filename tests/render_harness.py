@@ -62,7 +62,6 @@ from in_page import (
     question_counts,
     reader,
     rest,
-    scrolling,
     tab_drafts,
     thread_reading,
     version_picker,
@@ -78,7 +77,7 @@ from interact_support import (
     wait_for,
     write_record,
 )
-from model_folds import CELLS, leaf_page
+from model_folds import leaf_page
 from PIL import Image
 from playwright.sync_api import (
     BrowserContext,
@@ -126,7 +125,6 @@ from leaf_dev.browser import (
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.in_page import (
-    InPage,
     layout_passes,
     panel_seat,
     served_route,
@@ -256,29 +254,6 @@ document.addEventListener('keydown', (event) => {
     return source.replace("</head>", f"{script}</head>", 1)
 
 
-# An on-screen keyboard as Safari draws it before iOS 27.3: over the page's foot, which
-# shrinks the visible viewport and leaves the window its height.
-OVERLAID_KEYBOARD = """(() => {
-  const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
-  let covered = 0;
-  let panned = 0;
-  Object.defineProperty(VisualViewport.prototype, "height", {
-    get() { return get.call(this) - covered; },
-  });
-  for (const name of ["offsetTop", "pageTop"]) {
-    const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, name);
-    Object.defineProperty(VisualViewport.prototype, name, {
-      get() { return get.call(this) + panned; },
-    });
-  }
-  window.__cover = (height, pan = 0) => {
-    covered = height;
-    panned = pan;
-    visualViewport.dispatchEvent(new Event("resize"));
-  };
-})()"""
-
-
 # A widget whose module the page's presentation waits for. A page that holds it stands
 # drawn from the state answer its document carries, but not yet presented, for as long
 # as a test holds the module's route (`hold_routes(page, HELD_WIDGET_MODULE)`): the
@@ -397,29 +372,6 @@ CARRIED_PAGE = leaf_page(
 <p id="lede">Where the decision stands, for the record.</p>
 {CARRIED_DECISION}
 """,
-)
-
-
-# The words a widget renders from an attribute — a column's heading, a metric's number —
-# with room around them, so a drag across one is an ordinary drag and not a two-pixel
-# feat. Both column labels differ, so a quote can only anchor where it was picked.
-SAID_PAGE = leaf_page(
-    "said",
-    """
-<h1 id="h">This week</h1>
-<div class="cells" id="numbers">
-  <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
-</div>
-<lf-board id="board">
-  <lf-column id="col-now" label="In flight">
-    <lf-card id="c-importer" label="Wire the importer"><strong>Wire the importer</strong> Half done.</lf-card>
-  </lf-column>
-  <lf-column id="col-next" label="Queued">
-    <lf-card id="c-backfill" label="Backfill the index"><strong>Backfill the index</strong> Waiting on the importer.</lf-card>
-  </lf-column>
-</lf-board>
-""",
-    head=CELLS,
 )
 
 
@@ -884,22 +836,6 @@ def sending(page, what, *, until=round_trip):
     until(page)
 
 
-def back_gesture(page):
-    """Make the close request Android's back gesture makes, on a page opened with
-    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
-    that script keeps the page's listeners from hearing it. The page makes its watcher in
-    the repaint frame after what it closes opens, which a finger can't beat but a driver
-    can, so the gesture waits out two frames first."""
-    page.evaluate(
-        """() => new Promise((resolve) => requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            window.lfBrowserBack.gesture = true;
-            resolve();
-          })))"""
-    )
-    page.keyboard.press("Escape")
-
-
 # The same arrangement for a test that holds the wire open with `page.route`, and the one
 # place the ledger is the wrong fact to state it over. The runtime counts a send as it
 # makes it, while the driver is handed the request over its own connection a beat later,
@@ -959,11 +895,6 @@ def cursor_at(page, x, y):
         }""",
         [x, y],
     )
-
-
-def comparison_view(url):
-    """Whether `url` is a comparison's `/api/view` request."""
-    return "/api/view?" in url
 
 
 def holding(page, held, count, what):
@@ -1424,24 +1355,6 @@ def held_stale(context):
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
-
-
-FIRST_PAINT = """() => performance
-  .getEntriesByType('paint')
-  .some(entry => entry.name === 'first-contentful-paint')"""
-
-
-def displayed(page):
-    """Wait for first contentful paint before measuring pre-runtime geometry.
-
-    Visibility checks can force layout before a render-blocking stylesheet arrives;
-    first contentful paint excludes that unstyled reading."""
-    try:
-        page.wait_for_function(FIRST_PAINT)
-    except PlaywrightTimeout as error:
-        raise AssertionError(
-            f"{page.url} never reported a first contentful paint"
-        ) from error
 
 
 def stored_drafts(page) -> dict:
@@ -3543,25 +3456,6 @@ WORDS_RANGE = """(root, words, last = false) => {
   }
   return range;
 }"""
-# The boxes of the words' lines, as a Range over one text node reads them: each text
-# node's own fragments, without the boxes of the elements the words run through.
-WORDS_RECTS = (
-    """(root, words, last = false) => {
-  const range = ("""
-    + WORDS_RANGE
-    + """)(root, words, last);
-  const rects = [];
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!range.intersectsNode(node)) continue;
-    const part = document.createRange();
-    part.setStart(node, node === range.startContainer ? range.startOffset : 0);
-    part.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
-    rects.push(...[...part.getClientRects()].filter((box) => box.width));
-  }
-  return rects;
-}"""
-)
 
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """
@@ -3731,20 +3625,6 @@ def preview_parts(target, route="pointer"):
 def preview_text(target):
     """The words `target`'s tooltip shows a resting pointer, run together."""
     return "".join(preview_parts(target))
-
-
-def wheel_to(page, selector, top):
-    """Wheel the page, as a person scrolls to read, until `selector` stands about `top`
-    pixels down the window. A script's `scrollTo` is nobody's scroll to Leaf."""
-    node = page.locator(selector)
-    page.mouse.wheel(
-        0, node.evaluate("(node, top) => node.getBoundingClientRect().top - top", top)
-    )
-    page.wait_for_function(
-        """([node, top]) => Math.abs(node.getBoundingClientRect().top - top) < 2""",
-        arg=[node.element_handle(), top],
-    )
-    scroll_settled(page)
 
 
 def resized(page, width, height):
@@ -3956,25 +3836,6 @@ def select(page, start, end, steps=8):
     page.mouse.up()
 
 
-# Where a word first stands among the words of the element with an id, or of the shadow
-# root that element hosts, for a drag to start or end on: its left and right edges and
-# the middle of its line. A stylesheet's text is no word.
-WORD_AT = """([id, word]) => {
-  const holder = document.getElementById(id);
-  const walker = document.createTreeWalker(
-    holder.shadowRoot ?? holder, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const at = node.data.indexOf(word);
-    if (at < 0 || node.parentElement?.localName === "style") continue;
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, at + word.length);
-    const box = range.getBoundingClientRect();
-    return {x: box.x, right: box.right, y: box.y + box.height / 2};
-  }
-}"""
-
-
 def select_words(page, passage):
     """Triple-click a passage's words, which is not the same point as its box.
 
@@ -4121,42 +3982,6 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
     return page.evaluate(
         "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
     )
-
-
-# How many frames a gesture takes, whatever the host's frame rate.
-GESTURE_FRAMES = 24
-
-
-def gesture_writes(
-    page, by, scroller: Locator | None = None, gesture: InPage | None = None
-):
-    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
-    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
-    and return each DOM write it caused, numbered by the frame it came in, with what its
-    settle wrote under its last, and how many frames it took. The pointer is moved off
-    the page's controls first, so the scroll brings nothing new under it.
-
-    With `gesture`, a test module's export that calls `scrollGesture` with a sample of
-    its own and takes the same arguments, it also returns that sample's reading beside
-    how far the scroller had gone, on each frame. Both are read once the frame has
-    rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
-    anchor recalculation, after its frame callbacks, so read in one it stands where the
-    frame before drew it."""
-    box = scroller or page.locator(":root")
-    page.mouse.move(2, 300)
-    rendered(page)
-    start = box.evaluate("box => box.scrollTop")
-    samples = (gesture or scrolling.scroll_gesture)(box, by, GESTURE_FRAMES)
-    rendered(page)
-    assert box.evaluate("box => box.scrollTop") == pytest.approx(start + by, abs=1), (
-        "the scroll did not go where the gesture leads"
-    )
-    writes = page.evaluate(
-        "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
-    )
-    if gesture:
-        return writes, GESTURE_FRAMES, samples
-    return writes, GESTURE_FRAMES
 
 
 def scroll_followers(writes, frames=None):

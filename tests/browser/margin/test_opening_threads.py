@@ -2267,12 +2267,12 @@ def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_a_tap_on_a_long_section_s_pin_opens_its_thread_clear_of_the_pin(
+def test_a_tap_on_a_long_section_s_pin_moves_the_page_only_from_under_the_thread(
     request, serve, engine, subtests
 ):
-    """On a phone a tap on a pin in view opens its thread at the end of the window the
-    pin isn't in and leaves the page where it is, though the section the pin marks runs
-    past the window. The thread picked from the list then does the same."""
+    """On a phone a tap on a pin in view opens its thread at the foot of the window and
+    leaves the page where it is, though the section the pin marks runs past the window.
+    A pin the thread would cover comes clear of it."""
     source = leaf_page(
         "Long section",
         f"""<h1>Plan</h1>{"<p>Before the section.</p>" * 20}
@@ -2304,34 +2304,22 @@ def test_a_tap_on_a_long_section_s_pin_opens_its_thread_clear_of_the_pin(
         scroll_settled(page)
         return page.evaluate("scrollY") - before
 
-    def clear_of_the_pin():
-        pin = marker.bounding_box()
-        panel = page.locator(".lf-fp-card").bounding_box()
-        assert 0 <= pin["y"] and pin["y"] + pin["height"] <= 844, pin
-        assert (
-            pin["y"] + pin["height"] <= panel["y"]
-            or panel["y"] + panel["height"] <= pin["y"]
-        ), (pin, panel)
-
-    for top in (150, 300, 700):
+    for top in (150, 300):
         with subtests.test(top=top):
             assert tap_at(top) == 0
-            clear_of_the_pin()
-            before = page.evaluate("scrollY")
-            page.locator(".lf-fp-head .lf-fp-back").tap()
-            panel_settled(page, view="threads")
-            page.locator(".lf-fp-thread").tap()
-            panel_settled(page, view="thread")
-            scroll_settled(page)
-            assert page.evaluate("scrollY") == before
-            clear_of_the_pin()
             page.keyboard.press("Escape")
             expect(thread).to_be_hidden()
             panel_settled(page, open=False)
+    with subtests.test(case="covered"):
+        assert tap_at(700) > 0
+        pin = marker.bounding_box()
+        panel = page.locator(".lf-fp-card").bounding_box()
+        assert 0 <= pin["y"] and pin["y"] + pin["height"] <= panel["y"], (pin, panel)
 
 
-def test_a_tap_opens_a_wide_table_s_thread_clear_of_it(browser, serve):
-    """The thread a pin opens covers none of a table that runs past the window sideways."""
+def test_a_tap_brings_a_wide_table_clear_of_its_thread(browser, serve):
+    """A table that runs past the window only sideways still comes clear of the thread
+    its pin opens, though the pin stands clear of it already."""
     page = open_page(
         browser,
         serve(
@@ -2358,15 +2346,20 @@ def test_a_tap_opens_a_wide_table_s_thread_clear_of_it(browser, serve):
     expect(page.locator(".lf-floating-panel .lf-page-thread")).to_be_visible()
     panel_settled(page)
     scroll_settled(page)
-    panel = page.locator(".lf-fp-card").bounding_box()
-    assert panel["y"] + panel["height"] <= page.locator("#table").bounding_box()["y"]
+    table = page.locator("#table").bounding_box()
+    assert (
+        table["y"] + table["height"] <= page.locator(".lf-fp-card").bounding_box()["y"]
+    )
 
 
 # An iPad before iOS 27.3 with its keyboard up: the visible window is shorter than the one
 # the page is laid out in, and says where it stands on the page only from the next frame.
 KEYBOARD_OVER_PAGE = """height => {
   let top = scrollY;
-  const follow = () => { top = scrollY; requestAnimationFrame(follow); };
+  const follow = () => {
+    if (!window.lfWindowHeld) top = scrollY;
+    requestAnimationFrame(follow);
+  };
   follow();
   Object.defineProperty(visualViewport, "height", { get: () => height });
   Object.defineProperty(visualViewport, "pageTop", { get: () => top });
@@ -2374,7 +2367,10 @@ KEYBOARD_OVER_PAGE = """height => {
 }"""
 
 
-def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, serve):
+@pytest.mark.parametrize("bar_settles", ["after the window is told", "before it is"])
+def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(
+    browser, serve, bar_settles
+):
     """The keyboard rising over a reply on a long thread mid-page leaves the thread and the
     words it is about above it, rather than scrolling the page on to its end."""
     source = leaf_page(
@@ -2417,11 +2413,17 @@ def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, ser
     field = card.locator("leaf-text")
     press_visible(page, field, touch=True)
     expect(field).to_be_focused()
-    page.evaluate(KEYBOARD_OVER_PAGE, 404)
     # Safari scrolls the page a little of its own, and gives it four pixels less as its bar
     # settles over the keyboard.
     page.evaluate("scrollBy({top: -12, behavior: 'instant'})")
+    rendered(page)
+    if bar_settles == "before it is":
+        page.evaluate("window.lfWindowHeld = true")
+    page.evaluate(KEYBOARD_OVER_PAGE, 404)
+    rendered(page)
     page.set_viewport_size({"width": 820, "height": 750})
+    rendered(page)
+    page.evaluate("window.lfWindowHeld = false")
     for words in ("", "Leave half bare"):
         page.keyboard.type(words)
         scroll_settled(page)

@@ -10,7 +10,13 @@ import type {
   Route,
 } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
-import { postUserEvent, storedDrafts, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  postUserEvent,
+  storedDrafts,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE } from "../../harness/pages.ts";
@@ -27,11 +33,13 @@ import {
   panelView,
   pressDraftControl,
   refuse,
+  resized,
   roundTrip,
   sending,
   told,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { appendAgentReply, appendComment } from "../threads/support.ts";
 import {
   BOX,
   composeWith,
@@ -65,6 +73,7 @@ interface OutageSession {
 }
 
 const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
+const lost = (page: Page) => page.locator(".lf-fp-error-line");
 const FIRST = "About the first passage.";
 const SECOND = "Then a second thought.";
 const NOT_SENT = "Not sent. Kept as a draft";
@@ -82,6 +91,18 @@ const choice = (name: string, ...opts: string[]) =>
 const TRIP_PAGE = leafPage(
   "Trip",
   `<h1>Trip</h1>${choice("when", "June", "July")}${choice("where", "North", "South")}${choice("how", "Train", "Car")}`,
+);
+
+const BOARD_PAGE = leafPage(
+  "Jobs",
+  `<h1>Jobs</h1><lf-board id="jobs"><lf-column id="todo" label="To do"><lf-card id="heater" label="Heater"><p>Heater</p></lf-card><lf-card id="perch" label="Perch"><p>Perch</p></lf-card></lf-column><lf-column id="done" label="Done"></lf-column></lf-board>`,
+);
+
+const BADGES_PAGE = leafPage(
+  "Badges",
+  `<h1>Badges</h1><lf-group id="badges-q" label="Which badges?"><lf-playground id="badges"><form>
+<label><input type="checkbox" name="tests"> Tests</label>
+<button>Send my picks</button></form><p>Preview</p></lf-playground></lf-group>`,
 );
 
 async function withOutage(
@@ -156,6 +177,14 @@ const unanswered = (page: Page, count = 1) =>
     count,
   );
 const nothingKept = (page: Page) => unanswered(page, 0);
+
+async function toDone(page: Page, card: string) {
+  await page.locator(`#${card} .lf-grip`).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(`#done > #${card}`)).toBeVisible();
+}
 
 async function pick(page: Page, option: string) {
   await page.locator(`#${option}`).click();
@@ -379,6 +408,42 @@ test.describe(
           },
         ));
     }
+
+    test("sent words the log never took come back beside those saved after them", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(NOTED_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await user.newPage();
+        await page.addInitScript(ENDED);
+        await openPage(page, served.url);
+        await writeField(await pageComment(page), FIRST);
+        await storedDrafts(page);
+        await page.route("**/api/event", refuse);
+        await page.route("**/api/drafts*", refuse);
+        let saves = 0;
+        await page.route("**/api/draft", async (route) => {
+          await route.fetch();
+          await refuse(route);
+          saves += 1;
+        });
+        await page.keyboard.press(SEND);
+        const box = await pageComment(page);
+        await writeField(box, "Then");
+        await expect.poll(() => saves).toBe(1);
+        await writeField(box, SECOND);
+        await expect.poll(() => saves).toBeGreaterThan(1);
+        takeBrowserErrors(page);
+        await page.close();
+
+        const p = await openPage(await user.newPage(), served.url);
+        await nothingKept(p);
+        const [kept] = await draftTexts(p);
+        expect(kept).toContain(FIRST);
+        expect(kept).toContain(SECOND);
+      });
+    });
 
     test("refused comment says not sent once across reload", async ({
       page,
@@ -715,16 +780,84 @@ test.describe(
           await outage([page], () => pick(page, "north"));
           await leftBehind(user, port, "North");
           const reopened = await reopen();
-          await expectPanelSays(reopened, "Not sent: Chose “North”");
+          await expect(lost(reopened)).toContainText("Not sent: Chose “North”");
           await expect(reopened.locator("#north")).not.toHaveAttribute("selected", "");
           expect(await actsOf(served)).toEqual([]);
           await pick(reopened, "north");
-          await expectPanelSays(reopened, "Not sent", false);
+          await expect(lost(reopened)).toHaveCount(0);
           await roundTrip(reopened);
           expect(await actsOf(served)).toEqual(["action"]);
           await restarting(reopened, () => reopened.reload());
           await roundTrip(reopened);
           await expect(reopened.locator(".lf-live")).not.toContainText("Not sent");
+        },
+      ));
+
+    test("lost pick says which answer stands and goes to its question", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, baseUrl, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.baseUrl);
+          await sending(page, "the first pick", () => pick(page, "south"));
+          await outage([page], async () => {
+            await pick(page, "north");
+            await composeWith(page, "h1", FIRST);
+            await page.keyboard.press(SEND);
+            await unanswered(page);
+          });
+          await leftBehind(user, port, "North");
+          await served.publish(
+            2,
+            TRIP_PAGE.replace('label="Where?"', 'label="Which way?"'),
+            "renamed",
+          );
+          const p = await reopen(baseUrl());
+          await expect(lost(p)).toContainText("Not sent: Chose “North”");
+          await expect(p.locator("#south")).toHaveAttribute("selected", "");
+          await resized(p, 390, 400);
+          await lost(p).locator("span").first().click();
+          await expect(lost(p)).toHaveCount(0);
+          await expect(p.locator("#where")).toBeInViewport();
+          await (await panelControl(p, "errors")).click();
+          await expect(
+            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+          ).toHaveText([
+            "Not sent: Chose “North” in “Where?”. Claude still has “South”",
+          ]);
+          await p.locator(".lf-fp-close").click();
+          await pick(p, "north");
+          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+        },
+      ));
+
+    test("playground sent while server gone is named by its button", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        BADGES_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.url);
+          await outage([page], () =>
+            page.getByRole("button", { name: "Send my picks" }).click(),
+          );
+          await leftBehind(user, port, "Send my picks");
+          const reopened = await reopen();
+          await expect(lost(reopened)).toContainText(
+            "Not sent: Pressed “Send my picks” in “Which badges?”",
+          );
+          expect(await actsOf(served)).toEqual([]);
         },
       ));
 
@@ -742,12 +875,82 @@ test.describe(
         await leftBehind(user, port, "North");
         await user.unroute("**/api/event", refuse);
         const p = await openPage(await user.newPage(), served.url);
-        await expectPanelSays(p, "Not sent: Chose “North”");
+        await expect(lost(p)).toContainText("Not sent: Chose “North”");
         expect(await actsOf(served)).toEqual([]);
       });
     });
 
-    test("pick left with a comment waits in Errors menu until comment sends", ({
+    test("move left offline is named by its card until its place is taken", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        BOARD_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.url);
+          await page.keyboard.press(".");
+          await outage([page], () => toDone(page, "heater"));
+          await leftBehind(user, port, "Moved to Done");
+          const p = await reopen();
+          const words = "Not sent: “Heater” · Moved to Done";
+          await expect(lost(p)).toContainText(words);
+          await restarting(p, () => p.reload());
+          await expect(lost(p)).toContainText(words);
+          await toDone(p, "perch");
+          await roundTrip(p);
+          await expect(lost(p)).toContainText(words);
+          await toDone(p, "heater");
+          await expect(lost(p)).toHaveCount(0);
+        },
+      ));
+
+    test("acts lost in closed threads are named over a page comment and open them", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, baseUrl, outage, reopen }) => {
+          const settled = appendComment(served, "Is the harbour open?");
+          const asked = appendComment(served, "Can we sail?");
+          appendAgentReply(served, asked, "Shall I book?", {
+            markup: choice("book", "Yes", "No"),
+            question: true,
+          });
+          const page = await openPage(await user.newPage(), served.baseUrl);
+          await outage([page], async () => {
+            await openPanelThread(page, settled);
+            await page
+              .locator(".lf-fp-head")
+              .getByRole("button", { name: /resolve/i })
+              .first()
+              .click();
+            await openPanelThread(page, asked);
+            await pick(page, "yes");
+            await writeField(await pageComment(page), FIRST);
+            await unanswered(page);
+          });
+          await leftBehind(user, port, "Yes", 2);
+          const p = await reopen(baseUrl());
+          await expect(lost(p)).toContainText("Not sent: Chose “Yes”");
+          await lost(p).getByRole("button", { name: "Show" }).click();
+          await expect(p.locator("#yes")).toBeInViewport();
+          await expect(lost(p)).toContainText(/Not sent: Resolved/);
+          await lost(p).getByRole("button", { name: "Show" }).click();
+          await expect(lost(p)).toHaveCount(0);
+          await expect(p.locator(PANEL_THREAD)).toContainText("Is the harbour open?");
+        },
+      ));
+
+    test("pick left with a page comment is named over its words", ({
       browser,
       isolatedSession,
       serve,
@@ -767,14 +970,21 @@ test.describe(
           });
           await leftBehind(user, port, "North");
           const p = await reopen();
+          await expect(lost(p)).toContainText("Not sent: Chose “North” in “Where?”");
           await expect(await pageComment(p)).toHaveJSProperty("value", FIRST);
-          await expectErrorWaitsInMenu(p, "Not sent: Chose “North” in “Where?”");
+          await lost(p).getByRole("button", { name: "Show" }).click();
+          await expect(lost(p)).toHaveCount(0);
+          await expect(p.locator("#where")).toBeInViewport();
           await pageComment(p);
           await sending(p, "the comment", () => p.keyboard.press(SEND));
           expect(await commentsOf(served)).toEqual([FIRST]);
-          await expectPanelSays(p, "Not sent: Chose “North”");
+          await expectErrorWaitsInMenu(
+            p,
+            "Not sent: Chose “North” in “Where?”",
+            "Show",
+          );
           await pick(p, "north");
-          await expectPanelSays(p, "Not sent", false);
+          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
         },
       ));
 
@@ -800,7 +1010,7 @@ test.describe(
           );
           const p = await reopen(baseUrl());
           await expect(p.locator(".lf-live")).toHaveText(/^1 change since/);
-          await expectPanelSays(p, "Not sent: Chose “North”");
+          await expect(lost(p)).toContainText("Not sent: Chose “North”");
         },
       ));
 
@@ -835,9 +1045,9 @@ test.describe(
           });
           const p = await reopen();
           await expect(p.locator("#south")).toHaveAttribute("selected", "");
-          await expectPanelSays(p, "Not sent: Chose “Train” in “How?”");
+          await expect(lost(p)).toContainText("Not sent: Chose “Train” in “How?”");
           await pick(p, "train");
-          await expectPanelSays(p, "Not sent: Chose “July” in “When?”");
+          await expect(lost(p)).toContainText("Not sent: Chose “July” in “When?”");
           await (await panelControl(p, "errors")).click();
           await expect(
             p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
@@ -901,12 +1111,12 @@ test.describe(
           if (!late) await land();
           await restarting(page, () => page.reload());
           if (late) {
-            await expectPanelSays(page, "Not sent: Chose “North”");
+            await expect(lost(page)).toContainText("Not sent: Chose “North”");
             await land();
           }
           await expect(page.locator("#north")).toHaveAttribute("selected", "");
           await told(page);
-          await expectPanelSays(page, "Not sent", false);
+          await expect(lost(page)).toHaveCount(0);
           if (!late)
             await expect(page.locator(".lf-live")).not.toContainText("Not sent");
           expect(await actsOf(served)).toEqual(["action"]);

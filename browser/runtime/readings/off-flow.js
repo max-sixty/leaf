@@ -37,17 +37,17 @@
    transparent rows round the one field it paints; the box the user sees is the
    surface itself otherwise.
 
-   Each asks what the browser asks of an ordinary control: whether the window shows all of
-   it. The floating panel's box doesn't count: a surface may stand over its row, and a
-   scroll would take the page from under the user to clear a few pixels of it. A surface
+   Each asks what the browser asks of an ordinary control: whether the user sees all of
+   it (dom/geometry.js, `seenRect`), clear of the room the floating panel takes. A surface
    whose size has changed since its placement stood it measures where the layout that
    resized it left it, which can reach past the window, as a card held by its foot does
    when a send adds a turn near the window's head. It
    answers with the landing of the placement that stands it (`standing`), and is
-   judged then, unless it closed instead. What a scroller inside the surface hides is
-   the browser's to reveal, so the control is measured within the surface's own box. One
-   in a popover opened from the surface, as the comment box's other responses are, stands
-   past that box, so it is measured by itself.
+   judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
+   altogether. What a scroller inside the surface hides is the browser's to reveal, so
+   the control is measured within the surface's own box. One in a popover opened from the
+   surface, as the comment box's other responses are, stands past that box, so it is
+   measured by itself.
 
    A surface hears no keys of its own. A key reaches it only as what the keyboard makes
    of it, so a page key such as `g` or `j` acts around a surface the user is still
@@ -59,7 +59,7 @@ import { coarsePointer } from "../base/pointer.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { layoutWindow, visibleWindow } from "../dom/geometry.js";
+import { layoutWindow, seenRect } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -87,11 +87,12 @@ const cutFrom = (box     , surface         ) => {
   const bounds = surface.getBoundingClientRect();
   const top = Math.max(box.top, bounds.top);
   const bottom = Math.min(box.bottom, bounds.bottom);
-  const seen = visibleWindow();
-  const foot = seen.offsetTop + seen.height;
-  if (bottom <= Math.max(top, seen.offsetTop) || top >= foot) return null;
-  if (bottom > foot + 1) return bottom - foot;
-  return top < seen.offsetTop - 1 ? top - seen.offsetTop : 0;
+  const { left, right } = box;
+  const seen =
+    bottom > top && seenRect(surface, new Map(), { left, right, top, bottom });
+  if (!seen) return null;
+  if (bottom > seen.bottom + 1) return bottom - seen.bottom;
+  return top < seen.top - 1 ? top - seen.top : 0;
 };
 
 function follow(
@@ -191,8 +192,9 @@ function caretIn(box         ) {
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
- *  the window, or when a phone is turned. A box in the page's flow can reach past the
- *  keyboard, as a file or a draft does, so there it is the caret that is revealed. */
+ *  the window or covered by the floating panel, or when a phone is turned. A box in the
+ *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
+ *  caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;

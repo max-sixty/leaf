@@ -121,9 +121,8 @@
  *   widened alike, which the user chose over Close in the row, which takes room from the
  *   field at rest; only a search's or a mode's ✕ stands there then (**The row**). The
  *   panel stands on the window's foot, so a view grows and shrinks from its top edge, and
- *   its head line moves with it (a thread about something low in the window stands at the
- *   top instead, and grows down; thread-place.js): news, such as an answer growing a
- *   thread, carries the thread's presses up with its name. A press on the head line that grows the view holds
+ *   its head line moves with it: news, such as an answer growing a thread, carries the
+ *   thread's presses up with its name. A press on the head line that grows the view holds
  *   its height as it acts, so the presses there stay under the pointer for the next
  *   press, as a press in the view holds it (`judgePress`); Resolve, which takes the
  *   thread away, opens the next one at its own height (`resolveLanding`). It lasts while
@@ -131,9 +130,10 @@
  *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a place
  *   on the page it would stand over once landed (`clearFor`) puts it away. In a thread,
  *   the first Escape leaves its reply field since the caret is the innermost thing open,
- *   and the second puts the view away; an `q` walk from a thread's view also clears it to
- *   show the next stop. One Escape puts away a thread opened over a list, such as Threads
- *   or Questions, as it does any other view; Back returns to that list, as the ‹ does.
+ *   and the second puts the view away. A `q` walk on to a stop the view leaves in sight
+ *   keeps it open, which the user chose. One Escape puts away a thread opened over a list,
+ *   such as Threads or Questions, as it does any other view; Back returns to that list, as
+ *   the ‹ does.
  *   The user chose this over Escape stepping back to Threads at the thread's row, with a
  *   second Escape putting the list away. A thread's view also goes when a route, such as
  *   the `t` walk, opens a thread's card on the page or takes the user into a comment's
@@ -283,7 +283,7 @@ import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
+import { drawn } from "../dom/focus-targets.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -358,6 +358,7 @@ import {
   ShowItem,
   ShowNews,
   ShowThreadOnPage,
+  StepThread,
   ToggleGroup,
   UndoAnswer,
 } from "./presses.js";
@@ -373,11 +374,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import {
-  agentLayout,
-  chosenGrouping,
-
-} from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 
 
 
@@ -397,9 +394,10 @@ import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
-  getLastLocation,
+  lastPlace,
   onCurrentLocation,
   PRESS_FOCUSES,
+  documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
@@ -409,9 +407,6 @@ import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
-
-
 
 
 
@@ -477,7 +472,6 @@ function panelCore({
   registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
-  questions,
   withdraw,
   threadOpening,
   showElement,
@@ -499,13 +493,11 @@ function panelCore({
   const workLists = createWorkLists({
     workListActions,
     withdraw,
-    questions,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     threadActions,
     resumeDraft,
-    questionLeads: questions.leads,
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
@@ -767,7 +759,7 @@ function panelCore({
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
-  const keys = createPanelKeys(leaf, workLists, questions);
+  const keys = createPanelKeys(leaf, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.
@@ -893,7 +885,7 @@ function panelCore({
       // moves and judges the press in the view the draw shows (box-motion.js), and a card
       // On opened in a draw of a new reading fits (work-lists.js, `fitter`).
       after() {
-        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
+        const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
         void keep?.(
@@ -936,6 +928,13 @@ function panelCore({
         ),
         ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
         ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),
+        StepThread.toLayer(
+          Effect.gen(function* () {
+            const registry = yield* AtomRegistry.AtomRegistry;
+            return ({ delta }) =>
+              Effect.sync(() => thread.stepThread(delta, (atom) => registry.get(atom)));
+          }),
+        ),
         LandOnReply.toLayer(() => Effect.sync(thread.replySent)),
         ResumeDraft.toLayer(({ context }) =>
           Effect.sync(() => threads.resume(context)),
@@ -980,7 +979,7 @@ function panelCore({
     // Leaf icon, and nothing while a search's own ✕ stands there (`modeOwnsExit`). Read
     // from the dispatcher, as `modeSays` is, so it answers in the task that arms a mode,
     // before the row draws it. Go-to, itself a mode, leaves these controls out of its
-    // map (page-keys/go-to-sequence.js), since each would only end it.
+    // map (page-keys/go-to-targets.ts), since each would only end it.
     heldByMode: (element         ) =>
       modeSays(readAtom) !== null &&
       modeOwnsExit(panelSearch()) &&

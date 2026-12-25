@@ -15,11 +15,15 @@
 
       /* The stage holds the totals and one pair per alert: its evidence, and beside it
          the controls that change only that alert. */
-      /* The budget and the send stay in view while the reader works down the alerts. */
       #alert-playground details {
         margin-block-start: var(--lf-sp-4);
       }
 
+      .alert-sticky {
+        display: contents;
+      }
+
+      /* The budget and the send stay in view while the reader works down the alerts. */
       .alert-bar {
         position: sticky;
         top: var(--lf-top);
@@ -28,7 +32,6 @@
         flex-wrap: wrap;
         align-items: end;
         gap: var(--lf-sp-3);
-        margin-block-end: var(--lf-sp-4);
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-border);
         border-radius: var(--lf-r);
@@ -133,15 +136,26 @@
         margin-inline-start: calc(-1 * var(--lf-sp-1));
       }
 
-      @container alert-board (width >= 40rem) {
-        /* Where the totals fit in a band, they stay in view while the user works
-           down the alerts. */
-        .alert-totals {
-          position: sticky;
-          top: var(--lf-top);
-          z-index: 1;
-        }
+      @media screen and (height >= 30rem) {
+        @container alert-board (width >= 40rem) {
+          /* Where the bar and totals fit in one sticky band, they travel together so
+             the bar never covers the live counts. */
+          .alert-sticky {
+            position: sticky;
+            top: var(--lf-top);
+            z-index: 2;
+            display: grid;
+            gap: var(--lf-sp-4);
+            background: var(--lf-paper);
+          }
 
+          .alert-bar {
+            position: static;
+          }
+        }
+      }
+
+      @container alert-board (width >= 40rem) {
         .alert-pair {
           grid-template-columns: minmax(0, 3fr) minmax(12rem, 2fr);
           gap: var(--lf-sp-3);
@@ -308,48 +322,59 @@
         </p>
         <lf-playground id="alert-playground">
           <form data-width="available">
-            <aside class="alert-bar">
-              <label id="alert-budget"
-                >On-call page budget, per 30 days
-                <input type="range" name="budget" min="0" max="30" value="10"
-              /></label>
-              <label id="finance-counts"
-                ><input type="checkbox" name="finance-counts" role="switch" /> Count
-                finance-ops pages in the budget</label
-              >
-              <button>Apply these settings</button>
-              <button type="reset">Reset</button>
-            </aside>
             <div id="alert-board">
-              <dl
-                class="alert-totals"
-                aria-label="Last 30 days with these settings"
-                aria-live="polite"
-              >
-                <div class="alert-total" id="alert-total-oncall" data-total="oncall">
-                  <dt>Pages toward budget</dt>
-                  <dd>
-                    Proposed <strong></strong> of <output for="budget">10</output><br />
-                    Existing 37
-                  </dd>
-                </div>
-                <div class="alert-total" id="alert-total-false" data-total="false">
-                  <dt>False pages toward budget</dt>
-                  <dd>Proposed <strong></strong><br />Existing 31</dd>
-                </div>
-                <div class="alert-total" id="alert-total-finance" data-total="finance">
-                  <dt>Finance-ops pages</dt>
-                  <dd>Proposed <strong></strong><br />Existing 0</dd>
-                </div>
-                <div class="alert-total" id="alert-total-tickets" data-total="tickets">
-                  <dt>Tickets</dt>
-                  <dd>Proposed <strong></strong><br />Existing 4</dd>
-                </div>
-                <div class="alert-total" id="alert-total-missed" data-total="missed">
-                  <dt>Real incidents missed</dt>
-                  <dd>Proposed <strong></strong><br />Existing 2</dd>
-                </div>
-              </dl>
+              <div class="alert-sticky">
+                <aside class="alert-bar">
+                  <label id="alert-budget"
+                    >On-call page budget, per 30 days
+                    <input type="range" name="budget" min="0" max="30" value="10"
+                  /></label>
+                  <label id="finance-counts"
+                    ><input type="checkbox" name="finance-counts" role="switch" /> Count
+                    finance-ops pages in the budget</label
+                  >
+                  <button>Apply these settings</button>
+                  <button type="reset">Reset</button>
+                </aside>
+                <dl
+                  class="alert-totals"
+                  aria-label="Last 30 days with these settings"
+                  aria-live="polite"
+                >
+                  <div class="alert-total" id="alert-total-oncall" data-total="oncall">
+                    <dt>Pages toward budget</dt>
+                    <dd>
+                      Proposed <strong></strong> of <output for="budget">10</output
+                      ><br />
+                      Existing 37
+                    </dd>
+                  </div>
+                  <div class="alert-total" id="alert-total-false" data-total="false">
+                    <dt>False pages toward budget</dt>
+                    <dd>Proposed <strong></strong><br />Existing 31</dd>
+                  </div>
+                  <div
+                    class="alert-total"
+                    id="alert-total-finance"
+                    data-total="finance"
+                  >
+                    <dt>Finance-ops pages</dt>
+                    <dd>Proposed <strong></strong><br />Existing 0</dd>
+                  </div>
+                  <div
+                    class="alert-total"
+                    id="alert-total-tickets"
+                    data-total="tickets"
+                  >
+                    <dt>Tickets</dt>
+                    <dd>Proposed <strong></strong><br />Existing 4</dd>
+                  </div>
+                  <div class="alert-total" id="alert-total-missed" data-total="missed">
+                    <dt>Real incidents missed</dt>
+                    <dd>Proposed <strong></strong><br />Existing 2</dd>
+                  </div>
+                </dl>
+              </div>
               <div class="alert-pair" id="alert-rate" data-alert="rate">
                 <article class="alert-evidence" id="alert-rate-evidence">
                   <hgroup class="alert-head">
@@ -845,7 +870,7 @@
           </form>
           <details>
             <summary>Instruction to agent</summary>
-            <lf-playground-output id="alert-instruction">
+            <output name="summary" id="alert-instruction">
               Apply these settings to payments-api's alerts in the monitoring config:
               payments-5xx-rate over <output for="rate-threshold"></output>, route
               <output for="rate-route"></output>; payments-p99-latency over
@@ -863,7 +888,7 @@
               payments on-call to <output for="budget"></output> pages per 30 days, with
               counting finance-ops pages set to <output for="finance-counts"></output>,
               and show me the config diff.
-            </lf-playground-output>
+            </output>
           </details>
         </lf-playground>
       </lf-group>

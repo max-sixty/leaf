@@ -114,11 +114,10 @@ function currentLocationQuestion(get          , held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as a work-list card, a
-  // margin entry, a thread's view or a control on a widget in its reply does. A widget
-  // host can be the document's retargeted focus without being the question itself;
-  // treating that as an arrival would make an ordinary click on a chosen option steal the
-  // option's own semantics.
+  // question element, or chrome that stands for it from outside it, as a work-list card or
+  // a margin entry does. A widget host can be the document's retargeted focus without
+  // being the question itself; treating that as an arrival would make an ordinary click on
+  // a chosen option steal the option's own semantics.
   const item = questionNode(record, scopeFor(held), get);
   return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
     ? record
@@ -400,7 +399,8 @@ export function createQuestionView({
   // clear of the window's head too.
   // When a widget hands focus to a question inside itself (`within`, as a deck or
   // wizard advancing in place does), the user is already working in that container:
-  // keep the page still while the question's start stands inside the visible band
+  // the arrival takes no departure (records/history.js, `prepareNavigationStep`), and
+  // the page keeps still while the question's start stands inside the visible band
   // rather than pulling a taller card's bottom above the floating panel.
   function alreadyArrived(
     region         ,
@@ -548,7 +548,7 @@ export function createQuestionView({
               : [],
         };
       },
-      { intent: mayArrive, departure },
+      { intent: mayArrive, departure: within ? null : departure },
     );
     return arrived;
   }

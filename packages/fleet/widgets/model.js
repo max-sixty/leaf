@@ -18,14 +18,14 @@
  * each of those groups (`agentOrder`, from the `fleet-order` data that
  * `scripts/order.py` writes); a page no session holds keeps Fleet's own order. One move
  * rule covers both: a change of an existing entry's band or `idle`, like a new order,
- * applies whenever the reader's pointer and focus are outside the sidebar, and while
- * either is in it the move is held (`syncRailOrder`'s `held`) until they leave or look
- * away (`lf-fleet.ts`). An entry held above its own band draws a muted title
- * (`isHeld`), and one held in a folded band draws its row under that band's heading
- * (`drawn`), since the fold would hide a session that has come to need the user. A new
- * entry is the exception: it places at once, at the end of its group
- * until the agent ranks it, since holding it would hide it. A filter shows the entries
- * it matches in that same order.
+ * applies whenever the reader is outside the sidebar, and while their pointer or focus
+ * is in it, or it stands open over the page as on a phone, the move is held
+ * (`syncRailOrder`'s `held`) until they leave or look away (`lf-fleet.ts`). An entry
+ * held above its own band draws a muted title (`isHeld`), and one held in a folded band
+ * draws its row under that band's heading (`drawn`), since the fold would hide a
+ * session that has come to need the user. A new entry is the exception: it places at
+ * once, at the end of its group until the agent ranks it, since holding it would hide
+ * it. A filter shows the entries it matches in that same order.
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
@@ -48,9 +48,11 @@
  *
  * A page's row ends in the Questions count and unread blue dot of the page's own Leaf icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
- * row. Either can show without the other. Fleet adds two marks of its own
+ * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
- * terminal, and a soft green tint on the count while the entry's lead page is running.
+ * terminal. That a session is working is said by the turning ring before its name alone,
+ * and the count looks the same either way (the maintainer's pick, 24 Dec 2026, over a
+ * paler count).
  * A number that counted unread threads whenever nothing waited on the user would keep
  * its figure, with a new meaning, after the user answered the page's last question.
  * Unread threads also put a row in the Needs attention band (`urgencyRank`).
@@ -65,8 +67,9 @@
  * while the reader is in the sidebar, those in Needs attention are the ones that stood
  * there as they entered, so a request they make then stays where it was drawn. A
  * request about a page or session listed in the rail (`about`) shows where the user
- * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
- * than push down the list they are working through. */
+ * pressed for it, and so does its answer (`lf-fleet.ts`), so its row joins once they
+ * leave the sidebar rather than push down the list they are working through
+ * (`requestJoins`). */
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -684,6 +687,13 @@ const compareEntries = (a           , b           ) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
+/** Whether a request's own row stands in the rail: at once, unless it is about a listed
+ *  page or session and came after the reader entered the sidebar (`held`). */
+export const requestJoins = (
+  { id, about }              ,
+  held                                          ,
+) => !held || about === null || Object.hasOwn(held, id);
+
 export function buildRailSections(
   entries                      ,
   options
@@ -709,9 +719,8 @@ export function buildRailSections(
 )                         {
   const { heldRequests } = options;
   const filtered = filterEntries(entries, options.search);
-  const requests = filterRequests(options.requests, options.search).filter(
-    ({ id, about }) =>
-      !heldRequests || about === null || Object.hasOwn(heldRequests, id),
+  const requests = filterRequests(options.requests, options.search).filter((request) =>
+    requestJoins(request, heldRequests),
   );
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
@@ -964,10 +973,7 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }              ) => failed || onUser;
 
 /** What waits on the user from a page's row, per the header's mark rules. */
-export function priorityCounters(
-  page           ,
-  lead           ,
-)                             {
+export function priorityCounters(page           )                             {
   const counters                    = [];
   if (isTerminalBlocked(page)) {
     counters.push({
@@ -979,7 +985,7 @@ export function priorityCounters(
   const count = page.questions.length;
   if (count > 0) {
     counters.push({
-      kind: lead.standing.mark === "running" ? "questions-running" : "questions",
+      kind: "questions",
       text: String(count),
       title: counted(count, "question"),
     });
@@ -1051,12 +1057,19 @@ export function pageMetaParts(page           )                    {
   return parts;
 }
 
-/** The line a row's tooltip adds to its title: where the page is and what waits on the
- *  user there. The view ends it with the page's live age. */
+/** What a row's tooltip says of where its page is, and the word for its turning ring. */
+export const rowPlaceParts = (page           )                    =>
+  page.standing.mark === "running"
+    ? [...pageMetaParts(page), "Working"]
+    : pageMetaParts(page);
+
+/** The line a page's row's tooltip adds to its title: where the page is and what waits on
+ *  the user there. The view ends it with the page's live age. */
 export function rowTooltipDetail(page           )         {
-  const meta = [...pageMetaParts(page)];
-  if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
-  if (page.questions.length > 0) meta.push(counted(page.questions.length, "question"));
+  const meta = [
+    ...rowPlaceParts(page),
+    ...priorityCounters(page).map(({ title }) => title),
+  ];
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
   return meta.join(" · ");
 }

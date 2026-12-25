@@ -1,0 +1,1144 @@
+/* A codebase as cloth, on the pale green of the paper that programs used to be printed on.
+   Everything of ours is set in one programmers' face, drawn narrow. What a changelog says
+   is set as a book would set it, so the outside never looks like code of ours. Red is a
+   break and nothing else. Blue is a change that lands on a line of ours. */
+
+@font-face {
+  font-family: "Loom Code";
+  src: url("/page/fonts/code.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: block;
+}
+@font-face {
+  font-family: "Loom Said";
+  src: url("/page/fonts/said.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#e4ede2, #0c1815);
+  --lf-ink: light-dark(#0f241d, #dcebe0);
+  --lf-accent: light-dark(#1746b8, #93b7ff);
+  --lf-mono:
+    "Loom Code", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --lf-sans: var(--lf-mono);
+  --lf-r: 0px;
+  --said: "Loom Said", Charter, "Bitstream Charter", Cambria, Georgia, serif;
+  --soft: light-dark(#4b6157, #92a89c);
+  --line: light-dark(#bfcfc0, #29403a);
+  --sheet: light-dark(#f8fbf6, #13231f);
+  --bad: light-dark(#c4210f, #ff7f66);
+  --touch: light-dark(#1746b8, #86adff);
+  --bad-wash: light-dark(#fbe1da, #45211b);
+  --touch-wash: light-dark(#dde7fb, #1a3051);
+  --row: 22px;
+}
+/* Leaf's quietest words would read under 4.5:1 in this ink. */
+[part~="panel"],
+[part~="comment-box"] {
+  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
+}
+body {
+  margin: 0;
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+  font: 400 12px/1.5 var(--lf-mono);
+  font-stretch: 75%;
+  -webkit-text-size-adjust: 100%;
+}
+#loom {
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+#updates {
+  display: block;
+}
+#updates :is(h1, h2, h3, p, ul, pre, figure, blockquote) {
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
+}
+#updates blockquote {
+  border: 0;
+  background: none;
+}
+#updates :is(h2, h3, summary) {
+  font-size: 12.5px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+#updates summary {
+  font-weight: 400;
+}
+#updates code {
+  font: inherit;
+  font-family: var(--lf-mono);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+}
+#updates label {
+  font: inherit;
+}
+#updates ul {
+  list-style: none;
+}
+#updates button {
+  font: inherit;
+  color: inherit;
+}
+#updates :is(.name, .spot, .close, .word, .hand, .go) {
+  appearance: none;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* ---- Head ---- */
+#updates .head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 20px;
+  padding: 20px 0 16px;
+}
+#updates .head h1 {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+#updates .asof {
+  color: var(--soft);
+}
+#updates .lede {
+  grid-column: 1 / -1;
+  order: 1;
+  font-size: 23px;
+  line-height: 1.35;
+  letter-spacing: -0.03em;
+}
+#updates .finding {
+  display: inline-block;
+}
+#updates .lede :is(.bad, .touch) {
+  font-weight: 600;
+}
+#updates .lede .bad {
+  color: var(--bad);
+}
+#updates .lede .touch {
+  color: var(--touch);
+}
+#updates .last {
+  position: relative;
+}
+#updates .last .word::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 7px;
+  margin-right: 7px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+#updates .last .word[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+#updates .last ul {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(560px, 86vw);
+  padding: 16px 18px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px light-dark(rgb(20 35 50 / 0.14), rgb(0 0 0 / 0.5));
+}
+#updates .last li {
+  padding-left: 72px;
+  margin-bottom: 12px;
+}
+#updates .last li:last-child {
+  margin: 0;
+}
+#updates .last .when {
+  float: left;
+  margin-left: -72px;
+  color: var(--soft);
+}
+#updates .last .back a {
+  color: var(--bad);
+}
+#updates .last p {
+  color: var(--soft);
+}
+
+/* ---- The field ---- */
+#updates .field {
+  --lf-bottom: 50px;
+}
+#updates .ordering .field {
+  --lf-bottom: calc(62vh + 90px);
+}
+#updates .field {
+  position: relative;
+  display: grid;
+  grid-template-columns: 752px minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 640px;
+}
+#updates .out {
+  position: relative;
+  z-index: 4;
+  pointer-events: none;
+  min-width: 0;
+}
+#updates .list {
+  margin-bottom: 14px;
+}
+#updates .list h2 {
+  display: flex;
+  line-height: var(--row);
+  font-weight: 700;
+}
+#updates .list h2 .where {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 120px;
+  margin-right: 12px;
+  color: var(--lf-ink);
+  font-weight: 400;
+  font-size: 11px;
+  text-align: center;
+}
+#updates .where i {
+  font-style: normal;
+}
+#updates .breaks h2 {
+  color: var(--bad);
+}
+#updates .touches h2 {
+  color: var(--touch);
+}
+#updates .row {
+  pointer-events: auto;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  height: var(--row);
+  align-items: center;
+}
+/* Three places and what stands in one of them: it is pressed, or dragged down. */
+#updates .slots {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 120px;
+  height: 100%;
+  margin-right: 12px;
+  touch-action: none;
+  cursor: pointer;
+}
+#updates .slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+#updates .slot::after {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  border: solid var(--line);
+  border-width: 1px 0 1px 1px;
+}
+#updates .slot:last-child::after {
+  border-right-width: 1px;
+}
+#updates .slot:hover::after {
+  background: color-mix(in srgb, var(--lf-ink), transparent 88%);
+}
+#updates .slot.here::after {
+  background: var(--lf-ink);
+  border-color: var(--lf-ink);
+}
+#updates .slot.here.fix::after {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--lf-ink);
+}
+#updates .slot.here.wait::after {
+  background: color-mix(in srgb, var(--lf-ink), transparent 72%);
+  border-color: color-mix(in srgb, var(--lf-ink), transparent 50%);
+}
+#updates .name {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  height: 100%;
+  min-width: 0;
+  /* Above the foot, when the keyboard comes to it. */
+  scroll-margin-block: 24px calc(var(--lf-bottom, 50px) + 12px);
+  /* Room for the mark of a comment on it. */
+  padding-right: 40px;
+  /* A thread passes under a name without crossing its letters. */
+  text-shadow:
+    0 0 2px var(--lf-ground),
+    0 0 2px var(--lf-ground),
+    0 0 3px var(--lf-ground),
+    0 0 3px var(--lf-ground),
+    0 0 4px var(--lf-ground);
+  justify-content: flex-start;
+  white-space: nowrap;
+  text-align: left;
+}
+#updates .name > span {
+  line-height: var(--row);
+}
+#updates .pack {
+  flex: none;
+  width: 224px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#updates .pack i {
+  font-style: normal;
+  color: var(--soft);
+}
+#updates .ver {
+  order: 1;
+  flex: none;
+  width: 72px;
+  letter-spacing: -0.05em;
+  color: var(--soft);
+  font-size: 11px;
+}
+#updates .why {
+  order: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#updates .lands {
+  display: none;
+}
+#updates .breaks .pack {
+  font-weight: 700;
+}
+#updates .name:hover .pack,
+#updates .sel .pack {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#updates :is(.clear, .unread) .rows,
+#updates .why.was {
+  color: var(--soft);
+}
+
+/* The new version has a column of its own, where there is room for one. */
+#updates .was i {
+  display: none;
+  font-style: normal;
+}
+
+/* ---- The cloth ---- */
+#updates .cloth {
+  position: relative;
+  /* Over the threads, so that one passes under the files it doesn’t end in. */
+  z-index: 3;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: clamp(480px, 100vh - 192px, 1100px);
+  padding-left: 46px;
+}
+#updates .parts {
+  position: relative;
+  height: 22px;
+  color: var(--soft);
+}
+#updates .parts span {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 11px;
+}
+#updates .weave {
+  position: relative;
+  flex: 1;
+}
+#updates .weave canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--lf-ink);
+  /* The ground it paints under a touched file. */
+  border: 0 solid var(--sheet);
+}
+/* A touched file, pressed anywhere, opens what touches it. */
+#updates .block {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+#updates .spot {
+  position: absolute;
+  z-index: 3;
+  height: 5px;
+  margin-top: -2.5px;
+  background: var(--touch);
+}
+#updates .spot::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+#updates .spot.breaks {
+  background: var(--bad);
+  z-index: 4;
+}
+#updates .spot.off {
+  opacity: 0.2;
+}
+#updates .tag {
+  position: absolute;
+  z-index: 5;
+  transform: translate(4px, -50%);
+  padding: 0 5px;
+  background: var(--lf-ground);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+#updates .tag i {
+  font-style: normal;
+  color: var(--soft);
+}
+#updates .tag:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#updates .aiming .tag:not(.on) {
+  opacity: 0;
+}
+#updates .tag.on {
+  z-index: 6;
+  font-weight: 700;
+}
+
+/* ---- The threads ---- */
+#updates .threads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+#updates .opened .threads {
+  z-index: 5;
+}
+#updates .threads path {
+  fill: none;
+  stroke-width: 1.1;
+  transition: opacity 0.12s;
+}
+#updates .t.touches {
+  stroke: var(--touch);
+  opacity: 0.6;
+}
+#updates .t.breaks {
+  stroke: var(--bad);
+  stroke-width: 1.6;
+}
+#updates .t.on {
+  opacity: 1;
+  stroke-width: 2;
+}
+#updates .t.off {
+  opacity: 0.06;
+}
+@media (prefers-reduced-motion: reduce) {
+  #updates .threads path {
+    transition: none;
+  }
+}
+
+/* ---- One package ---- */
+#updates .opened .field {
+  grid-template-columns: 476px minmax(0, 1fr);
+}
+#updates .opened .why {
+  display: none;
+}
+#updates .opened .clear .rows {
+  columns: 1;
+}
+#updates .pane {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: start;
+  box-sizing: border-box;
+  max-height: calc(100vh - 62px);
+  overflow: auto;
+  --lf-holds-height: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  margin-left: 40px;
+  /* The foot lies over its end until the page is scrolled down to it. */
+  padding: 18px 26px 130px;
+  background: var(--sheet);
+  --lf-ground: var(--sheet);
+}
+#updates .pane .title {
+  display: flex;
+  justify-content: space-between;
+}
+#updates .pane h2 {
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+#updates .close {
+  width: 28px;
+  height: 28px;
+}
+#updates .close-mark {
+  width: 16px;
+  height: 16px;
+}
+#updates .members {
+  color: var(--soft);
+}
+#updates .members b {
+  display: inline-block;
+  min-width: 230px;
+  color: var(--lf-ink);
+}
+#updates .members .soft {
+  margin-left: 14px;
+}
+#updates .together {
+  margin-top: 8px;
+  max-width: 76ch;
+}
+#updates .places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  align-items: center;
+  margin: 14px 0 18px;
+}
+#updates .choose {
+  display: flex;
+  border: 1px solid var(--line);
+}
+#updates .choose label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 10px;
+  cursor: pointer;
+  color: var(--soft);
+}
+#updates .choose label + label {
+  border-left: 1px solid var(--line);
+}
+#updates .choose .on {
+  background: var(--lf-ink);
+  color: var(--lf-ground);
+}
+#updates .choose input {
+  position: absolute;
+  opacity: 0;
+}
+#updates .choose label:has(:focus-visible) {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: 2px;
+}
+#updates .slot-mark {
+  flex: none;
+  width: 18px;
+  height: 11px;
+  background: currentColor;
+}
+#updates .slot-mark.fix {
+  background: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+#updates .slot-mark.wait {
+  opacity: 0.35;
+}
+#updates .until {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+#updates .until label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 18px;
+  color: var(--soft);
+}
+#updates .until label > span {
+  padding: 4px 0;
+}
+#updates .because {
+  flex: 1 1 320px;
+}
+#updates .until :is(input, textarea) {
+  font: inherit;
+  color: var(--lf-ink);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+  min-height: 27px;
+  box-sizing: border-box;
+  line-height: 18px;
+  border-radius: 0;
+}
+#updates .until input {
+  height: 27px;
+}
+#updates .because textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  field-sizing: content;
+}
+#updates .steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+  gap: 0 24px;
+}
+#updates .steps li {
+  display: flex;
+  gap: 8px;
+  letter-spacing: -0.03em;
+  line-height: 1.7;
+  border-top: 1px solid var(--line);
+}
+#updates .steps :is(.what, .secs) {
+  white-space: nowrap;
+}
+#updates .steps .how {
+  color: var(--soft);
+}
+#updates .steps .secs {
+  margin-left: auto;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+#updates .steps .bad,
+#updates .steps .bad .how {
+  color: var(--bad);
+  font-weight: 600;
+}
+#updates .sum .bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+#updates .trial h3 {
+  margin: 10px 0 4px;
+}
+#updates pre {
+  font: 400 11.5px/1.65 var(--lf-mono);
+  font-stretch: 75%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+#updates .error {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  background: var(--bad-wash);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#updates .matters {
+  margin-top: 26px;
+  display: grid;
+  gap: 26px;
+}
+#updates .matter {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 60px;
+  align-items: start;
+}
+#updates :is(blockquote, .t) code {
+  font-size: 0.8em;
+}
+#updates .pane blockquote {
+  color: var(--lf-ink);
+  font: 400 16px/1.45 var(--said);
+  text-wrap: pretty;
+}
+#updates .says {
+  margin-top: 6px;
+  color: var(--soft);
+}
+#updates .matter .src {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 6px;
+}
+#updates .word {
+  color: var(--soft);
+  white-space: nowrap;
+}
+#updates .word:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#updates .matter.off blockquote,
+#updates .matter.off .says {
+  text-decoration: line-through;
+  color: var(--soft);
+}
+#updates .ours {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+#updates .code {
+  min-width: 0;
+}
+#updates .code figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  font-size: 11.5px;
+}
+#updates .code figcaption a {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+#updates .code .test {
+  color: var(--soft);
+}
+#updates .untested {
+  font-weight: 600;
+}
+#updates .code .l {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+#updates .code .l i {
+  display: inline-block;
+  width: 5ch;
+  margin-right: 2ch;
+  text-align: right;
+  font-style: normal;
+  color: var(--soft);
+  user-select: none;
+}
+#updates .code .hit {
+  background: var(--touch-wash);
+}
+#updates .matter.breaks .code .hit {
+  background: var(--bad-wash);
+}
+#updates .mend {
+  margin-top: 30px;
+}
+#updates :is(.mend, .trial) h3 {
+  font-weight: 600;
+}
+#updates .mend p {
+  max-width: 76ch;
+}
+#updates .proof {
+  margin: 14px 0;
+  display: grid;
+  gap: 10px;
+}
+#updates .proof li li {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+#updates .diff {
+  margin: 10px 0 14px;
+}
+#updates .diff .l {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  color: var(--soft);
+}
+#updates .diff .add {
+  color: var(--lf-ink);
+  background: var(--touch-wash);
+}
+#updates .diff .cut {
+  color: var(--soft);
+}
+#updates .diff .file {
+  color: var(--lf-ink);
+}
+#updates .size {
+  margin-top: 12px;
+  color: var(--soft);
+}
+#updates .none {
+  margin-top: 22px;
+  color: var(--soft);
+  max-width: 76ch;
+}
+#updates .rest {
+  margin-top: 24px;
+}
+#updates .rest summary {
+  cursor: pointer;
+  color: var(--soft);
+}
+#updates .rest li {
+  display: grid;
+  grid-template-columns: minmax(74px, max-content) minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+#updates .rest ul {
+  margin: 10px 0;
+}
+#updates .rest .v {
+  color: var(--soft);
+}
+#updates .rest .t {
+  font: 400 15px/1.4 var(--said);
+  overflow-wrap: anywhere;
+}
+
+/* ---- The foot ---- */
+#updates .foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 7;
+  margin: 0 -28px;
+  background: var(--lf-ground);
+  border-top: 1px solid var(--lf-ink);
+}
+#updates .bar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 9px 92px 9px 28px;
+}
+#updates .sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  font-size: 14px;
+}
+#updates .sum li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#updates .sum b {
+  font-weight: 700;
+}
+#updates .sums {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+#updates .sums div {
+  display: flex;
+  gap: 10px;
+}
+#updates .sums dt {
+  width: 62px;
+  text-align: right;
+  font-weight: 700;
+}
+#updates .sums dd {
+  margin: 0;
+  width: 30ch;
+  color: var(--soft);
+}
+#updates .hand,
+#updates .go {
+  flex: none;
+  margin-left: auto;
+  padding: 7px 16px;
+  background: var(--lf-ink);
+  color: var(--lf-ground);
+}
+#updates .order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 28px;
+  max-height: 62vh;
+  overflow: auto;
+  --lf-holds-height: 1;
+  padding: 18px 92px 18px 28px;
+  border-bottom: 1px solid var(--line);
+}
+#updates .order .words p {
+  max-width: 92ch;
+  margin-top: 12px;
+}
+#updates .order .words > :first-child {
+  margin-top: 0;
+}
+#updates .order .words ul {
+  margin: 4px 0 0 2ch;
+  max-width: 96ch;
+}
+#updates .order .words .many {
+  columns: 3 300px;
+  max-width: none;
+}
+#updates .order li {
+  margin: 0;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  line-height: 1.8;
+  break-inside: avoid;
+}
+#updates .doing {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  justify-items: start;
+}
+#updates .doing .go {
+  margin: 0;
+}
+#updates-about {
+  margin: 0 0 64px;
+  padding-top: 24px;
+  color: var(--soft);
+  font-size: 11.5px;
+}
+#updates-about p {
+  max-width: 96ch;
+  margin-top: 0;
+}
+
+/* ---- Narrow ---- */
+/* The reason stands under the name, and an open package takes the window. */
+@media (width < 77.5rem) {
+  #updates {
+    --row: 40px;
+  }
+  #updates .field {
+    grid-template-columns: 424px minmax(0, 1fr);
+  }
+  #updates .cloth {
+    height: clamp(480px, 100vh - 230px, 1400px);
+  }
+  #updates .slot::after {
+    inset: 6px 0;
+  }
+  #updates .list h2 {
+    line-height: 26px;
+  }
+  #updates .name {
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 0;
+  }
+  #updates .name > span {
+    line-height: 17px;
+  }
+  #updates .pack {
+    width: auto;
+    max-width: 100%;
+  }
+  #updates .why {
+    max-width: 100%;
+    font-size: 11px;
+  }
+  #updates .ver {
+    display: none;
+  }
+  #updates .was i {
+    display: inline;
+  }
+  #updates .opened .field {
+    display: block;
+    min-height: 100vh;
+  }
+  #updates .opened .list,
+  #updates .opened .threads,
+  #loom:has(.opened) #updates-about {
+    display: none;
+  }
+  #updates .pane {
+    position: fixed;
+    inset: 0;
+    align-self: stretch;
+    height: 100dvh;
+    z-index: 8;
+    max-height: none;
+    margin: 0;
+    padding: 18px 28px 90px;
+  }
+  #updates .matter {
+    gap: 28px;
+  }
+}
+@media (width < 47.5rem) {
+  #loom {
+    padding: 0 14px;
+  }
+  #updates {
+    --row: 58px;
+  }
+  #updates .quiet {
+    height: 44px;
+  }
+  #updates .head {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 0 12px;
+  }
+  #updates .lede {
+    margin-top: 6px;
+    font-size: 16px;
+    letter-spacing: -0.05em;
+  }
+  #updates .finding {
+    text-wrap: balance;
+  }
+  #updates .last ul {
+    right: auto;
+    left: 0;
+  }
+  /* There is no room for the map, so each row names the files it lands on. The canvas
+     keeps its size, since it tells the page how tall a row is. */
+  #updates .field {
+    --lf-bottom: 104px;
+    display: block;
+    min-height: 0;
+  }
+  #updates .cloth {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    visibility: hidden;
+  }
+  #updates .lands {
+    display: block;
+    max-width: calc(100% - 40px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    color: var(--touch);
+  }
+  #updates .breaks .lands {
+    color: var(--bad);
+  }
+  #updates .name > .lands {
+    order: 3;
+    line-height: 16px;
+  }
+  #updates :is(.slots, .list h2 .where) {
+    width: 108px;
+  }
+  #updates .threads {
+    display: none;
+  }
+  #updates .name {
+    flex: 1;
+    padding-right: 0;
+  }
+  /* A finger on them can still scroll the page. */
+  #updates .slots {
+    touch-action: pan-y;
+  }
+  #updates :is(.pack, .why) {
+    letter-spacing: -0.03em;
+  }
+  #updates .row {
+    width: auto;
+  }
+  #updates .pane {
+    padding: 14px 16px 90px;
+  }
+  #updates .until {
+    flex-direction: column;
+  }
+  #updates .because {
+    flex: none;
+  }
+  #updates .until :is(input, textarea) {
+    font-size: 16px;
+  }
+  #updates .matter {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  #updates .members b {
+    display: block;
+  }
+  #updates .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #updates .foot {
+    margin: 0 -14px;
+  }
+  #updates .bar {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    /* The first row clears Leaf’s own button. */
+    padding: 8px 74px 24px 14px;
+    gap: 6px 12px;
+    font-size: 12px;
+  }
+  #updates .sum {
+    display: contents;
+    font-size: 12px;
+  }
+  #updates .sum li:first-child {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+    margin-right: -60px;
+    padding-bottom: 2px;
+  }
+  #updates .sum li:first-child .slot-mark {
+    margin-top: 4px;
+  }
+  #updates .hand {
+    grid-column: 3;
+    padding: 7px 10px;
+    white-space: nowrap;
+  }
+  #updates .order {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 74vh;
+    padding: 14px;
+  }
+  #updates .doing {
+    position: static;
+  }
+}

@@ -680,6 +680,26 @@ def test_each_tap_through_a_pass_on_a_phone_brings_up_the_next_question(browser,
         expect(page.locator("lf-deck [data-lf-deck-settling]")).to_have_count(0)
 
 
+def test_own_words_sent_by_a_tap_on_a_phone_bring_up_the_next_question(browser, serve):
+    page = open_page(
+        browser,
+        serve(named_source("catch-up")),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 500}, has_touch=True
+        ),
+    )
+    question = page.locator(f"{SHOWN} h2").first
+    asked = question.inner_text()
+    choice = page.locator(f"{SHOWN} .lf-options-write").first
+    write(text_field(choice, name="Something else", exact=True), "By the stairs")
+    expect(question).not_to_be_in_viewport()
+    with sending(page, "the answer"):
+        choice.get_by_role("button", name="Answer", exact=True).tap()
+    page.wait_for_function(LANDED)
+    expect(question).not_to_have_text(asked)
+    expect(question).to_be_in_viewport(ratio=1)
+
+
 def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     """A digit that answers a card brings the user to the next card's question once it
     has settled, so its digits answer it. Once the pass is over, the end frame says what
@@ -800,13 +820,14 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
 
 
 def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
-    chromium_browser, serve
+    browser, serve
 ):
     """At the same instant of Back and Forward, the incoming card stands equally far
-    to either side. Answering brings the next card in like Forward, with focus on it.
-    The outgoing card's exit is a `display` transition, which only Chromium draws:
-    Firefox hides that card at once (`packages/deck/defaults.css`)."""
-    page = open_page(clocked(chromium_browser), serve(DECK_PAGE))
+    to either side. Answering keeps the answered card on top for a brief beat with
+    the picked option highlighted and unselected options dimmed before dealing it off,
+    while landing focus on the next card. Once the move settles, the landed card
+    returns to an immediate spring-back transition with no answer delay."""
+    page = open_page(clocked(browser), serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
@@ -857,6 +878,9 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     store = page.locator("#store-ask")
     beta = page.locator("#beta-ask")
     deck = page.locator("lf-deck")
+    # An author's own `display` on a card (such as `grid`) stays intact while open and
+    # while exiting across both native `allow-discrete` and Firefox's leaving-display hold.
+    page.add_style_tag(content="#beta-ask { display: grid; }")
     assert deck.evaluate("el => getComputedStyle(el).overflow") == "visible"
     page.keyboard.press("ArrowRight")
     forward_frame = frame(beta, 1)
@@ -864,19 +888,93 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
         "el => [getComputedStyle(el).overflow, getComputedStyle(el).overflowClipMargin]"
     ) == ["clip", "12px"]
     settle()
+    assert beta.evaluate("el => getComputedStyle(el).display") == "grid"
     assert deck.evaluate("el => getComputedStyle(el).overflow") == "visible"
     page.keyboard.press("ArrowLeft")
+    assert beta.evaluate("el => getComputedStyle(el).display") == "grid"
     assert frame(store, -1) == pytest.approx(forward_frame)
     settle()
 
     page.keyboard.press("1")
     expect(beta).to_be_focused()
-    assert frame(beta, 1) == pytest.approx(forward_frame)
+    page.wait_for_function(FLYING)
+    # During the 120 ms hold beat, the answered card stays opaque on top showing the
+    # picked option highlighted and its siblings dimmed while the next card waits
+    # transparent underneath.
+    beat = page.evaluate("""() => {
+      const store = document.querySelector('#store-ask');
+      const beta = document.querySelector('#beta-ask');
+      const yes = document.querySelector('#store-yes');
+      const no = document.querySelector('#store-no');
+      const write = document.querySelector('#store-choice > [part~="write"]');
+      for (const el of [store, beta, no, write]) {
+        for (const a of el.getAnimations()) {
+          a.pause();
+          a.currentTime = 45;
+        }
+      }
+      const ss = getComputedStyle(store);
+      const bs = getComputedStyle(beta);
+      return {
+        storeZ: ss.zIndex,
+        betaZ: bs.zIndex,
+        storeOp: Number(ss.opacity),
+        betaOp: Number(bs.opacity),
+        yesSel: yes.hasAttribute('selected'),
+        yesOp: Number(getComputedStyle(yes).opacity),
+        noOp: Number(getComputedStyle(no).opacity),
+        writeOp: Number(getComputedStyle(write).opacity),
+      };
+    }""")
+    assert beat["storeZ"] == "2" and beat["betaZ"] == "1"
+    assert beat["storeOp"] == 1 and beat["betaOp"] == 0
+    assert beat["yesSel"] and beat["yesOp"] == 1
+    assert beat["noOp"] < 0.8 and beat["writeOp"] < 0.8
+
+    # Past the hold beat, the answered card deals off left on top while dissolving
+    # cleanly as the next card rises into place underneath.
+    glide = page.evaluate("""() => {
+      const store = document.querySelector('#store-ask');
+      const beta = document.querySelector('#beta-ask');
+      for (const el of [store, beta]) {
+        for (const a of el.getAnimations()) {
+          a.pause();
+          a.currentTime = 180;
+        }
+      }
+      const ss = getComputedStyle(store);
+      const bs = getComputedStyle(beta);
+      return {
+        storeZ: ss.zIndex,
+        exitX: parseFloat(ss.translate),
+        exitTilt: parseFloat(ss.rotate),
+        departing: Number(ss.opacity),
+        arriving: Number(bs.opacity),
+      };
+    }""")
+    assert glide["storeZ"] == "2"
+    assert glide["exitX"] < 0 and glide["exitTilt"] < 0
+    assert 0 < glide["departing"] < 1 and 0 < glide["arriving"] < 1
+
     page.keyboard.press("Shift+Tab")
     expect(page.locator("lf-deck .lf-deck-forward")).to_be_focused()
     settle()
     expect(store).to_be_hidden()
     expect(store).to_have_attribute("inert", "")
+    # Once settled, the answered attribute clears so a touch drag on the landed card
+    # springs back immediately with both translate and rotate rather than hanging on
+    # the answer-beat delay.
+    expect(deck).not_to_have_attribute("data-lf-deck-answered", "")
+    settled_transition = beta.evaluate("""el => {
+      const style = getComputedStyle(el);
+      return {
+        properties: style.transitionProperty.split(",").map(s => s.trim()),
+        delays: style.transitionDelay.split(",").map(s => parseFloat(s)),
+      };
+    }""")
+    assert "translate" in settled_transition["properties"]
+    assert "rotate" in settled_transition["properties"]
+    assert all(d == 0 for d in settled_transition["delays"]), settled_transition
 
     # The recap occupies the same place as a card at the end of a pass.
     page.keyboard.press("ArrowRight")
@@ -892,13 +990,10 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     settle()
 
 
-def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
-    chromium_browser, serve
-):
+def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, serve):
     """An authoritative reveal of card C while A -> B is mid-exit cancels A's exit
-    cleanup so C stays visible and active even after held animations settle. Only
-    Chromium draws the exit, a `display` transition; Firefox hides A at once."""
-    page = open_page(chromium_browser, serve(DECK_PAGE))
+    cleanup so C stays visible and active even after held animations settle."""
+    page = open_page(browser, serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     card_a = page.locator("#store-ask")
     card_b = page.locator("#beta-ask")
@@ -1013,6 +1108,37 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
     )
 
 
+def test_two_fingers_zoom_the_open_card(browser, serve):
+    """Two fingers spread on the open card zoom the page, as on any words, and the card
+    stays where it is."""
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    page = open_page(browser, serve(DECK_PAGE), context=context)
+    open_card(page, "store-ask")
+    cdp = devtools(page)
+    box = page.locator("#store-ask-h").bounding_box()
+    x, y = 195, box["y"] + box["height"] / 2
+    for half in (30, 40, 60, 80, 100, 120):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart" if half == 30 else "touchMove",
+                "touchPoints": [
+                    {"x": x - half, "y": y, "id": 0},
+                    {"x": x + half, "y": y, "id": 1},
+                ],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_function("() => visualViewport.scale > 1.5")
+    assert page.evaluate(OPEN) == "store-ask"
+    assert (
+        page.evaluate("() => document.querySelector('#store-ask').style.translate")
+        == ""
+    )
+
+
 def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser, serve):
     """A drag a third of the way to sending the card, made over a second, settles the
     card back; the same drag flicked in a twentieth of a second after the finger has
@@ -1056,8 +1182,28 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
 
     drag(0, 1)
     assert page.evaluate(OPEN) == "store-ask"
+    # On a committed flick, the leaving card's exit transitions start from its dragged
+    # coordinates (-30px, -1deg) rather than snapping back to 0 first.
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate(HOLD_DECK_TRANSITIONS)
     drag(1, 0.05)
     page.wait_for_function(f"() => ({OPEN})() !== 'store-ask'")
+    page.wait_for_function(FLYING)
+    exit_start = page.evaluate("""() => {
+      const store = document.querySelector('#store-ask');
+      const byProp = Object.fromEntries(
+        store.getAnimations()
+          .filter(a => a instanceof CSSTransition)
+          .map(a => [a.transitionProperty, a.effect.getKeyframes()[0][a.transitionProperty]])
+      );
+      return {
+        x: parseFloat(byProp.translate),
+        tilt: parseFloat(byProp.rotate),
+      };
+    }""")
+    assert exit_start["x"] <= -20 and exit_start["tilt"] < 0, exit_start
+    page.evaluate(FINISH_DECK_TRANSITIONS)
+    page.wait_for_function(LANDED)
 
 
 def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
@@ -1110,6 +1256,63 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
     page.wait_for_function(f"() => ({shown})('inner') !== 'in-store-ask'")
     page.wait_for_function(LANDED)
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
+
+
+@pytest.mark.parametrize("fits", [True, False], ids=["fits", "overflows"])
+@pytest.mark.parametrize("box", ["pre", "table"])
+def test_a_box_in_a_card_takes_a_sideways_drag_only_where_it_scrolls(
+    browser, serve, box, fits
+):
+    """A code block or a table may scroll sideways, so the browser takes a finger's drag
+    on one. Where all it holds shows, the drag is the card's; where it holds more, the
+    box scrolls and the card stays. The swipe adds no Back step, since the user is still
+    in the deck."""
+    words = "redis" if fits else "redis" * 40
+    markup = {
+        "pre": f'<pre id="box" style="white-space: pre"><code>{words}</code></pre>',
+        "table": f'<table id="box"><tr><td>Store</td><td style="white-space: nowrap">'
+        f"{words}</td></tr></table>",
+    }[box]
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A box in a card",
+                '<h1>A box in a card</h1><lf-deck id="deck">'
+                + card("store", "Keep Redis?").replace("</h3>", f"</h3>{markup}", 1)
+                + card("beta", "Ship the beta?")
+                + "</lf-deck>",
+            )
+        ),
+        context=context,
+    )
+    open_card(page, "store-ask")
+    page.wait_for_function(LANDED)
+    steps = page.evaluate("() => history.length")
+    at = page.locator("#box").bounding_box()
+    x, y = min(at["x"] + at["width"], 370) - 20, at["y"] + at["height"] / 2
+    cdp = devtools(page)
+    for dx in range(0, -201, -20):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove" if dx else "touchStart",
+                "touchPoints": [{"x": x + dx, "y": y, "id": 0}],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    if fits:
+        page.wait_for_function(f"() => ({OPEN})() === 'beta-ask'")
+        expect(page.locator("#beta-ask")).to_be_visible()
+        page.wait_for_function(LANDED)
+        assert page.evaluate("() => history.length") == steps
+    else:
+        page.wait_for_function("() => document.querySelector('#box').scrollLeft > 0")
+        rendered(page)
+        assert page.evaluate(OPEN) == "store-ask"
 
 
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):

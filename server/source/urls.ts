@@ -2,30 +2,60 @@
  * Pure-JS resource URL resolution, MIME typing, UTF-8 decoding, and capture
  * findings.
  */
-import { Result } from "effect";
-import type { SourceFinding } from "../platform/refusals";
+import { Option, Result } from "effect";
+import { Mime } from "effect/http";
+import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
-  formatFindingRefusal,
+  GUARANTEES,
+  type RegistryFindingOf,
   registryFinding,
   type RegistryFindingValues,
 } from "./registry";
 import { extractJsImports } from "./scripts";
 
+export const CAPTURED_KEEPS = GUARANTEES.captured;
 export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
+export const MEDIA_DIGEST = 16;
 
-const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
+export const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+};
 
-const RESOURCE_TYPES: Readonly<Record<string, string>> = {
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".js": "application/javascript",
   ".mjs": "application/javascript",
   ".css": "text/css",
+  ".json": "application/json",
+  ".html": "text/html",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".wasm": "application/wasm",
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".pdf": "application/pdf",
+  ...MEDIA_TYPES,
 };
 
+const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
+
 export const SERVED_MEDIA_RE = new RegExp(
-  `^/${MEDIA_DIR}/[a-f0-9]{16}\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mp3|m4a|ogg|wav)$`,
+  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mp3|m4a|ogg|wav)$`,
 );
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,
@@ -52,21 +82,21 @@ export const posixExtname = (logicalPath: string): string => {
   return base.slice(dot);
 };
 
+/** The type Leaf's own table gives a file, which decides what capture and delivery read. */
+export const leafType = (logicalPath: string): string | undefined =>
+  CONTENT_TYPES[posixExtname(logicalPath).toLowerCase()];
+
+/** The type a file is served with, by its ending: raw bytes where no table knows it. */
 export const resourceType = (logicalPath: string): string =>
-  RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
+  leafType(logicalPath) ??
+  Option.getOrElse(Mime.getType(`/${logicalPath}`), () =>
+    Bun.file(logicalPath).type.replace(/;.*/, ""),
+  );
 
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
-): SourceFinding => {
-  const finding = registryFinding(code, values);
-  return {
-    code,
-    severity: "error",
-    values: finding.values ?? {},
-    text: formatFindingRefusal(finding),
-  };
-};
+): RegistryFindingOf<C> => registryFinding(code, values);
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
@@ -75,7 +105,7 @@ export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): s
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences
  * literal without throwing.
  */
-const safeUnquote = (value: string): string =>
+export const safeUnquote = (value: string): string =>
   value.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
     const bytes = new Uint8Array(run.length / 3);
     for (let i = 0; i < bytes.length; i++) {
@@ -88,7 +118,7 @@ const safeUnquote = (value: string): string =>
  * Normalize a POSIX path without relying on `node:path`, preserving leading
  * `//` so protocol-relative escapes are detected.
  */
-const posixNormPath = (input: string): string => {
+export const posixNormPath = (input: string): string => {
   if (input === "") return ".";
   const leadingSlashes = /^\/+/.exec(input)?.[0].length ?? 0;
   const prefix = leadingSlashes === 2 ? "//" : leadingSlashes > 0 ? "/" : "";
@@ -119,8 +149,8 @@ export const besidePath = (importerRel: string, target: string): string => {
 export const isVendorPath = (relPath: string): boolean =>
   relPath.split("/").includes("vendor");
 
-const encodeImporterPath = (importer: string): string =>
-  importer
+export const quotePath = (logicalPath: string): string =>
+  logicalPath
     .split("/")
     .map((seg) => encodeURIComponent(seg))
     .join("/");
@@ -146,7 +176,7 @@ export const resourceReference = (
   const base = `${scheme}://page.invalid`;
   let url: URL;
   try {
-    url = new URL(specifier, base + encodeImporterPath(importer));
+    url = new URL(specifier, base + quotePath(importer));
   } catch (err) {
     return Result.fail({
       code: "dependency-url",
@@ -186,7 +216,7 @@ export const dependencyReference = (
   specifier: string,
   importer: string,
   options?: { readonly module?: boolean },
-): Result.Result<string | null, SourceFinding> =>
+): Result.Result<string | null, StructuredFinding> =>
   Result.mapError(resourceReference(specifier, importer, options), (problem) =>
     problem.code === "dependency-url"
       ? captureFinding("dependency-url", {
@@ -202,7 +232,7 @@ export const resolveDependency = (
   importer: string,
   publicModules: ReadonlySet<string>,
   options?: { readonly module?: boolean },
-): Result.Result<string | null, SourceFinding> => {
+): Result.Result<string | null, StructuredFinding> => {
   const isModule = options?.module ?? false;
   const ref = dependencyReference(specifier, importer, options);
   if (Result.isFailure(ref) || ref.success === null) return ref;
@@ -232,7 +262,7 @@ export const authoredImports = (
   publicModules: ReadonlySet<string>,
 ): {
   readonly imports: ReadonlyArray<string>;
-  readonly findings: ReadonlyArray<SourceFinding>;
+  readonly findings: ReadonlyArray<StructuredFinding>;
 } => {
   const decoded = decodeUtf8Strict(data);
   if (Result.isFailure(decoded)) {
@@ -241,7 +271,7 @@ export const authoredImports = (
       findings: [captureFinding("script-not-utf8", { file: path })],
     };
   }
-  const findings: Array<SourceFinding> = [];
+  const findings: Array<StructuredFinding> = [];
   const imports: Array<string> = [];
   for (const specifier of extractJsImports(decoded.success)) {
     const resolved = resolveDependency(specifier, path, publicModules, {

@@ -70,6 +70,7 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
+
   hintChips,
   hintState,
   hintWalkRows,
@@ -77,17 +78,17 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { getService } from "../../base/document-context.js";
+import { coarsePointer } from "../../base/pointer.js";
 import {
   Notifications,
 
 
 } from "../../transport/notifications.js";
+import { CLICKABLE_PIPS_AT_MOST,               } from "../../records/walk-pips.js";
 import {
   beginWalk,
-  CLICKABLE_PIPS_AT_MOST,
   walkPosition,
   walkPositionLabel,
-
 } from "../../records/walk-position.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -188,14 +189,17 @@ const pickerHints = hintState                 ({
 class PickerMeasure extends Context.Service                            ()(
   "leaf/PickerMeasure",
 ) {}
-/** The picker's chips, which the chrome draws (document-root.js), and none while page
- *  search stands over the picker, which hides them. */
+// Whether a finger opened the picker from the menu, which has no key to type a chip's
+// letters with. A key that opened it types them, on a phone's own keyboard too.
+const openedByFinger = createStateAtom(false);
+/** The picker's chips, which the chrome draws (document-root.js), and none where a
+ *  finger opened the picker or while page search stands over it. */
 export const PickerHints = hintChips(
   "PickerHints",
   pickerHints,
   "lf-ui lf-key-chips lf-select-mode-hints",
   PickerMeasure,
-  (get) => pageSearchOpen(get),
+  (get) => pageSearchOpen(get) || get(openedByFinger.atom),
 );
 
 const canChoose = (get          ) => anchoringIsReady(get);
@@ -516,8 +520,9 @@ const pickerScopes = Atom.make((get)                      => {
           },
           wayOut(get),
           searchDoor(get),
-          // A printed key no hint begins with says so, any other key the picker has no
-          // use for does only what the browser does with it, and the hints stay.
+          // A printed key no hint begins with says so, Enter does nothing, any other key
+          // the picker has no use for does only what the browser does with it, and the
+          // hints stay.
           {
             command: "select.mode.hint.miss",
             title: "say no hint begins with the key",
@@ -679,7 +684,7 @@ const sameVisibleBox = (a     , b     ) =>
 
 /** Every target the user can see, as the mode they are in names them, with the box each
  *  shows. */
-export function visibleTargets() {
+export function visibleTargets(held            = new Map()) {
   const reading = room();
   const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
   // Every element the test of view reads, before it, so a target out of view is heard
@@ -714,7 +719,7 @@ export function visibleTargets() {
           sameVisibleBox(outer.rect, inner.rect),
       ),
   );
-  return codedHints(unique);
+  return codedHints(unique, hintElement, held);
 }
 
 // A direct slash opens the shared mode in page search, without a target map: search
@@ -904,10 +909,16 @@ function jumpToMatch(query        , index        ) {
   if (searchedFor.peek() !== query || wholePage() !== matchesIn) return;
   const selected = matches.peek()[index];
   if (!selected || !matchIsRangeable(selected)) return;
-  activeMatch.set(index);
   if (repeatedSearch) repeatedSearch.index = index;
+  goToMatch(index, query, true);
+}
+
+// Stands the search on the match at `index`, with the user on it where it `lands`.
+function goToMatch(index        , query        , lands         ) {
+  const selected = matches.peek()[index] ;
+  activeMatch.set(index);
   showMatch();
-  const said = landOnMatch(selected, query);
+  const said = lands ? landOnMatch(selected, query) : beginMatchWalk(query);
   getService(Notifications).announce(
     `${said}: ${sentence(matchDescription(selected))}`,
   );
@@ -1102,13 +1113,10 @@ function moveMatch(direction      ) {
   if (stillFinding(from, direction)) {
     return getService(Notifications).notice("Searching");
   }
-  const active = ListNavigation.step(from, found.length - 1, direction);
-  activeMatch.set(active);
-  const selected = found[active] ;
-  showMatch();
-  const said = beginMatchWalk(searchedFor.peek());
-  getService(Notifications).announce(
-    `${said}: ${sentence(matchDescription(selected))}`,
+  goToMatch(
+    ListNavigation.step(from, found.length - 1, direction),
+    searchedFor.peek(),
+    false,
   );
 }
 
@@ -1195,15 +1203,8 @@ function repeatSearch(direction      ) {
   const from = Math.min(index, found.length - 1);
   if (stillFinding(from, direction))
     return getService(Notifications).notice("Searching");
-  const active = ListNavigation.step(from, found.length - 1, direction);
-  activeMatch.set(active);
-  const selected = found[active] ;
-  repetition.index = active;
-  showMatch();
-  const said = landOnMatch(selected, repetition.query);
-  getService(Notifications).announce(
-    `${said}: ${sentence(matchDescription(selected))}`,
-  );
+  repetition.index = ListNavigation.step(from, found.length - 1, direction);
+  goToMatch(repetition.index, repetition.query, true);
 }
 
 function back() {
@@ -1306,6 +1307,7 @@ function pressRow(command        , binding               , say                  
   };
   switch (command) {
     case "select.mode.open":
+      openedByFinger.set(binding === null && coarsePointer.matches);
       openSelectMode();
       break;
     case "page.search.open":

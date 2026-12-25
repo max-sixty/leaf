@@ -13,6 +13,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import (
     commands_ran,
+    focus,
     render_floating_panel,
     shown_window,
     thread_reading,
@@ -40,7 +41,6 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
-    OVERLAID_KEYBOARD,
     PASTE_PNG,
     PREVIEW,
     accessible_tree,
@@ -87,7 +87,6 @@ from render_harness import leaf_page as titled_page
 
 from browser.threads import dispatch_paste, paste_image
 from leaf.agents import thread as thread_model
-from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
@@ -914,6 +913,10 @@ def test_questions_shows_a_question_as_its_message_and_reply_comes_back(browser,
     expect(card.locator(".lf-msg")).to_have_count(1)
     expect(card.locator("li")).to_have_count(2)
     expect(card).to_contain_text("#4812 manual")
+    # The height the card holds is the whole message's.
+    held = "(c) => [parseFloat(c.style.minHeight), c.getBoundingClientRect().height]"
+    least, height = card.evaluate(held)
+    assert least == pytest.approx(height, abs=1)
 
     card.locator(".lf-fp-work-head .lf-fp-reply").click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
@@ -1151,7 +1154,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
     root = events_model.read_events(serve.page_dir)[-1]["id"]
-    page = floating(browser, url)
+    page = floating(browser, live_url(url))
     threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
@@ -1185,20 +1188,12 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
-    live = files_model.latest_revision(serve.page_dir)
-    assert live is not None
-    digest = files_model.revision_name(serve.page_dir, live).partition("-")[2]
-    append_carried_log_record(
+    stamp_page(
         serve.page_dir,
-        {
-            "kind": "activation",
-            "author": "page",
-            "revision": live + 1,
-            "activation": f"r{live + 1}-{digest}",
-            "moved": {root: None},
-        },
+        LONG_PAGE.replace("<p id='p3'>Paragraph 3.", "<p id='other'>Another."),
+        "2",
     )
-    told(page)
+    wait_for_revision(page, 2)
     expect(page.locator(".lf-fp-head .lf-fp-work-page")).to_have_count(0)
     settled(page)
     after = page.evaluate(SEATS)
@@ -1280,217 +1275,6 @@ HELD_READING = """() => {
     title: box(title),
   };
 }"""
-
-
-# Where a phone's thread stands: the box, the end it stands at, its reply, the subject's
-# lines, and how far the page is scrolled.
-PHONE_THREAD = """(id) => {
-  const box = (node) => {
-    const { top, bottom } = node.getBoundingClientRect();
-    return { top, bottom };
-  };
-  const words = document.createRange();
-  words.setStart(document.getElementById(id).firstChild, 0);
-  words.setEnd(document.getElementById(id).firstChild, id.length + 9);
-  const { top } = box(document.querySelector('.lf-fp-card'));
-  return {
-    end: top < 20 ? 'top' : 'foot',
-    card: box(document.querySelector('.lf-fp-card')),
-    field: box(document.querySelector('.lf-fp-field leaf-text')),
-    subject: box(words),
-    scrolled: Math.round(scrollY),
-  };
-}"""
-
-
-def phone_threads(page_dir, *ids):
-    """A thread on each paragraph's first words, its answer longer than a phone shows."""
-    for at in ids:
-        root = panel_comment(
-            page_dir,
-            f"About {at}",
-            {"element": at, "quote": f"Paragraph {at[1:]}. "[:-1]},
-        )
-        agent_said(page_dir, root, "The reports read it. " * 80)
-
-
-def on_phone(request, engine, url):
-    engine = request.getfixturevalue(engine)
-    context = engine.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
-    return open_page(engine, url, context=context, init_script=OVERLAID_KEYBOARD)
-
-
-def open_on_phone(page, at):
-    """Tap the words of `at`'s thread, and wait for the thread to stand."""
-    subject = page.evaluate(PHONE_THREAD, at)["subject"]
-    page.touchscreen.tap(60, (subject["top"] + subject["bottom"]) / 2)
-    expect(opening(page)).to_have_text(f"About {at}")
-    panel_settled(page, view="thread")
-
-
-def clear_of(stands):
-    """The thread covers none of its subject."""
-    card, subject = stands["card"], stands["subject"]
-    return subject["bottom"] <= card["top"] or subject["top"] >= card["bottom"]
-
-
-@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
-    request, serve, engine, subtests
-):
-    """On a phone a thread stands at the window's top where its subject is in the lower
-    half and at the foot otherwise, reaching no further than the subject. The keyboard for
-    its reply halves the window, and the thread then stands by the same rule in what is
-    left. The page never moves for it, and the thread keeps its end, with the reply in
-    view, through typing, Safari panning the window and the page's scrolling."""
-    url = serve(LONG_PAGE)
-    spots = {
-        "the page's start": ("p0", 0, "foot", "foot"),
-        "near the top": ("p5", 170, "foot", "foot"),
-        "above the middle": ("p10", 340, "foot", "top"),
-        "below the middle": ("p20", 480, "top", "top"),
-        "behind the keyboard": ("p25", 620, "top", "top"),
-        "the page's end": ("p59", None, "top", "top"),
-    }
-    phone_threads(serve.page_dir, *(at for at, *_ in spots.values()))
-    page = on_phone(request, engine, url)
-    for spot, (at, y, opens, end) in spots.items():
-        with subtests.test(spot):
-            top = page.evaluate(PHONE_THREAD, at)["subject"]["top"]
-            if y != 0:
-                page.evaluate(
-                    "(by) => scrollBy(0, by)", 99999 if y is None else top - y
-                )
-            rendered(page)
-            before = page.evaluate("Math.round(scrollY)")
-            open_on_phone(page, at)
-            stands = page.evaluate(PHONE_THREAD, at)
-            assert (stands["end"], stands["scrolled"]) == (opens, before), stands
-            assert clear_of(stands), stands
-
-            field(page).tap()
-            expect(field(page)).to_be_focused()
-
-            def shows_panned(at=at, end=end, before=before):
-                # Safari pans the window up as the box takes focus.
-                page.evaluate("window.__cover(340, 200)")
-                rendered(page)
-                panned = page.evaluate(PHONE_THREAD, at)
-                assert panned["card"]["top"] >= 200, panned
-                assert panned["field"]["bottom"] <= 844 - 140, panned
-                assert panned["scrolled"] == before, panned
-                if end == "top":
-                    assert clear_of(panned), panned
-                    assert panned["subject"]["bottom"] <= 844 - 140, panned
-
-            shows_panned()
-            page.keyboard.insert_text("A reply long enough to wrap. " * 14)
-            shows_panned()
-            page.keyboard.press("End")
-            page.evaluate("window.__cover(340)")
-            rendered(page)
-            typing = page.evaluate(PHONE_THREAD, at)
-            assert (typing["end"], typing["scrolled"]) == (end, before), typing
-            assert clear_of(typing), typing
-            if typing["subject"]["top"] >= 844 - 340:
-                # The keyboard hides the subject, so the thread has all that's left.
-                assert typing["card"]["bottom"] == 844 - 340 - 14, typing
-            assert typing["card"]["top"] >= 0, typing
-            assert typing["field"]["bottom"] <= 844 - 340, typing
-            page.evaluate("(by) => scrollBy(0, by)", -300 if y is None else 300)
-            rendered(page)
-            assert page.evaluate(PHONE_THREAD, at)["end"] == end
-
-            # However long the draft, Close stands clear of it for the tap.
-            page.locator(".lf-fp-head .lf-fp-close").tap()
-            page.evaluate("window.__cover(0)")
-            panel_settled(page, open=False)
-            row = page.evaluate(PHONE_THREAD, at)
-            assert row["card"]["bottom"] == 844 - 14, row
-            page.evaluate("scrollTo(0, 0)")
-
-
-@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_a_phone_s_thread_opened_from_another_stands_for_its_own_subject(
-    request, serve, engine
-):
-    """Resolve into the next thread leaves the page where it is, and a thread picked from
-    the list brings its subject into view clear of it, even where the page ends."""
-    url = serve(LONG_PAGE)
-    phone_threads(serve.page_dir, "p0", "p6", "p30", "p59")
-    page = on_phone(request, engine, url)
-    open_on_phone(page, "p0")
-
-    def stands_for(at, end):
-        expect(opening(page)).to_have_text(f"About {at}")
-        panel_settled(page, view="thread")
-        stands = page.evaluate(PHONE_THREAD, at)
-        assert stands["end"] == end and clear_of(stands), stands
-        return stands
-
-    for at in ("p6", "p30"):
-        with sending(page, "the resolution"):
-            page.locator(".lf-fp-head .lf-resolve").tap()
-        assert stands_for(at, "top")["scrolled"] == 0
-    undo(page)
-    assert stands_for("p6", "top")["scrolled"] == 0
-    for at, end in (("p59", "top"), ("p30", "foot"), ("p59", "top")):
-        page.locator(".lf-fp-head .lf-fp-back").tap()
-        panel_settled(page, view="threads")
-        page.locator(".lf-fp-thread", has_text=f"About {at}").tap()
-        subject = stands_for(at, end)["subject"]
-        assert 0 <= subject["top"] and subject["bottom"] <= 844, subject
-
-
-@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_a_phone_s_thread_keeps_its_end_through_its_messages(request, serve, engine):
-    """A thread at the window's top stays there as its reply grows line by line, is sent
-    and is answered, and as the phone turns, with the words being typed in view and the
-    page where it was."""
-    url = serve(LONG_PAGE)
-    phone_threads(serve.page_dir, "p59")
-    page = on_phone(request, engine, url)
-    page.evaluate("scrollTo(0, 99999)")
-    rendered(page)
-    open_on_phone(page, "p59")
-    before = page.evaluate(PHONE_THREAD, "p59")
-    field(page).tap()
-
-    def holds():
-        rendered(page)
-        stands = page.evaluate(PHONE_THREAD, "p59")
-        assert (stands["end"], stands["scrolled"]) == ("top", before["scrolled"]), (
-            stands
-        )
-        assert stands["field"]["bottom"] <= stands["card"]["bottom"], stands
-        assert clear_of(stands), stands
-
-    for _ in range(3):
-        page.keyboard.type("Another line of the reply, which wraps in the box. ")
-        holds()
-    with sending(page, "the reply"):
-        page.locator(".lf-fp-field .lf-compose-submit").tap()
-    panel_settled(page, view="thread")
-    holds()
-    root = next(
-        event["id"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
-    )
-    agent_said(serve.page_dir, root, "And the answer. " * 20)
-    told(page)
-    panel_settled(page, view="thread")
-    holds()
-    field(page).tap()
-    page.keyboard.type("Turned")
-    # Wider than 40rem, the thread moves to a card beside its words instead.
-    page.set_viewport_size({"width": 568, "height": 320})
-    rendered(page)
-    turned = page.evaluate(PHONE_THREAD, "p59")
-    assert turned["end"] == "top", turned
-    assert turned["field"]["bottom"] <= 320, turned
 
 
 def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
@@ -7390,7 +7174,7 @@ def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_th
     field(page).click()
     dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the pasted image")
-    page.locator("body").focus()
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
@@ -7415,7 +7199,7 @@ def dictating_under_a_thread(browser, serve):
     page.wait_for_function("() => window.lfRecognizers.length === 1")
     page.evaluate(HEARD, "Keep the")
     expect(field(page)).to_have_js_property("value", "Keep the")
-    page.locator("body").focus()
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     return url, page

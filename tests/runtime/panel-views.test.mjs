@@ -14,7 +14,7 @@ import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
-  HoldCardSeat,
+  HoldCardSeats,
   workListView,
   WalkedCard,
 } from "/runtime/panel/work-list-view.js";
@@ -332,6 +332,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
 test("ThreadsList shows empty, no-match, and offline states", () => {
   const empty = {
     drafts: [],
+    held: false,
     open: [],
     resolved: [],
     hasResolved: false,
@@ -343,6 +344,11 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
   };
   scene(ThreadsList, empty, (s) => {
     s.expect(Locator.text("No open threads.")).toExist();
+  });
+  // The notice over the list says "1 new".
+  scene(ThreadsList, { ...empty, held: true }, (s) => {
+    const said = s.get(Locator.className("lf-rows-empty"));
+    assert.equal(said.attrs.style, "visibility:hidden");
   });
   scene(ThreadsList, { ...empty, searched: true }, (s) => {
     s.expect(Locator.text("Nothing matches.")).toExist();
@@ -429,8 +435,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       ],
     },
     (s) => {
-      s.expectMount(Locator.attr("data-lf-key", "ob-1"), HoldCardSeat());
-      s.expectMount(Locator.attr("data-lf-key", "ob-2"), HoldCardSeat());
+      s.expectMount(HoldCardSeats({ open: ["ob-1", "ob-2"] }));
       s.expectMount(WalkedCard());
       const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
       assert.equal(card1.attrs["data-lf-card"], "");
@@ -491,7 +496,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       ],
     },
     (s) => {
-      s.expectMount(Locator.attr("data-lf-key", "ob-3"), HoldCardSeat());
+      s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
       const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
       assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
@@ -579,7 +584,7 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeat());
+      s.expectMount(HoldCardSeats({ open: ["task-1"] }));
       s.expect(Locator.text("Ship migration")).toExist();
       s.expect(Locator.text("1 of 2")).toExist();
       s.expect(Locator.text("Running runtime tests")).toExist();

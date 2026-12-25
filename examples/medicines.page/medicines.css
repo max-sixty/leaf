@@ -1,0 +1,2287 @@
+/* The box is bottle green in both schemes, its shut compartments pale and its open ones
+   dark. Amber marks what isn't settled and nothing else. Papers stay paper at night,
+   only dimmer. Red is for the allergy. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/page/type/atkinson-hyperlegible-next.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+}
+@font-face {
+  font-family: "Reenie Beanie";
+  src: url("/page/type/reenie-beanie.woff2") format("woff2");
+  font-display: block;
+}
+
+:root {
+  color-scheme: light dark;
+  --lf-sans:
+    "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", Verdana, "DejaVu Sans",
+    sans-serif;
+  --lf-paper: light-dark(#eef3f0, #0d1614);
+  --lf-ink: light-dark(#10231f, #e4ece8);
+  --lf-accent: light-dark(#17594f, #8fd0c1);
+}
+body {
+  margin: 0;
+}
+#after-hospital {
+  --quiet: light-dark(#4b605a, #a3b4ae);
+  --rule: light-dark(#c3d0cb, #2c3d38);
+  --field: light-dark(#fff, #14211e);
+  --tray: light-dark(#1d574d, #1b4a42);
+  --tray-ink: #eaf4f0;
+  --tray-quiet: #b5d2ca;
+  --shut: light-dark(#f4f9f6, #cddbd5);
+  --shut-ink: #12352e;
+  --hole: light-dark(#0b2a24, #061613);
+  --amber: #f5bd4f;
+  --amber-ink: light-dark(#7a4b00, #f5bd4f);
+  --mark: light-dark(#ffd97a, #f0c564);
+  --sheet: light-dark(#fff, #dde3df);
+  --sheet-ink: #17211e;
+  --sheet-quiet: #55625d;
+  --sheet-rule: #b9c4bf;
+  --go: light-dark(#17594f, #8fd0c1);
+  --go-ink: light-dark(#fff, #0a1f1a);
+  max-width: 1640px;
+  margin: 0 auto;
+  padding: 18px 32px 96px;
+  color: var(--lf-ink);
+  font: 400 16px/1.42 var(--lf-sans);
+}
+:where(#after-hospital) :is(h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote) {
+  margin: 0;
+  padding: 0;
+}
+:where(#after-hospital) :is(ul, ol) {
+  list-style: none;
+}
+lf-medicine-week {
+  display: block;
+}
+@media screen {
+  lf-medicine-week[inert][aria-busy] {
+    min-height: 100dvh;
+  }
+}
+lf-medicine-week :is(button, input) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+lf-medicine-week button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+lf-medicine-week button[disabled] {
+  cursor: default;
+}
+lf-medicine-week i {
+  font-style: normal;
+}
+lf-medicine-week h2 {
+  font: 700 24px/1.2 var(--lf-sans);
+  letter-spacing: -0.01em;
+}
+lf-medicine-week .link {
+  color: var(--lf-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+/* ---- Head ---------------------------------------------------------------------------- */
+
+lf-medicine-week .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding-bottom: 12px;
+}
+#bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  pointer-events: none;
+}
+#bar h1 {
+  margin: 0;
+  font: 700 28px/1.15 var(--lf-sans);
+  letter-spacing: -0.015em;
+}
+#bar lf-leaf-icon {
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+}
+#bar a {
+  display: none;
+}
+@media screen and (width > 77.5rem) {
+  /* Leaf's button stands in this margin once the title has scrolled away. */
+  lf-medicine-week :is(.bench, .calls, .supply, .jobs, .letters) {
+    padding-inline-end: 40px;
+  }
+  /* The question comes into view without taking the box out of it. */
+  lf-medicine-week section.bench {
+    scroll-margin-top: calc(100vh - 320px);
+  }
+  /* The first line stands beside the title. */
+  lf-medicine-week .top {
+    margin-top: -36px;
+  }
+  lf-medicine-week .tally {
+    margin-inline-start: 176px;
+  }
+  lf-medicine-week .jumps {
+    margin-inline-end: 64px;
+  }
+}
+lf-medicine-week .jumps {
+  display: flex;
+  gap: 16px;
+}
+lf-medicine-week .jumps a {
+  padding-block: 4px;
+  color: var(--lf-accent);
+  text-underline-offset: 3px;
+}
+lf-medicine-week .jumps {
+  margin-inline-start: auto;
+}
+lf-medicine-week .tally {
+  font-size: 19px;
+  font-weight: 400;
+}
+
+/* Tonight, before the box starts. */
+lf-medicine-week .strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+  padding-block: 5px;
+  border-block: 1px solid var(--rule);
+}
+lf-medicine-week .strip h2 {
+  font-size: 17px;
+  letter-spacing: 0;
+}
+/* Two lines each, whatever is answered, so nothing below moves. */
+lf-medicine-week .strip ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px 16px;
+}
+lf-medicine-week .strip ul[data-n="6"],
+lf-medicine-week .strip ul[data-n="7"] {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+lf-medicine-week .strip li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+lf-medicine-week .strip li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+lf-medicine-week .strip li.ask > span {
+  color: var(--amber-ink);
+}
+lf-medicine-week .strip li b {
+  display: block;
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+lf-medicine-week :is(.strip, .cup) .sign.ask {
+  border-color: var(--amber-ink);
+  color: var(--amber-ink);
+}
+lf-medicine-week .strip .sign {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+lf-medicine-week .ring {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+lf-medicine-week .ring a:first-child {
+  color: var(--lf-accent);
+  text-underline-offset: 3px;
+}
+
+/* Kept out of the box: a cup under each of its days. */
+lf-medicine-week .cup-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 388px) repeat(7, minmax(0, 1fr));
+  align-items: center;
+  column-gap: 7px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 4px 14px 4px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+@media (hover: hover) {
+  lf-medicine-week .cup-row:hover {
+    background: color-mix(in srgb, var(--lf-ink) 6%, transparent);
+  }
+}
+@media screen and (width > 77.5rem) {
+  lf-medicine-week .cup-name {
+    grid-column: 2 / calc(var(--first-cup, 0) + 3);
+  }
+}
+lf-medicine-week .cup-time {
+  font-weight: 700;
+  line-height: 1.15;
+}
+lf-medicine-week .cup-row.ask .cup-ask {
+  color: var(--amber-ink);
+}
+lf-medicine-week .cup {
+  grid-row: 1;
+  grid-column: calc(var(--d) + 3);
+  justify-self: center;
+}
+lf-medicine-week .cup .sign {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border-width: 2px;
+}
+lf-medicine-week .cup-day {
+  display: none;
+}
+
+lf-medicine-week .needs {
+  min-height: 1.4em;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .before {
+  margin-inline-start: 14px;
+  color: var(--quiet);
+  font-weight: 400;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+/* ---- The box --------------------------------------------------------------------------- */
+
+lf-medicine-week .tray {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 388px) repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto minmax(104px, auto) repeat(3, minmax(42px, auto));
+  gap: 7px;
+  padding: 8px 14px 11px 18px;
+  /* The lip's 3px, and the 6px the rows below keep from it: the two margins collapse. */
+  margin-block-end: 9px;
+  border-radius: 18px;
+  background: var(--tray);
+  color: var(--tray-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 3px 0 color-mix(in srgb, var(--tray), black 22%);
+}
+lf-medicine-week .tray {
+  scroll-margin-top: 16px;
+}
+lf-medicine-week .day {
+  grid-row: 1;
+  grid-column: calc(var(--d) + 3);
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 17px;
+}
+lf-medicine-week .day span {
+  color: var(--tray-quiet);
+}
+lf-medicine-week .time {
+  grid-column: 1;
+  grid-row: calc(var(--t) + 2);
+  align-self: center;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  font-weight: 700;
+  font-size: 17px;
+}
+lf-medicine-week .time-note {
+  padding: 2px 5px;
+  margin-inline-start: -5px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--amber);
+}
+@media (hover: hover) {
+  lf-medicine-week .time-note:hover {
+    background: rgb(255 255 255 / 0.12);
+  }
+}
+lf-medicine-week .names {
+  grid-column: 2;
+  grid-row: calc(var(--t) + 2);
+  align-self: center;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px 4px;
+  padding-inline-end: 10px;
+}
+lf-medicine-week .names li {
+  margin: 0;
+}
+lf-medicine-week .names-time {
+  display: none;
+}
+lf-medicine-week .name {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 34px;
+  padding: 1px 5px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  line-height: 1.15;
+}
+lf-medicine-week .name:is(.ask, .fetch, .out) {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+lf-medicine-week .name.out :is(b, .what, .n, .sign) {
+  color: var(--tray-quiet);
+}
+lf-medicine-week .name.out b {
+  text-decoration: line-through;
+}
+lf-medicine-week .name:is(.ask, .fetch, .out) .tick {
+  display: none;
+}
+@media (hover: hover) {
+  lf-medicine-week .name:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+}
+lf-medicine-week .name b {
+  display: block;
+  font-weight: 600;
+}
+lf-medicine-week .name .what {
+  color: var(--tray-quiet);
+}
+lf-medicine-week .name .what b {
+  color: var(--tray-ink);
+}
+lf-medicine-week .name .n {
+  color: var(--tray-quiet);
+  font-variant-numeric: tabular-nums;
+}
+lf-medicine-week .name u {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+lf-medicine-week .name.ask .what,
+lf-medicine-week .name:is(.ask, .fetch, .out) .n {
+  color: var(--amber);
+}
+lf-medicine-week .tick {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--tray-quiet);
+  border-radius: 4px;
+}
+/* One put in before it was stopped or called in doubt keeps its tick. */
+lf-medicine-week .name.inside {
+  grid-template-columns: 28px minmax(0, 1fr) auto 18px;
+}
+lf-medicine-week .name.inside .tick {
+  display: block;
+}
+lf-medicine-week .name.inside .what {
+  color: var(--amber);
+}
+lf-medicine-week .name:is(.in, .inside) .tick {
+  border-color: var(--shut);
+  background: var(--shut)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%2312352e' stroke-width='2.4'/%3E%3C/svg%3E")
+    center / 15px no-repeat;
+}
+
+lf-medicine-week .wells {
+  display: contents;
+}
+lf-medicine-week .well {
+  grid-column: calc(var(--d) + 3);
+  grid-row: calc(var(--t) + 2);
+  position: relative;
+  display: grid;
+  align-content: center;
+  padding: 5px 8px;
+  border-radius: 9px;
+}
+/* Shut: a pale lid with its thumb notch. Done: the lid turns solid. */
+lf-medicine-week .well:not([data-state="open"]) {
+  background: var(--shut);
+  color: var(--shut-ink);
+  box-shadow:
+    inset 0 -2px 0 rgb(0 0 0 / 0.14),
+    0 1px 2px rgb(0 0 0 / 0.3);
+}
+lf-medicine-week .well:not([data-state="open"])::after {
+  content: "";
+  position: absolute;
+  inset: auto calc(50% - 10px) 0;
+  height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: var(--tray);
+}
+/* Open: the hole, and its lid seen edge on, standing up behind it. */
+lf-medicine-week .well[data-state="open"] {
+  background: var(--hole);
+  color: var(--tray-ink);
+  box-shadow:
+    inset 0 5px 0 -1px var(--shut),
+    inset 0 11px 9px -3px rgb(0 0 0 / 0.65);
+  padding-block: 14px;
+}
+lf-medicine-week .well[aria-pressed="true"] {
+  outline: 3px solid var(--tray-ink);
+  outline-offset: 2px;
+}
+lf-medicine-week .signs {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 32px);
+  justify-content: center;
+  gap: 4px;
+}
+lf-medicine-week .sign {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+}
+lf-medicine-week .sign::before {
+  content: attr(data-letters);
+  content: attr(data-letters) / "";
+}
+lf-medicine-week .sign.ready {
+  border: 1.5px solid currentColor;
+}
+lf-medicine-week .sign.in {
+  background: var(--tray);
+  color: var(--shut);
+}
+/* A pale slip goes in whatever else its compartment waits for. */
+lf-medicine-week .well[data-state="open"] .sign.ready {
+  border-color: var(--shut);
+  background: var(--shut);
+  color: var(--shut-ink);
+}
+lf-medicine-week .well[data-state="open"] .sign.in {
+  border: 1.5px solid var(--shut);
+}
+lf-medicine-week .sign:is(.ask, .fetch) {
+  border: 2px solid var(--amber);
+  color: var(--amber);
+}
+/* The one being looked at has a ring, whatever it waits for. */
+lf-medicine-week .sign.lit {
+  outline: 2px solid var(--shut);
+  outline-offset: 0;
+}
+lf-medicine-week :is(.well:not([data-state="open"]), .cup) .sign.lit {
+  outline-color: currentColor;
+}
+lf-medicine-week .name .sign {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+lf-medicine-week .name .sign.in {
+  background: var(--shut);
+  color: var(--shut-ink);
+}
+
+/* ---- One disagreement --------------------------------------------------------------------- */
+
+lf-medicine-week .choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+lf-medicine-week .choice {
+  display: grid;
+  align-content: start;
+  justify-content: start;
+  padding: 7px 10px 9px;
+  border-radius: 8px 8px 0 0;
+  line-height: 1.25;
+}
+/* An answer never takes more room than its question had. */
+lf-medicine-week .choice span {
+  display: -webkit-box;
+  height: 2lh;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  color: var(--amber-ink);
+}
+lf-medicine-week .choice.settled span {
+  color: var(--quiet);
+}
+lf-medicine-week .choice.settled b {
+  font-weight: 500;
+}
+@media (hover: hover) {
+  lf-medicine-week .choice:hover {
+    background: color-mix(in srgb, var(--lf-ink) 6%, transparent);
+  }
+}
+lf-medicine-week .choice[aria-current] {
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+}
+lf-medicine-week .choice[aria-current] span {
+  color: inherit;
+}
+lf-medicine-week .leaflet {
+  padding: 14px 16px;
+  font:
+    400 16px/1.45 Georgia,
+    "Times New Roman",
+    "Liberation Serif",
+    "DejaVu Serif",
+    serif;
+}
+lf-medicine-week .bench {
+  min-height: 330px;
+  padding-top: 12px;
+  scroll-margin-block: 24px;
+}
+lf-medicine-week .bench:focus {
+  outline: none;
+}
+lf-medicine-week .bench h2 {
+  grid-column: 1 / -1;
+}
+lf-medicine-week .bench h2 span {
+  font-weight: 400;
+}
+lf-medicine-week .all-answered {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+  gap: 20px 56px;
+  align-items: start;
+  padding-top: 12px;
+}
+lf-medicine-week .finish {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+lf-medicine-week .finish h2 {
+  font-size: 30px;
+}
+lf-medicine-week .finish .link {
+  padding-block: 10px;
+}
+lf-medicine-week .all-answered li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  gap: 2px 20px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+lf-medicine-week .one-question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 27%);
+  gap: 10px 32px;
+}
+lf-medicine-week .sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+lf-medicine-week .sources[data-n="4"] {
+  grid-template-columns: 1fr 1fr;
+}
+lf-medicine-week .source {
+  min-width: 0;
+}
+lf-medicine-week figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 5px;
+  font-size: 14px;
+}
+lf-medicine-week figcaption .whole {
+  margin-inline-start: auto;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+lf-medicine-week .exchange {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 11px;
+  font-size: 14px;
+  line-height: 1.36;
+}
+lf-medicine-week .exchange-user {
+  color: var(--sheet-ink);
+}
+lf-medicine-week .exchange-agent {
+  padding-top: 6px;
+  border-top: 1px solid var(--sheet-rule);
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .exchange-agent b {
+  color: var(--sheet-ink);
+  font-weight: 600;
+}
+lf-medicine-week .exchange-links {
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .exchange-links a {
+  color: #17594f;
+  text-underline-offset: 2px;
+}
+lf-medicine-week .home-card {
+  padding: 12px 15px 13px;
+  font-size: 14.5px;
+  line-height: 1.38;
+}
+lf-medicine-week .home-card .paper-head {
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid var(--sheet-ink);
+  font-size: 13px;
+}
+lf-medicine-week .home-card dl,
+lf-medicine-week .slot-events {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  padding-top: 4px;
+}
+lf-medicine-week .home-card :is(dt, dd),
+lf-medicine-week .slot-events :is(dt, dd) {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--sheet-rule);
+}
+lf-medicine-week .home-card dt,
+lf-medicine-week .slot-events dt {
+  font-weight: 600;
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .home-status {
+  padding-top: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sheet-ink);
+}
+lf-medicine-week .slot-card {
+  padding: 10px 14px 11px;
+}
+lf-medicine-week .slot-card :is(th, td) {
+  padding: 4px 6px;
+}
+lf-medicine-week .slot-card .slot-events {
+  margin-top: 2px;
+  font: 400 13px/1.3 var(--lf-sans);
+}
+lf-medicine-week .slot-card .slot-events :is(dt, dd) {
+  padding: 3px 0;
+}
+lf-medicine-week .slot-card .home-status {
+  padding-top: 6px;
+}
+lf-medicine-week .early-close {
+  position: absolute;
+  inset-block: calc(26px * (1 + var(--lanes))) 0;
+  border-inline-start: 1.5px dashed var(--amber-ink);
+}
+lf-medicine-week .early-close b {
+  position: absolute;
+  top: 100%;
+  left: calc(
+    clamp(56px, var(--day, 0) * 100cqw, 100cqw - 56px) - var(--day, 0) * 100cqw
+  );
+  translate: -50% 18px;
+  color: var(--amber-ink);
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+lf-medicine-week .weight-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin-top: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 15px;
+}
+lf-medicine-week .weight-info {
+  display: grid;
+  gap: 2px;
+}
+lf-medicine-week .weight-rule {
+  font-size: 14px;
+  color: var(--amber-ink);
+  font-weight: 600;
+}
+lf-medicine-week .weight-summary {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+lf-medicine-week .weight-summary b,
+lf-medicine-week .weight-latest {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+lf-medicine-week .weight-delta {
+  color: var(--amber-ink);
+  font-weight: 700;
+}
+lf-medicine-week .weight-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+lf-medicine-week .weight-add label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .weight-add input {
+  width: 68px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--lf-ink);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+lf-medicine-week .job-thread {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--quiet);
+  line-height: 1.35;
+}
+lf-medicine-week .daily-val {
+  display: block;
+  padding-top: 2px;
+  color: var(--sheet-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+lf-medicine-week .reading {
+  padding-top: 6px;
+  font-size: 14px;
+}
+
+/* The papers, each in the type its writer would have used. */
+lf-medicine-week .paper {
+  background: var(--sheet);
+  color: var(--sheet-ink);
+  box-shadow:
+    0 0 0 1px rgb(16 35 31 / 0.1),
+    0 1px 3px rgb(16 35 31 / 0.16);
+}
+lf-medicine-week .paper mark {
+  padding: 0 0.12em;
+  margin: 0 -0.12em;
+  background: var(--mark);
+  color: inherit;
+}
+lf-medicine-week .paper-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+lf-medicine-week .sheet {
+  padding: 12px 16px 14px;
+  font:
+    400 14.5px/1.35 "Times New Roman",
+    Times,
+    "Liberation Serif",
+    "DejaVu Serif",
+    serif;
+}
+lf-medicine-week .sheet .paper-head {
+  padding-bottom: 5px;
+  border-bottom: 2px solid var(--sheet-ink);
+  font-size: 13px;
+}
+lf-medicine-week .sheet h4 {
+  padding: 8px 0 3px;
+  font:
+    700 13px/1.2 "Times New Roman",
+    Times,
+    "Liberation Serif",
+    "DejaVu Serif",
+    serif;
+}
+lf-medicine-week .sheet .line {
+  margin-bottom: 0;
+  padding: 5px 0;
+  border-top: 1px solid var(--sheet-rule);
+}
+lf-medicine-week .sheet .line:not(.near) {
+  font-size: 16px;
+}
+lf-medicine-week .sheet ul {
+  padding-bottom: 3px;
+}
+lf-medicine-week .paper .near {
+  color: var(--sheet-quiet);
+}
+lf-medicine-week .sheet-names {
+  padding-top: 7px;
+}
+lf-medicine-week .sheet dl {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  padding-top: 6px;
+}
+lf-medicine-week .sheet :is(dt, dd) {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--sheet-rule);
+}
+lf-medicine-week .record {
+  padding: 12px 14px;
+  font:
+    400 13px/1.35 Arial,
+    Helvetica,
+    "Liberation Sans",
+    sans-serif;
+}
+lf-medicine-week .record .paper-head {
+  padding-bottom: 7px;
+}
+lf-medicine-week .record table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font: inherit;
+}
+lf-medicine-week .record :is(th, td) {
+  padding: 6px 6px;
+  border: 0;
+  border-top: 1px solid var(--sheet-rule);
+  background: none;
+  color: inherit;
+  text-align: start;
+  vertical-align: top;
+  font: inherit;
+}
+lf-medicine-week .record th {
+  background: #dfe6ea;
+  font-weight: 700;
+  font-size: 12px;
+}
+lf-medicine-week .record tr.line:not(.near) td {
+  font-size: 14px;
+  font-weight: 700;
+}
+lf-medicine-week .label {
+  padding: 0 0 10px;
+  border-radius: 5px;
+  overflow: clip;
+  font:
+    700 13px/1.35 "Courier New",
+    Courier,
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    monospace;
+}
+lf-medicine-week .label > * {
+  padding-inline: 12px;
+}
+lf-medicine-week .label .paper-head {
+  padding-block: 6px;
+  margin-bottom: 7px;
+  background: #d5e3ee;
+  font:
+    400 13px/1.3 Arial,
+    Helvetica,
+    "Liberation Sans",
+    sans-serif;
+}
+lf-medicine-week .label.from-marlow .paper-head {
+  background: #e4dfd0;
+}
+lf-medicine-week .label .rx {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+lf-medicine-week .label .sig {
+  padding-block: 7px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+lf-medicine-week .label .drug {
+  font-size: 14px;
+}
+lf-medicine-week .label .fill {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding-top: 6px;
+  font-size: 12px;
+}
+lf-medicine-week .note {
+  padding: 10px 18px 14px;
+  background:
+    repeating-linear-gradient(transparent 0 29px, #a9bccb 29px 30px) 0 10px,
+    light-dark(#fbfaf3, #dbdcd3);
+  font:
+    400 29px/30px "Reenie Beanie",
+    "Segoe Print",
+    "Bradley Hand",
+    cursive;
+}
+lf-medicine-week .word {
+  min-height: 36px;
+  margin-inline-start: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--quiet);
+  border-radius: 7px;
+}
+lf-medicine-week .word[aria-pressed="true"] {
+  border-color: var(--go);
+  background: var(--go);
+  color: var(--go-ink);
+}
+lf-medicine-week .number {
+  white-space: nowrap;
+}
+lf-medicine-week .placing li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  padding-block: 5px;
+}
+lf-medicine-week .placing b {
+  flex: 1 0 8rem;
+  font-weight: 600;
+}
+lf-medicine-week .receipt {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  font-size: 16px;
+}
+lf-medicine-week .slip ol > li:focus {
+  outline: none;
+}
+lf-medicine-week .about {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+lf-medicine-week .about legend {
+  padding: 0;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .heard .about label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+lf-medicine-week .heard .about label > span {
+  color: var(--lf-ink);
+}
+lf-medicine-week .heard .about input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--go);
+}
+lf-medicine-week .unsure {
+  border-bottom: 2px solid #a06400;
+}
+
+/* What the family knows, and whom to ask. */
+lf-medicine-week :is(.answer, .asking, .heard) {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+lf-medicine-week .presses {
+  display: grid;
+  gap: 8px;
+}
+lf-medicine-week .answer-press {
+  min-height: 46px;
+  padding: 9px 14px;
+  border: 1.5px solid var(--lf-ink);
+  border-radius: 8px;
+  background: var(--field);
+  font-weight: 600;
+  line-height: 1.25;
+}
+lf-medicine-week .presses.small {
+  display: flex;
+  flex-wrap: wrap;
+}
+lf-medicine-week .presses.small .answer-press {
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--lf-ink) 55%, transparent);
+  font-weight: 500;
+  font-size: 15px;
+}
+@media (hover: hover) {
+  lf-medicine-week :is(.answer-press, .quiet-press):not([disabled]):hover {
+    background: color-mix(in srgb, var(--lf-ink) 9%, var(--field));
+  }
+}
+lf-medicine-week .answer-press[aria-pressed="true"] {
+  background: var(--go);
+  border-color: var(--go);
+  color: var(--go-ink);
+}
+lf-medicine-week .script {
+  max-width: 62ch;
+  font-size: 15.5px;
+}
+lf-medicine-week .said {
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .leaflets {
+  padding-top: 4px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .leaflets a {
+  color: inherit;
+}
+lf-medicine-week details {
+  width: 100%;
+}
+lf-medicine-week summary {
+  width: fit-content;
+  min-height: 32px;
+  color: var(--lf-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+lf-medicine-week details .heard {
+  padding-top: 6px;
+}
+lf-medicine-week .next {
+  justify-self: start;
+}
+lf-medicine-week .noted {
+  font-weight: 600;
+}
+lf-medicine-week .heard label > span {
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-medicine-week .heard :is(.who-when label, .note-line) {
+  display: grid;
+}
+lf-medicine-week .who-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 14px;
+}
+lf-medicine-week .heard :is(input:not([type="radio"], [type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 16px;
+}
+lf-medicine-week .options {
+  display: grid;
+}
+lf-medicine-week .option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+lf-medicine-week .heard .option > span {
+  font-size: 16px;
+  color: var(--lf-ink);
+}
+lf-medicine-week .option input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--go);
+}
+lf-medicine-week .heard .go {
+  justify-self: start;
+}
+lf-medicine-week .go[disabled] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--quiet);
+  font-weight: 500;
+}
+lf-medicine-week .quiet-press {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+lf-medicine-week .quiet-press[disabled] {
+  color: var(--quiet);
+  font-weight: 400;
+}
+lf-medicine-week .verdict {
+  color: var(--quiet);
+}
+lf-medicine-week .verdict-words {
+  font-weight: 700;
+  font-size: 21px;
+  line-height: 1.25;
+}
+lf-medicine-week .answer blockquote {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+lf-medicine-week .answer blockquote::before {
+  content: "“";
+}
+lf-medicine-week .answer blockquote::after {
+  content: "”";
+}
+lf-medicine-week .answer > .link {
+  justify-self: start;
+  min-height: 44px;
+}
+lf-medicine-week .one-well li {
+  display: grid;
+  grid-template-columns: 34px minmax(180px, 1fr) 90px minmax(0, 2fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+}
+lf-medicine-week .one-well ul {
+  max-width: 1100px;
+  padding-top: 12px;
+}
+lf-medicine-week .one-well .sign:is(.ask, .fetch) {
+  border-color: var(--amber-ink);
+  color: var(--amber-ink);
+}
+lf-medicine-week .one-well .sign.in {
+  color: #f4f9f6;
+}
+lf-medicine-week .quiet {
+  color: var(--quiet);
+}
+
+/* ---- Below the box ------------------------------------------------------------------------- */
+
+lf-medicine-week :is(.calls, .supply, .jobs, .letters, .fridge) {
+  margin-top: 64px;
+}
+lf-medicine-week .slips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 0 40px;
+  align-items: start;
+  padding-top: 14px;
+}
+lf-medicine-week .slip header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  padding: 10px 0 12px;
+  border-top: 2px solid var(--lf-ink);
+}
+lf-medicine-week .slip h3 {
+  font: 700 20px/1.2 var(--lf-sans);
+}
+lf-medicine-week .slip header p {
+  grid-column: 1 / -1;
+  color: var(--quiet);
+}
+lf-medicine-week .phone {
+  color: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+lf-medicine-week .slip ol {
+  counter-reset: ask;
+}
+lf-medicine-week .slip ol > li {
+  scroll-margin-top: 64px;
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 0 18px 34px;
+  border-top: 1px solid var(--rule);
+  counter-increment: ask;
+}
+lf-medicine-week .slip ol > li::before {
+  content: counter(ask);
+  position: absolute;
+  inset: 13px auto auto 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+lf-medicine-week .slip .asking {
+  width: 100%;
+}
+lf-medicine-week h4 {
+  font: 700 16px/1.35 var(--lf-sans);
+}
+lf-medicine-week .slip .script {
+  font-size: 17px;
+}
+
+/* What runs out: a bar for each box, and a line for the day to collect. */
+lf-medicine-week .pharmacy {
+  --name: 200px;
+  --left: 156px;
+  padding-top: 22px;
+}
+lf-medicine-week .pharmacy h3 {
+  flex: none;
+  width: calc(var(--name) + var(--left));
+  font: 700 18px/1.3 var(--lf-sans);
+}
+lf-medicine-week .trips {
+  padding-bottom: 12px;
+}
+lf-medicine-week .pharmacy-head {
+  display: flex;
+  align-items: baseline;
+  min-height: 52px;
+}
+lf-medicine-week .trips {
+  display: grid;
+  gap: 2px;
+}
+lf-medicine-week .late {
+  color: var(--amber-ink);
+  font-weight: 700;
+}
+lf-medicine-week .rows {
+  position: relative;
+  padding-top: calc(26px * (1 + var(--lanes)));
+  margin-bottom: 24px;
+}
+lf-medicine-week .box-row {
+  display: grid;
+  grid-template-columns: var(--name) var(--left) minmax(0, 1fr);
+  align-items: center;
+  min-height: 40px;
+  border-top: 1px solid var(--rule);
+}
+lf-medicine-week .box-name b {
+  font-weight: 600;
+}
+lf-medicine-week .box-row,
+lf-medicine-week .scale {
+  font-size: 15px;
+}
+lf-medicine-week .left {
+  white-space: nowrap;
+  color: var(--quiet);
+}
+lf-medicine-week .left input {
+  width: 46px;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--quiet);
+  border-radius: 3px;
+  background: none;
+  color: var(--lf-ink);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  appearance: textfield;
+}
+lf-medicine-week .left input::-webkit-inner-spin-button {
+  appearance: none;
+}
+lf-medicine-week .or .link {
+  color: var(--amber-ink);
+  font-weight: 700;
+  padding-block: 8px;
+}
+lf-medicine-week .tracks {
+  position: relative;
+  display: block;
+}
+lf-medicine-week .rows > .tracks {
+  position: absolute;
+  inset: 0 0 0 calc(var(--name) + var(--left));
+}
+lf-medicine-week .scale {
+  color: var(--quiet);
+  pointer-events: none;
+}
+lf-medicine-week .scale span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+lf-medicine-week .bar-track {
+  height: 24px;
+}
+lf-medicine-week .bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 0 3px 3px 0;
+  background: light-dark(#bccfc8, #2f4a43);
+}
+lf-medicine-week .until {
+  position: absolute;
+  left: var(--at);
+  line-height: 24px;
+  padding-inline: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+lf-medicine-week .until {
+  z-index: 1;
+  background: var(--lf-paper);
+}
+lf-medicine-week .slip .intro {
+  padding: 10px 0 14px;
+}
+lf-medicine-week .until.inside {
+  translate: -100% 0;
+}
+lf-medicine-week .until.inside {
+  background: light-dark(#bccfc8, #2f4a43);
+}
+lf-medicine-week .waits .until.inside {
+  background: var(--lf-paper);
+}
+lf-medicine-week .due .until.inside {
+  background: light-dark(#1d574d, #8fd0c1);
+  color: light-dark(#fff, #0a1f1a);
+}
+lf-medicine-week .due .bar {
+  background: light-dark(#1d574d, #8fd0c1);
+}
+lf-medicine-week .waits .bar {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px light-dark(#b98524, #b98a37);
+}
+lf-medicine-week .over {
+  container-type: inline-size;
+  overflow-x: clip;
+  overflow-y: visible;
+  pointer-events: none;
+}
+lf-medicine-week .shut b {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 2px;
+  color: var(--quiet);
+  font-weight: 400;
+  font-size: 13px;
+  white-space: nowrap;
+}
+lf-medicine-week .shut {
+  position: absolute;
+  inset-block: calc(26px * (1 + var(--lanes))) 0;
+  background: color-mix(in srgb, var(--lf-ink) 16%, transparent);
+}
+lf-medicine-week .collect-line {
+  position: absolute;
+  inset-block: calc(26px * (1 + var(--lane))) 0;
+  width: 44px;
+  margin-inline-start: -22px;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+lf-medicine-week .collect-line:focus-visible {
+  outline-offset: -3px;
+}
+lf-medicine-week .collect-line::before {
+  content: "";
+  position: absolute;
+  inset: 22px calc(50% - 1.5px) 0;
+  background: var(--lf-ink);
+}
+lf-medicine-week .grip {
+  position: absolute;
+  top: 0;
+  /* Over its line, but never past either end of the chart. */
+  left: calc(
+    22px + clamp(46px, var(--day) * 100cqw, 100cqw - 46px) - var(--day) * 100cqw
+  );
+  translate: -50% 0;
+  padding: 1px 9px 2px;
+  border-radius: 5px;
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+lf-medicine-week .unneeded {
+  padding-top: 8px;
+  color: var(--quiet);
+  font-size: 15px;
+}
+lf-medicine-week .lost {
+  grid-template-columns: var(--name) 1fr;
+}
+lf-medicine-week .lost-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 8px;
+}
+lf-medicine-week .slim {
+  min-height: 40px;
+  padding: 5px 12px;
+  border-width: 1px;
+  font-weight: 500;
+}
+
+lf-medicine-week .jobs ul {
+  padding-top: 15px;
+}
+lf-medicine-week .jobs li:first-child {
+  margin-top: 0;
+}
+lf-medicine-week .jobs li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+}
+lf-medicine-week .job-day {
+  font-variant-numeric: tabular-nums;
+}
+lf-medicine-week .job-what b {
+  display: block;
+}
+lf-medicine-week .job-what .late {
+  display: block;
+  color: var(--amber-ink);
+}
+lf-medicine-week .job-what span:not(.late) {
+  color: var(--quiet);
+}
+lf-medicine-week .whose {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--quiet);
+  border-radius: 8px;
+  overflow: clip;
+}
+lf-medicine-week .whose button {
+  min-width: 84px;
+  min-height: 42px;
+  text-align: center;
+}
+lf-medicine-week .whose button[aria-pressed="true"] {
+  background: var(--go);
+  color: var(--go-ink);
+  font-weight: 700;
+}
+
+lf-medicine-week .letter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 20px 56px;
+  align-items: start;
+  padding-top: 14px;
+}
+lf-medicine-week .letter-notes {
+  display: grid;
+  gap: 20px;
+}
+@media screen and (width > 77.5rem) {
+  lf-medicine-week .letter-notes {
+    order: 1;
+  }
+}
+lf-medicine-week .letter h3 {
+  padding: 10px 0 8px;
+  border-top: 2px solid var(--lf-ink);
+  font: 700 18px/1.3 var(--lf-sans);
+}
+lf-medicine-week .letter-body {
+  display: grid;
+  gap: 9px;
+  max-width: 66ch;
+}
+lf-medicine-week .letter footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 48px;
+  padding-top: 14px;
+}
+lf-medicine-week :is(.empty, .sent) {
+  color: var(--quiet);
+}
+lf-medicine-week .go {
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: var(--go);
+  color: var(--go-ink);
+  font-weight: 700;
+}
+
+lf-medicine-week .fridge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 900px;
+}
+lf-medicine-week .fridge-sheet {
+  max-width: 900px;
+  box-sizing: border-box;
+  margin-top: 14px;
+  padding: 32px 40px;
+}
+lf-medicine-week .fridge-sheet header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 20px;
+}
+lf-medicine-week .fridge-sheet h3 {
+  font: 700 32px/1.1 var(--lf-sans);
+}
+lf-medicine-week .crew {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+lf-medicine-week .crew p {
+  padding: 5px 12px;
+  border: 2px solid var(--sheet-ink);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.3;
+}
+lf-medicine-week .crew .crew-first {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #fff;
+  font-size: 21px;
+}
+lf-medicine-week .daily {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 20px;
+  padding-block: 10px;
+  border-top: 2px solid var(--sheet-ink);
+}
+lf-medicine-week .daily ul {
+  display: grid;
+  grid-template-columns: repeat(7, 62px);
+}
+lf-medicine-week .daily li {
+  height: 42px;
+  padding: 1px 5px;
+  border: 1px solid var(--sheet-rule);
+  color: var(--sheet-quiet);
+  font-size: 12px;
+}
+lf-medicine-week .conditions {
+  padding: 10px 0 14px;
+}
+lf-medicine-week .fridge-sheet table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font: inherit;
+  font-size: 15.5px;
+}
+lf-medicine-week .fridge-sheet :is(td, th) {
+  padding: 5px 10px 5px 0;
+  border: 0;
+  border-top: 1px solid var(--sheet-rule);
+  background: none;
+  color: inherit;
+  text-align: start;
+  vertical-align: top;
+}
+lf-medicine-week .fridge-sheet th {
+  padding-top: 12px;
+  border-top: 2px solid var(--sheet-ink);
+  font: 700 17px/1.3 var(--lf-sans);
+}
+@media screen and (width > 77.5rem) {
+  lf-medicine-week .fridge-sheet td:nth-child(2) {
+    white-space: nowrap;
+  }
+}
+lf-medicine-week .ask-words {
+  font-weight: 800;
+}
+lf-medicine-week .fridge-sheet footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 2px solid var(--sheet-ink);
+}
+
+/* ---- The papers, whole ---------------------------------------------------------------------- */
+
+.lf-popover.whole-paper {
+  inset: 0;
+  box-sizing: border-box;
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0 24px 24px;
+  overflow: auto;
+  --lf-holds-height: 1;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  box-shadow: 0 12px 48px rgb(0 0 0 / 0.4);
+}
+.lf-popover.whole-paper.whole-box {
+  width: min(1180px, calc(100vw - 32px));
+}
+.lf-popover.whole-paper:not(:popover-open) {
+  display: none;
+}
+.lf-popover.whole-paper::backdrop {
+  background: rgb(4 18 15 / 0.5);
+}
+lf-medicine-week .whole-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  background: var(--lf-paper);
+}
+lf-medicine-week .whole-pages {
+  display: grid;
+  gap: 20px;
+}
+lf-medicine-week .whole-pages .sheet {
+  padding: 28px 36px;
+}
+lf-medicine-week .labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+lf-medicine-week .one-label.here .label {
+  outline: 3px solid var(--lf-ink);
+  outline-offset: 2px;
+}
+
+#medicines-about {
+  margin-top: 64px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: 14px;
+}
+
+/* ---- A larger window ---------------------------------------------------------------------------- */
+
+@media screen and (width > 77.5rem) and (width <= 86.875rem) {
+  lf-medicine-week .well {
+    padding-inline: 0;
+  }
+  lf-medicine-week .signs {
+    grid-template-columns: repeat(var(--n), 26px);
+    gap: 3px;
+  }
+  lf-medicine-week .well .sign {
+    width: 26px;
+    height: 28px;
+    font-size: 13px;
+  }
+}
+@media (width >= 100rem) and (height >= 61.25rem) {
+  lf-medicine-week .tray {
+    grid-template-rows: auto minmax(140px, auto) repeat(3, minmax(74px, auto));
+  }
+  lf-medicine-week .signs {
+    grid-template-columns: repeat(var(--n), 38px);
+  }
+  lf-medicine-week .well .sign {
+    width: 38px;
+    height: 38px;
+    font-size: 18px;
+  }
+}
+
+/* ---- A narrow window: the box stands on end, a day to a row ------------------------------------- */
+
+@media screen and (width <= 77.5rem) {
+  /* Leaf's button has a seat here, so it never stands on the page. */
+  #bar {
+    position: sticky;
+    top: var(--lf-top);
+    z-index: 3;
+    height: 48px;
+    margin-inline: -14px;
+    padding-inline: 14px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--lf-paper);
+    pointer-events: auto;
+  }
+  #bar lf-leaf-icon {
+    margin-inline-end: -10px;
+  }
+  #bar a {
+    display: block;
+    margin-inline: auto 18px;
+    padding-block: 11px;
+    color: var(--lf-accent);
+    text-underline-offset: 3px;
+  }
+  #bar h1 {
+    font-size: 21px;
+  }
+  lf-medicine-week .top {
+    padding-top: 10px;
+  }
+  lf-medicine-week :is(section, article, .bench, .tray) {
+    scroll-margin-top: 64px;
+  }
+  lf-medicine-week .ring {
+    margin: 0;
+  }
+  lf-medicine-week .strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  lf-medicine-week .strip ul,
+  lf-medicine-week .strip ul[data-n="6"],
+  lf-medicine-week .strip ul[data-n="7"] {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  lf-medicine-week .cup-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 8px;
+    font-size: 15px;
+  }
+  lf-medicine-week .cup-time {
+    grid-column: 1;
+  }
+  lf-medicine-week .cup-name {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  lf-medicine-week .cup {
+    grid-area: 1 / auto / 3 / auto;
+    display: grid;
+    justify-items: center;
+  }
+  lf-medicine-week .cup-day {
+    display: block;
+    font-size: 13px;
+  }
+  lf-medicine-week .daily {
+    grid-template-columns: 1fr;
+  }
+  lf-medicine-week .daily ul {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  #after-hospital {
+    padding: 14px 14px 110px;
+  }
+  lf-medicine-week .jumps {
+    display: flex;
+    gap: 16px;
+  }
+  lf-medicine-week .jumps a {
+    padding-block: 4px;
+    color: var(--lf-accent);
+    text-underline-offset: 3px;
+  }
+  /* Its room is kept, so the box holds still as the words grow. */
+  lf-medicine-week .tally {
+    min-height: 2lh;
+    font-size: 17px;
+  }
+  lf-medicine-week .jumps {
+    margin: 0;
+  }
+  lf-medicine-week .sources :is(.near, thead) {
+    display: none;
+  }
+  lf-medicine-week .tray {
+    grid-template-columns: 34px repeat(4, minmax(0, 1fr));
+    grid-template-rows: auto repeat(7, minmax(66px, auto));
+    gap: 5px;
+    padding: 8px 6px 9px;
+    border-radius: 14px;
+  }
+  lf-medicine-week .day {
+    grid-column: 1;
+    grid-row: calc(var(--d) + 2);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  lf-medicine-week .time {
+    grid-row: 1;
+    grid-column: calc(var(--t) + 2);
+    justify-self: center;
+    justify-items: center;
+    font-size: 14px;
+  }
+  lf-medicine-week .time-note {
+    display: none;
+  }
+  lf-medicine-week .weight-add input {
+    min-height: 44px;
+  }
+  lf-medicine-week .well {
+    grid-column: calc(var(--t) + 2);
+    grid-row: calc(var(--d) + 2);
+    padding: 7px 0;
+  }
+  lf-medicine-week .well[data-state="open"] {
+    padding-top: 11px;
+  }
+  lf-medicine-week .signs {
+    grid-template-columns: repeat(var(--n), 20px);
+    gap: 4px;
+  }
+  lf-medicine-week .well .sign {
+    width: 20px;
+    height: 22px;
+    border-width: 1px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  lf-medicine-week .sign.lit {
+    outline-width: 1.5px;
+    outline-offset: 0;
+  }
+  lf-medicine-week .answer {
+    padding-top: 14px;
+  }
+  lf-medicine-week
+    :is(
+      .reading .link,
+      .phone,
+      .leaflets a,
+      .jumps a,
+      .exchange-links a,
+      .receipt .link
+    ) {
+    display: inline-block;
+    padding-block: 10px;
+  }
+  lf-medicine-week .option {
+    min-height: 44px;
+  }
+  lf-medicine-week .all-answered {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  lf-medicine-week .all-answered li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  lf-medicine-week .all-answered li > span:nth-of-type(1) {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  lf-medicine-week summary {
+    min-height: 44px;
+    align-content: center;
+  }
+  lf-medicine-week .names {
+    grid-column: 1 / -1;
+    grid-row: calc(var(--t) + 9);
+    grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
+    padding: 6px 0 0;
+  }
+  lf-medicine-week .names-time {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+  lf-medicine-week .time-note-inline {
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--amber);
+  }
+  lf-medicine-week .name {
+    min-height: 46px;
+    grid-template-columns: 28px minmax(0, 1fr) auto 20px;
+    font-size: 14px;
+  }
+  lf-medicine-week .name:is(.name, .inside) {
+    grid-template-columns: 28px minmax(0, 1fr) auto 20px;
+  }
+  lf-medicine-week .name:is(.ask, .fetch, .out):not(.inside) {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+  }
+  lf-medicine-week .name .n {
+    padding-bottom: 0;
+  }
+  lf-medicine-week .name :is(.sign, .what, .n, .tick) {
+    grid-area: auto;
+  }
+  lf-medicine-week .choices {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+    border: 0;
+  }
+  lf-medicine-week .choice {
+    min-height: 44px;
+    border-radius: 8px;
+  }
+  lf-medicine-week .one-question,
+  lf-medicine-week .sources,
+  lf-medicine-week .sources[data-n="4"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  lf-medicine-week figcaption .whole {
+    padding-block: 10px;
+  }
+  lf-medicine-week .one-well li {
+    grid-template-columns: 34px 1fr auto;
+    gap: 2px 12px;
+  }
+  lf-medicine-week .one-well li > span:nth-of-type(n + 2) {
+    grid-column: 2 / -1;
+  }
+  lf-medicine-week .pharmacy {
+    --name: 0px;
+    --left: 0px;
+  }
+  lf-medicine-week .pharmacy h3 {
+    width: auto;
+  }
+  lf-medicine-week .pharmacy-head {
+    display: block;
+    min-height: 100px;
+  }
+  lf-medicine-week .box-row {
+    position: relative;
+    grid-template-columns: 1fr auto;
+    padding-block: 4px 8px;
+  }
+  lf-medicine-week .box-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 32px;
+    background: var(--lf-paper);
+    z-index: 2;
+  }
+  lf-medicine-week .over {
+    z-index: 1;
+  }
+  lf-medicine-week .left input {
+    min-height: 44px;
+  }
+  lf-medicine-week .shut b span,
+  lf-medicine-week .early-close b span {
+    display: none;
+  }
+  lf-medicine-week .left {
+    position: relative;
+    z-index: 3;
+    background: var(--lf-paper);
+  }
+  lf-medicine-week :is(.box-name, .until) {
+    position: relative;
+    z-index: 3;
+    justify-self: start;
+    padding-inline-end: 6px;
+    background: var(--lf-paper);
+  }
+  lf-medicine-week .bar-track {
+    position: relative;
+    z-index: 0;
+  }
+  lf-medicine-week .until {
+    position: absolute;
+    margin-inline-start: 5px;
+    padding-inline: 3px;
+  }
+  lf-medicine-week .until:is(.inside, .long) {
+    translate: -100% 0;
+    margin: 0;
+    line-height: 20px;
+    margin-top: 2px;
+    background: light-dark(#bccfc8, #2f4a43);
+  }
+  lf-medicine-week .waits .until.long {
+    background: var(--lf-paper);
+  }
+  lf-medicine-week .due .until:is(.inside, .long) {
+    background: light-dark(#1d574d, #8fd0c1);
+    color: light-dark(#fff, #0a1f1a);
+  }
+  lf-medicine-week .bar-track {
+    grid-column: 1 / -1;
+  }
+  /* The line crosses the rows here, so only its day is held. */
+  lf-medicine-week .collect-line {
+    pointer-events: none;
+  }
+  lf-medicine-week .grip {
+    pointer-events: auto;
+    touch-action: none;
+  }
+  lf-medicine-week .grip::after {
+    content: "";
+    position: absolute;
+    inset: -14px -8px -8px;
+  }
+  lf-medicine-week .lost-words {
+    grid-column: 1 / -1;
+  }
+  lf-medicine-week .slim {
+    min-height: 44px;
+  }
+  lf-medicine-week .jobs li {
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+  }
+  lf-medicine-week .job-day {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    color: var(--quiet);
+  }
+  lf-medicine-week .whose button {
+    min-width: 66px;
+    min-height: 44px;
+  }
+  lf-medicine-week .fridge-sheet {
+    padding: 18px 16px;
+  }
+  lf-medicine-week .fridge-sheet td {
+    padding-block: 0;
+    border: 0;
+    font-size: 15px;
+  }
+  lf-medicine-week .fridge-sheet tr:not(:has(th)) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding-block: 6px;
+    border-top: 1px solid var(--sheet-rule);
+  }
+  lf-medicine-week .fridge-sheet tr td:nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  lf-medicine-week .fridge-sheet :is(table, tbody) {
+    display: block;
+  }
+  lf-medicine-week .fridge-sheet tr:has(th),
+  lf-medicine-week .fridge-sheet th {
+    display: block;
+  }
+  .lf-popover.whole-paper {
+    padding-inline: 12px;
+  }
+  lf-medicine-week .whole-pages .sheet {
+    padding: 16px;
+  }
+  lf-medicine-week .sheet dl {
+    grid-template-columns: 88px 1fr;
+  }
+}
+
+/* The narrowest phones. */
+@media screen and (width <= 24.0625rem) {
+  lf-medicine-week .signs {
+    grid-template-columns: repeat(var(--n), 18px);
+    gap: 3px;
+  }
+  lf-medicine-week .well .sign {
+    width: 18px;
+    font-size: 11px;
+  }
+}
+
+/* Between a phone and a laptop there is room for the larger signs. */
+@media screen and (width >= 38.75rem) and (width <= 77.5rem) {
+  lf-medicine-week .tally {
+    min-height: 1lh;
+  }
+  lf-medicine-week .signs {
+    grid-template-columns: repeat(var(--n), 32px);
+    gap: 4px;
+  }
+  lf-medicine-week .well .sign {
+    width: 32px;
+    height: 28px;
+    font-size: 15px;
+  }
+}
+
+/* ---- On paper: the fridge sheet alone ------------------------------------------------------------ */
+
+@page {
+  margin: 9mm 11mm;
+}
+@media print {
+  :root {
+    color-scheme: light;
+  }
+  body {
+    background: #fff;
+  }
+  #after-hospital {
+    padding: 0;
+  }
+  lf-medicine-week > :not(.fridge),
+  #bar,
+  #medicines-about,
+  lf-medicine-week .fridge-head {
+    display: none;
+  }
+  lf-medicine-week .fridge {
+    margin: 0;
+  }
+  lf-medicine-week .fridge-sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    font-size: 9.5pt;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  lf-medicine-week .fridge-sheet :is(td, th) {
+    padding-block: 1pt;
+  }
+  lf-medicine-week .crew p {
+    padding-block: 2pt;
+    font-size: 11pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  lf-medicine-week .crew .crew-first {
+    font-size: 13pt;
+  }
+  lf-medicine-week .fridge-sheet td:nth-child(2) {
+    white-space: nowrap;
+  }
+  lf-medicine-week .fridge-sheet table {
+    font-size: 9.5pt;
+  }
+  lf-medicine-week .fridge-sheet h3 {
+    font-size: 20pt;
+  }
+  lf-medicine-week .fridge-sheet th {
+    padding-top: 3pt;
+    font-size: 10pt;
+  }
+  lf-medicine-week .conditions {
+    padding-block: 5pt;
+  }
+  lf-medicine-week .fridge-sheet footer {
+    margin-top: 4pt;
+    padding-top: 5pt;
+  }
+  lf-medicine-week .daily {
+    padding-block: 5pt;
+  }
+  lf-medicine-week .daily li {
+    height: 34px;
+  }
+  lf-medicine-week .fridge-sheet footer {
+    line-height: 1.3;
+  }
+}

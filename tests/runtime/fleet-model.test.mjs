@@ -32,6 +32,8 @@ import {
   parseRepoWorktree,
   priorityCounters,
   railEntries,
+  rowPlaceParts,
+  rowTooltipDetail,
   rowSubtitle,
   steppingOrder,
   sweepStopAnswered,
@@ -671,7 +673,7 @@ test("dedupedUnreadThreads omits threads already surfaced in questions", () => {
   );
 });
 
-test("priorityCounters shows >_ beside Questions, softens running badges, and skips unread", () => {
+test("priorityCounters shows >_ beside Questions, counts alike while running, and skips unread", () => {
   const questions = [
     { id: "w:1", kind: "widget", title: "Pick", target: "w1", thread: null },
   ];
@@ -680,12 +682,9 @@ test("priorityCounters shows >_ beside Questions, softens running badges, and sk
     unread_threads: [{ id: "t1", title: "FYI", last_unread: "m1" }],
   };
   const page = (overrides) => normalizePages([livePage(overrides)], BASE)[0];
-  const counters = (overrides) => {
-    const p = page(overrides);
-    return priorityCounters(p, p);
-  };
+  const counters = (overrides) => priorityCounters(page(overrides));
 
-  // Terminal wait shows >_ beside the solid Questions count, never replacing or softening it.
+  // Terminal wait shows >_ beside the Questions count, never replacing it.
   assert.deepEqual(
     counters({
       ...unread,
@@ -704,14 +703,14 @@ test("priorityCounters shows >_ beside Questions, softens running badges, and sk
     }),
     [{ kind: "terminal", text: ">_", title: "Question waiting in the terminal" }],
   );
-  // Idle with Questions stays solid green; running softens to questions-running.
-  assert.deepEqual(counters({ ...unread, questions }), [
-    { kind: "questions", text: "1", title: "1 question" },
-  ]);
-  assert.deepEqual(counters({ ...unread, questions, activity: { state: "running" } }), [
-    { kind: "questions-running", text: "1", title: "1 question" },
-  ]);
-  // A page under a multi-page running session softens via its entry's lead page.
+  // The count only counts, and a running page's tooltip says the word for its ring.
+  const running = { ...unread, questions, activity: { state: "running" } };
+  for (const overrides of [{ ...unread, questions }, running])
+    assert.deepEqual(counters(overrides), [
+      { kind: "questions", text: "1", title: "1 question" },
+    ]);
+  assert.match(rowTooltipDetail(page(running)), /Working · 1 question · 1 unread$/);
+  // Beneath a running session's row, a page that isn't running doesn't say Working.
   const [runningEntry] = railEntries(
     normalizePages(
       [
@@ -725,9 +724,8 @@ test("priorityCounters shows >_ beside Questions, softens running badges, and sk
       BASE,
     ),
   );
-  assert.deepEqual(priorityCounters(runningEntry.pages[0], runningEntry.lead), [
-    { kind: "questions-running", text: "1", title: "1 question" },
-  ]);
+  assert.doesNotMatch(rowTooltipDetail(runningEntry.pages[0]), /Working/);
+  assert.equal(rowPlaceParts(runningEntry.lead).at(-1), "Working");
   // An unheld page offers no count.
   assert.deepEqual(
     counters({ ...unread, questions, activity: { presence: "gone" } }),

@@ -1,0 +1,1430 @@
+/**
+ * Exhaustive event admission tests (`server/records/admission.ts`,
+ * `server/records/findings.ts`):
+ * - Every refusal class & finding code
+ * - `admitEvent`, `admitEvents`, `browserCommandError`, `eventRecordError`
+ * - `matchingAttempt` idempotency & `attempt-conflict`
+ * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
+ * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
+ * - Bound files (`files@50.json` + host grants) and exact Python 16-hex `valueRevision`
+ * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
+ */
+import { BunServices } from "@effect/platform-bun";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
+import { describe, expect, test } from "vitest";
+import { valueRevision } from "../source/data";
+import { parseSourceDocument } from "../source/html";
+import { createSourceReading } from "../source/reading";
+import {
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
+  KERNEL_PROTOCOL,
+  stateDefinition,
+} from "../source/registry";
+import { RevisionCache } from "../source/revisions";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import { pageKeyOfCanonical } from "../storage/state-home";
+import {
+  admitEvent,
+  admitEvents,
+  browserCommandError,
+  createMemoryPageView,
+  eventRecordError,
+  loadPageSnapshotView,
+  matchingAttempt,
+  onThisPage,
+  voiced,
+  writeRefusal,
+} from "./admission";
+import { type EventRecord, toEventRecord } from "./events";
+import type { EventRefusedError } from "./findings";
+import { attributeSlotErrors } from "./markup-checks";
+
+const NOW = "2026-12-24T12:00:00.000Z";
+
+const ev = (record: Record<string, unknown>): EventRecord =>
+  toEventRecord({ attention: false, ...record });
+
+const TEST_REGISTRY: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
+  $data: {
+    description: "",
+    contracts: {
+      metrics: {
+        description: "",
+        schema: {
+          type: "object",
+          properties: { count: { type: "integer" } },
+          required: ["count"],
+        },
+      },
+      "text-document": {
+        description: "",
+        schema: {
+          type: "object",
+          properties: {
+            key: { type: "string" },
+            name: { type: "string" },
+            text: { type: "string" },
+            revision: { type: "string" },
+          },
+          required: ["key", "name", "text", "revision"],
+        },
+      },
+    },
+  },
+  "lf-options": {
+    content: "members",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+    awaits: { value: "choose" },
+    verbs: {
+      choose: {
+        unit: "widget",
+        record: { kind: "attribute", attr: "selected" },
+        detail: {
+          type: "object",
+          properties: {
+            value: { type: "array", items: { type: "string" } },
+          },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-option": {
+    owners: ["lf-options"],
+    content: "prose",
+    attributes: {
+      type: "object",
+      properties: { id: { type: "string" }, label: { type: "string" } },
+    },
+    verbs: {
+      mark: {
+        unit: "widget",
+        record: { kind: "value", attr: "selected" },
+        detail: {
+          type: "object",
+          properties: { value: { type: "string" } },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-draft": {
+    content: "markdown",
+    attributes: {
+      type: "object",
+      properties: { id: { type: "string" }, label: { type: "string" } },
+    },
+    verbs: {
+      edit: {
+        unit: "widget",
+        record: { kind: "body" },
+        detail: {
+          type: "object",
+          properties: { value: { type: "string" } },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-sliders": {
+    content: "empty",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+    verbs: {
+      tune: {
+        unit: "widget",
+        unsent: true,
+        detail: {
+          type: "object",
+          properties: { value: { type: "number" } },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-board": {
+    content: "members",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+    verbs: {
+      move: {
+        unit: "unit",
+        record: { kind: "position", within: "lf-column" },
+      },
+      status: {
+        unit: "widget",
+        writer: "agent",
+        detail: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          required: ["text"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-column": {
+    owners: ["lf-board"],
+    content: "members",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+  "lf-card": {
+    owners: ["lf-column"],
+    content: "prose",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+  "lf-box": {
+    content: "members",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+  "lf-item": {
+    owners: ["lf-box"],
+    content: "prose",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+  "lf-chart": {
+    content: "empty",
+    attributes: {
+      type: "object",
+      properties: { id: { type: "string" }, data: { type: "string" } },
+    },
+    inputs: { series: { source: "data", contract: "metrics" } },
+    visual: { prefixes: ["bar-", "axis-"] },
+  },
+  "lf-text-document": {
+    content: "empty",
+    attributes: {
+      type: "object",
+      properties: { id: { type: "string" }, source: { type: "string" } },
+    },
+    inputs: { file: { source: "source", contract: "text-document" } },
+  },
+  "lf-sample": {
+    exhibit: true,
+    content: "prose",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+};
+
+const RICH_HTML = `
+<main>
+  <section id="sec">
+    <h2>Overview</h2>
+    <p id="p1">Intro text</p>
+    <lf-options id="pick" resolves="t1">
+      <lf-option id="opt-a" label="Alpha">Alpha option</lf-option>
+      <lf-option id="opt-b" label="Beta">Beta option</lf-option>
+    </lf-options>
+    <lf-draft id="draft1" label="Reply"><pre>Line one.\n\nLine two.</pre></lf-draft>
+    <lf-sliders id="slider1"></lf-sliders>
+    <lf-board id="board1">
+      <lf-column id="col-a"><lf-card id="card-1">One</lf-card><lf-card id="card-2">Two</lf-card></lf-column>
+      <lf-column id="col-b"><lf-card id="card-3">Three</lf-card></lf-column>
+    </lf-board>
+    <lf-board id="board2">
+      <lf-column id="col-other"><lf-card id="card-other">Other</lf-card></lf-column>
+    </lf-board>
+    <lf-box id="box1"><lf-item id="item-1">Item</lf-item></lf-box>
+    <lf-chart id="chart1" data="sales"></lf-chart>
+    <lf-sample id="exhibit1">
+      <lf-options id="quoted-pick"><lf-option id="q-opt">Q</lf-option></lf-options>
+    </lf-sample>
+  </section>
+</main>
+`;
+
+const BASE_DOC = parseSourceDocument(RICH_HTML);
+
+const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
+  createMemoryPageView({
+    document: BASE_DOC,
+    registry: TEST_REGISTRY,
+    contracts: new Map([
+      ["sales", "metrics"],
+      ["broken", "metrics"],
+    ]),
+    sources: new Map([
+      [
+        "sales",
+        {
+          contract: "metrics",
+          revision: "0123456789abcdef",
+          value: { count: 42 },
+        },
+      ],
+      [
+        "broken",
+        {
+          contract: "metrics",
+          revision: "fedcba9876543210",
+          error: "invalid count",
+        },
+      ],
+    ]),
+    ...overrides,
+  });
+
+const expectRefused = (
+  result: Result.Result<EventRecord, EventRefusedError>,
+  expectedCode: string,
+): void => {
+  expect(Result.isFailure(result)).toBe(true);
+  if (Result.isFailure(result)) {
+    expect(result.failure.finding.code).toBe(expectedCode);
+  }
+};
+
+const admit = (
+  view: ReturnType<typeof makeView>,
+  log: ReadonlyArray<EventRecord>,
+  event: Record<string, unknown>,
+  voice?: { readonly agent?: string; readonly session?: string },
+) =>
+  admitEvent(view, log, event, {
+    now: NOW,
+    ...(voice !== undefined ? { voice } : {}),
+  });
+
+describe("Event admission refusal classes & enrichment", () => {
+  test("schema, unknown-kind, unknown-revision, activation-owner, and browserCommandError", () => {
+    const view = makeView();
+    expectRefused(
+      admit(view, [], { kind: "not-a-kind", author: "user" }),
+      "unknown-kind",
+    );
+    expectRefused(
+      admit(view, [], { kind: "comment", author: "user", revision: 1 }),
+      "invalid-event",
+    );
+    expectRefused(
+      admit(view, [], { kind: "comment", author: "user", revision: 9, text: "hi" }),
+      "unknown-revision",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "activation",
+        author: "page",
+        revision: 1,
+        activation: "r1-0123456789abcdef",
+      }),
+      "activation-owner",
+    );
+    const candView = makeView({ isCandidate: true });
+    const activated = admit(candView, [], {
+      kind: "activation",
+      author: "page",
+      revision: 1,
+      activation: "r1-0123456789abcdef",
+    });
+    expect(Result.isSuccess(activated)).toBe(true);
+
+    expect(
+      browserCommandError("unknown-kind", { kind: "unknown-kind" }, NOW)?.code,
+    ).toBe("unknown-kind");
+    expect(
+      browserCommandError(
+        "reply",
+        { kind: "reply", author: "user", parent: "c1", text: "ok", responds: "c1" },
+        NOW,
+      )?.code,
+    ).toBe("invalid-event");
+    const badAttempt = browserCommandError(
+      "comment",
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "hi",
+        attempt: "short",
+      },
+      NOW,
+    );
+    expect(badAttempt?.code).toBe("invalid-event");
+    expect(badAttempt?.text).toContain(" at /attempt:");
+    expect(eventRecordError("unknown-kind", { kind: "unknown-kind" })?.code).toBe(
+      "unknown-kind",
+    );
+  });
+
+  test("Object.prototype safety: kind='constructor', thread='toString', id='constructor'", () => {
+    const ctorDoc = parseSourceDocument(
+      `<main><section id="constructor"><h2>Ctor</h2><p>Body words</p></section></main>`,
+    );
+    const view = makeView({ document: ctorDoc });
+
+    // `kind: "constructor"` refuses cleanly instead of touching Object.prototype.constructor
+    expect(browserCommandError("constructor", { kind: "constructor" }, NOW)?.code).toBe(
+      "unknown-kind",
+    );
+    expect(eventRecordError("constructor", { kind: "constructor" })?.code).toBe(
+      "unknown-kind",
+    );
+    expectRefused(
+      admit(view, [], { kind: "constructor", author: "user" }),
+      "unknown-kind",
+    );
+
+    // `thread: "toString"` / `"constructor"` refuse cleanly as `missing-thread`
+    for (const badThread of ["toString", "constructor", "__proto__"]) {
+      expectRefused(
+        admit(view, [], { kind: "resolve", author: "user", thread: badThread }),
+        "missing-thread",
+      );
+      expectRefused(
+        admit(view, [], { kind: "reopen", author: "user", thread: badThread }),
+        "missing-thread",
+      );
+      expectRefused(
+        admit(view, [], {
+          kind: "task",
+          author: "agent",
+          title: "Task",
+          subject: { kind: "thread", id: badThread },
+        }),
+        "missing-thread",
+      );
+    }
+
+    // Commenting on `<section id="constructor">` succeeds without throwing
+    const commentOnCtor = admit(view, [], {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "About constructor section",
+      anchor: { element: "constructor" },
+    });
+    expect(Result.isSuccess(commentOnCtor)).toBe(true);
+    if (Result.isSuccess(commentOnCtor)) {
+      expect(commentOnCtor.success.facts?.element?.name).toBe("Ctor");
+    }
+  });
+
+  test("widget action/report gates: sender, verb, detail, exhibit, answered, members, positions, slots", () => {
+    const view = makeView();
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "nope",
+        verb: "choose",
+        detail: { value: ["opt-a"] },
+      }),
+      "unknown-sender",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "board1",
+        verb: "status",
+        detail: { text: "hi" },
+      }),
+      "foreign-verb",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "pick",
+        verb: "nonexistent",
+        detail: {},
+      }),
+      "undeclared-verb",
+    );
+    const badDetail = admit(view, [], {
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "pick",
+      verb: "choose",
+      detail: { value: "not-an-array" },
+      answered: true,
+    });
+    expectRefused(badDetail, "invalid-detail");
+    if (Result.isFailure(badDetail)) {
+      expect(badDetail.failure.finding.text).toContain(" at /value:");
+    }
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "quoted-pick",
+        verb: "choose",
+        detail: { value: ["q-opt"] },
+        answered: true,
+      }),
+      "quoted-widget",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "pick",
+        verb: "choose",
+        detail: { value: ["opt-a"] },
+      }),
+      "answered-missing",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "draft1",
+        verb: "edit",
+        detail: { value: "New" },
+        answered: true,
+      }),
+      "answered-unasked",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "pick",
+        verb: "choose",
+        detail: { value: ["opt-a", "stranger"] },
+        answered: true,
+      }),
+      "unknown-members",
+    );
+
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "board1",
+        verb: "move",
+        detail: { unit: "card-1", value: "p1", rank: "1" },
+      }),
+      "foreign-destination",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "board1",
+        verb: "move",
+        detail: { unit: "card-other", value: "col-b", rank: "1" },
+      }),
+      "foreign-unit",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "board1",
+        verb: "move",
+        detail: { unit: "card-1", value: "col-other", rank: "1" },
+      }),
+      "outside-destination",
+    );
+
+    const nestedReg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-tree": {
+        content: "members",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        verbs: {
+          move: { unit: "unit", record: { kind: "position", within: "lf-node" } },
+        },
+      },
+      "lf-node": {
+        owners: ["lf-tree", "lf-node"],
+        content: "members",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+      },
+      "lf-leaf": {
+        owners: ["lf-tree"],
+        content: "prose",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+      },
+    };
+    const nestedDoc = parseSourceDocument(
+      `<main><lf-tree id="t"><lf-node id="n1"><lf-node id="n2"></lf-node></lf-node><lf-leaf id="leaf1"></lf-leaf></lf-tree></main>`,
+    );
+    const nestedView = createMemoryPageView({
+      document: nestedDoc,
+      registry: nestedReg,
+    });
+    expectRefused(
+      admit(nestedView, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "t",
+        verb: "move",
+        detail: { unit: "n1", value: "n2", rank: "1" },
+      }),
+      "nested-unit",
+    );
+    expectRefused(
+      admit(nestedView, [], {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "t",
+        verb: "move",
+        detail: { unit: "leaf1", value: "n1", rank: "1" },
+      }),
+      "unowned-placement",
+    );
+
+    const slotErrors = attributeSlotErrors(
+      BASE_DOC.lfElements,
+      BASE_DOC.byId,
+      TEST_REGISTRY,
+    );
+    expect(slotErrors.some((e) => e.code === "member-record-slot")).toBe(true);
+
+    expectRefused(
+      admit(view, [], {
+        kind: "report",
+        author: "agent",
+        revision: 1,
+        widget: "no-widget",
+        verb: "status",
+        detail: { text: "ok" },
+      }),
+      "unknown-sender",
+    );
+    const okReport = admit(view, [], {
+      kind: "report",
+      author: "agent",
+      revision: 1,
+      widget: "board1",
+      verb: "status",
+      detail: { text: "synced" },
+    });
+    expect(Result.isSuccess(okReport)).toBe(true);
+    if (Result.isSuccess(okReport)) {
+      expect(okReport.success.attention).toBe(true);
+    }
+  });
+
+  test("stale-move, stale-decision, and left-out-widget across revisions", () => {
+    const doc1 = parseSourceDocument(
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column></lf-board><lf-draft id="d-restated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
+    );
+    const doc2 = parseSourceDocument(
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k2">2</lf-card><lf-card id="k1">1</lf-card></lf-column></lf-board><lf-draft id="d-restated" restated><pre>v2</pre></lf-draft></main>`,
+    );
+    const multiView = createMemoryPageView({
+      revisions: new Map([
+        [1, { document: doc1, registry: TEST_REGISTRY }],
+        [2, { document: doc2, registry: TEST_REGISTRY }],
+      ]),
+    });
+    const rev2Log: Array<EventRecord> = [
+      ev({
+        kind: "activation",
+        id: "r2",
+        seq: 1,
+        ts: NOW,
+        author: "page",
+        revision: 2,
+        restated: ["d-restated"],
+        activation: "r2-0000000000000000",
+      }),
+    ];
+    expectRefused(
+      admit(multiView, rev2Log, {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "b",
+        verb: "move",
+        detail: { unit: "k1", value: "c1", rank: "0i" },
+      }),
+      "stale-move",
+    );
+    expectRefused(
+      admit(multiView, rev2Log, {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "d-restated",
+        verb: "edit",
+        detail: { value: "stale edit" },
+      }),
+      "stale-decision",
+    );
+    expectRefused(
+      admit(multiView, rev2Log, {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "d",
+        verb: "edit",
+        detail: { value: "edited" },
+      }),
+      "left-out-widget",
+    );
+  });
+
+  test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
+    const view = makeView();
+    expectRefused(
+      admit(view, [], {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "unbound",
+        anchor: {
+          element: "chart1",
+          datum: "42",
+          source: "other-src",
+          source_revision: "0123456789abcdef",
+        },
+      }),
+      "datum-unbound-source",
+    );
+
+    const unsuppliedView = makeView({ contracts: new Map(), sources: new Map() });
+    expectRefused(
+      admit(unsuppliedView, [], {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "unsupplied",
+        anchor: {
+          element: "chart1",
+          datum: "42",
+          source: "sales",
+          source_revision: "0123456789abcdef",
+        },
+      }),
+      "datum-unsupplied-source",
+    );
+
+    const brokenDoc = parseSourceDocument(
+      `<main><lf-chart id="chart1" data="broken"></lf-chart></main>`,
+    );
+    const brokenView = makeView({ document: brokenDoc });
+    expectRefused(
+      admit(brokenView, [], {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "undrawn",
+        anchor: {
+          element: "chart1",
+          datum: "42",
+          source: "broken",
+          source_revision: "fedcba9876543210",
+        },
+      }),
+      "datum-undrawn-source",
+    );
+
+    expect(
+      Result.isSuccess(
+        admit(view, [], {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "good datum",
+          anchor: {
+            element: "chart1",
+            datum: "42",
+            source: "sales",
+            source_revision: "0123456789abcdef",
+          },
+        }),
+      ),
+    ).toBe(true);
+
+    expectRefused(
+      admit(view, [], {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "bad hold",
+        holds: "p1",
+        anchor: { element: "p1" },
+      }),
+      "hold-target",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "part with quote",
+        anchor: { element: "chart1", part: "bar-1", quote: "hi" },
+      }),
+      "part-with-passage",
+    );
+    expectRefused(
+      admit(view, [], {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "bad part",
+        anchor: { element: "chart1", part: "legend-1" },
+      }),
+      "undeclared-part",
+    );
+    expect(
+      Result.isSuccess(
+        admit(view, [], {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "good part",
+          anchor: { element: "chart1", part: "bar-1" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("threads, parents, edits, summaries, read, undo, tasks, goals, and unsent facts", () => {
+    const view = makeView();
+    const batch = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          revision: 1,
+          text: "Root question",
+        },
+        {
+          kind: "reply",
+          id: "r1",
+          author: "agent",
+          agent: "Claude",
+          parent: "c1",
+          responds: "c1",
+          revision: 1,
+          text: "Agent asks back?",
+          question: true,
+        },
+        { kind: "comment", id: "react1", author: "user", revision: 1, emoji: "👍" },
+        {
+          kind: "action",
+          id: "tune1",
+          author: "user",
+          revision: 1,
+          widget: "slider1",
+          verb: "tune",
+          detail: { value: 7 },
+        },
+      ],
+      { now: NOW },
+    );
+    expect(Result.isSuccess(batch)).toBe(true);
+    const log = Result.isSuccess(batch) ? [...batch.success] : [];
+
+    const withUnsent = admit(view, log, {
+      kind: "comment",
+      id: "c-unsent",
+      author: "user",
+      revision: 1,
+      text: "Check slider",
+      anchor: { element: "slider1" },
+    });
+    expect(Result.isSuccess(withUnsent)).toBe(true);
+    if (Result.isSuccess(withUnsent)) {
+      expect(withUnsent.success.facts?.unsent?.[0]?.["id"]).toBe("tune1");
+    }
+
+    expectRefused(
+      admit(view, log, {
+        kind: "reply",
+        author: "user",
+        parent: "nope",
+        revision: 1,
+        text: "hi",
+      }),
+      "unknown-parent",
+    );
+    const undoReact = admit(view, log, {
+      kind: "undo",
+      id: "u1",
+      author: "user",
+      undoes: "react1",
+    });
+    expect(Result.isSuccess(undoReact)).toBe(true);
+    const logWithUndo = Result.isSuccess(undoReact) ? [...log, undoReact.success] : log;
+    expectRefused(
+      admit(view, logWithUndo, {
+        kind: "reply",
+        author: "user",
+        parent: "react1",
+        revision: 1,
+        text: "too late",
+      }),
+      "withdrawn-parent",
+    );
+
+    expectRefused(
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "nope",
+        base: "nope",
+        text: "x",
+      }),
+      "unknown-message",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "r1",
+        base: "r1",
+        text: "x",
+      }),
+      "foreign-message",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "react1",
+        base: "react1",
+        text: "x",
+      }),
+      "wordless-message",
+    );
+    const undoC1 = admit(view, log, {
+      kind: "undo",
+      id: "u-c1",
+      author: "user",
+      undoes: "c1",
+    });
+    expect(Result.isSuccess(undoC1)).toBe(true);
+    if (Result.isSuccess(undoC1)) {
+      expectRefused(
+        admit(view, [...log, undoC1.success], {
+          kind: "edit",
+          author: "user",
+          message: "c1",
+          base: "c1",
+          text: "edited",
+        }),
+        "withdrawn-message",
+      );
+    }
+    expectRefused(
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "c1",
+        base: "wrong",
+        text: "new",
+      }),
+      "stale-edit",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "c1",
+        base: "c1",
+        text: "Root question",
+      }),
+      "unchanged-edit",
+    );
+
+    expectRefused(
+      admit(view, log, { kind: "resolve", author: "user", thread: "missing" }),
+      "missing-thread",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "summary",
+        author: "agent",
+        agent: "Claude",
+        session: "s1",
+        thread: "c1",
+        from: "c1",
+        through: "nope",
+        text: "sum",
+      }),
+      "summary-endpoints",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "summary",
+        author: "agent",
+        agent: "Claude",
+        session: "s1",
+        thread: "c1",
+        from: "r1",
+        through: "c1",
+        text: "reversed",
+      }),
+      "summary-order",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "read",
+        author: "user",
+        messages: [{ message: "r1", version: "bad-ver" }],
+      }),
+      "unknown-content-version",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "reply",
+        author: "agent",
+        parent: "c1",
+        revision: 1,
+        text: "re-asking",
+        question: ["message:nope"],
+      }),
+      "unasked-question",
+    );
+
+    expectRefused(
+      admit(view, log, { kind: "undo", author: "user", undoes: "nope" }),
+      "unknown-undo",
+    );
+    expectRefused(
+      admit(view, log, { kind: "undo", author: "user", undoes: "r1" }),
+      "foreign-event",
+    );
+    expectRefused(
+      admit(view, logWithUndo, { kind: "undo", author: "user", undoes: "react1" }),
+      "withdrawn-event",
+    );
+    const seenRes = admit(view, log, {
+      kind: "seen",
+      id: "seen1",
+      author: "user",
+      revision: 1,
+    });
+    expect(Result.isSuccess(seenRes)).toBe(true);
+    if (Result.isSuccess(seenRes)) {
+      expectRefused(
+        admit(view, [...log, seenRes.success], {
+          kind: "undo",
+          author: "user",
+          undoes: "seen1",
+        }),
+        "unundoable",
+      );
+    }
+
+    expectRefused(
+      admit(view, log, {
+        kind: "task",
+        author: "agent",
+        title: "Subtask",
+        subject: { kind: "page" },
+        parent_task: "nope",
+      }),
+      "unknown-parent-task",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "task",
+        author: "agent",
+        title: "Gated",
+        subject: { kind: "page" },
+        gates: ["widget:missing"],
+      }),
+      "unknown-gate-target",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "start",
+        author: "agent",
+        item: "nope",
+        text: "working",
+      }),
+      "unowed-start",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "task_status",
+        author: "agent",
+        item: "nope",
+        state: "done",
+      }),
+      "unknown-task",
+    );
+    const widgetTask = admit(view, log, {
+      kind: "task",
+      id: "task1",
+      author: "agent",
+      title: "Fix pick",
+      subject: { kind: "widget", id: "pick" },
+      gates: ["widget:pick"],
+    });
+    expect(Result.isSuccess(widgetTask)).toBe(true);
+    if (Result.isSuccess(widgetTask)) {
+      expect(widgetTask.success.revision).toBe(1);
+      const doneRes = admit(view, [...log, widgetTask.success], {
+        kind: "task_status",
+        id: "ts1",
+        author: "agent",
+        item: "task1",
+        state: "done",
+        detail: "Shipped",
+      });
+      expect(Result.isSuccess(doneRes)).toBe(true);
+      if (Result.isSuccess(doneRes)) {
+        expectRefused(
+          admit(view, [...log, widgetTask.success, doneRes.success], {
+            kind: "task_status",
+            author: "agent",
+            item: "task1",
+            state: "dropped",
+          }),
+          "ended-task",
+        );
+      }
+    }
+
+    expectRefused(
+      admit(view, log, {
+        kind: "task_status",
+        author: "agent",
+        item: "react1",
+        state: "done",
+      }),
+      "update-status",
+    );
+    expectRefused(
+      admit(view, log, {
+        kind: "task_status",
+        author: "agent",
+        item: "tune1",
+        state: "done",
+      }),
+      "unowed-update",
+    );
+  });
+
+  test("voiced, onThisPage (including revision: null), and matchingAttempt", () => {
+    const v = voiced(
+      { kind: "handover", author: "agent" },
+      { agent: "Claude", session: "s1" },
+    );
+    expect(v["agent"]).toBe("Claude");
+    expect(v["session"]).toBe("s1");
+    const explicit = voiced(
+      { kind: "handover", author: "agent", agent: "Other" },
+      { agent: "Claude", session: "s1" },
+    );
+    expect(explicit["agent"]).toBe("Other");
+    expect(explicit["session"]).toBeUndefined();
+
+    // onThisPage rebases stale revision, explicit `revision: null`, & orphaned worded reply
+    const rebased = onThisPage([1, 2], [], {
+      kind: "reply",
+      author: "user",
+      revision: 99,
+      parent: "gone-parent",
+      text: "Hello from old tab",
+    });
+    expect(rebased["kind"]).toBe("comment");
+    expect(rebased["revision"]).toBe(2);
+    expect(rebased["parent"]).toBeUndefined();
+
+    const nullRev = onThisPage([1, 2], [], {
+      kind: "comment",
+      author: "user",
+      revision: null,
+      text: "Message with null revision",
+    });
+    expect(nullRev["revision"]).toBe(2);
+
+    const logged: Array<EventRecord> = [
+      ev({
+        kind: "comment",
+        id: "c1",
+        seq: 1,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        viewing: ["sec"],
+        text: "Same",
+        attempt: "attempt-000000000002",
+        attention: true,
+      }),
+    ];
+    const match = matchingAttempt(logged, {
+      kind: "comment",
+      author: "user",
+      revision: 2,
+      text: "Same",
+      attempt: "attempt-000000000002",
+    });
+    expect(Result.isSuccess(match)).toBe(true);
+    if (Result.isSuccess(match)) expect(match.success?.id).toBe("c1");
+
+    const conflict = matchingAttempt(logged, {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Changed",
+      attempt: "attempt-000000000002",
+    });
+    expect(Result.isFailure(conflict)).toBe(true);
+    if (Result.isFailure(conflict)) {
+      expect(conflict.failure.finding.code).toBe("attempt-conflict");
+      expect(conflict.failure.message).toContain("attempt-000000000002");
+    }
+  });
+
+  test("writeRefusal, bound files (files@50.json + host grants), and Python-exact data-source valueRevision", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+
+          const olderDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-old-" });
+          yield* fs.writeFileString(
+            path.join(olderDir, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+              packages: ["default"],
+            }),
+          );
+          expect((yield* writeRefusal(olderDir))?.code).toBe("foreign-layer");
+
+          const newerDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-new-" });
+          yield* fs.writeFileString(
+            path.join(newerDir, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              packages: ["default"],
+            }),
+          );
+          expect((yield* writeRefusal(newerDir))?.code).toBe("newer-layer");
+
+          // Page with data/sales@16.json (valid), data/broken@16.json (invalid value),
+          // and files@50.json binding an in-page file, a host-granted external file,
+          // and an ungranted external file.
+          const stateRoot = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-state-",
+          });
+          const externalDir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-ext-",
+          });
+          const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-snap-" });
+          const resolvedPageDir = yield* canonicalPath(pageDir);
+          const resolvedExternalDir = yield* canonicalPath(externalDir);
+
+          const grantedFile = path.join(resolvedExternalDir, "granted.txt");
+          const ungrantedFile = path.join(resolvedExternalDir, "ungranted.txt");
+          yield* fs.writeFileString(grantedFile, "external line 1\n");
+          yield* fs.writeFileString(ungrantedFile, "secret\n");
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "notes.md"),
+            "line 1\nline 2\n",
+          );
+
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL}`,
+              packages: ["default"],
+            }),
+          );
+          yield* fs.writeFileString(path.join(resolvedPageDir, EVENTS_FILE), "");
+          yield* fs.makeDirectory(path.join(resolvedPageDir, "data"), {
+            recursive: true,
+          });
+          const brokenValue = { count: "not-an-integer" };
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "data", "sales@16.json"),
+            JSON.stringify({
+              format: "leaf-data-source/16",
+              contract: "metrics",
+              run: "r-1",
+              updated: NOW,
+              value: { count: 9 },
+            }),
+          );
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "data", "broken@16.json"),
+            JSON.stringify({
+              format: "leaf-data-source/16",
+              contract: "metrics",
+              run: "r-2",
+              updated: NOW,
+              value: brokenValue,
+            }),
+          );
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "files@50.json"),
+            JSON.stringify({
+              format: "leaf-file-bindings/50",
+              bindings: {
+                notes: "notes.md",
+                outside: grantedFile,
+                denied: ungrantedFile,
+              },
+            }),
+          );
+
+          const hostGrantsDir = path.join(stateRoot, "leaf", "file-bindings");
+          yield* fs.makeDirectory(hostGrantsDir, { recursive: true });
+          yield* fs.writeFileString(
+            path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}@50.json`),
+            JSON.stringify({
+              format: "leaf-file-bindings/50",
+              bindings: { outside: grantedFile },
+            }),
+          );
+
+          expect(yield* writeRefusal(resolvedPageDir)).toBeNull();
+
+          const doc = parseSourceDocument(
+            `<main>` +
+              `<lf-chart id="chart1" data="sales"></lf-chart>` +
+              `<lf-chart id="badchart" data="broken"></lf-chart>` +
+              `<lf-text-document id="doc1" source="notes"></lf-text-document>` +
+              `<lf-text-document id="doc2" source="outside"></lf-text-document>` +
+              `<lf-text-document id="doc3" source="denied"></lf-text-document>` +
+              `</main>`,
+          );
+          const candidateReading = createSourceReading(doc, TEST_REGISTRY);
+          const snap = yield* loadPageSnapshotView(
+            resolvedPageDir,
+            [],
+            [{ anchor: { source: "sales" } }, { anchor: { source: "broken" } }],
+            {
+              candidate: { revision: 1, reading: candidateReading },
+            },
+          ).pipe(
+            Effect.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateRoot }),
+              ),
+            ),
+          );
+
+          // Exact 16-hex Python `value_revision` (no `sha256:` prefix)
+          expect(snap.source("sales", TEST_REGISTRY)?.revision).toBe(
+            valueRevision({ count: 9 }),
+          );
+          expect(snap.source("sales", TEST_REGISTRY)?.revision).toMatch(
+            /^[0-9a-f]{16}$/,
+          );
+          expect(valueRevision({ count: 42 })).toBe("5a98d4a2d42ec90a");
+
+          // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
+          const brokenReading = snap.source("broken", TEST_REGISTRY);
+          expect(brokenReading?.error).toBeDefined();
+          expect(brokenReading?.revision).toBe(valueRevision(brokenValue));
+          expectRefused(
+            admitEvent(
+              snap,
+              [],
+              {
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Broken datum",
+                anchor: {
+                  element: "badchart",
+                  datum: "count",
+                  source: "broken",
+                  source_revision: valueRevision(brokenValue),
+                },
+              },
+              { now: NOW },
+            ),
+            "datum-undrawn-source",
+          );
+
+          // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
+          expect(snap.contracts.get("notes")).toBe("text-document");
+          expect(snap.contracts.get("outside")).toBe("text-document");
+          expect(snap.contracts.has("denied")).toBe(false);
+          expect(snap.source("notes", TEST_REGISTRY)).toBeNull();
+          expect(snap.source("outside", TEST_REGISTRY)).toBeNull();
+
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment on bound file line",
+                  anchor: {
+                    element: "doc1",
+                    datum: "line 1",
+                    source: "notes",
+                    source_revision: "0000000000000000",
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
+
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment on host-granted file",
+                  anchor: {
+                    element: "doc2",
+                    datum: "external line 1",
+                    source: "outside",
+                    source_revision: "0000000000000000",
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
+
+          expectRefused(
+            admitEvent(
+              snap,
+              [],
+              {
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Ungranted file",
+                anchor: {
+                  element: "doc3",
+                  datum: "secret",
+                  source: "denied",
+                  source_revision: "0000000000000000",
+                },
+              },
+              { now: NOW },
+            ),
+            "datum-unsupplied-source",
+          );
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer))),
+    );
+  });
+});
+
+void stateDefinition;

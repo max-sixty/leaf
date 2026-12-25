@@ -52,9 +52,11 @@ import { createWritingResume } from "./records/draft-resume.js";
 import { projectionStamp } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { walkPublication } from "./records/walk-position.js";
+import { Walks } from "./records/walks.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
+import { datumOf } from "./records/thread/outlets.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
 import {
@@ -143,24 +145,12 @@ import type { LeafIconFeature } from "./readings/seat.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { panelShows } from "./panel/panel-state.js";
-import {
-  openPageMap,
-  pageMapDialogContains,
-  pageMapRow,
-  pressMapItemLayer,
-} from "./panel/page-map-dialog.js";
-import {
-  createQuestionWalk,
-  QuestionWalk,
-  walkQuestionsLayer,
-} from "./panel/question-walk.js";
-import { changeWalkLayer } from "./panel/change-walk.js";
-import { createNavigation } from "./panel/navigation.js";
-import {
-  createGoToSequence,
-  GoToSequence,
-  goToLayer,
-} from "./panel/page-keys/go-to-sequence.js";
+import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
+import { walkKeysLayer } from "./panel/page-walk-keys.js";
+import { createQuestionWalk } from "./panel/question-walk.js";
+import { sampleStepsLayer } from "./panel/reading-steps.js";
+import { createThreadWalk } from "./panel/thread-walk.js";
+import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
@@ -292,12 +282,14 @@ function readThreadsWithComposing(get: AtomRead, region?: ThreadRegion) {
     get places() {
       return scoped.places;
     },
-    get outdated() {
-      const ids = new Set<string>();
-      const sectionThreads = regionId ? threadsInSection(get, regionId) : [];
-      for (const thread of [...sectionThreads, ...scoped.threads])
-        if (placedThread(get, thread.id)?.status === "outdated") ids.add(thread.id);
-      return ids;
+    get datums() {
+      const datums = new Map<string, string>();
+      for (const { id, anchor } of regionId ? threadsInSection(get, regionId) : []) {
+        const placement = placedThread(get, id);
+        const datum = anchor && datumOf(anchor, placement);
+        if (datum && placement?.status !== "outdated") datums.set(id, datum);
+      }
+      return datums;
     },
     get composing() {
       return readActiveComposition(get, region);
@@ -408,6 +400,7 @@ export function applicationLayer({
       const delivery = yield* Delivery;
       const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
+      const pageMap = yield* PageMapDoor;
       const serverClient = yield* ServerClient;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
@@ -426,12 +419,10 @@ export function applicationLayer({
       }
 
       const writingResume = createWritingResume({ arriveEditor: travel.arriveEditor });
-      const navigation = createNavigation({
+      const threadWalk = createThreadWalk({
+        openPageThread,
+        threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
         showDraft: writingResume.showDraft,
-        threadDestinations: {
-          openPageThread,
-          threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
-        },
       });
       const questions = createQuestionView({
         arrivalFocus: questionArrival.arrivalFocus,
@@ -439,9 +430,10 @@ export function applicationLayer({
         openPageThread,
         sourceControls,
       });
-      const questionWalk = createQuestionWalk({
+      const questionWalk = yield* createQuestionWalk({
+        notifications,
         arriveAtRecord: questions.arriveAtRecord,
-        arriveAtThread: navigation.arriveAtThread,
+        openPageThread,
         arrive,
       });
       const workListActions = createWorkListActions({
@@ -458,8 +450,8 @@ export function applicationLayer({
         inventory: annotationInventory,
         act: actOn,
         openPageThread,
-        openPageMap,
-        pageMapDialogContains,
+        openPageMap: pageMap.open,
+        pageMapDialogContains: pageMap.contains,
         openInPanel: (id) => moveThread(id, "panel"),
         drawn,
         opening: { record, release, supplyCard },
@@ -499,8 +491,10 @@ export function applicationLayer({
         // A widget's gesture is announced by the name the widget gave it, the name its
         // undo is announced by too. The live region alone says it: the pick is drawn
         // where the user made it.
-        named: (entry, says) => {
-          undo.retainGesture(entry.event.attempt, { says });
+        named: (entry, facts) => {
+          const { says } = facts;
+          undo.retainGesture(entry.event.attempt, facts);
+          if (!says) return;
           void entry.answer.then((admitted) => {
             if (admitted) notifications.announce(says);
           });
@@ -543,7 +537,6 @@ export function applicationLayer({
         registerChromeThreadPresentation:
           threadPresenter.registerChromeThreadPresentation,
         workListActions,
-        questions: questionWalk.questions,
         withdraw: undo.withdraw,
         threadOpening: threadDestinations,
         showElement,
@@ -560,12 +553,6 @@ export function applicationLayer({
         threadHere: threadDestinations.threadHere,
         threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
       };
-      const goToSequence = createGoToSequence({
-        heldByMode: floatingPanel.heldByMode,
-        openPageMap,
-        margin,
-        commentBox: (get) => commentBox(get, threadsHere),
-      });
 
       // The owners the Layers below reach.
       const services = Layer.mergeAll(
@@ -576,8 +563,6 @@ export function applicationLayer({
           threadDestinations,
         }),
         Layer.succeed(Margin, margin),
-        Layer.succeed(QuestionWalk, questionWalk),
-        Layer.succeed(GoToSequence, goToSequence),
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
@@ -624,9 +609,7 @@ export function applicationLayer({
           nextQuestion: (within, caller) => {
             const drawing = drawingOf(caller.scope);
             const region = drawing && elementNamed(readAtom, within, drawing);
-            return region
-              ? questionWalk.nextWithin({ within: region })
-              : Promise.resolve(false);
+            return region ? questionWalk.nextWithin(region) : Promise.resolve(false);
           },
         }),
         Layer.succeed(CommandDispatch, commandDispatch),
@@ -635,13 +618,11 @@ export function applicationLayer({
         // What the owners hear on every page, the keys they offer among it, in the order
         // the reference lists them.
         projectionStamp,
-        navigation.layer,
+        sampleStepsLayer,
         undo.layer,
         read.layer,
         overlay?.layer ?? Layer.empty,
         threadDestinations.layer,
-        questionWalk.layer,
-        changeWalkLayer,
         restoreSelectionLayer,
         commentLayer,
         threadKeysLayer,
@@ -687,8 +668,7 @@ export function applicationLayer({
         openThreadLayer,
         pressMapItemLayer(actOn),
         visualActionsLayer(commentOnTarget),
-        walkQuestionsLayer,
-        goToLayer,
+        walkKeysLayer(threadWalk, questionWalk.walk),
         pickerLayer,
         searchLayer,
         // The surfaces that give way to page modes, each by its own close
@@ -720,11 +700,18 @@ export function applicationLayer({
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
               read.watching,
-              goToSequence.layer,
               pageMapRow,
               commandReferenceDoors,
             ]),
-      ).pipe(Layer.provideMerge(services));
+      ).pipe(
+        Layer.provideMerge(
+          GoToSequence.layer({
+            heldByMode: floatingPanel.heldByMode,
+            commentBox: (get) => commentBox(get, threadsHere),
+          }),
+        ),
+        Layer.provideMerge(services),
+      );
 
       // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
       // the page's annotations, which draws threads, and none elsewhere. Each branch of a
@@ -758,6 +745,8 @@ export function applicationLayer({
     Layer.provideMerge(
       Layer.mergeAll(
         anchorTravelLayer(threadDestinations),
+        PageMapDoor.layer,
+        Walks.layer,
         stateLayer,
         // What reaches the floating panel's view from outside it, which its tellers and
         // the view share (panel/panel-events.js, `viewChannel`).

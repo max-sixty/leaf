@@ -35,17 +35,18 @@
    the entry's record has said where the user stands.
 
    A route that travels into the primary brings the thread's passage into view as well
-   as the primary's view of it (`taken`): nearest, above a floating panel at the window's
-   foot (dom/geometry.js, `landingInsets`), and not at all where the passage already
-   shows, or what the thread is about is taller than the room there and its pin shows.
-   Its departure counts as moving the page only where the passage is out of
+   as the primary's view of it (`taken`): nearest, in the room the floating panel's view
+   leaves (dom/geometry.js, `landingInsets`), and not at all where the passage already
+   shows. Its departure counts as moving the page only where the passage is out of
    view. Without the landing, a thread in the panel stands apart from the words it is
    about, where comparable products scroll the document to a comment's place. A route
-   that doesn't travel, as a press on the passage's words, leaves the page where it is,
-   and the panel opens clear of the passage (panel/thread-place.js), but for one at a
-   page's own Leaf icon, which opens there. A thread about an element an agent sent in a
-   message has no drawing beside its subject: `showElement` opens that
-   message and lands on the element there.
+   that doesn't travel, as a press on the passage's words, moves the page only where the
+   view now stands over the passage, as far as brings it clear, as a freshly opened card
+   may scroll to open clear of its target (browser/AGENTS.md, "A box floating over the
+   page grows inside the window"). Where what the thread is about is taller than the
+   room there, its pin in sight is enough, and the page stays. A thread about an
+   element an agent sent in a message has no drawing beside its subject: `showElement`
+   opens that message and lands on the element there.
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
@@ -56,8 +57,7 @@
    `history: false` arrives at an address the browser already navigated to, revealing
    its passage without adding another return stop.
    `scroll: false` also leaves every scroller where it stands, for a continuation into
-   a box the user had scrolled away from. `passage: false` leaves the page where it is
-   where the primary draws the thread, for Resolve's move on to the next one.
+   a box the user had scrolled away from.
    A native continuation (`focus: false`) returns its presented route under session
    availability even after Tab supersedes positioning; it never takes focus, and the
    original intent alone permits scrolling or another reveal gesture.
@@ -106,8 +106,8 @@ import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
-import { awaitsDrawing } from "../readings/anchor-resolution.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
+import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
@@ -154,6 +154,7 @@ import {
 
 
 
+
 /** A navigation the user's gesture started (anchor-travel.js, `navigations`): its
  *  intent, which a newer navigation or newer input ends, and the run of its route, which
  *  resolves with `superseded` once a newer navigation has interrupted it. */
@@ -163,6 +164,7 @@ import {
 
 /** Anchor travel's steps a route takes inside its own navigation, and the scope travel
  *  stands in, which a passive move's route outlives the move in (`outlive`). */
+
 
 
 
@@ -226,9 +228,11 @@ export function createThreadRoutes(
     find                ,
     {
       shows,
+      part = null,
       focusIn = (landed) => landed,
       intent,
     }
+
 
 
 
@@ -241,7 +245,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
-            scroll: shows ? [{ at, block: "nearest" }] : [],
+            scroll: shows ? [partLanding(at, part)] : [],
           }
         );
       },
@@ -255,7 +259,6 @@ export function createThreadRoutes(
       travel = true,
       history = true,
       scroll = true,
-      passage = true,
       intent = retainUserIntent(),
       origin = null,
       reader = null,
@@ -364,7 +367,7 @@ export function createThreadRoutes(
             // than to a wait after it. A thread Leaf placed in the primary has its part drawn
             // only after the user lands in the reader's view, since the page drawing it
             // sooner would take the thread from the primary (`drawnAtom`).
-            if (navigationStep && passage && !drawnNow()?.placed && partUndrawn())
+            if (navigationStep && !drawnNow()?.placed && partUndrawn())
               yield* revealThread(id, intent).pipe(
                 Effect.ignoreCause({
                   log: "Unhandled",
@@ -391,9 +394,12 @@ export function createThreadRoutes(
               yield* whileAttached(waiting(reveal(destination, intent).ready));
               return mayPresent() ? destination : null;
             }
-            // The user lands in the reader's view at once. A route that travels then
-            // brings the thread's passage into view, as travel to its card does
-            // (features/anchor-travel.js, `scrollToThread`). Focus stays in the view (the
+            // The user lands in the reader's view at once. The page then brings the
+            // thread's passage into view, as travel to its card does
+            // (features/anchor-travel.js, `scrollToThread`): after a route that travels,
+            // wherever the passage is, the widget holding it drawing it; after one that
+            // doesn't, as a press on the passage, only where the page draws it, so a
+            // passage the view opened over comes clear of it. Focus stays in the view (the
             // header). The route's departure is planned on the view, a Back step where the
             // user lands in a thread they weren't in (records/history.js,
             // `prepareNavigationStep`), and planned again by where the passage's landing
@@ -404,14 +410,19 @@ export function createThreadRoutes(
             const reached = yield* whileAttached(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
+                part,
                 focusIn,
                 intent: arriving,
               }),
             );
             if (!reached) return null;
-            const pin = marginCardNow()?.control(thread.id);
+            const pin = navigationStep ? null : marginCardNow()?.control(thread.id);
             const pinHolds = pin && alreadyShown(pin) && threadRunsPast(thread.id);
-            if (thread.anchor && navigationStep && passage && !pinHolds)
+            if (
+              thread.anchor &&
+              (navigationStep ||
+                (scroll && opening.placeDrawn(readAtom, thread.id) && !pinHolds))
+            )
               yield* whileAttached(
                 scrollToThread(thread.id, {
                   part: null,
@@ -419,6 +430,7 @@ export function createThreadRoutes(
                   intent: arriving,
                   departure,
                   block: "nearest",
+                  drawn: !navigationStep,
                 }),
               );
             if (!mayPresent()) return null;
@@ -881,6 +893,7 @@ export function createThreadRoutes(
         part: "reply",
         intent,
         travel: false,
+        scroll: false,
         reader: opening.standingReader(id),
         replyControl: control,
       });
@@ -984,7 +997,7 @@ export function createThreadRoutes(
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
   function showElement(
-    { id, message }                                  ,
+    { id, unit, message }                            ,
     retained            ,
   ) {
     const { intent, run } = navigate(retained, message ? threadId(message) : null);
@@ -1000,7 +1013,8 @@ export function createThreadRoutes(
         if (!within) return false;
         return yield* arrive(
           () => {
-            const where = elementById(id, within);
+            const drawn = elementById(id, within);
+            const where = drawn && memberElement(drawn, unit);
             return where?.isConnected
               ? {
                   where,

@@ -2713,12 +2713,12 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     assert card["top"] == pytest.approx(before_send["top"], abs=2), (before_send, card)
 
 
-def test_a_phone_send_keeps_every_line_of_a_passage_clear_of_its_thread(
+def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
     browser, serve, subtests
 ):
-    """On a phone the sent comment's thread opens at the window's top over words low in
-    it, clear of the whole of what the comment is about: every line of a paragraph, of a
-    code line that wraps, and of a log's line. The page stays where it was."""
+    """On a phone the sent comment's thread opens over the window's foot, and the page
+    brings the whole of what the comment is about above it: every line of a paragraph,
+    of a code line that wraps, and of a log's line."""
     line = "<p>A line that gives the page its length.</p>"
     page = open_page(
         browser,
@@ -2754,14 +2754,13 @@ def test_a_phone_send_keeps_every_line_of_a_passage_clear_of_its_thread(
         ("code", page.locator("#code code")),
         ("log", page.locator("#log").get_by_text("the kiln door opened")),
     ):
-        # The words' last line stands at the window's foot.
+        # The words' last line stands at the window's foot, where the thread opens.
         words.evaluate(
             "(node) => scrollBy(0, node.getBoundingClientRect().bottom - innerHeight + 8)"
         )
         rendered(page)
         words.evaluate("(node) => getSelection().selectAllChildren(node)")
         selection_field(page).tap()
-        before = page.evaluate("scrollY")
         page.keyboard.insert_text("Why this?")
         with sending(page, "comment"):
             page.locator(".lf-anchored-comment-box").get_by_role(
@@ -2776,12 +2775,10 @@ def test_a_phone_send_keeps_every_line_of_a_passage_clear_of_its_thread(
               return [...range.getClientRects()].map(({top, bottom}) => ({top, bottom}));
             }"""
         )
-        card = panel.bounding_box()
-        after = page.evaluate("scrollY")
+        foot = panel.bounding_box()["y"]
         page.keyboard.press("Escape")
         panel_settled(page, open=False)
         with subtests.test(name):
             assert len({round(at["top"]) for at in lines}) > 1
-            assert min(at["top"] for at in lines) >= card["y"] + card["height"], lines
-            assert max(at["bottom"] for at in lines) <= 844, lines
-            assert after == before
+            assert min(at["top"] for at in lines) >= 0, lines
+            assert max(at["bottom"] for at in lines) <= foot, lines

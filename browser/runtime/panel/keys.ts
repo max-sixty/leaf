@@ -28,6 +28,7 @@ import {
   closeThreadSearch,
   focusLeaf,
   goBack,
+  listBehind,
   openDoor,
   setPanelRest,
   viewTitle,
@@ -57,7 +58,7 @@ import { offlineInteractive } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createLeaf } from "./leaf-press.js";
 import type { createWorkLists } from "./work-lists.js";
-import type { createQuestionWalk } from "./question-walk.js";
+import { questionsList } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
@@ -75,7 +76,6 @@ const announce = (words: string) => getService(Notifications).announce(words);
 export function createPanelKeys(
   leaf: ReturnType<typeof createLeaf>,
   workLists: ReturnType<typeof createWorkLists>,
-  questions: ReturnType<typeof createQuestionWalk>["questions"],
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel
@@ -85,10 +85,12 @@ export function createPanelKeys(
   // reads the open thread's page place. A user on the page stays on what they hold, which
   // the page's own Escape lets go of next (page-keys/page.ts).
   function escape(get: AtomRead): Key | null {
-    const step = (command: string, title: string, run: () => unknown): Key => [
-      { command, title, keys: ["Escape"], does: "runs" },
-      run,
-    ];
+    const step = (
+      command: string,
+      title: string,
+      run: () => unknown,
+      keyOnly = false,
+    ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
     const leaving = (run: () => unknown) => () => {
       if (inPanel()) letGo();
       run();
@@ -119,8 +121,9 @@ export function createPanelKeys(
       });
     if (search === "threads")
       return step("panel.search.close", "close search", closeThreadSearch);
+    const backToList = listBehind(get) !== null;
     if (panelTrail(get).at(-2)?.view === "menu")
-      return step("panel.menu.back", "back to menu", () => goBack());
+      return step("panel.menu.back", "back to menu", () => goBack(), backToList);
     // A work-list item standing open folds back to its line before the view goes, where
     // the user is in the panel; from the page, where `q` took them, Escape puts the view
     // away as it always has.
@@ -134,6 +137,7 @@ export function createPanelKeys(
       "panel.view.close",
       `close ${viewTitle(top, get)}`,
       leaving(closePanel),
+      backToList,
     );
   }
 
@@ -277,7 +281,7 @@ export function createPanelKeys(
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
   // Forward, to the entry naming none, puts it away again. Questions stays where it lists
-  // the item travel lands on (`questions.lists`), since its card shows that item, ringed
+  // the item travel lands on (`questionsList`), since its card shows that item, ringed
   // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
   // reaches, has no card there, and a text field in the item shows its words only on the
   // page. A Tab onto a page stop the view would stand over clears it the same way, since
@@ -309,7 +313,7 @@ export function createPanelKeys(
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
   const questionsHold = (node: Element | null) =>
-    !typesText(node) && doorShows("user") && questions.lists(node);
+    !typesText(node) && doorShows("user") && questionsList(node);
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,

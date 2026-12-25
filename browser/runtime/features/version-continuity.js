@@ -74,6 +74,7 @@ import {
   anchoringIsReady,
   fragmentAddress,
   fragmentTarget,
+  elementOf,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
@@ -131,6 +132,7 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 
 import {                readAtom, stateOf } from "../base/state-atom.js";
@@ -1082,6 +1084,10 @@ export function createVersionContinuity({
       : ((savedViews.peek() ?? null)
 
                 );
+    const fragment = fragmentTarget(url.hash);
+    const passage = elementOf(
+      threadNamed(threadId ?? "", get(threadStateAtom))?.anchor,
+    );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
@@ -1090,7 +1096,7 @@ export function createVersionContinuity({
       savedViewRevision: savedView?.revision,
       newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragmentTarget(url.hash)),
+      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser
@@ -1179,7 +1185,7 @@ export function createVersionContinuity({
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
-      arrival.landsAutofocus(Boolean(fragmentTarget(url.hash)), currentRevision) &&
+      arrival.landsAutofocus(Boolean(fragment), currentRevision) &&
       Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
@@ -1258,7 +1264,7 @@ export function createVersionContinuity({
       );
     const restoreArrived = (tell = false) => {
       if (initialCarry)
-        restoreCarry(unchanged(initialCarry), undefined, currentIntent.handoff, tell);
+        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff, tell);
     };
     restoreArrived();
     // What the arrival still owes the page of what it carried: the words until they have

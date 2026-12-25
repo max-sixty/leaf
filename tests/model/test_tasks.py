@@ -714,7 +714,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     """A message whose reply failed is the user's to send again, a question of its
     own in Questions. A question the agent then leaves in its thread is a second
     question there, listed ahead of it, and the thread reads as that question: `q`
-    stops at a thread once (panel/question-walk.js)."""
+    stops at a thread once (panel/question-groups.js)."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -1396,6 +1396,32 @@ def asking(page_dir):
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1)
     )
     stamp_version(page_dir)
+
+
+def test_work_is_not_done_while_the_page_that_shows_it_is_refused(page_dir):
+    """`done` tells the user the work is finished, so it is refused, with the fault,
+    while Leaf keeps an earlier version live in place of the agent's last save, and
+    goes through once the save is good. The other ends promise no change to see."""
+    claim_page(page_dir)
+    (page_dir / "index.html").write_text(WORK_PAGE)
+    stamp_version(page_dir)
+    ids = [
+        written(leaf("task", "create", page_dir, "page", "--title", title))["id"]
+        for title in ("Say what they chose", "Try another layout")
+    ]
+    (page_dir / "index.html").write_text("<main>unfinished")
+
+    [refused] = command_findings("task", "status", page_dir, ids[0], "done")
+    assert (refused.code, refused.values["operation"]) == (
+        "invalid-source",
+        "mark this done",
+    )
+    written(leaf("task", "status", page_dir, ids[1], "dropped", "--text", "No need"))
+    assert [item["id"] for item in open_own_tasks(state_json(page_dir))] == ids[:1]
+
+    (page_dir / "index.html").write_text(WORK_PAGE)
+    written(leaf("task", "status", page_dir, ids[0], "done"))
+    assert open_own_tasks(state_json(page_dir)) == []
 
 
 def done(page_dir, own_task: str) -> tuple[int, dict]:

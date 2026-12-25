@@ -8,13 +8,14 @@
  *
  * Only a route the user's gesture began on the entry being left adds an entry: a
  * followed link, a walk's step, a list's row (`prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
- * nor does a view opened, put away or handed to another reader where the user stands,
- * which renames the entry at most (thread views, thread/address.js): each opens its
- * thread with `travel: false` or `history: false` (thread/destination.js), and so takes
- * no departure. Browsers keep that rule too: Chromium marks
- * a document's entries skippable by Back once one is added without the user's
- * activation, and Firefox 135 and later skip such entries, so an entry added without a
- * gesture would cost the user the Back steps they made. A rename waits for a
+ * nor does a widget's move to a question inside itself, as a deck's to its next card
+ * (records/questions/view.js), nor a view opened, put away or handed to another reader
+ * where the user stands, which renames the entry at most (thread views,
+ * thread/address.js): each opens its thread with `travel: false` or `history: false`
+ * (thread/destination.js), and so takes no departure. Browsers keep that rule too:
+ * Chromium marks a document's entries skippable by Back once one is added without the
+ * user's activation, and Firefox 135 and later skip such entries, so an entry added
+ * without a gesture would cost the user the Back steps they made. A rename waits for a
  * navigation under way to end (`replaceEntry`), since a history write aborts it. A
  * reload's rename doesn't wait (`reloadAt`): the reload ends any navigation under way
  * anyway, and an intercepted navigation commits its URL at once, so the address the
@@ -163,18 +164,18 @@ import {
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
 import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
-import { entryInputCount } from "../dom/user-inputs.js";
+import { entryInputCount, inputCount } from "../dom/user-inputs.js";
 import {
   focusDestination,
   focused,
-  onCurrentLocation,
-  onPressTurn,
+  shownFocusAtom,
   resumePress,
   visibleFocus,
 } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { eventInvalidation, readAtom,               } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
-import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 
 import { placeOf } from "./current-target.js";
@@ -655,6 +656,18 @@ export function pushEntry(url                                 , state          =
   write("pushState", state, named(url));
 }
 
+const entryMoved = window.navigation
+  ? eventInvalidation(window.navigation, "currententrychange")
+  : null;
+
+/** Earlier history entries, from the one just behind back to the start. */
+export function earlierEntries(get          ) {
+  const current = window.navigation?.currentEntry;
+  if (!entryMoved || !current) return [];
+  get(entryMoved);
+  return window.navigation.entries().slice(0, current.index).reverse();
+}
+
 // A rename renames the entry the user is on, at `url`, or at its own address where
 // `url` is absent. One asked for while a navigation is under way waits for it to end,
 // since a history write aborts the navigation in Chromium and Firefox alike, and a
@@ -694,13 +707,15 @@ export function replaceEntry(url                                  , state       
  *  address with no fragment would load the document again. A document the browser
  *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
  *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
- *  no target. */
+ *  no target. The navigation also focuses a target that takes focus, which is the
+ *  browser's doing and not the user's, so focus is let go. */
 export function retarget() {
   if (!window.navigation?.currentEntry) return;
   const state = history.state;
   writing = true;
   try {
     location.replace(location.href);
+    (deepFocus()                      )?.blur();
   } finally {
     writing = false;
   }
@@ -753,21 +768,22 @@ function prepareEntry() {
 // Travel's departure transaction, the one rule for whether a route that travels is a
 // Back step: it is where it moves the page, or lands the user on a stop they weren't
 // on, which is where its arrival puts focus on something the user's focus wasn't in
-// (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
+// (records/walks.js). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
 // screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,
 // as on the stop the user is on, is a step only where it moves the page. A route that
 // opens or puts away a view where the user stands doesn't travel (`travel: false`,
-// records/thread/destination.js) and takes no departure. Capture where the user is before any
-// reveal; plan answers whether the arrival moves the page, which a caller may use to
-// decide its scroll, and arrive commits only its successful handoff, after it has
-// placed focus. A step commits once, by the last plan made before it, so a route that
-// lands in two places in turn, as a thread's view and then its passage, commits after
-// the last landing it reached. Failure or newer intent leaves history untouched. A destination not
-// yet placed (a datum a widget has yet to hydrate) is somewhere else. `there` is the
-// caller's reading of already being there where it asks more than the destination's
-// own (a question's arrival region), built on the reading it is handed.
+// records/thread/destination.js) and takes no departure, and neither does a widget's move
+// to a question inside itself (records/questions/view.js). Capture where the user is
+// before any reveal; plan answers whether the arrival moves the page, which a caller
+// may use to decide its scroll, and arrive commits only its successful handoff, after
+// it has placed focus. A step commits once, by the last plan made before it, so a route
+// that lands in two places in turn, as a thread's view and then its passage, commits
+// after the last landing it reached. Failure or newer intent leaves history untouched.
+// A destination not yet placed (a datum a widget has yet to hydrate) is somewhere else.
+// `there` is the caller's reading of already being there where it asks more than the
+// destination's own (a question's arrival region), built on the reading it is handed.
 export function prepareNavigationStep(url      )                 {
   // Travel lands a destination at its start or centre, alike for one taller than its
   // room, so it is already there where that landing would move nothing.
@@ -1046,8 +1062,7 @@ export function mountHistory({
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
   showed = (window.lfCheckpoint.arrived                      )?.shown ?? false;
   const readShown = () => nextRender(focusShows);
-  onCurrentLocation(readShown);
-  onPressTurn(readShown);
+  documentRuntime.registry.subscribe(shownFocusAtom, readShown);
   addEventListener("focus", readShown);
   readCheckpoint = () => {
     const record = readRecord(place);
@@ -1174,8 +1189,11 @@ export function mountHistory({
         }
         if (!mayReturn()) return;
         holdPlace();
-        // WebKit scrolls to an element it focused again before the next frame paints.
-        await new Promise      ((resolve) => nextFrame(() => resolve()));
+        // WebKit scrolls to the element once more, in a task the placement above queued
+        // (WebKit 27.2), so the frame that undoes it comes after a later task.
+        await new Promise      ((resolve) =>
+          setTimeout(() => nextFrame(() => resolve())),
+        );
         if (mayReturn()) holdPlace();
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
@@ -1192,10 +1210,15 @@ export function mountHistory({
     // change, and still a navigation step: its target may have been shut since.
     if (event.formData || !(hashChange || event.sourceElement)) return;
     // Travel goes once the browser has followed the link, moving the page and focus, and
-    // the page has heard it, unless the page cancelled it or answered by moving on.
+    // the page has heard it, unless the page cancelled it or answered by moving on, or
+    // the user has acted since.
+    const followedAt = inputCount();
     const land = () => {
       const arrive =
-        !event.defaultPrevented && location.href === url.href && followFragment(url);
+        !event.defaultPrevented &&
+        location.href === url.href &&
+        inputCount() === followedAt &&
+        followFragment(url);
       if (arrive) void arrive();
     };
     // No `hashchange` comes of a link the page handles itself, so the next one heard may
@@ -1218,6 +1241,8 @@ function traversalApplied(signal             )                                 {
       "popstate",
       () => {
         const given = deepFocus();
+        // The browser's move, not the user's, so a return still under way goes on.
+        if (given) passOn(document.body, given);
         nextRender(() => resolve(given));
       },
       { capture: true, once: true, signal },

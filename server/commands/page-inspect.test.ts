@@ -469,9 +469,16 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           "1",
         ]);
         assert.strictEqual(missingRev.result.exitCode, 1);
+        const canonicalPageDir = yield* fs.realPath(pageDir);
         assert.include(
           missingRev.stdout[0]!,
           `Leaf can't read the page: it lacks the files of ${activation}`,
+        );
+        assert.include(missingRev.stdout[0]!, "drafts@*.json");
+        assert.include(missingRev.stdout[0]!, "service@*.json");
+        assert.include(
+          missingRev.stdout[0]!,
+          `leaf server start ${canonicalPageDir} --port PORT`,
         );
 
         // Malformed manifest schema (non-string resource digest) refuses cleanly.

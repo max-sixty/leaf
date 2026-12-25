@@ -2245,9 +2245,10 @@ EMPTY_REPLY = (
 # pointer, while the words the user is writing and their Send stay (browser/AGENTS.md,
 # "Incoming thread updates move visible content only in the thread the user is in").
 SECONDARY = " (browser/AGENTS.md, the user's choice)"
-REPLY_IN_PANEL = (
-    "a thread at the window's top grows down for the answer, past the empty reply box "
-    "it was left with, 23.5px (panel/thread-place.js)"
+RESOLVE_IN_PANEL = (
+    "the panel's view grows from its top edge for the answer the user waits for and "
+    "carries Resolve 216px up from under the pointer resting on it, where a message's "
+    "pencil then stands" + SECONDARY
 )
 RESOLVE_ON_CARD = (
     "the card lifts beside its subject for the reply and carries Resolve 93-93.5px up "
@@ -2262,7 +2263,8 @@ RESOLVE_OVER_WORDS = (
 MOVES_BY_CHOICE = {
     "card-caret-asked-reply-above-chromium": EMPTY_REPLY,
     "card-thread-asked-reply-above-chromium": EMPTY_REPLY,
-    "panel-thread-asked-reply-above-chromium": REPLY_IN_PANEL,
+    "panel-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,
+    "panel-writing-on-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,
     "card-resolve-asked-reply-below-chromium": RESOLVE_ON_CARD,
     "card-writing-on-resolve-asked-reply-below-chromium": RESOLVE_OVER_WORDS,
 }

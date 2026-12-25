@@ -41,7 +41,7 @@ HANDOVER_DEADLINE_MS = 240_000
 # synchronous call, so polling this often costs the page nothing it would notice.
 PROBE_POLL_MS = 4
 
-PROBE_ROOT = Path(__file__).with_name("render-probes")
+PROBE_ROOT = Path(__file__).parents[3] / "server" / "render" / "render-probes"
 PROBE_ROUTE = f"/{RENDER_PROBES_DIR}/index.js"
 DRIVER_SOURCE = PROBE_ROOT / "driver.js"
 WINDOW_ERRORS_SOURCE = PROBE_ROOT / "init.js"
@@ -372,8 +372,8 @@ class HandoverProgress:
 
 def asked_again(url: str) -> str:
     """`url` as the document startup recovery asks the server for once more
-    (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start waits for
-    another server rather than reloading itself from this one, so a reader that judges
+    (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start stops
+    asking rather than reloading itself from this server, so a reader that judges
     the document it opened, such as a check against a fixed server, opens it here."""
     return f"{url}{'&' if '?' in url else '?'}_leaf-recovered"
 

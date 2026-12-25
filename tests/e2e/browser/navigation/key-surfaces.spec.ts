@@ -6,7 +6,6 @@ import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts"
 import type * as NavigationKeySurfaces from "../../../in_page/navigation_key_surfaces.ts";
 import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import type * as WalkWords from "../../../in_page/walk_words.ts";
 import {
   openPanelThread,
   PANEL_THREAD,
@@ -16,7 +15,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
 import {
   availableCommands,
   openPage,
@@ -25,7 +24,7 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { expectWalkPosition } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -34,21 +33,7 @@ const navigationKeySurfaces = inPage<typeof NavigationKeySurfaces>(
 );
 const notices = inPage<typeof Notices>("tests/in_page/notices.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
-
-const NOTED_PAGE = leafPage(
-  "noted",
-  `
-<h1 id="t">Noted</h1>
-<p id="p1">The first passage under discussion, with words
-enough for two separate remarks to land in it.</p>
-<p id="p2">A short second passage.</p>
-<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img"
-aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>
-`,
-);
 
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };
@@ -242,7 +227,7 @@ test("a coarse pointer keeps useful status without keyboard hints", async ({
   await page.keyboard.press("Escape");
 
   await page.keyboard.press("q");
-  await walkWords.waitFor("positionIs", page, ["Question 1 of 4"]);
+  await expectWalkPosition(page, "Question 1 of 4");
 
   await expect(await pageComment(page)).not.toHaveAttribute("placeholder", / c$/);
   await expect(badge).toHaveCount(0);

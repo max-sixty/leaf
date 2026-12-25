@@ -39,14 +39,16 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {
   afterSettling,
   observePreparations,
   renderingState,
 } from "../base/rendering.js";
 import type { PreparationPhase } from "../base/rendering.js";
-import { watchScrollEnds } from "../dom/arrivals.js";
+import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
@@ -55,6 +57,8 @@ import {
   pageScroller,
   placeKept,
   scrollChoices,
+  scrollLimit,
+  scrollsFor,
 } from "../dom/scrolling.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import type { UserIntent } from "../dom/user-intent.js";
@@ -70,6 +74,7 @@ import {
   anchoringIsReady,
   fragmentAddress,
   fragmentTarget,
+  elementOf,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
@@ -81,15 +86,17 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
+import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
-  blocksOnScreen,
   capturePlace,
   hasLandmark,
   pageReadingBlock,
+  passageUndrawn,
   placeNode,
   placeOffset,
   rawOffsetFits,
+  readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
@@ -125,6 +132,7 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 import type { CapturedView, RestoreView, Restoration } from "../records/history.js";
 import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
@@ -172,7 +180,9 @@ export function createVersionContinuity({
   // (features/thread-routes.js, passive moves).
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
+    const input = draftEditing?.input;
     return {
+      inputInView: input && seenRect(input, new Map()) ? input : null,
       draftEditing: draftEditing?.mirrored ? null : draftEditing,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
@@ -196,7 +206,8 @@ export function createVersionContinuity({
     currentIntent: UserIntent,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, questionCurrentLocation } = continuity;
+    const { inputInView, draftEditing, questionCurrentLocation } = continuity;
+    if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );
@@ -218,6 +229,14 @@ export function createVersionContinuity({
   // (readings/reading-place.js, `rawOffsetFits`). Document travel stores
   // this reading per tab; restored chrome layout precedes scroll recovery.
 
+  // Behind a modal dialog the page answers no hit test (readings/reading-place.js), so the
+  // place recorded before it opened stands until the reader scrolls.
+  const behindModal = (region: ReadingRegion | null) =>
+    !nativeModalAdmits(region?.body ?? pageDocument());
+  const standing = (region: ReadingRegion | null) =>
+    (behindModal(region) && places.get(region?.id ?? PAGE)?.reading) ||
+    capturePlace(region);
+
   function captureView(): CapturedView {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
@@ -228,11 +247,11 @@ export function createVersionContinuity({
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
-      const reading = capturePlace(region);
+      const reading = standing(region);
       if (reading) regions[region.id] = reading;
     }
     return {
-      page: capturePlace(null),
+      page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
@@ -319,6 +338,23 @@ export function createVersionContinuity({
     });
   }
 
+  // An arrival's view can name words the page's own script has yet to draw, as one that
+  // fetches its data first does. Each change of the page's size until they stand looks
+  // for them, and the reader's own input ends the wait.
+  function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
+    restoreView(view, currentIntent);
+    const { page } = view;
+    const undrawn = () => currentIntent() && page && passageUndrawn(page);
+    if (!undrawn()) return;
+    const drawing = sizeObserver(() => {
+      if (undrawn()) return;
+      drawing.disconnect();
+      if (currentIntent()) restoreView(view, currentIntent);
+    });
+    drawing.observe(pageDocument());
+    whileOpen(() => drawing.disconnect());
+  }
+
   // A whole view's restore puts back the region the user works first, so that a box two
   // regions share lands where that one left it. Focus names a region only while it is
   // where the user is (readings/user-place.js, `focusPlace`): a pane the reader scrolled away
@@ -331,10 +367,10 @@ export function createVersionContinuity({
     if (recent) return recent;
     return candidates
       .flatMap((region) => {
-        const measured = blocksOnScreen(region).next().value;
-        return measured ? [{ region, rect: measured[1] }] : [];
+        const block = readingBlock(region);
+        return block ? [{ region, top: block.getBoundingClientRect().top }] : [];
       })
-      .sort((a, b) => a.rect.top - b.rect.top)[0]?.region;
+      .sort((a, b) => a.top - b.top)[0]?.region;
   };
 
   // ---------- the user's place in each scroller, across layout changes ----------
@@ -541,9 +577,9 @@ export function createVersionContinuity({
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
       const acted =
-        currentLocation ||
         readerChose(box, before?.choices ?? 0) ||
-        inputSince(box, before?.inputs ?? 0);
+        (!behindModal(region) &&
+          (currentLocation || inputSince(box, before?.inputs ?? 0)));
       if (before && !acted) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;
@@ -1048,6 +1084,10 @@ export function createVersionContinuity({
       : ((savedViews.peek() ?? null) as
           | (CapturedView & { newestShown: number })
           | null);
+    const fragment = fragmentTarget(url.hash);
+    const passage = elementOf(
+      threadNamed(threadId ?? "", get(threadStateAtom))?.anchor,
+    );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
@@ -1056,7 +1096,7 @@ export function createVersionContinuity({
       savedViewRevision: savedView?.revision,
       newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragmentTarget(url.hash)),
+      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser
@@ -1145,10 +1185,44 @@ export function createVersionContinuity({
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
-      arrival.landsAutofocus(Boolean(fragmentTarget(url.hash)), currentRevision) &&
+      arrival.landsAutofocus(Boolean(fragment), currentRevision) &&
       Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
+    const currentIntent = restoration.intent;
+    // Until its place lands by its words (`landArrival`), the page stands at the offset
+    // the reader left, so a scroll meanwhile goes on from there rather than from the top.
+    // Nothing done while the page was still blank ends the arrival, and nor does a scroll
+    // that moved nothing, on a page too short to reach that offset until its scripts draw.
+    const { record: left } = restoration;
+    let standing: (readonly [Element, number])[] | null = left ? [] : null;
+    let onlyScrolls = true;
+    const standWhereLeft = () => {
+      if (!left || !standing) return;
+      if (onlyScrolls && standing.every(([box, top]) => box.scrollTop === top))
+        restoration.countFromNow();
+      standing = null;
+      if (!currentIntent()) return;
+      let short = false;
+      const stood = [
+        [pageScroller, left.page] as const,
+        ...readingRegions()
+          .filter((region) => regionScrollBehavior(region) === "bounded")
+          .map(
+            (region) => [effectiveScroller(region), left.regions?.[region.id]] as const,
+          ),
+      ].flatMap(([box, reading]) => {
+        if (!reading) return [];
+        setScroll(box, { top: reading.y });
+        short ||= scrollLimit(box) + SCROLL_SLACK < reading.y;
+        return [[box, box.scrollTop] as const];
+      });
+      if (short) standing = stood;
+    };
+    standWhereLeft();
+    const stopHearing = onUserInput((event) => {
+      onlyScrolls &&= scrollsFor(event);
+    });
     installReadingContinuity();
     addEventListener(
       "pagehide",
@@ -1172,7 +1246,6 @@ export function createVersionContinuity({
     // and is owed nothing of where they were in it either, since their input ended the
     // arrival's claim on the place (dom/user-inputs.js, `UserInputs`); so its record
     // goes unrestored.
-    const currentIntent = restoration.intent;
     const initialCarry = arrivedControls(navigation);
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
@@ -1232,14 +1305,16 @@ export function createVersionContinuity({
         );
         owesWords = false;
         delivered();
+        standWhereLeft();
+        stopHearing();
         if (!currentIntent()) return;
-        await returnToRecord(restoreView);
+        await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
           arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
-          restoreView(savedView, currentIntent);
+          restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();
       });
     return {
@@ -1250,6 +1325,7 @@ export function createVersionContinuity({
         restoreArrived(true);
         owesValues = false;
         delivered();
+        standWhereLeft();
       },
     };
   }

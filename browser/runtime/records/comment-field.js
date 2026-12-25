@@ -257,8 +257,7 @@ const closeBox = (editor         , closed         ) => {
   closedBoxes.set(next);
 };
 /** Whether the box `field` takes no words now, read through `get`, as the panel's field
- *  while a mode stands: it asks `closed` rather than `readOnly`, which an upload in
- *  flight also sets on a box that `c` may still move to another passage. */
+ *  while a mode stands. */
 export const takesNoWords = (get          , field                            ) =>
   Boolean(field && get(closedBoxes.atom).has(field));
 
@@ -1391,7 +1390,7 @@ const CommentFieldNoDeps = Html.component({
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
-      .readOnly(closed || uploading)
+      .readOnly(closed)
       .attrs(props.marks ?? {})
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
@@ -1604,7 +1603,7 @@ export const WidgetField =    (
   h           ,
   {
     key,
-    props: { widget, verb, ...props },
+    props: { widget, verb, unit, ...props },
     onEmit,
   }
 
@@ -1619,9 +1618,10 @@ export const WidgetField =    (
 
 
 
+
    ,
 ) => {
-  const draft = widgetDraft(widget, verb);
+  const draft = widgetDraft(widget, verb, unit);
   return CommentField(h, {
     key: `${key}:${draft}`,
     props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },

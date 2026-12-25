@@ -168,7 +168,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         (`claude_code_turn`): a turn id Leaf holds closed never reopens
         (`sessions.advance_turn`), and what an earlier turn under the prompt was
         handed must not read as handed into this one
-        (`delivery.handed_into_turn`).
+        (`delivery.awaiting_ack`).
 
         A SessionStart names no turn. One after a compaction carries the
         `prompt_id` the compaction ran under, such as a `/compact`'s own (measured

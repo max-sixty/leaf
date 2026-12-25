@@ -22,7 +22,7 @@
      thread's notice, resolution and Next unread on its head line from what its card
      shows (`panelDrawnAtom`), resolving or reopening it through the one press of a resolution
      (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
-     under its own scopes (`PanelThread`). An answer to the user's last turn shows at
+     under its own scopes (`PanelThread`). An answer the agent owes the user shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      where the reader's view draws its part.
@@ -71,7 +71,7 @@ import {
 } from "../../dom/focus.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { focusPlace, holdUserPlace } from "../../readings/user-place.js";
+import { focusInSight, holdUserPlace } from "../../readings/user-place.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { readingIsContinuous } from "../../base/reading-continuity.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
@@ -532,9 +532,9 @@ const CardWork = Mount.makeStream(
             // nothing the user sees.
             const watchHeld = watchHeldParts(node, () => remeasure());
             yield* Effect.addFinalizer(() => Effect.sync(() => watchHeld(false)));
-            // Whether the user stands in the card where they can see it (`focusPlace`).
+            // Whether the user stands in the card where they can see it (`focusInSight`).
             const seen = () => {
-              const place = focusPlace();
+              const place = focusInSight();
               return Boolean(place && node.contains(place));
             };
             // Tells the thread's places what the card measures of `next.reading` against

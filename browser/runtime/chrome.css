@@ -437,7 +437,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: flex;
   }
   .lf-command-reference::backdrop {
-    background: color-mix(in srgb, var(--lf-ink) 24%, transparent);
+    background: var(--lf-shade);
   }
   /* The reference and the Page Map fade in and out in a disclosure's time, standing
      where they open. A closed one stays drawn in the top layer while it fades
@@ -530,7 +530,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
-    gap: 4px 12px;
+    gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
   }
   /* Previous, the place and Next, as a thread card's head steps through its threads
      (annotation-chrome.css), in the type of the head's other controls. The place's
@@ -551,7 +551,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     justify-content: center;
   }
   .lf-media-viewer-zoom {
-    min-width: 4em;
+    min-width: 5em;
     text-align: center;
   }
   /* The details popover wears Leaf's popover face (controls.css, `.lf-popover`) and
@@ -908,7 +908,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-page-map-dialog::backdrop,
   .lf-inspection-dialog::backdrop {
-    background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+    background: var(--lf-shade);
   }
   .lf-inspection-head {
     gap: var(--lf-sp-1);

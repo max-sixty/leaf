@@ -85,6 +85,8 @@ test("following a link reveals a row without losing the search", async ({
   await expect(notes).toBeHidden();
   await page.getByRole("link", { name: "Go to notes" }).click();
   await expect(notes).toBeVisible();
+  // The link shows the row at once, and the filter lets it go as it next draws.
+  await expect(notes).not.toHaveAttribute("data-lf-filter-hidden");
   await expect(search).toHaveValue("flight");
   await search.fill("log");
   await expect(notes).toBeHidden();
@@ -753,6 +755,30 @@ test("a finger scrolls past the bars and filters sideways", async ({
   } finally {
     await cdp.detach();
   }
+});
+
+test("Return in a phone's search puts the keyboard away", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+
+  const served = await serve(runsPage(40, 90, 600, 7000));
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 500 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.tap();
+  await page.keyboard.type("7000");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(search).not.toBeFocused();
+  await expect(search).toHaveValue("7000");
 });
 
 test("a range of numbers outlasts a revision that redraws its bars", async ({

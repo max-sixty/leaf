@@ -3,16 +3,30 @@
 import re
 
 import pytest
-from browser.threads import PANEL_NEWS, claim_for_codex, reply_by_keyboard
-from browser.threads.test_agent_replies import TRANSCRIPT_ORDER
+from browser.threads import claim_for_codex, reply_by_keyboard
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
-from render_harness import open_page, sending, told
+from render_harness import (
+    judge_watches,
+    open_page,
+    reject_browser_problems,
+    sending,
+    take_browser_errors,
+    told,
+)
 
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# The open thread view's user messages and working message in the order they stand, each
+# user message by its words.
+TRANSCRIPT_ORDER = """view => [...view.querySelectorAll('.lf-msg[data-lf-author=user], .lf-thread-working')]
+    .filter((node) => node.checkVisibility())
+    .map((node) => node.matches('.lf-thread-working')
+        ? 'working'
+        : node.querySelector('.lf-msg-text')?.innerText.trim())"""
 
 
 @pytest.mark.watch_shifts
@@ -70,7 +84,11 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
     expect(faces.last).to_have_attribute("data-lf-live", "")
     expect(faces.last).to_have_text(re.compile("Reading the changelog"))
 
-    # The answer ends both steps, including the one above the user's message.
+    # The answer ends both steps, including the one above the user's message. The agent
+    # owed it, so the panel shows it at once, and its words move into the room the steps
+    # leave (records/thread/held-news.ts, `threadChange`).
+    judge_watches()
+    reject_browser_problems()
     answer = thread_model.post_reply(
         serve.page_dir,
         {"responds": asked["id"]},
@@ -78,12 +96,13 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
         identity={"agent": "Codex", "session": "codex-thread"},
     )
     told(page)
-    # Ending the step above the user's message waits for their reveal, so the
-    # existing words do not move while they read.
-    page.locator(PANEL_NEWS).click()
     expect(view.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')).to_be_visible()
     assert view.evaluate(TRANSCRIPT_ORDER) == [
         "Record the release",
         "And the changelog?",
     ]
     expect(view.locator(".lf-thread-working")).to_have_count(0)
+    judge_watches()
+    assert {problem.code for problem in take_browser_errors(page)} == {
+        "moved-without-input"
+    }

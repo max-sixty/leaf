@@ -10,6 +10,7 @@ import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { sha256Hex } from "../storage/state-home";
+import { buildLineIndex } from "./css";
 import { MEDIA_DIR, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
@@ -56,7 +57,7 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
-const sortJsonValue = (value: unknown): unknown => {
+export const sortJsonValue = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(sortJsonValue);
   }
@@ -298,11 +299,6 @@ export interface SourceDocument {
   readonly deliveredSheets: () => ReadonlyArray<DeliveredSheet>;
 }
 
-const elementStartLine = (element: HtmlElement): number =>
-  element.sourceCodeLocation?.startTag?.startLine ??
-  element.sourceCodeLocation?.startLine ??
-  1;
-
 /**
  * Parse one authored HTML document into a `SourceDocument` with exact line
  * numbers, scripts, stylesheets, inline styles, resource references, and
@@ -316,6 +312,8 @@ export const parseSourceDocument = (source: string): SourceDocument => {
     scriptingEnabled: true,
   });
 
+  // parse5's own line numbers count a line twice when it ends in a bare `&`.
+  const position = buildLineIndex(source);
   const inlineScripts: Array<InlineScriptRecord> = [];
   const externalScripts: Array<AttrRecord> = [];
   const links: Array<AttrRecord> = [];
@@ -340,7 +338,7 @@ export const parseSourceDocument = (source: string): SourceDocument => {
     }
     const title = escapeHtmlAttr(attrs.id ?? "Sample");
     const mainClass = escapeHtmlAttr(attrs.class || "layout-column");
-    const linePad = "\n".repeat(Math.max(0, loc.startTag.endLine - 1));
+    const linePad = "\n".repeat(position(contentStart).row - 1);
     const sampleSource =
       '<!doctype html><html lang="en"><head>' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -359,7 +357,7 @@ export const parseSourceDocument = (source: string): SourceDocument => {
     const located = element.sourceCodeLocation?.startTag !== undefined;
     const tag = element.tagName;
     const attrs = elementAttrs(element);
-    const line = elementStartLine(element);
+    const line = position(element.sourceCodeLocation?.startOffset ?? 0).row;
     const isSvg = located && tag === "svg";
 
     if (located) {
@@ -411,7 +409,7 @@ export const parseSourceDocument = (source: string): SourceDocument => {
         if (!isHtmlElement(node)) continue;
         const loc = node.sourceCodeLocation;
         if (loc?.startTag) {
-          const line = loc.startTag.startLine;
+          const line = position(loc.startOffset).row;
           const attrs = elementAttrs(node);
           if ("style" in attrs) {
             sheets.push({

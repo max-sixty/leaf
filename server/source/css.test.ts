@@ -87,6 +87,12 @@ describe("source/css", () => {
     assert.deepStrictEqual(analyzeCss("p { color: red;", "s").syntaxErrors, []);
     assert.deepStrictEqual(analyzeCss("p { color: rgb(1, 2", "s").syntaxErrors, []);
 
+    // A stray backslash, which `leaf page check` lets through too.
+    assert.deepStrictEqual(
+      analyzeCss(".a,\\\n.b { color: red; }", "s").syntaxErrors,
+      [],
+    );
+
     // Unterminated string, newline in string, bad URL, EOF in URL, unmatched brackets refuse.
     assert.strictEqual(analyzeCss('p { content: "abc', "s").syntaxErrors.length, 1);
     assert.strictEqual(

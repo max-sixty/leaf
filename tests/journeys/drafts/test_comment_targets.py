@@ -6,7 +6,6 @@ import pytest
 from browser.drafts import (
     choose_comment_target,
 )
-from browser.drafts.test_comment_targets import _draft_attachment_boxes
 from in_page import drafts_comment_targets
 from playwright.sync_api import expect
 from render_harness import (
@@ -19,6 +18,16 @@ from render_harness import (
 
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import slow_cpu
+
+
+def _draft_attachment_boxes(field, passage):
+    return field.evaluate(
+        """(node, selector) => [
+          node.getBoundingClientRect().toJSON(),
+          document.querySelector(selector).getBoundingClientRect().toJSON(),
+        ]""",
+        passage,
+    )
 
 
 @pytest.mark.shifts_unsurveyed

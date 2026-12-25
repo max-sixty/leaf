@@ -1005,13 +1005,14 @@ export const commentContext = (key        ) => PREFIX.comment + key;
 export const replyContext = (key        ) => PREFIX.reply + key;
 export const rewriteContext = (id        ) => PREFIX.rewrite + id;
 // The words a widget's verb will record, while the user writes them, are kept under
-// the widget's id and the verb, named here rather than by the widget, so taking the
-// action back can give its words back to the box they were written in
-// (records/undo.js, `writtenIn`). The prefix keeps a verb named like a message part,
-// such as `reply`, out of the message drafts; a verb name holds no colon, so the
-// context names one widget and verb.
-export const widgetDraft = (widget        , verb        ) =>
-  `${PREFIX.widget}${verb}:${widget}`;
+// the widget's id, the verb and, for a verb that keeps a state for each unit, the unit,
+// named here rather than by the widget, so taking the action back can give its words
+// back to the box they were written in (records/undo.js, `writtenIn`). The prefix keeps
+// a verb named like a message part, such as `reply`, out of the message drafts; a verb
+// name holds no colon and an id no space, so the context names one box.
+export const widgetDraft = (widget        , verb        , unit         ) =>
+  `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0] ;
 
 
 
@@ -1283,10 +1284,14 @@ export const draftsAtom = Atom.make((get) => {
   const standing = get(widgets.atom);
   return drafts.filter(
     ({ part, name }) =>
-      part !== "widget" ||
-      (standing && !standing.has(name.slice(name.indexOf(":") + 1))),
+      part !== "widget" || (standing && !standing.has(widgetIn(name))),
   );
 }).pipe(Atom.withEquality(sameFields));
+/** The contexts of the drafts holding words the user wrote in widget `id`. */
+export const draftsOfWidget = (get          , id        ) =>
+  get(listed.atom)
+    .filter(({ part, name }) => part === "widget" && widgetIn(name) === id)
+    .map(({ context }) => context);
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];

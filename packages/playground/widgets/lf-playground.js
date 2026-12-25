@@ -1024,7 +1024,7 @@ function commit(props       , model       ) {
       RecordAction.make({
         verb: "tune",
         detail: { values },
-        says: "Changed the playground's settings",
+        says: `Changed ${named(props)}`,
       }).pipe(
         Command.map((delivery) =>
           delivery === "admitted"
@@ -1488,12 +1488,32 @@ const hearing = (
     },
     { signal },
   );
-  return onPress((start) =>
-    holdRangePreview(start, signal, host, focusedSample, () =>
-      send(Message.RestoreSampleFocus()),
+  const stops = [
+    onPress((start) =>
+      holdRangePreview(start, signal, host, focusedSample, () =>
+        send(Message.RestoreSampleFocus()),
+      ),
     ),
-  );
+    onPress((start) => (ours(start) ? unmovedByScroll(start) : null)),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
 };
+
+/** Chrome on Android moves a slider as a finger lands on it, and leaves it there when the
+ *  finger goes on to scroll the page, which cancels the press. So it goes back to where it
+ *  stood, and says so as a field the user moves does. */
+function unmovedByScroll(start              ) {
+  const range = start.composedPath()[0];
+  if (!(range instanceof HTMLInputElement) || range.type !== "range") return null;
+  const { value } = range;
+  return (end       ) => {
+    if (end.type !== "pointercancel" || range.value === value) return;
+    range.value = value;
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+}
 
 function holdRangePreview(
   start              ,

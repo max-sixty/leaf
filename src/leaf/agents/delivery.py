@@ -30,10 +30,10 @@ an inline delivery (`inline_context`) or a pointer (`pointer_context`). The Code
 shows only the pointer's XML block. `inline_delivery` reads an inline delivery back from
 a harness's record of the model's context.
 
-A Pi hook's context is in the session once the hook returns, so the hook records
-the ack as it hands the delivery over. Claude Code and Codex read a hook's output only
-once the hook exits, and can drop it if the user interrupts first, so their hooks record
-only the opened pickup, which the page shows as Delivered at once. The ack follows
+A Pi or Antigravity hook's context is in the session once the hook returns, so the hook
+records the ack as it hands the delivery over. Claude Code and Codex read a hook's
+output only once the hook exits, and can drop it if the user interrupts first, so their
+hooks record only the opened pickup, which the page shows as Delivered at once. The ack follows
 once the harness's own record, its transcript, shows the handover in the model's
 context (`confirm_entered`, `Harness.delivery_ack == "transcript"`), which every later
 hook checks first, and Codex's adapter and the website's host once the turn has ended.
@@ -349,7 +349,9 @@ def batch_data(
         durable.threads,
         durable.thread,
         whole=whole,
-        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
+        beside_line=(claim := transaction.claim) is not None
+        and claim["harness"] == "claude-code"
+        and lane_up(claim["id"]),
     )
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):
@@ -645,11 +647,13 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     return named > moved
 
 
-def opened_input_ids(events: list[dict]) -> set[str]:
-    """The events recorded as entering a harness's context."""
+def opened_input_ids(events: list[dict], **into: str | None) -> set[str]:
+    """The events recorded as entering a harness's context, and with `into`, a pickup's
+    `session` or `turn`, only that one's."""
     return {
         input_id
         for pickup in select_pickups(events, phase="opened")
+        if into.items() <= pickup.items()
         for input_id in pickup["events"]
     }
 
@@ -962,27 +966,16 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     return pending
 
 
-def handed_into_turn(events: list[dict], session: str, turn: str) -> list[str]:
-    """The inputs a hook handed into `session`'s turn `turn`, by its opened pickups
-    (`record_pickup`). A prompt Escape dropped is submitted again as a turn of its
-    own (`ClaudeCodeHarness.hook_payload`), so what was handed into the dropped one
-    is no longer awaited."""
-    return [
-        event_id
-        for pickup in select_pickups(events, phase="opened")
-        if (pickup["session"], pickup["turn"]) == (session, turn)
-        for event_id in pickup["events"]
-    ]
-
-
 def awaiting_ack(page: PageTransaction) -> set[str]:
     """The updates past the page's cursor that a hook handed to its owner, whose ack
     waits for the harness's record of the model's context (`confirm_entered`): every one
-    handed into the owner's open turn (`handed_into_turn`), and once that turn reads
+    handed into the owner's open turn (`opened_input_ids`), and once that turn reads
     ended, closed by a Stop hook, interrupted as its harness's record says
     (`activity.claimant_turn`) or gone with its process, those that the record shows. An
     interrupt and a session's end run no hook to ack them, and what the record lacks
-    reached no model.
+    reached no model. A prompt Escape dropped is submitted again as a turn of its own
+    (`ClaudeCodeHarness.hook_payload`), so what was handed into the dropped one is no
+    longer awaited.
 
     Nothing records the end of a turn that a crash cut off. A harness whose adapter
     reads the transcript between turns (`Harness.adapter`) acks what the record shows
@@ -996,9 +989,7 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
     cursor = page.cursor
     handed = {
         event_id
-        for pickup in select_pickups(page.events, phase="opened")
-        if pickup["session"] == claim["id"]
-        for event_id in pickup["events"]
+        for event_id in opened_input_ids(page.events, session=claim["id"])
         if seqs[event_id] > cursor
     }
     if not handed:
@@ -1011,7 +1002,7 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
         adapted = harness is not None and harness.adapter
         if turn.running if adapted else turn.ended is None:
             return handed.intersection(
-                handed_into_turn(page.events, claim["id"], claim["turn"])
+                opened_input_ids(page.events, session=claim["id"], turn=claim["turn"])
             )
     if harness is None or harness.adapter or harness.delivery_ack != "transcript":
         return set()
@@ -1075,12 +1066,7 @@ def confirm_entered(harness, payload: dict) -> None:
             ):
                 if page.claim_of(harness.session) is None:
                     continue
-                handed = {
-                    event_id
-                    for pickup in select_pickups(page.events, phase="opened")
-                    if pickup["session"] == harness.session
-                    for event_id in pickup["events"]
-                }
+                handed = opened_input_ids(page.events, session=harness.session)
                 record_pickup(
                     page,
                     [

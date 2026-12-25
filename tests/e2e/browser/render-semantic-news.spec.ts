@@ -3,31 +3,14 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Page } from "playwright/test";
 import { panelField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
-import { openPage, told } from "../harness/waits.ts";
+import { observeLiveRegion, openPage, told } from "../harness/waits.ts";
 
 const execFileAsync = promisify(execFile);
-
-interface LiveRegionWindow extends Window {
-  __lfLiveRegionChanges?: string[];
-}
-
-async function observeLiveRegion(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const live = document.querySelector(".lf-live");
-    if (!live) throw new Error("missing .lf-live");
-    const changes: string[] = [];
-    (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
-    new MutationObserver(() => {
-      changes.push(live.textContent ?? "");
-    }).observe(live, { childList: true, characterData: true, subtree: true });
-  });
-}
 
 async function failAgentAnswer(
   pageDir: string,
@@ -220,7 +203,7 @@ test("initial history and repeated stage readings are quiet", async ({
   // A fresh accepted status reading must not rediscover historical content. The
   // history was news on the first reading, so the live region already holds it; what
   // the region says after that is the status's own announcement alone.
-  await observeLiveRegion(page);
+  const liveChanges = await observeLiveRegion(page);
   await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   await runLeaf(
     [
@@ -240,10 +223,7 @@ test("initial history and repeated stage readings are quiet", async ({
   await told(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", history);
   await expect(page.locator(".lf-live")).toHaveText(/^Checking/);
-  const changes = await page.evaluate(
-    () => (window as LiveRegionWindow).__lfLiveRegionChanges ?? [],
-  );
-  expect(changes.filter((words) => history.test(words))).toEqual([]);
+  expect((await liveChanges()).filter((words) => history.test(words))).toEqual([]);
 });
 
 test("the agent starting work is said by the status not a notice", async ({

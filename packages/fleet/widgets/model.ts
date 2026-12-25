@@ -978,10 +978,12 @@ export function priorityCounters(
   }
   const count = page.questions.length;
   if (count > 0) {
+    const running = lead.standing.mark === "running";
+    const questions = counted(count, "question");
     counters.push({
-      kind: lead.standing.mark === "running" ? "questions-running" : "questions",
+      kind: running ? "questions-running" : "questions",
       text: String(count),
-      title: counted(count, "question"),
+      title: running ? `${questions} · Working` : questions,
     });
   }
   return counters;
@@ -1051,14 +1053,13 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** The lines a row's tooltip adds to its title: where the page is and what waits on
- *  the user there. The view ends the first line with the page's live age. */
-export function rowTooltipDetail(page: FleetPage): readonly string[] {
-  const meta = [...pageMetaParts(page)];
-  if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
-  if (page.questions.length > 0) meta.push(counted(page.questions.length, "question"));
+/** The line a row's tooltip adds to its title: where the page is and what waits on the
+ *  user there. The view ends it with the page's live age. */
+export function rowTooltipDetail(page: FleetPage, lead: FleetPage): string {
+  const counters = priorityCounters(page, lead);
+  const meta = [...pageMetaParts(page), ...counters.map(({ title }) => title)];
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  return [meta.join(" · ")];
+  return meta.join(" · ");
 }
 
 /** What waits on the user across the rail's pages but those `parked`

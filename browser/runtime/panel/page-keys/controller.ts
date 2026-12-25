@@ -37,6 +37,7 @@ import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { landArrival } from "../../readings/landing-scroll.js";
+import { composingKey } from "../../lib/keys.js";
 import { focusPlace } from "../../readings/user-place.js";
 
 // Whether a surface standing over the user claims every key (see the header).
@@ -52,7 +53,7 @@ export const capturedKeys = Layer.effectDiscard(
     // Whether `ev` lets go of focus the user can't see (see the header). The key's own
     // target is where focus stands.
     const letsGo = (ev: KeyboardEvent) => {
-      if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
+      if (composingKey(ev) || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
         return false;
       const at = ev.composedPath()[0];
       if (!(at instanceof Element) || at === document.body) return false;

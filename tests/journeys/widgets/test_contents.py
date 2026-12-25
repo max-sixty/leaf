@@ -1,13 +1,13 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_contents import ROWS, contents, rows, sections
 from in_page import focus
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_harness import (
     clocked,
     dwelt,
+    leaf_page,
     open_page,
     preview_parts,
     resized,
@@ -20,6 +20,23 @@ from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
+ROWS = """toc => [...toc.querySelectorAll('li')].map(row => {
+  const link = row.querySelector('a'), marker = row.querySelector('.lf-toc-marker');
+  const [box, at] = [link, marker].map(node => node.getBoundingClientRect());
+  const stretch = getComputedStyle(row, '::after');
+  return {
+    on: link.checkVisibility({visibilityProperty: true}),
+    top: box.top,
+    y: at.y + at.height / 2,
+    stretch: stretch.content === 'none' ? null : stretch.backgroundColor,
+  };
+})"""
+
+
+def rows(page):
+    rendered(page)
+    return [row for row in page.locator("#contents").evaluate(ROWS) if row["on"]]
+
 
 @pytest.mark.watch_shifts
 def test_page_search_marks_matching_contents_sections_and_tracks_the_active_match(
@@ -28,15 +45,23 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     """Page search colours the stretch of each section holding a match, the one holding
     the current match in a colour of its own, counts them in each link's preview, and
     clears as it closes, without moving a row."""
+    body = "".join(
+        f'<section><h2 id="{name.lower()}">{name}</h2>'
+        f'<p id="{name.lower()}-words">{words}.</p>'
+        f'<div style="height: 700px"></div></section>'
+        for name, words in (
+            ("First", "Copper and copper"),
+            ("Second", "Words"),
+            ("Third", "Copper"),
+        )
+    )
     page = open_page(
         browser,
         serve(
-            contents(
+            leaf_page(
                 "search",
-                "<h1>Title</h1><p>Copper leads.</p>"
-                + sections("First", "Second", "Third")
-                .replace("Words", "Copper and copper", 1)
-                .replace('third-words">Words', 'third-words">Copper'),
+                f'<lf-toc id="contents"></lf-toc><h1>Title</h1><p>Copper leads.</p>{body}',
+                layout="column",
             )
         ),
     )

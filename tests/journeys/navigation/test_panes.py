@@ -1,7 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.navigation.test_panes import only_thread, travel_to_passage
+from browser.threads import open_panel_thread
 from playwright.sync_api import expect
 from render_harness import (
     open_page,
@@ -9,7 +9,22 @@ from render_harness import (
     resized,
 )
 
+from leaf.log import event_log as events_model
 from leaf_dev.example_data import named_source
+
+
+def _only_thread(page_dir):
+    (root,) = [
+        event["id"]
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "comment"
+    ]
+    return root
+
+
+def _travel_to_passage(page, thread_id):
+    open_panel_thread(page, thread_id)
+    page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
 
 
 @pytest.mark.shifts_unsurveyed
@@ -40,7 +55,7 @@ def test_thread_travel_reveals_a_review_detail_in_its_pane_only(browser, serve):
     assert detail_before > 0
     expect(page.locator("#review-cache")).not_to_be_in_viewport()
 
-    travel_to_passage(page, only_thread(serve.page_dir))
+    _travel_to_passage(page, _only_thread(serve.page_dir))
     expect(page.locator("#review-cache")).to_be_in_viewport()
     assert detail.evaluate("el => el.scrollTop") < detail_before
     assert queue.evaluate("el => el.scrollTop") == queue_before

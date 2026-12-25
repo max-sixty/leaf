@@ -118,10 +118,12 @@ controls a class and name it (`.card .action`), or name a widget’s id to resty
 widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,
 leaves Leaf’s icons in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
-through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
-single-scheme palette so controls, status text and syntax colours match. The font tokens
-are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
-available tokens under `$public-styling`.
+through to Leaf’s controls. A page with light colours only opens white for someone who
+keeps their browser dark. To follow the browser, set `color-scheme: light dark` on
+`:root` and write each colour as `light-dark(<light>, <dark>)`. For a palette in one
+scheme, set `color-scheme` to that scheme, so controls, status text and syntax colours
+match. The font tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference
+lists the available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
 On `main`, `layout-column` suits prose-led documents with a reading measure and

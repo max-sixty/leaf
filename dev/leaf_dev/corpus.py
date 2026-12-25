@@ -18,11 +18,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from leaf.base.event_reader import read_events
-from leaf.base.state import flocked, replace_bytes
 from leaf.log.thread_context import sample_events, thread_ids
-from leaf.source.registry.contract import is_element_name
-from leaf.source.registry.kernel import kernel_event_ownership
 from leaf.source.registry.layer import merge_layer_declarations
 from leaf.source.structure import SourceDocument, rel_tokens
 from leaf_dev import ROOT
@@ -41,6 +37,13 @@ from leaf_dev.example_data import (
     source_directories,
 )
 from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_io import (
+    flocked,
+    is_element_name,
+    kernel_event_ownership,
+    read_events,
+    replace_bytes,
+)
 
 
 def whole_document(parsed: SourceDocument) -> bool:
@@ -390,7 +393,7 @@ def generate(root: Path = ROOT) -> Path:
             if path.is_file() and path.read_bytes() == data:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
-            writes.append((path, data, False))
+            writes.append((path, data))
         replace_bytes(writes)
         for path in [
             *page_files(output).rglob("*"),

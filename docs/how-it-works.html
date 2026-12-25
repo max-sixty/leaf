@@ -434,9 +434,10 @@
             forgets, your old pick now counts for the new meaning.
           </li>
           <li id="keeps-comments">
-            <strong>Comments</strong> stay attached to the words they quote, wherever
-            those move. If the words are deleted, the comment falls back to the
-            paragraph or section that held them.
+            <strong>Comments</strong> stay on the words they quote when the paragraph
+            moves. If the words are deleted, the comment stays on their paragraph. If
+            the paragraph is deleted too, the comment keeps its quote and says “Not on
+            the page now”.
           </li>
           <li id="keeps-drafts">
             <strong>Half-written comments</strong> are saved as you type, and are still
@@ -598,7 +599,7 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep '[-]m leaf'
+          <pre><code class="language-bash">ps ax | grep -E '[-]m leaf|leaf.*[s]erver/main.ts'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s processes, apart from the side panel and the
@@ -811,11 +812,11 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             </table>
           </div>
           <p id="hooks-time">
-            A prompt’s hook took about 0.5 seconds in a session with a page. A hook that
-            the agent waits for is cut off after 20 seconds, or 3 at the session’s end.
-            Part of Claude Code’s comment watcher is a background hook, which can run
-            for a week. In a Codex session with no page, Leaf keeps a small record of
-            the session and deletes it when the session ends.
+            A prompt’s hook took about 0.5 seconds in a session with a page. The agent
+            waits at most 20 seconds for a hook, and less at the session’s end. Part of
+            Claude Code’s comment watcher is a background hook, which can run for a
+            week. In a Codex session with no page, Leaf keeps a small record of the
+            session and deletes it when the session ends.
           </p>
           <p id="hooks-pi">
             Pi’s extension
@@ -1070,9 +1071,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </li>
           <li id="tokens-instructions">
             <strong>Leaf’s instructions.</strong> A Claude Code session without a page
-            carries about 175 tokens of them. In a session that uses Leaf, the agent
-            reads about 5,000 words before its first page, and opens more later when the
-            work needs it. An answer to a comment needs none of them.
+            carries about 200 tokens of them. In a session that uses Leaf, the agent
+            reads 5,000 to 7,000 words before its first page, and opens more later when
+            the work needs it. An answer to a comment needs none of them.
           </li>
           <li id="tokens-extra">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
@@ -1109,7 +1110,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                 <th scope="row">Claude Code</th>
                 <td>
                   A line above the prompt lists your pages and the questions waiting on
-                  you. Needs version 2.1.287 or later. In the desktop app’s Claude Code
+                  you. Needs version 2.1.301 or later. In the desktop app’s Claude Code
                   settings, turn off <em>Auto-open files Claude writes</em>, or each
                   edit puts the page’s raw file in front of the live page.
                 </td>
@@ -1124,9 +1125,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
               <tr id="harness-antigravity" data-harness="antigravity">
                 <th scope="row">Antigravity</th>
                 <td>
-                  In the desktop app, pages open in a side panel. When the command-line
-                  app, <code>agy</code>, runs in its terminal sandbox, a comment can’t
-                  wake it and waits for your next prompt.
+                  In the desktop app, pages open in a side panel. In the command-line
+                  app, <code>agy</code>, a comment wakes an idle session.
                 </td>
               </tr>
               <tr id="harness-pi" data-harness="pi">
@@ -1163,9 +1163,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             branch, and an update can break an old page.
           </li>
           <li id="limit-platform">
-            It runs on macOS and Linux. Native Windows can’t run it, and WSL 2 is
-            untested. Pages need Chrome or Edge 132 or later, Safari 26.2 or later, or a
-            current Firefox; an iPhone or iPad needs iOS 18.6 or later.
+            It runs on macOS and Linux, and on Windows only inside WSL 2. Pages need
+            Chrome or Edge 132 or later, Safari 26.2 or later, or a current Firefox; an
+            iPhone or iPad needs iOS 18.6 or later.
           </li>
           <li id="limit-one-user">
             A page has one user. Two people at the same address appear as the same

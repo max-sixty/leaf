@@ -1,6 +1,6 @@
 /* Which headings the contents list, which row each part of the page belongs to, and how
    a row draws what it counts. The page's drawing of them is the browser suite's
-   (`tests/browser/widgets/test_contents.py`). */
+   (`tests/e2e/browser/widgets/contents.spec.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect } from "effect";

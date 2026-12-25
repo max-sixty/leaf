@@ -62,7 +62,6 @@ import {
 import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
-import { coarsePointer } from "../../../base/pointer.js";
 import { createStateAtom, readAtom } from "../../../base/state-atom.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
@@ -588,7 +587,6 @@ export function placeComment(boxElement             ) {
       scroller: boundary.scroller,
       element: place.element,
       context: place.contextNode,
-      coarse: coarsePointer.matches,
     });
     if (
       rests() &&
@@ -600,7 +598,7 @@ export function placeComment(boxElement             ) {
 
     const epoch = boxPosition.begin();
     const stillCurrent = () => boxPosition.current(epoch) && floats();
-    const pending                   = floatingUi()
+    const pending                   = Promise.resolve(floatingUi)
       .then((ui) => {
         if (!stillCurrent()) return null;
         watchBoxPosition(owner ?? document.documentElement, ui);

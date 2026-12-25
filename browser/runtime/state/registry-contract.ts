@@ -37,6 +37,17 @@ export function declaredWords(action: {
     : ((words as readonly string[] | undefined) ?? []);
 }
 
+/** The member whose state an action of a verb changes, from the field of its `detail`
+ *  that the verb's `unit` names, or undefined where the verb keeps one state for the
+ *  whole widget. */
+export const unitOf = (
+  verb: { readonly unit?: string } | null | undefined,
+  detail: unknown,
+) =>
+  verb?.unit && verb.unit !== "widget"
+    ? (detail as Readonly<Record<string, string>> | undefined)?.[verb.unit]
+    : undefined;
+
 export function sameStateDefinition(recorded: unknown, current: unknown): boolean {
   if (recorded === current) return true;
   if (

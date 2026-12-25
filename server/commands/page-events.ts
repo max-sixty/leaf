@@ -22,6 +22,7 @@ import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
 import { pageReferenceCommand } from "./page-reference";
+import { pageRenderCheckCommand } from "./render-check";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -111,7 +112,7 @@ const pageEventsCommand = linesCommand(
 ).pipe(
   printsItself,
   Command.withDescription(
-    "Print the page's event log, one JSON record a line, in order of `seq`.",
+    "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
   ),
 );
 
@@ -140,5 +141,6 @@ export const pageCommand = Command.make("page").pipe(
     pageListCommand,
     pageObservationsCommand,
     pageReferenceCommand,
+    pageRenderCheckCommand,
   ]),
 );

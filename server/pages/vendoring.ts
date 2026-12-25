@@ -484,6 +484,15 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
 
   const canonicalDir = yield* canonicalPath(pageDir);
   yield* actingOn(canonicalDir);
+  const finish = Effect.fnUntraced(function* (plan: PageInitPlan) {
+    yield* hideFromGit(canonicalDir);
+    yield* noteFindings(...plan.advice);
+    return {
+      ...(instructions !== null ? { user_instructions: instructions } : {}),
+      page: canonicalDir,
+      packages: plan.packages,
+    };
+  });
 
   if (!(yield* initialized(canonicalDir))) {
     if (dryRun) {
@@ -509,13 +518,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
             : Effect.void,
         ),
       );
-    yield* hideFromGit(canonicalDir);
-    yield* noteFindings(...plan.advice);
-    return {
-      ...(instructions !== null ? { user_instructions: instructions } : {}),
-      page: canonicalDir,
-      packages: plan.packages,
-    };
+    return yield* finish(plan);
   }
 
   const harness = yield* harnesses.fromEnv;
@@ -546,13 +549,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
     { directory: true },
   );
   if (!prePlan.changed) {
-    yield* hideFromGit(canonicalDir);
-    yield* noteFindings(...prePlan.advice);
-    return {
-      ...(instructions !== null ? { user_instructions: instructions } : {}),
-      page: canonicalDir,
-      packages: prePlan.packages,
-    };
+    return yield* finish(prePlan);
   }
   yield* refuseUnreadable(canonicalDir);
 
@@ -571,12 +568,8 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
     }),
   );
 
-  yield* hideFromGit(canonicalDir);
-  yield* noteFindings(...plan.advice);
   return {
-    ...(instructions !== null ? { user_instructions: instructions } : {}),
-    page: canonicalDir,
-    packages: plan.packages,
+    ...(yield* finish(plan)),
     ...(plan.dropped.length > 0 ? { dropped: plan.dropped } : {}),
     ...(errors.length > 0 ? { errors } : {}),
   };

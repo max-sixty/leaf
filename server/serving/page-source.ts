@@ -346,13 +346,12 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const filesMeta = unleasedPageReadingMeta(canonicalDir, { canonical: true });
 
-  /** Keep a reading's file token. A newly bound file is read again once it is watched. */
+  /** Keep a reading's file token, and watch the files the page binds. */
   const keepFiles = (meta: Effect.Success<typeof filesMeta>) =>
     Effect.gen(function* () {
       if (!Equal.equals(meta.boundFiles, watchedFiles)) {
         watchedFiles = meta.boundFiles;
         yield* pageFeed.sync({ ...watched, files: watchedFiles });
-        yield* Queue.offer(pageTriggerQueue, undefined);
       }
       lastFilesToken = meta.reading;
       return meta.reading;
@@ -366,8 +365,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     }),
   );
 
-  // Presence-only refresh for quiet 2s heartbeats when no page file changed. The watch
-  // loses a bound file whose folder is replaced, as by a branch switch, so those are read.
+  // Presence-only refresh for quiet 2s heartbeats when no page file changed. Bound files
+  // are read again, since the watch misses an edit made before it is set, and every one
+  // after the file's folder is replaced, as by a branch switch.
   const heartbeatNewsToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
       if (lastFilesToken === null || watchedFiles.length > 0) {

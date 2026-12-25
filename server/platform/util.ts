@@ -103,10 +103,7 @@ export const readStdin: Effect.Effect<
   string,
   PlatformError.PlatformError,
   Stdio.Stdio
-> = Effect.gen(function* () {
-  const stdio = yield* Stdio.Stdio;
-  return yield* Stream.mkString(Stream.decodeText(stdio.stdin));
-});
+> = Effect.map(readStdinBytes, (bytes) => new TextDecoder().decode(bytes));
 
 export const STDIN_PIPED_ENV = "LEAF_STDIN_PIPED";
 

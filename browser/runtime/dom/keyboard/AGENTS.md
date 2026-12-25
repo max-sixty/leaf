@@ -101,10 +101,11 @@ control's own step, then steps inside the surface the user is in, then the surfa
 then the surfaces open beside it and the page's own steps, in the order of `PLACES`.
 Native modals and popovers keep the browser's order, and a layer over the user outside a
 modal they are in takes no Escape from inside it. The platform's close request, such as
-Android's back gesture, takes the same step (`keyboard.ts`, `CloseRequests`), and the
-last step, letting go of a control of the page's, waits until the page's own listeners
-have had the key, so a popup open on that control closes first. After a finger's press
-there is no last step, so back leaves the page.
+Android's back gesture, takes the same step (`keyboard.ts`, `CloseRequests`), unless the
+row is `keyOnly` so Back traverses history instead (as from a thread opened over a panel
+list); the last step, letting go of a control of the page's, waits until the page's own
+listeners have had the key, so a popup open on that control closes first. After a finger's
+press there is no last step, so back leaves the page.
 
 - The document is the base. One more Escape returns focus to the containing page in a live
   sample, or notifies a connected embedding host (`base/embed-host.js`).

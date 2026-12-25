@@ -31,7 +31,8 @@
    a drag's selection.
 
    **Hearing it move.** `onCurrentLocation(read)` hears each move once the script that made
-   it ends, and hears only that script's last one, as `read(node, cause, left)`:
+   it ends, and hears only that script's last one, as `read(node, cause, left)`. A reader
+   that moves them on leaves the readers after it to hear both:
 
    - `move`: a route took them somewhere, whether a key or a press began it (`pressLed`
      says which), or they left for nowhere, which reads as null;
@@ -644,9 +645,10 @@ export const currentLocationLayer = Layer.effectDiscard(
     };
     // Where focus is going somewhere, its arrival says so. Leaving for nowhere is read
     // once the script ends, and told a task later, since a pointer's focus can run
-    // microtasks between the two.
+    // microtasks between the two. A window going to the back tells of a blur too, and
+    // keeps its focused element.
     const left = (event            ) => {
-      blurred = !event.relatedTarget;
+      blurred = !event.relatedTarget && !browserAt();
       if (blurred) queueMicrotask(() => browserAt() ?? invalidate(focusMoved));
       setTimeout(lookAgain);
     };

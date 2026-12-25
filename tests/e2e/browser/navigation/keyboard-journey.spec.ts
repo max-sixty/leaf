@@ -154,7 +154,11 @@ const installPopup = (page: Page) =>
 async function openJourney(
   page: Page,
   serve: ServeFixture,
-  options?: { readonly answer?: string; readonly source?: string },
+  options?: {
+    readonly answer?: string;
+    readonly source?: string;
+    readonly direct?: boolean;
+  },
 ): Promise<{
   readonly served: Awaited<ReturnType<ServeFixture>>;
   readonly view: Locator;
@@ -164,7 +168,11 @@ async function openJourney(
   const [first, second] = ["c1000001", "c1000002"];
   const served = await serve(options?.source ?? INLINE_PAGE, {
     events: [
-      userComment("First note.", { element: "p", quote: "bold text" }, { id: first }),
+      userComment(
+        "First note.",
+        options?.direct ? undefined : { element: "p", quote: "bold text" },
+        { id: first },
+      ),
       userComment(
         "Second note.",
         { element: "p2", quote: "neighbouring block" },
@@ -180,8 +188,17 @@ async function openJourney(
       },
     ],
   });
-  await openPage(page, served.url);
-  const view = await openPanelThread(page, first);
+  if (options?.direct) {
+    const direct = new URL(served.url);
+    direct.searchParams.set("thread", first);
+    await openPage(page, direct.href);
+  } else {
+    await openPage(page, served.url);
+  }
+  const view = options?.direct
+    ? page.locator(`.lf-fp-view[data-lf-thread="${first}"]`)
+    : await openPanelThread(page, first);
+  await expect(view).toBeVisible();
   await view.focus();
   await expect(view).toBeFocused();
   const resolutions = async () =>
@@ -305,7 +322,11 @@ for (const by of ["Escape", "a close request"] as const) {
     `Escape and a close request take the same steps (by=${by})`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
-      const { view } = await openJourney(page, serve);
+      // A close request on a thread opened over Threads traverses back to Threads; a
+      // direct thread has no list behind it, so both Escape and a close request close it.
+      const { view } = await openJourney(page, serve, {
+        direct: by === "a close request",
+      });
       await page.keyboard.press("Enter");
       await writeField(panelField(page), "Half a thought");
       const step = () =>

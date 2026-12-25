@@ -141,13 +141,13 @@ compares designs by a timing, investigates one, or holds a merge on one.
 
 ## Pages across Leaf updates
 
-A page records only its authored content, its log and its package selection; the serving
-Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
+A page records only its authored content, its log and its package selection; the
+serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
 decides which Leaf can read a page: the build refuses any change to a logged event's
 schema until it moves, and bump it also when a logged value takes a new meaning
-(`server/source/layer-registry.md`, "Page protocol", which also says how each record
-Leaf keeps beside a page numbers its own shape). Changes to what the serving Leaf
-supplies—and, while Leaf is in alpha, public package APIs—keep the number.
+(`server/source/layer-registry.md`, "Page protocol", which also says how each record Leaf
+keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
+public package APIs—keep the number.
 
 ## Fix the underlying issue
 
@@ -228,14 +228,14 @@ file repeats the rules of this `AGENTS.md` or sends its reader back to them, tho
 may point to a detail here.
 
 Where a reader needs one, a module's header holds a high-level spec: what the module is
-for, the decisions that shape it, and what other code may rely on. `server/AGENTS.md`
-lists the references that hold the boundaries modules share. Other comments are few,
-since the code, its names and its tests say how it works, and the commit message holds
-the detail behind a change, where `git blame` leads. A comment belongs beside its code
-where a later agent would otherwise make a mistake that no test stops, or undo a choice
-of the maintainer's, an accepted exception included. Name that choice in the code even
-where a guide or contract explains it. A change that makes a passage wrong corrects or
-cuts it rather than adding to it.
+for, the decisions that shape it, and what other code may rely on. `server/AGENTS.md` lists
+the references that hold the boundaries modules share. Other comments are few, since the code, its names and
+its tests say how it works, and the commit message holds the detail behind a change,
+where `git blame` leads. A comment belongs beside its code where a later agent would
+otherwise make a mistake that no test stops, or undo a choice of the maintainer's, an
+accepted exception included. Name that choice in the code even where a guide or contract
+explains it. A change that makes a passage wrong corrects or cuts it rather than adding
+to it.
 
 State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
 no failure behind it, cut the rule. Text in the tree says what holds now; how it came to
@@ -270,11 +270,11 @@ restates its heading.
 ### The document starts state; the log changes it
 
 Authored markup is initial state and the append-only event log records each change
-(`server/records/events.md`, `server/storage/page-storage.md`). Every reading of current
-state starts from live markup and applies standing events, so never add another source
-of truth, such as a database, a replay list or a DOM attribute that code reads back.
-Where current state needs a fact from a replaced version, Leaf records the fact on the
-log when it learns it, so no reading of current state parses an earlier version. User
+(`server/records/events.md`, `server/storage/page-storage.md`). Every reading of current state
+starts from live markup and applies standing events, so never add another source of
+truth, such as a database, a replay list or a DOM attribute that code reads back. Where
+current state needs a fact from a replaced version, Leaf records the fact on the log
+when it learns it, so no reading of current state parses an earlier version. User
 decisions survive revisions unless the changed element is marked `restated`; `undo`
 names the withdrawn update and deletes nothing.
 

@@ -315,22 +315,17 @@ Nothing is refused in a session whose hooks have recorded no root, as Antigravit
 record none before its first claim, or whose hooks' record is at another shape.
 
 **When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
-at the shapes it writes (`../source/layer-registry.md`, "Page protocol"). It treats a
-page as held while a claim of another shape stands. Where it can read the claim, it
-still treats the page as held if the claim's session has a lifecycle record of another
-shape and no record of this Leaf's shape for the claim's generation. So installing a new
-version of Leaf never frees a page by accident:
+at the shapes it writes (`../source/layer-registry.md`, "A record at another shape"),
+and nothing carries one over. So whoever changes either shape leaves every live
+session's pages with no holder as the new copy arrives: any session may claim them, and
+a `session` server the new copy runs retires.
 
-- After a change to the lifecycle's shape, the session's next prompt starts a generation
-  and serves its pages again.
-- After a change to the claim's shape, the session's next prompt, such as the one its
-  older copy's watch wakes it with, takes its pages back and serves them again. The
-  session's own links to its pages say which it holds. It takes back no page that
-  another session claimed since. Where the links leave the holder in doubt, or the
-  page's service record changed shape too, the page's input waits for a
-  `leaf page claim`.
-- A session that ended under the older Leaf left that Leaf's records standing, so its
-  pages stay held until an agent's session takes each over.
+- After a change to the lifecycle's shape, that lasts until the session's next prompt,
+  which starts a generation, takes back the pages its claims name and serves them.
+- After a change to the claim's shape, no hook takes a page back. It has no holder until
+  the session, or another, runs `leaf page claim` or `leaf server start` on it, and
+  nothing tells the agent to. What the user writes meanwhile stays in the log and waits
+  for that claim.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the others
 for the session until `/reload-plugins`, so that a broken launcher is reported once

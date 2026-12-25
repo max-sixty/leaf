@@ -29,19 +29,24 @@ admitted under ([events.md](../records/events.md), "Admission", `meaning.state`)
 the new layer still accepts goes on applying, and any other stays in the log and sets
 nothing.
 
-To read a page's documents, state or instructions, Leaf takes the merged vocabulary
-without validating it. It validates the vocabulary, parses the layer's stylesheets and
-checks what its modules import only where it uses the whole layer: to serve, check,
-export or inspect the page, or to capture a revision that names one of the layer's
-files. No page command reads what the modules of the packages Leaf ships import, since
-Leaf's own suite checks them. So where a package breaks after `page init`, `page check`
-and `server start` refuse the page and name the repair, and hooks and read-only commands
-go on working where nothing they read is broken.
+Leaf validates a page's merged vocabulary whenever it reads one, so a package whose
+registry breaks stops every command that reads the page's state or documents. It checks
+the rest of the layer only where it uses it:
 
-Where a package is gone, or its registry no longer merges or fails what reads it,
-read-only commands stop too. Hooks skip that page and go on with the session's others,
-and the prompt hook tells the agent what broke and how to repair it. The page's log
-keeps the user's input, and the first hook after the repair hands it over.
+- **Stylesheets** are parsed to change the page's selection, and to serve, check, export
+  or inspect the page. One that doesn't parse is refused, and the refusal names the
+  file. Commands that only read the page go on working.
+- **Modules** are read when a selection changes, and by `leaf package check` and
+  `leaf package install`. One that doesn't parse is refused, and so is a widget module
+  that nothing loads. Leaf's own suite checks the modules of the packages it ships, so
+  no page command reads those. Serving and exporting don't check a module's code.
+  `page check` reports what is wrong in the packages copied into the page and in the
+  page's own widgets, and that alone doesn't fail the check.
+
+Where a package is gone or its registry is broken, hooks skip that page and go on with
+the session's others, and the prompt hook tells the agent what broke and how to repair
+it. The page's log keeps the user's input, and the first hook after the repair hands it
+over.
 
 ## Page protocol
 
@@ -106,11 +111,9 @@ Each shape of a record has a file of its own, with `@<since>` before the suffix,
 Leaf reads and replaces only the files of its own shapes. So two versions of Leaf can
 run side by side. What a file of another shape means depends on the record:
 
-- **Records that arbitrate between Leaves**: a page's claim and its session's lifecycle,
-  and a page's service. A file of another shape counts as a record in force, whatever it
-  says, so a Leaf refuses to act against a claim or lifecycle and names the repair. What
-  ends the record ends it at every shape: the session's end, taking over the page, or,
-  for a service, a stop or a start, which serves the page at a new address.
+- **A page's service.** A stop or a start removes the page's service record at every
+  shape, which ends the server that wrote it. A start then serves the page at a new
+  address.
 - **Grants** of local files and authenticated reads (`source/file-bindings.ts`,
   `serving/connections.ts`). Withdrawing one removes the page's grants of that kind at
   every other shape, since this Leaf can't read which of them hold it.
@@ -118,7 +121,9 @@ run side by side. What a file of another shape means depends on the record:
   drafts file of another shape.
 - **`layer.json`** is a single file, with no `@<since>` in its name. Its `since` is the
   page protocol.
-- **Every other record** of another shape is ignored, as if there were none.
+- **Every other record** of another shape is ignored, as if there were none. For a
+  page's claim or its session's lifecycle, that leaves the page with no holder
+  ([session-lifetime.md](../agents/session-lifetime.md), "When a record's shape moved").
 
 ## Layer identity
 

@@ -7,7 +7,12 @@ from pathlib import Path
 import model_folds as model
 import pytest
 from interact_support import (
+    append_command,
+    declare_on_page,
+    freeze_events,
+    page_state,
     served_questions,
+    stamp_version,
 )
 
 from leaf.base import schema as schema_model
@@ -21,6 +26,7 @@ from leaf.source import structure as structure_model
 from leaf.source.passages import element_name
 from leaf.source.reading import SourceReading
 from leaf.source.structure import SourceDocument
+from model.interact_contract import _stateful_page_declaration
 
 OPTIONS = '<lf-options id="choice" {attrs}><lf-option id="a">A</lf-option><lf-option id="b">B</lf-option></lf-options>'
 
@@ -894,6 +900,12 @@ FRAMED = model.leaf_page(
         ({"element": "a", "quote": "A"}, ["widget:choice"]),
         ({"element": "head", "quote": "Two"}, ["widget:choice", "widget:y-choice"]),
         ({"element": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "choice", "datum": "row-1"}, []),
+        (
+            {"element": "shown-a", "datum": "row-1"},
+            ["widget:choice", "widget:y-choice"],
+        ),
+        ({"element": "a", "datum": "bar-1"}, ["widget:choice"]),
         ({"element": "first"}, ["widget:choice"]),
         ({"element": "case"}, ["widget:choice", "widget:y-choice"]),
         ({"element": "case", "quote": "Two weeks"}, []),
@@ -904,6 +916,9 @@ FRAMED = model.leaf_page(
         "option",
         "name",
         "display-only",
+        "drawn-row",
+        "row-of-evidence",
+        "row-in-an-option",
         "part",
         "section",
         "section-words",
@@ -921,7 +936,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     group holding it, leaves its sibling in the group with the user; one on the heading
     naming the group, on a widget there that asks nothing or on the section holding the
     group is about both, and one elsewhere, on that section's own words or on a row it
-    draws about none."""
+    draws about none. One on a row the asking widget itself draws leaves its question with
+    the user, whose other rows still wait."""
     comment = {
         "kind": "comment",
         "id": "c1",
@@ -977,6 +993,47 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     assert gated_by_id["p2"]["gates"] == ["widget:choice"]
     end = {"kind": "task_status", "author": "agent", "item": "p2", "state": "done"}
     assert lists(model.reading(FRAMED, [comment, gating, end])) == (items, [], [])
+
+
+@pytest.mark.parametrize("place", [{"datum": "clause-14"}, {"part": "row:14"}])
+def test_a_comment_on_one_row_leaves_the_question_with_the_user(page_dir, place):
+    """A widget asks one question about sixty clauses. Asking about one of them leaves
+    the rest to answer, so the question stays on the user's list; asking about the
+    whole widget hands it to the agent. A row's delivery never says it took the question."""
+    declaration = _stateful_page_declaration(page_dir, "lf-contract")
+    declaration["awaits"] = {"value": "first"}
+    declaration["visual"] = {"prefixes": ["row:"]}
+    declare_on_page(
+        page_dir, lambda registry: registry.__setitem__("lf-contract", declaration)
+    )
+    (page_dir / "index.html").write_text(
+        model.leaf_page(
+            "Contract",
+            '<lf-group id="reply" label="Which clauses stand?">'
+            '<lf-contract id="contract">Clauses</lf-contract></lf-group>',
+        )
+    )
+    stamp_version(page_dir)
+
+    def comment(**anchor):
+        asked = append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": "What does this mean?",
+                "anchor": {"element": "contract", **anchor},
+            },
+        )
+        waiting = served_questions(page_state(page_dir)["browser"], page=True)["user"]
+        [batch] = freeze_events(page_dir, [asked])["batches"]
+        said = batch["events"][0].get("discussed", [])
+        return [[question["id"] for question in listed] for listed in (waiting, said)]
+
+    assert comment(**place) == [["widget:contract"], []]
+    assert comment() == [[], ["widget:contract"]]
+    assert comment(**place) == [[], []]
 
 
 def test_todo_gates_releases_on_task_end():

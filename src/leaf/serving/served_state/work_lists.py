@@ -15,9 +15,9 @@ unresolved sends open on the list its own record of the row says
 
 Questions holds records whose next actor is the user. Tasks holds the open tasks
 updates opened, then the agent's own. A widget's question becomes the agent's
-while a thread about it awaits the agent's word or an open own task names it in
-`gates`; that thread's newest unanswered turn or that own task already stands in
-Tasks as a task, so Tasks lists that task alone
+while a thread that holds it (`questions.held_by`) awaits the agent's word or an open
+own task names it in `gates`; that thread's newest unanswered turn or that own task
+already stands in Tasks as a task, so Tasks lists that task alone
 (`questions.anchors_with_agent`, `questions.apply_task_gates`,
 `questions.thread_question_readings`).
 
@@ -26,8 +26,7 @@ stops once at each place and the panel draws a card per row. The questions the u
 answers in words in one thread, its asking messages, are answered by one reply, so they
 share the thread's row, the first of them leading.
 That row joins the row of an open question on the page the thread is about
-(`questions.thread_topics`, the relation that hands such a question to the agent
-while the thread awaits its word), since a question and the thread about it are one
+(`questions.thread_topics`), since a question and the thread about it are one
 place: an answer about a decision rides on the decision's row. Each question still
 settles by its own rule, so a decision answered leaves the thread's questions on a row
 of their own until the user replies or resolves the thread.

@@ -181,8 +181,8 @@ def anchors_with_agent(threads: dict) -> list[dict]:
     """The anchors of threads holding a turn the agent has not answered
     (`events.updates_to_answer`).
 
-    An open question such a thread is about is the agent's turn rather than the user's:
-    the user has said something about it and waits on the answer, so it leaves
+    An open question such a thread holds (`held_by`) is the agent's turn rather than the
+    user's: the user has said something about it and waits on the answer, so it leaves
     their list until the agent answers, through the user's resolve, which takes the
     thread off their list and settles nothing the agent owes. Once the agent replies,
     the question returns to Questions unless an open task names it in `gates`
@@ -246,11 +246,28 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
     return about
 
 
-def thread_topics(threads: dict, records: list[dict], within: dict) -> dict[str, list]:
-    """Each thread's id → the page questions among `records` it is about
-    (`discussed_by`), by the element its anchor names now; a thread with no element
-    is about none."""
+def held_by(records: list[dict], within: dict) -> Callable[[dict], list[dict]]:
+    """The reading of which questions among `records` a thread at a given anchor keeps
+    with the agent while the agent owes it an answer: those it is about
+    (`discussed_by`), except the question of a widget that itself draws the one `datum`
+    or `part` the anchor names, since the widget's other items still wait on the
+    user."""
     about = discussed_by(records, within)
+
+    def held(anchor: dict) -> list[dict]:
+        drawn = anchor["element"] if anchor.keys() & {"datum", "part"} else None
+        return [record for record in about(anchor) if record["source"]["id"] != drawn]
+
+    return held
+
+
+def thread_topics(
+    threads: dict, records: list[dict], within: dict, relation=discussed_by
+) -> dict[str, list]:
+    """Each thread's id → the page questions among `records` it is about, or with
+    `relation=held_by` holds, by the element its anchor names now; a thread with no
+    element is about none."""
+    about = relation(records, within)
     return {
         identity: about(anchor)
         if (anchor := thread["anchor"]) and "element" in anchor
@@ -299,10 +316,11 @@ def waiting_about(
 
 
 def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
-    """Hand each open question discussed by `anchors` (`discussed_by`) to the agent."""
-    about = discussed_by(records, within)
+    """Hand each open question that a thread at one of `anchors` holds (`held_by`) to
+    the agent."""
+    held = held_by(records, within)
     for anchor in anchors:
-        for record in about(anchor):
+        for record in held(anchor):
             if record["next_actor"] == "user":
                 record["next_actor"] = "agent"
 
@@ -420,7 +438,7 @@ def _widget_questions(
 
 def page_question_readings(page: PageReading, threads: dict) -> list[dict]:
     """Questions in one document basis; a discussion changes attention, not answer:
-    a question a thread with the agent is about (`anchors_with_agent`) is the
+    a question a thread with the agent holds (`anchors_with_agent`, `held_by`) is the
     agent's."""
     passages = page.reading.decided_passages(
         retirement_outcomes(page.projection.actions)

@@ -237,6 +237,7 @@ def batch_data(
     from leaf.base.leases import lane_up
     from leaf.log.action_words import anchor_context
     from leaf.log.questions import (
+        held_by,
         settled_by_message,
         thread_topics,
         waiting_about,
@@ -263,8 +264,8 @@ def batch_data(
         else None
     )
     in_thread = waiting_in_thread(questions, durable.threads)
-    # The user's words owed an answer in a thread about a page decision hold it out of
-    # Questions until that answer, which the agent declares as it writes.
+    # The user's words owed an answer in a thread that holds a page decision keep it out
+    # of Questions until that answer, which the agent declares as it writes.
     speaking = {
         event["id"]
         for event in batch
@@ -280,6 +281,7 @@ def batch_data(
         },
         [question for question in questions if question["thread"] is None],
         durable.within,
+        held_by,
     )
 
     captured = []

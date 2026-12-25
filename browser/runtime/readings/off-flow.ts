@@ -82,10 +82,11 @@ type OffFlowSurface = {
 };
 const surfaces = new Map<Element, OffFlowSurface>();
 
-// How far down a scroll would have to go to show all of `box`, a part of `surface`: 0
+// How far down a scroll would have to go to show all of `box`, a part of `surface` or what
+// `surface` names in the page's flow: 0
 // where the user sees it all, and null where they see none of it. A pixel's slack, so a
 // card the boundary holds flush at the room's edge reads as shown.
-const cutFrom = (box: Box, surface: Element) => {
+const cutFrom = (box: Box, surface: Element | Range) => {
   const bounds = surface.getBoundingClientRect();
   const top = Math.max(box.top, bounds.top);
   const bottom = Math.min(box.bottom, bounds.bottom);
@@ -239,9 +240,10 @@ export const revealOnShrink = Layer.effectDiscard(
       frame = nextRender(() => {
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
-        if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else
-          landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
+        if (offFlow(box)) return bringBackSurfaceOf(box, coarsePointer.matches);
+        const typed = caretIn(box) ?? whole(box);
+        if (typed && cutFrom(typed.getBoundingClientRect(), typed) !== 0)
+          landTarget(typed, { block: "nearest", sideways: false });
       });
     };
     const stopInputs = onUserInput(() => (turned = null));

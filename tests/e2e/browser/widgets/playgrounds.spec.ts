@@ -582,11 +582,15 @@ test(
     };
 
     await test.step("typing in the preview leaves the settings behind the keyboard", async () => {
-      const settings = async () => [await box("> form"), await box("footer")];
-      const before = await settings();
+      const boxes = async () => [
+        await box("#try"),
+        await box("> form"),
+        await box("footer"),
+      ];
+      const before = await boxes();
       await page.locator("#try").tap();
       await cover(330);
-      expect(await settings()).toEqual(before);
+      expect(await boxes()).toEqual(before);
       await cover(0);
     });
 

@@ -296,7 +296,7 @@ async function readerSurface(
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const workspace = page.locator("#workspace");
-  await btn(workspace, "Keep it concise.").click();
+  await btn(workspace, "Keep it concise. · One paragraph.").click();
   const thread = workspace.locator('.lf-page-thread[data-lf-thread="opening"]');
   await expect(thread).toBeVisible();
   return {

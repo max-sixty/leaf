@@ -1,0 +1,227 @@
+Upload retry patch review
+
+Owner: Rina
+
+Acceptance checks proposed, not run
+
+Rollout: Thursday, or the Monday after if there is a release freeze
+
+Changed files
+docs
+operations
+upload-retries.md
++29
+releases
+artifact-uploader.md
++11
+src
+artifacts
+uploader.py
++19 −4
+tests
+artifacts
+test_uploader.py
++77
+src/artifacts/uploader.py
+Modified, +19 −4
+As written
+As decided
+Line 6 now defaults to two attempts, and line 7 adds the tenant to the key. Everything else is as Rina wrote it.
+1
+−
+def upload(client, job, payload):
+2
+−
+    response = client.post("/objects", json=payload, timeout=10)
+3
+−
+    response.raise_for_status()
+4
+−
+    return response.json()["object_id"]
+1
++
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
++
+ 
+3
++
+import time
+4
++
+ 
+5
++
+ 
+6
++
+def upload(client, job, payload, max_attempts=2):
+1
+7
++
+    key = f"upload:{job.tenant_id}:{job.id}"
+4
+6
+8
++
+    for attempt in range(max_attempts):
+7
+9
++
+        try:
+10
++
+            response = client.post(
+11
++
+                "/objects", json=payload,
+12
++
+                headers={"Idempotency-Key": key}, timeout=10,
+13
++
+            )
+14
++
+            response.raise_for_status()
+15
++
+            return response.json()["object_id"]
+16
++
+        except TimeoutError:
+2
+17
++
+            if attempt + 1 == max_attempts:
+18
++
+                raise
+19
++
+            time.sleep(0.5 * 2**attempt)
+1
+Review notes
+Checks
+Contract
+Comments
+Two questions are still open
+
+Does the real client raise the built-in TimeoutError? If not, the retry never runs (note 2). Does the server log the key? If not, the security team won't see the tenant (note 6). The other choices are recorded under Decision below.
+
+1
+Three attempts overrun the caller's deadline
+
+If every attempt times out, the default takes 10 + 0.5 + 10 + 1 + 10 = 31.5 s. The caller gives up at 22 s. Two attempts take 10 + 0.5 + 10 = 20.5 s, which leaves 1.5 s for everything else.
+
+Decided: default to two attempts.
+
+uploader.py:6
+uploader.py:19
+upload-retries.md:14-17
+2
+The retry may never fire with your real client
+
+The loop catches Python's built-in TimeoutError. The timeout exceptions in requests and httpx are not subclasses of it, so with either library the first timeout would go straight to the caller. The patch doesn't show which client is passed in. The tests raise the built-in error from a mock, so they can't reveal this.
+
+Still open. The deadline test won't reveal it either, because a mock supplies the error. Ask Rina which exception the client raises.
+
+uploader.py:16
+test_uploader.py:40
+test_uploader.py:51
+3
+No check protects the default attempt count
+
+The two checks that count attempts pass max_attempts explicitly. Someone could set the default to 30 and all five checks would still be expected to pass.
+
+Decided: Rina must add a deadline test, or this is a hold. The draft below would meet that condition.
+
+test_uploader.py:54
+test_uploader.py:74
+Suggested test
+4
+No check shows that two jobs get different keys
+
+The checks only compare keys within one upload. A constant key would satisfy them, yet the server would then return one job's object ID for another job. The code shown does vary the key by job.
+
+Still open. Not a condition of shipping.
+
+uploader.py:7
+test_uploader.py:75-77
+Suggested test
+5
+The docs still describe three attempts
+
+The release record needs the two-attempt default, and should state that the key includes the tenant and job. The operations page needs its deadline section reworded.
+
+To do before rollout.
+
+artifact-uploader.md:7-10
+upload-retries.md:16-17
+6
+The key includes the tenant
+
+The security team want to see the tenant when they read the server's logs. The tenant is not needed for uniqueness, since job.id is already globally unique. The key still stays the same across attempts. This helps only if the server logs the Idempotency-Key header, which the patch doesn't show.
+
+Decided: use upload:{job.tenant_id}:{job.id}. Confirm that the server logs the key.
+
+uploader.py:7
+7
+Zero attempts returns None silently
+
+upload(..., max_attempts=0) skips the loop, sends nothing and returns None instead of an object ID. This matters only if a caller can pass 0.
+
+Still open. Low priority.
+
+uploader.py:8
+On hold until Rina adds the deadline test
+
+Two attempts, tenant in the key. Rollout: Thursday, or the Monday after if there is a release freeze.
+
+Deadline test
+Not added yet
+Added
+Won't be added
+Thursday release freeze
+Not known yet
+No freeze
+Freeze
+Copy record
+Download record
+View record
+# Upload retry patch review
+
+Status: On hold until Rina adds the deadline test
+Rollout: Thursday, or the Monday after if there is a release freeze, only if the hold is lifted and the checks pass
+Owner: Rina
+This records a review decision. It does not deploy code.
+
+## Decisions
+
+- Attempts: default to two. Ship only if Rina first adds a test that a call which times out on every attempt still ends inside 22 seconds. Without that test, hold.
+- Key: use upload:{job.tenant_id}:{job.id}, so the security team can see the tenant in the server's logs.
+- Rollout: Thursday. If there is a release freeze that day, the Monday after.
+
+## Where things stand
+
+- Deadline test: Requested from Rina. No reply yet.
+- Release freeze: The calendar is available tonight.
+- Acceptance checks: proposed, not run when this page was written.
+
+## Still open
+
+- Does the real client raise the built-in TimeoutError? If not, the retry never runs. The deadline test won't show this.
+- Does the server log the Idempotency-Key header? If not, the tenant won't appear in its logs.
+
+## Before rollout
+
+- Change the default to max_attempts=2 (uploader.py line 6).
+- Change the key to upload:{job.tenant_id}:{job.id} (uploader.py line 7).
+- Update docs/operations/upload-retries.md, lines 16-17.
+- Update docs/releases/artifact-uploader.md, lines 3, 5, 8 and 10.
+- Run the acceptance checks, including the new deadline test. They must pass.
+
+## Comments
+
+None.

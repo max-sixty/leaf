@@ -691,6 +691,14 @@ test(
     }
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(14);
     expect(Math.max(...heights)).toBeLessThan(mapBox.height);
+    // Firefox draws every frame while an animation runs on a scroller's timeline, even
+    // over a scroller that stands still.
+    const scrollDriven = await page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => a.timeline instanceof ScrollTimeline)
+          .length,
+    );
+    expect(scrollDriven).toBe(0);
 
     await scrolled(page, 0);
     await page.locator("#grows").evaluate((n: HTMLElement) => {

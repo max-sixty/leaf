@@ -13,12 +13,14 @@
  *
  * `../pile.js` works out everything that isn't drawing. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
   Html,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -35,6 +37,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { focusDestination, scrollIntoView } from "/runtime/widget-api.js";
@@ -43,6 +46,7 @@ import {
   day,
   DOES,
   doesOf,
+  evidenceBodyOf,
   evidenceOf,
   historyOf,
   layoutOf,
@@ -73,6 +77,7 @@ const Msg = UiSchema.TaggedEnum({
   Dragged: { from: Spot, to: Spot },
   Showed: { show: Schema.String },
   Labelled: { label: Schema.String },
+  Scoped: { scope: Schema.String },
   Sited: { site: Schema.String },
   Unranged: {},
   Sought: { find: Schema.String },
@@ -80,6 +85,8 @@ const Msg = UiSchema.TaggedEnum({
   Went: { n: Schema.Number },
   Yeared: { from: Schema.Number, to: Schema.Number },
   Opened: { n: Schema.Number },
+  OpenedThread: { thread: Schema.String },
+  Commented: {},
   Stepped: { by: Schema.Number },
   Settled: { does: Schema.String },
   Typed: { n: Schema.Number, note: Schema.String },
@@ -99,6 +106,7 @@ const Model = Schema.Struct({
   ),
   show: Schema.String,
   label: Schema.String,
+  scope: Schema.String,
   site: Schema.String,
   find: Schema.String,
   range: Range,
@@ -171,36 +179,113 @@ const postOn = (props, model, pile, issue) =>
 const wordsOn = (props, model, n) =>
   model.words[n] ?? detailOf(props, "settle", n)?.words ?? "";
 
+const EMPTY_THREADS = Object.freeze({
+  commentable: false,
+  byIssue: new Map(),
+  discussed: new Set(),
+  attention: new Set(),
+  signature: "",
+});
+const EMPTY_THREADS_ATOM = Atom.make(EMPTY_THREADS);
+
+const firstLine = (text) =>
+  (text ?? "")
+    .split(/\n+/)
+    .find((line) => line.trim())
+    ?.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`]/g, "")
+    .trim() ?? "";
+
+/** Open Leaf threads anchored to issues in this widget, read live from Leaf. */
+const PileThreads = UiAtom.family(
+  Atom.family((regionId) => {
+    if (!regionId) return EMPTY_THREADS_ATOM;
+    return Atom.make((get) => {
+      const scoped = readThreads(get, regionId);
+      const commentable = Boolean(scoped.commentable);
+      const byIssue = new Map();
+      const discussed = new Set();
+      const attention = new Set();
+      const parts = [commentable ? "1" : "0"];
+      for (const thread of scoped.threads) {
+        const anchor = thread.anchor;
+        if (anchor?.element !== regionId || !anchor.datum || thread.resolved) continue;
+        const n = Number(anchor.datum);
+        if (!Number.isFinite(n)) continue;
+        const msgs = (thread.msgs ?? []).filter((m) => m.text);
+        const firstUser = msgs.find((m) => m.author === "user")?.text ?? "";
+        const lastAgentMsg = msgs.findLast((m) => m.author === "agent");
+        const entry = {
+          id: thread.id,
+          title: thread.title ?? "",
+          firstUser,
+          agentName: lastAgentMsg?.agent ?? "",
+          agentLine: firstLine(lastAgentMsg?.text),
+          count: msgs.length,
+          unread: Boolean(thread.unread?.length),
+          awaitingUser: thread.leading?.next_actor === "user",
+        };
+        const list = byIssue.get(n);
+        if (list) list.push(entry);
+        else byIssue.set(n, [entry]);
+        discussed.add(n);
+        if (entry.unread || entry.awaitingUser) attention.add(n);
+        parts.push(
+          `${n}:${entry.id}:${entry.title}:${entry.count}:${entry.unread ? 1 : 0}:${entry.awaitingUser ? 1 : 0}:${entry.firstUser.slice(0, 80)}:${entry.agentLine.slice(0, 80)}`,
+        );
+      }
+      return Object.freeze({
+        commentable,
+        byIssue,
+        discussed,
+        attention,
+        signature: parts.join("|"),
+      });
+    }).pipe(Atom.withEquality((a, b) => a.signature === b.signature));
+  }),
+  { name: "StillBroken.threads" },
+);
+
 // The last queue, which an update and the view after it share.
 let held = {};
-const queueIn = (props, model) => {
+const queueIn = (props, model, discussed = null) => {
   const pile = pileOf(props);
-  const { show, label, range, site, find } = model;
+  const { show, label, scope, range, site, find } = model;
   const reread = unitsOf(props, "reread");
+  const settled = scope === "unsettled" ? decidedIn(props) : null;
+  const sig = discussed ? [...discussed].join(",") : "";
   if (
     held.pile !== pile ||
     held.show !== show ||
     held.label !== label ||
+    held.scope !== scope ||
     held.range !== range ||
     held.site !== site ||
     held.find !== find ||
-    held.reread !== reread
+    held.reread !== reread ||
+    held.settled !== settled ||
+    held.sig !== sig
   )
     held = {
       pile,
       show,
       label,
+      scope,
       range,
       site,
       find,
       reread,
-      queue: queueOf(pile, verdictIn(props), model),
+      settled,
+      sig,
+      queue: queueOf(pile, verdictIn(props), model, discussed, settled),
     };
   return held.queue;
 };
 /** The issue the case shows: the one opened, else the first the filters pass. */
-const openIn = (props, model) =>
-  pileOf(props).byNumber.get(model.at) ?? queueIn(props, model).issues[0] ?? null;
+const openIn = (props, model, discussed = null) =>
+  pileOf(props).byNumber.get(model.at) ??
+  queueIn(props, model, discussed).issues[0] ??
+  null;
 let laid = {};
 const layoutIn = (pile, size) => {
   if (laid.pile !== pile || laid.size !== size)
@@ -328,6 +413,16 @@ const Pile = Mount.makeStream("lf-still-broken/Pile", {}, (host) =>
     // The keys work from the start: the pile takes the focus that nothing else has.
     nextFrame(() => {
       frameCode();
+      const row = document.querySelector("lf-still-broken .row[aria-current]");
+      const list = row?.closest(".list");
+      if (list && row) {
+        const box = row.getBoundingClientRect();
+        const frame = inWindow(list);
+        if (box.top < frame.top + 24)
+          list.scrollBy({ top: box.top - frame.top - 60, behavior: "instant" });
+        else if (box.bottom > frame.bottom - 24)
+          list.scrollBy({ top: box.bottom - frame.bottom + 60, behavior: "instant" });
+      }
       if (
         document.activeElement === document.body &&
         matchMedia("(pointer: fine)").matches
@@ -492,10 +587,12 @@ const opened = ($, n, next = $) =>
  *  nothing under the tab that is open go to the first tab where they name something. */
 function filtered($, change) {
   const model = { ...$.model, ...change };
-  if (change.find) {
+  const discussed = $.reads.threads.discussed;
+  if (change.find || change.scope === "discussed") {
     const verdictOf = verdictIn($.props);
     const pile = pileOf($.props);
-    const near = within(pile, model);
+    const settled = model.scope === "unsettled" ? decidedIn($.props) : null;
+    const near = within(pile, model, discussed, settled);
     if (!near.some(shows(pile, verdictOf, model.show)))
       model.show =
         STATES.find((key) => near.some(shows(pile, verdictOf, key))) ?? model.show;
@@ -503,6 +600,7 @@ function filtered($, change) {
   const next = $.evolve({
     show: () => model.show,
     label: () => model.label,
+    scope: () => model.scope,
     site: () => model.site,
     find: () => model.find,
     range: () => model.range,
@@ -510,12 +608,13 @@ function filtered($, change) {
     keep($, "filters", {
       show: model.show,
       label: model.label,
+      scope: model.scope,
       site: model.site,
       find: model.find,
       range: model.range,
     }),
   );
-  const { issues } = queueIn($.props, model);
+  const { issues } = queueIn($.props, model, discussed);
   if (!issues.length || issues.some(({ n }) => n === model.at)) return next;
   const first = issues.find(({ n }) => !settledOn($.props, n)) ?? issues[0];
   return opened($, first.n, next);
@@ -526,6 +625,7 @@ const alone = ($, issue) =>
   filtered($, {
     show: verdictIn($.props)(issue),
     label: "",
+    scope: "",
     site: "",
     find: "",
     range: null,
@@ -547,23 +647,34 @@ const Widget = Html.component({
       onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
       report: (model) => model.shown,
     },
+    threads: {
+      provider: PileThreads,
+      select: (_model, props) => props.id ?? "",
+    },
   },
 }).make({
   init: ({ props }) => {
     const filters = props.kept?.filters ?? {};
-    const show = [...STATES, "all", "new"].includes(filters.show) ? filters.show : "g";
+    const at =
+      typeof props.kept?.at === "number"
+        ? props.kept.at
+        : Number(props.attrs?.open) || null;
+    const openVerdict = at ? pileOf(props)?.byNumber.get(at)?.verdict : null;
+    const show = [...STATES, "all", "new"].includes(filters.show)
+      ? filters.show
+      : openVerdict && STATES.includes(openVerdict)
+        ? openVerdict
+        : "g";
     return {
       size: { width: 0, height: 0 },
       aimed: null,
       show,
       label: typeof filters.label === "string" ? filters.label : "",
+      scope: typeof filters.scope === "string" ? filters.scope : "",
       site: typeof filters.site === "string" ? filters.site : "",
       find: typeof filters.find === "string" ? filters.find : "",
       range: Array.isArray(filters.range) ? filters.range : null,
-      at:
-        typeof props.kept?.at === "number"
-          ? props.kept.at
-          : Number(props.attrs?.open) || null,
+      at,
       notes: props.kept?.notes ?? {},
       words: props.kept?.words ?? {},
       shown: null,
@@ -582,13 +693,14 @@ const Widget = Html.component({
       const pile = pileOf($.props);
       const layout = layoutIn(pile, $.model.size);
       if (!layout) return $;
+      const discussed = $.reads.threads.discussed;
       const wanted = touch
-        ? new Set(queueIn($.props, $.model).issues.map(({ index }) => index))
+        ? new Set(queueIn($.props, $.model, discussed).issues.map(({ index }) => index))
         : null;
       const index = layout.near(at.x, at.y, wanted);
       if (index === null) return $;
       const issue = pile.issues[index];
-      const inside = queueIn($.props, $.model).issues.includes(issue);
+      const inside = queueIn($.props, $.model, discussed).issues.includes(issue);
       if (inside) return opened($, issue.n);
       // A line the filters leave out brings its own list with it.
       return opened($, issue.n, alone($, issue));
@@ -606,6 +718,7 @@ const Widget = Html.component({
     },
     Showed: ($, { show }) => filtered($, { show, site: "" }),
     Labelled: ($, { label }) => filtered($, { label, site: "" }),
+    Scoped: ($, { scope }) => filtered($, { scope, site: "" }),
     Sited: ($, { site }) => filtered($, { site: $.model.site === site ? "" : site }),
     Yeared: ($, { from, to }) => {
       const now = $.model.range;
@@ -615,7 +728,11 @@ const Widget = Html.component({
     Sought: ($, { find }) => filtered($, { find, site: "" }),
     Went: ($, { n }) => {
       const issue = pileOf($.props).byNumber.get(n);
-      const inside = queueIn($.props, $.model).issues.includes(issue);
+      const inside = queueIn(
+        $.props,
+        $.model,
+        $.reads.threads.discussed,
+      ).issues.includes(issue);
       return opened($, n, inside ? $ : alone($, issue)).run(ShowCase.make({ n }));
     },
     TookBack: ($, { n }) =>
@@ -627,11 +744,20 @@ const Widget = Html.component({
       return opened(
         $,
         n,
-        queueIn($.props, $.model).issues.includes(issue) ? $ : alone($, issue),
+        queueIn($.props, $.model, $.reads.threads.discussed).issues.includes(issue)
+          ? $
+          : alone($, issue),
       );
     },
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
+    Commented: ($) => {
+      const pile = pileOf($.props);
+      const issue = pile && openIn($.props, $.model, $.reads.threads.discussed);
+      if (!issue || !$.reads.threads.commentable) return $;
+      return $.run(ComposeThread.make({ datum: String(issue.n) }));
+    },
     Stepped: ($, { by }) => {
-      const { issues } = queueIn($.props, $.model);
+      const { issues } = queueIn($.props, $.model, $.reads.threads.discussed);
       if (!issues.length) return $;
       const at = $.model.at ?? issues[0].n;
       const now = issues.findIndex(({ n }) => n === at);
@@ -641,7 +767,8 @@ const Widget = Html.component({
     Settled: ($, { does }) => {
       const { props, model } = $;
       const pile = pileOf(props);
-      const issue = pile && openIn(props, model);
+      const discussed = $.reads.threads.discussed;
+      const issue = pile && openIn(props, model, discussed);
       if (
         !issue ||
         !available(props, "settle") ||
@@ -668,7 +795,7 @@ const Widget = Html.component({
         ),
       );
       // On to the next that is still to settle, after this one or else before it.
-      const { issues } = queueIn(props, model);
+      const { issues } = queueIn(props, model, discussed);
       const now = issues.indexOf(issue);
       const left = [
         ...issues.slice(now + 1),
@@ -792,7 +919,11 @@ const Widget = Html.component({
       const pile = pileOf($.props);
       const issue = pile?.byNumber.get(Number(key));
       if (!issue) return $.evolve({ shown: () => ({ id, at: null }) });
-      const inside = queueIn($.props, $.model).issues.includes(issue);
+      const inside = queueIn(
+        $.props,
+        $.model,
+        $.reads.threads.discussed,
+      ).issues.includes(issue);
       const next = inside ? $ : alone($, issue);
       return opened($, issue.n, next).evolve({ shown: () => ({ id, at: key }) });
     },
@@ -804,9 +935,10 @@ const Widget = Html.component({
       return drawRoot(h, (root) =>
         root.children((props.children ?? []).map((child) => drawSource(h, child))),
       );
+    const threads = h.reads.threads;
     const verdictOf = verdictIn(props);
-    const queue = queueIn(props, model);
-    const issue = openIn(props, model);
+    const queue = queueIn(props, model, threads.discussed);
+    const issue = openIn(props, model, threads.discussed);
     const does = issue ? offeredOn(props, issue) : [];
     const rows = [
       {
@@ -823,6 +955,13 @@ const Widget = Html.component({
         repeat: true,
         message: Msg.Stepped({ by: -1 }),
       },
+      {
+        id: "pile.comment",
+        title: "Comment on this issue",
+        keys: ["c"],
+        when: Boolean(issue && threads.commentable),
+        message: Msg.Commented(),
+      },
       ...Object.entries(DOES).map(([each, { key, label }]) => ({
         id: `pile.${each}`,
         title: label,
@@ -836,15 +975,15 @@ const Widget = Html.component({
     return drawRoot(h, (root) =>
       root.attr("tabindex", "-1").children(
         withKeys(h, { title: "Going through the issues", rows, at: "host" }, (keys) => [
-          top(h, model, pile, verdictOf),
-          field(h, model, pile, queue, issue, verdictOf),
+          top(h, model, pile, verdictOf, threads),
+          field(h, model, pile, queue, issue, verdictOf, threads.discussed),
           h.section
             .key("case")
             .class("bench")
             .children(
-              list(h, model, queue, issue, pile),
+              list(h, model, queue, issue, pile, threads),
               issue && queue.issues.length
-                ? theCase(h, model, pile, issue, verdictOf(issue), queue, keys)
+                ? theCase(h, model, pile, issue, verdictOf(issue), queue, keys, threads)
                 : h.p
                     .key("none")
                     .class("none")
@@ -866,12 +1005,41 @@ const offeredOn = (props, issue) => offered(issue, verdictIn(props)(issue));
 
 // ---- Above the pile ------------------------------------------------------------------
 
-function top(h, model, pile, verdictOf) {
+const SCOPES = [
+  ["", "all issues"],
+  ["unsettled", "unsettled"],
+  ["low", "0–2 comments"],
+  ["mid", "3–4 comments"],
+  ["many", "5+ comments"],
+  ["clean", "no warnings"],
+  ["warns", "with warnings"],
+  ["discussed", "discussed here"],
+];
+
+function envSummary(pile) {
+  const byName = new Map(pile.beside.map(([name, ver]) => [name.toLowerCase(), ver]));
+  const checks = (pile.floors ?? []).map(([name, floor]) => {
+    const latest = byName.get(name.toLowerCase());
+    return latest ? `${name} ${floor} & ${latest}` : `${name} ${floor}`;
+  });
+  return [
+    `v${pile.version}`,
+    ...(checks.length ? [checks.join(", ")] : []),
+    "first post only",
+  ].join(" · ");
+}
+
+function top(h, model, pile, verdictOf, threads) {
   const many = { g: 0, d: 0, s: 0, u: 0, n: 0 };
   for (const issue of pile.issues) many[verdictOf(issue)] += 1;
   // The tabs count what they would list; the heading keeps the whole pile's count.
-  const near = within(pile, model);
+  const settled = model.scope === "unsettled" ? decidedIn(h.props) : null;
+  const near = within(pile, model, threads.discussed, settled);
   const under = (key) => near.filter(shows(pile, verdictOf, key)).length;
+  const hasNews = (key) =>
+    pile.issues.some(
+      (issue) => threads.attention.has(issue.n) && shows(pile, verdictOf, key)(issue),
+    );
   const total = pile.issues.length;
   const tab = (key, number, words, most) =>
     h.button
@@ -886,6 +1054,9 @@ function top(h, model, pile, verdictOf) {
           .style({ "min-width": `${String(most).length}ch` })
           .children(number.toLocaleString("en-US")),
         ` ${words}`,
+        hasNews(key)
+          ? h.span.class("tab-dot").attr("aria-label", "has unread reply or question")
+          : null,
       );
   const { since } = pile;
   const { range } = model;
@@ -900,7 +1071,7 @@ function top(h, model, pile, verdictOf) {
             h.span.class("is-g").children(String(many.g)),
             ` of Xarray’s ${total.toLocaleString("en-US")} open issues no longer happen`,
           ),
-          h.p.children("run and judged by an agent, from the first post only"),
+          h.p.children(envSummary(pile)),
         ),
       h.div
         .class("tabs")
@@ -951,6 +1122,19 @@ function top(h, model, pile, verdictOf) {
             .value(model.find)
             .on("input", ({ value }) => Msg.Sought({ find: value })),
           h.select
+            .attr("name", "pile-scope")
+            .attr("aria-label", "Filter")
+            .value(model.scope)
+            .on("change", ({ value }) => Msg.Scoped({ scope: value }))
+            .children(
+              SCOPES.map(([value, label]) =>
+                h.option
+                  .key(value || "all")
+                  .attr("value", value)
+                  .children(label),
+              ),
+            ),
+          h.select
             .attr("name", "pile-label")
             .attr("aria-label", "Label")
             .value(model.label)
@@ -985,7 +1169,7 @@ function spanOf({ issues }, [from, to]) {
 
 const LOUPE = 4;
 
-function field(h, model, pile, queue, issue, verdictOf) {
+function field(h, model, pile, queue, issue, verdictOf, discussed) {
   const { props } = h;
   const layout = layoutIn(pile, model.size);
   const { aimed, range } = model;
@@ -1025,6 +1209,7 @@ function field(h, model, pile, queue, issue, verdictOf) {
                     queue.issues,
                     decidedIn(props),
                     unitsOf(props, "reread"),
+                    discussed,
                   ),
                   issue && queue.issues.length
                     ? marker(h, layout, issue, "here")
@@ -1080,10 +1265,11 @@ const marker = (h, layout, { index }, cls) =>
 
 /* Every line, in one path for each way a line can look: its verdict, whether the filters
  * pass it, and what was decided. Drawn again only as one of those changes. */
-function Lines(h, pile, layout, passing, decided, reread) {
+function Lines(h, pile, layout, passing, decided, reread, discussed) {
   const on = new Set(passing);
   const paths = new Map();
   const add = (cls, d) => paths.set(cls, (paths.get(cls) ?? "") + d);
+  let talked = "";
   for (const issue of pile.issues) {
     const verdict = byWord[reread[issue.n]?.detail?.verdict] ?? issue.verdict;
     const does = decided.get(issue.n);
@@ -1092,11 +1278,17 @@ function Lines(h, pile, layout, passing, decided, reread) {
       add(`line is-${verdict} ${seen} closed`, strikePath(layout, issue));
     else
       add(`line is-${verdict} ${seen}${does ? " kept" : ""}`, wordsPath(layout, issue));
+    if (discussed?.has(issue.n)) {
+      const x = (layout.x(issue.index) - 4.5).toFixed(1);
+      const y = (layout.y(issue.index) + layout.pitch / 2 - 1.5).toFixed(1);
+      talked += `M${x} ${y}h3v3h-3z`;
+    }
   }
   return h.g.children(
     [...paths]
       .sort(([a], [b]) => a.includes(" on") - b.includes(" on"))
       .map(([cls, d]) => h.path.key(cls).class(cls).attr("d", d)),
+    talked ? h.path.key("talked").class("talked").attr("d", talked) : null,
   );
 }
 
@@ -1134,7 +1326,7 @@ function loupe(h, { aimed, size }, pile, verdictOf) {
 
 // ---- The list ------------------------------------------------------------------------
 
-function list(h, model, queue, issue, pile) {
+function list(h, model, queue, issue, pile, threads) {
   const { props } = h;
   const settled = decidedIn(props);
   return h.nav
@@ -1145,18 +1337,20 @@ function list(h, model, queue, issue, pile) {
     .children(
       queue.groups
         ? queue.groups.map((group) =>
-            h.lazy(Group, group, issue?.n ?? 0, settled, model.site),
+            h.lazy(Group, group, issue?.n ?? 0, settled, model.site, threads),
           )
-        : h.lazy(Rows, queue.issues, issue?.n ?? 0, settled, pile),
+        : h.lazy(Rows, queue.issues, issue?.n ?? 0, settled, pile, threads),
     );
 }
 
 const MARKS = { close: "×", tell: "“", ask: "“", test: "+", keep: "·", again: "?" };
-const row = (h, { n, title }, at, settled) => {
+const row = (h, { n, title, comments }, at, settled, threads) => {
   const does = settled.get(n);
+  const hasThread = Boolean(threads?.discussed.has(n));
+  const needsEye = Boolean(threads?.attention.has(n));
   return h.button
     .key(String(n))
-    .class(`row${does ? ` done ${does}` : ""}`)
+    .class(`row${does ? ` done ${does}` : ""}${hasThread ? " discussed" : ""}`)
     .attr("type", "button")
     .attr("data-row", String(n))
     .attr("aria-current", at === n ? "true" : undefined)
@@ -1170,12 +1364,37 @@ const row = (h, { n, title }, at, settled) => {
         .children(does ? MARKS[does] : ""),
       h.span.class("num").children(String(n)),
       h.span.class("title").children(title),
+      hasThread || comments
+        ? h.span.class("row-meta").children(
+            hasThread
+              ? h.svg
+                  .class(needsEye ? "row-thread attention" : "row-thread")
+                  .attrs({
+                    viewBox: "0 0 12 12",
+                    width: "11",
+                    height: "11",
+                    "aria-label": needsEye
+                      ? "Has unread reply or question"
+                      : "Has discussion",
+                  })
+                  .children(h.path.attr("d", "M1.5 2h9v6.5H5.2L2.5 10.5V8.5h-1z"))
+              : null,
+            comments
+              ? h.span
+                  .class(comments >= 5 ? "cmts many" : "cmts")
+                  .attr("title", `${count(comments, "comment")} on GitHub, not read`)
+                  .children(`${comments}c`)
+              : null,
+          )
+        : null,
     );
 };
-const Rows = (h, issues, at, settled) =>
-  h.div.key("rows").children(issues.map((issue) => row(h, issue, at, settled)));
+const Rows = (h, issues, at, settled, _pile, threads) =>
+  h.div
+    .key("rows")
+    .children(issues.map((issue) => row(h, issue, at, settled, threads)));
 
-function Group(h, { key, name, raised, issues }, at, settled, site) {
+function Group(h, { key, name, raised, issues }, at, settled, site, threads) {
   return h.div
     .key(key || "none")
     .class("group")
@@ -1198,17 +1417,62 @@ function Group(h, { key, name, raised, issues }, at, settled, site) {
               h.span.class("where").children(name),
               h.b.children(String(issues.length)),
             ),
-      issues.map((issue) => row(h, issue, at, settled)),
+      issues.map((issue) => row(h, issue, at, settled, threads)),
     );
 }
 
 // ---- The case ------------------------------------------------------------------------
 
-function theCase(h, model, pile, issue, verdict, queue, keys) {
+function latestFor(pile, floorLabel) {
+  const pkg = floorLabel.split(" ")[0].toLowerCase();
+  const match = pile.beside.find(([name]) => name.toLowerCase() === pkg);
+  return match ? `${match[0]} ${match[1]}` : `v${pile.version}`;
+}
+
+function exchangeBar(h, list) {
+  if (!list?.length) return null;
+  return h.div
+    .key("exchange")
+    .class("exchange")
+    .children(
+      list.map((thread) => {
+        const quote = (thread.firstUser || thread.title).replace(/\s+/g, " ").trim();
+        const status = thread.awaitingUser
+          ? `agent asked · ${count(thread.count, "message")}`
+          : thread.unread
+            ? `replied · ${count(thread.count, "message")}`
+            : count(thread.count, "message");
+        return h.button
+          .key(thread.id)
+          .class(
+            `exchange-row${thread.awaitingUser || thread.unread ? " attention" : ""}`,
+          )
+          .attr("type", "button")
+          .on("click", Msg.OpenedThread({ thread: thread.id }))
+          .children(
+            h.span
+              .class("exchange-quote")
+              .children(quote ? `“${quote}”` : thread.title || "Discussion"),
+            thread.agentLine
+              ? h.span
+                  .class("exchange-reply")
+                  .children(
+                    h.b.children(`${thread.agentName || "Agent"}: `),
+                    thread.agentLine,
+                  )
+              : null,
+            h.span.class("exchange-meta").children(`${status} →`),
+          );
+      }),
+    );
+}
+
+function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
   const { props } = h;
   const { n, run } = issue;
   const at = queue.issues.indexOf(issue);
   const own = detailOf(props, "reread", n)?.verdict;
+  const issueThreads = threads.byIssue.get(n) ?? null;
   const alike = run?.raised
     ? pile.issues.filter(
         (each) => siteOf(each) === siteOf(issue) && verdictIn(props)(each) === "s",
@@ -1245,6 +1509,21 @@ function theCase(h, model, pile, issue, verdict, queue, keys) {
                   issue.labels.length ? `, ${issue.labels.join(", ")}` : "",
                 ),
               h.div.class("steps").children(
+                threads.commentable
+                  ? keys
+                      .control(
+                        h.button
+                          .key("ask")
+                          .class("ask")
+                          .attr("type", "button")
+                          .on("click", Msg.Commented()),
+                        "pile.comment",
+                      )
+                      .children(
+                        "Comment ",
+                        h.kbd.attr("aria-hidden", "true").children("c"),
+                      )
+                  : null,
                 h.button
                   .attr("type", "button")
                   .attr("aria-label", "Previous")
@@ -1265,6 +1544,7 @@ function theCase(h, model, pile, issue, verdict, queue, keys) {
               ),
             ),
           decision(h, props, model, issue, keys),
+          exchangeBar(h, issueThreads),
         ),
       run ? code(h, run) : null,
       h.div
@@ -1293,7 +1573,11 @@ function theCase(h, model, pile, issue, verdict, queue, keys) {
                           .children(
                             `you changed it from “${VERDICTS[issue.verdict].word.toLowerCase()}”`,
                           )
-                      : h.span.class("own").children("an agent’s reading"),
+                      : run.was && VERDICTS[run.was]
+                        ? h.span
+                            .class("own moved")
+                            .children(`was “${VERDICTS[run.was].word.toLowerCase()}”`)
+                        : h.span.class("own").children("an agent’s reading"),
                   ),
                   h.p.class("says").children(run.says),
                   h.div.class("diff").children(
@@ -1306,13 +1590,43 @@ function theCase(h, model, pile, issue, verdict, queue, keys) {
                       : null,
                     h.pre
                       .key("now")
-                      .class("now")
-                      .attr("aria-label", "Today")
+                      .class(run.floor ? "now latest" : "now")
+                      .attr(
+                        "aria-label",
+                        run.floor ? latestFor(pile, run.floor[0]) : "Today",
+                      )
                       .children(
+                        run.floor
+                          ? h.span
+                              .class("env-tag")
+                              .children(`${latestFor(pile, run.floor[0])}\n`)
+                          : null,
                         // NumPy pads before a comma, where a line would break.
                         run.now?.replace(/ (?=,)/g, "\u00a0") ||
                           "No error, and nothing printed.",
                       ),
+                    run.floor
+                      ? h.pre
+                          .key("floor")
+                          .class("floor")
+                          .attr("aria-label", `On ${run.floor[0]}`)
+                          .children(
+                            h.span
+                              .class("env-tag")
+                              .children(`${run.floor[0]} (supported floor)\n`),
+                            run.floor[1],
+                          )
+                      : null,
+                    run.also
+                      ? h.pre
+                          .key("also")
+                          .class("floor")
+                          .attr("aria-label", run.also[0])
+                          .children(
+                            h.span.class("env-tag").children(`${run.also[0]}\n`),
+                            run.also[1],
+                          )
+                      : null,
                     run.others
                       ? h.p
                           .key("others")
@@ -1324,6 +1638,22 @@ function theCase(h, model, pile, issue, verdict, queue, keys) {
                           )
                       : null,
                   ),
+                  run.moved_with?.length
+                    ? h.p
+                        .key("moved-with")
+                        .class("moved-with")
+                        .children(
+                          "Also moved: ",
+                          run.moved_with.flatMap((other, index) => [
+                            index ? ", " : "",
+                            h.button
+                              .key(String(other))
+                              .attr("type", "button")
+                              .on("click", Msg.Opened({ n: other }))
+                              .children(`#${other}`),
+                          ]),
+                        )
+                    : null,
                   run.warns?.map((each) =>
                     h.p.key(each).class("warned").children(`It now gives a ${each}`),
                   ) ?? null,
@@ -1505,8 +1835,8 @@ function decision(h, props, model, issue, keys) {
         .class("words")
         .attr("type", "text")
         .attr("name", "pile-words")
-        .attr("aria-label", "A few words, for the agent")
-        .attr("placeholder", "A few words, if you like")
+        .attr("aria-label", "Note for handover")
+        .attr("placeholder", "Note for handover")
         .attr("autocomplete", "off")
         .value(wordsOn(props, model, n))
         .on("input", ({ value }) => Msg.Worded({ n, words: value }))
@@ -1548,7 +1878,7 @@ function noteField(h, props, model, pile, issue, verdict) {
         .attr("data-lf-open-key", `evidence-${n}`)
         .children(
           h.summary.children("The code and its output, folded under it"),
-          h.pre.children(evidenceOf(pile, issue)),
+          h.pre.children(evidenceBodyOf(pile, issue)),
         ),
     );
 }
@@ -1736,6 +2066,9 @@ function entry(h, props, pile, part, { issue, title, note, words, verdict }) {
 
 function about(h, pile) {
   const ran = pile.issues.filter(({ run }) => run).length;
+  const floors = pile.floors?.length
+    ? ` Also checked on minimum supported dependencies: ${pile.floors.map((each) => each.join(" ")).join(", ")}.`
+    : "";
   return h.section
     .key("about")
     .class("about")
@@ -1743,14 +2076,14 @@ function about(h, pile) {
     .children(
       h.h2.children("What was run"),
       h.p.children(
-        `Xarray’s ${pile.issues.length.toLocaleString("en-US")} open issues, read on ${day(pile.read)}: the first post of each, not the comments under it. An AI agent read the code in ${ran} of them, ran it twice on ${day(pile.ran)}, and judged each by comparing the two outputs. No person has checked its verdicts. Each run was in a fresh process with no network and 9 GB of memory: Xarray v${pile.version} with ${pile.beside.map((each) => each.join(" ")).join(", ")}, on Linux. The other ${pile.issues.length - ran} weren’t run, and each says why.`,
+        `Xarray’s ${pile.issues.length.toLocaleString("en-US")} open issues, read on ${day(pile.read)}: the first post of each, not the comments under it. An AI agent read the code in ${ran} of them, ran it twice on ${day(pile.ran)}, and judged each by comparing the two outputs. No person has checked its verdicts. Each run was in a fresh process with no network and 9 GB of memory: Xarray v${pile.version} with ${pile.beside.map((each) => each.join(" ")).join(", ")}, on Linux.${floors} The other ${pile.issues.length - ran} weren’t run, and each says why.`,
       ),
       h.p.children(
         "Issue text and code are from ",
         h.a
           .attr("href", "https://github.com/pydata/xarray/issues")
           .children("github.com/pydata/xarray"),
-        " and belong to those who wrote them. Nothing on this page has been posted there. The two threads beside it, on #10433 and #12136, are made up to show how one goes; what they say of the runs is true.",
+        " and belong to those who wrote them. Nothing on this page has been posted there. The threads on #6256, #4336 and #12136 and the three issues already settled are made up to show how it goes; what they say of the runs is true.",
       ),
       h.p.children("Type: Commit Mono, SIL Open Font License."),
     );

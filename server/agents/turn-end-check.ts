@@ -6,7 +6,7 @@
 import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import { noteObservation } from "../records/observations";
@@ -498,6 +498,7 @@ const toldAskLine = (
   passage: string,
   record: Readonly<Record<string, unknown>>,
   again: string,
+  findings: ReadonlyArray<StructuredFinding>,
 ): string => {
   let put: string;
   if (record["kind"] === "reply") {
@@ -515,9 +516,10 @@ const toldAskLine = (
   const answer = record["question"]
     ? "the user's reply reaches you as any reply does"
     : "the user's answer in its widget reaches you as any answer does";
+  const noted = findings.map((finding) => `${finding.text}.\n`).join("");
   return (
     `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
-    `${quoted}\nIt is yours like any message you write: ${answer}; edit it, ask it another way, ` +
+    `${quoted}\n${noted}It is yours like any message you write: ${answer}; edit it, ask it another way, ` +
     `or resolve its thread with \`leaf thread resolve ${pagePath} ${String(record["id"])}\` if it isn't theirs to decide.`
   );
 };
@@ -687,16 +689,19 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                       const repeated = again
                         ? yield* threadService.askAgain(txn, again, item.text, identity)
                         : null;
-                      if (repeated !== null) return repeated;
-                      const [opened] = yield* threadService.openThread(txn, item.text, {
+                      if (repeated !== null) return [repeated, []] as const;
+                      return yield* threadService.openThread(txn, item.text, {
                         quote: passage || undefined,
                         title,
                         question: true,
                         identity,
                       });
-                      return opened;
                     }).pipe(
-                      Effect.map((record) => ({ ok: true as const, record })),
+                      Effect.map(([record, findings]) => ({
+                        ok: true as const,
+                        record,
+                        findings,
+                      })),
                       Effect.catchTags({
                         OwedAnswerError: (err) =>
                           Effect.succeed({
@@ -743,6 +748,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                           passage,
                           posted.record,
                           again,
+                          posted.findings,
                         ),
                       );
                     }

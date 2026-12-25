@@ -1209,7 +1209,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   /** A page a session holds, with a user's comment waiting on it. */
-  const heldPage = Effect.fnUntraced(function* (session: string) {
+  const heldPage = Effect.fnUntraced(function* (session: string, body = "") {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
@@ -1237,10 +1237,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
         ),
       );
+    const fork = (report: Record<string, unknown>) =>
+      runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--if-claimed", "--fork"],
+        JSON.stringify({ session_id: session, ...report }),
+        { env },
+      );
     yield* run("page", "init", page, "--no-packages");
     yield* fs.writeFileString(
       pathService.join(page, "index.html"),
-      '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
+      `<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>${body}</main></body></html>`,
     );
     yield* run("page", "stamp", page, "--text", "First");
     yield* run("page", "claim", page);
@@ -1252,7 +1258,36 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         text: "Is the kettle on?",
       }),
     );
-    return { env, page, run, hook, comment: record.id };
+    return { env, page, run, hook, fork, comment: record.id };
+  });
+  type HeldPage = Effect.Success<ReturnType<typeof heldPage>>;
+
+  /** The turn-end check asks `message` on the page once the session's turn ends. */
+  const checkAsks = Effect.fnUntraced(function* (
+    { fork, page }: HeldPage,
+    message: string,
+    ask: { readonly passage?: string; readonly again?: string },
+  ) {
+    const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
+    const asks = [
+      {
+        page,
+        title: "Sign-off",
+        text: "Who?",
+        passage: "",
+        again: "",
+        quote: "",
+        ...ask,
+      },
+    ];
+    const basis = {
+      ...ended.do[0].basis,
+      kind: "ask",
+      answer: { asks, findings: [] },
+      run: {},
+    };
+    const { stdout } = yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
+    return JSON.parse(stdout).wrote[0].id as string;
   });
   const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
     Layer.provideMerge(BunServices.layer),
@@ -1348,6 +1383,30 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `${comment} (“Boiling it”, for 0 min)`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
+    "says that a question the turn-end check asked stands on no passage where its words aren't on the page once",
+    () =>
+      Effect.gen(function* () {
+        const held = yield* heldPage(
+          "cli-ask-passage",
+          '<p id="wait">We wait for sign-off. We wait for sign-off.</p>',
+        );
+        yield* held.hook("UserPromptSubmit", { prompt: "go" });
+        for (const [passage, found] of [
+          ["We wait for sign-off.", "2 times"],
+          ["We wait for nobody.", "nowhere"],
+        ] as const) {
+          yield* checkAsks(held, "Who signs?", { passage });
+          assert.include(
+            yield* held.hook("PostToolBatch"),
+            `> Who signs?\nLeaf's reading of the page's files finds '${passage}' ${found}, ` +
+              "so unless the page as drawn shows it once, the thread stands in Threads, " +
+              "on no passage.\nIt is yours",
+          );
+        }
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
   it.live(

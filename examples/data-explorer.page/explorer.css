@@ -120,7 +120,7 @@ lf-planet-explorer .plot {
   color: rgb(255 255 255 / 0.72);
   font-size: 11px;
   cursor: crosshair;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -483,7 +483,7 @@ lf-planet-explorer .bars {
   height: 85px;
   border-bottom: 1px solid var(--quiet);
   cursor: crosshair;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -857,5 +857,44 @@ lf-planet-explorer .change b {
   lf-planet-explorer .names :nth-child(6),
   lf-planet-explorer .mercury {
     display: none;
+  }
+}
+
+/* Under zoom, a planet's name stands on its own line above its values instead of
+   collapsing to zero beside them. */
+@media (width < 22rem) {
+  lf-planet-explorer .table {
+    grid-template-columns: 10px minmax(0, 1fr) auto auto 30px;
+    gap: 0 6px;
+  }
+  lf-planet-explorer .row,
+  lf-planet-explorer .row.names {
+    height: auto;
+    row-gap: 2px;
+    padding-block: 6px;
+  }
+  lf-planet-explorer .c-star {
+    grid-area: 1 / 1;
+  }
+  lf-planet-explorer .c-name {
+    grid-area: 1 / 2 / 2 / 5;
+  }
+  lf-planet-explorer .names :nth-child(1) {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  lf-planet-explorer .names :nth-child(2) {
+    display: none;
+  }
+  lf-planet-explorer .c-size,
+  lf-planet-explorer .names :nth-child(3) {
+    grid-area: 2 / 1 / 3 / 3;
+    text-align: start;
+  }
+  lf-planet-explorer .names :nth-child(4),
+  lf-planet-explorer .names :nth-child(5) {
+    text-align: end;
+  }
+  lf-planet-explorer .c-ask {
+    grid-area: 1 / 5 / 3 / 6;
   }
 }

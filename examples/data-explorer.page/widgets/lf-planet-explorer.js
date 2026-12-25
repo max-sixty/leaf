@@ -231,9 +231,14 @@ const Bars = Mount.makeStream(
         );
       const runNow = () => host.dataset.run?.split(" ").map(Number) ?? null;
       let drag = null;
+      const cancel = () => {
+        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
+        drag = null;
+      };
       const on = (type, act) => host.addEventListener(type, act, { signal });
       on("selectstart", noSelection);
       on("pointerdown", (event) => {
+        if (!event.isPrimary) return cancel();
         if (event.button !== 0) return;
         const bin = binAt(event);
         const run = runNow();
@@ -280,10 +285,7 @@ const Bars = Mount.makeStream(
         }
         drag = null;
       });
-      on("pointercancel", () => {
-        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
-        drag = null;
-      });
+      on("pointercancel", cancel);
       on("pointerleave", () => send(Msg.PointedBar({ at: null })));
     }),
 );
@@ -294,6 +296,10 @@ const Bars = Mount.makeStream(
 const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   listenEvents((send, signal) => {
     let drag = null;
+    const cancel = () => {
+      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
+      drag = null;
+    };
     const on = (type, act) => host.addEventListener(type, act, { signal });
     on("selectstart", noSelection);
     const sizes = sizeObserver(([{ contentRect }]) =>
@@ -305,6 +311,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       return { at: fraction(event, box), ratio: box.height / box.width };
     };
     on("pointerdown", (event) => {
+      if (!event.isPrimary) return cancel();
       if (event.button === 0)
         drag = {
           x: event.clientX,
@@ -331,10 +338,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       if (drag && !drag.moved) send(Msg.PressedPlot(spot(event)));
       drag = null;
     });
-    on("pointercancel", () => {
-      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
-      drag = null;
-    });
+    on("pointercancel", cancel);
     on("pointerleave", () => send(Msg.PointedPlot({ at: null, ratio: 1 })));
     return () => sizes.disconnect();
   }),

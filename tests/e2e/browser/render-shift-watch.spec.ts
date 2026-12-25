@@ -526,6 +526,32 @@ test("Chrome 5-source layout-shift cap cannot hide an omitted control or closed-
   }
 });
 
+test(
+  "a resize owns its layout where the window's width was read before it",
+  { tag: "@webkit" },
+  async ({ browser }) => {
+    await stepPage(browser, "innerWidth ahead of layout", async (page) => {
+      await page.setViewportSize({ width: 393, height: 700 });
+      await openDoc(
+        page,
+        `<!doctype html><body style="margin:0"><div style="display:flex;justify-content:flex-end"><b id="words">Auto-saves</b></div></body>`,
+      );
+      await page.evaluate(
+        "Object.defineProperty(window,'innerWidth',{configurable:true,get:()=>402})",
+      );
+      await paint(page);
+      await waitClosed(page);
+      await page.setViewportSize({ width: 402, height: 700 });
+      await page.waitForFunction("document.documentElement.clientWidth===402");
+      await paint(page);
+      await waitClosed(page);
+      await expectClean(page);
+      await page.evaluate("words.style.marginRight='20px'");
+      await expectMoved(page, "b#words");
+    });
+  },
+);
+
 // ============================================================================
 // 2. Typing protection (carrier rebase, same-frame edits, scroll/slide, EditContext)
 // ============================================================================
@@ -705,6 +731,43 @@ test("typing credits sticky/slotted scroll, active slide-in, and delayed-frame o
         await expectTypingMoved(page, "textarea#field");
       },
     );
+  }
+});
+
+test("a typed field is read from before its key's handlers ran", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(leafPage("Growing reply", "<h1>Reply</h1>"));
+  for (const carry of [false, true]) {
+    await stepPage(browser, `the key carries the field=${carry}`, async (page) => {
+      await openPage(page, served.url);
+      // The key's growth raises the box until its observer, before the paint, puts its
+      // top back.
+      await page.evaluate((carries) => {
+        const box = document.createElement("div");
+        box.style.cssText = "position:fixed;left:100px;bottom:300px;width:300px";
+        const field = document.createElement("leaf-text");
+        field.id = "field";
+        box.append(field);
+        document.querySelector("main")!.append(box);
+        const { top } = box.getBoundingClientRect();
+        new ResizeObserver(() => {
+          box.style.bottom = `${innerHeight - top - box.offsetHeight}px`;
+        }).observe(box);
+        field.addEventListener("keydown", ({ key }) => {
+          if (key !== "t") return;
+          field.style.minHeight = `${field.offsetHeight + 20}px`;
+          if (carries) box.style.marginLeft = "20px";
+        });
+      }, carry);
+      await page.locator("#field").click();
+      await page.keyboard.type("One");
+      await paint(page);
+      await page.keyboard.press("t");
+      await paint(page);
+      if (carry) await expectTypingMoved(page, "leaf-text#field");
+    });
   }
 });
 
@@ -895,6 +958,32 @@ test("runtime text and controls reflow regions confine passive motion to their s
         `hint.textContent="A longer hint";${fault === "escaping_control" ? 'region.style.gap="300px";' : ""}`,
       );
       if (target) await expectMoved(page, target);
+    });
+  }
+});
+
+test("a text region that turns to controls lets a joining control slide its words, never a standing one", async ({
+  browser,
+}) => {
+  for (const [step, target] of [
+    ["joins", null],
+    ["leaves", null],
+    ["joins beside a standing control", "button#standing"],
+  ] as const) {
+    await stepPage(browser, step, async (page) => {
+      const pip = '<button id="pip" style="width:40px">1</button>';
+      const strip = step === "leaves" ? pip : "";
+      const standing = target ? '<button id="standing">Send</button>' : "";
+      await openDoc(
+        page,
+        `<!doctype html><body class="lf-chrome" style="margin:0;font:12px monospace"><div id="region" data-lf-reflow="${strip ? "controls" : "text"}" style="display:flex;width:360px;height:40px">${strip}<span>No agent</span>${standing}</div></body>`,
+      );
+      await page.evaluate(
+        step === "leaves"
+          ? 'pip.remove();region.dataset.lfReflow="text"'
+          : `region.insertAdjacentHTML("afterbegin", ${JSON.stringify(pip)});region.dataset.lfReflow="controls"`,
+      );
+      if (target) await expectNamedMove(page, target);
     });
   }
 });

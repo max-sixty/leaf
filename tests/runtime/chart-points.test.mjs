@@ -725,6 +725,19 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumOf(heavy), "0;body%20mass=3;x=1;y=2");
   assert.equal(datumPoint(named, datumOf(heavy)), heavy);
   assert.equal(datumWords(datumOf(heavy)), "body mass 3, x 1, y 2");
+  // A titled point goes by its title, as its tooltip does.
+  const titled = read({
+    marks: [
+      Plot.barY([{ day: "Sat", sum: 910 }], {
+        x: "day",
+        y: "sum",
+        title: (d) => `${d.day}\n$${d.sum}`,
+      }),
+    ],
+  });
+  const [saturday] = titled.points;
+  assert.ok(saturday);
+  assert.equal(datumWords(datumOf(saturday)), "Sat, $910");
   const bins = read({
     marks: [
       Plot.rectY(

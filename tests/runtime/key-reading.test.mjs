@@ -265,8 +265,15 @@ test("a declaration that can't be read is refused, with what to change", () => {
   assert.equal(refusal(copy(["Ctrl+k"])), "a.copy binds Ctrl+k; write the canonical k");
   assert.equal(
     refusal(row("copy", ["x"])),
-    "a scope names copy, which is not a command id",
+    "a scope names copy, which is not a command id, such as panel.close",
   );
+  // A name no key has would leave the command without a key that runs it.
+  for (const name of ["Lft", "Space", "Shift+left", "Esc"])
+    assert.equal(
+      refusal(copy([name])),
+      `a.copy binds ${name}, which Leaf knows no key by; write what KeyboardEvent.key says, such as "ArrowLeft", or " " for the space bar`,
+    );
+  assert.equal(refusal(copy([" ", "Mod+PageUp", "F12", "MediaPlayPause"])), undefined);
   assert.equal(refusal(row("school-week.copy", ["x"])), undefined);
   assert.equal(
     refusal(copy(["x"], { last: true })),

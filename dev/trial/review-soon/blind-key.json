@@ -1,0 +1,38 @@
+{
+  "A": {
+    "project": "hyperkitty",
+    "run": "12",
+    "arm": "soon",
+    "head": "1e6b1acfe3"
+  },
+  "B": {
+    "project": "hyperkitty",
+    "run": "13",
+    "arm": "soon",
+    "head": "1e6b1acfe3"
+  },
+  "C": {
+    "project": "hyperkitty",
+    "run": "8",
+    "arm": "today",
+    "head": "2f0dd99c5e"
+  },
+  "D": {
+    "project": "hyperkitty",
+    "run": "4",
+    "arm": "today",
+    "head": "2f0dd99c5e"
+  },
+  "E": {
+    "project": "hyperkitty",
+    "run": "6",
+    "arm": "today",
+    "head": "2f0dd99c5e"
+  },
+  "F": {
+    "project": "hyperkitty",
+    "run": "14",
+    "arm": "soon",
+    "head": "1e6b1acfe3"
+  }
+}

@@ -136,7 +136,7 @@
   /* A phone's thread reaches no further than its subject (panel/thread-place.ts), less
      the room a landing keeps between them (base.css, `--lf-landing-foot`), but always
      holds its head line, its reply box and a line or two. */
-  .lf-floating-panel:not([data-lf-expanded]) {
+  .lf-floating-panel {
     --lf-fp-clear: calc(
       var(--lf-fp-gap) + var(--lf-floating-gap) + var(--lf-landing-room)
     );

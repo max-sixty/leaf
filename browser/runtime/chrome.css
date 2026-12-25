@@ -530,7 +530,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
-    gap: 4px 12px;
+    gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
   }
   /* Previous, the place and Next, as a thread card's head steps through its threads
      (annotation-chrome.css), in the type of the head's other controls. The place's
@@ -551,7 +551,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     justify-content: center;
   }
   .lf-media-viewer-zoom {
-    min-width: 4em;
+    min-width: 5em;
     text-align: center;
   }
   /* The details popover wears Leaf's popover face (controls.css, `.lf-popover`) and

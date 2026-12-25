@@ -3,10 +3,23 @@ import type { Locator, Page } from "playwright/test";
 import { saveSource, textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
-import { openPage, rendered, scrollSettled, sending, told } from "../../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  scrollSettled,
+  sending,
+  told,
+} from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { wheelStep } from "../margin/helpers.ts";
-import { appendComment, cardAtRest, expectClose, marginCard, markerFor, openMarginCard } from "./support.ts";
+import {
+  appendComment,
+  cardAtRest,
+  expectClose,
+  marginCard,
+  markerFor,
+  openMarginCard,
+} from "./support.ts";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -133,4 +146,3 @@ test("the mark at a thread's new passage takes its open card there", async ({
     Math.abs((await top(asked.card)) - (await top(page.locator("#added")))),
   ).toBeLessThan(80);
 });
-

@@ -40,12 +40,12 @@ needn't be told, and one on another address opens only where the network reaches
 every Leaf page this computer serves to that network, where anyone who gets the link can
 read them all and act on them as the user, so ask first.
 `leaf page export <page> --draft -o <file>` makes a copy in one file, which doesn't follow
-the page and sends you nothing done in it. Its controls are locked. For a copy the user
-will tick off or fill in as they go, such as a list for the shop, add `--runtime` and send
-that file: the page needs no second version. An iPhone previews it without running
-scripts, so there the page's plain HTML tick boxes work, and keep their ticks until the
-file is closed, while a count your script keeps stands still. Hide such a count there with
-`@media (scripting: none)`.
+the page, sends you nothing and locks its controls. For a copy the user will tick off or
+fill in as they go, add `--runtime` rather than writing a separate file: plain HTML
+controls then work while it stays open, and Leaf's own choices stay locked. An iPhone
+previews a file without running its scripts, so there images and widgets drop out. Use
+plain tick boxes, and hide what needs a script, such as a count or a button that clears
+the list, with `@media (scripting: none)`.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is

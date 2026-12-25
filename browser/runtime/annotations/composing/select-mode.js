@@ -520,8 +520,9 @@ const pickerScopes = Atom.make((get)                      => {
           },
           wayOut(get),
           searchDoor(get),
-          // A printed key no hint begins with says so, any other key the picker has no
-          // use for does only what the browser does with it, and the hints stay.
+          // A printed key no hint begins with says so, Enter does nothing, any other key
+          // the picker has no use for does only what the browser does with it, and the
+          // hints stay.
           {
             command: "select.mode.hint.miss",
             title: "say no hint begins with the key",

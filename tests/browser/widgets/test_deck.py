@@ -1108,6 +1108,37 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
     )
 
 
+def test_two_fingers_zoom_the_open_card(browser, serve):
+    """Two fingers spread on the open card zoom the page, as on any words, and the card
+    stays where it is."""
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    page = open_page(browser, serve(DECK_PAGE), context=context)
+    open_card(page, "store-ask")
+    cdp = devtools(page)
+    box = page.locator("#store-ask-h").bounding_box()
+    x, y = 195, box["y"] + box["height"] / 2
+    for half in (30, 40, 60, 80, 100, 120):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart" if half == 30 else "touchMove",
+                "touchPoints": [
+                    {"x": x - half, "y": y, "id": 0},
+                    {"x": x + half, "y": y, "id": 1},
+                ],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_function("() => visualViewport.scale > 1.5")
+    assert page.evaluate(OPEN) == "store-ask"
+    assert (
+        page.evaluate("() => document.querySelector('#store-ask').style.translate")
+        == ""
+    )
+
+
 def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser, serve):
     """A drag a third of the way to sending the card, made over a second, settles the
     card back; the same drag flicked in a twentieth of a second after the finger has

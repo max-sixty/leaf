@@ -1974,14 +1974,6 @@ def serve_held(directory, host: str | None = None) -> str:
     return url
 
 
-def clock_moves_on() -> None:
-    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
-    next is later."""
-    now = now_iso()
-    while now_iso() == now:
-        time.sleep(0.001)
-
-
 def harness_says(status, *, pid=None, ago=0):
     """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
     when its status moves to `status`, `ago` seconds before now."""
@@ -3498,17 +3490,6 @@ def _interaction_prompt_evidence(page, value):
         return item
 
     return stable(value)
-
-
-def _watched(page_dir):
-    """A claimed page this session watches, so only its debts reach the hooks."""
-    session = service_model.page_claim(page_dir)
-    assert session is not None
-    lease_path = leases_model.waiter_lease_path(page_dir, session["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    return lease
 
 
 @functools.cache

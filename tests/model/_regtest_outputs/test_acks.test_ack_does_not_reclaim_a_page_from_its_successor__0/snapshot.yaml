@@ -1,9 +1,0 @@
-# Full CLI output when an ack is refused after page ownership transfers.
-
-exit: 1
-
-stdout:
-  error: >-
-    delivery no longer owns its page: <page>; another session or Leaf version holds
-    it, and `leaf page claim <page>` in an agent session takes it over
-  findings: []

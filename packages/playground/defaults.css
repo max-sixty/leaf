@@ -371,6 +371,12 @@ lf-playground[controls="rail"] {
   }
 }
 
+.lf-playground-said-with {
+  margin: var(--lf-sp-2) 0 0;
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+}
+
 /* On paper, which has no button to press, they stand under the others. */
 @media print {
   .lf-playground-said {
@@ -714,5 +720,124 @@ lf-playground[controls="rail"] {
         }
       }
     }
+  }
+}
+
+/* ---------- a picture of each option (pictures.ts) ----------
+ *
+ * They hang in a row clear of the settings, over the edge of the preview: under the form
+ * of the setting aimed at, or beside a rail. The option that stands wears a solid frame in
+ * the accent, and the one aimed at the dashed frame of a state not yet taken. */
+lf-playground {
+  anchor-scope: --lf-playground-setting, --lf-playground-form;
+}
+[data-lf-playground-aimed-at] {
+  anchor-name: --lf-playground-setting;
+}
+form:has([data-lf-playground-aimed-at]) {
+  anchor-name: --lf-playground-form;
+}
+lf-playground[controls] > .lf-playground-pictures {
+  --lf-playground-wide: min(
+    var(--lf-playground-pictures) * 17rem,
+    100dvw - 2 * var(--lf-sp-2)
+  );
+  --lf-playground-column: minmax(0, 17rem);
+  position: fixed;
+  position-anchor: --lf-playground-form;
+  inset: anchor(--lf-playground-form bottom) auto auto
+    min(
+      anchor(--lf-playground-setting left),
+      100dvw - var(--lf-playground-wide) - var(--lf-sp-2)
+    );
+  position-try-fallbacks: flip-block;
+  inline-size: var(--lf-playground-wide);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--lf-sp-2);
+  margin: var(--lf-sp-1) 0;
+  padding: var(--lf-sp-2);
+  border: 0;
+  border-radius: calc(var(--lf-r) + var(--lf-sp-2));
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  box-shadow:
+    0 0 0 1px var(--lf-border),
+    var(--lf-raise-2);
+  font: var(--lf-font-small);
+  overflow: clip;
+  pointer-events: none;
+
+  &:not([data-lf-playground-drawn]) {
+    visibility: hidden;
+  }
+}
+@container (width >= 44rem) {
+  lf-playground[controls="rail"]
+    > form:first-of-type:has([data-lf-playground-aimed-at])
+    ~ .lf-playground-pictures {
+    position-anchor: --lf-playground-setting;
+    inset: anchor(--lf-playground-setting top) anchor(--lf-playground-form left) auto
+      var(--lf-sp-2);
+    justify-self: end;
+    inline-size: fit-content;
+    grid-auto-columns: var(--lf-playground-column);
+    margin: 0 var(--lf-sp-2);
+  }
+}
+/* The option that stands and then the one aimed at. The others wait behind them, as wide,
+ * since all were drawn at one scale. */
+lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
+  --lf-playground-column: min(24rem, 30cqi);
+  --lf-playground-wide: calc(2 * var(--lf-playground-column) + 3 * var(--lf-sp-2));
+  inline-size: fit-content;
+  grid-auto-columns: var(--lf-playground-column);
+
+  & > .lf-playground-outcome {
+    grid-area: 1 / 1;
+
+    &:not([data-lf-pointed], [data-lf-playground-stands]) {
+      visibility: hidden;
+    }
+  }
+  &:has([data-lf-playground-stands])
+    > [data-lf-pointed]:not([data-lf-playground-stands]) {
+    grid-column: 2;
+  }
+}
+.lf-playground-outcome {
+  color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
+
+  & > b {
+    display: block;
+    color: var(--lf-ink);
+    font-weight: 600;
+  }
+}
+.lf-playground-picture {
+  position: relative;
+  box-sizing: content-box;
+  margin-block-end: 6px;
+  overflow: clip;
+  border: 2px solid var(--lf-border);
+  border-radius: var(--lf-r);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
+
+  & > iframe {
+    position: absolute;
+    inset: 0 auto auto 0;
+    max-inline-size: none;
+    border: 0;
+    transform-origin: 0 0;
+  }
+  [data-lf-pointed] > & {
+    border-color: var(--lf-accent);
+    border-style: dashed;
+  }
+  [data-lf-playground-stands] > & {
+    border-color: var(--lf-accent);
+    border-style: solid;
   }
 }

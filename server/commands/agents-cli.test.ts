@@ -10,6 +10,7 @@ import {
   Path,
   Schedule,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
@@ -23,7 +24,7 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
@@ -1054,6 +1055,58 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   it.live(
+    "where hooks run, the agent hears of the restart at its next step, not in the delivery",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-noted-" });
+        const env = {
+          ...sessionEnv(`${dir}/state`, "noted"),
+          LEAF_DELIVERS: String(process.pid),
+        };
+        const { page, url } = yield* servedPage(env, `${dir}/page`);
+        yield* promptHook(env, "noted");
+        yield* comment(page, "Please look at this");
+        yield* killServer(page, url);
+
+        const delivered = yield* leafJson(env, "wait");
+        assert.notProperty(delivered, "findings");
+        assert.include(
+          yield* promptHook(env, "noted"),
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait says at once that it started a page's server again", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-said-" });
+      const env = sessionEnv(`${dir}/state`, "said");
+      const { page, url } = yield* servedPage(env, `${dir}/page`);
+      yield* killServer(page, url);
+
+      const said = `${dir}/said`;
+      const waiting = yield* spawner.spawn(
+        ChildProcess.make(
+          "sh",
+          ["-c", 'exec "$@" 2>"$0"', said, process.execPath, yield* getMainTs, "wait"],
+          { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
+        ),
+      );
+      while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
+        assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+        yield* Effect.sleep(Duration.millis(50));
+      }
+      assert.strictEqual(
+        yield* fs.readFileString(said),
+        `${page}: server had died; restarted at ${url}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
     "a wait starts the page's server again each time it dies, and says so once",
     () =>
       Effect.gen(function* () {
@@ -1499,6 +1552,33 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("says how to make a page again when this Leaf lacks its earlier files", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { env, hook, page } = yield* heldPage("cli-remake");
+      yield* fs.writeFileString(
+        `${page}/layer.json`,
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+          packages: [],
+        }),
+      );
+      for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
+        if (name.endsWith(".json")) yield* fs.remove(`${page}/revisions/${name}`);
+      }
+      const told = [yield* hook("UserPromptSubmit", { prompt: "go" })];
+      for (const command of [["page", "state"], ["page", "check"], ["wait"]]) {
+        const { exitCode, stdout } = yield* runMainCli([...command, page], { env });
+        assert.strictEqual(exitCode, 1, command.join(" "));
+        told.push(stdout);
+      }
+      for (const words of told) {
+        assert.include(words, "make it again at the address the user has");
+        assert.notInclude(words, "leaf page init");
+      }
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
   it.live("refuses a page with no <head> without printing a crash", () =>
@@ -2062,6 +2142,22 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.deepStrictEqual(
         [refused.exitCode, refused.error],
         [1, `no active revision; write ${pageDir}/index.html first`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("an edit from outside a session is told the field it lacks", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const { exitCode, stdout } = yield* runMainCli(
+        ["thread", "edit", pageDir, id, "--text=y"],
+        { env: sessionEnv(env["XDG_STATE_HOME"]!, undefined) },
+      );
+      assert.strictEqual(exitCode, 1);
+      assert.include(
+        JSON.parse(stdout).error,
+        'Instance does not have required property "agent"; or /author "agent" does not match "user"',
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

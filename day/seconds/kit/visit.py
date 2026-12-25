@@ -185,9 +185,11 @@ class Browser:
         """The run of words standing in the window that says `phrase`."""
         want, words = re.findall(r"\S+", phrase), [w for w in self.last["words"] if len(w) > 3]
         bare = lambda w: re.sub(r"\W+", "", w).lower() or w
-        for i in range(len(words) - len(want) + 1):
-            if want and all(bare(words[i + j][1]) == bare(w) for j, w in enumerate(want)):
-                return words[i], words[i + len(want) - 1]
+        # The words as they stand first, so that "Comment…" is the box and not a page's "comment".
+        for same in (lambda w: w, bare):
+            for i in range(len(words) - len(want) + 1):
+                if want and all(same(words[i + j][1]) == same(w) for j, w in enumerate(want)):
+                    return words[i], words[i + len(want) - 1]
         return None
 
     def place(self, args):
@@ -388,6 +390,9 @@ def visit(key):
                 view.context.add_init_script(f"window.__leafChrome = {json.dumps(CHROME)}")
                 view.goto(copy.address, wait_until="load")
                 view.wait_for_timeout(2500)
+                if os.environ.get("SECONDS_WORDS"):  # the trial of saying "Sent to Claude" where the answer stands
+                    view.evaluate("window.__sentWords = true")
+                    view.add_style_tag(content=(Path(__file__).parent / "sent-words.css").read_text())
                 browser = Browser(view, window, pictures)
                 browser.last = browser.see()
                 opened, browser.height = browser.new(browser.last), browser.last["height"]

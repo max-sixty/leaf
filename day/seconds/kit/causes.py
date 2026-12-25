@@ -40,7 +40,7 @@ def causes(visit, kinds):
 
 
 def table(folder):
-    sorted_ = json.loads((HERE / ("kinds.json" if folder == "visits" else "kinds-again.json")).read_text())
+    sorted_ = json.loads((HERE / ("kinds.json" if folder == "visits" else f"kinds-{folder}.json")).read_text())
     visits = [v for v in price.load(folder) if v["side"] == "leaf"]
     print(f"\n{folder}: {len(visits)} Leaf visits. Seconds a visit, spread over all of them.\n\n| Cause | Visits, search | Visits, check | Machine, search | Machine, check | Person, search | Person, check |\n|---|---|---|---|---|---|---|")
     for cause in CAUSES:

@@ -1,4 +1,4 @@
-"""Every number in the report: split.py, into split.md. Leaf minus plain throughout, a request at a time (the mean of its two pages a side)."""
+"""Every number in the report: split.py [FOLDER], into split.md or split-FOLDER.md. Leaf minus plain throughout, a request at a time (the mean of its two pages a side)."""
 import json
 import random
 import statistics as st
@@ -11,9 +11,11 @@ sys.path.insert(0, str(HERE))
 import price  # noqa: E402
 from pick import ALL, CHECK, SEARCH  # noqa: E402
 
-visits = price.load()
+FOLDER = sys.argv[1] if len(sys.argv) > 1 else "visits"
+tag = "" if FOLDER == "visits" else f"-{FOLDER}"
+visits = price.load(FOLDER)
 have = {name for name in ALL if all(any(v["request"] == name and v["side"] == s for v in visits) for s in ("leaf", "plain"))}
-kinds_path = HERE / "kinds.json"
+kinds_path = HERE / f"kinds{tag}.json"
 kinds = json.loads(kinds_path.read_text()) if kinds_path.exists() else {}
 KINDS = ["reading to find an answer", "scrolling or searching", "opening something closed", "working the page's controls", "choosing or sending", "writing to the agent", "dealing with Leaf", "waiting for the page"]
 
@@ -148,5 +150,5 @@ if (HERE / "places.json").exists():
             say(label, *(f"{sum(a[k] for a in q[s])} of {len(q[s])}" for s in rows))
 wrong = [f"{v['request']}-{v['side']}-{v['run']} {v['answers']}" for v in visits if not all(v["right"])]
 out.append(f"\nRight: {sum(sum(v['right']) for v in visits)} of {3 * len(visits)}. Wrong on: {wrong or 'none'}. Visits cost ${sum(v['dollars'] or 0 for v in visits):.2f}.")
-(HERE / "split.md").write_text("\n".join(out) + "\n")
+(HERE / f"split{tag}.md").write_text("\n".join(out) + "\n")
 print("\n".join(out))

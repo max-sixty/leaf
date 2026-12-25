@@ -1,4 +1,4 @@
-"""Sorts each visit's steps into the kinds KINDS.md fixes: sort.py first|second [SLUG...], into kinds.json or kinds-second.json.
+"""Sorts each visit's steps into the kinds KINDS.md fixes: sort.py first|second|FOLDER [SLUG...], into kinds.json, kinds-second.json or kinds-FOLDER.json.
 
 A reader sees one visit's steps and that file, and nothing of any other reader's sorting. `second` sorts ten visits drawn by a seed, five a side."""
 import json
@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).parents[1]
+FOLDER = sys.argv[1] if sys.argv[1] not in ("first", "second") else "visits"
 KINDS = ["reading to find an answer", "scrolling or searching", "opening something closed", "working the page's controls", "choosing or sending", "writing to the agent", "dealing with Leaf", "waiting for the page"]
 SCHEMA = {"type": "object", "properties": {"kinds": {"type": "array", "items": {"type": "object", "properties": {"step": {"type": "integer"}, "kind": {"enum": KINDS}}, "required": ["step", "kind"], "additionalProperties": False}}}, "required": ["kinds"], "additionalProperties": False}
 
@@ -30,7 +31,7 @@ def told(visit):
 
 
 def sort(slug):
-    visit = json.loads((HERE / "visits" / f"{slug}.json").read_text())
+    visit = json.loads((HERE / FOLDER / f"{slug}.json").read_text())
     prompt = f"{(HERE / 'KINDS.md').read_text()}\n\nBelow are the steps of one person's visit to one page. They typed this request to an assistant and got the page back:\n\n<request>\n{(HERE / 'requests' / (visit['request'] + '.md')).read_text()}\n</request>\n\nGive every step exactly one kind, by the rules above.\n\n<steps>\n{told(visit)}\n</steps>"
     for _ in range(3):
         with tempfile.TemporaryDirectory(prefix="sort-") as cwd:
@@ -46,9 +47,9 @@ def sort(slug):
 
 if __name__ == "__main__":
     reader, only = sys.argv[1], sys.argv[2:]
-    target = HERE / ("kinds.json" if reader == "first" else "kinds-second.json")
+    target = HERE / ("kinds.json" if reader == "first" else f"kinds-{reader}.json")
     known = json.loads(target.read_text()) if target.exists() else {}
-    slugs = sorted(p.stem for p in (HERE / "visits").glob("*.json"))
+    slugs = sorted(p.stem for p in (HERE / FOLDER).glob("*.json"))
     if reader == "second":
         rng = random.Random(20261225)
         slugs = [s for side in ("leaf", "plain") for s in rng.sample([x for x in slugs if f"-{side}-" in x], 5)]

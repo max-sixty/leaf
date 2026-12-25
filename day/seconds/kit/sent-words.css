@@ -1,0 +1,16 @@
+/* A trial, not a mend: Leaf's own title for an answer that has gone, said in words where the answer stands. visit.py adds it where SECONDS_WORDS is set. */
+[data-lf-playground-submit][aria-pressed="true"][title]::after {
+  content: " · " attr(title);
+}
+lf-option:has(> .lf-pick[title="Delivered"]) {
+  position: relative;
+
+  &::after {
+    content: "Sent to Claude";
+    position: absolute;
+    inset-inline-end: 12px;
+    inset-block-end: 4px;
+    color: var(--lf-ok);
+    font: 12px / 1.4 var(--lf-font-ui, sans-serif);
+  }
+}

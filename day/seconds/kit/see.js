@@ -98,6 +98,15 @@
     }
     if (n.tagName === "SLOT" && n.assignedNodes().length) return n.assignedNodes().forEach(walk);
     (n.shadowRoot ?? n).childNodes.forEach(walk);
+    // The words sent-words.css adds in its trial, which no text node holds.
+    const sent = window.__sentWords && /Sent to \w+/.exec(getComputedStyle(n, "::after").content)?.[0];
+    if (sent) {
+      const r = n.getBoundingClientRect(), y = n.matches("button") ? (r.top + r.bottom) / 2 : r.bottom - 12;
+      if (shown(n, r) && y < H) {
+        sent.split(" ").forEach((w, i) => words.push([`sent|${n.id}|${i}`, w, true, Math.round(r.right - 60), Math.round(y), Math.round(r.right - 80), Math.round(r.right - 40)]));
+        out.push({ b: n, y, t: sent, leaf: true });
+      }
+    }
   };
   walk(document.body);
   let said = "", last = null;

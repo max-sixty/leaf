@@ -4562,13 +4562,19 @@ for (const [name, [playground, press]] of Object.entries(SENDS)) {
       expect(await shown()).toBe(true);
       expect(await boxOf(sent)).toEqual(size);
       expect(await ticksOn(sent)).toBe(false);
-      // Drawn on top, at the button's corner.
-      expect(
-        await sent.evaluate((el) => {
-          const { right, top } = el.getBoundingClientRect();
-          return document.elementFromPoint(right + 3, top - 3)?.localName;
-        }),
-      ).toBe("lf-playground");
+      // Drawn on top, at the button's corner, a phone's layout included.
+      for (const width of [390, 1200]) {
+        await resized(page, width, 800);
+        await sent.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() =>
+            sent.evaluate((el) => {
+              const { right, top } = el.getBoundingClientRect();
+              return document.elementFromPoint(right + 3, top - 3)?.localName;
+            }),
+          )
+          .toBe("lf-playground");
+      }
 
       // A page may put its form away once it's sent, and the ticks go with it.
       const top = () =>

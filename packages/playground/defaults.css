@@ -104,8 +104,8 @@ lf-playground {
       content: "" / "Delivered";
       position: absolute;
       position-anchor: --lf-playground-sent;
-      /* Over the form, which Leaf's layout stands at 2. */
-      z-index: 2;
+      /* Over the form, which Leaf's layout stands at 2, and on a phone paints last. */
+      z-index: 3;
       /* A page that hides the button once it's pressed leaves no anchor, and the ticks go
        * above the page with it. */
       inset: calc(anchor(top, -99999px) - 9px) calc(anchor(right, 0px) - 9px) auto auto;

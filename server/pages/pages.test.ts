@@ -7,7 +7,7 @@
  * parity, provenance checks, and managed server stop lifecycle.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
 import { Base64 } from "effect/encoding";
 import { describe, expect, it } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -487,6 +487,18 @@ describe("server/pages/hosting", () => {
                   new RegExp(`^can't serve .+?: .+`),
                 );
               }
+
+              // A hook with no time left to replace the server leaves it serving.
+              const late = yield* Effect.scoped(
+                Effect.gen(function* () {
+                  const lock = yield* (yield* Leases).acquireServing(canonDir);
+                  return yield* withRestartingServer(canonDir, lock, Effect.void, {
+                    deadline: Duration.zero,
+                  }).pipe(Effect.flip);
+                }),
+              ).pipe(Effect.timeoutOption("20 seconds"));
+              expect(Option.getOrThrow(late).message).toContain("no time left");
+              expect(yield* pageServices.runningServer(canonDir)).toBeDefined();
 
               const rec = yield* pageServices.readService(canonDir);
               expect(rec).toBeDefined();

@@ -48,7 +48,7 @@ import {
   KERNEL_PROTOCOL,
   Leases,
   SERVER_LOCK,
-  type ServerChangingError,
+  ServerChangingError,
 } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
@@ -1151,7 +1151,8 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
 /**
  * Hold the page's server down while `use` runs (e.g., `page init` rewriting
  * `layer.json`), then bring it back if the page is meant to serve, noting a
- * `revive-refused` or `server-stays-down` finding via `noteFindings`.
+ * `revive-refused` or `server-stays-down` finding via `noteFindings`. A caller with no
+ * time left before its `deadline` is refused where a server is up, which goes on serving.
  */
 export const withRestartingServer = <A, E, R>(
   pageDir: string,
@@ -1163,6 +1164,7 @@ export const withRestartingServer = <A, E, R>(
 ): Effect.Effect<
   A,
   | E
+  | ServerChangingError
   | RecordCorruptError
   | FileLockError
   | LockTimeoutError
@@ -1177,6 +1179,18 @@ export const withRestartingServer = <A, E, R>(
 > =>
   Effect.gen(function* () {
     const canonicalDir = yield* canonicalPath(pageDir);
+    if (
+      options?.deadline !== undefined &&
+      Duration.isZero(Duration.fromInputUnsafe(options.deadline)) &&
+      (yield* (yield* FileLock).probeHeld(
+        (yield* Path.Path).join(canonicalDir, SERVER_LOCK),
+      ))
+    ) {
+      return yield* new ServerChangingError({
+        pageDir: canonicalDir,
+        reason: `the hook had no time left to replace ${canonicalDir}'s server`,
+      });
+    }
     const wasUp = yield* endServer(canonicalDir);
     return yield* use.pipe(
       Effect.ensuring(

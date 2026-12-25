@@ -9,7 +9,8 @@
      work under way, since progress is no news (held-news.ts); for a reply whose first
      line is in sight, however far it runs on, since the jump to the thread's end stands
      there (thread-view.ts, `jump`); or for a reply that was there as the box opened,
-     which Next unread leads to (thread-card.ts).
+     which Next unread leads to (thread-card.ts). It gives way to a rewrite it would
+     cover (`giveWay`).
    - A box at its end follows its end as replies and work arrive and grow, but never past
      a start the user has yet to read from. It keeps the start of the message above what
      arrived in sight. Where that start is already out of sight above, as when the user
@@ -138,7 +139,8 @@ export function threadAnswers({
     if (!words) return true;
     const line = Number.parseFloat(getComputedStyle(words).lineHeight);
     const awaited = node().querySelector(".lf-awaited")?.getBoundingClientRect();
-    const foot = awaited?.top ?? scroller.getBoundingClientRect().bottom;
+    const end = scroller.getBoundingClientRect().bottom;
+    const foot = Math.min(awaited?.top ?? end, end);
     return words.getBoundingClientRect().top + line <= foot;
   }
 
@@ -159,9 +161,27 @@ export function threadAnswers({
     unreached = left;
     if (left.length) watch(scroller);
     else stopWatching();
+    giveWay(scroller);
     if (stands === left.length > 0) return;
     stands = !stands;
     nextRender(() => awaits(stands));
+  }
+
+  // The box may have no room for New reply beside a message the user is rewriting, as
+  // where it holds the height of a one-line comment for them (panel/box-motion.js). New
+  // reply then waits in its place after the messages rather than over the words.
+  function giveWay(scroller: HTMLElement) {
+    const awaited = node().querySelector(".lf-awaited");
+    if (!awaited) return;
+    const end = scroller.getBoundingClientRect().bottom;
+    const foot = end - awaited.getBoundingClientRect().height + SCROLL_SLACK;
+    const covers = [...transcript().querySelectorAll(".lf-msg-editor")].some(
+      (editor) => {
+        const { top, bottom } = editor.getBoundingClientRect();
+        return top < end && bottom > foot;
+      },
+    );
+    keeps(awaited, "data-lf-gives-way", covers ? "" : null);
   }
 
   // How far the box can scroll `message` up toward its top edge: to that edge's padding,

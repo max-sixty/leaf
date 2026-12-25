@@ -117,9 +117,10 @@ A review of code gives the user the change to read while you work out what you t
 it, since the project's own checks take minutes. First put the change itself on the
 page: what it sets out to do, its diff with the parts that matter first, and which checks
 your verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve
-the page, send its URL and open a task for the checks. Then, in the same turn, read and
-test as you would have anyway. When a check ends or you've confirmed a finding, put it on
-the page before you start on the next; a check that you stopped early confirms no pass.
+the page, send its URL in one short line (`references/handoff.md`, "Hand over the page")
+and open a task for the checks. Then, in the same turn, read and test as you would have
+anyway. When a check ends or you've confirmed a finding, put it on the page before you
+start on the next; a check that you stopped early confirms no pass.
 Give your verdict, and ask for any decision it leaves to the user, once the last result
 is in.
 

@@ -1138,6 +1138,11 @@ summary {
     mask-position: 0% 0;
   }
 }
+/* Without a length the sheen is over as it starts. In a page out of sight
+   (base/frame-visibility.js) it would redraw the page at every refresh. */
+:root[data-lf-unshown] {
+  --lf-motion-sheen: 0s;
+}
 @media (forced-colors: active) {
   @keyframes lf-sheen {
     from,

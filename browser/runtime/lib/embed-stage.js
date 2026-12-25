@@ -8,8 +8,9 @@
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
  * - Reloads an existing frame when its origin changes (such as a server restart on a new
  *   port), and otherwise posts a changed `focus` to the page it holds.
- * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`) and bounds
- *   warm frames at `MAX_WARM_FRAMES` via LRU eviction.
+ * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`), tells each
+ *   page whether it is the one shown (`shown`), and bounds warm frames at
+ *   `MAX_WARM_FRAMES` via LRU eviction.
  * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
  *   each frame keeping its latest (`focus`) and hearing it as it loads, and
  *   Firefox-safe `focusActive` (deferring into a macrotask when a `keydown` task blocks
@@ -121,6 +122,7 @@ export function createEmbedStagePool(options                       ) {
               created.origin,
             );
           }
+          sendShown(created);
           onLoad?.(created);
           sendFocus(created);
         },
@@ -159,12 +161,14 @@ export function createEmbedStagePool(options                       ) {
   };
 
   const activate = (nextActiveKey               , keepKeys                      ) => {
+    const lastActiveKey = activeKey;
     activeKey = nextActiveKey;
     for (const [entryKey, item] of entries) {
       const isActive = entryKey === nextActiveKey;
       keeps(item.iframe, "data-lf-active", isActive ? "1" : null);
       keeps(item.iframe, "inert", isActive ? null : "");
       keeps(item.iframe, "aria-hidden", isActive ? null : "true");
+      if (isActive !== (entryKey === lastActiveKey)) sendShown(item);
     }
 
     if (entries.size > MAX_WARM_FRAMES) {
@@ -184,6 +188,15 @@ export function createEmbedStagePool(options                       ) {
         entries.delete(victim[0]);
       }
     }
+  };
+
+  const sendShown = (entry             ) => {
+    const shown = entry.key === activeKey;
+    if (!entry.loaded || !entry.origin) return;
+    entry.iframe.contentWindow?.postMessage(
+      { type: "leaf-embed", kind: "shown", shown },
+      entry.origin,
+    );
   };
 
   const sendFocus = (entry             ) => {

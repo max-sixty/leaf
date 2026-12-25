@@ -210,14 +210,10 @@ const write = (controls                    , value      ) =>
       const options = [...control.options];
       if (!control.multiple) {
         if ((chosenIn([control])[0] ?? null) === own) return false;
-        control.selectedIndex = options.findIndex(
-          (option) => option.value === own,
-        );
+        control.selectedIndex = options.findIndex((option) => option.value === own);
         return true;
       }
-      const moved = options.filter(
-        (option) => option.selected !== on(option.value),
-      );
+      const moved = options.filter((option) => option.selected !== on(option.value));
       for (const option of moved) option.selected = on(option.value);
       return moved.length > 0;
     }

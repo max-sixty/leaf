@@ -392,6 +392,10 @@ test("touch message controls show without replaying a fade", async ({
   await sent.locator(".lf-msg-edit").tap();
   const discard = sent.locator(".lf-msg-edit-actions .lf-msg-control").first();
   await discard.waitFor();
+  // Edit and Discard share the same control slot on a linkable reply; tapping the editor
+  // starts a separate press so Chromium doesn't send Discard as a detail=2 double-tap
+  // continuation (which panel.ts's `pressRun` intentionally absorbs).
+  await sent.locator(".lf-msg-editor leaf-text").tap();
   await discard.tap();
   await sent.locator(".lf-msg-edit").waitFor();
   await assertSteady(sent, "after Edit -> Discard tap");

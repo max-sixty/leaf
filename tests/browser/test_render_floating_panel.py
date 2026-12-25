@@ -1789,8 +1789,8 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
 
 def test_a_refused_copy_leaves_the_link_to_select_in_about(browser, serve):
     """A clipboard that refuses the write leaves the user the link all the same: the
-    press opens About on the link, as text they can select. The failure remains in Errors when the reader
-    leaves About."""
+    press opens About on the link, as text they can select. Leaving About leaves no
+    error behind."""
     refuses = (
         "Clipboard.prototype.writeText = () => Promise.reject(new Error('refused'));"
     )
@@ -1801,10 +1801,7 @@ def test_a_refused_copy_leaves_the_link_to_select_in_about(browser, serve):
     expect(link).to_contain_text(re.compile(r"^http://.*[?&]t="))
     expect(about.get_by_role("button", name="Copy Link", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    panel_menu(page).locator('[data-lf-row="errors"]').click()
-    expect(page.locator(panel_view("errors")).locator(".lf-fp-error")).to_contain_text(
-        "Link not copied · select it to copy"
-    )
+    expect(panel_menu(page).locator('[data-lf-row="errors"]')).to_have_count(0)
 
 
 def test_page_search_stands_with_its_controls_at_the_panel(browser, serve):

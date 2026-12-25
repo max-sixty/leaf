@@ -168,6 +168,47 @@ async function walkDownToSugRefill(page: Page) {
   return rect;
 }
 
+test(
+  "a press on an option's picture or caption leaves the choice, and one on its words picks",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const drawing = '<svg viewBox="0 0 40 20" role="img" aria-label="A sign">';
+    const option = (id: string, name: string) =>
+      `<lf-option id="${id}" label="${name}"><strong>${name}</strong>` +
+      `<svg class="icon" width="20" height="20" aria-hidden="true"><rect width="20" height="20"></rect></svg>` +
+      `<figure>${drawing}<rect width="40" height="20" fill="teal"></rect></svg>` +
+      `<figcaption>At the stile · <a href="#whole">whole photo</a></figcaption></figure>` +
+      `<div class="alone">${drawing}<rect width="40" height="20" fill="olive"></rect></svg></div>` +
+      `<p>Letters cut in ${name.toLowerCase()}.</p></lf-option>`;
+    const served = await serve(
+      leafPage(
+        "Signs",
+        `<lf-group id="q" label="Which sign?"><h2>Which sign?</h2><lf-options id="sign">${option("oak", "Oak")}${option("slate", "Slate")}</lf-options></lf-group>`,
+        { head: "<style>figure svg, .alone svg { width: 200px; display: block }</style>" },
+      ),
+    );
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true }),
+      served.url,
+    );
+    const picked = page.locator("#sign > lf-option[selected]");
+    await page.locator("#oak p").tap();
+    await expect(picked).toHaveAttribute("id", "oak");
+    const slate = page.locator("#slate");
+    for (const part of ["figure svg", "figcaption", ".alone svg"]) {
+      const at = slate.locator(part);
+      const { width, height } = (await at.boundingBox())!;
+      const position = { x: width - 20, y: height / 2 };
+      await at.tap({ position });
+      await at.click({ position });
+      await rendered(page);
+      await expect(picked, part).toHaveAttribute("id", "oak");
+    }
+    await slate.locator(".icon").tap();
+    await expect(picked).toHaveAttribute("id", "slate");
+  },
+);
+
 test("titled options stand apart and names alone join", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

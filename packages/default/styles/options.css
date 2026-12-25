@@ -339,6 +339,10 @@ lf-option > [part~="ref"] {
 lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
+/* A press on a picture looks at it (dom/widget-elements.js, `worksInside`). */
+lf-option :is(figure, svg:not([aria-hidden="true"])) {
+  cursor: auto;
+}
 lf-option > [part~="press"] {
   cursor: inherit;
   &:hover {

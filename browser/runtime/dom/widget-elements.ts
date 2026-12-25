@@ -250,7 +250,10 @@ document.addEventListener(HOLD, (event) => {
 // twelfth widget is covered by its entry and a widget whose gesture lands on its own
 // words rather than on chrome (a press on lf-draft's own box) is covered with the rest.
 // Inert ones go in with them: a diagram is evidence the user studies with the pointer
-// on it, and which evidence happens to carry a control is nothing they can see.
+// on it, and which evidence happens to carry a control is nothing they can see. So does
+// a picture, which one page opens large and the next can't, and a figure's caption, where
+// a finger reaching for a small link misses it. A picture its author marks as decoration
+// is the container's.
 //
 // `data-lf-offer` then catches the controls that belong to no widget — the runtime's own
 // hidden line saying how many comments a block holds, which a screen reader reaches by
@@ -260,6 +263,8 @@ document.addEventListener(HOLD, (event) => {
 // pressing or double-clicking it to select its words casts no gesture on the way through.
 // A titled element is the container's words still, whose author's gesture is the
 // container's.
+const PICTURES =
+  "figure, canvas, video, img:not([alt='']), svg:not([aria-hidden='true'])";
 export function worksInside(node: Element, container: Element) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
@@ -281,9 +286,12 @@ export function worksInside(node: Element, container: Element) {
   // stops below the container. So the container answers nothing, though it may itself
   // be a thing to work, and neither does a widget around it, such as the group an
   // option stands in.
-  if (container.contains(node))
+  if (container.contains(node)) {
     for (let at: Element | null = node; at && at !== container; at = at.parentElement)
       if (at.matches(works) || at.matches(SAYS_MORE)) return at;
+    const picture = node.closest(PICTURES);
+    if (picture && picture !== container && container.contains(picture)) return picture;
+  }
   return closestAcross(container.parentNode, DIRECT_PRESSES);
 }
 

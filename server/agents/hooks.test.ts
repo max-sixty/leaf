@@ -23,7 +23,12 @@ import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
-import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
+import {
+  canonicalPath,
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  OBSERVATIONS_FILE,
+} from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
@@ -1076,5 +1081,66 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("hands over a comment while something else holds the page's trace", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-trace-held-" });
+
+      yield* Effect.gen(function* () {
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        const claims = yield* Claims;
+        const hooks = yield* Hooks;
+        const locks = yield* FileLock;
+        const pageDir = pathService.join(dir, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const page = yield* canonicalPath(pageDir);
+        yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+        yield* fs.writeFileString(
+          pathService.join(page, "index.html"),
+          "<!doctype html><html><head><title>Birds</title></head><body><p>Seed</p></body></html>",
+        );
+        yield* withActivatedPage(page, () => Effect.void);
+        yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Feed the birds at noon",
+          }),
+        );
+
+        const said: Array<string> = [];
+        yield* locks.withLock(pathService.join(page, OBSERVATIONS_FILE), () =>
+          hooks.dispatchHook(
+            "claude-code",
+            {
+              session_id: harness.session,
+              hook_event_name: "UserPromptSubmit",
+              prompt_id: "p-1",
+              cwd: dir,
+            },
+            {
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  said.push(line);
+                }),
+            },
+          ),
+        );
+        assert.include(said.join("\n"), "Feed the birds at noon");
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CODE_SESSION_ID: "sess-trace-held",
+            CLAUDE_PID: String(process.pid),
+            LEAF_DELIVERS: String(process.pid),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

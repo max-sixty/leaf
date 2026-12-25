@@ -8,6 +8,7 @@
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
 import {
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -22,6 +23,8 @@ import {
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { PAGE_CLAIM } from "../agents/schemas";
+import { Sessions } from "../agents/sessions";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
@@ -32,11 +35,12 @@ import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
-import { writeData } from "../source/data";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
+import { writeData } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, loadRevision } from "../source/revisions";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { unleasedPageReadingMeta } from "./page-inputs";
 import { startPageServer } from "./page-server";
@@ -1584,6 +1588,59 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* tabB.close;
         }),
       ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("tells an open tab of its claim and its session's turns, and not of the session's other records", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+          const { pageDir, tempRoot } = yield* setupLivePage;
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const tab = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: `${server.cookieName}=${server.token}` },
+          );
+          const reading = unleasedPageReadingMeta(pageDir).pipe(
+            Effect.map((meta) => meta.reading),
+          );
+          const hears = Effect.gen(function* () {
+            const expected = yield* reading;
+            let told = "";
+            while (!told.startsWith(expected)) {
+              const frame = yield* tab.nextEvent("news", 60_000);
+              told = (JSON.parse(frame.data) as { reading: string }).reading;
+            }
+          });
+
+          const session = `tab-${server.serverId}`;
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: session,
+            generation: "g1",
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: tempRoot,
+          });
+          yield* hears;
+          yield* sessions.ensure(session, { kind: "pid", pid: process.pid });
+          yield* hears;
+          for (const turn of ["t1", "t2", "t3"]) {
+            yield* sessions.promptTurn(session, turn);
+            yield* hears;
+          }
+
+          const before = yield* reading;
+          yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
+          expect(yield* reading).toBe(before);
+          yield* tab.close;
+          yield* sessions.endSession(session);
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
     );
   });
 

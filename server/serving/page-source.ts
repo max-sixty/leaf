@@ -339,24 +339,29 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   let pagesSubs = 0;
   let lastFilesToken: string | null = null;
   let watchedFiles: ReadonlyArray<string> = [];
+  let bindsFiles = false;
   let lastReading: string | null = null;
   let lastDrafts: DraftsSummary | null = null;
   let lastNewsJson: string | null = null;
   let lastPagesJson: string | null = null;
 
-  const watched = {
-    pageDirs: [canonicalDir],
-    extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
-  };
-
   const filesMeta = unleasedPageReadingMeta(canonicalDir, { canonical: true });
 
-  /** Keep a reading's file token, and watch the files the page binds. */
+  const pageMoved = PubSub.publish(pageChangeBus, undefined).pipe(
+    Effect.andThen(Queue.offer(pageTriggerQueue, undefined)),
+  );
+
+  /**
+   * Keep a reading's file token, and watch the files outside the page that it covers.
+   * One can change between the reading and its watch, so a new watch calls for a look.
+   */
   const keepFiles = (meta: Effect.Success<typeof filesMeta>) =>
     Effect.gen(function* () {
-      if (!Equal.equals(meta.boundFiles, watchedFiles)) {
-        watchedFiles = meta.boundFiles;
-        yield* pageFeed.sync({ ...watched, files: watchedFiles });
+      bindsFiles = meta.binds;
+      if (!Equal.equals(meta.files, watchedFiles)) {
+        watchedFiles = meta.files;
+        yield* pageFeed.sync({ pageDirs: [canonicalDir], files: watchedFiles });
+        yield* pageMoved;
       }
       lastFilesToken = meta.reading;
       return meta.reading;
@@ -375,7 +380,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   // after the file's folder is replaced, as by a branch switch.
   const heartbeatNewsToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
-      if (lastFilesToken === null || watchedFiles.length > 0) {
+      if (lastFilesToken === null || bindsFiles) {
         return yield* newsToken;
       }
       const pres = yield* presence.presenceReading(canonicalDir, lastFilesToken);
@@ -465,17 +470,12 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   }).pipe(Effect.catch(broadcastPagesError));
 
   const pageFeed = yield* openWatchFeed({
-    ...watched,
+    pageDirs: [canonicalDir],
     onDrafts: Queue.offer(draftsTriggerQueue, undefined).pipe(Effect.asVoid),
   });
-  yield* Effect.forever(
-    pageFeed
-      .awaitChange()
-      .pipe(
-        Effect.andThen(PubSub.publish(pageChangeBus, undefined)),
-        Effect.andThen(Queue.offer(pageTriggerQueue, undefined)),
-      ),
-  ).pipe(Effect.forkIn(scope));
+  yield* Effect.forever(pageFeed.awaitChange().pipe(Effect.andThen(pageMoved))).pipe(
+    Effect.forkIn(scope),
+  );
 
   const listingsFeed = yield* openWatchFeed({
     extraDirs: [stateHome.pageListingsDir],
@@ -898,11 +898,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             Effect.catch(broadcastNewsError),
           )
         : Effect.void,
-    ).pipe(
-      Effect.andThen(PubSub.publish(pageChangeBus, undefined)),
-      Effect.andThen(Queue.offer(pageTriggerQueue, undefined)),
-      Effect.asVoid,
-    ),
+    ).pipe(Effect.andThen(pageMoved), Effect.asVoid),
     notifyDrafts,
     subscribeNews: ({ includePages, isSample }) =>
       Effect.gen(function* () {

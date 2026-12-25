@@ -223,17 +223,17 @@ export const startListingPublisher = Effect.fn(
         reading = yield* listingReading(canonicalDir);
         claim = yield* claims.read(canonicalDir);
         lastClaim = claim;
-        const claimId = claim?.claim.id ?? null;
-        if (
-          claimId !== null &&
-          (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
-        ) {
-          const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
-          if (titled) titledFor = [reading, claimId];
-        }
       } else {
         reading = lastReading!;
         claim = lastClaim!;
+      }
+      const claimId = claim?.claim.id ?? null;
+      if (
+        claimId !== null &&
+        (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
+      ) {
+        const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
+        if (titled) titledFor = [reading, claimId];
       }
 
       const nowMs = yield* Clock.currentTimeMillis;
@@ -243,7 +243,12 @@ export const startListingPublisher = Effect.fn(
         liveUntilMs = nowMs + PRESENCE_CACHE_MS;
       }
 
-      const due = transitionMs !== null && nowMs >= transitionMs;
+      // A wake's failure is learned after the wake, and no watched file tells of it.
+      // While a waiter listens there is no wake to send again.
+      const retryMs = live.listening
+        ? null
+        : yield* wakeNotifier.wakeRetryAt(canonicalDir, claim);
+      const due = [transitionMs, retryMs].some((at) => at !== null && nowMs >= at);
       const exists = (yield* statIfExists(outPath))?.type === "File";
       if (
         reading === lastReading &&
@@ -260,15 +265,9 @@ export const startListingPublisher = Effect.fn(
       const nextClaim = scanFiles ? claim : yield* claims.read(canonicalDir);
       if (options.onMoved !== undefined) yield* options.onMoved;
 
-      const deadlines: Array<number> = [];
       const nextIso = folded.listing.activity.next_transition_at;
-      if (nextIso !== null) {
-        const parsed = Date.parse(nextIso);
-        if (Number.isFinite(parsed) && parsed > nowMs) deadlines.push(parsed);
-      }
-      const retryDueMs = yield* wakeNotifier.wakeRetryAt(canonicalDir, nextClaim);
-      if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
-      const nextTransitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
+      const parsed = nextIso === null ? Number.NaN : Date.parse(nextIso);
+      const nextTransitionMs = parsed > nowMs ? parsed : null;
 
       if (
         lastListing === null ||

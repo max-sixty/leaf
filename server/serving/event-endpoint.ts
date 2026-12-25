@@ -148,7 +148,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
 
   const kind = rawEvent["kind"];
   if (!Predicate.isString(kind) || !browserKinds.includes(kind)) {
-    const finding = makeFinding("unknown-kind", { kinds: browserKinds });
+    const finding = makeFinding("unknown-kind", { kind, kinds: browserKinds });
     return eventRejection(rawEvent, {
       reason: finding.text,
       findings: [finding],

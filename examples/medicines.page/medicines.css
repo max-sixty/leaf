@@ -1805,10 +1805,14 @@ lf-medicine-week .one-label.here .label {
 /* ---- A narrow window: the box stands on end, a day to a row ------------------------------------- */
 
 @media screen and (width <= 77.5rem) {
+  #after-hospital {
+    --top-outer: var(--lf-top);
+  }
   /* Leaf's button has a seat here, so it never stands on the page. */
   #bar {
     position: sticky;
-    top: var(--lf-top);
+    top: var(--top-outer);
+    --lf-head-inset: 0px;
     z-index: 3;
     height: 48px;
     margin-inline: -14px;
@@ -1816,6 +1820,11 @@ lf-medicine-week .one-label.here .label {
     border-bottom: 1px solid var(--rule);
     background: var(--lf-paper);
     pointer-events: auto;
+  }
+  /* So what Tab or a link brings up stops below the bar. */
+  #after-hospital > :not(#bar) {
+    --lf-top: calc(var(--top-outer) + 48px);
+    isolation: isolate;
   }
   #bar lf-leaf-icon {
     margin-inline-end: -10px;
@@ -2060,7 +2069,7 @@ lf-medicine-week .one-label.here .label {
     grid-template-columns: 1fr auto;
     padding-block: 4px 8px;
   }
-  lf-medicine-week .box-row::before {
+  lf-medicine-week .box-row:not(.lost)::before {
     content: "";
     position: absolute;
     inset: 0 0 32px;

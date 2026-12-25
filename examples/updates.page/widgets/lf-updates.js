@@ -204,7 +204,6 @@ function place($, ids, change, says, next = $) {
       ...places[id],
       where: group.where,
       reason: reason.trim(),
-      ...(group.suggest.rev ? { rev: group.suggest.rev } : {}),
     };
   }
   for (const id of ids) {
@@ -213,7 +212,6 @@ function place($, ids, change, says, next = $) {
       ...places[id],
       where: group.where,
       ...change,
-      ...(group.suggest.rev ? { rev: group.suggest.rev } : {}),
     };
   }
   return next.run(record("place", { places, says }));

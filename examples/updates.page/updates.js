@@ -212,8 +212,7 @@ export function reckon(data, settled = {}, painting = null) {
     const live = matters.filter((m) => !m.off);
     const at = [...new Set(live.flatMap((m) => m.at))];
     const own = places[g.id];
-    const kept = own && (g.suggest.rev ?? 0) <= (own.rev ?? 0) ? own : null;
-    const where = kept?.where ?? g.suggest.where;
+    const where = own?.where ?? g.suggest.where;
     const found =
       where === "drop"
         ? "drop"
@@ -243,8 +242,9 @@ export function reckon(data, settled = {}, painting = null) {
       found,
       where,
       moved: where !== g.suggest.where,
-      until: kept?.until ?? g.suggest.until ?? null,
-      reason: kept?.reason ?? g.suggest.reason ?? "",
+      // Null is a day the person took away, so only a missing one takes the suggestion.
+      until: (own?.until === undefined ? g.suggest.until : own.until) ?? null,
+      reason: own?.reason ?? g.suggest.reason ?? "",
       bare: at.some((id) => !spots[id].test),
       name: g.name ?? members[0].name,
     };

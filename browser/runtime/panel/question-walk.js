@@ -11,7 +11,7 @@
    last stood on there, else from what they see of the region.
 
    Experimental: change this freely. */
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily,               } from "../base/state-atom.js";
 
 import { onCurrentLocation } from "../dom/focus.js";
@@ -33,6 +33,7 @@ import { questionEnding } from "../records/questions/answer.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 
 
+import { placedThread } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 
 import { retireWalk } from "../records/walk-position.js";
@@ -52,6 +53,9 @@ import {
 } from "../state/work-list-api.js";
 import { questionPlaceNames,               } from "../state/work/source.js";
 
+import { closePanel } from "./panel-nav.js";
+import { inPanel } from "./panel-nodes.js";
+import { panelThread } from "./panel-state.js";
 import {
   groupingWith,
   inWalkOrder,
@@ -212,6 +216,8 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
 
  ) {
   const walks = yield* Walks;
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const read           = (atom) => registry.get(atom);
   function arriveAtElement(find                      ) {
     const intent = retainUserIntent({ available: () => Boolean(find()) });
     const where = find();
@@ -235,11 +241,10 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
   // An answered question is arrived at the same way, to review or revise it.
   async function arriveAt(stop              ) {
     if (stop.kind === "question") {
-      const record = readWork(readAtom).byId.get(stop.id);
+      const record = readWork(read).byId.get(stop.id);
       return Boolean(record && (await arriveAtRecord(record)));
     }
-    if (stop.kind === "subject")
-      return arriveAtElement(() => stopElement(readAtom, stop));
+    if (stop.kind === "subject") return arriveAtElement(() => stopElement(read, stop));
     const part = stop.message ? "message" : "thread";
     const intent = retainUserIntent();
     return Boolean(await openPageThread(stop.message ?? stop.id, { part, intent }));
@@ -251,12 +256,12 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
   yield* registered(() =>
     onCurrentLocation((node, cause) => {
       if (cause === "step" || !node) return;
-      const place = placeOf(readAtom, node);
-      const key = QUESTION_WALK.on(readAtom, locationAt(node, place));
+      const place = placeOf(read, node);
+      const key = QUESTION_WALK.on(read, locationAt(node, place));
       // A thread's card can hand the user back to its passage, which is on no stop.
       if (!key && place && last?.place.deref() === place) return;
       last =
-        place && (key || questionAt(readAtom, node))
+        place && (key || questionAt(read, node))
           ? { key, place: new WeakRef(place) }
           : null;
     }),
@@ -264,6 +269,14 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
   const arriving = (walk              )                   => ({
     ...walk,
     arrive: (stop) => Effect.promise(() => arriveAt(stop)),
+    // A thread the panel still shows would offer its Reply field for a stop outside it.
+    landed(stop) {
+      const shown = panelThread(read);
+      if (!shown || inPanel(read)) return;
+      const about = placedThread(read, shown.id)?.place;
+      const at = stop.place;
+      if (!about || !at || !(under(about, at) || under(at, about))) closePanel();
+    },
   });
   const walk = arriving(QUESTION_WALK);
   const within = weakFamily((region         ) => arriving(walkWithin(region)));
@@ -299,7 +312,7 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     const place = last?.place.deref();
     if (last && place) {
       const { key } = last;
-      if (key && readAtom(inRegion.stops).some((stop) => stop.key === key))
+      if (key && read(inRegion.stops).some((stop) => stop.key === key))
         return step({ stop: key });
       if (place.isConnected && under(place, region)) return step(locationAt(place));
     }

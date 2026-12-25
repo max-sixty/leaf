@@ -1276,9 +1276,48 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ink);
 }
 .lf-answer[aria-pressed="true"]::before {
-  content: "✓";
-  color: var(--lf-ok);
-  margin-inline-end: 6px;
+  content: "";
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-end: 5px;
+  vertical-align: -0.12em;
+  background: var(--lf-ok);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+/* The agent has the answer that stands on the nearest widget that asks (`data-lf-receipt`,
+   host/widget-seat.js), which Leaf says to every sheet as `--lf-receipt`. An answer's tick
+   becomes two where it stands. A commit shows none of its own, so the two take its corner. */
+[data-lf-awaits] {
+  --lf-receipt: 0;
+}
+[data-lf-receipt] {
+  --lf-receipt: 1;
+  --lf-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
+}
+@container style(--lf-receipt: 1) {
+  .lf-answer[aria-pressed="true"]::before {
+    content: "" / "Delivered";
+    mask-image: var(--lf-ticks);
+  }
+  .lf-commit[aria-pressed="true"] {
+    position: relative;
+  }
+  .lf-commit[aria-pressed="true"]::before {
+    content: "" / "Delivered";
+    position: absolute;
+    z-index: 1;
+    inset: -9px -9px auto auto;
+    inline-size: 17px;
+    block-size: 17px;
+    border-radius: 50%;
+    background: var(--lf-ok);
+    mask:
+      var(--lf-ticks) center / 88% no-repeat,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the

@@ -12,9 +12,7 @@
     },
     "space": "wide",
     "verbatim": true,
-    "awaits": {
-      "value": "done"
-    },
+    "awaits": { "receipt": true, "value": "done" },
     "verbs": {
       "answer": {
         "detail": {

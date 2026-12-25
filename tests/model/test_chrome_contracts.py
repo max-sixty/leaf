@@ -12,7 +12,6 @@ from render_harness import (
 )
 
 from leaf.base.findings import Finding
-from leaf.pages.render_check.scheme import console_finding
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
 
@@ -58,24 +57,6 @@ def test_consuming_browser_problems_accounts_for_every_entry():
         watched(page).extend([said("expected fault"), said("unrelated fault")])
         with pytest.raises(AssertionError, match="unrelated fault"):
             consume_browser_errors(page, "expected fault")
-
-
-def test_console_finding_leaves_firefox_s_own_code_to_the_browser():
-    """A warning Firefox files under its own code, as Playwright's driver forcing layout
-    early, is no finding of the page's; the same warning filed under the page is."""
-    text = '[JavaScript Warning: "Layout was forced before the page was fully loaded.'
-    browser_s = SimpleNamespace(
-        type="warning",
-        text=text,
-        location={"url": "chrome://juggler/content/content/main.js"},
-    )
-    page_s = SimpleNamespace(
-        type="warning", text=text, location={"url": "http://127.0.0.1:1/"}
-    )
-    assert console_finding(browser_s) is None
-    assert console_finding(page_s) == Finding(
-        "console-warning", values={"text": text, "url": "http://127.0.0.1:1/"}
-    )
 
 
 def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):

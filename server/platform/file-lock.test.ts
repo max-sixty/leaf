@@ -321,9 +321,9 @@ describe("FileLock", () => {
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "follows a replaced path so waiters always enter on the currently named inode",
-    () =>
+  it.live.each(["removed", "replaced"] as const)(
+    "follows a %s path so waiters always enter on the currently named inode",
+    (mode) =>
       Effect.gen(function* () {
         const waiterContended = yield* Deferred.make<void>();
         const spyLayer = layerWithFlockSpy((_fd, op, err) => {
@@ -363,19 +363,46 @@ describe("FileLock", () => {
 
           // Wait deterministically for waiter to contend on the prior holder's inode.
           yield* Deferred.await(waiterContended);
-          // Replace the path while the prior holder still holds the old inode.
-          fs.renameSync(lockPath, path.join(dir, "former.lock"));
-          fs.writeFileSync(lockPath, "");
+          // Remove or replace the path while the prior holder still holds the old inode.
+          if (mode === "removed") {
+            fs.unlinkSync(lockPath);
+          } else {
+            fs.renameSync(lockPath, path.join(dir, "former.lock"));
+            fs.writeFileSync(lockPath, "");
+          }
           yield* Deferred.succeed(releaseHolder, undefined);
 
           yield* Fiber.join(holder);
           const result = yield* Fiber.join(waiter);
           assert.isTrue(result.named);
           assert.isTrue(result.contendedIsNone);
+          assert.isTrue(fs.existsSync(lockPath));
           assert.isFalse(yield* locks.probeHeld(lockPath));
         }).pipe(Effect.scoped, Effect.provide(spyLayer));
       }),
   );
+
+  it.live("takeLease follows a path replaced before it checks the name", () => {
+    let leasePath = "";
+    let replaced = false;
+    const spyLayer = layerWithFlockSpy((_fd, op) => {
+      if (replaced || op !== (LOCK_EX | LOCK_NB)) return;
+      replaced = true;
+      fs.renameSync(leasePath, `${leasePath}.former`);
+      fs.writeFileSync(leasePath, "");
+    });
+    return Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lease-ren-" });
+      leasePath = path.join(dir, "lease");
+      const lease = yield* locks.takeLease(leasePath);
+      if (Option.isNone(lease)) assert.fail("expected lease after retry");
+      assert.isTrue(replaced);
+      assert.isTrue(yield* lease.value.stillNamed);
+      assert.isTrue(Option.isNone(yield* locks.takeLease(leasePath)));
+    }).pipe(Effect.scoped, Effect.provide(spyLayer));
+  });
 
   it.effect("writeAllSync loops until all bytes are written across short writes", () =>
     Effect.sync(() => {
@@ -471,21 +498,27 @@ describe("FileLock", () => {
         const leasePath = path.join(dir, "lease");
 
         const leaseScope = yield* Scope.make();
-        const lease = yield* locks.acquire(leasePath).pipe(Scope.provide(leaseScope));
+        const lock = yield* locks
+          .acquire(path.join(dir, "lock"))
+          .pipe(Scope.provide(leaseScope));
+        const lease = Option.getOrThrow(
+          yield* locks.takeLease(leasePath).pipe(Scope.provide(leaseScope)),
+        );
 
-        // Spawn a child inheriting `lease.fd` on fd3 that stays alive until killed.
+        // Spawn a child inheriting both on fd3 and fd4 that stays alive until killed.
         const child = yield* spawner.spawn(
           ChildProcess.make(process.execPath, ["-e", "await Bun.sleep(60000);"], {
             stdin: "ignore",
             stdout: "ignore",
             stderr: "ignore",
-            additionalFds: { fd3: lease.fd },
+            additionalFds: { fd3: lock.fd, fd4: lease.fd },
           }),
         );
 
         // Closing HeldLock calls flock(LOCK_UN) before close(fd): lock reads free
-        // immediately even while the child is still running with fd3 open!
+        // immediately even while the child is still running with both open!
         yield* Scope.close(leaseScope, Exit.void);
+        assert.isFalse(yield* locks.probeHeld(lock.path));
         assert.isFalse(yield* locks.probeHeld(leasePath));
         assert.isTrue(yield* child.isRunning);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),

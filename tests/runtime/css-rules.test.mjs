@@ -1,6 +1,6 @@
 /* Fault controls for the Leaf-internal CSS design-system rules in
    `.config/eslint-css-rules.mjs`. Shared CSS convention and selector-cost rules are
-   tested in `tests/model/test_package_lint.py`. */
+   tested in `server/source/css-lint.test.ts` and `server/commands/package.test.ts`. */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

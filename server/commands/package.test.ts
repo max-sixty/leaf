@@ -8,7 +8,6 @@ import {
   starterWidgetModule,
   starterWidgetStyles,
 } from "../pages/packages";
-import { KERNEL_PROTOCOL } from "../source/registry";
 import { launcher, pluginRoot } from "../storage/files";
 import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
 
@@ -503,58 +502,88 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
   );
 
   it.live(
-    "`page _lint-packages` lints local package copies and `page/widgets/*.js` only",
+    "`page check` lints local package copies and `page/widgets/*.js` while skipping `page/helper.js`",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lint-page-" });
-        const pageDir = pathService.join(tmp, "demo-page");
-        const localPkg = pathService.join(pageDir, "package-copies", "demo-kit");
-        yield* fs.makeDirectory(pathService.join(localPkg, "widgets"), {
-          recursive: true,
+        const tmp = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-page-check-lint-",
         });
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "registry.json"),
-          JSON.stringify({ "lf-chip": { description: "Chip." } }),
-        );
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "defaults.css"),
-          "@media (max-width: 600px) { lf-chip { display: block; } }\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "widgets", "lf-chip.js"),
-          "export const x = h.div.children(...items);\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "layer.json"),
+        const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
+        const write = Effect.fnUntraced(function* (rel: string, text: string) {
+          const target = pathService.join(tmp, rel);
+          yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+          yield* fs.writeFileString(target, text);
+        });
+
+        yield* write(
+          "demo-kit/registry.json",
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL}`,
-            packages: ["./package-copies/demo-kit"],
+            "lf-chip": {
+              description: "A demo chip.",
+              example: '<lf-chip id="c1"></lf-chip>',
+            },
           }),
         );
-        yield* fs.makeDirectory(pathService.join(pageDir, "page", "widgets"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "widgets", "lf-local.js"),
+        yield* write(
+          "demo-kit/defaults.css",
+          "@media (max-width: 600px) { lf-chip { display: block; } }\n",
+        );
+        yield* write(
+          "demo-kit/widgets/lf-chip.js",
+          `${starterWidgetModule("lf-chip")}\nexport const render = (h, items) => h.div.children(...items);\n`,
+        );
+
+        const pageDir = pathService.join(tmp, "demo-page");
+        const initRes = yield* runBunWithStdin(
+          ["page", "init", "--package", "reading", "--package", "./demo-kit", pageDir],
+          { cwd: tmp, env },
+        );
+        assert.strictEqual(initRes.exitCode, 0, initRes.stdout + initRes.stderr);
+        assert.deepStrictEqual(JSON.parse(initRes.stdout).packages, [
+          "reading",
+          "./package-copies/demo-kit",
+        ]);
+
+        yield* write(
+          "demo-page/index.html",
+          '<!doctype html><html lang="en"><head><title>Demo</title></head><body><main>' +
+            '<h1 id="t">Demo</h1><lf-chip id="c1"></lf-chip>' +
+            "</main></body></html>",
+        );
+        yield* write(
+          "demo-page/page/registry.json",
+          JSON.stringify({
+            "lf-local": {
+              description: "A page-local widget.",
+              example: '<lf-local id="l1"></lf-local>',
+            },
+          }),
+        );
+        yield* write(
+          "demo-page/page/widgets/lf-local.js",
           'window.addEventListener("keydown", () => {});\n',
         );
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "helper.js"),
+        yield* write(
+          "demo-page/page/helper.js",
           "export const saved = localStorage.getItem('demo');\n",
         );
 
-        const res = yield* runMainCli(["page", "_lint-packages", pageDir]);
-        assert.strictEqual(res.exitCode, 0, res.stderr);
-        const parsed = JSON.parse(res.stdout.trim()) as {
-          findings: ReadonlyArray<{ code: string }>;
-        };
-        const codes = new Set(parsed.findings.map((f) => f.code));
-        assert.isTrue(codes.has("css-responsive-query"));
-        assert.isTrue(codes.has("js-children-spread"));
-        assert.isTrue(codes.has("js-widget-keyboard"));
-        assert.isFalse(codes.has("js-widget-state"));
+        for (const command of ["check", "_lint-packages"]) {
+          const res = yield* runMainCli(["page", command, pageDir], { env });
+          assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
+          const { findings } = JSON.parse(res.stdout) as {
+            findings: ReadonlyArray<{ code: string }>;
+          };
+          const codes = findings.map((f) => f.code);
+          assert.includeMembers(codes, [
+            "css-responsive-query",
+            "js-children-spread",
+            "js-widget-keyboard",
+          ]);
+          assert.notInclude(codes, "js-widget-state");
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

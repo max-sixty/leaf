@@ -196,8 +196,7 @@ export const hostBindingsPath = Effect.fnUntraced(function* (
 /**
  * Each binding the page's `files@50.json` names, sorted by binding id, paired
  * with its resolved path and whether this page is granted access: any file really in
- * its own folder, links followed, and another only where this machine gave it that one
- * (`file_bindings._named`).
+ * its own folder, links followed, and another only where this machine gave it that one.
  */
 export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   pageDir: string,

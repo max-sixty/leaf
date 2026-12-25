@@ -2037,7 +2037,7 @@ describe("what a live page's server answers", () => {
           expect(yield* status("later/beside?path=beside.md")).toBe(200);
           expect(yield* json(yield* ask("/api/files/linked"))).toBeNull();
           expect(yield* status("linked/beside?path=tool.py")).toBe(404);
-          const { linked } = yield* grantedFiles(yield* canonicalPath(pageDir));
+          const { linked } = yield* grantedFiles(pageDir);
           expect(linked?.error).toContain("leaf file bind");
         }),
       (pageDir, tempRoot) =>

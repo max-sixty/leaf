@@ -76,7 +76,6 @@
     "@shikijs/langs": "4.6.1",
     "@types/bun": "1.4.5",
     "@types/d3": "7.4.3",
-    "@types/json-schema": "7.0.15",
     "@types/markdown-it": "14.2.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.0",

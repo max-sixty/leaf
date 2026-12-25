@@ -24,6 +24,7 @@ import {
   agentSays,
   leafSays,
 
+  waitsInAgent,
 
 } from "../../base/voice.js";
 
@@ -60,11 +61,13 @@ export const hasWorkflowLine = (
 // An update a harness queue holds for the agent's next turn reads Queued like any other
 // no turn has taken in: "Up next" would word a difference between two queues that asks
 // nothing different of the user.
-const REASON_WORDS                                                  = Object.freeze({
+const REASON_WORDS
+
+
+  = Object.freeze({
   stopped: "Stopped",
   quiet: "Gone quiet",
   undelivered: "Still queued",
-  terminal: "Waiting for you in the terminal",
   handed_back: "Not answered",
 });
 
@@ -84,7 +87,7 @@ export const workflowWord = (workflow                             , agent       
   if (!workflow) return null;
   if (workflow.unsent) return leafSays("Not sent yet");
   const { state, reason } = workflow;
-  if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
+  if (reason === "terminal") return waitsInAgent(agent);
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
@@ -181,14 +184,19 @@ export const strongestWorkflow = (workflows                     ) =>
 // task: On it while a start runs on it, else what it means for the user's request,
 // which the user chose over "Task open": Waiting on what the agent named its work
 // waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
-// stopped, went quiet, or waits on a terminal dialog says so in Leaf's voice, as an
+// stopped, went quiet, or waits on a dialog in the agent's window says so in Leaf's voice, as an
 // update's does.
-export const ownTaskWord = (task
+export const ownTaskWord = (
+  task
 
 
 
- ) =>
-  task.reason !== null
+   ,
+  agent        ,
+) =>
+  task.reason === "terminal"
+    ? waitsInAgent(agent)
+    : task.reason !== null
     ? leafSays(REASON_WORDS[task.reason])
     : task.state === "stalled"
       ? leafSays(REASON_WORDS.quiet)
@@ -243,7 +251,7 @@ export function threadLeading(thread              , agent        ) {
     // answered has settled: the agent's own commitment, in its voice.
     word:
       record.source.kind === "task"
-        ? ownTaskWord(record)
+        ? ownTaskWord(record, agent)
         : (workflowWord(workflow, agent) ??
           leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
     since:

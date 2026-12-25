@@ -196,6 +196,7 @@ import {
   toggleParked,
   visiblePagesInSections,
   waitingTitle,
+  waitsInAgent,
 } from "./model.js";
 
 
@@ -1618,8 +1619,8 @@ function pageMenuItems(
             ? item(
                 "terminal",
                 ">_",
-                page.activity.observed || "Question waiting in the terminal",
-                "Terminal",
+                page.activity.observed || waitsInAgent(page),
+                page.agent,
                 { target: null, thread: null },
               )
             : null,

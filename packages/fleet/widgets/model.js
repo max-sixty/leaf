@@ -34,7 +34,7 @@
  * read thread or not), on any of its pages (`entryWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.py` wakes the agent by the same rule.
  * Until the agent gives a new reason, the line is the title of what waits
- * (`waitingTitle`). A question in the terminal or a stall takes it over both
+ * (`waitingTitle`). A question in its agent's window or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
@@ -323,6 +323,11 @@ function pageParkSignature(page                , waiting         )         {
   return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
 }
 
+/** What a question the user answers in the agent's own window is called. That window may
+ *  be a terminal, an editor's panel or a desktop app, so the agent's name says where. */
+export const waitsInAgent = ({ agent }                               ) =>
+  `Question waiting in ${agent}`;
+
 export function describeStanding(page                )           {
   const act = page.activity;
   const said = (mark              , text        )           => ({
@@ -333,7 +338,7 @@ export function describeStanding(page                )           {
 
   if (act.presence === "gone") return said("detached", "No agent on the page");
   if (isTerminalBlocked(page)) {
-    return said("terminal", "Question waiting in the terminal");
+    return said("terminal", waitsInAgent(page));
   }
   if (act.state === "stalled") {
     return act.reason === "stopped"
@@ -979,7 +984,7 @@ export function priorityCounters(page           )                             {
     counters.push({
       kind: "terminal",
       text: ">_",
-      title: "Question waiting in the terminal",
+      title: waitsInAgent(page),
     });
   }
   const count = page.questions.length;
@@ -1104,7 +1109,7 @@ export function sweepStops(
       stops.push({
         ...stop,
         item: null,
-        label: "Question waiting in the terminal",
+        label: waitsInAgent(page),
         target: null,
         thread: null,
       });

@@ -247,10 +247,12 @@ export type ChangeReading = Pick<
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
 // foot, as the answer's arrival does. `answers` is true where the agent owed the
 // thread an answer as drawn, to the user's words or their pick, or for work a reply
-// promised (its task has the reply's id, `tasks.py`), where progress alone is none, and
-// everything new comes after what was said: the reply, the work under way on it and
-// that work's fold. The floating panel's view shows such news at once (`decide`). A
-// message the log took back is no news: it goes. Null where nothing differs.
+// promised (its task has the reply's id, `tasks.py`), where progress alone is none, or
+// where it replies to a thread whose last words are the user's, as after a resolve that
+// left it owing nothing, and everything new comes after what was said: the reply, the
+// work under way on it and that work's fold. The floating panel's view shows such news
+// at once (`decide`). A message the log took back is no news: it goes. Null where
+// nothing differs.
 export function threadChange(was: ChangeReading, now: ChangeReading) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =
@@ -359,11 +361,14 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
   const ends = (id: string) =>
     !now.source.tasks.some((task) => task.id === id && task.next_actor === "agent");
   const answers =
-    was.source.tasks.some(
-      ({ id, source, next_actor }) =>
-        next_actor === "agent" &&
-        (source.kind === "update" || (promised(id) && (news.replies > 0 || ends(id)))),
-    ) &&
+    ((news.replies > 0 &&
+      was.messages.findLast(({ progress }) => !progress)?.author === "user") ||
+      was.source.tasks.some(
+        ({ id, source, next_actor }) =>
+          next_actor === "agent" &&
+          (source.kind === "update" ||
+            (promised(id) && (news.replies > 0 || ends(id)))),
+      )) &&
     said.isSubsetOf(new Set(now.messages.map(({ key }) => key))) &&
     !settled &&
     !news.messages &&

@@ -67,6 +67,7 @@ interface CssQualifiedRule {
 export interface CssAtRule {
   readonly type: "at-rule";
   readonly offset: number;
+  readonly endOffset: number;
   readonly name: string;
   readonly lowerName: string;
   readonly prelude: ReadonlyArray<ComponentValue>;
@@ -77,6 +78,7 @@ export interface CssAtRule {
 export interface CssDeclaration {
   readonly type: "declaration";
   readonly offset: number;
+  readonly endOffset: number;
   readonly name: string;
   readonly lowerName: string;
   readonly value: ReadonlyArray<ComponentValue>;
@@ -143,6 +145,28 @@ export const componentStartOffset = (cv: ComponentValue): number => {
 const componentEndOffset = (cv: ComponentValue): number => {
   if (isTokenNode(cv)) return cv.value[3];
   if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken?.[3] ?? -1;
+  if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
+  return -1;
+};
+
+const lastTokenEndOffset = (cv: ComponentValue): number => {
+  if (isTokenNode(cv)) return cv.value[3];
+  if (isSimpleBlockNode(cv)) {
+    if (cv.endToken !== undefined) return cv.endToken[3];
+    for (let i = cv.value.length - 1; i >= 0; i--) {
+      const end = lastTokenEndOffset(cv.value[i]!);
+      if (end >= 0) return end;
+    }
+    return cv.startToken[3];
+  }
+  if (isFunctionNode(cv)) {
+    if (cv.endToken !== undefined) return cv.endToken[3];
+    for (let i = cv.value.length - 1; i >= 0; i--) {
+      const end = lastTokenEndOffset(cv.value[i]!);
+      if (end >= 0) return end;
+    }
+    return cv.name[3];
+  }
   if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
   return -1;
 };
@@ -247,9 +271,12 @@ const consumeAtRule = (
 ): { readonly rule: CssAtRule; readonly nextIndex: number } => {
   const prelude: Array<ComponentValue> = [];
   let content: ReadonlyArray<ComponentValue> | undefined;
+  let endOffset = atToken.value[3];
   let i = index;
   while (i < cvs.length) {
     const cv = cvs[i++]!;
+    const end = lastTokenEndOffset(cv);
+    if (end >= 0) endOffset = end;
     if (isCurlyBlock(cv)) {
       content = cv.value;
       break;
@@ -262,6 +289,7 @@ const consumeAtRule = (
     rule: {
       type: "at-rule",
       offset: atToken.value[2],
+      endOffset,
       name,
       lowerName: name.toLowerCase(),
       prelude,
@@ -363,6 +391,7 @@ const parseRuleList = (
 const parseDeclarationFromSlice = (
   slice: ReadonlyArray<ComponentValue>,
   allowNestedCustomBlock: boolean,
+  endOffset: number,
 ): CssDeclaration | CssParseError => {
   const first = slice[0]!;
   if (!isIdent(first)) {
@@ -435,6 +464,7 @@ const parseDeclarationFromSlice = (
   return {
     type: "declaration",
     offset: componentStartOffset(first),
+    endOffset,
     name,
     lowerName: name.toLowerCase(),
     value,
@@ -476,8 +506,11 @@ export const parseCssBlockContents = (
     const slice: Array<ComponentValue> = [cv];
     let scan = i;
     let endedWithSemicolon = false;
+    let endOffset = lastTokenEndOffset(cv);
     while (scan < cvs.length) {
       const next = cvs[scan++]!;
+      const nextEnd = lastTokenEndOffset(next);
+      if (nextEnd >= 0) endOffset = nextEnd;
       if (isSemicolon(next)) {
         endedWithSemicolon = true;
         break;
@@ -485,7 +518,7 @@ export const parseCssBlockContents = (
       slice.push(next);
       if (isCurlyBlock(next)) break;
     }
-    const decl = parseDeclarationFromSlice(slice, true);
+    const decl = parseDeclarationFromSlice(slice, true, endOffset);
     if (decl.type === "declaration") {
       result.push(decl);
       i = scan;
@@ -517,12 +550,15 @@ const parseDeclarationList = (
       continue;
     }
     const slice: Array<ComponentValue> = [cv];
+    let endOffset = lastTokenEndOffset(cv);
     while (i < cvs.length) {
       const next = cvs[i++]!;
+      const nextEnd = lastTokenEndOffset(next);
+      if (nextEnd >= 0) endOffset = nextEnd;
       if (isSemicolon(next)) break;
       slice.push(next);
     }
-    items.push(parseDeclarationFromSlice(slice, false));
+    items.push(parseDeclarationFromSlice(slice, false, endOffset));
   }
   return items;
 };
@@ -602,11 +638,14 @@ export interface CssUrlSpan {
   readonly end: number;
   readonly value: string;
   readonly isUrlToken: boolean;
+  /** Inclusive source span of the enclosing declaration or top-level `@import` to omit when unavailable. */
+  readonly omitSpan?: readonly [start: number, end: number] | undefined;
 }
 
 const collectComponentUrlSpans = (
   cvs: ReadonlyArray<ComponentValue>,
   out: Array<CssUrlSpan>,
+  omitSpan?: readonly [start: number, end: number],
 ): void => {
   let nestedImport = false;
   for (const cv of cvs) {
@@ -624,6 +663,7 @@ const collectComponentUrlSpans = (
         end: cv.value[3],
         value: cv.value[4].value,
         isUrlToken: true,
+        ...(omitSpan !== undefined ? { omitSpan } : {}),
       });
       continue;
     }
@@ -637,6 +677,7 @@ const collectComponentUrlSpans = (
             end: first.value[3],
             value: first.value[4].value,
             isUrlToken: false,
+            ...(omitSpan !== undefined ? { omitSpan } : {}),
           });
         }
         continue;
@@ -649,14 +690,52 @@ const collectComponentUrlSpans = (
               end: arg.value[3],
               value: arg.value[4].value,
               isUrlToken: false,
+              ...(omitSpan !== undefined ? { omitSpan } : {}),
             });
           }
         }
       }
-      collectComponentUrlSpans(cv.value, out);
+      collectComponentUrlSpans(cv.value, out, omitSpan);
       continue;
     }
-    if (isSimpleBlockNode(cv)) collectComponentUrlSpans(cv.value, out);
+    if (isSimpleBlockNode(cv)) collectComponentUrlSpans(cv.value, out, omitSpan);
+  }
+};
+
+const collectBlockUrlSpans = (
+  items: ReadonlyArray<CssBlockItem | CssRuleNode>,
+  allowImport: boolean,
+  spans: Array<CssUrlSpan>,
+): void => {
+  for (const node of items) {
+    if (node.type === "declaration") {
+      const omitSpan: readonly [number, number] = [node.offset, node.endOffset];
+      collectComponentUrlSpans(node.value, spans, omitSpan);
+    } else if (node.type === "at-rule") {
+      if (node.lowerName === "import") {
+        if (!allowImport) continue;
+        const omitSpan: readonly [number, number] = [node.offset, node.endOffset];
+        const first = meaningfulValues(node.prelude)[0];
+        if (first && isStringToken(first)) {
+          spans.push({
+            start: first.value[2],
+            end: first.value[3],
+            value: first.value[4].value,
+            isUrlToken: false,
+            omitSpan,
+          });
+        }
+        collectComponentUrlSpans(node.prelude, spans, omitSpan);
+      } else {
+        collectComponentUrlSpans(node.prelude, spans);
+        if (node.content !== undefined) {
+          collectBlockUrlSpans(parseCssBlockContents(node.content), false, spans);
+        }
+      }
+    } else if (node.type === "qualified-rule") {
+      collectComponentUrlSpans(node.prelude, spans);
+      collectBlockUrlSpans(parseCssBlockContents(node.content), false, spans);
+    }
   }
 };
 
@@ -665,32 +744,7 @@ const collectTopLevelUrlSpans = (
   inline: boolean,
 ): Array<CssUrlSpan> => {
   const spans: Array<CssUrlSpan> = [];
-  for (const node of topLevel) {
-    if (node.type === "declaration") {
-      collectComponentUrlSpans(node.value, spans);
-    } else if (node.type === "at-rule") {
-      if (!inline && node.lowerName === "import") {
-        const first = meaningfulValues(node.prelude)[0];
-        if (first && isStringToken(first)) {
-          spans.push({
-            start: first.value[2],
-            end: first.value[3],
-            value: first.value[4].value,
-            isUrlToken: false,
-          });
-        }
-        collectComponentUrlSpans(node.prelude, spans);
-      } else {
-        collectComponentUrlSpans(node.prelude, spans);
-        if (node.content !== undefined) {
-          collectComponentUrlSpans(node.content, spans);
-        }
-      }
-    } else if (node.type === "qualified-rule") {
-      collectComponentUrlSpans(node.prelude, spans);
-      collectComponentUrlSpans(node.content, spans);
-    }
-  }
+  collectBlockUrlSpans(topLevel, !inline, spans);
   return spans;
 };
 

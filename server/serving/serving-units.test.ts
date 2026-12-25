@@ -28,8 +28,10 @@ import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
+import { parseSourceDocument } from "../source/html";
 import { bindConnection, fetchConnection } from "./connections";
 import { readDrafts, writeDraft } from "./drafts";
+import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
 import { readAndTell, untold } from "./handover";
 import { watchServiceLifetime } from "./lifetime";
@@ -672,5 +674,102 @@ describe("server/serving/connections", () => {
       _tag: "Failure",
       failure: { reason: "The upstream HTTPS read failed.", status: 502 },
     });
+  });
+});
+
+describe("server/serving/delivery unavailable assets", () => {
+  it("drops unavailable attributes and <source> elements and omits unavailable CSS declarations and @import rules", () => {
+    const html = [
+      "<!doctype html>",
+      '<html lang="en"><head><title>Offline</title>',
+      '<link rel="stylesheet" href="/page/main.css" media="screen" title="Main">',
+      '<link rel="icon" href="/page/icon.svg">',
+      "<style>",
+      '@import "/page/missing.css" screen;',
+      "@media screen { #words { color: rgb(12, 34, 56); background: url(/media/a.png) !important; } }",
+      '#imgset { background-image: image-set("/page/icon.svg" 1x, "/page/icon-2.svg" 2x); border: 1px solid; }',
+      "</style>",
+      "</head><body>",
+      '<img id="poster" src="/media/a.png?q=1#f" alt="Poster">',
+      '<img id="responsive" srcset="/page/icon.svg 1x, /page/icon-2.svg 2x" alt="Resp">',
+      '<img id="widths" srcset="/page/a.png 300w, /page/b.png 600w" alt="Widths">',
+      '<picture><source srcset="/page/icon.svg 1x, /page/icon-2.svg 2x"><img id="pic" src="/page/icon.svg" alt="Pic"></picture>',
+      '<video controls poster="/media/a.png" src="/media/v.mp4"><source src="/media/v.mp4" type="video/mp4"></video>',
+      '<svg><image href="/page/icon.svg"></image></svg>',
+      '<lf-compare id="c" data-before="/media/a.png"></lf-compare>',
+      '<div id="layout" style="display:grid;grid-template-columns:1fr 1fr;background:url(/media/a.png)">Ok</div>',
+      '<a id="ext" href="https://example.com">Ext</a>',
+      "</body></html>",
+    ].join("\n");
+
+    const composed = composeDocument({
+      document: parseSourceDocument(html),
+      revision: 1,
+      version: null,
+      executable: "exec-1",
+      resources: new Map(),
+      registry: {},
+      delivery: {
+        address: () => undefined,
+        inlineStylesheet: (logical) =>
+          logical === "/page/main.css" ? "body { color: navy; }" : undefined,
+      },
+    });
+
+    // Unavailable resource attributes are removed entirely (never written as attr="").
+    expect(composed).not.toContain('src=""');
+    expect(composed).not.toContain("srcset=");
+    expect(composed).not.toContain("poster=");
+    expect(composed).not.toContain("data-before=");
+    expect(composed).not.toContain("<source");
+    expect(composed).not.toContain('href="/page/icon.svg"');
+    // Alt text, external links, and <link> media/title attributes remain.
+    expect(composed).toContain('alt="Poster"');
+    expect(composed).toContain('alt="Resp"');
+    expect(composed).toContain('alt="Widths"');
+    expect(composed).toContain('href="https://example.com"');
+    expect(composed).toContain(
+      '<style media="screen" title="Main">body { color: navy; }</style>',
+    );
+    // Unavailable CSS declarations and @import rules are omitted while sibling declarations stay.
+    expect(composed).not.toContain("/page/missing.css");
+    expect(composed).not.toContain("/media/a.png");
+    expect(composed).not.toContain("image-set");
+    expect(composed).toContain("color: rgb(12, 34, 56);");
+    expect(composed).toContain("border: 1px solid;");
+    expect(composed).toContain("display:grid;grid-template-columns:1fr 1fr;");
+
+    // Rewriting available srcset/image-set keeps descriptors (1x, 2x, 300w) intact.
+    const available = composeDocument({
+      document: parseSourceDocument(
+        '<!doctype html><html><head><style>.x { background-image: image-set("/page/a.png" 1x, "/page/b.png" 2x); }</style></head>' +
+          '<body><img srcset="/page/a.png 300w, /page/b.png 600w"></body></html>',
+      ),
+      revision: 1,
+      version: null,
+      executable: "exec-1",
+      resources: new Map(),
+      registry: {},
+      delivery: {
+        address: (ref) => `urn:embed:${ref}`,
+      },
+    });
+    expect(available).toContain(
+      'srcset="urn:embed:/page/a.png 300w, urn:embed:/page/b.png 600w"',
+    );
+    expect(available).toContain(
+      'image-set("urn:embed:/page/a.png" 1x, "urn:embed:/page/b.png" 2x)',
+    );
+
+    // Direct rebaseCss check: mixed available + unavailable in one declaration omits the declaration cleanly.
+    const mixed = rebaseCss(
+      ".a { color: red; background: url(/page/ok.png), url(/media/gone.png); font-weight: bold; }",
+      "/index.html",
+      (ref) => (ref.startsWith("/page/") ? `urn:embed:${ref}` : undefined),
+    );
+    expect(mixed).toContain("color: red;");
+    expect(mixed).toContain("font-weight: bold;");
+    expect(mixed).not.toContain("background:");
+    expect(mixed).not.toContain("gone.png");
   });
 });

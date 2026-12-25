@@ -42,7 +42,7 @@ import {
   type ServingResource,
 } from "./runtime";
 
-export type Address = (pathWithSuffix: string) => string;
+export type Address = (pathWithSuffix: string) => string | undefined;
 
 export const CACHE_CONTROL = "private, no-cache";
 export const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
@@ -100,7 +100,11 @@ const pagePath = (
   return [resolved, (url.search || "") + (url.hash || "")];
 };
 
-const rebaseReference = (reference: string, base: string, address: Address): string => {
+const rebaseReference = (
+  reference: string,
+  base: string,
+  address: Address,
+): string | undefined => {
   const located = pagePath(reference, base);
   if (located === null) return reference;
   return address(quotePath(located[0]) + located[1]);
@@ -159,7 +163,7 @@ export const deliveryAddress = (
   pageRoot: string,
   assetRoot: string,
   marks: Readonly<Record<string, string>> = {},
-): Address => {
+): ((pathWithSuffix: string) => string) => {
   const cleanPageRoot = pageRoot.replace(/\/+$/, "");
   const cleanAssetRoot = assetRoot.replace(/\/+$/, "");
   return (pathWithSuffix: string): string => {
@@ -218,17 +222,42 @@ export const rebaseCss = (
   spans = extractCssUrlSpans(css, declarations),
 ): string => {
   if (spans.length === 0) return css;
-  const edits: Array<TextEdit> = [];
+  const omitted = new Map<string, readonly [number, number]>();
+  const replacements: Array<{
+    readonly start: number;
+    readonly end: number;
+    readonly text: string;
+    readonly omitKey?: string | undefined;
+  }> = [];
   for (const span of spans) {
     const target = rebaseReference(span.value, base, address);
+    const omitKey =
+      span.omitSpan !== undefined
+        ? `${span.omitSpan[0]}:${span.omitSpan[1]}`
+        : undefined;
+    if (target === undefined) {
+      if (span.omitSpan !== undefined && omitKey !== undefined) {
+        omitted.set(omitKey, span.omitSpan);
+      }
+      continue;
+    }
     if (target !== span.value) {
       const quoted = serializeCssString(target);
-      edits.push([
-        span.start,
-        span.end + 1,
-        span.isUrlToken ? `url(${quoted})` : quoted,
-      ]);
+      replacements.push({
+        start: span.start,
+        end: span.end + 1,
+        text: span.isUrlToken ? `url(${quoted})` : quoted,
+        omitKey,
+      });
     }
+  }
+  const edits: Array<TextEdit> = [];
+  for (const [start, end] of omitted.values()) {
+    edits.push([start, end + 1, ""]);
+  }
+  for (const repl of replacements) {
+    if (repl.omitKey !== undefined && omitted.has(repl.omitKey)) continue;
+    edits.push([repl.start, repl.end, repl.text]);
   }
   return spliceText(css, edits);
 };
@@ -266,7 +295,7 @@ const rebaseModule = (data: Uint8Array, base: string, address: Address): Uint8Ar
       continue;
     }
     const target = rebaseReference(rawSpecifier, base, address);
-    if (target !== rawSpecifier) {
+    if (target !== undefined && target !== rawSpecifier) {
       edits.push([start, end, JSON.stringify(target)]);
     }
   }
@@ -429,14 +458,15 @@ const rewriteAttributeReferences = (
   tag: string,
   name: string,
   value: string,
-  rebase: (ref: string) => string,
-): string => {
+  rebase: (ref: string) => string | undefined,
+): string | undefined => {
   const spans = attributeReferenceSpans(tag, name, value);
   if (spans.length === 0) return value;
   const edits: Array<TextEdit> = [];
   for (const [start, end] of spans) {
     const original = value.slice(start, end);
     const replacement = rebase(original);
+    if (replacement === undefined) return undefined;
     if (replacement !== original) edits.push([start, end, replacement]);
   }
   return spliceText(value, edits);
@@ -473,7 +503,7 @@ const scanDocument = (
   let mode = "overlay";
   let hasViewportMeta = false;
 
-  const rebase = (reference: string): string =>
+  const rebase = (reference: string): string | undefined =>
     rebaseReference(reference, "/index.html", address);
 
   const walk = (
@@ -547,7 +577,16 @@ const scanDocument = (
             const inlined = inlineStylesheet(located[0]);
             if (inlined !== undefined) {
               const styleAttrs: Record<string, string | undefined> = {};
-              if (attrs.media) styleAttrs.media = attrs.media;
+              for (const [attrName, attrVal] of Object.entries(attrs)) {
+                if (
+                  attrName !== "rel" &&
+                  attrName !== "href" &&
+                  attrName !== "crossorigin" &&
+                  attrName !== "integrity"
+                ) {
+                  styleAttrs[attrName] = attrVal;
+                }
+              }
               edits.push([
                 loc.startTag.startOffset,
                 (loc.endTag ?? loc.startTag).endOffset,
@@ -568,9 +607,22 @@ const scanDocument = (
           edits.push([at, at, ' crossorigin="anonymous"']);
         }
 
+        if (
+          tag === "source" &&
+          (["src", "srcset"] as const).some(
+            (attrName) =>
+              attrName in attrs &&
+              rewriteAttributeReferences(tag, attrName, attrs[attrName]!, rebase) ===
+                undefined,
+          )
+        ) {
+          edits.push([loc.startTag.startOffset, loc.startTag.endOffset, ""]);
+          continue;
+        }
+
         const attrLocs = loc.attrs ?? {};
         for (const [name, value] of Object.entries(attrs)) {
-          let delivered: string;
+          let delivered: string | undefined;
           if (name === "style") {
             delivered = rebaseCss(value, "/index.html", address, true);
           } else if (tag === "script" && name === "src") {
@@ -587,7 +639,9 @@ const scanDocument = (
               edits.push([
                 attrSpan.startOffset,
                 attrSpan.endOffset,
-                `${name}="${escapeHtml(delivered, true)}"`,
+                delivered !== undefined
+                  ? `${name}="${escapeHtml(delivered, true)}"`
+                  : "",
               ]);
             }
           }

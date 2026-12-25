@@ -336,7 +336,7 @@ abstract class ExportAssets {
     return cached;
   }
 
-  address = (reference: string): string => {
+  address = (reference: string): string | undefined => {
     const logical = splitPathFromRef(reference);
     let res = this.resource(logical);
     if (res.mime === "text/css") {
@@ -345,7 +345,7 @@ abstract class ExportAssets {
         mime: "text/css",
       };
     }
-    return withFragment(this.embed(res), reference) ?? "";
+    return withFragment(this.embed(res), reference);
   };
 
   css(cssText: string, base: string): string {
@@ -372,10 +372,8 @@ abstract class ExportAssets {
         continue;
       }
 
-      const rewritten = rebaseCss(
-        frame.cssText,
-        frame.base,
-        (ref) => frame.addresses.get(ref) ?? "",
+      const rewritten = rebaseCss(frame.cssText, frame.base, (ref) =>
+        frame.addresses.get(ref),
       );
       stack.pop();
       active.delete(frame.base);
@@ -656,11 +654,14 @@ const composeOffline = (options: {
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
-      embeddedResources[path] = inliner.address(path);
+      const embedded = inliner.address(path);
+      if (embedded !== undefined) embeddedResources[path] = embedded;
     }
   }
-  embeddedResources["/shadow.css"] = inliner.address("/shadow.css");
-  embeddedResources["/registry.json"] = inliner.address("/registry.json");
+  const shadowAddr = inliner.address("/shadow.css");
+  if (shadowAddr !== undefined) embeddedResources["/shadow.css"] = shadowAddr;
+  const registryAddr = inliner.address("/registry.json");
+  if (registryAddr !== undefined) embeddedResources["/registry.json"] = registryAddr;
   const payload = jsonScript({ state, resources: embeddedResources });
 
   const address: Address = (ref) => {

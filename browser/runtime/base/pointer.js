@@ -14,6 +14,10 @@ let last = {
 // rounded away from the point the browser hit-tested. A snapshot keeps consumers from
 // becoming another writer of the position they read.
 const remember = (ev              ) => {
+  // As layout moves what stands under a finger's last tap, WebKit sends a mouse's move
+  // to that same point, where nothing rests.
+  if (ev.type === "pointermove" && ev.clientX === last.x && ev.clientY === last.y)
+    return;
   last = { x: ev.clientX, y: ev.clientY, source: ev.pointerId, rests: true };
 };
 document.addEventListener("pointermove", remember, { capture: true });

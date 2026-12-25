@@ -14,6 +14,7 @@ import {
 import {
   PageRequest,
   type PageRequestContext,
+  browserWords,
   catchRefused,
   errorMessage,
   notFound,
@@ -241,7 +242,9 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
             yield* ctx.onFault(stateRes.failure);
           }
           status = 500;
-          body = { error: errorMessage(stateRes.failure) };
+          body = {
+            error: browserWords(errorMessage(stateRes.failure), ctx.source.pageDir),
+          };
         }
       }
       answerBlock = {

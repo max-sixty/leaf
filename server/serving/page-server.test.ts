@@ -1825,4 +1825,34 @@ describe("what a live page's server answers", () => {
         expect((yield* post("/api/event", comment)).status).toBe(200);
       }),
     ));
+
+  it("answers a browser without naming the machine's folders", () =>
+    onLivePage(({ ask, pageDir, post, tempRoot }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const words = (response: Response) => Effect.promise(() => response.text());
+
+        const layer = pathService.join(pageDir, "layer.json");
+        const authored = yield* fs.readFileString(layer);
+        yield* fs.writeFileString(layer, "{");
+        const failing = yield* words(yield* ask("/api/state"));
+        expect(failing).toContain("layer.json is not a JSON record");
+        expect(failing).not.toContain(tempRoot);
+        yield* fs.writeFileString(layer, authored);
+
+        const log = pathService.join(pageDir, "events.jsonl");
+        yield* fs.rename(log, `${log}.aside`);
+        const comment = { kind: "comment", revision: 1, text: "Hi" };
+        for (const faulted of [
+          yield* ask("/"),
+          yield* ask("/api/state"),
+          yield* post("/api/event", comment),
+        ]) {
+          const answer = yield* words(faulted);
+          expect(answer).toContain("error");
+          expect(answer).not.toContain(tempRoot);
+        }
+      }),
+    ));
 });

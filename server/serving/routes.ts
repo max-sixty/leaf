@@ -39,6 +39,7 @@ import {
   SampleCreateResponseSchema,
   SamplePostSchema,
   SampleReleaseResponseSchema,
+  browserWords,
   catchRefused,
   errorMessage,
   jsonError,
@@ -197,12 +198,17 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           if (revision !== null) {
             version = yield* ctx.source.stampedVersionFor(revision);
           }
-          precomputed = [500, { error: errorMessage(stateRes.failure) }];
+          precomputed = [
+            500,
+            {
+              error: browserWords(errorMessage(stateRes.failure), ctx.source.pageDir),
+            },
+          ];
         }
 
         if (revision === null) {
           return yield* jsonError(
-            `no active revision in ${ctx.source.pageDir}; write index.html first`,
+            "no active revision in this page; write index.html first",
             404,
           );
         }
@@ -539,20 +545,26 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           if (!answer.ok && answer.findings.length > 0) {
             ctx.noteEventFindings?.(answer.findings.map((f) => f.code));
           }
+          const told = answer.ok
+            ? answer
+            : { ...answer, error: browserWords(answer.error, ctx.source.pageDir) };
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
             heldBasis: request.headers["leaf-held-basis"],
             heldDataVersion: request.headers["leaf-data-version"],
           });
 
-          return jsonOk(withState(answer, wholeState, sentState), status, {
+          return jsonOk(withState(told, wholeState, sentState), status, {
             "Leaf-Layer": wholeState.layer.identity,
           });
         }).pipe(
           Effect.catchCause((cause) => {
             if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
             const error = Cause.squash(cause);
-            const [status, body] = eventFault(posted, errorMessage(error));
+            const [status, body] = eventFault(
+              posted,
+              browserWords(errorMessage(error), ctx.source.pageDir),
+            );
             return Effect.as(ctx.onFault?.(error) ?? Effect.void, jsonOk(body, status));
           }),
         );

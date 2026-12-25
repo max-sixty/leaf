@@ -30,6 +30,7 @@ import { appendObservations } from "../../server/records/observations";
 import {
   PageRequest,
   type PageRequestContext,
+  browserWords,
   jsonError,
   jsonOk,
   notFound,
@@ -494,7 +495,9 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
       if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
       const error = Cause.squash(cause);
       return recordFault(error).pipe(
-        Effect.flatMap(() => jsonError(formatBrowserFault(error), 500)),
+        Effect.flatMap(() =>
+          jsonError(browserWords(formatBrowserFault(error), pageDir), 500),
+        ),
       );
     };
 

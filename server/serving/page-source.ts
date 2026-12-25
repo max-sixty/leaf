@@ -86,6 +86,7 @@ import {
   questionRows,
   unreadThreadHeaders,
 } from "./listing-publisher";
+import { browserWords } from "./context";
 import { joinReading, openWatchFeed, unleasedPageReadingMeta } from "./page-inputs";
 import {
   type ExecutingArtifact,
@@ -679,7 +680,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         if (ctx.activation.error !== null) {
           const savedNs = yield* revisionWritten(canonicalDir);
           if (sourceHandedOver(base.present, base.work.turn, savedNs)) {
-            sourceError = ctx.activation.error;
+            sourceError = browserWords(ctx.activation.error, canonicalDir);
           }
         }
         const shownExec =

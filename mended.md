@@ -11,4 +11,4 @@
 - own A (a refused thread title leaves the thread with no title): mended in ba764088c7
 - own B (a hook that can't record a delivery or a turn's end says nothing): mended in 41cc69b283
 - own C (a wait that cannot read a page says that the session does not hold it): mended in cb30c35af8
-- own D (a command that refuses drops what it had noted, so a delivery whose every page has gone names none): taken
+- own D (a command that refuses drops what it had noted, so a delivery whose every page has gone names none): mended in f95f5670b6

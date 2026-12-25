@@ -232,6 +232,20 @@ const FIRST_PAINT_PAGE = leafPage(
     "<p id='after'>After the diffs.</p>",
 );
 
+// The rules an author writes for their own disclosures and code.
+const OWN_CODE_RULES =
+  "<style>details { margin: 40px 0; padding: 12px; border: 3px solid }" +
+  " pre { margin: 20px 0; padding: 16px; background: #112; color: #eee }" +
+  " code { padding: 2px 5px; background: #ddd; font-size: 9px }</style>";
+const notedDiffPage = (rules: string) =>
+  leafPage(
+    "noted",
+    `${rules}<h1>Review</h1><details id="mine"><summary>More</summary></details>` +
+      `<lf-diff id="patch" collapsed><pre>${patchFile("src/app.py", 1, ["x = 1", "y = 2"])}${patchFile("src/util.py", 1, ["z = 3"])}</pre>` +
+      '<lf-diff-note file="src/app.py" side="new" at="2">One.</lf-diff-note>' +
+      '<lf-diff-note file="src/app.py" side="new" at="3">Two.</lf-diff-note></lf-diff>',
+  );
+
 const LONG_ADDED_FILE =
   "diff --git a/long.py b/long.py\nnew file mode 100644\n--- /dev/null\n+++ b/long.py\n@@ -0,0 +1,300 @@\n" +
   Array.from({ length: 300 }, (_, i) => `+value_${i + 1} = ${i + 1}\n`).join("");
@@ -383,6 +397,29 @@ const twoDiffPage = (serve: ServeFixture) =>
       '<lf-diff id="patch" source="review-patch"></lf-diff><lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
     ),
   );
+
+test("the page's rules for its own details and code stop at a patch", async ({
+  page,
+  serve,
+}) => {
+  const faces = async (rules: string) => {
+    await openPage(page, (await serve(notedDiffPage(rules))).url);
+    await page.locator(".lf-diff-head", { hasText: "app.py" }).click();
+    await expect(page.locator("lf-diff [data-line]").first()).toBeVisible();
+    return page.locator("lf-diff .lf-diff-body").evaluate((body) =>
+      [...body.querySelectorAll("details, details > pre, details > pre > code")].map(
+        (el) => {
+          const { margin, padding, border, color, backgroundColor, fontSize } =
+            getComputedStyle(el);
+          return { margin, padding, border, color, backgroundColor, fontSize };
+        },
+      ),
+    );
+  };
+  const plain = await faces("");
+  expect(await faces(OWN_CODE_RULES)).toEqual(plain);
+  await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
+});
 
 test("a rewrite reads its deletions above its additions", async ({ page, serve }) => {
   const old = [

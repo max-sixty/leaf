@@ -229,6 +229,7 @@ lf-playground[controls="rail"] {
   }
   :where(fieldset:has(> button)) {
     align-items: center;
+    row-gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -303,7 +304,7 @@ lf-playground[controls="rail"] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--lf-sp-2);
+    gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
@@ -369,6 +370,12 @@ lf-playground[controls="rail"] {
     font: inherit;
     font-weight: 600;
   }
+}
+
+.lf-playground-said-with {
+  margin: var(--lf-sp-2) 0 0;
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
 }
 
 /* On paper, which has no button to press, they stand under the others. */

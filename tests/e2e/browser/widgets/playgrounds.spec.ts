@@ -624,6 +624,58 @@ test(
   },
 );
 
+// An iPhone scrolls the page, and undoes the settings' own scroll, to bring a field it
+// reads below the middle of the room over the keyboard there. No other engine does, so
+// this reads what the phone reads: where the field stands as it takes focus.
+test(
+  "a setting tapped on an iPhone stands where the phone moves nothing to show it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const rows = rep(9, (n) => `<label>Setting ${n} <input name="s${n}"></label>`);
+    const served = await serve(
+      leafPage(
+        "Settings",
+        `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
+<form>${rows}<footer><button>Send</button></footer></form>
+<p>The preview. <input id="try" aria-label="Try it"></p></lf-playground>`,
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 402, height: 714 },
+      screen: { width: 402, height: 874 },
+      hasTouch: true,
+      isMobile: browser.browserType().name() !== "firefox",
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { get: () => "iPhone" });
+      addEventListener("focusin", ({ target }) => {
+        const { top, height } = (target as Element).getBoundingClientRect();
+        (window as unknown as { __read: number }).__read = top + height / 2;
+      });
+    });
+    await openPage(page, served.url);
+    const tapped = async (selector: string) => {
+      const field = page.locator(`#many ${selector}`);
+      await field.scrollIntoViewIfNeeded();
+      await rendered(page);
+      const { y, height } = await boxOf(field);
+      await field.tap();
+      const read = await page.evaluate(
+        () => (window as unknown as { __read: number }).__read,
+      );
+      await rendered(page);
+      expect((await boxOf(field)).y).toBeCloseTo(y, 0);
+      return { stands: y + height / 2, read };
+    };
+    const setting = await tapped("[name=s4]");
+    expect(setting.stands).toBeGreaterThan(300);
+    expect(setting.read).toBeCloseTo(Math.floor(874 * 0.44) / 2, 0);
+    // The page can scroll to a field in its own flow.
+    const inPage = await tapped("#try");
+    expect(inPage.read).toBeCloseTo(inPage.stands, 0);
+  },
+);
+
 test("playground select keeps the same working configuration", async ({
   page,
   serve,
@@ -1244,6 +1296,60 @@ test("a sent form with one setting asked again keeps the rest", async ({
   await expect(send).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 });
+
+for (const drawn of ["boxes", "a list"])
+  test(`a new version picks what a script had disabled in ${drawn}`, async ({
+    page,
+    serve,
+  }) => {
+    const boxes = drawn === "boxes";
+    const source = (picked: string[], restated = "") => {
+      const options = ["walk", "kayak", "canyon"].map((outing) => {
+        const on = picked.includes(outing);
+        return boxes
+          ? `<label><input type="checkbox" name="outing" value="${outing}"${on ? " checked" : ""}> ${outing}</label>`
+          : `<option${on ? " selected" : ""}>${outing}</option>`;
+      });
+      const field = boxes
+        ? options.join("")
+        : `<label>Outings <select name="outing" multiple>${options.join("")}</select></label>`;
+      return leafPage(
+        "Outings",
+        `<h1>Outings</h1><lf-playground id="outings" label="Which two?"${restated}><form>${field}<button>Send</button></form><p id="count"></p></lf-playground>
+<script type="module">
+  const form = document.querySelector("#outings form");
+  const draw = () => {
+    const options = [...form.querySelectorAll("input, option")];
+    const picked = options.filter((option) => option.checked || option.selected);
+    for (const option of options)
+      option.disabled = picked.length > 1 && !picked.includes(option);
+    const count = document.getElementById("count");
+    const says = picked.map((option) => option.value).join() || "none";
+    if (count.textContent !== says) count.textContent = says;
+  };
+  form.addEventListener("input", draw);
+  draw();
+</script>`,
+      );
+    };
+    const served = await openLive(serve, page, source([]));
+    const option = (value: string) =>
+      page.locator(`#outings :is([value=${value}], option:text-is("${value}"))`);
+    if (boxes) {
+      await option("kayak").check();
+      await option("canyon").check();
+    } else await page.getByLabel("Outings").selectOption(["kayak", "canyon"]);
+    await expect(option("walk")).toHaveJSProperty("disabled", true);
+    await sending(page, "the outings", () => btn(page, "Send").click());
+
+    const next = source(["walk", "kayak"], " restated");
+    await publish(served, page, 2, next, "the canyon is shut");
+    for (let pass = 0; pass < 2; pass += 1) {
+      await expect(page.locator("#count")).toHaveText("walk,kayak");
+      await expect(option("canyon")).toHaveJSProperty("disabled", true);
+      await reloadReady(page);
+    }
+  });
 
 test("words sent while the next version waits do not come back", async ({
   page,

@@ -533,6 +533,48 @@ test("a change after one that wraps keeps its controls beside its words", async 
   }
 });
 
+// The usual course: the user comments on their words and the agent answers with a change
+// to them, so the comment's mark already has the seat the change's controls prefer.
+test("a press on a change that answered a comment lands", async ({ page, serve }) => {
+  const words =
+    "Obviously if nothing happens I will have to take it further, which I would rather not do as I am sure you would also rather I did not.";
+  const letter = (passage: string) =>
+    leafPage(
+      "letter",
+      `<h1 id="h">Letter</h1>
+<p id="ask">What I want is for a proper surveyor to come and look at that wall. ${passage}</p>
+<p id="close">I look forward to hearing from you.</p>`,
+      { head: "<style>main { max-width: 62rem } p { max-width: 38rem }</style>" },
+    ).replace("<body", '<body data-rail="none"');
+  const served = await serve(letter(words));
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    anchor: { element: "ask", quote: words },
+    text: "Too meek.",
+  });
+  await openPage(page, served.baseUrl);
+  await marginsLaidOut(page);
+  await served.publish(
+    2,
+    letter(
+      `<lf-suggestion id="sug-firm"><lf-old>${words}</lf-old><lf-new>If I have not heard by then I will take it further.</lf-new></lf-suggestion>`,
+    ),
+    "Firmer ending",
+  );
+  const accept = marginBtn(page, "sug-firm", "accept");
+  await expect(accept).toBeVisible();
+  await marginsLaidOut(page);
+  const stood = (await accept.boundingBox())!;
+  await page.mouse.move(stood.x + stood.width / 2, stood.y + stood.height / 2);
+  await page.mouse.down();
+  await expect(accept).toBeFocused();
+  await marginsLaidOut(page);
+  expect(await accept.boundingBox()).toEqual(stood);
+  await page.mouse.up();
+  await expect.poll(() => readDecisions(served)).toEqual([["sug-firm", "accept"]]);
+});
+
 test("a settled deletion keeps Undo on the containing passage", async ({
   page,
   serve,

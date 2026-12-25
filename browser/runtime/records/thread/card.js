@@ -160,7 +160,7 @@ const sourceAtom = Atom.family((key        ) =>
       reading: get(threadReadingAtom(key)),
       quote: get(quoteAtom(key)),
       // The question the user in a card standing apart from the words is in: the one
-      // the thread asks, else the one holding the place it is about (thread-keys.ts).
+      // the thread asks, else the open one holding the place it is about (thread-keys.ts).
       held: threadQuestion(get, record),
     };
   }).pipe(Atom.withEquality(sameFields)),

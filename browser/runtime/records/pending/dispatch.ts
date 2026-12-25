@@ -19,6 +19,7 @@ import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../questions/answer.js";
+import type { DraftPayload } from "../drafts.js";
 import type { Event, PendingCommand } from "../../../types/domain.js";
 import type {
   WidgetDescriptor,
@@ -47,7 +48,10 @@ export type WidgetCommand =
       detail?: Record<string, unknown>;
       attempt?: string;
       says?: string;
+      wrote?: Wrote;
     };
+/** The draft an action was sent from, as it stood. */
+export type Wrote = { ctx: string; text: string; payload?: DraftPayload };
 
 /** The user's newest act of `widget`'s `verb` that `beside` admits, of those the page
  *  draws (`shown`) and those in the active revision's view: a page showing an older
@@ -136,7 +140,7 @@ export function createCommandDispatch({
   withdraw,
 }: {
   send: ReturnType<typeof createSender>["send"];
-  named: (entry: DeliveryHandle, says: string) => void;
+  named: (entry: DeliveryHandle, facts: { says?: string; wrote?: Wrote }) => void;
   withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
 }) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
@@ -186,7 +190,8 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    if (command.says) named(entry, command.says);
+    const { says, wrote } = command;
+    if (says || wrote) named(entry, { ...(says && { says }), ...(wrote && { wrote }) });
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -202,6 +207,7 @@ export function createCommandDispatch({
       detail?: Record<string, unknown>;
       says?: string;
       attempt?: string;
+      wrote?: Wrote;
     },
   ) => {
     const descriptor = resolveActionDescriptor(identity);
@@ -212,6 +218,7 @@ export function createCommandDispatch({
       ...(action.detail && { detail: action.detail }),
       ...(action.says && { says: action.says }),
       ...(action.attempt && { attempt: action.attempt }),
+      ...(action.wrote && { wrote: action.wrote }),
     });
   };
   const takeBackWidgetAction = (

@@ -841,7 +841,7 @@ layout, waits too. Firefox 162 and WebKit do the same, though Firefox 159 kept
 rendering. So the page around it waits for a sample's work only while the sample's frame
 shows, except for the first height of a sample laid out as a block
 (`browser/runtime/host/sample.ts`), and `page check --render` brings each waiting frame
-into view (`render_probes.py`, `start_near_work`). Recheck with
+into view (`startNearWork` in `server/render/probes.ts`). Recheck with
 `test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_it`.
 
 ## Antigravity's built-in browser
@@ -892,7 +892,7 @@ Leaf's.
 Playwright turns off the back/forward cache in the browsers it launches, so
 `test_a_page_cache_round_trip_keeps_the_sample_connected` sends the page's lifecycle
 events itself and doesn't show that a browser keeps the page. When changing
-`CACHE_CONTROL` (`src/leaf/serving/http_security.py`) or a sample's lifetime, check a
+`CACHE_CONTROL` (`server/serving/delivery.ts`) or a sample's lifetime, check a
 real Back: launch full Chromium (`channel="chromium"`) without
 `--disable-back-forward-cache` and wait for Back's commit, since a restored page fires
 no `load`. Check Firefox in an installed copy, since Playwright's turns the cache off in

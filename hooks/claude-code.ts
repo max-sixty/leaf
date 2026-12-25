@@ -7,9 +7,9 @@
  * turn-end check's
  * and the one that writes the agent's progress message on a thread's waiting messages,
  * and spawn forks, such as the one that repairs a page's stale passages, and
- * completions on the session's model, such as a thread's title. Leaf's Python decides
+ * completions on the session's model, such as a thread's title. Leaf decides
  * each one and what its result means, as instructions the module runs and reports on
- * (`src/leaf/agents/instructions.py`, whose header holds that contract), so a change to
+ * (`server/agents/instructions.ts`, whose header holds that contract), so a change to
  * Leaf's forks needs no change here. The module adds what only it sees: the tool calls
  * the main thread is running (`running`), and the end of a main-loop turn
  * (`turnEnded`) and of a spawn fork (`spawnFork`). A subagent the session spawns runs
@@ -47,15 +47,16 @@
  * in the session's directory, where Claude Code would start it. The agent can remove
  * that directory under the session, as merging a worktree from inside it does, and a
  * process started there fails as if its launcher were missing, which would pause
- * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
- * The first hook or pages follower that fails (`hook` says how) pauses every launch
- * the module makes, until the user retries with `/reload-plugins`, which raises
- * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
- * or the session ends: its diagnostic goes to the transcript (`pause`) and the
- * band says Leaf paused. A report of an instruction that fails is that
- * instruction's own failure (`instructions.py`) and pauses nothing, and a manual `leaf`
- * command still runs. The background watch runs only while the module delivers, since
- * otherwise nothing would hand over what it wakes for (`background-watch.ts`).
+ * Leaf. Leaf reads the session's directory from the payload instead
+ * (`server/agents/hooks.ts`). The first hook or pages follower that fails (`hook` says
+ * how) pauses every launch the module makes, until the user retries with
+ * `/reload-plugins`, which raises `command.run` even where Claude Code keeps the same
+ * module (measured at 2.1.332), or the session ends: its diagnostic goes to the
+ * transcript (`pause`) and the band says Leaf paused. A report of an instruction that
+ * fails is that instruction's own failure (`server/agents/instructions.ts`) and pauses
+ * nothing, and a manual `leaf` command still runs. The background watch runs only while
+ * the module delivers, since otherwise nothing would hand over what it wakes for
+ * (`background-watch.ts`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
@@ -75,16 +76,16 @@
  * (measured at 2.1.335). Claude Code neither tells the main thread of an agent a
  * plugin spawned nor wakes it as the agent ends, in an interactive session as under
  * `claude -p` (measured at 2.1.334, and for a spawn fork at 2.1.335), so Leaf tells
- * the agent what its fork did (`instructions.py`). A reload of the module while a spawn fork runs
- * forgets it: the fork runs on, and its answer reaches no one, as a light fork's in
- * flight doesn't.
+ * the agent what its fork did (`server/agents/instructions.ts`). A reload of the module
+ * while a spawn fork runs forgets it: the fork runs on, and its answer reaches no one,
+ * as a light fork's in flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` it runs (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
  * pages follower, and raises session.start on a new instance from that copy. In an
  * interactive session that loads a checkout in place (`--plugin-dir`), a save that
  * changes this module's code does the same within seconds, with no reload. A change
- * to any other file, Leaf's Python included, leaves the instance and its follower
+ * to any other file, Leaf's server included, leaves the instance and its follower
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
  * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
@@ -190,7 +191,7 @@
  * --if-claimed --pages`) prints that list, with the instructions Leaf has for the
  * module, whenever either changes, and exits once the session holds no page;
  * `--if-claimed` returns immediately in a session holding none. It is also the
- * session's forks lane (`src/leaf/agents/forks.py`), listing a line fork for each thread
+ * session's forks lane (`server/agents/forks.ts`), listing a line fork for each thread
  * message as it is admitted. The session takes a page only through a `leaf`
  * command, so the
  * module starts the follower as the session starts, after each Bash call that
@@ -226,8 +227,9 @@ let remote: boolean | undefined;
 
 // The summary `hooks.json` gives the background watch's wake, which Claude Code
 // draws as a task notification's row, and the words that open the nudge Leaf sends
-// through session messaging (`harnesses/base.py`, `NUDGE_OPENING`). A module can import neither
-// home, so its test draws both rows from them (test_interact_claude_code_module.py).
+// through session messaging (`NUDGE_OPENING` in `server/agents/harnesses/types.ts`). A
+// module can import neither home, so its test draws both rows from them
+// (test_interact_claude_code_module.py).
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 
@@ -244,10 +246,10 @@ type Leaf = {
   activity: ServedCompactActivity;
 };
 
-// An instruction Leaf gives the module (`src/leaf/agents/instructions.py`, whose header holds the
-// contract): its id, unique among the session's; what to run (`do`); the basis the
-// module hands back untouched with each report of it; and the `request` the module
-// passes as it stands to the call `do` names.
+// An instruction Leaf gives the module (`server/agents/instructions.ts`, whose header
+// holds the contract): its id, unique among the session's; what to run (`do`); the
+// basis the module hands back untouched with each report of it; and the `request` the
+// module passes as it stands to the call `do` names.
 type Instruction = { id: string; do: string; basis: unknown; request?: unknown };
 
 // What a light fork takes, as Claude Code declares it, and what Leaf gives a spawn
@@ -266,10 +268,10 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
-// (`activity.py`), in Claude Code's theme: the tone the page's floating panel paints
-// the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), warning
-// when the agent is away or updates wait on an unheld page (`reclaim`), and muted
-// otherwise where no session holds the page.
+// (server/records/activity.ts), in Claude Code's theme: the tone the page's floating
+// panel paints the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in
+// state/activity-words.js), warning when the agent is away or updates wait on an unheld
+// page (`reclaim`), and muted otherwise where no session holds the page.
 function toneOf({ presence, state, intervention }: Leaf["activity"]) {
   if (state === "running") return "suggestion";
   if (presence === "here") return state === "stalled" ? "warning" : "success";
@@ -390,9 +392,9 @@ function exited(code: number | null, stderr: string) {
   return text ? `exited with code ${code}: ${text}` : `exited with code ${code}`;
 }
 
-// How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_S` in
-// `harnesses/base.py`, which a test holds this to), and `leaf session-end`'s, within
-// the short bound Claude Code gives the session's end.
+// How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_SECONDS` in
+// `server/agents/harnesses/types.ts`), and `leaf session-end`'s, within the short bound
+// Claude Code gives the session's end.
 const HOOK_TIMEOUT_MS = 20_000;
 const SESSION_END_TIMEOUT_MS = 3_000;
 
@@ -720,7 +722,7 @@ async function carry(
 /** Run `instruction`, report what it came to, and carry what Leaf answers with, whose
  * line goes to the debug log, since the user meets none of this but as the agent's.
  * Where Leaf's step fails, the module reports the instruction once more as failed,
- * marked as Leaf's own failure (`instructions.py`). */
+ * marked as Leaf's own failure (`server/agents/instructions.ts`). */
 async function runInstruction(
   $: EngineInterface,
   session: string,
@@ -753,7 +755,8 @@ async function runInstruction(
   await carry($, session, answer?.do);
 }
 
-/** What running `instruction` came to, as its report gives it (`instructions.py`). */
+/** What running `instruction` came to, as its report gives it
+ * (`server/agents/instructions.ts`). */
 async function perform(
   $: EngineInterface,
   instruction: Instruction,
@@ -791,9 +794,9 @@ let endedAgain = false;
 
 /** Tell Leaf that a main-loop turn the model answered has ended, and carry what it
  * answers with, such as the fork its turn-end check asks of the conversation
- * (`src/leaf/agents/turn_end_check.py`, whose header says what it writes and why). It runs off the
- * turn's path, one at a time, and a turn that ends while one runs reports once more
- * after it. */
+ * (`server/agents/turn-end-check.ts`, whose header says what it writes and why). It
+ * runs off the turn's path, one at a time, and a turn that ends while one runs reports
+ * once more after it. */
 async function turnEnded($: EngineInterface, session: string) {
   if (endReported) {
     endedAgain = true;
@@ -846,8 +849,8 @@ const running = new Map<string, { tool: string; input: Record<string, string> }>
 const NAMED = ["command", "description", "file_path", "pattern", "url", "prompt"];
 
 /** Make the completion `request`, as Leaf wrote it, on the session's own model client
- * (`src/leaf/agents/completions.py`, whose header says how the request reaches the module),
- * and what it came to: the text or why there is none, with its usage. */
+ * (`server/agents/completions.ts`, whose header says how the request reaches the
+ * module), and what it came to: the text or why there is none, with its usage. */
 async function complete(
   $: EngineInterface,
   request: ModelCompleteRequest,
@@ -940,7 +943,7 @@ export const register: Register = (on, options) => {
     },
     async ($, e, next) => {
       // Leaf's PreToolUse hook, before the command: where the session holds no page,
-      // it opens the turn a claim the command makes joins (`hooks.py`).
+      // it opens the turn a claim the command makes joins (`server/agents/hooks.ts`).
       const payload = await payloadOf($, "PreToolUse");
       await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
       ranLeaf ||= e.agentId === undefined;

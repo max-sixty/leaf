@@ -3,7 +3,7 @@
  * names, and below package overrides, semantic state and the page's unlayered sheet. A
  * Layout resets what the base sets on the boxes it arranges; a page adjusts it with
  * ordinary unlayered rules; nothing reads a Layout back. Appended after every package
- * (layer.py, composed_sheets). */
+ * (`composeLayerSheets` in server/source/layer-sheets.ts). */
 /* `--lf-full-height: 1`: this box's children have a definite height to fill. It does
  * not inherit, so a style query holds only for a child of a box that says so; a widget
  * that fills the height passes it to its own parts (`--lf-full-height: inherit`). */
@@ -15,18 +15,19 @@
   /* Each page Layout owns its page's geometry, the body's included; a page with no
    * Layout keeps the browser's margin. A Layout's body drops its margin and, but for a
    * block sample's (base.css), fills the window's height. Body
-   * rules key on the root's `data-lf-layout` (revision_delivery.py), since the body is
-   * styled before the parser reaches `main`. Every page Layout sets the text measure
-   * (`--lf-measure`, read by base.css), so prose stays readable in wide panes and tabs
-   * without narrowing wide exhibits. The column is a document: it also allocates each
-   * block's declared room (`data-lf-space`, gated by `--lf-allocates-space`
-   * below). A workspace ignores `data-lf-space` so wide blocks fill their region.
-   * A document ends at its last line, as a web page does. So where the window shows
-   * that line, a block that shrinks, such as a closing disclosure, moves what stands
-   * above it down, since the browser scrolls no further than the page's end. A deck
-   * holds its tallest card's height for that reason (lf-deck.js). Rejected, by the user's choice: room below the last line for
-   * it to rise to the window's head, as an editor's does, which held those blocks
-   * still but left most of a window blank below every page.
+   * rules key on the root's `data-lf-layout` (server/serving/delivery.ts), since the
+   * body is styled before the parser reaches `main`. Every page Layout sets the text
+   * measure (`--lf-measure`, read by base.css), so prose stays readable in wide panes
+   * and tabs without narrowing wide exhibits. The column is a document: it also
+   * allocates each block's declared room (`data-lf-space`, gated by
+   * `--lf-allocates-space` below). A workspace ignores `data-lf-space` so wide blocks
+   * fill their region. A document ends at its last line, as a web page does. So where
+   * the window shows that line, a block that shrinks, such as a closing disclosure,
+   * moves what stands above it down, since the browser scrolls no further than the
+   * page's end. A deck holds its tallest card's height for that reason (lf-deck.js).
+   * Rejected, by the user's choice: room below the last line for it to rise to the
+   * window's head, as an editor's does, which held those blocks still but left most of
+   * a window blank below every page.
    */
   html[data-lf-layout] body {
     margin: 0;

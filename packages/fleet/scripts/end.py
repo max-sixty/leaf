@@ -9,8 +9,8 @@ detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying w
 did and how the conversation comes back, or with `error`, exiting 1.
 
 Each harness's end keeps the conversation. Leaf must also read it as the session's end
-(`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing the session as
-live:
+(`ownerLives` in `server/agents/harnesses/index.ts`), or Fleet goes on showing the
+session as live:
 
 - **Claude Code**: `claude rm` for a background job, which also deletes a worktree Claude
   Code made for the job. Where it refuses, as it does while that worktree holds unpushed

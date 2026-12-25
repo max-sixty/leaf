@@ -996,6 +996,12 @@ const threadSummaries = (
   }));
 };
 
+/**
+ * The summaries in force in each thread, by thread id. An edit leaves a summary over it
+ * standing. The maintainer chose to tell the agent of such an edit instead, because
+ * only the agent can judge whether the summary still holds (`skills/leaf/SOUL.md`, "Let
+ * the agent decide").
+ */
 export const activeSummaries = (
   events: ReadonlyArray<EventRecord>,
   threads: ReadonlyMap<string, FoldedThread>,

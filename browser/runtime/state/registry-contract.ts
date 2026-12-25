@@ -1,7 +1,7 @@
 /* Registry-declared widget commands as the browser reads them. Composition stamps each
-   verb's writer and admitted definition into `$states` (Python's
-   `registry.contract.stamp_states`), so this module derives neither: it finds a verb's
-   stamped state and compares a recorded definition with it. */
+   verb's writer and admitted definition into `$states`
+   (`stampDerivedStates` in server/source/registry.ts), so this module derives neither:
+   it finds a verb's stamped state and compares a recorded definition with it. */
 import { VERB_WRITERS, WIDGET_NAME } from "./kernel-facts.js";
 
 /** One verb's state as composition stamps it (`registry.contract.stamp_states`). */
@@ -68,6 +68,6 @@ export function sameStateDefinition(recorded: unknown, current: unknown): boolea
   );
 }
 
-// Registry keys share `$names.widget` with Python. Exact custom-element names
+// Registry keys share `$names.widget` with the server. Exact custom-element names
 // declare widgets; CSS selectors (including lf-options.selected) declare idioms.
 export const isElementName = (name: string) => WIDGET_NAME.test(name);

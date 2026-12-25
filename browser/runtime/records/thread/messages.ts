@@ -386,11 +386,12 @@ export const threadName = (thread: {
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
-// thread (thread_titles.py), so one comes while a session holds the page's claim and
-// the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
-// the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
+// thread (server/agents/thread-titles.ts), so one comes while a session holds the
+// page's claim and the agent owes the thread work. A turn that ended, stalled or was
+// never picked up sends none, and none reaches a tab that can't reach the server. On a
+// page nobody has claimed only an agent's reply names the thread, and the page can't
+// tell whether an agent hears it, so the thread goes by its opening words, and the head
+// line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
   get: AtomRead,
   thread: Parameters<typeof threadName>[0] & {

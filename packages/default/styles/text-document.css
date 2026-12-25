@@ -342,8 +342,9 @@ lf-text-document[preview]
   color-scheme: var(--lf-code-scheme, inherit);
   background: var(--lf-pre-bg);
 }
-/* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in `layer.py`), so
-   it wears Leaf's code and prose faces whatever theme the page takes. */
+/* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in
+   server/source/layer-sheets.ts), so it wears Leaf's code and prose faces whatever
+   theme the page takes. */
 lf-text-document div.lf-text-document-preview {
   --lf-block-frame: 1;
   padding: var(--lf-sp-4);

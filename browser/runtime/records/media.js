@@ -149,9 +149,9 @@ import {
 
 
 // Page media is whatever a reference names under this directory. The name a file there
-// takes is the server's (Python's `schema.MEDIA_DIGEST`), which answers no other, so the
-// browser reads a reference by its directory, as Python's own readings do, and leaves the
-// name to the server.
+// takes is the server's (`MEDIA_DIGEST` in server/source/urls.ts), which answers no
+// other, so the browser reads a reference by its directory, as the server's own
+// readings do, and leaves the name to the server.
 const CANONICAL_MEDIA_ROOT = "/media/";
 export const ATTACHED_IMAGE_ALT = "Attached image";
 const DEFAULT_IMAGE_ALT = "Image";

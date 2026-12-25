@@ -23,9 +23,9 @@
    - `draft-resume.ts`: Resume writing (`g i`, `resumeDraft`, `showDraft`) and
      orphaned-draft relocation (`moveToPage`).
 
-   The page's server keeps each draft (`src/leaf/serving/drafts.py`), because the words must
-   survive reload, revision navigation, closing the tab where they were typed, and the
-   user moving to another tab or device. This document holds its copy of each
+   The page's server keeps each draft (`server/serving/drafts.ts`), because the words
+   must survive reload, revision navigation, closing the tab where they were typed, and
+   the user moving to another tab or device. This document holds its copy of each
    (`draftCache`), which every box here reads and writes at once, and the copy goes on
    to the server behind the keystroke (`writeDraft`). Words a write didn't land, as
    while the server is out of reach, go again whenever the page's news arrives and at
@@ -42,9 +42,9 @@
    them, a notice says they weren't sent (`tellUnsent`).
 
    The server's store names itself, and within one store nothing this document heard
-   goes back (`drafts.py`). A store that replaced the one this document heard from, as a
-   new leaf.page release starts one, gets this document's words: alone where it holds
-   nothing for their draft, and beside the words it holds there otherwise
+   goes back (server/serving/drafts.ts). A store that replaced the one this document
+   heard from, as a new leaf.page release starts one, gets this document's words: alone
+   where it holds nothing for their draft, and beside the words it holds there otherwise
    (`hearReading`).
    On leaf.page the first write starts the visitor's private page. An exported page
    has no server, so its drafts last as long as its tab. No failed write disables the
@@ -76,13 +76,14 @@
    may have taken one whose answer was lost. Those whose words are done with
    (`unanswered`) the server then refuses if they reach it later, as after its computer
    slept. The server takes the write only over one it names or over none, and answers with
-   what it holds (`drafts.py`), so words another tab or device wrote in the meantime come
-   back in its place. Nothing says the user no longer wants this document's words since
-   then (SOUL.md, "Leaf drops words the user typed only when it knows they no longer want
-   them"), so the draft becomes both, in one generation written over the other's
-   (`adopt`). Words written apart are rare, and the maintainer asked for the simplest rule
-   that loses none: a three-way text merge would need every copy to keep the text it
-   started from, and still leave conflicting edits for the user to sort.
+   what it holds (server/serving/drafts.ts), so words another tab or device wrote in the
+   meantime come back in its place. Nothing says the user no longer wants this
+   document's words since then (SOUL.md, "Leaf drops words the user typed only when it
+   knows they no longer want them"), so the draft becomes both, in one generation
+   written over the other's (`adopt`). Words written apart are rare, and the maintainer
+   asked for the simplest rule that loses none: a three-way text merge would need every
+   copy to keep the text it started from, and still leave conflicting edits for the user
+   to sort.
 
    A comment's drawing can change without a word changing. A pending edit remembers
    the drawing it started from so typing beside it neither restores an erased drawing
@@ -97,12 +98,12 @@
    again, since they are newer than anything sent. The
    log answers which generations were sent, so the server settles one at its first
    reading after the event, which every tab hears in its news, and turns a write
-   of it that arrives later into its settlement (`drafts.py`).
+   of it that arrives later into its settlement (server/serving/drafts.ts).
 
    Settlement is generation-specific. `activeDraftRecord` filters settled records and
    the generation this document is sending. The server never hands this document a
-   generation the log admitted (`drafts.py`), so nothing here asks the log whether
-   words were sent.
+   generation the log admitted (server/serving/drafts.ts), so nothing here asks the log
+   whether words were sent.
 
    The anchored comment box keys drafts by anchor, not by one global slot. Its
    record carries the anchor, mode, drawing and last-touch time. Different passages may

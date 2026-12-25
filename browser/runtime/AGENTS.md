@@ -97,17 +97,17 @@ change that creates an owner adds its row.
 
 ### Facts both runtimes know
 
-A fact Python and the browser both use has one home. One runtime owns it and sends it to
-the other as data, as the server sends its state in `/api/state`, whose type the build
-generates from `../../server/serving/state.schema.json`; or the kernel
+A fact the server and the browser both use has one home. One runtime owns it and sends
+it to the other as data, as the server sends its state in `/api/state`, whose type the
+build generates from `../../server/serving/state.schema.json`; or the kernel
 registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`). An
 algorithm both runtimes run shares a case file (`tests/*_cases.json`). A parity fixture,
 or a test that scans one language's source for the other's names, is the last resort.
 
 ## Startup and presentation
 
-Code outside the page waits on `pageReadiness`, through `wait_until_ready` in
-Python, rather than combining the readiness stamps itself.
+Code outside the page waits on `pageReadiness`, through `waitUntilReady`
+(`server/render/probes.ts`), rather than combining the readiness stamps itself.
 
 ## Working on the runtime
 

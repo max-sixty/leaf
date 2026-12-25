@@ -50,7 +50,7 @@
  *   would need a holder for each thread, a time limit and a wake, only to fix the order
  *   of the two.
  * - The prompt carries the whole thread, where a delivery to the session cuts a long
- *   one , because the fork can't read the rest and the conversation it inherits may
+ *   one, because the fork can't read the rest and the conversation it inherits may
  *   have lost it to a compaction.
  *
  * `leaf-dev eval run 'line-fork*' --harness claude-code --base` scores a change to the

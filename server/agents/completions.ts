@@ -1,9 +1,20 @@
 /**
- * Stateless model completion relay between page servers and a session's hooks
- * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`).
+ * Model completions a page server asks of a session's hooks module
+ * (`hooks/claude-code.ts`) or extension (`hooks/pi.ts`), which makes the call on the
+ * session's own model client and credentials.
  *
- * Uses `COMPLETION` (`@43`, mode `0o600`), `FileLock` on `completions.lock`,
- * and `Schedule.spaced("50 millis")`.
+ * A page server can't reach the module or extension directly, so a request travels as a
+ * record among the session's files (`COMPLETION`):
+ *
+ * 1. The page server writes the record and waits for a reply in it (`ask`).
+ * 2. The session's pages follower (`cmdPages` in `hooks.ts`) reads the record and lists
+ *    it as an instruction (`listed`, `instructions.ts`).
+ * 3. The module or extension makes the call and reports to `leaf hook --fork`, which
+ *    writes the reply into the record (`replied`).
+ *
+ * A page server that stops waiting removes its record, so a late reply finds none and
+ * is dropped. Both sides hold the session's completions lock, so a late reply can't
+ * write the record back.
  */
 import {
   Context,

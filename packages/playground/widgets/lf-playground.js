@@ -894,8 +894,8 @@ const Form = Mount.makeStream(
 const attrOf = (node               , name        ) =>
   (node.attrs[name] ?? "").toLowerCase();
 
-// A button that sends its form, as HTML decides it and as `structure.py` reads it for the
-// server (`_sends`).
+// A button that sends its form, as HTML decides it and as the server reads it
+// (`sendsForm` in server/source/html.ts).
 const sends = (node               , form               )          => {
   const type = attrOf(node, "type");
   const invokes = "commandfor" in node.attrs || "command" in node.attrs;

@@ -27,10 +27,11 @@
  * reads the page again once the root has drawn the revision, and its marks stand until
  * the new reading replaces them.
  *
- * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
- * selection, page declarations, module graph and script elements permit an in-place
- * revision, which Leaf's root draws; changed executable inputs require a fresh document.
- * Prose, styles, and media can change without reloading.
+ * Executable identity (`executableIdentity` in server/source/revisions.ts) selects the
+ * install. An unchanged package selection, page declarations, module graph and script
+ * elements permit an in-place revision, which Leaf's root draws; changed executable
+ * inputs require a fresh document. Prose, styles, and media can change without
+ * reloading.
  *
  * A revision waits while the user moves the pointer or presses (`handsUnderWay`), which
  * the panel says nothing of since the wait ends by itself, and while they are
@@ -1099,10 +1100,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         // failed to load, which is reported; the commit's own render then lights the
         // chip as the way to try again. A new package selection arrives here as a
         // revision whose executable changed, since the server answers this tab in its
-        // revision's layer (http.py, `_named_layer`). Where a package of that layer was
-        // installed or copied anew, this page can't read the answer, and the probe of
-        // the document source has it reload (transport/server-client.js,
-        // `sourceMovedOn`).
+        // revision's layer (`resolveNamedLayer` in server/serving/page-server.ts).
+        // Where a package of that layer was installed or copied anew, this page can't
+        // read the answer, and the probe of the document source has it reload
+        // (transport/server-client.js, `sourceMovedOn`).
         // Whether the move happens now is asked at the commit: an unresolved delivery
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading

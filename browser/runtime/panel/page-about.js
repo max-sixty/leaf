@@ -179,7 +179,7 @@ registerPageControl({
 
 // The Leaf serving this page, which supplies its runtime and composes its layer. It can be
 // older than the one now installed, since a server keeps the code it started with
-// (`layer.payload_provenance`, `runtime_selection.py`).
+// (`payloadProvenance` in server/source/layer.ts).
 registerPageControl({
   key: "leaf",
   rank: PAGE_CONTROL_RANK.leaf,

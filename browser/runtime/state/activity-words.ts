@@ -46,10 +46,10 @@ type Status = {
   addsParts?: Said[];
 };
 
-// The Leaf icon's tone for where the agent's side stands (`activity.py`): at work (including
-// while held by a dialog in its own window); there with nothing stalled; stalled,
-// between turns, or unheld with an update unanswered; and no tone where no session
-// holds the page otherwise.
+// The Leaf icon's tone for where the agent's side stands (server/records/activity.ts):
+// at work (including while held by a dialog in its own window); there with nothing
+// stalled; stalled, between turns, or unheld with an update unanswered; and no tone
+// where no session holds the page otherwise.
 const toneOf = ({
   presence,
   state,
@@ -80,7 +80,8 @@ const WORK_WORDS: Record<ServedWorkKind, (agent: string) => Said> = {
 //   already sets to that ending.
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it there, since nothing on the page does.
-// - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
+// - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
+//   `""` when none.
 //   It gives no number, since the server counts the answers owed, and one answer can
 //   serve several updates.
 function activityFacts(
@@ -224,9 +225,9 @@ function statusWords({
       ],
     ];
   // Away is only worth a nudge once an update's task is stranded, which makes the
-  // page's next move the user's (`activity.py`): the session's next turn picks up
-  // whatever it finds, and Leaf messages a harness it can reach once it has seen the
-  // turn end.
+  // page's next move the user's (server/records/activity.ts): the session's next turn
+  // picks up whatever it finds, and Leaf messages a harness it can reach once it has
+  // seen the turn end.
   return nudge
     ? [
         `Not answering — comment again or ask in ${agent}`,
@@ -438,8 +439,8 @@ function workListKinds(items: readonly WorkListItem[]) {
     const count = counted(size, nouns[0], nouns[1]);
     if (nouns !== TASK) return [leafSays(count)];
     // A task the agent opened itself outlasts the turns and the thread that opened it
-    // (`tasks.py`), so each open one is named, including one on a thread the user has
-    // resolved.
+    // (server/records/tasks-workflows.ts), so each open one is named, including one on
+    // a thread the user has resolved.
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }

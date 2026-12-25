@@ -2,22 +2,22 @@
    page's error channel to the agent.
 
    A document speaks the identity of the layer it was served under, and runs
-   the runtime of the Leaf that served it (`runtime_selection.py`), both of which its
+   the runtime of the Leaf that served it (server/serving/runtime.ts), both of which its
    server names in the document (`DELIVERY`). `admitResponse` observes the session
    metadata of every answer from the page's server and checks every successful payload
    against the document's layer, runtime and website release, including a freshness
    token whose body has not changed: a server restarted under another runtime serves
    state this code may not read. What a foreign answer says of the page's state, its data
    or another tab's draft is refused. A file under a revision's assets path is no such
-   answer: the path is named by the file's bytes (`http_assets.py`, `assets_path`), so the
-   browser keeps the file for a year, across leaf.page deploys that leave those bytes
-   alone, with the headers of the release it cached it from. Only leaf.page's
-   edge names a release (`worker/src/index.ts`), so another release means the edge has
-   moved on and has a newer document to give. Whether a foreign layer or runtime reloads
-   the page is the document source's to answer, through the same probe startup recovery
-   uses, because only a source that has moved on has a different document to give and a
-   page that reloads without one never stops. A forced
-   delivery reload waits while the user types or presses, or has only just
+   answer: the path is named by the file's bytes (`executing` in
+   server/serving/runtime.ts), so the browser keeps the file for a year, across
+   leaf.page deploys that leave those bytes alone, with the headers of the release it
+   cached it from. Only leaf.page's edge names a release (`worker/src/index.ts`), so
+   another release means the edge has moved on and has a newer document to give. Whether
+   a foreign layer or runtime reloads the page is the document source's to answer,
+   through the same probe startup recovery uses, because only a source that has moved on
+   has a different document to give and a page that reloads without one never stops. A
+   forced delivery reload waits while the user types or presses, or has only just
    stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
@@ -117,13 +117,14 @@ import { executeHttp } from "./http.js";
 
 
 // A state request names what the tab holds, and the answer leaves that out for its
-// reader to restore from the same holding (http.py, `sent`). An answer to a request
-// naming the reading the tab adopted, by its `browser.basis.key`, may carry only the
-// changes since that reading, each data source that changed among them, and the
-// events logged after it (`served_state/tail.py`). A whole answer at the data version
-// the tab names leaves out its sources, since data moves only when an agent sets it.
-// A newer reading can be adopted while a request is out, so its reader captures the
-// holding before asking and completes the answer from that.
+// reader to restore from the same holding (`Leaf-Held-Basis`,
+// server/serving/page-source.ts). An answer to a request naming the reading the tab
+// adopted, by its `browser.basis.key`, may carry only the changes since that reading,
+// each data source that changed among them, and the events logged after it
+// (server/serving/tail.ts). A whole answer at the data version the tab names leaves out
+// its sources, since data moves only when an agent sets it. A newer reading can be
+// adopted while a request is out, so its reader captures the holding before asking and
+// completes the answer from that.
 export const heldReading = ()       => ({ data: runtime.data, state: runtime.state });
 export const heldHeaders = ({ data, state }      ) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
@@ -135,7 +136,7 @@ export const heldHeaders = ({ data, state }      ) => ({
 
 // The list a change names, from the held one: the items it sent and those it changed in
 // their places, those it moved or added after the item it pairs each with, in the
-// list's order, and the rest where they were (`served_state/tail.py`). A changed item
+// list's order, and the rest where they were (server/serving/tail.ts). A changed item
 // is the held one with its own changes applied, so what they leave alone in it, such
 // as each message of a thread one reply joined, keeps its identity too.
 function changedList(

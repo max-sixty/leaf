@@ -25,16 +25,16 @@
    What reaches past it on purpose: tokens, on `:root` or on one of the chrome's public
    parts (`[part~="panel"]`), since custom properties are outside `all`; a page rule
    scoped to a widget (`#triage button`); a package's layered sheet for its own widgets;
-   and a package's chrome.css, which outweighs the chrome's own rules (`chrome_restyle`
-   in layer.py). What reaches past it by accident: a page's state face on a bare element
-   (`button:hover`), a container-scoped element rule (`.toolbar button`), an `!important`
-   declaration, a rule aimed at a pseudo-element (`button::after`), and a rule in one of
-   the page's cascade layers other than `reset` and `base`, which outranks the layered
-   faces Leaf's controls wear. An id's weight on this rule and the chrome's own would
-   stop the first two, but a page would then need an id to restyle a control on purpose.
-   A shadow root would stop them all and leave the page only tokens and named parts, but
-   no engine yet lets a shadow tree's own styles name a document `anchor-name`
-   (interop#1351), which each anchored box needs.
+   and a package's chrome.css, which outweighs the chrome's own rules
+   (`restyleChromeCss` in server/source/css.ts). What reaches past it by accident: a
+   page's state face on a bare element (`button:hover`), a container-scoped element rule
+   (`.toolbar button`), an `!important` declaration, a rule aimed at a pseudo-element
+   (`button::after`), and a rule in one of the page's cascade layers other than `reset`
+   and `base`, which outranks the layered faces Leaf's controls wear. An id's weight on
+   this rule and the chrome's own would stop the first two, but a page would then need
+   an id to restyle a control on purpose. A shadow root would stop them all and leave
+   the page only tokens and named parts, but no engine yet lets a shadow tree's own
+   styles name a document `anchor-name` (interop#1351), which each anchored box needs.
 
    A style the runtime puts on what Leaf draws, such as a dependency's, goes in `lf-base`
    (`inBaseLayer`) so the guard rolls back to it rather than past it. The guard stands

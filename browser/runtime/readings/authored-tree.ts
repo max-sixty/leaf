@@ -92,7 +92,7 @@ export const SourceNodes = strictRef<readonly SourceNode[]>(
 const NO_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 const EMPTY_MARKS: Readonly<Record<string, string>> = Object.freeze({});
 
-// HTML standard JavaScript MIME types (matching Python `structure.JAVASCRIPT_TYPES`).
+// HTML standard JavaScript MIME types (as `JAVASCRIPT_TYPES` in server/source/html.ts).
 const JAVASCRIPT_TYPES = new Set([
   "",
   "application/ecmascript",
@@ -569,8 +569,8 @@ const attachDeclared = (host: Element, spec: Omit<DeclaredShadowSpec, "markup">)
  *  element and updates it on revision changes without leaving a stray `<template>` in
  *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
  *  and typed words inside it as it does elsewhere on the page. Delivery opens the page's
- *  declared roots before the browser parses them (src/leaf/serving/revision_delivery.py,
- *  `rebase_document`); a thread message's roots are opened only here. */
+ *  declared roots before the browser parses them (server/serving/delivery.ts); a thread
+ *  message's roots are opened only here. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
   {

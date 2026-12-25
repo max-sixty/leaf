@@ -296,8 +296,8 @@ html[data-lf-layout] {
  * then. A Layout makes `body` the container its queries measure (layouts.css), which
  * keeps `body`'s overflow there whatever the root states, so the reading column's root
  * can keep a scrollbar, which stops a later height change from recentering the page. A
- * served page's delivery marks it live on its root (`page_delivery` in
- * src/leaf/serving/http_assets.py); an export draws no chrome, and paper has no fixed
+ * served page's delivery marks it live on its root (`pageDelivery` in
+ * server/serving/delivery.ts); an export draws no chrome, and paper has no fixed
  * chrome. */
 @media screen {
   html[data-lf-live] {

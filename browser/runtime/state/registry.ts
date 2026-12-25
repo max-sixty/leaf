@@ -22,7 +22,7 @@ export const registry = runtime.registry;
 
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
 // selectors. Only exact names are widget declarations; `lf-options.selected` is
-// an idiom selector, by the `$names.widget` grammar Python reads too. Every widget
+// an idiom selector, by the `$names.widget` grammar the server reads too. Every widget
 // traversal goes through this owner rather than treating all vocabulary as widgets.
 // The vocabulary's size is the layer's, not the page's, so each reading of it is
 // made where it is asked.
@@ -109,12 +109,12 @@ export type InputDeclaration = NonNullable<WidgetDeclaration["inputs"]>[string];
 
 /** The data one declared input of an element reads: the page source or the widget its
  *  authored attributes bind it to (`source` names the attribute holding a page source's
- *  id, and `reference` the one holding a widget's, as Python's `schema.INPUT_BINDINGS`
- *  does), its contract, and, for an input `Seat` delivers as a prop, the place in that
- *  value the widget's module selects from them (`select`, `[]` for the whole value); or
- *  null where markup binds it to nothing. Delivery and readiness (`host/data.ts`) and
- *  revision matching (`records/source-revision.ts`, `drawnAnew`) both read this one
- *  answer. */
+ *  id, and `reference` the one holding a widget's, as `INPUT_BINDINGS` in
+ *  server/source/registry.ts does), its contract, and, for an input `Seat` delivers as
+ *  a prop, the place in that value the widget's module selects from them (`select`,
+ *  `[]` for the whole value); or null where markup binds it to nothing. Delivery and
+ *  readiness (`host/data.ts`) and revision matching (`records/source-revision.ts`,
+ *  `drawnAnew`) both read this one answer. */
 export type InputBinding = Readonly<{
   source: string | null;
   widget: string | null;
@@ -138,8 +138,8 @@ export const inputBinding = (
 // How a tag is decided, or null where no verb decides it: `verb`, the verb (`verbs`)
 // whose detail `outcome` is the decision, and `retires`, each outcome's member
 // tags that leave the page under it (`retired-when`). Composition stamps it into
-// the vocabulary as `$decisions` (Python's `registry.contract.stamp_decisions`), so
-// nothing here re-derives it.
+// the vocabulary as `$decisions` (`stampDerivedStates` in server/source/registry.ts),
+// so nothing here re-derives it.
 export const decisionFor = (tag: string): Decision | null =>
   registry.$decisions?.[tag] ?? null;
 
@@ -206,14 +206,14 @@ export const tagsDeclaring = (
     .map(([tag]) => tag);
 
 // Whether a module upgrades a tag. Composition derives `$modules` from the files it
-// composes (Python's `registry.contract.MODULES`): a module at `widgets/<tag>.js` is
+// composes (`MODULES` in server/source/registry.ts): a module at `widgets/<tag>.js` is
 // what makes a tag an upgraded widget, and no declaration says so.
 export const upgrades = (tag: string): boolean =>
   Object.hasOwn(registry.$modules ?? {}, tag);
 
 // The `content` values whose body is one `<pre>` holding text: in the notation the
 // element's module reads (`data`), or in Markdown, which Leaf reads (`markdown`).
-// Python asks `registry.contract.body_is_data`.
+// The server asks `bodyIsData` in server/source/registry.ts.
 export const DATA_CONTENT: readonly WidgetDeclaration["content"][] = [
   "data",
   "markdown",
@@ -258,8 +258,8 @@ export const holdsForAttrs = (
 // `{when: {attribute: [values]}}` is `true` while the element's attributes match and
 // `false` otherwise; any other declaration is returned as declared. A reader asking
 // whether the tag declares the fact at all reads the declaration instead. The
-// declaration schema says which facts may take that form; Python's is
-// `registry.contract.holds_for`.
+// declaration schema says which facts may take that form; the server's is
+// `holdsFor` in server/source/registry.ts.
 const holdsFor = (el: Element, rule: unknown): unknown =>
   evaluateRule((name) => el.getAttribute(name), rule);
 

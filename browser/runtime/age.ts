@@ -18,7 +18,7 @@
    - The words the author wrote in it stay in the document, undrawn: the age stands
      in a shadow root that has no slot, as a typeset formula stands over its LaTeX
      (readings/formulas.js). They are the page's words to every reader of its text, the file
-     Python reads and a comment's quote among them, so a quote across an age holds
+     the server reads and a comment's quote among them, so a quote across an age holds
      the time the author wrote and still finds its passage after the age has ticked,
      where a quote of the age would lose it at the next tick. An age pays what a
      formula pays for that: a thread's mark stands on the words round it and not on

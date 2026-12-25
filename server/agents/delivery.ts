@@ -108,7 +108,16 @@ const BLOCK_CLOSE = "\n```";
 /** Inline JSON serialization without escaping non-ASCII. */
 export const jsonValue = (value: unknown): string => JSON.stringify(value);
 
-/** Fenced JSON block indented 1 space. */
+/**
+ * JSON data in text a model reads, fenced and indented one space. The maintainer chose
+ * this form: the fence sets the value apart from the instructions around it, and the
+ * indent shows its nesting. Compact JSON would fit more deliveries within a hook's
+ * context limit, but it reads as one more line of prose, and a wider indent costs bytes
+ * on every line against that limit and shows no more of the structure.
+ *
+ * The maintainer also asked for a blank line before every code block in Leaf's prompts.
+ * The text that holds the block writes that line.
+ */
 export const jsonBlock = (value: unknown): string =>
   `${BLOCK_OPEN}${JSON.stringify(value, null, 1)}${BLOCK_CLOSE}`;
 

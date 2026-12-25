@@ -2,9 +2,9 @@
    sheets only when delivery selected the overlay renderer. The document adopts the
    chrome; the document and every shadow stage adopt the marks.
 
-   Every delivery carries their text in the document (`delivery_sheets` in
-   revision_delivery.py), and this module constructs them once as it evaluates, with no
-   request and no await. */
+   Every delivery carries their text in the document (`deliverySheets` in
+   server/serving/delivery.ts), and this module constructs them once as it evaluates,
+   with no request and no await. */
 const loadSheets = () => {
   const delivery = document.querySelector(
     'script[type="application/json"][data-lf-runtime][data-lf-sheets]',

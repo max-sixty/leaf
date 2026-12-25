@@ -1,10 +1,11 @@
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
- * packages, and composed by `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered
- * Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING` (`.lf-phrasing`,
- * echoed authored inline markup in chrome, tooltips, and generated widget UI). Each
- * consumer wraps these rules in `@layer lf-reading-face` and its own `@scope` boundary. */
+ * packages, and composed by `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread
+ * transcripts, rendered Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING`
+ * (`.lf-phrasing`, echoed authored inline markup in chrome, tooltips, and generated
+ * widget UI). Each consumer wraps these rules in `@layer lf-reading-face` and its own
+ * `@scope` boundary. */
 
 /* An identifier in prose, chrome, tooltips, or flex/grid items breaks where it must so
  * a long path or symbol cannot hold an auto-sized container open. Table cells are

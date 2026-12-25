@@ -213,9 +213,12 @@ export interface FileWrite {
   readonly mode?: number | undefined;
 }
 
+const DEFAULT_FILE_MODE = 0o600;
+
 /**
- * Write `data` to `filePath`, applying `options.mode` when given, and `fsync(2)`
- * the descriptor before closing.
+ * Write `data` to `filePath`, using `options.mode` when given (or `0o600` for
+ * newly created files, keeping an existing file's mode), and `fsync(2)` the
+ * descriptor before closing.
  */
 export const writeFileDurable = Effect.fnUntraced(function* (
   filePath: string,
@@ -223,14 +226,21 @@ export const writeFileDurable = Effect.fnUntraced(function* (
   options?: { readonly mode?: number | undefined },
 ): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
+  const explicitMode = options?.mode;
+  const targetMode =
+    explicitMode !== undefined
+      ? explicitMode
+      : (yield* statIfExists(filePath)) === undefined
+        ? DEFAULT_FILE_MODE
+        : undefined;
   yield* Effect.scoped(
     Effect.gen(function* () {
       const file = yield* fs.open(filePath, {
         flag: "w",
-        ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+        ...(targetMode !== undefined ? { mode: targetMode } : {}),
       });
       yield* file.writeAll(data);
-      if (options?.mode !== undefined) yield* fs.chmod(filePath, options.mode);
+      if (targetMode !== undefined) yield* fs.chmod(filePath, targetMode);
       yield* file.sync;
     }),
   );
@@ -239,8 +249,8 @@ export const writeFileDurable = Effect.fnUntraced(function* (
 /**
  * Stage every write beside its target and `fsync(2)` it, then rename each into
  * place in order and `fsync(2)` the target directories, so a reader sees a whole
- * file and a failed write changes none. A symlink's target is replaced, and an
- * existing file keeps its mode.
+ * file and a failed write changes none. A symlink's target is replaced, newly
+ * created files receive mode `0o600`, and an existing file keeps its mode.
  */
 export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
   writes: ReadonlyArray<FileWrite>,
@@ -265,12 +275,8 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
           ? mode & 0o7777
           : existing !== undefined
             ? existing.mode & 0o7777
-            : undefined;
-      yield* writeFileDurable(
-        tmp,
-        data,
-        finalMode !== undefined ? { mode: finalMode } : undefined,
-      );
+            : DEFAULT_FILE_MODE;
+      yield* writeFileDurable(tmp, data, { mode: finalMode });
       return { tmp, target };
     }),
   );

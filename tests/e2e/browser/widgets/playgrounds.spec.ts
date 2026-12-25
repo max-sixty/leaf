@@ -5013,6 +5013,39 @@ for (const [how, script] of Object.entries(WATCHES))
     await expect(page.locator(PICTURES).first()).toBeVisible();
   });
 
+test(
+  "a script that saves the settings saves nothing the user only pointed at",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      lookPage(
+        '<p id="said"></p>',
+        `${DRAWS}
+      const save = () => {
+        localStorage.setItem("tone", tone.value);
+        sessionStorage.size = size.value;
+      };
+      form.addEventListener("input", () => {
+        save();
+        said.title = localStorage.tone + sessionStorage.getItem("size");
+      });`,
+        GOLD,
+      ),
+    );
+    await openPage(page, served.url);
+    const saved = () => page.evaluate(() => [localStorage.tone, sessionStorage.size]);
+    await page.locator("#loud").click();
+    expect(await saved()).toEqual(["loud", "30"]);
+    await page.locator("#calm").hover();
+    await expect(page.locator(PICTURES).first()).toBeVisible();
+    for (const [at, words] of ["calm10", "loud30", "plain40"].entries())
+      await expect(
+        page.locator(PICTURES).nth(at).frameLocator("iframe").locator("#said"),
+      ).toHaveAttribute("title", words);
+    expect(await saved()).toEqual(["loud", "30"]);
+  },
+);
+
 test("a setting can picture one option at a time, large, beside the one that stands", async ({
   page,
   serve,

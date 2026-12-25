@@ -284,16 +284,38 @@ async function authoredDocument(url        , signal              ) {
  *  `Versions` alone writes it, as it starts and as it installs each revision. */
 const shownRevision = Atom.make                      (null).pipe(Atom.keepAlive);
 
+/** What a frame running `authoredPage` runs first. It shares this page's origin, so a
+ *  script of the author's that saves as fields change would save this page's: the frame's
+ *  scripts read and write a copy of what is stored, which goes with the frame. */
+function storeApart() {
+  for (const name of ["localStorage", "sessionStorage"]         ) {
+    const { get } = Object.getOwnPropertyDescriptor(window, name) ;
+    let copy                                    ;
+    const methods = {
+      getItem: (key        ) => copy [key] ?? null,
+      setItem: (key        , value         ) => void (copy [key] = `${value}`),
+      removeItem: (key        ) => void delete copy [key],
+      clear: () => Object.keys(copy ).forEach(methods.removeItem),
+    };
+    Object.defineProperty(window, name, {
+      get: () => (copy ??= Object.assign(Object.create(methods), get .call(window))),
+    });
+  }
+}
+
 /** The revision showing as its author wrote it, inert, with the scripts and styles a
  *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
- *  scripts, so nothing in that frame reaches this page or its log. Leaf's elements stay
- *  undrawn there. */
+ *  scripts, so nothing there reaches the log, and what its scripts store stays there.
+ *  Leaf's elements stay undrawn there. */
 export function authoredPage(get          )           {
   const page = get(shownRevision) .source.ownerDocument.cloneNode(true)            ;
   for (const script of page.querySelectorAll(
     'script[data-lf-runtime]:not([type="importmap"])',
   ))
     script.remove();
+  const first = page.createElement("script");
+  first.textContent = `(${storeApart})()`;
+  page.head.prepend(first);
   return page;
 }
 

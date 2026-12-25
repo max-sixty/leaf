@@ -1,13 +1,12 @@
-"""The Fleet package's scripts: `start.py` initializes and serves a persistent Fleet page
-with an agent session holding it, `launch.py` starts an agent session for a launch
+"""The Fleet package's scripts: `start.ts` initializes and serves a persistent Fleet page
+with an agent session holding it, `launch.ts` starts an agent session for a launch
 request, JSON in and JSON out, each harness started where it keeps sessions, in the
-branch's own worktree, with none of the caller session's identity, `end.py` ends
-the session holding a page the way its harness ends one, and `sessions.py` lists the
+branch's own worktree, with none of the caller session's identity, `end.ts` ends
+the session holding a page the way its harness ends one, and `sessions.ts` lists the
 sessions each harness runs, keeps Fleet's list of them, and messages one."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import shutil
@@ -22,16 +21,11 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
+from fleet_support import BUN, SCRIPTS
 from interact_support import STATED_TIMEOUT, running_http_server
 
 from leaf.base import harness as harness_model
-from leaf.base.state import PLUGIN_ROOT
 
-SCRIPTS = PLUGIN_ROOT / "packages" / "fleet" / "scripts"
-SCRIPT = SCRIPTS / "launch.py"
-START = SCRIPTS / "start.py"
-END = SCRIPTS / "end.py"
-SESSIONS = SCRIPTS / "sessions.py"
 PROMPT = "--fix the flaky bench test; don't `rm -rf` anything"
 
 
@@ -73,6 +67,23 @@ def fakes(tmp_path: Path) -> Path:
     return bin_dir
 
 
+def with_codex(script: str, codex: Path, body: str = "main(process.argv.slice(1))"):
+    """The command that runs `script`'s `main`, or `body`, with the Codex app's binary at
+    `codex`, so that a test never reaches the developer's own app."""
+    return [
+        *BUN,
+        "-e",
+        f"""import {{ CODEX }} from {json.dumps(str(SCRIPTS / "lib/harnesses.ts"))};
+import {{ linesOf, runCommand }} from {json.dumps(str(SCRIPTS / "lib/command.ts"))};
+import * as script from {json.dumps(str(SCRIPTS / script))};
+const input = linesOf(Bun.stdin.stream());
+CODEX.app = {json.dumps(str(codex.parent / "ChatGPT.app"))};
+CODEX.binary = {json.dumps(str(codex))};
+await runCommand(() => script.{body});""",
+        "--",
+    ]
+
+
 def repository(tmp_path: Path) -> Path:
     """A git repository with one commit."""
     repo = tmp_path / "work" / "repo"
@@ -87,10 +98,15 @@ def repository(tmp_path: Path) -> Path:
     return repo
 
 
-def launch(bin_dir: Path, request: object, **env: str) -> tuple[int, dict]:
-    """Run `launch.py` for a Fleet page in the test's directory."""
+def launch(
+    bin_dir: Path, request: object, codex: Path | None = None, /, **env: str
+) -> tuple[int, dict]:
+    """Run `launch.ts` for a Fleet page in the test's directory."""
+    script = (
+        with_codex("launch.ts", codex) if codex else [*BUN, str(SCRIPTS / "launch.ts")]
+    )
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), str(bin_dir.parent)],
+        [*script, str(bin_dir.parent)],
         input=request if isinstance(request, str) else json.dumps(request),
         env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin", **env},
         capture_output=True,
@@ -273,10 +289,9 @@ def test_a_refused_request_says_why_and_starts_nothing(tmp_path: Path) -> None:
     assert runs(bin_dir, "claude") == []
 
 
-def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path, monkeypatch) -> None:
+def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path) -> None:
     bin_dir, repo = fakes(tmp_path), repository(tmp_path)
     fake(bin_dir, "open", "")
-    app = tmp_path / "ChatGPT.app"
     codex = fake(
         bin_dir,
         "codex",
@@ -291,19 +306,14 @@ def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path, monkeypatch) 
         print(json.dumps({"id": message["id"], "result": result}), flush=True)
 """,
     )
-    spec = importlib.util.spec_from_file_location("fleet_launch", SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(module, "CODEX_APP", app)
-    monkeypatch.setattr(module, "CODEX_BINARY", codex)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin:/bin")
-
-    result = module.launch_session(
+    code, result = launch(
+        bin_dir,
         {"prompt": PROMPT, "repo": str(repo), "harness": "codex", "model": "gpt-5"},
-        tmp_path,
+        codex,
+        CLAUDE_CODE_SESSION_ID="caller",
     )
 
+    assert code == 0
     assert result == {
         "ok": True,
         "harness": "codex",
@@ -326,7 +336,7 @@ def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path, monkeypatch) 
         "model": "gpt-5",
     }
     assert [run["argv"] for run in runs(bin_dir, "open")] == [
-        ["-g", "-a", str(app), "codex://threads/thread-1"]
+        ["-g", "-a", str(bin_dir / "ChatGPT.app"), "codex://threads/thread-1"]
     ]
     assert [run["argv"] for run in runs(bin_dir, "codex")][1:] == [
         ["queue", "--thread", "thread-1", f"--message={PROMPT}"]
@@ -422,8 +432,10 @@ def test_antigravity_creates_a_conversation_told_its_worktree(tmp_path: Path) ->
     assert str(worktree) in prompt["text"] and prompt["text"].endswith(PROMPT)
 
 
-def end_held(bin_dir: Path, holder: dict, **env: str) -> tuple[int, dict]:
-    """Run end.py for the page `page-1`, which `leaf page list` lists as `holder`
+def end_held(
+    bin_dir: Path, holder: dict, codex: Path | None = None, **env: str
+) -> tuple[int, dict]:
+    """Run `end.ts` for the page `page-1`, which `leaf page list` lists as `holder`
     holds it, from a caller with no session of its own unless `env` names one."""
     fake(
         bin_dir,
@@ -435,8 +447,9 @@ def end_held(bin_dir: Path, holder: dict, **env: str) -> tuple[int, dict]:
         for name, value in os.environ.items()
         if name not in harness_model.IDENTITY_VARIABLES
     }
+    script = with_codex("end.ts", codex) if codex else [*BUN, str(SCRIPTS / "end.ts")]
     result = subprocess.run(
-        [sys.executable, str(END), "page-1"],
+        [*script, "page-1"],
         env={
             **caller,
             "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin",
@@ -525,7 +538,7 @@ def test_a_background_job_claude_rm_refuses_is_stopped_and_ended_in_leaf(
 
 
 def test_codex_archives_a_chat_unless_another_process_writes_it(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path,
 ) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -547,19 +560,16 @@ def test_codex_archives_a_chat_unless_another_process_writes_it(
         print(json.dumps({"id": message["id"], **answer}), flush=True)
 """,
     )
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location("fleet_end", END)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
     held = {"harness": "codex", "session_alive": True}
 
-    ended = module.end_session({**held, "claim_session": "chat-1"})
-    assert ended == "Archived the chat; `codex unarchive chat-1` brings it back."
+    code, result = end_held(bin_dir, {**held, "claim_session": "chat-1"}, codex)
+    assert (code, result["ended"]) == (
+        0,
+        "Archived the chat; `codex unarchive chat-1` brings it back.",
+    )
     # Codex lets one process write a chat, such as the Codex app once it loaded it.
-    with pytest.raises(module.HarnessError, match="already has an active writer"):
-        module.end_session({**held, "claim_session": "open-chat"})
+    code, result = end_held(bin_dir, {**held, "claim_session": "open-chat"}, codex)
+    assert code == 1 and "already has an active writer" in result["error"]
     rpc = [
         json.loads(line)
         for line in Path(f"{codex}.rpc").read_text(encoding="utf-8").splitlines()
@@ -636,7 +646,7 @@ elif sys.argv[1:3] == ["page", "list"]:
 
 def start(bin_dir: Path, fake_leaf: Path, *args: str, cwd: Path | None = None):
     return subprocess.run(
-        [sys.executable, str(START), *args],
+        [*BUN, str(SCRIPTS / "start.ts"), *args],
         cwd=cwd,
         env={
             **os.environ,
@@ -791,10 +801,9 @@ class AntigravityLists(BaseHTTPRequestHandler):
 
 
 @pytest.fixture
-def sessions(tmp_path: Path, monkeypatch):
-    """`sessions.py` as a module whose harnesses are the test's alone: a PATH of the
-    fakes in `tmp_path / "bin"`, and no Codex app or Antigravity app until a test puts
-    one there."""
+def bin_dir(tmp_path: Path, monkeypatch) -> Path:
+    """The PATH of fakes `sessions.ts` runs with, whose harnesses are the test's alone: no
+    Claude Code registry, Codex app or Antigravity app until a test puts one there."""
     for name in harness_model.IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
@@ -802,32 +811,38 @@ def sessions(tmp_path: Path, monkeypatch):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin:/bin")
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location("fleet_sessions", SESSIONS)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    launch_module = sys.modules["launch"]
-    monkeypatch.setattr(launch_module, "CODEX_BINARY", tmp_path / "no-codex")
-    home = tmp_path / "home"
-    monkeypatch.setattr(launch_module, "ANTIGRAVITY_DAEMON", home / "daemon")
-    monkeypatch.setattr(launch_module, "ANTIGRAVITY_PROJECTS", home / "projects")
-    return module
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("LEAF_BIN", str(bin_dir / "leaf"))
+    (tmp_path / "claude" / "sessions").mkdir(parents=True)
+    return bin_dir
 
 
-def antigravity_app(home: Path, port: int) -> None:
+def sessions(bin_dir: Path, *arguments: str, stdin: str = "") -> tuple[int, dict]:
+    """Run `sessions.ts`, whose Codex app is `codex` in `bin_dir`, if there is one."""
+    result = subprocess.run(
+        [*with_codex("sessions.ts", bin_dir / "codex"), *arguments],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.stderr == "", result.stderr
+    return result.returncode, json.loads(result.stdout)
+
+
+def antigravity_app(home: Path, port: int, token: str = "token") -> None:
     """The Antigravity app's daemon file naming its language server on `port`."""
-    (home / "daemon").mkdir(parents=True, exist_ok=True)
-    (home / "daemon" / "hub_1.json").write_text(
-        json.dumps({"httpPort": port, "csrfToken": "token"}), encoding="utf-8"
+    daemon = home / ".gemini/antigravity/daemon"
+    daemon.mkdir(parents=True, exist_ok=True)
+    (daemon / "hub_1.json").write_text(
+        json.dumps({"httpPort": port, "csrfToken": token}), encoding="utf-8"
     )
 
 
 def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
-    tmp_path: Path, monkeypatch, capsys, sessions
+    tmp_path: Path, monkeypatch, bin_dir
 ) -> None:
-    bin_dir = tmp_path / "bin"
     agents = [
         {
             "sessionId": "cc-1",
@@ -840,10 +855,9 @@ def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
         {"sessionId": "fleet-agent", "name": "Fleet", "cwd": "/w/leaf"},
     ]
     fake(bin_dir, "claude", f"print(json.dumps({agents!r}))\n")
-    registry = tmp_path / "claude" / "sessions"
-    registry.mkdir(parents=True)
-    (registry / "7.json").write_text('{"statusUpdatedAt": 1200}', encoding="utf-8")
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    (tmp_path / "claude" / "sessions" / "7.json").write_text(
+        '{"statusUpdatedAt": 1200}', encoding="utf-8"
+    )
     chats = [
         {
             "id": "chat-1",
@@ -860,7 +874,7 @@ def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
             "updatedAt": 1000,
         },
     ]
-    codex = fake(
+    fake(
         bin_dir,
         "codex",
         f"""chats = {chats!r}
@@ -880,10 +894,10 @@ for line in sys.stdin:
     print(json.dumps({{"id": message["id"], "result": result}}), flush=True)
 """,
     )
-    monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
     home = tmp_path / "home"
-    (home / "projects").mkdir(parents=True)
-    (home / "projects" / "aviary.json").write_text(
+    projects = home / ".gemini/config/projects"
+    projects.mkdir(parents=True)
+    (projects / "aviary.json").write_text(
         json.dumps(
             {
                 "id": "project-1",
@@ -921,8 +935,9 @@ for line in sys.stdin:
         antigravity_app(home, server.server_address[1])
         # Run by Fleet's agent, whose page is Fleet's own.
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "fleet-agent")
-        assert sessions.main(["list"]) == 0
-    listed = json.loads(capsys.readouterr().out)["sessions"]
+        code, printed = sessions(bin_dir, "list")
+    assert code == 0
+    listed = printed["sessions"]
 
     def session(harness, session, name, cwd, acted):
         return {
@@ -967,45 +982,148 @@ def stored(bin_dir: Path) -> list[dict]:
     return runs(bin_dir, "stored")
 
 
+class Watch:
+    """`sessions.ts watch PAGE`, held after each pass until `step`."""
+
+    def __init__(self, bin_dir: Path, page: Path):
+        # It prints a line after each pass, and goes on at a line of its input.
+        pause = "async () => { console.log('pass'); await input.next(); }"
+        self.process = subprocess.Popen(
+            [
+                *with_codex(
+                    "sessions.ts",
+                    bin_dir / "codex",
+                    f"watch(process.argv[1], {pause})",
+                ),
+                str(page),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+
+    def passed(self) -> None:
+        """Wait for the pass under way to end."""
+        assert self.process.stdout is not None
+        assert self.process.stdout.readline() == "pass\n"
+
+    def step(self) -> None:
+        """Start the next pass."""
+        assert self.process.stdin is not None
+        self.process.stdin.write("\n")
+        self.process.stdin.flush()
+
+    def last_words(self) -> str:
+        """What it prints as it finds a later watch keeping the page's list, and exits."""
+        said, _ = self.process.communicate("\n", timeout=STATED_TIMEOUT)
+        assert self.process.returncode == 0
+        return said
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exception):
+        self.process.kill()
+        self.process.communicate()
+
+
+@pytest.fixture
+def listed(tmp_path: Path, bin_dir) -> Listed:
+    return Listed(tmp_path, bin_dir)
+
+
+class Listed:
+    """The sessions the fake `claude agents` lists, from `sessions`, and the lists the
+    fake `leaf session list` gives, from `named`."""
+
+    def __init__(self, tmp_path: Path, bin_dir: Path):
+        self.bin = bin_dir
+        self.registry = tmp_path / "claude" / "sessions"
+        self.sessions: list[dict] = []
+        self.named: list[dict] = []
+        fake(bin_dir, "leaf", LEAF)
+        fake(
+            bin_dir,
+            "claude",
+            f"print(open({str(bin_dir / 'agents.json')!r}).read())\n",
+        )
+
+    def session(self, name: str, cwd: Path | None, acted: object) -> dict:
+        return {"sessionId": name, "name": name, "cwd": str(cwd or ""), "acted": acted}
+
+    def write(self) -> None:
+        """Put `sessions` and `named` where the fakes read them."""
+        agents = []
+        for pid, session in enumerate(self.sessions, start=1):
+            acted = session["acted"]
+            agents.append({**session, "pid": pid, "status": acted})
+            (self.registry / f"{pid}.json").write_text(
+                json.dumps({"statusUpdatedAt": acted}), encoding="utf-8"
+            )
+        (self.bin / "agents.json").write_text(json.dumps(agents), encoding="utf-8")
+        (self.bin / "named.json").write_text(json.dumps({"sessions": self.named}))
+
+
 def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
-    tmp_path: Path, monkeypatch, sessions
+    tmp_path: Path, monkeypatch, listed
 ) -> None:
-    leaf = fake(tmp_path / "bin", "leaf", LEAF)
-    (tmp_path / "bin" / "named.json").write_text('{"sessions": []}', encoding="utf-8")
-    monkeypatch.setenv("LEAF_BIN", str(leaf))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     page = tmp_path / "fleet"
-    chat = {"harness": "codex", "session": "chat-1", "name": "", "cwd": None}
-    monkeypatch.setenv("CODEX_THREAD_ID", "chat-1")
-    readings = iter([[{**chat, "acted": 1}], [{**chat, "acted": 2}], []])
-    monkeypatch.setattr(sessions, "running_sessions", lambda: next(readings))
-    pauses = []
+    listed.sessions = [listed.session("s1", None, 1)]
+    listed.write()
+    with Watch(listed.bin, page) as first:
+        first.passed()
+        for now in ([listed.session("s1", None, 2)], []):
+            listed.sessions = now
+            listed.write()
+            first.step()
+            first.passed()
+        written = [(run["argv"], run["value"]) for run in stored(listed.bin)]
+        with Watch(listed.bin, page) as later:
+            later.passed()
+            assert "A later `sessions.ts watch` keeps" in first.last_words()
+            later.step()
+            later.passed()
 
-    def pause(_seconds):
-        pauses.append(_seconds)
-        if len(pauses) == 3:
-            sessions.watcher_file(page).write_text("1", encoding="utf-8")
-
-    monkeypatch.setattr(sessions.time, "sleep", pause)
-
-    assert sessions.cmd_watch(page) == 0
-
-    written = [(run["argv"], run["value"]) for run in stored(tmp_path / "bin")]
     # The page's own `<lf-fleet sessions="fleet-sessions">` binds the source, so a
     # page without it refuses the write and the watcher says so.
-    data_set = ["data", "set", str(page), "fleet-sessions"]
-    one = [{**chat, "changes": []}]
+    data_set = ["data", "set", str(page), "fleet-sessions", "--file", "-"]
+    session = {"harness": "claude-code", "session": "s1", "name": "s1", "cwd": ""}
     assert written == [
-        (data_set, {"agent": "chat-1", "sessions": one}),
+        (data_set, {"agent": "s1", "sessions": [{**session, "changes": []}]}),
         (data_set, {"agent": None, "sessions": []}),
     ]
 
 
+def test_watch_exits_with_the_error_where_a_harness_or_leaf_fails(
+    tmp_path: Path, listed
+) -> None:
+    listed.sessions = [listed.session("s1", None, 1)]
+    listed.write()
+
+    def fails() -> str:
+        script = with_codex("sessions.ts", listed.bin / "codex")
+        result = subprocess.run(
+            [*script, "watch", str(tmp_path / "fleet")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (result.returncode, result.stdout) == (1, "")
+        return result.stderr
+
+    fake(listed.bin, "leaf", "sys.exit('no such page')\n")
+    assert fails() == "leaf session list failed: no such page\n"
+    fake(listed.bin, "claude", "sys.exit('signed out')\n")
+    assert fails() == "claude agents failed: signed out\n"
+
+
 class Work:
     """A clone at `proj` of a repository whose `origin` holds one file of 20 lines, the
-    worktrees made beside it, and a watcher whose passes read `sessions`."""
+    worktrees made beside it, and a watcher whose passes read `listed`."""
 
-    def __init__(self, tmp_path: Path, monkeypatch, sessions):
-        self.root, self.bin = tmp_path / "work", tmp_path / "bin"
+    def __init__(self, tmp_path: Path, listed: Listed):
+        self.root, self.bin, self.listed = tmp_path / "work", listed.bin, listed
         self.root.mkdir()
         # The git the watcher runs counts its calls; the test's own is the real one.
         self.real = shutil.which("git") or "/usr/bin/git"
@@ -1016,14 +1134,6 @@ class Work:
         self.commit(self.proj, "a.txt", "".join(f"{n}\n" for n in range(20)))
         self.git(self.proj, "push", "-q", "origin", "HEAD:main")
         self.git(self.proj, "remote", "set-head", "origin", "main")
-        self.listed: list[dict] = []
-        self.named: list[dict] = []
-        self.sessions = sessions
-        monkeypatch.setattr(
-            sessions, "running_sessions", lambda: [dict(s) for s in self.listed]
-        )
-        monkeypatch.setenv("LEAF_BIN", str(fake(self.bin, "leaf", LEAF)))
-        self.names = self.bin / "named.json"
 
     def git(self, cwd: Path, *args: str) -> None:
         name = ["-c", "user.name=Test", "-c", "user.email=test@example.test"]
@@ -1054,53 +1164,45 @@ class Work:
         self.git(other, "push", "-q", "origin", "main")
         self.git(self.proj, "fetch", "-q")
 
-    def session(self, name: str, cwd: Path | None, acted: object) -> dict:
-        where = str(cwd) if cwd else None
-        base = {"harness": "claude-code", "session": name, "name": name}
-        return {**base, "cwd": where, "acted": acted}
-
-    def watch(self, monkeypatch, *steps) -> list[tuple[dict, list[str]]]:
+    def watch(self, *steps) -> list[tuple[dict, list[str]]]:
         """Run one pass, then one after each of `steps`, and give each pass's changes by
         session and the Git subcommands it ran."""
-        page = self.root / "fleet"
-        stages = iter(steps)
         passes = []
-
-        def pause(_seconds):
-            value = stored(self.bin)[-1]["value"]
-            calls = [r["argv"][5] for r in runs(self.bin, "git")]
-            passes.append(
-                ({s["session"]: s["changes"] for s in value["sessions"]}, calls)
-            )
-            (self.bin / "git.jsonl").unlink(missing_ok=True)
-            step = next(stages, None)
-            if step is None:
-                self.sessions.watcher_file(page).write_text("1", encoding="utf-8")
-            else:
-                step()
-                self.names.write_text(json.dumps({"sessions": self.named}))
-
-        self.names.write_text(json.dumps({"sessions": self.named}))
-        monkeypatch.setattr(self.sessions.time, "sleep", pause)
-        assert self.sessions.cmd_watch(page) == 0
+        self.listed.write()
+        with Watch(self.bin, self.root / "fleet") as watching:
+            for step in (*steps, None):
+                watching.passed()
+                value = stored(self.bin)[-1]["value"]
+                calls = [r["argv"][5] for r in runs(self.bin, "git")]
+                passes.append(
+                    ({s["session"]: s["changes"] for s in value["sessions"]}, calls)
+                )
+                (self.bin / "git.jsonl").unlink(missing_ok=True)
+                if step:
+                    step()
+                    self.listed.write()
+                    watching.step()
         return passes
 
 
 @pytest.fixture
-def work(tmp_path: Path, monkeypatch, sessions) -> Work:
-    return Work(tmp_path, monkeypatch, sessions)
+def work(tmp_path: Path, listed) -> Work:
+    return Work(tmp_path, listed)
 
 
 def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
-    work: Work, monkeypatch
+    work: Work,
 ) -> None:
     fix = work.worktree("fix")
     behind = work.worktree("behind")
-    work.listed = [work.session("s1", fix, 1), work.session("s2", behind, 1)]
+    work.listed.sessions = [
+        work.listed.session("s1", fix, 1),
+        work.listed.session("s2", behind, 1),
+    ]
 
     def act(change) -> None:
         change()
-        work.listed[0]["acted"] += 1
+        work.listed.sessions[0]["acted"] += 1
 
     def edit() -> None:
         (fix / "a.txt").write_text("".join(f"{n}\n" for n in range(1, 21)))
@@ -1119,7 +1221,6 @@ def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
     read = [
         (changes["s1"], changes["s2"])
         for changes, _ in work.watch(
-            monkeypatch,
             lambda: act(edit),
             lambda: act(commit),
             # Both sessions are idle as the merge lands.
@@ -1156,7 +1257,7 @@ def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
 
 
 def test_an_idle_session_s_worktree_is_read_again_only_as_origin_moves(
-    work: Work, monkeypatch
+    work: Work,
 ) -> None:
     fix = work.worktree("fix")
     work.commit(fix, "b.txt", "b\n")
@@ -1164,20 +1265,17 @@ def test_an_idle_session_s_worktree_is_read_again_only_as_origin_moves(
     linked = work.root / "linked"
     linked.symlink_to(fix)
     # Three sessions share the worktree, one from inside it and one through a link.
-    work.listed = [
-        work.session("s1", fix, "busy"),
-        work.session("s2", fix / "src", 1),
-        work.session("s3", linked, 1),
+    work.listed.sessions = [
+        work.listed.session("s1", fix, "busy"),
+        work.listed.session("s2", fix / "src", 1),
+        work.listed.session("s3", linked, 1),
     ]
 
     def stop() -> None:
-        work.listed[0]["acted"] = 5
+        work.listed.sessions[0]["acted"] = 5
 
     first, stopped, idle, moved = [
-        calls
-        for _, calls in work.watch(
-            monkeypatch, stop, lambda: None, lambda: work.squash("fix")
-        )
+        calls for _, calls in work.watch(stop, lambda: None, lambda: work.squash("fix"))
     ]
     assert first == stopped
     assert first.count("status") == 1
@@ -1189,16 +1287,16 @@ def test_an_idle_session_s_worktree_is_read_again_only_as_origin_moves(
 
 
 def test_an_agent_s_list_replaces_the_worktree_the_session_works_in(
-    work: Work, monkeypatch
+    work: Work,
 ) -> None:
     fix, gone = work.worktree("fix"), work.worktree("gone")
-    work.listed = [
-        work.session("s1", work.proj, 1),
-        work.session("s2", work.proj, 1),
-        work.session("s3", work.root, 1),
+    work.listed.sessions = [
+        work.listed.session("s1", work.proj, 1),
+        work.listed.session("s2", work.proj, 1),
+        work.listed.session("s3", work.root, 1),
     ]
     branch = {"repository": str(work.proj / ".git"), "branch": "cloud"}
-    work.named = [
+    work.listed.named = [
         {
             "session": "s1",
             "worktrees": [str(gone), str(fix)],
@@ -1224,7 +1322,7 @@ def test_an_agent_s_list_replaces_the_worktree_the_session_works_in(
 
     passes = [
         {session: shown(changes) for session, changes in found.items()}
-        for found, _ in work.watch(monkeypatch, push, delete)
+        for found, _ in work.watch(push, delete)
     ]
     here = (str(fix), "fix", 0, False)
     there = (str(gone), "gone", 0, False)
@@ -1237,9 +1335,11 @@ def test_an_agent_s_list_replaces_the_worktree_the_session_works_in(
 
 
 def test_send_reaches_each_harness_as_it_takes_a_message(
-    tmp_path: Path, monkeypatch, sessions, socket_dir
+    tmp_path: Path, bin_dir, socket_dir
 ) -> None:
-    bin_dir, env = tmp_path / "bin", dict(os.environ)
+    def send(harness: str, session: str, text: str = "Please open a page"):
+        return sessions(bin_dir, "send", harness, session, stdin=text)
+
     agents = [
         {"sessionId": "tty", "pid": 4242, "kind": "interactive"},
         {"sessionId": "job", "pid": None, "kind": "background", "id": "1a2b3c4d"},
@@ -1252,8 +1352,6 @@ def test_send_reaches_each_harness_as_it_takes_a_message(
     # A live Claude Code session's record names its messaging socket, which takes an
     # auth line and a user frame.
     config = tmp_path / "claude"
-    (config / "sessions").mkdir(parents=True)
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
     address = str(socket_dir / "peer.sock")
     (config / "sessions" / "4242.json").write_text(
         json.dumps({"sessionId": "tty", "messagingSocketPath": address}),
@@ -1275,9 +1373,10 @@ def test_send_reaches_each_harness_as_it_takes_a_message(
 
         taker = threading.Thread(target=take, daemon=True)
         taker.start()
-        said = sessions.send_claude_code("tty", "Please open a page", env)
+        code, said = send("claude-code", "tty")
         taker.join(timeout=STATED_TIMEOUT)
-    assert "messaging socket" in said
+    assert code == 0 and "messaging socket" in said.pop("sent")
+    assert said == {"ok": True, "harness": "claude-code", "session_id": "tty"}
     assert [json.loads(line) for line in b"".join(received).splitlines()] == [
         {"type": "auth", "token": "secret"},
         {
@@ -1287,14 +1386,13 @@ def test_send_reaches_each_harness_as_it_takes_a_message(
         },
     ]
     # A background job whose worker retired has no socket, and resuming it wakes it.
-    assert "retired" in sessions.send_claude_code("job", "Please open a page", env)
+    assert "retired" in send("claude-code", "job")[1]["sent"]
     assert runs(bin_dir, "claude")[-1]["argv"] == [
         *("--bg", "--resume", "job", "--", "Please open a page")
     ]
 
-    codex = fake(bin_dir, "codex", "")
-    monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
-    sessions.send_codex("chat-1", "Please open a page", env)
+    fake(bin_dir, "codex", "")
+    assert send("codex", "chat-1")[0] == 0
     assert runs(bin_dir, "codex")[-1]["argv"] == [
         *("queue", "--thread", "chat-1", "--message=Please open a page")
     ]
@@ -1309,10 +1407,10 @@ def test_send_reaches_each_harness_as_it_takes_a_message(
         ThreadingHTTPServer(("127.0.0.1", 0), AntigravityLists)
     ) as server:
         antigravity_app(tmp_path / "home", server.server_address[1])
-        sessions.send_antigravity("conversation-1", "Please open a page", env)
+        assert send("antigravity", "conversation-1")[0] == 0
         # `send-message` takes a conversation the app doesn't have without a word.
-        with pytest.raises(sessions.HarnessError, match="no conversation gone"):
-            sessions.send_antigravity("gone", "Please open a page", env)
+        code, refused = send("antigravity", "gone")
+        assert code == 1 and "no conversation gone" in refused["error"]
     [sent] = runs(bin_dir, "agy")
     assert sent["argv"] == [
         *("agentapi", "send-message", "--title=Fleet", "--", "conversation-1"),
@@ -1321,3 +1419,43 @@ def test_send_reaches_each_harness_as_it_takes_a_message(
     assert sent["env"]["ANTIGRAVITY_LS_ADDRESS"].endswith(
         f":{server.server_address[1]}"
     )
+    assert sent["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "token"
+
+    for harness, session, text, error in (
+        ("codex", "chat-1", " ", "is empty"),
+        ("cursor", "c", "hi", "can't message a session of cursor"),
+        ("claude-code", "gone", "hi", "lists no running session gone"),
+    ):
+        code, refused = send(harness, session, text)
+        assert code == 1 and error in refused["error"]
+
+
+def test_antigravity_s_token_reaches_no_error(tmp_path: Path, bin_dir) -> None:
+    """The app's answers and `agy` may repeat the token they were given."""
+    secret = "csrf-5e1f"
+    fake(
+        bin_dir, "agy", "sys.exit('refused ' + os.environ['ANTIGRAVITY_CSRF_TOKEN'])\n"
+    )
+
+    class Repeats(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            answer = json.dumps(dict(self.headers)).encode()
+            self.send_response(403 if body.get("conversationId") == "closed" else 200)
+            self.end_headers()
+            self.wfile.write(answer)
+
+        def log_message(self, format, *args):
+            pass
+
+    with running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Repeats)) as server:
+        antigravity_app(tmp_path / "home", server.server_address[1], secret)
+        said = [
+            sessions(bin_dir, "send", "antigravity", session, stdin="hi")
+            for session in ("closed", "open")
+        ]
+        request = {"prompt": PROMPT, "repo": str(tmp_path), "harness": "antigravity"}
+        said.append(launch(bin_dir, request))
+    assert [code for code, _ in said] == [1, 1, 1]
+    errors = [result["error"] for _, result in said]
+    assert all("[token]" in error and secret not in error for error in errors), errors

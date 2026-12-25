@@ -1,19 +1,17 @@
-"""`packages/fleet/scripts/answer.py`: the agent holding Fleet answers a request in a
+"""`packages/fleet/scripts/answer.ts`: the agent holding Fleet answers a request in a
 thread it opens, and says how the request stands, as the page's `fleet-answers`
 data."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import threading
+import subprocess
+from http.server import ThreadingHTTPServer
 
 import pytest
-from interact_support import STATED_TIMEOUT, lock_contention
+from fleet_support import FleetPage
+from interact_support import STATED_TIMEOUT, running_http_server
 
-from leaf.base.state import PLUGIN_ROOT
-
-SCRIPTS = PLUGIN_ROOT / "packages" / "fleet" / "scripts"
 LOG = [
     {"id": "a1", "kind": "action", "verb": "launch", "detail": {"request": "r1"}},
     {"id": "a2", "kind": "action", "verb": "close", "detail": {"request": "r2"}},
@@ -23,101 +21,87 @@ LOG = [
 
 
 @pytest.fixture
-def script(monkeypatch):
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location("fleet_answer", SCRIPTS / "answer.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def fleet(tmp_path):
+    """A served Fleet page whose log is `LOG`."""
+    page = FleetPage(tmp_path / "fleet")
+    log = "".join(json.dumps(event) + "\n" for event in LOG)
+    (page.beside / "events.jsonl").write_text(log, encoding="utf-8")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), page.handler)
+    with running_http_server(server):
+        page.serve(server.server_address[1])
+        yield page
 
 
-@pytest.fixture
-def answer(monkeypatch, tmp_path, script):
-    """Runs the script over a page holding `LOG`, and gives the data it left and the
-    threads it opened."""
-    sources: dict = {}
-    opened: list = []
-
-    def leaf(*arguments, stdin=""):
-        if arguments[:2] == ("page", "events"):
-            return "".join(json.dumps(event) + "\n" for event in LOG)
-        if arguments[:3] == ("thread", "create", str(tmp_path)):
-            opened.append(arguments[3:])
-            return json.dumps({"id": f"t{len(opened)}"})
-        assert arguments == ("data", "set", str(tmp_path), "fleet-answers")
-        sources["fleet-answers"] = {"value": json.loads(stdin)}
-        return ""
-
-    monkeypatch.setattr(script, "leaf", leaf)
-    monkeypatch.setattr(script, "fleet_listing", lambda _page: ({"url": "u"}, []))
-    monkeypatch.setattr(script, "fetch", lambda _u, _p: {"data": {"sources": sources}})
-
-    def run(*arguments):
-        script.main([str(tmp_path), *arguments])
-        return sources["fleet-answers"]["value"]["answers"], opened
-
-    return run
+def answers(fleet: FleetPage) -> dict:
+    return fleet.sources["fleet-answers"]["value"]["answers"]
 
 
-def test_the_first_answer_opens_a_thread_and_later_ones_change_the_words(answer):
-    asks = ("--title", "Bench flake", "--text", "Trust ~/work?", "--question")
-    answer("a1", "Couldn't start: folder untrusted", "--failed", *asks)
-    answers, opened = answer(
-        "a2", "Closed", "--title", "Survey", "--text", "Closed it."
-    )
-    assert opened == [asks, ("--title", "Survey", "--text", "Closed it.")]
-    closed = {"thread": "t2", "line": "Closed", "failed": False}
+def opened(fleet: FleetPage) -> list[list[str]]:
+    return [call[3:] for call in fleet.calls() if call[:2] == ["thread", "create"]]
+
+
+def test_the_first_answer_opens_a_thread_and_later_ones_change_the_words(fleet):
+    def answer(*arguments):
+        result = fleet.run("answer.ts", str(fleet.directory), *arguments)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    asks = ["--title", "Bench flake", "--text", "Trust ~/work?", "--question"]
     untrusted = "Couldn't start: folder untrusted"
-    assert answers == {
+    assert answer("a1", untrusted, "--failed", *asks) == "t1\n"
+    assert answer("a2", "Closed", "--title", "Survey", "--text", "Closed it.") == "t2\n"
+    assert opened(fleet) == [asks, ["--title", "Survey", "--text", "Closed it."]]
+    closed = {"thread": "t2", "line": "Closed", "failed": False}
+    assert answers(fleet) == {
         "r1": {"thread": "t1", "line": untrusted, "failed": True},
         "r2": closed,
     }
 
     started = "Started · Claude Code in leaf"
-    answers, opened = answer("a1", started)
-    assert len(opened) == 2
-    assert answers == {
+    assert answer("a1", started) == "t1\n"
+    assert len(opened(fleet)) == 2
+    assert answers(fleet) == {
         "r1": {"thread": "t1", "line": started, "failed": False},
         "r2": closed,
     }
 
 
-def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
+def test_an_answer_the_row_could_not_show_is_refused(fleet):
     message = ("--title", "Bench flake", "--text", "Started it.")
 
     def refused(*arguments):
-        with pytest.raises(SystemExit):
-            answer(*arguments)
-        return capsys.readouterr().err
+        result = fleet.run("answer.ts", str(fleet.directory), *arguments)
+        assert (result.returncode, result.stdout) == (2, "")
+        return result.stderr
 
     for action in ("a3", "a4", "a5"):
         assert f"no request {action}" in refused(action, "Started", *message)
     assert "needs --title and --text" in refused("a1", "Started")
-    answer("a1", "Started", *message)
+    assert "--fail" in refused("a1", "Started", "--fail", *message)
+    assert "3 arguments" in refused("a1", *message)
+    assert opened(fleet) == []
+    first = fleet.run("answer.ts", str(fleet.directory), "a1", "Started", *message)
+    assert first.returncode == 0, first.stderr
     assert "thread t1 holds this request's answer" in refused("a1", "Closed", *message)
 
 
-def test_answers_given_at_once_each_stand(answer, script, monkeypatch, tmp_path):
-    """The second starts while the first is opening its thread, and waits its turn."""
-    message = ("--title", "Survey", "--text", "Closed it.")
-    second = threading.Thread(target=answer, args=("a2", "Closed", *message))
-    waiting = lock_contention(
-        monkeypatch, script.state_file(tmp_path).with_suffix(".answers-lock")
-    )
-    create = script.leaf
-
-    def leaf(*arguments, **options):
-        if arguments[0] == "thread" and second.ident is None:
-            second.start()
-            assert waiting.wait(STATED_TIMEOUT), "the second never waited its turn"
-        return create(*arguments, **options)
-
-    monkeypatch.setattr(script, "leaf", leaf)
-    answer("a1", "Started", "--title", "Bench flake", "--text", "Started it.")
-    second.join(STATED_TIMEOUT)
-    answers, _ = answer("a1", "Started")
-    assert {request: held["line"] for request, held in answers.items()} == {
+def test_answers_given_at_once_each_stand(fleet):
+    """Each takes its turn to read the answers, open its thread and write them back. The
+    `leaf` here holds the first thread open while the other answer has time to read."""
+    (fleet.beside / "together").touch()
+    running = [
+        subprocess.Popen(
+            fleet.command(
+                "answer.ts",
+                *(str(fleet.directory), action, line),
+                *("--title", line, "--text", "Done."),
+            ),
+            env=fleet.env(),
+        )
+        for action, line in (("a1", "Started"), ("a2", "Closed"))
+    ]
+    assert [each.wait(STATED_TIMEOUT) for each in running] == [0, 0]
+    assert {request: held["line"] for request, held in answers(fleet).items()} == {
         "r1": "Started",
         "r2": "Closed",
     }

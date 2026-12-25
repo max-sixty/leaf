@@ -41,14 +41,18 @@ from leaf_dev.in_page import focus_rings
 # 2px wide: the proxy ring, a comment's focus state, or a focused box wearing a mark.
 # Subordinate 1.5px bracketed Tier 2 reference marks are excluded (`isReferenceMark`,
 # in_page/focus_rings.ts). A contour written out as `2px solid var(--lf-accent)`, such
-# as an element mark's pointer feedback, paints the same pixels and is not one.
+# as an element mark's pointer feedback, paints the same pixels and is not one. A shape in
+# a drawing takes the ring as its stroke, in the ring's ink, since an outline would follow
+# its bounding box.
 RING_CARRIERS = {
     "outline": ("outline", "outline-style"),
     "box-shadow": ("box-shadow",),
+    "stroke": ("stroke",),
 }
 RING_TOKEN = {
     "outline": re.compile(r"--lf-(?:focus-ring|band-ink)(?![\w-])"),
     "box-shadow": re.compile(r"--lf-focus-shadow(?![\w-])"),
+    "stroke": re.compile(r"--lf-ok(?![\w-])"),
 }
 _ring_sessions = WeakKeyDictionary()
 
@@ -112,7 +116,7 @@ def _read_ring_boxes(page, wants, *, geometry=False):
     selector of the rule that drew its ring with the ring's token, or "" where none did.
 
     `wants` holds one `(pseudo, carrier)` pair per box: the pseudo-element the ring is
-    on, if any, and whether it is an outline or a box shadow. With `geometry`, also
+    on, if any, and what draws it (`RING_CARRIERS`). With `geometry`, also
     return pseudo border rectangles from the browser's layout, aligned with `wants`."""
     if not wants:
         return []

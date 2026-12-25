@@ -27,6 +27,7 @@ import {
   RecordAction,
   TakeBack,
   widgetProps,
+  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { readThreads } from "/runtime/threads.js";
@@ -117,6 +118,7 @@ export const Msg = UiSchema.TaggedEnum({
   Sent: { paper: Str, text: Str, did: Str },
   Copied: { paper: Str, text: Str },
   Printed: {},
+  Travelled: { id: Schema.Number, key: Str },
 });
 
 const Model = Schema.Struct({
@@ -135,6 +137,8 @@ const Model = Schema.Struct({
   naming: Schema.Record(Str, Str),
   letters: Schema.Record(Str, Str),
   copied: Schema.NullOr(Str),
+  // Where a link or a thread last asked to go, and whether it is there.
+  shown: Schema.NullOr(Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Str) })),
   // The last change made here, which the line under the room takes back.
   last: Schema.NullOr(
     Schema.Struct({
@@ -786,6 +790,16 @@ const look = (reading, narrow, id) => {
     : HtmlCommand.focus(Beside, noop, { preventScroll: true });
 };
 
+/** The room with somebody or some table looked at. */
+const picking = (guest, table, near) => ({
+  picked: guest ? { guest } : { table },
+  open: null,
+  near,
+  cursor: guest ?? table,
+  eyed: null,
+  view: "room",
+});
+
 /** Records the arrangement with `after` for who sits where, and `tables` where they changed. */
 function arranged($, reading, after, did, tables = null) {
   const own = {};
@@ -869,7 +883,16 @@ const Seating = Html.component({
   props: Schema.Struct({ ...widgetProps, plan: Schema.optional(InputReading()) }),
   model: Model,
   message: Msg,
-  reads: { talked: { provider: Talked } },
+  reads: {
+    talked: { provider: Talked },
+    // A narrow window draws a guest or a table only once it is picked.
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
 }).make({
   init: ({ props }) => ({
     narrow: matchMedia(NARROW).matches,
@@ -887,6 +910,7 @@ const Seating = Html.component({
     naming: {},
     letters: props.kept?.letters ?? {},
     copied: null,
+    shown: null,
     last: null,
   }),
   update: {
@@ -904,15 +928,25 @@ const Seating = Html.component({
             over: chairMeant(reading, $.model.carry.who, `@${table}`),
           },
         });
+      return $.evolve({ ...picking(guest, table, near), finding: "" }).run(
+        look(reading, $.model.narrow, guest ?? table),
+      );
+    },
+    Travelled: ($, { id, key }) => {
+      const reading = readFor($.props);
+      const [kind, who] = key.split(":");
+      const [guest, table] =
+        kind === "guest" && reading?.out.guests.has(who)
+          ? [who]
+          : kind === "table" && reading?.out.tables.has(who)
+            ? [undefined, who]
+            : [];
+      if (!guest && !table) return $.evolve({ shown: () => ({ id, at: null }) });
+      const near = table ?? seated(reading, guest) ?? "";
       return $.evolve({
-        picked: guest ? { guest } : { table },
-        open: null,
-        near,
-        cursor: guest ?? table,
-        eyed: null,
-        finding: "",
-        view: "room",
-      }).run(look(reading, $.model.narrow, guest ?? table));
+        ...picking(guest, table, near),
+        shown: () => ({ id, at: key }),
+      });
     },
     Seen: ($, { guest, rule }) => {
       const reading = readFor($.props);

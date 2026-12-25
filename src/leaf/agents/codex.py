@@ -12,8 +12,6 @@ transcript (`delivery.confirm_entered`). Between turns the adapter offers it
 
 A website delivery enters its turn as a `leaf_delivery` tool output
 (`app_server_turn_start_params`), which adds no user message to the task's transcript.
-`start_app_server_delivery` sends `turn/start` with the delivery id as
-`clientUserMessageId`.
 """
 
 from dataclasses import dataclass
@@ -33,7 +31,6 @@ from leaf.agents.presence import read_work
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, Refused
-from leaf.base.sessions import session_record, start_session_turn
 from leaf.records.transaction import (
     PageTransaction,
     held_pages,
@@ -55,37 +52,6 @@ def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
         },
         "turnTrigger": "leaf",
     }
-
-
-def start_app_server_delivery(send, thread_id: str, payload: dict) -> dict:
-    """Start one delivery's turn on an idle thread, and return the admitted
-    lifecycle publication, whose turn names the provider id.
-
-    `send(method, params)` is the client's request on its own connection, under
-    its own request ids. The task thread id is the Leaf session id. Immediately
-    before the request, this boundary captures its epoch; the returned identity
-    is adopted only against that epoch or its own synchronous provider prompt.
-
-    A start that names no turn, or that a newer session epoch overtook, raises
-    `RuntimeError`. A turn carrying this delivery may be running all the same, and the
-    client decides what that means for the turn it may have made.
-    """
-    try:
-        expected = session_record(thread_id)
-        started = send("turn/start", app_server_turn_start_params(thread_id, payload))
-    # An interrupt mid-request passes through unwrapped, so it ends the process
-    # rather than reading as a start to retry.
-    except Exception as error:
-        raise RuntimeError(
-            f"the Codex App Server turn was not acknowledged: {error}"
-        ) from error
-    turn_id = (started.get("turn") or {}).get("id")
-    if not turn_id:
-        raise RuntimeError("Codex App Server returned no turn id")
-    admitted = start_session_turn(thread_id, turn_id, expected)
-    if admitted is None:
-        raise RuntimeError("a newer session epoch superseded the provider start")
-    return admitted
 
 
 @dataclass(frozen=True)

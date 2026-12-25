@@ -1,11 +1,35 @@
+/**
+ * Explicit local-file grants, lossless saves, path-lock serialization,
+ * bound-file data sources, and authenticated HTTP door contracts
+ * (`server/source/file-bindings.ts`, `server/serving/routes.ts`).
+ */
 import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
-import { describe, expect, it } from "vitest";
-import { FILE_BINDINGS_FILE } from "../storage/files";
+import { assert, describe, it } from "@effect/vitest";
+import { DateTime, Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { LiveAgentsLayer } from "../agents/live-layer";
+import { runMainCli } from "../commands/cli-test-helpers";
+import { cmdPageState, type WholePageState } from "../commands/page-state";
+import { capturePageSnapshot } from "../pages/snapshot";
+import { cmdInit } from "../pages/vendoring";
+import { FileLock } from "../platform/file-lock";
+import { activateSource } from "../records/activation";
+import { readEvents } from "../records/events";
+import { inputReadings } from "../records/facts";
+import { cmdDataClear, cmdDataSet } from "../records/page-data";
+import { cmdStamp } from "../records/stamping";
+import { unleasedPageReadingMeta } from "../serving/page-inputs";
+import { startPageServer } from "../serving/page-server";
+import { ServingRuntime } from "../serving/runtime";
+import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { FILE_BINDINGS_FILE, canonicalPath } from "../storage/files";
+import { sha256Hex, stateHomeRoot } from "../storage/state-home";
+import { readData, readSource, writeData } from "./data";
 import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
   MAX_FILE_BYTES,
+  StaleFileError,
+  bindFile,
   boundPaths,
   buildFileSnapshot,
   grantedFiles,
@@ -13,29 +37,120 @@ import {
   labels,
   namedBindings,
   readBound,
+  readFile,
+  saveFile,
 } from "./file-bindings";
+import { parseSourceDocument } from "./html";
+import { readPageCandidate } from "./layer";
+import { elementDeclaration } from "./registry";
+import { latestRevision, loadRevision } from "./revisions";
 
-const runScoped = <A, E>(
-  effect: Effect.Effect<
-    A,
-    E,
-    FileSystem.FileSystem | Path.Path | import("effect/Scope").Scope
-  >,
-  env: Record<string, string> = {},
+const utf8Encoder = new TextEncoder();
+
+const PAGE_HTML = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>File Bindings Test</title></head>
+<body><main><section id="plan"><h2>Plan</h2><p id="p1">Hello.</p></section></main></body>
+</html>
+`;
+
+const NoopWakeLayer = Layer.succeed(WakeNotifier, {
+  wakePage: () => Effect.void,
+  wakeInterrupted: () => Effect.void,
+  wakeRetryAt: () => Effect.succeed(null),
+  nameAdmittedThread: () => Effect.void,
+  titleUntitledThreads: () => Effect.succeed(false),
+});
+
+const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
+  runRenderPass: () =>
+    Effect.succeed({
+      outcome: "unread",
+      dataVersion: null,
+      findings: [],
+      visuals: {},
+      findingCodes: [],
+    }),
+});
+
+const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+const serverLayer = Layer.mergeAll(
+  ServingRuntime.layer,
+  NoopWakeLayer,
+  UnreadHandoverLayer,
+).pipe(Layer.provideMerge(baseLayer));
+
+const readText = (res: Response) => Effect.promise(() => res.text());
+const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);
+
+const makeTempPage = Effect.fnUntraced(function* (
+  prefix: string,
+  options?: { readonly html?: string; readonly init?: boolean },
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix }));
+  const pageDir = pathService.join(root, "page");
+  if (options?.init === false) {
+    yield* fs.makeDirectory(pageDir, { recursive: true });
+  } else {
+    yield* cmdInit(pageDir, { selected: [] });
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      options?.html ?? PAGE_HTML,
+    );
+  }
+  return { fs, pathService, root, pageDir: yield* canonicalPath(pageDir) };
+});
+
+interface AskOptions {
+  readonly method?: string;
+  readonly body?: string;
+  readonly headers?: Record<string, string>;
+  readonly auth?: boolean;
+}
+
+const withLiveServer = <A, E, R>(
+  pageDir: string,
+  use: (ctx: {
+    readonly origin: string;
+    readonly pageRoot: string;
+    readonly token: string;
+    readonly ask: (path: string, options?: AskOptions) => Effect.Effect<Response>;
+    readonly askJson: <T>(path: string, options?: AskOptions) => Effect.Effect<T>;
+  }) => Effect.Effect<A, E, R>,
 ) =>
-  Effect.runPromise(
-    Effect.scoped(effect).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          BunServices.layer,
-          ConfigProvider.layer(ConfigProvider.fromEnvRecord(env)),
-        ),
-      ),
-    ),
+  Effect.scoped(
+    Effect.gen(function* () {
+      const server = yield* startPageServer({ mode: "live", pageDir });
+      const cookie = `${server.cookieName}=${server.token}`;
+      const ask = (path: string, options?: AskOptions) =>
+        Effect.promise(() =>
+          fetch(`${server.origin}${server.pageRoot}${path}`, {
+            method: options?.method ?? (options?.body !== undefined ? "POST" : "GET"),
+            headers: {
+              ...(options?.auth === false ? {} : { Cookie: cookie }),
+              ...(options?.body !== undefined
+                ? { "Content-Type": "application/json" }
+                : {}),
+              ...options?.headers,
+            },
+            ...(options?.body !== undefined ? { body: options.body } : {}),
+          }),
+        );
+      return yield* use({
+        origin: server.origin,
+        pageRoot: server.pageRoot,
+        token: server.token,
+        ask,
+        askJson: <T>(path: string, options?: AskOptions) =>
+          ask(path, options).pipe(Effect.flatMap(readJson<T>)),
+      });
+    }),
   );
 
 describe("source/file-bindings", () => {
-  it("disambiguates colliding basenames in labels()", () => {
+  it("disambiguates colliding basenames and shared target paths in labels()", () => {
     const out = labels(
       new Map([
         ["a", "/repo/apps/web/config.ts"],
@@ -43,96 +158,80 @@ describe("source/file-bindings", () => {
         ["c", "/repo/README.md"],
       ]),
     );
-    expect(out.get("a")).toBe("apps/web/config.ts");
-    expect(out.get("b")).toBe("apps/api/config.ts");
-    expect(out.get("c")).toBe("README.md");
+    assert.deepStrictEqual(Object.fromEntries(out), {
+      a: "apps/web/config.ts",
+      b: "apps/api/config.ts",
+      c: "README.md",
+    });
 
-    // When only `/` is common, disambiguate with minimal unique trailing segments.
+    // When only `/` is common, disambiguate with minimal unique trailing segments;
+    // two bindings naming the exact same file do not collide with each other.
     const disambig = labels(
       new Map([
-        ["x", "/alpha/web/config.ts"],
-        ["y", "/beta/api/config.ts"],
+        ["a", "/home/ana/proj/README.md"],
+        ["b", "/srv/site/README.md"],
+        ["c", "/srv/site/notes.md"],
+        ["d", "/srv/site/notes.md"],
       ]),
     );
-    expect(disambig.get("x")).toBe("web/config.ts");
-    expect(disambig.get("y")).toBe("api/config.ts");
+    assert.deepStrictEqual(Object.fromEntries(disambig), {
+      a: "proj/README.md",
+      b: "site/README.md",
+      c: "notes.md",
+      d: "notes.md",
+    });
   });
 
-  it("reads page and host-grant bindings with host grants authorizing and overriding page entries", async () => {
-    await runScoped(
+  it.live(
+    "reads page and host-grant bindings with host grants authorizing page entries",
+    () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-bindings-" }),
+        const { fs, pathService, root, pageDir } = yield* makeTempPage(
+          "leaf-file-bindings-",
+          { init: false },
         );
-        const stateHome = pathService.join(root, "state");
-        const pageDir = pathService.join(root, "page");
-        yield* fs.makeDirectory(pageDir, { recursive: true });
-
         const hostFile = pathService.join(root, "override.txt");
         const ungrantedFile = pathService.join(root, "ungranted space.txt");
         yield* fs.writeFileString(hostFile, "from host\n");
         yield* fs.writeFileString(ungrantedFile, "secret\n");
 
-        const envLayer = ConfigProvider.layer(
-          ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+        yield* FILE_BINDINGS_RECORD.write(
+          pathService.join(pageDir, FILE_BINDINGS_FILE),
+          { bindings: { doc: hostFile, ungranted: ungrantedFile } },
         );
+        const hostPath = yield* hostBindingsPath(pageDir);
+        yield* fs.makeDirectory(pathService.dirname(hostPath), { recursive: true });
+        yield* FILE_BINDINGS_RECORD.write(hostPath, { bindings: { doc: hostFile } });
 
-        yield* Effect.gen(function* () {
-          yield* FILE_BINDINGS_RECORD.write(
-            pathService.join(pageDir, FILE_BINDINGS_FILE),
-            {
-              bindings: {
-                doc: hostFile,
-                ungranted: ungrantedFile,
-              },
-            },
-          );
-          const hostPath = yield* hostBindingsPath(pageDir);
-          yield* fs.makeDirectory(pathService.dirname(hostPath), {
-            recursive: true,
-          });
-          yield* FILE_BINDINGS_RECORD.write(hostPath, {
-            bindings: {
-              doc: hostFile,
-            },
-          });
+        const named = yield* namedBindings(pageDir);
+        assert.deepStrictEqual(named.get("doc"), { path: hostFile, granted: true });
+        assert.deepStrictEqual(named.get("ungranted"), {
+          path: ungrantedFile,
+          granted: false,
+        });
 
-          const named = yield* namedBindings(pageDir);
-          expect(named.get("doc")).toEqual({ path: hostFile, granted: true });
-          expect(named.get("ungranted")).toEqual({
-            path: ungrantedFile,
-            granted: false,
-          });
+        const paths = yield* boundPaths(pageDir);
+        assert.strictEqual(paths.get("doc"), hostFile);
+        assert.isFalse(paths.has("ungranted"));
 
-          const paths = yield* boundPaths(pageDir);
-          expect(paths.get("doc")).toBe(hostFile);
-          expect(paths.has("ungranted")).toBe(false);
+        const granted = yield* grantedFiles(pageDir);
+        assert.deepStrictEqual(granted["doc"], {
+          path: hostFile,
+          label: "override.txt",
+        });
+        assert.include(granted["ungranted"]?.error ?? "", "leaf file bind");
+        assert.include(granted["ungranted"]?.error ?? "", `'${ungrantedFile}'`);
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
 
-          const granted = yield* grantedFiles(pageDir);
-          expect(granted["doc"]).toEqual({
-            path: hostFile,
-            label: "override.txt",
-          });
-          expect(granted["ungranted"]?.error).toContain("leaf file bind");
-          expect(granted["ungranted"]?.error).toContain(`'${ungrantedFile}'`);
-        }).pipe(Effect.provide(envLayer));
-      }),
-    );
-  });
-
-  it("reads regular UTF-8 files cleanly and refuses missing, symlink, directory, binary, and oversized files", async () => {
-    await runScoped(
+  it.live(
+    "reads regular UTF-8 files cleanly and refuses missing, symlink, directory, binary, and oversized files",
+    () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-read-" }),
+        const { fs, pathService, root, pageDir } = yield* makeTempPage(
+          "leaf-file-read-",
+          { init: false },
         );
-        const pageDir = pathService.join(root, "page");
-        yield* fs.makeDirectory(pageDir, { recursive: true });
-
         const textPath = pathService.join(root, "hello.txt");
         const binPath = pathService.join(root, "bin.dat");
         const linkPath = pathService.join(root, "link.txt");
@@ -146,39 +245,1046 @@ describe("source/file-bindings", () => {
         yield* fs.makeDirectory(dirPath);
 
         const ok = yield* readBound(pageDir, textPath, "hello.txt");
-        expect(ok.snapshot.label).toBe("hello.txt");
-        expect(ok.snapshot.text).toBe("hello\nworld\n");
-        expect(ok.snapshot.revision).toMatch(/^[a-f0-9]{64}$/);
-
-        const snap = buildFileSnapshot(
-          pageDir,
-          textPath,
-          new TextEncoder().encode("hello\r\nworld\r\n"),
-          "hello.txt",
+        assert.strictEqual(ok.snapshot.label, "hello.txt");
+        assert.strictEqual(ok.snapshot.text, "hello\nworld\n");
+        assert.match(ok.snapshot.revision, /^[a-f0-9]{64}$/);
+        assert.isFalse(
+          buildFileSnapshot(
+            pageDir,
+            textPath,
+            utf8Encoder.encode("hello\r\nworld\r\n"),
+            "hello.txt",
+          ) instanceof FileBindingError,
         );
-        expect(snap instanceof FileBindingError).toBe(false);
 
-        const missingErr = yield* readBound(
-          pageDir,
-          pathService.join(root, "absent.txt"),
-          "absent.txt",
-        ).pipe(Effect.flip);
-        expect(missingErr.message).toContain("Could not access");
+        for (const [target, label, fragment] of [
+          [pathService.join(root, "absent.txt"), "absent.txt", "Could not access"],
+          [linkPath, "link.txt", "symlink"],
+          [dirPath, "subdir", "regular file"],
+          [binPath, "bin.dat", "binary"],
+          [bigPath, "big.txt", "exceeds"],
+        ] as const) {
+          const err = yield* readBound(pageDir, target, label).pipe(Effect.flip);
+          assert.include(err.message, fragment);
+        }
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
 
-        const symErr = yield* readBound(pageDir, linkPath, "link.txt").pipe(
-          Effect.flip,
+  it.live(
+    "binds via CLI, persists page and host grants, saves CRLF losslessly with mode and special bits preserved, and rejects stale writes",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-lossless-");
+        const target = pathService.join(root, "notes.md");
+        const initialBytes = utf8Encoder.encode("# café\r\n\r\nhello\r\n");
+        yield* fs.writeFile(target, initialBytes);
+        yield* fs.chmod(target, 0o640);
+
+        const boundCli = yield* runMainCli(["file", "bind", pageDir, "notes", target]);
+        assert.strictEqual(boundCli.exitCode, 0, boundCli.stderr || boundCli.stdout);
+        assert.deepStrictEqual(JSON.parse(boundCli.stdout), {
+          binding: "notes",
+          path: target,
+          label: "notes.md",
+          bytes: initialBytes.byteLength,
+        });
+
+        for (const record of [
+          pathService.join(pageDir, FILE_BINDINGS_FILE),
+          yield* hostBindingsPath(pageDir),
+        ]) {
+          assert.deepStrictEqual(yield* FILE_BINDINGS_RECORD.read(record), {
+            bindings: { notes: target },
+          });
+        }
+
+        const original = yield* readFile(pageDir, "notes");
+        assert.strictEqual(original?.text, "# café\n\nhello\n");
+
+        const saved = yield* saveFile(pageDir, "notes", {
+          revision: original!.revision,
+          text: "# café\nchanged\n",
+        });
+        assert.deepStrictEqual(
+          yield* fs.readFile(target),
+          utf8Encoder.encode("# café\r\nchanged\r\n"),
         );
-        expect(symErr.message).toContain("symlink");
+        assert.strictEqual((yield* fs.stat(target)).mode & 0o7777, 0o640);
+        assert.deepStrictEqual(saved, yield* readFile(pageDir, "notes"));
+        assert.notStrictEqual(saved.revision, original!.revision);
 
-        const dirErr = yield* readBound(pageDir, dirPath, "subdir").pipe(Effect.flip);
-        expect(dirErr.message).toContain("regular file");
+        yield* fs.writeFileString(target, "external\n");
+        const stale = yield* saveFile(pageDir, "notes", {
+          revision: saved.revision,
+          text: "mine\n",
+        }).pipe(Effect.flip);
+        assert.isTrue(stale instanceof StaleFileError);
+        if (stale instanceof StaleFileError) {
+          assert.strictEqual(stale.current.text, "external\n");
+        }
+        assert.strictEqual(yield* fs.readFileString(target), "external\n");
 
-        const binErr = yield* readBound(pageDir, binPath, "bin.dat").pipe(Effect.flip);
-        expect(binErr.message).toContain("binary");
+        // Special permission bits (setgid, setuid+setgid, sticky) survive saves.
+        const execTarget = pathService.join(root, "executable");
+        yield* fs.writeFileString(execTarget, "original\n");
+        yield* bindFile(pageDir, "executable", execTarget);
+        let snap = yield* readFile(pageDir, "executable");
+        for (const mode of [0o2755, 0o6755, 0o1755] as const) {
+          yield* fs.chmod(execTarget, mode);
+          assert.strictEqual((yield* fs.stat(execTarget)).mode & 0o7777, mode);
+          const text = `saved ${mode.toString(8)}\n`;
+          snap = yield* saveFile(pageDir, "executable", {
+            revision: snap!.revision,
+            text,
+          });
+          assert.strictEqual(yield* fs.readFileString(execTarget), text);
+          assert.strictEqual((yield* fs.stat(execTarget)).mode & 0o7777, mode);
+        }
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
 
-        const bigErr = yield* readBound(pageDir, bigPath, "big.txt").pipe(Effect.flip);
-        expect(bigErr.message).toContain("exceeds");
-      }),
-    );
-  });
+  it.live(
+    "updates bound file labels below the shared ancestor and exposes them in page state",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-labels-");
+        yield* fs.makeDirectory(pathService.join(root, "deploy"), { recursive: true });
+        yield* fs.makeDirectory(pathService.join(root, "docs"), { recursive: true });
+
+        const values = pathService.join(root, "deploy", "values.yaml");
+        const runbook = pathService.join(root, "docs", "runbook.md");
+        yield* fs.writeFileString(values, "replicas: 3\n");
+        yield* fs.writeFileString(runbook, "# Runbook\n");
+
+        assert.strictEqual(
+          (yield* bindFile(pageDir, "values", values)).label,
+          "values.yaml",
+        );
+        assert.strictEqual(
+          (yield* bindFile(pageDir, "runbook", runbook)).label,
+          "docs/runbook.md",
+        );
+        const granted = yield* grantedFiles(pageDir);
+        assert.deepStrictEqual(
+          Object.fromEntries(Object.entries(granted).map(([k, v]) => [k, v.label])),
+          { values: "deploy/values.yaml", runbook: "docs/runbook.md" },
+        );
+        assert.strictEqual(
+          (yield* readFile(pageDir, "values"))?.label,
+          "deploy/values.yaml",
+        );
+
+        const state = (yield* cmdPageState(pageDir)) as WholePageState;
+        assert.deepStrictEqual(state.files, {
+          runbook: { label: "docs/runbook.md", path: runbook },
+          values: { label: "deploy/values.yaml", path: values },
+        });
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live(
+    "keeps in-page bindings portable across page directory copies with identical revision digests",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-portable-");
+        const target = pathService.join(pageDir, "files", "deploy", "values.yaml");
+        yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+        yield* fs.writeFileString(target, "replicas: 3\n");
+
+        yield* bindFile(pageDir, "values", target);
+        assert.deepStrictEqual(
+          yield* FILE_BINDINGS_RECORD.read(
+            pathService.join(pageDir, FILE_BINDINGS_FILE),
+          ),
+          { bindings: { values: "files/deploy/values.yaml" } },
+        );
+
+        const copy = pathService.join(root, "copy");
+        yield* fs.copy(pageDir, copy);
+
+        const original = yield* readFile(pageDir, "values");
+        const copied = yield* readFile(copy, "values");
+        assert.strictEqual(copied?.revision, original?.revision);
+
+        yield* saveFile(copy, "values", {
+          revision: copied!.revision,
+          text: "replicas: 4\n",
+        });
+        assert.strictEqual(
+          yield* fs.readFileString(
+            pathService.join(copy, "files", "deploy", "values.yaml"),
+          ),
+          "replicas: 4\n",
+        );
+        assert.strictEqual(yield* fs.readFileString(target), "replicas: 3\n");
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live(
+    "keeps outside grants scoped to their page across copy, rebind, directory swap, and re-init",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-scope-");
+        const outside = pathService.join(root, "outside.txt");
+        const inside = pathService.join(pageDir, "inside.txt");
+        yield* fs.writeFileString(outside, "outside\n");
+        yield* fs.writeFileString(inside, "inside\n");
+
+        yield* bindFile(pageDir, "notes", outside);
+        const copy = pathService.join(root, "copy");
+        yield* fs.copy(pageDir, copy);
+        assert.strictEqual((yield* boundPaths(copy)).size, 0);
+        const namedOnCopy = (yield* grantedFiles(copy))["notes"];
+        assert.strictEqual(namedOnCopy?.path, outside);
+        assert.include(
+          namedOnCopy?.error ?? "",
+          `leaf file bind ${copy} notes ${outside}`,
+        );
+
+        yield* bindFile(pageDir, "notes", inside);
+        assert.deepStrictEqual(Object.fromEntries(yield* boundPaths(pageDir)), {
+          notes: inside,
+        });
+        yield* bindFile(pageDir, "notes", outside);
+        assert.deepStrictEqual(Object.fromEntries(yield* boundPaths(pageDir)), {
+          notes: outside,
+        });
+
+        const copyOwn = pathService.join(copy, "own.txt");
+        yield* fs.writeFileString(copyOwn, "own\n");
+        yield* bindFile(copy, "notes", copyOwn);
+        yield* fs.rename(pageDir, pathService.join(root, "aside"));
+        yield* fs.rename(copy, pageDir);
+        assert.deepStrictEqual(Object.fromEntries(yield* boundPaths(pageDir)), {
+          notes: pathService.join(pageDir, "own.txt"),
+        });
+
+        yield* fs.remove(pageDir, { recursive: true });
+        yield* cmdInit(pageDir, { selected: [] });
+        assert.strictEqual((yield* boundPaths(pageDir)).size, 0);
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live(
+    "refuses unsupported files, invalid binding ids, malformed save bodies, self-grants, and post-bind symlink swaps",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-refuse-");
+        const target = pathService.join(root, "file.txt");
+
+        for (const content of [
+          Uint8Array.of(0xff),
+          utf8Encoder.encode("binary\0"),
+          utf8Encoder.encode("mixed\r\nnew\n"),
+          utf8Encoder.encode("old\r"),
+          new Uint8Array(MAX_FILE_BYTES + 1).fill(0x78),
+        ]) {
+          yield* fs.writeFile(target, content);
+          assert.isTrue(
+            (yield* bindFile(pageDir, "notes", target).pipe(Effect.flip)) instanceof
+              FileBindingError,
+          );
+        }
+
+        yield* fs.writeFileString(target, "original\n");
+        assert.isTrue(
+          (yield* readFile(pageDir, target).pipe(Effect.flip)) instanceof
+            FileBindingError,
+        );
+        assert.isTrue(
+          (yield* bindFile(pageDir, "../notes", target).pipe(Effect.flip)) instanceof
+            FileBindingError,
+        );
+
+        yield* bindFile(pageDir, "notes", target);
+        const snapshot = yield* readFile(pageDir, "notes");
+        for (const body of [
+          {},
+          { revision: snapshot!.revision, text: 5 },
+          { revision: "old", text: "" },
+          { revision: snapshot!.revision, text: "x", path: target },
+          { revision: snapshot!.revision, text: "binary\0" },
+          { revision: snapshot!.revision, text: "x".repeat(MAX_FILE_BYTES + 1) },
+        ] as ReadonlyArray<Record<string, unknown>>) {
+          assert.isTrue(
+            (yield* saveFile(pageDir, "notes", body).pipe(Effect.flip)) instanceof
+              FileBindingError,
+          );
+        }
+        assert.strictEqual(yield* fs.readFileString(target), "original\n");
+
+        const ownGrants = FILE_BINDINGS_RECORD.file(
+          pathService.join(pageDir, FILE_BINDINGS_FILE),
+          pathService,
+        );
+        assert.isTrue(
+          (yield* bindFile(pageDir, "grants", ownGrants).pipe(Effect.flip)) instanceof
+            FileBindingError,
+        );
+
+        const substitute = pathService.join(root, "other.txt");
+        yield* fs.writeFileString(substitute, "private\n");
+        yield* fs.remove(target);
+        yield* fs.symlink(substitute, target);
+
+        assert.isTrue(
+          (yield* readFile(pageDir, "notes").pipe(Effect.flip)) instanceof
+            FileBindingError,
+        );
+        assert.isTrue(
+          (yield* saveFile(pageDir, "notes", {
+            revision: snapshot!.revision,
+            text: "overwrite\n",
+          }).pipe(Effect.flip)) instanceof FileBindingError,
+        );
+        assert.strictEqual(yield* fs.readFileString(substitute), "private\n");
+        assert.isNull(yield* readFile(pageDir, "other"));
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live(
+    "changes revision digest on rebinding to an identical other file so old buffers fail as stale",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-rebind-");
+        const first = pathService.join(root, "first.txt");
+        const second = pathService.join(root, "second.txt");
+        yield* fs.writeFileString(first, "same\n");
+        yield* fs.writeFileString(second, "same\n");
+
+        yield* bindFile(pageDir, "notes", first);
+        const original = yield* readFile(pageDir, "notes");
+        yield* bindFile(pageDir, "notes", second);
+        const rebound = yield* readFile(pageDir, "notes");
+        assert.notStrictEqual(rebound?.revision, original?.revision);
+
+        assert.isTrue(
+          (yield* saveFile(pageDir, "notes", {
+            revision: original!.revision,
+            text: "old buffer\n",
+          }).pipe(Effect.flip)) instanceof StaleFileError,
+        );
+        assert.strictEqual(yield* fs.readFileString(second), "same\n");
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live(
+    "serializes concurrent saves from two pages targeting the same file on one shared path lock",
+    () =>
+      Effect.gen(function* () {
+        const disk = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const realLock = yield* FileLock;
+        const root = yield* disk.realPath(
+          yield* disk.makeTempDirectoryScoped({ prefix: "leaf-file-lock-" }),
+        );
+        const target = pathService.join(root, "shared.txt");
+        yield* disk.writeFileString(target, "original\n");
+
+        const pageOne = pathService.join(root, "one");
+        const pageTwo = pathService.join(root, "two");
+        yield* disk.makeDirectory(pageOne, { recursive: true });
+        yield* disk.makeDirectory(pageTwo, { recursive: true });
+        yield* bindFile(pageOne, "notes", target);
+        yield* bindFile(pageTwo, "notes", target);
+
+        const initial = yield* readFile(pageOne, "notes");
+        const expectedLock = pathService.join(
+          yield* stateHomeRoot(),
+          "path-locks",
+          `${sha256Hex(target)}.lock`,
+        );
+
+        const firstMidSave = yield* Deferred.make<void>();
+        const secondWaitingOnLock = yield* Deferred.make<void>();
+        let pathLockCount = 0;
+
+        // Hold fiber 1 after it acquires the real OS path lock and reaches atomic rename,
+        // and verify fiber 2 sees the exact same OS lock held before entering withLock.
+        const observedLayer = Layer.mergeAll(
+          Layer.succeed(
+            FileSystem.FileSystem,
+            FileSystem.make({
+              ...disk,
+              rename: (from, to) =>
+                to === target
+                  ? Effect.gen(function* () {
+                      yield* Deferred.succeed(firstMidSave, undefined);
+                      yield* Deferred.await(secondWaitingOnLock);
+                      return yield* disk.rename(from, to);
+                    })
+                  : disk.rename(from, to),
+            }),
+          ),
+          Layer.succeed(
+            FileLock,
+            FileLock.of({
+              ...realLock,
+              withLock: (filePath, use, options) =>
+                filePath === expectedLock
+                  ? Effect.gen(function* () {
+                      pathLockCount += 1;
+                      if (pathLockCount === 2) {
+                        assert.isTrue(yield* realLock.probeHeld(expectedLock));
+                        yield* Deferred.succeed(secondWaitingOnLock, undefined);
+                      }
+                      return yield* realLock.withLock(filePath, use, options);
+                    })
+                  : realLock.withLock(filePath, use, options),
+            }),
+          ),
+        );
+
+        const firstFiber = yield* Effect.forkChild(
+          saveFile(pageOne, "notes", {
+            revision: initial!.revision,
+            text: "first\n",
+          }).pipe(Effect.provide(observedLayer)),
+        );
+        yield* Deferred.await(firstMidSave);
+
+        const secondFiber = yield* Effect.forkChild(
+          saveFile(pageTwo, "notes", {
+            revision: initial!.revision,
+            text: "second\n",
+          }).pipe(Effect.provide(observedLayer)),
+        );
+
+        assert.strictEqual((yield* Fiber.join(firstFiber)).text, "first\n");
+        assert.isTrue(
+          (yield* Fiber.join(secondFiber).pipe(Effect.flip)) instanceof StaleFileError,
+        );
+        assert.strictEqual(pathLockCount, 2);
+        assert.strictEqual(yield* disk.readFileString(target), "first\n");
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live("prevents a non-text-document widget input from drawing a bound file", () =>
+    Effect.gen(function* () {
+      const { fs, pathService, root, pageDir } =
+        yield* makeTempPage("leaf-file-contract-");
+      yield* fs.makeDirectory(pathService.join(pageDir, "page"), { recursive: true });
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "page", "registry.json"),
+        JSON.stringify({
+          $data: {
+            contracts: {
+              count: { description: "Numeric count.", schema: { type: "number" } },
+            },
+          },
+          "lf-test-data": {
+            description: "Test widget expecting a number.",
+            attributes: {
+              properties: { source: { type: "string" } },
+              required: ["source"],
+            },
+            content: "empty",
+            inputs: { data: { contract: "count", source: "source" } },
+          },
+        }),
+      );
+
+      const target = pathService.join(root, "count.txt");
+      yield* fs.writeFileString(target, "3\n");
+      yield* bindFile(pageDir, "count", target);
+
+      const candidate = yield* readPageCandidate(pageDir);
+      const reading = inputReadings(
+        { id: "test-data", source: "count" },
+        elementDeclaration(candidate!.registry, "lf-test-data"),
+        yield* readData(pageDir, candidate!.registry),
+        pageDir,
+        Object.fromEntries(yield* boundPaths(pageDir)),
+      )["data"];
+      assert.strictEqual(reading?.["available"], false);
+      assert.isFalse("value" in (reading ?? {}));
+    }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+});
+
+describe("source/file-bindings — live HTTP door & sources", () => {
+  it.live(
+    "restricts page-owned files.json grants to files inside the page directory and blocks traversal or symlink escapes",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-own-");
+        const outside = pathService.join(root, "outside.txt");
+        yield* fs.writeFileString(outside, "kept\n");
+        yield* fs.symlink(outside, pathService.join(pageDir, "linked.txt"));
+        yield* fs.symlink(root, pathService.join(pageDir, "linked"));
+        yield* fs.writeFileString(pathService.join(pageDir, "notes.txt"), "notes\n");
+        yield* fs.writeFileString(pathService.join(pageDir, "beside.txt"), "beside\n");
+
+        const relOutside = pathService.relative(pageDir, outside);
+        const written: Record<string, string> = {
+          absolute: outside,
+          climbing: relOutside,
+          winding: `page/../${relOutside}`,
+          link: "linked.txt",
+          through: "linked/outside.txt",
+          notes: "notes.txt",
+        };
+        yield* FILE_BINDINGS_RECORD.write(
+          pathService.join(pageDir, FILE_BINDINGS_FILE),
+          { bindings: written },
+        );
+        yield* activateSource(pageDir);
+
+        yield* withLiveServer(pageDir, ({ ask, askJson }) =>
+          Effect.gen(function* () {
+            for (const binding of Object.keys(written)) {
+              if (binding === "notes") continue;
+              for (const suffix of [
+                "",
+                "/beside?path=outside.txt",
+                `/beside?path=${encodeURIComponent(outside)}`,
+              ]) {
+                const text = yield* ask(`/api/files/${binding}${suffix}`).pipe(
+                  Effect.flatMap(readText),
+                );
+                assert.notInclude(text, "kept", `${binding}${suffix}`);
+              }
+              assert.isTrue(
+                (yield* saveFile(pageDir, binding, {
+                  revision: "0".repeat(64),
+                  text: "changed\n",
+                }).pipe(Effect.flip)) instanceof FileBindingError,
+              );
+            }
+
+            const state = yield* askJson<{
+              data: { sources: Record<string, { value?: { text?: string } }> };
+            }>("/api/state");
+            assert.notInclude(JSON.stringify(state.data.sources), "kept");
+            assert.strictEqual(state.data.sources["notes"]?.value?.text, "notes\n");
+
+            const okBeside = yield* ask("/api/files/notes/beside?path=beside.txt");
+            assert.strictEqual(okBeside.status, 200);
+            assert.strictEqual(yield* readText(okBeside), "beside\n");
+
+            for (const escaped of [outside, relOutside, "linked.txt"]) {
+              assert.strictEqual(
+                (yield* ask(
+                  `/api/files/notes/beside?path=${encodeURIComponent(escaped)}`,
+                )).status,
+                404,
+                escaped,
+              );
+            }
+          }),
+        );
+        assert.strictEqual(yield* fs.readFileString(outside), "kept\n");
+      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
+
+  it.live(
+    "revokes open editor HTTP access only for the unbound grant on CLI unbind and moves page reading",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-unbind-");
+        const target = pathService.join(root, "notes.txt");
+        yield* fs.writeFileString(target, "saved work\n");
+
+        yield* bindFile(pageDir, "notes", target);
+        const original = yield* readFile(pageDir, "notes");
+        yield* bindFile(pageDir, "other", target);
+        yield* activateSource(pageDir);
+
+        yield* withLiveServer(pageDir, ({ ask, askJson }) =>
+          Effect.gen(function* () {
+            const stateBefore = yield* askJson<{ files: Record<string, unknown> }>(
+              "/api/state",
+            );
+            assert.deepStrictEqual(Object.keys(stateBefore.files).sort(), [
+              "notes",
+              "other",
+            ]);
+
+            const before = (yield* unleasedPageReadingMeta(pageDir)).reading;
+            for (let i = 0; i < 2; i++) {
+              const unbound = yield* runMainCli(["file", "unbind", pageDir, "notes"]);
+              assert.strictEqual(unbound.exitCode, 0, unbound.stderr || unbound.stdout);
+              assert.deepStrictEqual(JSON.parse(unbound.stdout), {
+                binding: "notes",
+                bound: false,
+              });
+            }
+            assert.notStrictEqual(
+              (yield* unleasedPageReadingMeta(pageDir)).reading,
+              before,
+            );
+
+            const stateAfter = yield* askJson<{ files: Record<string, unknown> }>(
+              "/api/state",
+            );
+            assert.deepStrictEqual(Object.keys(stateAfter.files), ["other"]);
+
+            const getNotes = yield* ask("/api/files/notes");
+            assert.strictEqual(getNotes.status, 200);
+            assert.strictEqual(yield* readText(getNotes), "null");
+
+            const postNotes = yield* ask("/api/files/notes", {
+              body: JSON.stringify({
+                revision: original!.revision,
+                text: "old draft\n",
+              }),
+            });
+            assert.strictEqual(postNotes.status, 400);
+            assert.deepStrictEqual(yield* readJson(postNotes), {
+              error: "No file is bound as 'notes'. Run `leaf file bind` to choose one.",
+            });
+          }),
+        );
+
+        assert.strictEqual(yield* fs.readFileString(target), "saved work\n");
+        assert.deepStrictEqual(yield* readFile(pageDir, "other"), original);
+      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
+
+  it.live(
+    "requires the page key on /api/files, allows saves across newer revisions, hides host paths on error, and keeps preview read-only",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-door-");
+        const target = pathService.join(root, "notes.txt");
+        yield* fs.writeFileString(target, "hello\n");
+        yield* bindFile(pageDir, "notes", target);
+        const original = yield* readFile(pageDir, "notes");
+        yield* activateSource(pageDir);
+
+        const posted = JSON.stringify({
+          revision: original!.revision,
+          text: "edited\n",
+        });
+
+        yield* withLiveServer(pageDir, ({ ask }) =>
+          Effect.gen(function* () {
+            assert.strictEqual(
+              (yield* ask("/api/files/notes", { auth: false })).status,
+              401,
+            );
+            const got = yield* ask("/api/files/notes");
+            assert.strictEqual(got.status, 200);
+            assert.deepStrictEqual(yield* readJson(got), original);
+            assert.strictEqual((yield* ask("/files.json")).status, 404);
+
+            const unboundGet = yield* ask("/api/files/unbound");
+            assert.strictEqual(unboundGet.status, 200);
+            assert.strictEqual(yield* readText(unboundGet), "null");
+            assert.strictEqual(
+              (yield* ask("/api/files/unbound", { body: posted })).status,
+              400,
+            );
+            assert.strictEqual(
+              (yield* ask("/api/files/notes", { body: "[]" })).status,
+              400,
+            );
+
+            // A newer revision activates, yet a tab showing the earlier revision still saves.
+            const shown = latestRevision(yield* readEvents(pageDir));
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              PAGE_HTML.replace("</main>", "<p>Later.</p></main>"),
+            );
+            const activated = yield* activateSource(pageDir);
+            assert.isNull(activated.error);
+            assert.notStrictEqual(activated.revision, shown);
+
+            const savedRes = yield* ask("/api/files/notes", {
+              body: posted,
+              headers: { "Leaf-View-Revision": String(shown) },
+            });
+            assert.strictEqual(savedRes.status, 200);
+            assert.strictEqual(
+              (yield* readJson<{ text: string }>(savedRes)).text,
+              "edited\n",
+            );
+            assert.strictEqual(yield* fs.readFileString(target), "edited\n");
+
+            const staleRes = yield* ask("/api/files/notes", { body: posted });
+            assert.strictEqual(staleRes.status, 409);
+            assert.strictEqual(
+              (yield* readJson<{ current: { text: string } }>(staleRes)).current.text,
+              "edited\n",
+            );
+
+            // Unlinking target returns 400 without exposing host directory paths.
+            yield* fs.remove(target);
+            for (const req of [
+              ask("/api/files/notes"),
+              ask("/api/files/notes", { body: posted }),
+            ]) {
+              const res = yield* req;
+              assert.strictEqual(res.status, 400);
+              const raw = yield* readText(res);
+              assert.isTrue(
+                (JSON.parse(raw) as { error: string }).error.startsWith(
+                  "Could not access the bound file:",
+                ),
+              );
+              assert.notInclude(raw, pathService.dirname(target));
+            }
+          }),
+        );
+
+        const rev = latestRevision(yield* readEvents(pageDir))!;
+        const loaded = yield* loadRevision(pageDir, rev);
+        assert.isFalse(loaded.artifact.resources.has("/files.json"));
+
+        const snapshot = yield* capturePageSnapshot(
+          pageDir,
+          parseSourceDocument(
+            yield* fs.readFileString(pathService.join(pageDir, "index.html")),
+          ),
+          rev,
+          { url: "/", process: false },
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const preview = yield* startPageServer({
+              mode: "preview",
+              snapshot: snapshot.sourceInput,
+            });
+            const fetchPreview = (path: string, body?: string) =>
+              Effect.promise(() =>
+                fetch(`${preview.origin}${preview.pageRoot}${path}`, {
+                  method: body !== undefined ? "POST" : "GET",
+                  headers: {
+                    Cookie: `${preview.cookieName}=${preview.token}`,
+                    ...(body !== undefined
+                      ? { "Content-Type": "application/json" }
+                      : {}),
+                  },
+                  ...(body !== undefined ? { body } : {}),
+                }),
+              );
+            assert.strictEqual((yield* fetchPreview("/files.json")).status, 404);
+            const prevGet = yield* fetchPreview("/api/files/notes");
+            assert.strictEqual(prevGet.status, 200);
+            assert.strictEqual(yield* readText(prevGet), "null");
+            assert.strictEqual(
+              (yield* fetchPreview("/api/files/notes", posted)).status,
+              403,
+            );
+          }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
+
+  it.live(
+    "serves files beside a bound file above its folder sandboxed while refusing state-home reads and unauthenticated requests",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-beside-");
+        yield* fs.makeDirectory(pathService.join(root, "docs"), { recursive: true });
+
+        const readme = pathService.join(root, "docs", "README.md");
+        const logo = pathService.join(root, "logo.svg");
+        const svgMarkup =
+          '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>';
+        yield* fs.writeFileString(readme, "![logo](../logo.svg)\n");
+        yield* fs.writeFileString(logo, svgMarkup);
+        yield* bindFile(pageDir, "readme", readme);
+        yield* activateSource(pageDir);
+
+        const kept = pathService.join(yield* stateHomeRoot(), "kept-beside-test.txt");
+        yield* fs.makeDirectory(pathService.dirname(kept), { recursive: true });
+        yield* fs.writeFileString(kept, "private\n");
+        const shared = pathService.join(root, "shared.txt");
+        yield* fs.writeFileString(shared, "shared\n");
+
+        yield* withLiveServer(pageDir, ({ origin, pageRoot, token, ask }) =>
+          Effect.gen(function* () {
+            const byQuery = yield* Effect.promise(() =>
+              fetch(
+                `${origin}${pageRoot}/api/files/readme/beside?path=../logo.svg&t=${token}`,
+              ),
+            );
+            assert.strictEqual(byQuery.status, 200);
+            assert.strictEqual(yield* readText(byQuery), svgMarkup);
+            assert.isTrue(
+              (byQuery.headers.get("content-type") ?? "").startsWith("image/svg+xml"),
+            );
+            assert.strictEqual(
+              byQuery.headers.get("content-security-policy"),
+              "sandbox",
+            );
+
+            assert.strictEqual(
+              (yield* ask("/api/files/readme/beside?path=../logo.svg", { auth: false }))
+                .status,
+              401,
+            );
+            assert.strictEqual(
+              (yield* ask("/api/files/readme/beside?path=missing.png")).status,
+              404,
+            );
+            assert.strictEqual(
+              (yield* ask(`/api/files/readme/beside?path=${encodeURIComponent(kept)}`))
+                .status,
+              404,
+            );
+            const sharedRes = yield* ask(
+              `/api/files/readme/beside?path=${encodeURIComponent(shared)}`,
+            );
+            assert.strictEqual(sharedRes.status, 200);
+            assert.strictEqual(yield* readText(sharedRes), "shared\n");
+          }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
+
+  it.live(
+    "moves page reading and source run on outside writes, identical rewrites, same-size mtime-restored writes, missing files, and symlinked parents",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-moves-");
+        const folder = pathService.join(root, "notes");
+        yield* fs.makeDirectory(folder, { recursive: true });
+        const target = pathService.join(folder, "notes.txt");
+        yield* fs.writeFileString(target, "hello\n");
+        yield* bindFile(pageDir, "notes", target);
+        yield* activateSource(pageDir);
+
+        interface FileSourceState {
+          readonly run: string;
+          readonly value?: { readonly text: string };
+          readonly error?: string;
+        }
+
+        yield* withLiveServer(pageDir, ({ askJson }) =>
+          Effect.gen(function* () {
+            const readSourceState = () =>
+              askJson<{ data: { sources: Record<string, FileSourceState> } }>(
+                "/api/state",
+              ).pipe(Effect.map((body) => body.data.sources["notes"]!));
+
+            const moves = (change: Effect.Effect<void, unknown>) =>
+              Effect.gen(function* () {
+                const ranBefore = (yield* readSourceState()).run;
+                const readingBefore = (yield* unleasedPageReadingMeta(pageDir)).reading;
+                yield* change;
+                const after = yield* readSourceState();
+                assert.notStrictEqual(
+                  (yield* unleasedPageReadingMeta(pageDir)).reading,
+                  readingBefore,
+                );
+                assert.notStrictEqual(after.run, ranBefore);
+                return after;
+              });
+
+            const firstRun = (yield* readSourceState()).run;
+            const firstReading = (yield* unleasedPageReadingMeta(pageDir)).reading;
+            assert.strictEqual((yield* readSourceState()).run, firstRun);
+            assert.strictEqual(
+              (yield* unleasedPageReadingMeta(pageDir)).reading,
+              firstReading,
+            );
+
+            assert.strictEqual(
+              (yield* moves(fs.writeFileString(target, "ALPHA\n"))).value?.text,
+              "ALPHA\n",
+            );
+            assert.strictEqual(
+              (yield* moves(fs.writeFileString(target, "ALPHA\n"))).value?.text,
+              "ALPHA\n",
+            );
+
+            // Pin mtime to a fixed instant, then rewrite same-size bytes and restore that mtime.
+            const fixed = DateTime.toDateUtc(
+              DateTime.makeUnsafe("2026-06-01T00:00:00Z"),
+            );
+            yield* fs.utimes(target, fixed, fixed);
+            assert.strictEqual(
+              (yield* moves(
+                Effect.gen(function* () {
+                  yield* fs.writeFileString(target, "BRAVO\n");
+                  yield* fs.utimes(target, fixed, fixed);
+                }),
+              )).value?.text,
+              "BRAVO\n",
+            );
+
+            const aside = pathService.join(root, "aside");
+            const missing = yield* moves(fs.rename(target, aside));
+            assert.strictEqual(
+              missing.error,
+              "Could not access the bound file: No such file or directory.",
+            );
+            assert.strictEqual(
+              (yield* moves(fs.rename(aside, target))).value?.text,
+              "BRAVO\n",
+            );
+
+            const moved = pathService.join(root, "moved");
+            const symlinked = yield* moves(
+              Effect.gen(function* () {
+                yield* fs.rename(folder, moved);
+                yield* fs.symlink(moved, folder);
+              }),
+            );
+            assert.include(symlinked.error ?? "", "symlink");
+
+            const restored = yield* moves(
+              Effect.gen(function* () {
+                yield* fs.remove(folder);
+                yield* fs.rename(moved, folder);
+              }),
+            );
+            assert.strictEqual(restored.value?.text, "BRAVO\n");
+          }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
+
+  it.live(
+    "exposes a bound file as a text-document source with digest parity, held-basis relabel patches, datum comments, data refusal, and edit file reading",
+    () =>
+      Effect.gen(function* () {
+        const html = PAGE_HTML.replace(
+          "</main>",
+          '<lf-text-document id="readme-preview" source="readme" preview="markdown"></lf-text-document></main>',
+        );
+        const { fs, pathService, root, pageDir } = yield* makeTempPage(
+          "leaf-file-source-",
+          { html },
+        );
+        yield* fs.makeDirectory(pathService.join(root, "sub"), { recursive: true });
+        const target = pathService.join(root, "sub", "README.md");
+        yield* fs.writeFileString(target, "# Notes\n");
+        yield* bindFile(pageDir, "readme", target);
+        yield* cmdStamp(pageDir, "v1");
+
+        const registry = (yield* readPageCandidate(pageDir))!.registry;
+        const read = (yield* readData(pageDir, registry)).sources["readme"]!;
+        const saved = yield* readFile(pageDir, "readme");
+        assert.strictEqual(read.contract, "text-document");
+        assert.deepStrictEqual(read.value, {
+          key: "readme",
+          name: "README.md",
+          text: "# Notes\n",
+          revision: saved!.revision,
+        });
+
+        const copiedDir = pathService.join(root, "copy");
+        yield* fs.makeDirectory(copiedDir, { recursive: true });
+        yield* writeData(copiedDir, {
+          readme: {
+            contract: read.contract,
+            run: read.run,
+            updated: read.updated,
+            value: read.value,
+          },
+        });
+        assert.strictEqual(
+          (yield* readSource(copiedDir, "readme", registry))?.revision,
+          read.revision,
+        );
+
+        yield* withLiveServer(pageDir, ({ ask, askJson }) =>
+          Effect.gen(function* () {
+            const comment = (sourceRevision: string, attempt: string) =>
+              ask("/api/event", {
+                body: JSON.stringify({
+                  kind: "comment",
+                  revision: 1,
+                  text: "Say what the notes are for.",
+                  anchor: {
+                    element: "readme-preview",
+                    datum: "source",
+                    source: "readme",
+                    source_revision: sourceRevision,
+                    quote: "Notes",
+                  },
+                  attempt,
+                }),
+              });
+
+            assert.strictEqual(
+              (yield* comment(read.revision, "file_source_comment_1")).status,
+              200,
+            );
+
+            const held = (yield* askJson<{ browser: { basis: { key: string } } }>(
+              "/api/state",
+            )).browser.basis.key;
+
+            const other = pathService.join(root, "other.md");
+            yield* fs.writeFileString(other, "Other.\n");
+            yield* bindFile(pageDir, "other", other);
+
+            const relabelled = (yield* readData(pageDir, registry)).sources["readme"]!;
+            assert.strictEqual(
+              (relabelled.value as { name: string }).name,
+              "sub/README.md",
+            );
+            assert.notStrictEqual(relabelled.revision, read.revision);
+
+            const tail = yield* askJson<{
+              patch: ReadonlyArray<{
+                at: ReadonlyArray<string>;
+                value?: Record<string, unknown>;
+              }>;
+            }>("/api/state", { headers: { "Leaf-Held-Basis": held } });
+            const valueChange = tail.patch.find(
+              (c) => c.at.join(".") === "data.sources.readme.value",
+            );
+            assert.strictEqual(valueChange?.value?.["name"], "sub/README.md");
+
+            yield* fs.writeFile(target, Uint8Array.of(0x00));
+            const unreadable = (yield* readData(pageDir, registry)).sources["readme"]!;
+            assert.strictEqual(
+              unreadable.error,
+              "File contains binary control characters.",
+            );
+
+            const badComment = yield* comment(
+              unreadable.revision,
+              "file_source_comment_2",
+            );
+            assert.strictEqual(badComment.status, 400);
+            const badBody = yield* readJson<{
+              findings: ReadonlyArray<{ code: string }>;
+            }>(badComment);
+            assert.strictEqual(badBody.findings[0]?.code, "datum-undrawn-source");
+            assert.strictEqual(
+              (yield* comment(read.revision, "file_source_comment_3")).status,
+              200,
+            );
+          }),
+        );
+
+        assert.include(
+          (yield* cmdDataSet(pageDir, "readme", "# Notes\n").pipe(Effect.flip)).message,
+          "'readme' is a bound file",
+        );
+        assert.include(
+          (yield* cmdDataClear(pageDir, "readme").pipe(Effect.flip)).message,
+          "'readme' is a bound file",
+        );
+
+        const readings = inputReadings(
+          { id: "readme-preview", source: "readme" },
+          elementDeclaration(registry, "lf-text-document"),
+          yield* readData(pageDir, registry),
+          pageDir,
+          Object.fromEntries(yield* boundPaths(pageDir)),
+        );
+        assert.strictEqual(
+          (readings["document"]?.["edit"] as { file: string })?.file,
+          target,
+        );
+      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
 });

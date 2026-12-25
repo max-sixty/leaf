@@ -23,6 +23,7 @@ import { recordTaken } from "../../server/agents/codex";
 import { inlineDelivery } from "../../server/agents/delivery";
 import { Hooks } from "../../server/agents/hooks";
 import { Presence } from "../../server/agents/presence";
+import type { SessionLifecycle } from "../../server/agents/schemas";
 import { Sessions, isTurnOpen } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
 import { Leases } from "../../server/platform/leases";
@@ -41,6 +42,7 @@ import {
   WebsiteCodexHarness,
   makeWebsiteCodexHarness,
   prepareCodexDelivery,
+  startAppServerDelivery,
   websiteHarness,
   writeFailureAnswer,
 } from "./agent";
@@ -1329,6 +1331,65 @@ describe("worker/server/agent", () => {
             yield* Scope.close(harnessScope, Exit.void);
             yield* harness.prewarm;
             expect(spawns).toBe(0);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("refuses to adopt a delivery turn when a newer session epoch overtakes turn/start", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-overtake-",
+          });
+          const stateRoot = pathService.join(tmp, "state");
+          const layer = makeIsolatedWebsiteLayer({ stateRoot });
+
+          yield* Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            yield* sessions.ensure("s-overtake", { kind: "pid", pid: process.pid });
+
+            const payload = { id: "aaaaaaaaaaaaaaaa", batches: [] };
+            let winnerLifecycle: SessionLifecycle | null = null;
+
+            const makeSend =
+              (overtaken: boolean) =>
+              (method: string, params: Readonly<Record<string, unknown>>) =>
+                Effect.gen(function* () {
+                  expect(method).toBe("turn/start");
+                  expect(params["clientUserMessageId"]).toBe(payload.id);
+                  if (overtaken) {
+                    yield* sessions.endSession("s-overtake");
+                    yield* sessions.promptTurn("s-overtake", "same-turn");
+                    winnerLifecycle = yield* sessions.readLifecycle("s-overtake");
+                  }
+                  return { turn: { id: "same-turn" } };
+                });
+
+            const admitted = yield* startAppServerDelivery(
+              makeSend(false),
+              "s-overtake",
+              payload,
+            );
+            expect(admitted.turnId).toBe("same-turn");
+            expect(isTurnOpen(admitted.lifecycle, "same-turn")).toBe(true);
+
+            const err = yield* startAppServerDelivery(
+              makeSend(true),
+              "s-overtake",
+              payload,
+            ).pipe(Effect.flip);
+            expect(err._tag).toBe("RefusedError");
+            if (err._tag === "RefusedError") {
+              expect(err.reason).toContain("newer session epoch");
+            }
+            expect(yield* sessions.readLifecycle("s-overtake")).toEqual(
+              winnerLifecycle,
+            );
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

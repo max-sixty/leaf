@@ -412,43 +412,47 @@ export const prepareCodexDelivery = Effect.fn("agent.prepareCodexDelivery")(func
   );
 });
 
-const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(function* (
-  send: (
-    method: string,
-    params: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<Readonly<Record<string, unknown>>, unknown>,
-  threadId: string,
-  payload: DeliveryPayload,
-) {
-  const sessions = yield* Sessions;
-  const expected = yield* sessions.readLifecycle(threadId);
-  const started = yield* send(
-    "turn/start",
-    appServerTurnStartParams(threadId, payload),
-  ).pipe(
-    Effect.mapError(
-      (err) =>
-        new RefusedError({
-          reason: `the Codex App Server turn was not acknowledged: ${errorDetailMessage(err)}`,
-        }),
-    ),
-  );
-  const turnObj = asRecord(started["turn"]);
-  const turnId =
-    typeof turnObj?.["id"] === "string" && turnObj["id"].length > 0
-      ? turnObj["id"]
-      : undefined;
-  if (turnId === undefined) {
-    return yield* new RefusedError({ reason: "Codex App Server returned no turn id" });
-  }
-  const lifecycle = yield* sessions.startTurn(threadId, turnId, expected);
-  if (lifecycle === null) {
-    return yield* new RefusedError({
-      reason: "a newer session epoch superseded the provider start",
-    });
-  }
-  return { lifecycle, turnId };
-});
+export const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(
+  function* (
+    send: (
+      method: string,
+      params: Readonly<Record<string, unknown>>,
+    ) => Effect.Effect<Readonly<Record<string, unknown>>, unknown>,
+    threadId: string,
+    payload: DeliveryPayload,
+  ) {
+    const sessions = yield* Sessions;
+    const expected = yield* sessions.readLifecycle(threadId);
+    const started = yield* send(
+      "turn/start",
+      appServerTurnStartParams(threadId, payload),
+    ).pipe(
+      Effect.mapError(
+        (err) =>
+          new RefusedError({
+            reason: `the Codex App Server turn was not acknowledged: ${errorDetailMessage(err)}`,
+          }),
+      ),
+    );
+    const turnObj = asRecord(started["turn"]);
+    const turnId =
+      typeof turnObj?.["id"] === "string" && turnObj["id"].length > 0
+        ? turnObj["id"]
+        : undefined;
+    if (turnId === undefined) {
+      return yield* new RefusedError({
+        reason: "Codex App Server returned no turn id",
+      });
+    }
+    const lifecycle = yield* sessions.startTurn(threadId, turnId, expected);
+    if (lifecycle === null) {
+      return yield* new RefusedError({
+        reason: "a newer session epoch superseded the provider start",
+      });
+    }
+    return { lifecycle, turnId };
+  },
+);
 
 export interface AgentHarnessService {
   readonly attach: (

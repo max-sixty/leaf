@@ -215,7 +215,13 @@ export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   for (const binding of keys) {
     const raw = own[binding]!;
     const resolved = pathService.resolve(root, raw);
-    const granted = isWithinDir(resolved, root) || given[binding] === resolved;
+    const inPage =
+      isWithinDir(resolved, root) &&
+      (yield* canonicalPath(resolved).pipe(
+        Effect.map((real) => isWithinDir(real, root)),
+        Effect.orElseSucceed(() => false),
+      ));
+    const granted = inPage || given[binding] === resolved;
     out.set(binding, { path: resolved, granted });
   }
   return out;
@@ -789,7 +795,8 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
 
 /**
  * Stat-plus-symlink observation of a bound file without reading its bytes
- * (`file_bindings.observed`).
+ * (`file_bindings.observed`), including nanosecond `mtimeNs` and `ctimeNs` so
+ * same-millisecond or mtime-restored rewrites move the page's reading.
  */
 export const observedFile = Effect.fnUntraced(function* (
   filePath: string,
@@ -799,6 +806,15 @@ export const observedFile = Effect.fnUntraced(function* (
     Effect.map((resolved) => resolved === filePath),
     Effect.orElseSucceed(() => false),
   );
-  const stamp = yield* fileStamp(filePath);
+  const directStat = direct
+    ? yield* readRegularFileNoFollow(filePath, 0).pipe(
+        Effect.map(
+          ({ stat }) =>
+            `F:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}:${stat.ino}:${stat.mode}`,
+        ),
+        Effect.orElseSucceed(() => null),
+      )
+    : null;
+  const stamp = directStat ?? (yield* fileStamp(filePath));
   return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
 });

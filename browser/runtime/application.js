@@ -499,8 +499,10 @@ export function applicationLayer({
         // A widget's gesture is announced by the name the widget gave it, the name its
         // undo is announced by too. The live region alone says it: the pick is drawn
         // where the user made it.
-        named: (entry, says) => {
-          undo.retainGesture(entry.event.attempt, { says });
+        named: (entry, facts) => {
+          const { says } = facts;
+          undo.retainGesture(entry.event.attempt, facts);
+          if (!says) return;
           void entry.answer.then((admitted) => {
             if (admitted) notifications.announce(says);
           });

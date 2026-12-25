@@ -1082,6 +1082,35 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
   },
 );
 
+/** Decode an artifact's captured `page/registry.json` and sorted `page/widgets/*.js` paths. */
+export const artifactVocabularyInputs = (
+  artifact: RevisionArtifact,
+  pageDir: string,
+): Effect.Effect<
+  { readonly declarations: string | undefined; readonly widgets: string },
+  RefusedError
+> =>
+  Effect.gen(function* () {
+    const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;
+    const declarations =
+      declared === undefined ? Result.succeed(undefined) : decodeUtf8Strict(declared);
+    if (Result.isFailure(declarations)) {
+      return yield* pageUnreadable(
+        `page/registry.json is not UTF-8: ${declarations.failure}`,
+        pageDir,
+      );
+    }
+    return {
+      declarations: declarations.success,
+      widgets: JSON.stringify(
+        [...artifact.resources.keys()]
+          .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
+          .map((p) => p.slice(1))
+          .sort(),
+      ),
+    };
+  });
+
 class VocabularyKey extends Data.Class<{
   /** Where a package chosen by path is found, or null where each is chosen by name. */
   readonly pageDir: string | null;
@@ -1161,30 +1190,18 @@ export class RevisionCache extends Context.Service<
       const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
         "RevisionCache.vocabulary",
       )(function* (artifact, pageDir) {
-        const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;
-        const declarations =
-          declared === undefined
-            ? Result.succeed(undefined)
-            : decodeUtf8Strict(declared);
-        if (Result.isFailure(declarations)) {
-          return yield* pageUnreadable(
-            `page/registry.json is not UTF-8: ${declarations.failure}`,
-            pageDir,
-          );
-        }
+        const { declarations, widgets } = yield* artifactVocabularyInputs(
+          artifact,
+          pageDir,
+        );
         const key = new VocabularyKey({
           pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
             ? null
             : pageDir,
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
-          declarations: declarations.success,
-          widgets: JSON.stringify(
-            [...artifact.resources.keys()]
-              .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-              .map((p) => p.slice(1))
-              .sort(),
-          ),
+          declarations,
+          widgets,
         });
         return yield* Cache.get(vocabularies, key).pipe(
           Effect.tapError(() => Cache.invalidate(vocabularies, key)),

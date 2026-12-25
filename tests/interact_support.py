@@ -1623,58 +1623,6 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     return written, refusal
 
 
-def _mutated_registry_check(page_dir, mutate):
-    declare_on_page(page_dir, mutate)
-    return check_findings(page_dir)
-
-
-def _report_body_record(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"] = {"kind": "body"}
-
-
-def _report_position_record(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"] = {
-        "kind": "position",
-        "within": "lf-column",
-    }
-
-
-def _report_no_record(registry):
-    del registry["lf-test-task"]["verbs"]["status"]["record"]
-
-
-def _report_undeclared_attr(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"]["attr"] = "phase"
-
-
-def _report_authored_detail(registry):
-    registry["lf-test-task"]["verbs"]["status"]["detail"] = {
-        "type": "object",
-        "additionalProperties": False,
-    }
-
-
-def _report_without_module(registry):
-    registry["lf-test-bare"] = {
-        **deepcopy(registry["lf-test-task"]),
-        "example": '<lf-test-bare id="bare"></lf-test-bare>',
-    }
-
-
-def _user_verb_text(registry):
-    registry["lf-options"]["verbs"]["choose"]["text"] = True
-
-
-def _agent_verb_answers(registry):
-    choose = registry["lf-options"]["verbs"]["choose"]
-    del choose["words"]
-    choose["writer"] = "agent"
-
-
-def _body_record_with_prose(registry):
-    registry["lf-draft"]["content"] = "markup"
-
-
 # A holder/slot family core has never heard of. <lf-trial> is decided by `adopt`,
 # `shelve` or `pause`: `adopt` retires the <lf-current> it would replace, `shelve` the
 # <lf-proposed> it offers, `pause` nothing, and taking an undecided one back leaves the

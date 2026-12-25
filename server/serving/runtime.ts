@@ -28,8 +28,10 @@ import {
   type SourceDocument,
 } from "../source/html";
 import {
+  composePageFromSnapshots,
   INSTRUCTIONS_DIR,
   isShippedPackage,
+  LAYER_FILE,
   type PackageSnapshot,
   packageStamp,
   readLayerPackages,
@@ -46,10 +48,10 @@ import {
 } from "../source/layer-sheets";
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
+  artifactVocabularyInputs,
   type CapturedResource,
   executableIdentity,
   type RevisionArtifact,
-  RevisionCache,
 } from "../source/revisions";
 import {
   decodeUtf8Strict,
@@ -144,7 +146,9 @@ const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
   return `sha256:${hasher.digest("hex")}`;
 };
 
-const browserRegistry = (registry: ComposedRegistry): Record<string, unknown> => {
+export const browserRegistry = (
+  registry: ComposedRegistry,
+): Record<string, unknown> => {
   const stripWords = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(stripWords);
     if (!Predicate.isObject(value)) return value;
@@ -400,6 +404,11 @@ class LayerKey extends Data.Class<{
   readonly packages: string;
 }> {}
 
+class LayerVocabKey extends Data.Class<{
+  readonly declarations: string | undefined;
+  readonly widgets: string;
+}> {}
+
 class ExecCacheKey extends Data.Class<{
   readonly canonicalDir: string;
   readonly digest: string;
@@ -441,7 +450,6 @@ export class ServingRuntime extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const revisions = yield* RevisionCache;
       const rootDir = yield* pluginRoot();
       const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
       const bundledPackagesDir = yield* canonicalPath(
@@ -579,11 +587,24 @@ export class ServingRuntime extends Context.Service<
         lookup: (key: LayerKey) =>
           provideFs(
             Effect.gen(function* () {
+              const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
               const packages = yield* readLayerPackages(
-                { packages: JSON.parse(key.packages) as ReadonlyArray<string> },
+                { packages: packageNames },
                 key.pageDir,
               );
               const files = yield* composeLayerFiles(packages);
+              const vocabularies = yield* Cache.make({
+                capacity: 16,
+                lookup: (vKey: LayerVocabKey) =>
+                  composePageFromSnapshots({
+                    packages,
+                    packageNames,
+                    rawPageRegistry: vKey.declarations,
+                    pageRegistryPath: "page/registry.json",
+                    pageWidgets: JSON.parse(vKey.widgets) as ReadonlyArray<string>,
+                    layerPath: LAYER_FILE,
+                  }),
+              });
               return {
                 files,
                 digest: filesIdentity(
@@ -591,6 +612,17 @@ export class ServingRuntime extends Context.Service<
                 ),
                 identity: yield* computeLayerIdentity(packages),
                 packageCopies: yield* collectLocalPackageCopies(packages, key.pageDir),
+                vocabulary: (artifact: RevisionArtifact, pageDir: string) =>
+                  Effect.gen(function* () {
+                    const { declarations, widgets } = yield* artifactVocabularyInputs(
+                      artifact,
+                      pageDir,
+                    );
+                    const vKey = new LayerVocabKey({ declarations, widgets });
+                    return yield* Cache.get(vocabularies, vKey).pipe(
+                      Effect.tapError(() => Cache.invalidate(vocabularies, vKey)),
+                    );
+                  }),
               };
             }),
           ),
@@ -599,10 +631,11 @@ export class ServingRuntime extends Context.Service<
       const heldLayer = Effect.fnUntraced(function* (
         packages: ReadonlyArray<string>,
         pageDir: string,
+        pkgStamp: string,
       ) {
         const key = new LayerKey({
           pageDir,
-          pkgStamp: yield* provideFs(packageStamp(packages, pageDir)),
+          pkgStamp,
           packages: JSON.stringify(packages),
         });
         return yield* Cache.get(layers, key).pipe(
@@ -613,14 +646,15 @@ export class ServingRuntime extends Context.Service<
       const computeExecuting = Effect.fnUntraced(function* (
         artifact: RevisionArtifact,
         canonicalDir: string,
+        pkgStamp: string,
       ): Effect.fn.Return<
         ExecutingArtifact,
         RefusedError | PlatformError.PlatformError
       > {
         return yield* provideFs(
           Effect.gen(function* () {
-            const layer = yield* heldLayer(artifact.packages, canonicalDir);
-            const { registry: baseRegistry } = yield* revisions.vocabulary(
+            const layer = yield* heldLayer(artifact.packages, canonicalDir, pkgStamp);
+            const { registry: baseRegistry } = yield* layer.vocabulary(
               artifact,
               canonicalDir,
             );
@@ -688,7 +722,7 @@ export class ServingRuntime extends Context.Service<
               }),
             );
           }
-          return computeExecuting(artifact, key.canonicalDir);
+          return computeExecuting(artifact, key.canonicalDir, key.pkgStamp);
         },
       });
 
@@ -760,5 +794,5 @@ export class ServingRuntime extends Context.Service<
         layerMetadata,
       });
     }),
-  ).pipe(Layer.provide(RevisionCache.layer));
+  );
 }

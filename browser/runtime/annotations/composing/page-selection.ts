@@ -121,10 +121,11 @@ const raising = createStateAtom<{
  *  through a press on Leaf's own controls, whose focus can drop the page's selection. */
 export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
   (get): Quoted | null => {
+    // The box the user is on their way to, as a press on the offer opens one, ends it.
+    if (get(takingFocus)) return null;
     if (get(onControls.atom) || get(raising.atom))
       return Option.getOrNull(get.self<Quoted | null>());
-    if (pressSelecting(get) || get(takingFocus) || takesLetters(focused(get)))
-      return null;
+    if (pressSelecting(get) || takesLetters(focused(get))) return null;
     const words = selectedWords(get);
     return sameAnchor(words, boxAnchor(get)) ? null : words;
   },

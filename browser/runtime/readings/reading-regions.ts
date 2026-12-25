@@ -43,8 +43,8 @@
    region's host is watched for size, and a region whose scroller is no longer the one
    last seen, or whose width is not, is announced to watchers as a `shift`, after the new
    geometry exists. A window that changes only its height, as Safari does under a finger
-   when its bar folds, rewraps no words, so it shifts only a region holding focus, whose
-   control a shorter window can cut off, and not while the reader scrolls it. The
+   when its bar folds, rewraps no words, so it shifts only a region holding focus whose
+   control a shorter window can cut off, and not while a scroll takes it somewhere. The
    page is watched the same way and shifts with no region: its width, and the top of its
    landing band, which the chrome moves when the window's width gives it another row.
    Continuity owners record the user's place continuously and restore it on a shift;
@@ -74,7 +74,7 @@
    domain. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { readerScrolls, stageOf } from "../dom/arrivals.js";
+import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
@@ -601,8 +601,8 @@ export function regionsSettled(at: Iterable<Node | null | undefined> = []) {
 // writes a box it observes.
 function measureRegions(asked: readonly RegionRegistration[] | null) {
   const viewportChanged = viewportHeight !== innerHeight;
+  const focus = innerHeight < viewportHeight ? deepFocus() : null;
   viewportHeight = innerHeight;
-  const focus = viewportChanged ? deepFocus() : null;
   const shifted: RegionShift[] = [];
   const read = new Set<RegionRegistration>();
   // Reads `region` again, and says whether it changed scroller.
@@ -619,7 +619,7 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     if (
       region.scroller
         ? !asSeen(region, scroller, width) ||
-          (focus && renderedUnder(focus, region.body) && !readerScrolls(scroller))
+          (focus && renderedUnder(focus, region.body) && !browserScrolls(scroller))
         : region.away && !away && scroller === region.body
     )
       shifted.push({

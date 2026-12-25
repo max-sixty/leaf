@@ -6,6 +6,7 @@ import { Effect, FileSystem, Option, Result, type Stdio } from "effect";
 import { readPipedStdin } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { NO_BODY, readStdinBytes } from "../platform/util";
+import { parseWrittenJson } from "../source/json";
 import { decodeUtf8Strict } from "../source/urls";
 
 const utf8Body = (
@@ -74,17 +75,14 @@ export const parseJsonBody = Effect.fn("cli.parseJsonBody")(function* (
   if (raw === undefined || raw.trim().length === 0) {
     return yield* new RefusedError({ reason: `no JSON given (${NO_BODY})` });
   }
-  return yield* Effect.try({
-    try: (): unknown =>
-      JSON.parse(raw, (_key, value: unknown) => {
-        if (typeof value === "number" && !Number.isFinite(value)) {
-          throw new Error("non-finite number");
-        }
-        return value;
-      }),
-    catch: (error) => {
-      const detail = error instanceof Error ? error.message : String(error);
-      return new RefusedError({ reason: `invalid JSON (${detail})` });
-    },
+  const parsed = parseWrittenJson(raw, (_key, value: unknown) => {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error("non-finite number");
+    }
+    return value;
   });
+  if (Result.isFailure(parsed)) {
+    return yield* new RefusedError({ reason: `invalid JSON (${parsed.failure})` });
+  }
+  return parsed.success;
 });

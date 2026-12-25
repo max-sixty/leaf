@@ -299,6 +299,8 @@ describe("commands/data and commands/file CLI", () => {
         });
         const payloadPath = pathService.join(dir, "payload.json");
         yield* fs.writeFileString(payloadPath, "[]");
+        const brokenPath = pathService.join(dir, "broken.json");
+        yield* fs.writeFileString(brokenPath, '[\n  "api",\n]\n');
 
         const checks = [
           [
@@ -314,6 +316,13 @@ describe("commands/data and commands/file CLI", () => {
             }),
             1,
             "invalid JSON",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "deployments", "--file", brokenPath], {
+              env,
+            }),
+            1,
+            "line 3, column 1)",
           ],
           [
             runMainCli(["data", "set", pageDir, "deployments", "--text", "NaN"], {

@@ -64,7 +64,7 @@ export const pageScroller = nativeScroller;
 // The boxes whose sequence under way Leaf started
 // (`startScroll`), how many Leaf has started in each, and the boxes whose latest scroll
 // followed one of the keys the browser scrolls with, which Leaf leaves to it
-// (panel/navigation.js), rather than a hand (`afterBrowserScroll`). Only the inputs that set
+// (panel/reading-steps.js), rather than a hand (`afterBrowserScroll`). Only the inputs that set
 // the browser scrolling decide which: a pointer, a wheel or a touch, or one of those
 // keys. Any other key, such as Leaf's `d`, leaves that as it was, so a `d` pressed during
 // PageDown leaves PageDown's scroll a key's, and a second `d` waits too.

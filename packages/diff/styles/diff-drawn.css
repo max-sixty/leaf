@@ -378,7 +378,7 @@
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :scope > .lf-diff-body .lf-diff-line > [data-line]:focus:not(:focus-visible) {
-    background: var(--lf-hi-tint);
+    background: var(--lf-code-at-fill);
   }
   /* The file header pins at the top of what scrolls it while its own rows go past: the name
      of the part you are reading has to be on screen for the whole of it, not only at its

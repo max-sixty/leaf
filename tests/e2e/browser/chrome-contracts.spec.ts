@@ -2295,6 +2295,19 @@ test(
     expect(long.drawn.caret).toBeCloseTo(long.rest.caret, 0);
     expect(long.drawn.scrolled).toBe(long.rest.scrolled);
 
+    await writeField(panel, "");
+    await page
+      .locator("#roof")
+      .getByRole("button", { name: /^Comment/ })
+      .tap();
+    const beside = page.locator(".lf-anchored-comment-box leaf-text");
+    await expect(beside).toBeFocused();
+    await writeField(beside, "A line.");
+    await rendered(page);
+    const comment = await tapped(beside);
+    expect(comment.taken.middle).toBeCloseTo(middle, 0);
+    expect(comment.drawn.middle).toBeCloseTo(comment.rest.middle, 0);
+
     // Focus that leaves and comes back before the frame finds the field held already.
     const [once, again] = await panel.evaluate((node) => {
       const field = node as HTMLElement;
@@ -2313,18 +2326,8 @@ test(
 
     const inline = await tapped(page.locator("#inline"));
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
-
-    await page
-      .locator("#roof")
-      .getByRole("button", { name: /^Comment/ })
-      .tap();
-    const beside = page.locator(".lf-anchored-comment-box leaf-text");
-    await expect(beside).toBeFocused();
-    await writeField(beside, "A line.");
-    await rendered(page);
-    const comment = await tapped(beside);
-    expect(comment.taken.middle).toBeCloseTo(middle, 0);
-    expect(comment.drawn.middle).toBeCloseTo(comment.rest.middle, 0);
+    // What the watch reads between a focus and the next frame is the held place.
+    drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );
 

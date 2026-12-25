@@ -3858,7 +3858,7 @@ def taken_in(page: Page, shown: Locator) -> None:
     page.mouse.move(0, 0)
     served = served_page.get()
     agent = {"CLAUDE_CODE_SESSION_ID": "stills-agent", "CLAUDE_PID": str(os.getpid())}
-    turn = {"session_id": "stills-agent", "hook_event_name": "PreToolUse"}
+    turn = {"session_id": "stills-agent", "hook_event_name": "UserPromptSubmit"}
     for command, said in (
         (("hook", "--harness", "claude-code"), json.dumps(turn)),
         (("page", "claim", "--alongside", str(served.directory)), None),

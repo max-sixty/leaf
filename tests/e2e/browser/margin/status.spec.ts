@@ -18,7 +18,6 @@ import {
   addTestWidgetPackage,
   leafPage,
   runLeaf,
-  type ServeFixture,
 } from "../../harness/serve.ts";
 import {
   marginsLaidOut,

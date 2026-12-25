@@ -797,23 +797,33 @@ function check(host: HTMLElement) {
 /* The height of a form sticking over the preview in Leaf's layout, so that the preview's
  * own sticky headers and keyboard landings clear it, and of the buttons at its foot, so
  * that on a phone a setting shows over them. No CSS reads another box's height. */
-const sticking = (host: HTMLElement) =>
-  listenEvents<Msg>((send) => {
-    const deck = host.querySelector(":scope > form")!;
-    const foot = deck.querySelector(":scope > footer");
-    const observer = sizeObserver(() => {
-      const sticks = getComputedStyle(deck).position === "sticky";
-      send(
-        Message.MeasuredDeck({
-          height: sticks ? Math.round(deck.getBoundingClientRect().height) : 0,
-          foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
-        }),
-      );
-    });
-    observer.observe(deck);
-    if (foot) observer.observe(foot);
-    return () => observer.disconnect();
-  });
+const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
+  changes.pipe(
+    // A new version may bring another form or footer.
+    Stream.changesWith((before, after) => before.children === after.children),
+    Stream.switchMap(() =>
+      listenEvents<Msg>((send) => {
+        const deck = host.querySelector(":scope > form");
+        const foot = deck?.querySelector(":scope > footer");
+        const measure = () =>
+          send(
+            Message.MeasuredDeck({
+              height:
+                deck && getComputedStyle(deck).position === "sticky"
+                  ? Math.round(deck.getBoundingClientRect().height)
+                  : 0,
+              foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
+            }),
+          );
+        // A form deeper in the author's own layout sticks as their CSS says.
+        if (!deck) return measure();
+        const observer = sizeObserver(measure);
+        observer.observe(deck);
+        if (foot) observer.observe(foot);
+        return () => observer.disconnect();
+      }),
+    ),
+  );
 
 // In Leaf's layout an option keeps the words of its `<small>` out of its face
 // (defaults.css), and shows them in Leaf's tooltip as the user aims at it.
@@ -847,7 +857,7 @@ const Form = Mount.makeStream(
       [
         reading(host, args, changes),
         ...(args.interactive && host.hasAttribute("controls")
-          ? [sticking(host), tipping(host)]
+          ? [sticking(host, changes), tipping(host)]
           : []),
       ],
       { concurrency: "unbounded" },

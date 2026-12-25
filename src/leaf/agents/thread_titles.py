@@ -203,13 +203,14 @@ def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
 
 def title_text(passage: str | None, message: str | None, page: str = "") -> str:
     """What a harness is asked for a thread's title: the `passage` the thread is
-    about and its first spoken `message`, each between its own tags, then `ASK`. Empty
-    when the thread has neither, as one a drawing or a reaction opened and nobody
+    about, or the `page`'s title where it quotes none, and its first spoken `message`,
+    each between its own tags, then `ASK`. Empty when the thread
+    has neither passage nor message, as one a drawing or a reaction opened and nobody
     has written in yet.
 
-    `page` is the page's title, for a comment on a chart's bar, a picture or the whole
-    page, which quotes no words. The message alone can mislead: a comment on a bar
-    asking “Why is the 13th the worst day?” reads as one about superstition."""
+    A comment on a chart's bar, a picture or the whole page quotes no words, and its
+    message alone can mislead: one on a bar asking “Why is the 13th the worst day?”
+    reads as one about superstition."""
     if not (passage or message):
         return ""
     parts = [

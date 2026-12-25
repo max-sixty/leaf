@@ -22,6 +22,7 @@ import {
   RefusedError,
   type StructuredFinding,
   formatFindingText,
+  toStructuredFinding,
 } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
 import {
@@ -844,6 +845,16 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
   }
   return errors;
 });
+
+/**
+ * `css-dropped` advice for every sheet delivery rewrites in `document`,
+ * excluding sheets refused for a syntax error whose later rules the parser misreads.
+ */
+export const documentDrops = (document: SourceDocument): Array<StructuredFinding> =>
+  document.deliveredSheets().flatMap(({ css, sheet, declarations }) => {
+    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
+    return syntaxErrors.length > 0 ? [] : drops.map(toStructuredFinding);
+  });
 
 /** CSS syntax + unanswered media errors for uncaptured message markup (`revision_artifact.uncaptured_errors`). */
 export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function* (

@@ -28,7 +28,7 @@ import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
 import { declarationAdvice } from "../source/registry";
-import { type RevisionCache, loadRevision } from "../source/revisions";
+import { type RevisionCache, documentDrops, loadRevision } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
@@ -197,18 +197,16 @@ const droppedCss = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const sheets = [...document.deliveredSheets()];
+  const found = documentDrops(document);
   for (const file of yield* walkDirectoryFiles(pathService.join(pageDir, "page"), {
     regularFilesOnly: true,
   })) {
     if (!file.relPath.endsWith(".css")) continue;
     const css = yield* fs.readFileString(file.fullPath);
-    sheets.push({ css, sheet: `/page/${file.relPath}`, declarations: false });
+    const { syntaxErrors, drops } = analyzeCss(css, `/page/${file.relPath}`, false);
+    if (syntaxErrors.length === 0) found.push(...drops.map(toStructuredFinding));
   }
-  return sheets.flatMap(({ css, sheet, declarations }) => {
-    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
-    return syntaxErrors.length > 0 ? [] : drops.map(toStructuredFinding);
-  });
+  return found;
 });
 
 const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {

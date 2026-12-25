@@ -384,8 +384,6 @@ DECLARATION_SCHEMA = {
     "dependentRequired": {"retired-when": ["owners"]},
     "additionalProperties": False,
 }
-# Every key `$keys` documents: each a declaration may hold but its `description`.
-DECLARATION_KEYS = frozenset(DECLARATION_SCHEMA["properties"]) - {"description"}
 # A fact no mark paints would reach its readers in the `{when}` form as an object, which
 # reads as true, with nothing holding its condition to the declared attributes.
 if stray := sorted(

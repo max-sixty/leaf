@@ -3,11 +3,21 @@
 import json
 
 import pytest
+from interact_support import command_notes, page_packages
 from leaf_support import kernel_registry
 from model.interact_contract import vocabulary
-from model.interact_contract.test_layer_contract import init_notes
 
 from leaf.source import vocabulary as vocabulary_model
+from leaf_dev.page_fixtures import package_selection_args
+
+
+def _init_notes(page_dir):
+    return command_notes(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        str(page_dir),
+    )
 
 
 @pytest.mark.parametrize("key", ["kinds", "ownership", "protocol"])
@@ -28,9 +38,9 @@ def test_the_kernel_event_contract_is_not_a_layer_extension(page_dir, tmp_path, 
     (overlay / "registry.json").write_text(json.dumps(registry))
     shipped = kernel_registry()["$events"][key]
 
-    init_notes(page_dir)
+    _init_notes(page_dir)
     assert vocabulary_model.load_registry(page_dir)["$events"][key] == shipped
 
     (overlay / "registry.json").write_text(json.dumps({"$events": {key: None}}))
-    init_notes(page_dir)
+    _init_notes(page_dir)
     assert vocabulary_model.load_registry(page_dir)["$events"][key] == shipped

@@ -38,6 +38,7 @@ import {
   RevisionCache,
   type RevisionArtifact,
   captureCandidateArtifact,
+  documentDrops,
   latestRevision,
   loadRevision,
   readRevisionManifestDigest,
@@ -661,6 +662,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
+    extra.push(...documentDrops(frag));
 
     return yield* addUnknownWidgetHints(markupFindings(frag, registry, () => extra));
   },

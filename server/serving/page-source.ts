@@ -410,7 +410,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     acquire: Effect.gen(function* () {
       const pageSub = yield* PubSub.subscribe(pageChangeBus);
       const draftsSub = yield* PubSub.subscribe(draftsBus);
-      yield* Effect.addFinalizer(() => SubscriptionRef.set(newsRef, null));
 
       const handleTrigger = (trigger: "page" | "drafts" | "heartbeat") =>
         newsLock
@@ -447,7 +446,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const listingsFeed = yield* openWatchFeed({
         extraDirs: [stateHome.pageListingsDir],
       });
-      yield* Effect.addFinalizer(() => SubscriptionRef.set(pagesRef, null));
       yield* listingsFeed
         .awaitChange(PRESENCE_CACHE_TTL)
         .pipe(

@@ -770,7 +770,8 @@ describe("server/serving/listing-publisher & lifetime", () => {
             }),
           );
 
-          // While idle, notifyDrafts is a no-op; reconnecting starts from disk and receives pushes.
+          // While idle, notifyDrafts updates the ref cheaply without any running pump or watch,
+          // and the next subscriber still refreshes from disk and re-acquires cleanly.
           yield* source.notifyDrafts({ store: "s1", version: 99 });
           yield* Effect.scoped(
             Effect.gen(function* () {

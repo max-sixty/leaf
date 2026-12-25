@@ -1,0 +1,122 @@
+{
+  "request": "Walk me through this branch so I can review it, in Leaf.",
+  "address_sent_at": 43.8,
+  "versions_went_live_at": [
+    33.4,
+    177.0,
+    285.0,
+    289.2
+  ],
+  "page_as_read": [
+    {
+      "read_from_the_page_at": 49.6,
+      "text": "00050.txt",
+      "picture": "00050.jpg"
+    },
+    {
+      "read_from_the_page_at": 50.9,
+      "text": "00051.txt",
+      "picture": "00051.jpg"
+    },
+    {
+      "read_from_the_page_at": 177.2,
+      "text": "00177.txt",
+      "picture": "00177.jpg"
+    },
+    {
+      "read_from_the_page_at": 181.4,
+      "text": "00181.txt",
+      "picture": "00181.jpg"
+    },
+    {
+      "read_from_the_page_at": 285.3,
+      "text": "00285.txt",
+      "picture": "00285.jpg"
+    },
+    {
+      "read_from_the_page_at": 285.9,
+      "text": "00286.txt",
+      "picture": "00286.jpg"
+    },
+    {
+      "read_from_the_page_at": 289.4,
+      "text": "00289.txt",
+      "picture": "00289.jpg"
+    },
+    {
+      "read_from_the_page_at": 289.8,
+      "text": "00290.txt",
+      "picture": "00290.jpg"
+    },
+    {
+      "read_from_the_page_at": 293.7,
+      "text": "00294.txt",
+      "picture": "00294.jpg"
+    },
+    {
+      "read_from_the_page_at": 298.7,
+      "text": "00299.txt",
+      "picture": "00299.jpg"
+    },
+    {
+      "read_from_the_page_at": 301.3,
+      "text": "00301.txt",
+      "picture": "00301.jpg"
+    }
+  ],
+  "tests": [
+    {
+      "ran": "timeout 500 pytest -q -p no:cacheprovider hyperkitty/tests/views/test_search.py hyperkitty/tests/views/test_thread.py hyperkitty/tests/test_templatetags.py",
+      "command_sent_at": 50.2,
+      "command_ended_at": 51.8,
+      "result_reached_the_agent_at": 51.8,
+      "moved_to_background": false,
+      "output_from_the_result_on": "ERROR: usage: pytest [options] [file_or_dir] [file_or_dir] [...]"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 timeout 580 $V/bin/python -m pytest -q -p no:cacheprovider hyperkitty",
+      "command_sent_at": 74.0,
+      "command_ended_at": 208.7,
+      "result_reached_the_agent_at": 259.4,
+      "moved_to_background": true,
+      "output_from_the_result_on": "374 passed, 4 skipped, 2 xfailed, 89 warnings, 32 subtests passed in 130.23s (0:02:10)\n?? example.html"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 timeout 100 $V/bin/python -m pytest -q -s -p no:cacheprovider hyperkitty/tests/zz_probe_test.py",
+      "command_sent_at": 183.9,
+      "command_ended_at": 189.0,
+      "result_reached_the_agent_at": 189.0,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 failed, 7 warnings in 2.40s"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 timeout 100 $V/bin/python -m pytest -q -s -p no:cacheprovider -W ignore hyperkitty/tests/zz_probe_test.py",
+      "command_sent_at": 191.4,
+      "command_ended_at": 196.0,
+      "result_reached_the_agent_at": 196.0,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 failed in 2.03s"
+    },
+    {
+      "ran": "PYTHONDONTWRITEBYTECODE=1 timeout 100 $V/bin/python -m pytest -q -s -p no:cacheprovider -W ignore hyperkitty/tests/zz_probe_test.py",
+      "command_sent_at": 263.5,
+      "command_ended_at": 268.1,
+      "result_reached_the_agent_at": 268.1,
+      "moved_to_background": false,
+      "output_from_the_result_on": "1 passed in 2.00s\n?? example.html"
+    }
+  ],
+  "messages": [
+    {
+      "at": 287.9,
+      "text": "Tests and lint passed, and the probe confirmed both findings. I'm writing the verdict and your two decisions onto the page now."
+    },
+    {
+      "at": 298.4,
+      "text": "The walkthrough is ready: [address]\n\nThe switch works, and the tests and lint pass. Before merging I'd settle two things, both asked on the page: whether list owners keep the \"Reattach this thread\" link, and whether turning search off should stop indexing. Pick there and I'll make the changes, uncommitted.\n\nThe tests ran on Django 5.0.14, not the 4.2 or 5.2 in `tox.ini`, so check CI on those before relying on the result. The test run also left an `example.html` in the repo, written by an existing test, which I removed."
+    }
+  ],
+  "turns_ended_at": [
+    298.4
+  ]
+}

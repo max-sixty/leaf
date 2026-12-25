@@ -1,0 +1,81 @@
+{
+  "request": "Walk me through this branch so I can review it, in Leaf.",
+  "address_sent_at": 54.8,
+  "versions_went_live_at": [
+    36.8,
+    164.9,
+    240.6
+  ],
+  "page_as_read": [
+    {
+      "read_from_the_page_at": 61.9,
+      "text": "00062.txt",
+      "picture": "00062.jpg"
+    },
+    {
+      "read_from_the_page_at": 165.2,
+      "text": "00165.txt",
+      "picture": "00165.jpg"
+    },
+    {
+      "read_from_the_page_at": 169.4,
+      "text": "00169.txt",
+      "picture": "00169.jpg"
+    },
+    {
+      "read_from_the_page_at": 241.0,
+      "text": "00241.txt",
+      "picture": "00241.jpg"
+    },
+    {
+      "read_from_the_page_at": 244.8,
+      "text": "00245.txt",
+      "picture": "00245.jpg"
+    },
+    {
+      "read_from_the_page_at": 246.5,
+      "text": "00246.txt",
+      "picture": "00246.jpg"
+    },
+    {
+      "read_from_the_page_at": 249.0,
+      "text": "00249.txt",
+      "picture": "00249.jpg"
+    }
+  ],
+  "tests": [
+    {
+      "ran": "timeout 590 .venv/bin/pytest -q -p no:cacheprovider hyperkitty",
+      "command_sent_at": 55.8,
+      "command_ended_at": 175.2,
+      "result_reached_the_agent_at": 225.3,
+      "moved_to_background": true,
+      "output_from_the_result_on": "374 passed, 4 skipped, 2 xfailed, 89 warnings, 32 subtests passed in 116.14s (0:01:56)\nlint-done\n?? example.html"
+    }
+  ],
+  "messages": [
+    {
+      "at": 26.3,
+      "text": "I've read the diff and its related code, and I'm now putting the walkthrough on a Leaf page before running the tests."
+    },
+    {
+      "at": 54.8,
+      "text": "The page is up: [address]. It has no verdict yet, and I'm running the checks now."
+    },
+    {
+      "at": 147.0,
+      "text": "While the suite runs, I'll probe the two things the tests don't cover: the index job and the hidden reattach link."
+    },
+    {
+      "at": 233.8,
+      "text": "The suite left an `example.html` in the repo (`test_thread.py:478` writes it, and its timestamp matches my run), so I'll remove it and put the verdict on the page."
+    },
+    {
+      "at": 246.1,
+      "text": "The walkthrough and my verdict are on the page: [address]\n\nI'd fix two things before merging: the hourly index job stops when search is off although the docs say it won't, and the \"Reattach this thread\" link disappears although manual reattaching still works. The tests passed (374, with 4 skipped and 2 expected failures), and flake8 and isort are clean.\n\nYour move is to answer the page's two questions, on indexing and the link. You can also comment on any diff line. I haven't changed the branch's code."
+    }
+  ],
+  "turns_ended_at": [
+    246.1
+  ]
+}

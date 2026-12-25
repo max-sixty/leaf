@@ -1,0 +1,45 @@
+{
+  "request": "Walk me through this branch so I can review it, in Leaf.",
+  "address_sent_at": 255.2,
+  "versions_went_live_at": [
+    253.3
+  ],
+  "page_as_read": [
+    {
+      "read_from_the_page_at": 259.5,
+      "text": "00260.txt",
+      "picture": "00260.jpg"
+    }
+  ],
+  "tests": [
+    {
+      "ran": ".venv/bin/python -m pytest -q -p no:cacheprovider hyperkitty/tests/views/test_search.py hyperkitty/tests/views/test_thread.py hyperkitty/tests/test_templatetags.py",
+      "command_sent_at": 22.6,
+      "command_ended_at": 49.6,
+      "result_reached_the_agent_at": 49.6,
+      "moved_to_background": false,
+      "output_from_the_result_on": "75 passed, 89 warnings, 32 subtests passed in 23.04s\n?? example.html"
+    },
+    {
+      "ran": ".venv/bin/python -m pytest -q -p no:cacheprovider hyperkitty/tests",
+      "command_sent_at": 51.4,
+      "command_ended_at": 199.5,
+      "result_reached_the_agent_at": 199.5,
+      "moved_to_background": false,
+      "output_from_the_result_on": "374 passed, 4 skipped, 2 xfailed, 2 warnings, 32 subtests passed in 146.49s (0:02:26)\n?? example.html"
+    }
+  ],
+  "messages": [
+    {
+      "at": 50.4,
+      "text": "Tests and lint on the changed files pass (75 tests). I'm checking the stray `example.html` that appeared, then building the review page."
+    },
+    {
+      "at": 255.2,
+      "text": "The walkthrough is ready: [address]\n\nThe full test suite passes, but settle two things before merging: with search off, owners lose the \"Reattach this thread\" link, and the hourly indexing job stops although the docs say indexing continues. The page asks you about both; I haven't changed any code, and I deleted the untracked `example.html` that an existing test wrote during my run."
+    }
+  ],
+  "turns_ended_at": [
+    255.2
+  ]
+}

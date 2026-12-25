@@ -1,0 +1,930 @@
+Turning archive search off works, but two behaviours contradict the new docs
+
+One commit, ef686841, against master: 13 files. It adds HYPERKITTY_ARCHIVE_SEARCH_ENABLED (default True, so existing sites see no change). The search, thread and template-tag tests pass (75).
+
+Turning archive search off works, but two behaviours contradict the new docs
+What an admin sees with it set to False
+1. The switch and the two endpoints
+2. Hiding the forms
+3. Should staff keep the “Reattach this thread” link?
+4. Should turning search off also stop indexing?
+5. Docs and example settings
+6. Tests
+What I ran
+What an admin sees with it set to False
+Someone does this	Result
+Opens any page	No search box in the header
+Visits a search URL	404
+Calls the parent-thread suggestion URL	404
+Staff opens a thread	“Reattach this thread” is gone, though the reattach page still loads (step 3)
+Hourly index job runs	Skips indexing; the monthly job still indexes (step 4)
+1. The switch and the two endpoints
+
+Read these first; they are what actually disables search. Each reads the setting with a default of True.
+
+3 files
+hyperkitty/templatetags/
+hk_generic.py
++6 −0
+328 unmodified lines
+329
+329
+    Defaults to True.
+330
+330
+    """
+331
+331
+    return getattr(settings, 'HYPERKITTY_PUBLIC_PROFILES', True)
+332
+333
+334
+@register.simple_tag()
+335
+def search_enabled():
+336
+    """Return whether archive search is enabled. Defaults to True."""
+337
+    return getattr(settings, 'HYPERKITTY_ARCHIVE_SEARCH_ENABLED', True)
+hyperkitty/views/
+search.py
++3 −0
+37 unmodified lines
+38
+38
+39
+39
+def search(request):
+40
+40
+    """ Returns messages corresponding to a query """
+41
+    if not getattr(settings, "HYPERKITTY_ARCHIVE_SEARCH_ENABLED", True):
+Runs before any query is built, so nothing touches the search backend.
+42
+        raise Http404("Archive search is disabled.")
+43
+41
+44
+    mlist_fqdn = request.GET.get("mlist")
+42
+45
+    if mlist_fqdn is None:
+43
+46
+        mlist = None
+hyperkitty/views/
+thread.py
++3 −0
+448 unmodified lines
+449
+449
+450
+450
+@check_mlist_private
+451
+451
+def reattach_suggest(request, mlist_fqdn, threadid):
+452
+    if not getattr(settings, "HYPERKITTY_ARCHIVE_SEARCH_ENABLED", True):
+Sits under check_mlist_private, so the private-list check still runs first.
+453
+        raise Http404("Archive search is disabled.")
+454
+452
+455
+    mlist = request.mlist
+453
+456
+    thread = get_object_or_404(Thread, mailinglist=mlist, thread_id=threadid)
+454
+457
+2. Hiding the forms
+
+The header box and the reattach page’s search form and suggestion list are wrapped in the flag. Manual thread ID entry stays outside it.
+
+2 files
+hyperkitty/templates/hyperkitty/
+base.html
++3 −0
+3 unmodified lines
+4
+4
+{% load hk_generic %}
+5
+5
+{% export_allowed as export_allowed %}
+6
+6
+{% public_profiles_allowed as public_profiles_allowed %}
+7
+{% search_enabled as search_enabled %}
+7
+8
+<!DOCTYPE HTML>
+8
+9
+<html>
+9
+10
+    <head>
+103 unmodified lines
+113
+114
+            </a>
+114
+115
+            {% endif %}
+115
+116
+            {% endif %}
+117
+                {% if search_enabled %}
+116
+118
+                <form name="search" method="get" action="{% url 'hk_search' %}" class="navbar-form navbar-right my-2 my-lg-2 ms-2" role="search">
+117
+119
+                    {% if mlist %}<input type="hidden" name="mlist" value="{{ mlist.name }}" />{% endif %}
+118
+120
+                    <div class="input-group">
+10 unmodified lines
+129
+131
+                    <button class="btn search-button" aria-label="Search"><span class="fa fa-search"></span></button>
+130
+132
+                    </div>
+131
+133
+                </form>
+134
+                {% endif %}
+132
+135
+                <!-- larger viewports -->
+133
+136
+                <ul class="nav navbar-nav auth d-none d-md-flex">
+134
+137
+                    {% if user.is_authenticated %}
+hyperkitty/templates/hyperkitty/
+reattach.html
++4 −0
+21 unmodified lines
+22
+22
+               >{{ thread.subject }}</a>
+23
+23
+            ({% trans "started" %} {{ thread.starting_email.date }}, {% trans "last active:" %} {{ thread.date_active }})
+24
+24
+        </p>
+25
+        {% if search_enabled %}
+This template never sets search_enabled itself; it inherits it from base.html. It works, and the new test covers it. The unchanged setup_reattach() script simply finds no form to submit.
+25
+26
+        <form action="{% url 'hk_thread_reattach_suggest' mlist_fqdn=mlist.name threadid=thread.thread_id %}"
+26
+27
+              method="GET" class="search">
+27
+28
+            <p>{% trans "Re-attach it to:" %}
+3 unmodified lines
+31
+32
+            </span>
+32
+33
+            </p>
+33
+34
+        </form>
+35
+        {% endif %}
+34
+36
+        <form action="" method="POST">
+35
+37
+            {% csrf_token %}
+38
+            {% if search_enabled %}
+36
+39
+            <ul class="list-unstyled suggestions">
+37
+40
+                <img alt="{% trans 'Loading...' %}" class="ajaxloader" src="{% static 'hyperkitty/img/ajax-loader.gif' %}" />
+38
+41
+            </ul>
+42
+            {% endif %}
+39
+43
+            <ul class="list-unstyled">
+40
+44
+                <li class="manual">
+41
+45
+                    <input type="radio" name="parent" value="" />
+3. Should staff keep the “Reattach this thread” link?
+
+With search off, a staff member opening a thread no longer sees the link. The reattach page still returns 200 and accepts a typed thread ID, and the install guide says “entering a thread ID manually remains available”. In practice they would have to type the /reattach URL by hand. No test covers this template change.
+
+hyperkitty/templates/hyperkitty/threads/
+right_col.html
++4 −0
+1 unmodified line
+2
+2
+{% load hk_generic %}
+3
+3
+{% load cache %}
+4
+4
+{% export_allowed as export_allowed %}
+5
+{% search_enabled as search_enabled %}
+5
+6
+6
+7
+<!-- right column -->
+7
+8
+<section id="thread-overview-info">
+65 unmodified lines
+73
+74
+    {% if user.is_staff or user.is_superuser or user_is_owner %}
+74
+75
+    <div class="card border-danger">
+75
+76
+        <div class="card-body">
+77
+            {% if search_enabled %}
+78
+            {# TODO: Since the thread re-attach feature currently depends on archive search, the link is kept disabled. #}
+The comment says reattaching depends on search. Only the suggestions do; the POST handler never searches.
+76
+79
+            <div><i class="fa fa-fw fa-plug"></i>
+77
+80
+               <a href="{% url 'hk_thread_reattach' mlist_fqdn=mlist.name threadid=thread.thread_id %}"
+78
+81
+                  >{% trans "Reattach this thread" %}</a>
+79
+82
+            </div>
+83
+            {% endif %}
+80
+84
+            <div><i class="fa fa-fw fa-trash"></i>
+81
+85
+               <a href="{% url 'hk_thread_delete' mlist_fqdn=mlist.name threadid=thread.thread_id %}"
+82
+86
+                  >{% trans "Delete this thread" %}</a>
+
+I recommend showing the link: it matches the docs and the rest of the branch. Your pick settles what I would change; the code stays as it is until you ask for the change.
+
+Show the link
+
+Remove the condition and its TODO. Staff reach manual reattachment as before, without suggestions.
+
+Keep it hidden
+
+Change the docs to say reattaching is unavailable in the UI while search is off.
+
+4. Should turning search off also stop indexing?
+
+With search off, the hourly job now does nothing. The install guide says the setting “does not disable search-index creation or updates”, and the example settings say it is independent of index updates. The monthly update_and_clean_index job was not changed and still indexes. So the code matches neither “on” nor “off”.
+
+hyperkitty/jobs/
+update_index.py
++4 −1
+22 unmodified lines
+23
+23
+Update the full-text index
+24
+24
+"""
+25
+25
+26
+from django.conf import settings
+27
+26
+28
+from django_extensions.management.jobs import BaseJob
+27
+29
+28
+30
+from hyperkitty.lib.utils import run_with_lock
+5 unmodified lines
+34
+36
+    when = "hourly"
+35
+37
+36
+38
+    def execute(self):
+37
+        run_with_lock(update_index, remove=False)
+39
+        if getattr(settings, "HYPERKITTY_ARCHIVE_SEARCH_ENABLED", True):
+Contradicts the docs below. No test covers it, and the commit message doesn’t mention it.
+40
+            run_with_lock(update_index, remove=False)
+
+I recommend continuing to index: it is what the docs promise, and search is current as soon as it is turned back on. The cost is indexing work on a site that may never search; with SimpleEngine that job did this before the branch too, and I haven’t measured it.
+
+Keep indexing
+
+Revert the change to the hourly job. Docs stay as written.
+
+Stop all indexing
+
+Gate the monthly job too and rewrite the docs. After turning search back on, results lag until indexing catches up.
+
+5. Docs and example settings
+
+The wording to check against your two answers above.
+
+3 files
+doc/
+install.rst
++17 −0
+162 unmodified lines
+163
+163
+.. _gravatars: https://en.gravatar.com/
+164
+164
+165
+165
+166
+Archive search is enabled by default. To hide the archive search forms and
+167
+disable the search endpoints, set ``HYPERKITTY_ARCHIVE_SEARCH_ENABLED = False``
+168
+in ``settings.py`` (or ``settings_local.py``). Search URLs will return HTTP 404.
+169
+This also disables parent thread search when reattaching threads; entering a
+170
+thread ID manually remains available. Browsing archives is unaffected.
+171
+172
+This setting is independent of the Haystack backend and does not disable
+173
+search-index creation or updates. If you use Haystack's ``SimpleEngine`` to
+174
+avoid maintaining a search index, disable archive search explicitly::
+175
+176
+    HYPERKITTY_ARCHIVE_SEARCH_ENABLED = False
+177
+    HAYSTACK_CONNECTIONS = {
+178
+        'default': {
+179
+            'ENGINE': 'haystack.backends.simple_backend.SimpleEngine',
+180
+        },
+181
+    }
+182
+166
+183
+167
+184
+Upgrading
+168
+185
+=========
+doc/
+news.rst
++3 −0
+16 unmodified lines
+17
+17
+  instead of throwing an uncaught exception.  (Fixes #530)
+18
+18
+- Add a new setting ``HYPERKITTY_PUBLIC_PROFILES`` which, when set to false,
+19
+19
+  hides the users' profiles from public. (Fixes #532 and #535)
+20
+- Add ``HYPERKITTY_ARCHIVE_SEARCH_ENABLED`` (default: ``True``) to disable
+21
+  archive search and its forms, including parent thread search when reattaching
+22
+  threads. (#569)
+20
+23
+- Thread list page: Do not show the ``Start a new thread`` button if the
+21
+24
+  ``HYPERKITTY_ALLOW_WEB_POSTING`` setting is ``False``.  (Fixes #543)
+22
+25
+- Add support for Python 3.13.
+example_project/
+settings.py
++4 −0
+322 unmodified lines
+323
+323
+#
+324
+324
+# Full-text search engine
+325
+325
+#
+326
+# Set to False to disable archive search, including its forms, independently
+327
+# of the search backend and index updates.
+328
+HYPERKITTY_ARCHIVE_SEARCH_ENABLED = True
+329
+326
+330
+HAYSTACK_CONNECTIONS = {
+327
+331
+    'default': {
+328
+332
+        'ENGINE': 'haystack.backends.whoosh_backend.WhooshEngine',
+6. Tests
+
+They cover the header form, both 404s (anonymous, signed in, SimpleEngine), re-enabling, the reattach page and a manual reattach with search off. Missing: the thread page link and the hourly job.
+
+3 files
+hyperkitty/tests/
+test_templatetags.py
++8 −1
+25 unmodified lines
+26
+26
+27
+27
+from hyperkitty.lib.renderer import markdown_renderer, text_renderer
+28
+28
+from hyperkitty.templatetags.hk_generic import (
+29
+    export_allowed, gravatar, public_profiles_allowed,
+29
+    export_allowed, gravatar, public_profiles_allowed, search_enabled,
+30
+30
+    settings_value_equals, snip_quoted)
+31
+31
+from hyperkitty.templatetags.hk_haystack import nolongterms
+32
+32
+from hyperkitty.tests.utils import TestCase
+305 unmodified lines
+338
+338
+        with override_settings(HYPERKITTY_PUBLIC_PROFILES=False):
+339
+339
+            self.assertFalse(public_profiles_allowed())
+340
+340
+341
+    def test_search_enabled(self):
+342
+        self.assertTrue(search_enabled())
+343
+        with override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=True):
+344
+            self.assertTrue(search_enabled())
+345
+        with override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False):
+346
+            self.assertFalse(search_enabled())
+347
+341
+348
+342
+349
+# Sample emails for testing rendering.
+343
+350
+TEST_EMAIL_PATCH_QUOTED = r"""
+hyperkitty/tests/views/
+test_search.py
++86 −1
+23 unmodified lines
+24
+24
+from unittest.mock import Mock, patch
+25
+25
+26
+26
+from django.contrib.auth.models import User
+27
+from django.test import override_settings
+27
+28
+28
+29
+from django_mailman3.tests.utils import FakeMMList, FakeMMMember
+29
+30
+from haystack import DEFAULT_ALIAS
+30
+31
+31
+32
+from hyperkitty.lib.incoming import add_to_list
+32
+33
+from hyperkitty.models import ArchivePolicy, MailingList
+33
+from hyperkitty.tests.utils import SearchEnabledTestCase
+34
+from hyperkitty.tests.utils import SearchEnabledTestCase, TestCase
+34
+35
+from hyperkitty.utils import reverse
+35
+36
+36
+37
+18 unmodified lines
+55
+56
+        msg.set_payload("Dummy content with keyword")
+56
+57
+        return add_to_list(mlist.name, msg)
+57
+58
+59
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=True)
+58
+60
+    def test_search(self):
+59
+61
+        response = self.client.get(reverse("hk_search"), {"q": "dummy"})
+60
+62
+        self.assertEqual(response.status_code, 200)
+63
+        self.assertContains(response, '<form name="search"', count=1)
+61
+64
+62
+65
+    def test_search_basic(self):
+63
+66
+        mlist = MailingList.objects.create(
+7 unmodified lines
+71
+74
+            {"q": "dummy", "mlist": "public@example.com"})
+72
+75
+        self.assertContains(response, "Dummy message")
+73
+76
+77
+    def test_search_reenabled(self):
+78
+        mlist = MailingList.objects.create(name="public@example.com")
+79
+        self._send_message(mlist)
+80
+        query = {"q": "dummy", "mlist": mlist.name}
+81
+        with self.settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False):
+82
+            response = self.client.get(reverse("hk_search"), query)
+83
+            self.assertEqual(response.status_code, 404)
+84
+        with self.settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=True):
+85
+            response = self.client.get(reverse("hk_search"), query)
+86
+            self.assertContains(response, "Dummy message")
+87
+74
+88
+    def test_search_private_list(self):
+75
+89
+        mlist = MailingList.objects.create(
+76
+90
+            name="private@example.com",
+162 unmodified lines
+239
+253
+            self.assertEqual(response.status_code, 200)
+240
+254
+            self.assertContains(response, "alert-danger")
+241
+255
+            self.assertContains(response, "dummy parsing failure")
+256
+257
+258
+class SearchSettingsTestCase(TestCase):
+259
+260
+    def setUp(self):
+261
+        super().setUp()
+262
+        self.mlist = MailingList.objects.create(name="public@example.com")
+263
+264
+    def _assert_search_form_count(self, count):
+265
+        urls = [
+266
+            reverse("hk_root"),
+267
+            reverse("hk_list_overview", args=[self.mlist.name]),
+268
+            reverse("hk_archives_latest", args=[self.mlist.name]),
+269
+        ]
+270
+        for url in urls:
+271
+            with self.subTest(url=url):
+272
+                response = self.client.get(url)
+273
+                self.assertContains(response, '<form name="search"',
+274
+                                    count=count)
+275
+276
+    def test_search_form_enabled_by_default(self):
+277
+        self._assert_search_form_count(1)
+278
+279
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=True)
+280
+    def test_search_form_enabled(self):
+281
+        self._assert_search_form_count(1)
+282
+283
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False)
+284
+    def test_search_form_disabled(self):
+285
+        self._assert_search_form_count(0)
+286
+287
+    def _assert_search_disabled(self):
+288
+        queries = [
+289
+            {},
+290
+            {"q": ""},
+291
+            {"q": "dummy"},
+292
+            {"mlist": self.mlist.name},
+293
+            {"q": "dummy", "mlist": self.mlist.name},
+294
+        ]
+295
+        with (
+296
+            patch("hyperkitty.views.search.EmptySearchQuerySet") as empty_sqs,
+297
+            patch("hyperkitty.views.search.RelatedSearchQuerySet") as sqs,
+298
+        ):
+299
+            for query in queries:
+300
+                with self.subTest(query=query):
+301
+                    response = self.client.get(reverse("hk_search"), query)
+302
+                    self.assertEqual(response.status_code, 404)
+303
+            empty_sqs.assert_not_called()
+304
+            sqs.assert_not_called()
+305
+306
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False)
+307
+    def test_search_disabled(self):
+308
+        self._assert_search_disabled()
+309
+310
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False)
+311
+    def test_search_disabled_authenticated(self):
+312
+        user = User.objects.create_user("testuser", "test@example.com")
+313
+        self.client.force_login(user)
+314
+        self._assert_search_disabled()
+315
+316
+    @override_settings(
+317
+        HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False,
+318
+        HAYSTACK_CONNECTIONS={
+319
+            DEFAULT_ALIAS: {
+320
+                "ENGINE": "haystack.backends.simple_backend.SimpleEngine",
+321
+            },
+322
+        },
+323
+    )
+324
+    def test_search_disabled_with_simple_backend(self):
+325
+        self._assert_search_form_count(0)
+326
+        self._assert_search_disabled()
+hyperkitty/tests/views/
+test_thread.py
++47 −0
+74 unmodified lines
+75
+75
+                         other_threadid)
+76
+76
+        self.assertContains(response, expected, count=1, status_code=200)
+77
+77
+78
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False)
+79
+    def test_suggestions_disabled(self):
+80
+        threadid = self.messages[0]["Message-ID-Hash"]
+81
+        url = reverse("hk_thread_reattach_suggest",
+82
+                      args=["list@example.com", threadid])
+83
+        with patch("hyperkitty.views.thread.SearchQuerySet") as sqs:
+84
+            for query in ({}, {"q": "dummy"}):
+85
+                with self.subTest(query=query):
+86
+                    response = self.client.get(url, query)
+87
+                    self.assertEqual(response.status_code, 404)
+88
+            sqs.assert_not_called()
+89
+90
+    def test_reattach_search_form(self):
+91
+        threadid = self.messages[0]["Message-ID-Hash"]
+92
+        url = reverse("hk_thread_reattach",
+93
+                      args=["list@example.com", threadid])
+94
+        for overrides, count in (
+95
+            ({}, 1),
+96
+            ({"HYPERKITTY_ARCHIVE_SEARCH_ENABLED": True}, 1),
+97
+            ({"HYPERKITTY_ARCHIVE_SEARCH_ENABLED": False}, 0),
+98
+        ):
+99
+            with self.subTest(settings=overrides), self.settings(**overrides):
+100
+                response = self.client.get(url)
+101
+                self.assertEqual(response.status_code, 200)
+102
+                soup = BeautifulSoup(response.content, "html.parser")
+103
+                self.assertEqual(
+104
+                    len(soup.select(".reattach-thread form.search")), count)
+105
+                self.assertEqual(
+106
+                    len(soup.select(".reattach-thread ul.suggestions")), count)
+107
+                self.assertEqual(
+108
+                    len(soup.select('input[name="parent-manual"]')), 1)
+109
+                self.assertContains(response, "setup_reattach();")
+110
+78
+111
+    def test_reattach(self):
+79
+112
+        threadid1 = self.messages[0]["Message-ID-Hash"]
+80
+113
+        threadid2 = self.messages[1]["Message-ID-Hash"]
+27 unmodified lines
+108
+141
+        self.assertEqual(len(messages), 1)
+109
+142
+        self.assertEqual(messages[0].tags, "success")
+110
+143
+144
+    @override_settings(HYPERKITTY_ARCHIVE_SEARCH_ENABLED=False)
+145
+    def test_reattach_manual_with_search_disabled(self):
+146
+        threadid1 = self.messages[0]["Message-ID-Hash"]
+147
+        threadid2 = self.messages[1]["Message-ID-Hash"]
+148
+        response = self.client.post(
+149
+            reverse("hk_thread_reattach",
+150
+                    args=["list@example.com", threadid2]),
+151
+            data={"parent": "", "parent-manual": threadid1})
+152
+        self.assertRedirects(
+153
+            response, reverse("hk_thread",
+154
+                              args=["list@example.com", threadid1]))
+155
+        self.assertEqual(Thread.objects.count(), 1)
+156
+        self.assertEqual(Thread.objects.get().thread_id, threadid1)
+157
+111
+158
+    def test_reattach_invalid(self):
+112
+159
+        threadid = self.messages[0]["Message-ID-Hash"]
+113
+160
+        response = self.client.post(reverse('hk_thread_reattach',
+What I ran
+
+test_search.py, test_thread.py and test_templatetags.py: 75 passed. A temporary probe, since removed, confirmed the hidden link, the 200 from the reattach page, and which jobs index. I did not run the full suite, linters or a browser session of HyperKitty.
+
+Unrelated to this branch: an existing test in test_thread.py writes example.html into the repository root. I deleted the copy my run made.
+
+Claude awaits
+Next question
+q
+2

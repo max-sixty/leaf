@@ -1,0 +1,54 @@
+{
+  "request": "Walk me through this branch so I can review it, in Leaf.",
+  "address_sent_at": 35.6,
+  "versions_went_live_at": [
+    33.8,
+    221.5
+  ],
+  "page_as_read": [
+    {
+      "read_from_the_page_at": 45.0,
+      "text": "00045.txt",
+      "picture": "00045.jpg"
+    },
+    {
+      "read_from_the_page_at": 222.1,
+      "text": "00222.txt",
+      "picture": "00222.jpg"
+    },
+    {
+      "read_from_the_page_at": 225.9,
+      "text": "00226.txt",
+      "picture": "00226.jpg"
+    },
+    {
+      "read_from_the_page_at": 233.1,
+      "text": "00233.txt",
+      "picture": "00233.jpg"
+    },
+    {
+      "read_from_the_page_at": 235.7,
+      "text": "00236.txt",
+      "picture": "00236.jpg"
+    }
+  ],
+  "tests": [
+    {
+      "ran": "timeout 580 .venv/bin/pytest -q -p no:cacheprovider hyperkitty",
+      "command_sent_at": 38.4,
+      "command_ended_at": 190.2,
+      "result_reached_the_agent_at": 190.2,
+      "moved_to_background": false,
+      "output_from_the_result_on": "374 passed, 4 skipped, 2 xfailed, 89 warnings, 32 subtests passed in 140.58s (0:02:20)\n---\nflake8 0\nisort 0"
+    }
+  ],
+  "messages": [
+    {
+      "at": 230.6,
+      "text": "The walkthrough is ready: [address]\n\nMy verdict is to fix two things before merging, even though tests, flake8 and isort pass: the hidden \"Reattach this thread\" link and the skipped hourly index job both contradict the branch's own docs. The page asks you how to resolve each, and I'll leave whatever I change uncommitted.\n\nI didn't build the docs, since Sphinx isn't installed. Running the tests left an untracked `example.html` in the repo, which I removed."
+    }
+  ],
+  "turns_ended_at": [
+    230.6
+  ]
+}

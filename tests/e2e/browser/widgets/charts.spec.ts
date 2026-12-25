@@ -1498,14 +1498,9 @@ test(
 );
 
 test("a click on a bar lets go of the words selected before it", async ({
-  browserName,
   page,
   serve,
 }) => {
-  test.skip(
-    browserName === "firefox",
-    "Firefox keeps a selection through a click on a drawn shape, as it and Chrome do on a picture",
-  );
   await openPage(page, (await serve(CLIMBS_PAGE)).url);
   await page.locator("#t").selectText();
   expect(await selectedText(page)).toBe("Climbs");

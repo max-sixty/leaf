@@ -701,10 +701,10 @@ class SourceDocument:
     def rewritten_in(self, later: "SourceDocument", element: str | None) -> bool:
         """Whether `later` writes `element` another way, or not at all; moving it whole
         doesn't. An element this document didn't author has no source to compare."""
-        if element not in self.holders:
+        if not element or (was := self.tree.find(id=element)) is None:
             return False
-        found = later.tree.find(id=element)
-        return found is None or found.html != self.tree.find(id=element).html
+        now = later.tree.find(id=element)
+        return now is None or now.html != was.html
 
     @property
     def by_id(self) -> dict:

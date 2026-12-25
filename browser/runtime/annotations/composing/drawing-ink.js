@@ -168,15 +168,9 @@ const inkAtom = Atom.make((get)                  => {
           const target = exactTarget(resolveAnchor(anchor));
           const sent =
             target &&
-            mark(
-              `posted ${thread.id}`,
-              "lf-drawing-posted",
-              drawing,
-              target,
-              {
-                thread: thread.id,
-              },
-            );
+            mark(`posted ${thread.id}`, "lf-drawing-posted", drawing, target, {
+              thread: thread.id,
+            });
           return sent ? [sent] : [];
         })
       : [];

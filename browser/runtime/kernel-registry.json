@@ -1838,13 +1838,7 @@
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1984,13 +1978,7 @@
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },

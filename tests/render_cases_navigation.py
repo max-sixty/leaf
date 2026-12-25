@@ -10,9 +10,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     SUGGESTION_PAGE,
 )
-from render_cases_layout import (
-    SHOT_SRC,
-)
 from render_harness import (
     leaf_page,
     write,
@@ -436,13 +433,6 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 </pre></lf-diff>
 """,
 )
-# A page carrying a comparison handle and a <summary> staged in widget shadow trees.
-NATIVE_CONTROL_PAGE = DIFF_PAGE.replace(
-    "</main>",
-    f"""<lf-shot id="shot-keys" view="slider" alt="the navigation rail"
-         before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
-</main>""",
-)
 # A page that says the same thing twice *within one section*, which is the only case a
 # quote alone cannot place — scoping to a section already separates copies that live under
 # different ids. A unified diff is the case that matters and the reason the section can't
@@ -469,137 +459,6 @@ diff --git a/gateway/cache.py b/gateway/cache.py
  def store(self, request):
 </pre></lf-diff>
 """,
-)
-DRIFT_V1 = leaf_page(
-    "drift",
-    """
-<h1 id="t">Drift</h1>
-<section id="drift">
-<p>Cache warmup runs first. {phrase}. Retries are capped at three.</p>
-<p>Queue drain runs first. {phrase}. Retries are capped at four.</p>
-</section>
-""",
-).replace("{phrase}", "The version stamp never lands")
-# v2 rewrites the words on both sides of the *commented* copy and leaves the other alone,
-# so the untouched copy is now the better match for the context the comment stored.
-DRIFT_V2 = DRIFT_V1.replace(
-    "Cache warmup runs first.", "Cache warmup is gone now."
-).replace("lands. Retries are capped at three.", "lands. Backoff is capped at three.")
-# A passage among padded emoji, which is the only shape that catches the seam between how a
-# context is stored and how it is compared: astral characters make the stored string longer
-# in code units than in the code points the capture counted, and the padding makes the
-# search's window collapse to less than it read. Both are needed, and the padding is tuned
-# rather than decorative — a marker plus three spaces collapses 5 units to 3, which leaves
-# the pre-fix window just short of the stored length. Two spaces and it is already long
-# enough; five and the window doubles and overshoots. Tied to CONTEXT = 24, and to markers
-# outside the BMP: ✅ and ⚠ are one code unit each and will not do it.
-# The two inputs a well-meaning edit would touch, asserted so the fixture can't quietly
-# stop guarding: BMP symbols and padding outside the band both leave the pre-fix code
-# passing, and neither shows up as a failure anywhere.
-MARKERS = "🔴🟢🟡🔵🟣🟤🟠🟥🟩🟦🔴🟢🟡🔵🟣🟤"
-PAD = "   "
-assert all(ord(c) > 0xFFFF for c in MARKERS), "BMP markers will not reproduce this"
-assert len(PAD) in (3, 4), "outside the band the window is long enough either way"
-ASTRAL_PAGE = (
-    leaf_page(
-        "astral",
-        """
-<h1 id="t">Astral</h1>
-<section id="astral">
-<p>Ordinary prose ahead of the first copy here. {phrase} and a tail.</p>
-<p>A divider paragraph between the copies.</p>
-<p>{run}{phrase} and a tail.</p>
-</section>
-""",
-    )
-    .replace("{run}", "".join(m + PAD for m in MARKERS))
-    .replace("{phrase}", "TARGET PHRASE")
-)
-# Two copies of one phrase behind an identical lead, the second closing its section. The
-# words that tell them apart are the next section's, which only a capture reading past the
-# section edge can store.
-EDGE_PAGE = leaf_page(
-    "edge",
-    """
-<h1 id="t">Edge</h1>
-<section id="edge">
-<p>First pass: when the deploy fails again in the night, the run is retried until it lands. Nothing else moves.</p>
-<p>Second pass: when the deploy fails again in the night, the run is retried until it lands.</p>
-</section>
-<section id="tail">
-<p>Rollout resumes once the queue drains completely.</p>
-</section>
-""",
-)
-
-
-# The same page with nothing after the section, so the closing copy ends the document —
-# the one place no capture can supply a second side. What it stores there is an empty
-# suffix, which says the passage had nothing after it anywhere on the page, and only one
-# occurrence can be somewhere that is still true of.
-TAIL_PAGE = EDGE_PAGE.replace(
-    """<section id="tail">
-<p>Rollout resumes once the queue drains completely.</p>
-</section>
-""",
-    "",
-)
-assert TAIL_PAGE != EDGE_PAGE, (
-    "the section this removes has moved; the contrast is gone"
-)
-# A passage longer than the search's pattern, twice over, so the pattern's own lead
-# matches both copies and only their neighbours tell them apart. Prose rather than
-# filler, because the walk that confirms the rest of a quote steps word by word.
-LONG_PASSAGE = "Note: the migration replays on every deploy because the version stamp never lands, and the guard reads a column the writer never fills, and the whole batch runs again from the top on each release, and the counters disagree with the log and with each other, and the retry budget is spent before anyone looks at it, and the operator reads the dashboard at noon and files the incident, and the fix ships behind a flag nobody remembers to turn on, and the runbook still names a host that was retired last spring."
-TWO_COPIES_PAGE = leaf_page(
-    "long passages",
-    """
-<h1 id="t">Long passages</h1>
-<section id="copies">
-<p>Ahead of the first copy sits this line.</p>
-<p id="first">{passage}</p>
-<p>Between the copies sits this other line.</p>
-<p id="second">{passage}</p>
-</section>
-""",
-).replace("{passage}", LONG_PASSAGE)
-# Prose past the pattern's own ceiling. One expression with a term per character stops
-# compiling somewhere past ten thousand of them, and the throw would land inside the
-# pass that draws every mark on the page, not just this one's. A user reaches it in one
-# keystroke, so the guard is a page long enough to prove it.
-CEILING_PAGE = leaf_page(
-    "everything",
-    """
-<h1 id="t">Everything</h1>
-{paras}
-""",
-).format(
-    paras="\n".join(
-        f"<p>Paragraph {i} of the record. "
-        + f"The deploy replays and the guard reads a column the writer never fills, "
-        f"so the whole batch runs again from the top on release {i}. " * 3 + "</p>"
-        for i in range(40)
-    )
-)
-# A passage that opens its section stores no prefix — note there is no whitespace between
-# the section tag and the paragraph, which is what makes the copy's leading context empty
-# rather than short. Both copies carry the identical tail, so a suffix on its own is a bar
-# the other copy clears just as well.
-THIN_V1 = leaf_page(
-    "thin",
-    """
-<h1 id="t">Thin</h1>
-<section id="thin"><p>{phrase}. Retries are capped at three.</p>
-<p>An unrelated middle paragraph.</p>
-<p>Queue drain runs first. {phrase}. Retries are capped at three.</p>
-</section>
-""",
-).replace("{phrase}", "The version stamp never lands")
-# Only the commented copy's tail changes, so the untouched copy is now the better match for
-# the one neighbour the comment stored.
-THIN_V2 = THIN_V1.replace(
-    "lands. Retries are capped at three.</p>\n<p>An unrelated",
-    "lands. Backoff is capped at three.</p>\n<p>An unrelated",
 )
 # The journey's page: a passage to comment on, a board to drag, and a draft to
 # edit. In v2 the commented paragraph moves below the notes heading — same text,

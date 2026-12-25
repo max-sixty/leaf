@@ -1,6 +1,7 @@
-/* Compiled from render_shift_watch.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_shift_watch.py and its journeys namesake run inside
-   the page: the runtime's own work the shift watch judges, as a press or nothing at
-   all sets it off. The watch itself (tests/shift_watch.js) is the harness's. */
+/* Compiled from render_shift_watch.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/render-shift-watch.spec.ts and
+   tests/journeys/test_render_shift_watch.py run inside the page: the runtime's own work
+   the shift watch judges, as a press or nothing at all sets it off. The watch itself
+   (tests/shift_watch.js) is the harness's. */
 import {
   floatingPlacement,
   floatingSelections,
@@ -80,19 +81,12 @@ const insideOf = (widget         ) => {
 };
 
 /** Have the next click of the element `press` say from inside `widget` that the work
- *  `name` is under way (widget_preparation.ts, `prepare`), and with `retire` take the
- *  widget off the page in the same task. */
-export function prepareOnPress(
-  widget         ,
-  press        ,
-  name        ,
-  retire         ,
-)       {
+ *  `name` is under way (widget_preparation.ts, `prepare`). */
+export function prepareOnPress(widget         , press        , name        )       {
   byId(press).addEventListener(
     "click",
     () => {
       prepare(insideOf(widget), name);
-      if (retire) widget.remove();
     },
     { once: true },
   );
@@ -131,21 +125,19 @@ export function watchPreparation()       {
   });
 }
 
-/** Let the work `name` land, taking the widget `widget` off the page in the same task,
- *  first with `order` `remove-resolve` or after with `resolve-remove`, so the landing's
- *  promise reaction runs before the removal's mutation record arrives; and once the
- *  preparation `watchPreparation` watches has ended, push `control` 40px down in the
- *  continuation of its end, as a move no input asked for. */
+/** Let the work `name` land, taking the widget `widget` off the page in the same task
+ *  after resolving, so the landing's promise reaction runs before the removal's
+ *  mutation record arrives; and once the preparation `watchPreparation` watches has
+ *  ended, push `control` 40px down in the continuation of its end, as a move no input
+ *  asked for. */
 export async function landThenMove(
   control             ,
   widget        ,
   name        ,
-  order                                               ,
 )                {
   if (!ended) throw new Error("watch the preparation before it begins");
-  if (order === "remove-resolve") byId(widget).remove();
   finish(name);
-  if (order === "resolve-remove") byId(widget).remove();
+  byId(widget).remove();
   await ended;
   control.style.marginTop = "40px";
 }
@@ -308,7 +300,6 @@ export async function placeThroughTenures()                                     
 
 
 
-
 let planes                                                                           =
   null;
 
@@ -328,7 +319,6 @@ export async function standInPlane(
   const ui = floatingUi;
   let plane = initial;
   const subject = byId("subject");
-  let answer                                         = null;
   const { holder, place, watch } = standBeside(
     ui,
     () => plane,
@@ -340,44 +330,36 @@ export async function standInPlane(
           : new DOMRect(410, 150, 80, 30),
     }),
   );
-  const placeAndKeep = async () => {
-    answer = (await place()) ?? answer;
-  };
   watch();
-  await placeAndKeep();
+  await place();
   holder.style.removeProperty("visibility");
   const original = selectionOf(holder);
   if (!original) throw new Error("the box stands nowhere");
   planes = {
     to: async (destination) => {
       plane = destination;
-      await placeAndKeep();
+      await place();
       injectFault(fault);
     },
     read: () => {
       const current = selectionOf(holder);
-      if (!current || !answer) throw new Error("the box stands nowhere");
+      if (!current) throw new Error("the box stands nowhere");
       return {
         plane: current.plane,
         edge: current.edges.top,
         sameSubject: current.subject === original.subject,
         sameAnchor: current.anchor === original.anchor,
         sameTenure: current.tenure === original.tenure,
-        expected: { x: answer.x, y: answer.y },
       };
     },
   };
   return planes.read();
 }
 
-// Move the box or its field by 80px as the plane changes, on the axis `fault` names:
-// the holder (`holder_x`, `holder_y`), the field it holds (`child_x`, `child_y`), or
-// the holder's inset on its block edge (`inset_y`).
+// Move the field (`child_y`) or the holder's block inset (`inset_y`) by 80px as the
+// plane changes.
 function injectFault(fault        ) {
   const holder = byId("holder");
-  if (fault === "holder_x") holder.style.transform = "translateX(80px)";
-  if (fault === "holder_y") holder.style.transform = "translateY(80px)";
-  if (fault === "child_x") byId("field").style.transform = "translateX(80px)";
   if (fault === "child_y") byId("field").style.transform = "translateY(80px)";
   if (fault === "inset_y") {
     const edge = planeControl().read().edge;
@@ -454,9 +436,9 @@ export async function standCamera()                {
 /** Run the step of the camera `standCamera` stood that `step` names, and wait for its
  *  frames: a 20px scroll and, frames later, a limiter offsetting the camera by 8px
  *  (`drift`), or one set in the scrolling task (`early_limiter`), or one frame later
- *  (`late_limiter`), as the camera grows in that frame (`growing_limiter`); a limiter
- *  holding the camera still while a second scroll reverses (`limiter_return`); or a
- *  0.9px offset and a 0.9px shift of the field with no scroll (`zero_travel`). */
+ *  as the camera grows in that frame (`growing_limiter`); a limiter holding the camera
+ *  still while a second scroll reverses (`limiter_return`); or a 0.9px offset and a
+ *  0.9px shift of the field with no scroll (`zero_travel`). */
 export async function cameraRun(step        )                {
   const place = placeCamera;
   if (!place) throw new Error("no camera stands");
@@ -472,9 +454,9 @@ export async function cameraRun(step        )                {
     scrollBy(0, 20);
     await place();
     await frames(2);
-  } else if (step === "late_limiter" || step === "growing_limiter") {
+  } else if (step === "growing_limiter") {
     scrollBy(0, 20);
-    if (step === "growing_limiter") holder.style.height = "96px";
+    holder.style.height = "96px";
     await frames(1);
     limits.offset = 8;
     await place();

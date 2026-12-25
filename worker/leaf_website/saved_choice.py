@@ -36,6 +36,15 @@ def paragraph(control: str, chose: str, would: str) -> str:
     )
 
 
+def _tags(
+    element: turbohtml.Element,
+) -> tuple[turbohtml.SourceSpan, turbohtml.SourceSpan]:
+    """Where the source writes `element`'s start and end tags."""
+    location = element.source_location
+    assert location is not None and location.end_tag is not None
+    return location.start_tag, location.end_tag
+
+
 def with_answer(source: str, press: dict, chose: str, would: str) -> str:
     """`source` with the answer after the last button of the form `press` sent, as the
     last thing inside the option it picked, or else right after its control. A deck turns
@@ -43,6 +52,7 @@ def with_answer(source: str, press: dict, chose: str, would: str) -> str:
     control in a deck has its answer above the deck."""
     page = turbohtml.parse(source, scripting=True, source_locations=True)
     control = page.select_one(f'[id="{press["widget"]}"]')
+    assert control is not None
     deck = control.closest("lf-deck")
     picked = [
         option
@@ -50,20 +60,20 @@ def with_answer(source: str, press: dict, chose: str, would: str) -> str:
         if option.attrs.get("id") in press["detail"].get("value", ())
     ]
     if deck is not None:
-        at = deck.source_location.start_tag.start_offset
+        at = _tags(deck)[0].start_offset
     elif buttons := control.select("form button"):
-        at = buttons[-1].source_location.end_tag.end_offset
+        at = _tags(buttons[-1])[1].end_offset
     elif picked:
-        at = picked[-1].source_location.end_tag.start_offset
+        at = _tags(picked[-1])[1].start_offset
     else:
-        at = control.source_location.end_tag.end_offset
+        at = _tags(control)[1].end_offset
     answered = [control] if deck is None else deck.select("[id]")
     replaced = {element.attrs["id"] for element in answered}
     edits = [(at, at, f"\n{paragraph(press['widget'], chose, would)}")]
     for element in page.select(".demo-choice"):
         if element.attrs.get("data-control") in replaced:
-            tags = element.source_location
-            edits.append((tags.start_tag.start_offset, tags.end_tag.end_offset, ""))
+            start, end = _tags(element)
+            edits.append((start.start_offset, end.end_offset, ""))
     return splice(source, edits)
 
 

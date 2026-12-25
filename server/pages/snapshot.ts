@@ -24,7 +24,7 @@ import type {
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, localNowIso } from "../platform/refusals";
 import { workState } from "../records/activity";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, readEvents } from "../records/events";
 import {
   type PageTransactionHandle,
   withPageTransaction,
@@ -162,16 +162,23 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     options.producer ??
     (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
 
+  // Built before the log is taken, since a send waits for as long as it is held.
+  const exec =
+    options.executing ??
+    (yield* runtime.executing(
+      options.artifact ??
+        (yield* resolveArtifact(
+          canonicalDir,
+          document,
+          revision,
+          options.events ?? options.tx?.events ?? (yield* readEvents(canonicalDir)),
+        )),
+      canonicalDir,
+    ));
+
   const readInTx = (tx: PageTransactionHandle) =>
     Effect.gen(function* () {
       const rawEvents = options.events ?? tx.events;
-      let exec = options.executing;
-      if (exec === undefined) {
-        const artifact =
-          options.artifact ??
-          (yield* resolveArtifact(canonicalDir, document, revision, rawEvents));
-        exec = yield* runtime.executing(artifact, canonicalDir);
-      }
       const frozenEvents =
         options.log !== undefined ? [...options.log] : [...rawEvents];
       const frozenData = options.data ?? (yield* readData(canonicalDir, exec.registry));
@@ -195,7 +202,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
         present: frozenPresence,
         observedAt: now,
         taken: nowMs / 1000,
-        selected: exec,
       };
     });
 
@@ -207,7 +213,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     present,
     observedAt,
     taken,
-    selected,
   } =
     options.tx !== undefined
       ? yield* readInTx(options.tx)
@@ -215,7 +220,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
 
   // Freeze media referenced by current data values.
   const dataMediaUrls = new Set<string>();
-  const contracts = selected.registry.$data.contracts;
+  const contracts = exec.registry.$data.contracts;
   for (const source of Object.values(data.sources)) {
     if (!("value" in source) || typeof source.contract !== "string") continue;
     const spec = contracts[source.contract];
@@ -242,20 +247,20 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   }
 
   const storedRevEvent = revisionEvents(events).get(revision);
-  const activeReading = createSourceReading(document, selected.registry);
+  const activeReading = createSourceReading(document, exec.registry);
   const activeLoaded: LoadedRevision = {
     revision,
-    name: storedRevEvent?.activation ?? artifactName(revision, selected.artifact),
+    name: storedRevEvent?.activation ?? artifactName(revision, exec.artifact),
     activatedAt: storedRevEvent?.ts ?? observedAt,
     htmlRelPath: `revisions/${document.digest.slice("sha256:".length)}.html`,
-    executable: selected.executable,
-    artifact: selected.artifact,
+    executable: exec.executable,
+    artifact: exec.artifact,
     reading: activeReading,
   };
 
   const lastSeq = events.length > 0 ? events[events.length - 1]!.seq : 0;
   const filesToken = sha256Hex(
-    JSON.stringify([document.digest, lastSeq, data.version, selected.identity]),
+    JSON.stringify([document.digest, lastSeq, data.version, exec.identity]),
   ).slice(0, 16);
   const readingToken = joinReading(filesToken, presenceFingerprint(present));
 
@@ -284,7 +289,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
 
   const artifactFor = (rev: number): Effect.Effect<ExecutingArtifact, RefusedError> =>
     rev === revision
-      ? Effect.succeed(selected)
+      ? Effect.succeed(exec)
       : loadRev(rev).pipe(
           Effect.flatMap((loaded) =>
             runtime
@@ -383,7 +388,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     versionRevisions: versionRevs,
     stampedVersions,
     reading: readingToken,
-    candidate: selected,
+    candidate: exec,
     drafts: options.drafts ?? {
       store: noDrafts().store,
       version: 0,
@@ -400,7 +405,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
 
   return {
     sourceInput,
-    candidate: selected,
+    candidate: exec,
     state: initialState,
     dataResources,
   };

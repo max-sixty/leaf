@@ -1140,6 +1140,41 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
+  it("leaves the log free for a send while a snapshot's files are built", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir } = yield* setupLivePage;
+          const runtime = yield* ServingRuntime;
+          const taken: Array<string> = [];
+
+          yield* capturePageSnapshot(
+            pageDir,
+            parseSourceDocument(SAMPLE_PAGE_HTML),
+            1,
+            {
+              url: "/",
+              process: false,
+            },
+          ).pipe(
+            Effect.provideService(ServingRuntime, {
+              ...runtime,
+              executing: (artifact, dir) =>
+                withPageTransaction(pageDir, { deadline: "2 seconds" }, () =>
+                  Effect.sync(() => void taken.push("free")),
+                ).pipe(
+                  Effect.catch(() => Effect.sync(() => void taken.push("held"))),
+                  Effect.andThen(runtime.executing(artifact, dir)),
+                ),
+            }),
+          );
+
+          expect(taken).toEqual(["free"]);
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
+    );
+  });
+
   it("runs mode: 'preview' (including r2 samples!) on the SAME PageServer", async () => {
     const layer = makeTestLayer();
 

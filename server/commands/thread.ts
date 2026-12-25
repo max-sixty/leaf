@@ -10,7 +10,7 @@ import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import type { DuplicateEventIdError } from "../records/transaction";
+import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse } from "../source/passages";
 import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
@@ -38,15 +38,11 @@ const mapThreadErrors = <A, R>(
   | LockTimeoutError,
   R
 > =>
-  eff.pipe(
+  refusingWrites(eff).pipe(
     Effect.catchTags({
       DeliveryRefusedError: (err) =>
         Effect.fail(new RefusedError({ reason: err.reason })),
       OwedAnswerError: (err) => Effect.fail(new RefusedError({ reason: err.reason })),
-      EventRefusedError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-      DuplicateEventIdError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
     }),
   );
 

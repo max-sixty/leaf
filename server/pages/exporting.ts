@@ -25,7 +25,7 @@ import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
-import { withPageTransaction } from "../records/transaction";
+import { refusingWrites, withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
@@ -1024,14 +1024,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   let rawEvents: ReadonlyArray<EventRecord>;
 
   if (draft) {
-    const activated = yield* activateSource(canonicalDir).pipe(
-      Effect.catchTags({
-        EventRefusedError: (err) =>
-          Effect.fail(new RefusedError({ reason: err.message })),
-        DuplicateEventIdError: (err) =>
-          Effect.fail(new RefusedError({ reason: err.message })),
-      }),
-    );
+    const activated = yield* activateSource(canonicalDir).pipe(refusingWrites);
     if (activated.error !== null) {
       return yield* new RefusedError({ reason: activated.error });
     }

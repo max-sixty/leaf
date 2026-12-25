@@ -9,6 +9,60 @@ import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
+const madePage = Effect.fn("test.madePage")(function* (
+  body: string,
+  packages: ReadonlyArray<string> = ["default"],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-page-" });
+  const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+  yield* fs.makeDirectory(pageDir);
+  yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+  yield* fs.writeFileString(
+    pathService.join(pageDir, "layer.json"),
+    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }) + "\n",
+  );
+  const write = (markup: string) =>
+    fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      `<!doctype html><html lang="en"><head><title>Plan</title></head><body><main>${markup}</main></body></html>`,
+    );
+  yield* write(body);
+  const env = {
+    XDG_STATE_HOME: pathService.join(dir, "state"),
+    CLAUDE_CODE_SESSION_ID: "cli-page",
+    CLAUDE_PID: String(process.pid),
+    LEAF_SESSION_ID: undefined,
+    CODEX_THREAD_ID: undefined,
+    PI_SESSION_ID: undefined,
+    ANTIGRAVITY_CONVERSATION_ID: undefined,
+  };
+  const leaf = (...args: ReadonlyArray<string>) =>
+    runMainCli(args, { env }).pipe(
+      Effect.map(({ exitCode, stderr, stdout }) => {
+        assert.notStrictEqual(stdout, "", stderr);
+        return {
+          exitCode,
+          ...(JSON.parse(stdout) as {
+            readonly id: string;
+            readonly error: string;
+            readonly findings?: ReadonlyArray<{
+              readonly code: string;
+              readonly text: string;
+              readonly values: Readonly<Record<string, unknown>>;
+            }>;
+          }),
+        };
+      }),
+    );
+  return { pageDir, write, leaf };
+});
+
+const codes = (result: {
+  readonly findings?: ReadonlyArray<{ readonly code: string }>;
+}) => (result.findings ?? []).map((finding) => finding.code);
+
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
   it.live(
     "executes thread, task, delivery, session, wait, and hook commands end-to-end via server/main.ts",
@@ -740,5 +794,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,
+  );
+
+  it.live("a write that admission refuses answers with its finding", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const edited = yield* leaf("thread", "edit", pageDir, id, "--text=x");
+      assert.deepStrictEqual([edited.exitCode, codes(edited)], [1, ["unchanged-edit"]]);
+
+      const task = yield* leaf("task", "create", pageDir, "page", "--title=Do it");
+      yield* leaf("task", "status", pageDir, task.id, "done");
+      const reopened = yield* leaf("task", "status", pageDir, task.id, "later");
+      assert.deepStrictEqual([reopened.exitCode, codes(reopened)], [1, ["ended-task"]]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

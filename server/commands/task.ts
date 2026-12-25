@@ -23,7 +23,7 @@ import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import type { DuplicateEventIdError } from "../records/transaction";
+import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 import { resolvePageDir } from "../storage/files";
@@ -292,14 +292,7 @@ const taskCreateCommand = resultCommand(
         text: Option.getOrUndefined(text),
         gates,
         parent: Option.getOrUndefined(parent),
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
-      );
+      }).pipe(refusingWrites);
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
@@ -340,14 +333,7 @@ const taskStatusCommand = resultCommand(
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
-      );
+      }).pipe(refusingWrites);
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

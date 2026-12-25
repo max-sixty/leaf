@@ -1647,20 +1647,12 @@ test("android back returns from a list thread to its list and never reopens a cl
     return after > before ? ("left" as const) : ("closed" as const);
   };
 
-  // Open Threads, visit thread 1, return via ‹, visit thread 2.
+  // Open Threads and tap a thread.
   await page.locator(".lf-fp-leaf").tap();
   await panelSettled(page, true, "threads");
   const rows = page.locator(`${panelView("threads")} .lf-fp-thread`);
   await expect(rows).toHaveCount(2);
   await rows.nth(0).tap();
-  await panelSettled(page, true, "thread");
-  await waitNavIdle(page);
-
-  await page.locator(".lf-fp-head .lf-fp-back").tap();
-  await panelSettled(page, true, "threads");
-  await waitNavIdle(page);
-
-  await rows.nth(1).tap();
   await panelSettled(page, true, "thread");
   await waitNavIdle(page);
 

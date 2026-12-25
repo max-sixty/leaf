@@ -15,8 +15,7 @@
    `#thread=`. As a
    view opens, closes or turns to another thread where the user stands, the entry the
    user is on is renamed (`followOpenThread`), never added. Escape puts a view away by
-   renaming the entry without traversing (except on a thread opened over the menu, where
-   it steps back to the menu as `‹` does), and so does the back gesture
+   renaming the entry without traversing, and so does the back gesture
    (dom/keyboard/keyboard.ts) except on a thread opened over a list, where no close
    watcher is held so Back traverses to the entry before instead. A route that travels to a thread names the entry
    it adds the same way: the step is written once the view stands open, and the entry

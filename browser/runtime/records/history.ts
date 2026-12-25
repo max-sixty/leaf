@@ -661,18 +661,11 @@ const entryMoved = window.navigation
   : null;
 
 /** Earlier history entries, from the one just behind back to the start. */
-export function earlierEntries(get?: AtomRead) {
+export function earlierEntries(get: AtomRead) {
   const current = window.navigation?.currentEntry;
   if (!entryMoved || !current) return [];
-  get?.(entryMoved);
+  get(entryMoved);
   return window.navigation.entries().slice(0, current.index).reverse();
-}
-
-/** Step to the same-document entry `key`, ignoring any later abort. */
-export function traverseToEntry(key: string) {
-  const nav = window.navigation?.traverseTo(key);
-  void nav?.committed?.catch(() => {});
-  void nav?.finished?.catch(() => {});
 }
 
 // A rename renames the entry the user is on, at `url`, or at its own address where
@@ -1132,8 +1125,7 @@ export function mountHistory({
         // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
-        const stopping = stopReadingScrolls();
-        if (stopping) await stopping;
+        await stopReadingScrolls();
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport

@@ -21,11 +21,7 @@ import {
 import { letGo, openLayer } from "../dom/focus-layers.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
-import {
-  earlierEntries,
-  type EntryRecord,
-  traverseToEntry,
-} from "../records/history.js";
+import { earlierEntries, type EntryRecord } from "../records/history.js";
 import { urlThreadId } from "../records/thread/address.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -251,12 +247,11 @@ export function clearPanelRow() {
 // The history entry of the list standing behind the open thread, when the thread opened
 // over that list in this visit (`place`). Walks past earlier thread entries (as after
 // Resolve or Next unread) to the list's entry, stopping at any other non-thread entry.
-function listEntryBehind(
-  parent: PanelRoute | undefined,
-  under: { list: PanelRoute; at: ListPlace } | null,
-  get?: AtomRead,
-) {
-  if (!parent || !under) return null;
+export function listBehind(get: AtomRead) {
+  const trail = panelTrail(get);
+  if (trail.at(-1)?.view !== "thread") return null;
+  const parent = trail.at(-2);
+  if (!parent || !get(place.atom)) return null;
   for (const entry of earlierEntries(get)) {
     if (!entry.sameDocument || !entry.url) return null;
     if (urlThreadId(new URL(entry.url)) !== null) continue;
@@ -265,28 +260,13 @@ function listEntryBehind(
   }
   return null;
 }
-export function listBehind(get: AtomRead) {
-  const trail = panelTrail(get);
-  if (trail.at(-1)?.view !== "thread") return null;
-  return listEntryBehind(trail.at(-2), get(place.atom), get);
-}
-// The way back to `recorded`, the list's place history recorded for the entry a step
-// Back returns to (`putThreadAway`), as the user left it, drawn afresh, else to the
-// place the panel kept as the view opened over the list (`place`), which a reload
-// forgets. On a thread opened from a list, pressing the way back traverses to that
-// entry instead of renaming the thread's entry in place, so visiting several threads
-// doesn't stack entries that reopen the list on Back.
+// The way back to `place`, the list's place history recorded for the entry a step
+// Back returns to (`putThreadAway`), as the user left it, drawn afresh, else to the place the panel kept as the view
+// opened over the list (`place`), which a reload forgets.
 export function goBack(recorded: ListPlace | null = null) {
   const before = panelTop();
   const after = panelTrail().at(-2);
   const under = place.peek();
-  if (recorded === null && before?.view === "thread") {
-    const prev = listEntryBehind(after, under);
-    if (prev) {
-      traverseToEntry(prev.key);
-      return Promise.resolve(true);
-    }
-  }
   const kept = recorded ?? (after && under?.list === after ? under.at : null);
   // The thread the way back leaves, whose row it returns to where the user stood on
   // none.

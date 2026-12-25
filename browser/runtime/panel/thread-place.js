@@ -5,22 +5,29 @@
    again once the route opening the thread has landed, since only some routes move the
    page, and each lands the subject by the room the thread leaves it. And it is taken
    again as the window's height changes: a keyboard up for words typed in the panel
-   leaves about half of it, and so does a phone turned on its side. floating-panel.css
+   leaves about half of it, and so does a phone turned on its side. A message the user
+   edits under a keyboard takes all of that half, over the subject: its Save stands on the
+   line above its words, and what the subject leaves is too short for both.
+   floating-panel.css
    gives the panel its edge and its room (`data-lf-flipped`, `--lf-thread-reach`). A wider
    window opens a thread beside its words, and one the user chose to read in the panel
    there stands at the window's foot. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { eventInvalidation, readAtom } from "../base/state-atom.js";
 import { layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";
+import { focused } from "../dom/focus.js";
 import { aboveKeyboardAtom } from "../dom/on-screen-keyboard.js";
 import { layoutPx } from "../lib/keeps.js";
 import { windowHoldsCardWith } from "../readings/content-layout.js";
 import { leafSurface } from "../readings/passages.js";
 import { travelling } from "../records/thread/destination.js";
+import { inRewrite } from "../records/thread/message-edit.js";
 import { threadDestination } from "../records/thread/placement.js";
 import { panelAnchoredAtom } from "./leaf-icon.js";
 import { inPanel } from "./panel-nodes.js";
 import { panelAtom, panelThread } from "./panel-state.js";
+
+
 
 
 
@@ -64,6 +71,7 @@ function placeFor(
 
 const openingAtom = Atom.make((get) => get(panelAtom).opening);
 const resized = eventInvalidation(window, "resize");
+const editingAtom = Atom.make((get) => inRewrite(focused(get)));
 
 export const threadPlaceAtom = Atom.make((get)                     => {
   const opening = get(openingAtom);
@@ -74,8 +82,17 @@ export const threadPlaceAtom = Atom.make((get)                     => {
   const height = above ?? layoutWindow().bottom;
   const last = Option.getOrNull(get.self                    ());
   const landing = travelling(get);
-  if (last?.opening === opening && last.height === height && (landing || !last.landing))
+  const editing = above !== null && get(editingAtom);
+  // A press on Save takes focus from the words before its click, so an edit's place holds
+  // until the keyboard goes.
+  if (
+    last?.opening === opening &&
+    last.height === height &&
+    (landing || !last.landing) &&
+    (last.editing || !editing)
+  )
     return last;
+  if (editing) return { opening, height, landing, editing, atTop: false, reach: "0px" };
   const thread = panelThread(readAtom);
   const subject = thread && threadDestination(thread.id);
   // What a message in the panel shows is nothing the panel covers.
@@ -85,5 +102,5 @@ export const threadPlaceAtom = Atom.make((get)                     => {
   )
     return null;
   const start = above === null ? 0 : visualViewport.offsetTop;
-  return { opening, height, landing, ...placeFor(subject, start, height, landing) };
+  return { opening, height, landing, editing, ...placeFor(subject, start, height, landing) };
 });

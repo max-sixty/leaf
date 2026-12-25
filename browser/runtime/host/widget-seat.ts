@@ -34,11 +34,12 @@
      over freezing them until the widget draws, which would pop them in on every load,
      and over carrying them across the draw, which would put an adoption step in every
      widget draw. A failed input gives the widget no value, so it stays drawn, with what
-     the user did in it, and shows no old value as current. The page says once why the
-     input failed (`inputFailure`), and the reading carries the reason (`failure`).
-     Under each input's property the widget gets the input's reading (host/data.js,
-     `InputReading`): its value and where the value came from, which the widget draws on
-     the data it draws from that value (`datumMarks`, records/projection/data.js).
+     the user did in it, and shows no old value as current, and the page says once why
+     the input failed (`inputFailure`), as a box beside each widget that isn't in a line
+     of text does. Under each input's property the widget gets the
+     input's reading (host/data.js, `InputReading`): its value and where the value came
+     from, which the widget draws on the data it draws from that value (`datumMarks`,
+     records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), whether it stands drawn at what it reads
@@ -153,14 +154,7 @@ import {
 } from "../state/page-source.js";
 import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
-import {
-  failedReading,
-  joinDataDelivery,
-  NO_READING,
-  ReadingFailed,
-  seatInput,
-  type InputReading,
-} from "./data.js";
+import { joinDataDelivery, NO_READING, seatInput, type InputReading } from "./data.js";
 import {
   leafServicesLayer,
   type LeafServices,
@@ -269,7 +263,8 @@ type DerivedExternal = Readonly<{
   // state/widget-output.js, `StandIn`).
   data: Readonly<Record<string, unknown>>;
   standIn: StandIn | undefined;
-  inputFailed: boolean;
+  // Why an input of the widget's failed, as the page says it, or null.
+  inputFailure: string | null;
   quietWords: string;
   originMarks: UnitOriginMarks;
 }>;
@@ -392,23 +387,20 @@ const seatExternalAtom = Atom.family(
       const activeView = decl?.views ? activeViewId(get, id, node.children) : undefined;
 
       const inputProps: Record<string, unknown> = {};
-      let inputFailed = false;
+      let failure: string | null = null;
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
         // A failed reading passes no value, so the widget keeps drawing, with what
-        // the user did in it, and shows no old value as current. The reading says why.
+        // the user did in it, and shows no old value as current.
         const read = get(entry.atom);
-        let reading = AsyncResult.isSuccess(read) ? read.value : NO_READING;
         if (AsyncResult.isFailure(read)) {
-          const failure = Cause.squash(read.cause);
-          const words = describeFailure(failure);
-          inputFailed = true;
+          const words = describeFailure(Cause.squash(read.cause));
+          failure ??= words;
           get(inputFailure(words));
-          reading = get(
-            failedReading(failure instanceof ReadingFailed ? failure.reason : words),
-          );
         }
-        inputProps[entry.property] = reading;
+        inputProps[entry.property] = AsyncResult.isSuccess(read)
+          ? read.value
+          : NO_READING;
       }
       if (authoredData !== null && inputProps.value === undefined)
         inputProps.value = authoredData;
@@ -433,7 +425,7 @@ const seatExternalAtom = Atom.family(
         inputProps: Object.freeze(inputProps),
         data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
         standIn: meta?.standIn,
-        inputFailed,
+        inputFailure: failure,
         quietWords,
         originMarks,
       });
@@ -677,7 +669,11 @@ const seatStatus = (
   ext: DerivedExternal,
   failed: boolean,
 ): SeatStatus =>
-  failed || ext.inputFailed ? "failed" : model.rendered ? "rendered" : "loading";
+  failed || ext.inputFailure !== null
+    ? "failed"
+    : model.rendered
+      ? "rendered"
+      : "loading";
 
 // Has placement place every anchor again once a widget stands rendered, since a widget
 // held at the page's first draw stands placed while it still shows placeholders
@@ -939,7 +935,9 @@ const SeatLoading = Html.component({
 // What the loading and failure views draw of the widget's `<tag>`: Leaf's attributes and
 // Source, without the provenance said before a drawing or a failure beside one.
 const viewRoot = (root: WidgetRoot): WidgetRoot =>
-  root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
+  root.quiet || root.failure || root.inputFailure !== null
+    ? { ...root, quiet: "", failure: null, inputFailure: null }
+    : root;
 
 // While a widget loads, its authored children show as written, their frames without
 // their documents (`unloaded`), with every view but the one it opens on (`activeView`,
@@ -1269,6 +1267,9 @@ const SeatRoot = Html.component({
       },
       quiet: ext.quietWords,
       failure: beside,
+      // A widget in a line of text has no room for the box, and a table can hold forty
+      // on one source, so there the page's own words stand alone.
+      inputFailure: registry[node.tag]?.inline ? null : ext.inputFailure,
     };
     const { scope, id } = seatIdentity(node, drawing);
     return SeatOutlets(h, {

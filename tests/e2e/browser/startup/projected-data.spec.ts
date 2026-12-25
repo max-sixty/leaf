@@ -921,7 +921,7 @@ test("data consumers fail and recover across contract-only rebindings", async ({
 
   const shows = async (feed: string, drawn: string, failed = false) => {
     await expect(page.locator(`#${feed} > span`)).toHaveText(drawn);
-    await expect(page.locator(`#${feed} .lf-error`)).toHaveCount(0);
+    await expect(page.locator(`#${feed} .lf-error`)).toHaveCount(failed ? 1 : 0);
     if (failed)
       await expect(page.locator(`#${feed}`)).toHaveAttribute("data-lf-failed", "");
     else

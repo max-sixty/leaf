@@ -1800,11 +1800,7 @@ export const TextDocument = Html.component({
       .attrs(preview ? {} : marks("document", file, origin))
       .children(
         h.figcaption.children(
-          shownValue !== null
-            ? named
-            : named
-              ? `${named} · ${drawn?.failure ?? "no data"}`
-              : (drawn?.failure ?? "No data"),
+          shownValue === null ? (named ? `${named} · no data` : "No data") : named,
         ),
         readings,
         more,

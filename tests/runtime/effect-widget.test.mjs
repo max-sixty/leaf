@@ -1270,10 +1270,10 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
 
     // An uncloneable value fails the consumer's input (not the code updating the
     // producer): the consumer stays drawn, with the user's words, and shows no value
-    // as current, and the user is told why once, with no box in the widget.
+    // as current, and the user is told why in a box there, and once for the page.
     await produce(mountedTree.host, pid, { bad: () => {} });
     assert.equal(consumer().hasAttribute("data-lf-failed"), true);
-    assert.equal(consumer().querySelector(".lf-error"), null);
+    assert.match(consumer().querySelector(".lf-error").textContent, /cannot be copied/);
     assert.equal(told(/cannot be copied/).length, 1);
     assert.equal(errors.length, 0, "no widget failure event");
     assert.equal(consumer().querySelector("p")?.textContent, "authored");
@@ -1353,7 +1353,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     await settled();
     const consumer = mounted2.host.querySelector(recTag);
     const output = consumer.querySelector("output");
-    assert.equal(consumer.querySelector(".lf-error"), null);
+    assert.match(consumer.querySelector(".lf-error").textContent, /cannot be copied/);
     assert.equal(shown(consumer), "none");
     assert.equal(consumer.hasAttribute("data-lf-failed"), true);
     assert.equal(connectErrors.length, 0);

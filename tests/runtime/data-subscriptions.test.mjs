@@ -941,20 +941,21 @@ test("an uncloneable producer output withdraws its consumer's value, says why on
     await settle();
     const producer = host.querySelector("#feed");
     const consumer = host.querySelector("#consumer");
-    const drawn = consumer.firstElementChild;
+    const drawn = consumer.lastElementChild;
     producer.__setRows({ fn: () => {} });
     await settle();
-    // Each consumer stays drawn, with no value to show as current and no box of its
-    // own, and the failure is said once for both.
-    assert.equal(consumer.firstElementChild, drawn, "the consumer stays mounted");
+    // Each consumer stays drawn, with no value to show as current and a box saying why,
+    // and the page says the failure once for both.
+    assert.equal(consumer.lastElementChild, drawn, "the consumer stays mounted");
     assert.equal(received.at(-1), null);
-    assert.equal(host.querySelectorAll(".lf-error").length, 0);
+    assert.equal(host.querySelectorAll(".lf-error").length, 2);
     assert.equal(said().length, 1);
 
     producer.__setRows({ rows: ["recovered"] });
     await settle();
     assert.deepEqual(received.at(-1), { rows: ["recovered"] });
     assert.deepEqual(said(), [], "the failure clears once the output can be read");
+    assert.equal(host.querySelectorAll(".lf-error").length, 0);
   } finally {
     tree.close();
     host.remove();

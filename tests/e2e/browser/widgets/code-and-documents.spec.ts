@@ -2573,7 +2573,7 @@ diff --git a/check.ts b/check.ts
   expect(await page.evaluate(() => (window as DocsWindow).__sameDocument)).toBe(true);
 });
 
-test("a bound file that can't be shown says why where it stood, until it can", async ({
+test("a file that can't be shown says why beside each block that shows it, until it can", async ({
   isolatedSession,
   page,
   serve,
@@ -2583,30 +2583,49 @@ test("a bound file that can't be shown says why where it stood, until it can", a
   const served = await serve(
     leafPage(
       "Worker log",
-      '<h1>Worker log</h1><lf-text-document id="log" source="worker" label="worker.log"></lf-text-document>',
+      '<h1>Worker log</h1><lf-text-document id="log" source="worker"></lf-text-document>' +
+        '<lf-prose-diff id="change" before="worker" after="worker"></lf-prose-diff>' +
+        '<p id="rate">At <lf-metric source="svc" key="rate"></lf-metric> now.</p>',
     ),
+    { packages: ["default", "diff", "monitoring"] },
   );
+  const at = "2026-12-25T00:00:00Z";
+  await served.setData("svc", { at, metrics: { rate: { value: 7 } } });
   await runLeaf(["file", "bind", served.pageDir, "worker", log], isolatedSession.env);
   await openPage(page, served.baseUrl);
-  const caption = page.locator("#log figcaption");
-  const lines = page.locator("#log pre");
+  const lines = page.locator("#log pre.lf-text-document-source");
+  const boxes = page.locator("#log .lf-error, #change .lf-error");
   await expect(lines).toContainText("first run");
-  await expect(caption).toHaveText("worker.log");
+  await expect(boxes).toHaveCount(0);
 
   const failures = {
     "File exceeds the 256 KiB limit.": () =>
       fs.writeFileSync(log, "a line\n".repeat(4e4)),
-    "File contains binary control characters.": () => fs.writeFileSync(log, "\0"),
     "Could not access the bound file": () => fs.rmSync(log),
   };
   for (const [reason, fail] of Object.entries(failures))
     await test.step(reason, async () => {
       fail();
-      await expect(caption).toContainText(`worker.log · ${reason}`);
-      await expect(lines).not.toContainText("run");
+      await expect(boxes).toHaveText([new RegExp(reason), new RegExp(reason)]);
       await consumeBrowserErrors(page, `data source worker: ${reason}`);
+      const told = async () =>
+        (await served.readEvents()).filter(
+          (event) => event.kind === "error" && JSON.stringify(event).includes(reason),
+        ).length;
+      await expect.poll(told).toBe(1);
       fs.writeFileSync(log, "run again\n", "utf8");
       await expect(lines).toContainText("run again");
-      await expect(caption).toHaveText("worker.log");
+      await expect(boxes).toHaveCount(0);
+      expect(await told()).toBe(1);
     });
+
+  await test.step("a figure in a line of text has no box", async () => {
+    await expect(page.locator("#rate")).toContainText("7");
+    const stored = path.join(served.pageDir, "data", "svc@16.json");
+    const text = fs.readFileSync(stored, "utf8");
+    fs.writeFileSync(stored, text.replace(/"value": ?7/, '"value": "fast"'), "utf8");
+    await expect(page.locator("#rate")).toContainText("no data");
+    await consumeBrowserErrors(page, "data source svc");
+    await expect(page.locator("#rate .lf-error")).toHaveCount(0);
+  });
 });

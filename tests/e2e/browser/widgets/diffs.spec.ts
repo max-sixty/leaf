@@ -1439,13 +1439,14 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
   await page.locator("#notes .break").click();
   await expect(diff).toHaveAttribute("data-lf-failed", "");
   await expect(diff.locator(".lf-diff-line", { hasText: "two" })).toHaveCount(0);
-  await expect(diff.locator(".lf-error")).toHaveCount(0);
+  await expect(diff.locator(".lf-error")).toContainText("cannot be copied");
   await expect(said).toContainText("cannot be copied");
   await consumeBrowserErrors(page, "cannot be copied");
 
   await page.locator("#notes .mend").click();
   await expect(diff).toHaveAttribute("data-lf-rendered", "");
   await expect(said).toHaveCount(0);
+  await expect(diff.locator(".lf-error")).toHaveCount(0);
   await expect(diff.locator(".lf-diff-line", { hasText: "two" })).toBeVisible();
   expect(
     await diff.locator(".lf-diff-head").evaluate((h) => getComputedStyle(h).display),

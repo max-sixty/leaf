@@ -194,14 +194,15 @@ export const HostMarks = Html.component({
  *  view and its failure view each draw (`drawRoot`): the element's attributes (the
  *  author's and their inline style, recorded values and Leaf's marks), the Source it
  *  was drawn from with the data the widget draws from and its `standIn`, the
- *  provenance a listener hears before the drawing, and a failure that stands beside the
- *  drawing. */
+ *  provenance a listener hears before the drawing, a failure that stands beside the
+ *  drawing, and why an input failed, which the page has been told of already. */
 export type WidgetRoot = Readonly<{
   attrs: Readonly<Record<string, string>>;
   source: SourceElement;
   widget: NonNullable<DrawnOccurrence["widget"]>;
   quiet: string;
   failure: FailureBeside | null;
+  inputFailure: string | null;
 }>;
 
 export const WidgetRootRef = strictRef<WidgetRoot>(
@@ -250,7 +251,8 @@ export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) 
  *  listener hears first, and adds the widget's own attributes, class, style, handlers,
  *  Mount and children. The author's inline style stands after the widget's own, so a
  *  declaration the author wrote wins; a failure the widget states stands in a box after
- *  what `view` draws; and an element its attributes make a reading region's body or
+ *  what `view` draws, and why its input failed in one before, since a log with nothing in
+ *  it can still fill the window; and an element its attributes make a reading region's body or
  *  bound holds that region (readings/reading-regions.js, `ReadingRegions`). A component
  *  drawn with no `root`, as a story draws one, draws a `div`. */
 export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
@@ -273,7 +275,12 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   // The widget's view runs in the widget's own view, so what it throws fails the
   // widget; only the region's part is applied in `ReadingRegions`'s.
   let drawn: Html.Element<Msg, View.Requirements<B>, any, any, any> = view(
-    element.children(quiet),
+    element.children(
+      quiet,
+      root.inputFailure === null
+        ? null
+        : failureView(h, root.source.tag, root.inputFailure).key("lf-input-failure"),
+    ),
   );
   if (!(drawn instanceof Html.Element))
     throw new TypeError(

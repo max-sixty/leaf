@@ -1526,7 +1526,7 @@ lf-flat-hunt .off svg {
   }
   /* What Tab brings up stops below the headings that stay at the top. */
   :is(.row .open, .folded summary) {
-    scroll-margin-top: calc(34px + var(--lf-focus-ring-landing));
+    scroll-margin-top: calc(36px + var(--lf-focus-ring-room));
   }
   .side .handle::before {
     content: "";

@@ -465,6 +465,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   const leases = yield* Leases;
   const claims = yield* Claims;
   const harnesses = yield* Harnesses;
+  const pathService = yield* Path.Path;
   const instructions = yield* userInstructions();
   const dryRun = options?.dryRun === true;
   const selected = options?.selected;
@@ -479,6 +480,8 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   if (made) {
     const roots = yield* layerRoots(selected ?? []);
     yield* refusePackageTarget(pageDir, roots);
+    // Bun gives the mode to every folder it makes, and those above the page aren't Leaf's.
+    yield* fs.makeDirectory(pathService.dirname(pageDir), { recursive: true });
     yield* fs.makeDirectory(pageDir, { recursive: true, mode: 0o700 });
   }
 

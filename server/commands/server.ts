@@ -199,10 +199,7 @@ const serverRunCommand = Command.make(
         }
       }),
     ).pipe(Effect.provide(LiveServingLayer)),
-).pipe(
-  printsItself,
-  Command.withDescription("Serve a page in the foreground until stopped."),
-);
+).pipe(Command.withDescription("Serve a page in the foreground until stopped."));
 
 const serverServeCommand = Command.make(
   "_serve",

@@ -337,6 +337,28 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               .some((c) => c.startsWith("__Secure-") && c.includes("Secure")),
           ).toBe(true);
 
+          // Reload without a key behind a proxy that strips its prefix (`/at`).
+          const proxiedReloadOk = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/`, {
+              headers: {
+                Accept: "text/html",
+                "X-Forwarded-Prefix": "/at",
+                Cookie: cookieHeader,
+              },
+            }),
+          );
+          expect(proxiedReloadOk.status).toBe(200);
+          const proxiedUnstripped = yield* Effect.promise(() =>
+            fetch(`${server.origin}/at${server.pageRoot}/`, {
+              headers: {
+                Accept: "text/html",
+                "X-Forwarded-Prefix": "/at",
+                Cookie: cookieHeader,
+              },
+            }),
+          );
+          expect(proxiedUnstripped.status).toBe(401);
+
           // Leaf-Page mismatch -> 409 ANOTHER_PAGE
           const wrongPageRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/state`, {
@@ -1326,5 +1348,147 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(Effect.provide(layer)),
     );
+  });
+
+  it("serves pages with stray text or <p> inside <head> cleanly, and returns a non-empty 500 with server_fault log on unexpected render defects", async () => {
+    let savedPageDir = "";
+    let rev1DocName = "";
+    const keepRoot = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        return yield* fs.makeTempDirectory({ prefix: "leaf-stray-head-" });
+      }).pipe(Effect.provide(BunServices.layer)),
+    );
+
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const pageDir = yield* canonicalPath(pathService.join(keepRoot, "page"));
+            savedPageDir = pageDir;
+            yield* cmdInit(pageDir);
+
+            // 1. Stray text inside <head> (parse5 implies <body> early, losing
+            //    body's tree startTag location) still serves HTTP 200 cleanly.
+            const strayTextHtml =
+              "<!doctype html>\n" +
+              '<html lang="en"><head><title>Stray</title>\n' +
+              "a stray line\n" +
+              "<style>p { color: teal }</style></head>\n" +
+              '<body><main class="layout-column"><h1>A plan</h1><p id="one">The first line.</p></main></body></html>';
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              strayTextHtml,
+            );
+            const server = yield* startPageServer({ mode: "live", pageDir });
+            const cookieHeader = `${server.cookieName}=${server.token}`;
+
+            const strayTextRes = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}/`, {
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            expect(strayTextRes.status).toBe(200);
+            const strayTextBody = yield* Effect.promise(() => strayTextRes.text());
+            expect(strayTextBody).toContain('data-lf-layout="column"');
+            expect(strayTextBody).toContain("<style>p { color: teal }</style>");
+            expect(strayTextBody).toContain(
+              '<template id="lf-source"><main class="layout-column"><h1>A plan</h1><p id="one">The first line.</p></main>',
+            );
+
+            // 2. Stray <p> inside <head> also serves HTTP 200 cleanly.
+            const strayParaHtml =
+              "<!doctype html>\n" +
+              '<html lang="en"><head><title>Stray Para</title>\n' +
+              "<p>stray paragraph</p>\n" +
+              "<style>p { color: navy }</style></head>\n" +
+              '<body><main class="layout-column"><h1>Still opens</h1><p id="two">Second line.</p></main></body></html>';
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              strayParaHtml,
+            );
+            const strayParaRes = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}/`, {
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            expect(strayParaRes.status).toBe(200);
+            const strayParaBody = yield* Effect.promise(() => strayParaRes.text());
+            expect(strayParaBody).toContain("<style>p { color: navy }</style>");
+            expect(strayParaBody).toContain(
+              '<template id="lf-source"><main class="layout-column"><h1>Still opens</h1><p id="two">Second line.</p></main>',
+            );
+
+            const events = yield* readEvents(pageDir);
+            const rev1 = events.find(
+              (ev) => ev.kind === "activation" && ev.revision === 1,
+            );
+            expect(rev1?.activation).toBeDefined();
+            rev1DocName = `${rev1!.activation}.html`;
+
+            // Overwrite captured revision HTML files with a defect-triggering doc
+            // (no explicit <body>) before starting a fresh server with empty cache.
+            const revDir = pathService.join(pageDir, "revisions");
+            const revEntries = yield* fs.readDirectory(revDir);
+            expect(revEntries.some((name) => name.endsWith(".html"))).toBe(true);
+            for (const entry of revEntries) {
+              if (entry.endsWith(".html")) {
+                yield* fs.writeFileString(
+                  pathService.join(revDir, entry),
+                  "<!doctype html><html><head><title>Broken</title></head><main>No body tag</main></html>",
+                );
+              }
+            }
+          }),
+        ).pipe(Effect.provide(makeTestLayer())),
+      );
+
+      // 3. Unexpected render defect (missing explicit <body> in a stored
+      //    revision artifact) never answers with an empty 500: returns a
+      //    non-empty JSON error body AND logs `server_fault` in observations.jsonl.
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const brokenServer = yield* startPageServer({
+              mode: "live",
+              pageDir: savedPageDir,
+            });
+            const brokenRes = yield* Effect.promise(() =>
+              fetch(
+                `${brokenServer.origin}${brokenServer.pageRoot}/revisions/${rev1DocName}`,
+                {
+                  headers: {
+                    Cookie: `${brokenServer.cookieName}=${brokenServer.token}`,
+                  },
+                },
+              ),
+            );
+            expect(brokenRes.status).toBe(500);
+            const brokenBody = yield* Effect.promise(() => brokenRes.text());
+            expect(brokenBody.length).toBeGreaterThan(0);
+            expect(JSON.parse(brokenBody)).toEqual({
+              error: "document has no explicit <body>",
+            });
+
+            const obs = yield* readObservations(savedPageDir, {
+              types: ["server_fault"],
+            });
+            expect(obs.length).toBeGreaterThanOrEqual(1);
+            expect(String(obs[obs.length - 1]!["detail"])).toContain(
+              "document has no explicit <body>",
+            );
+          }),
+        ).pipe(Effect.provide(makeTestLayer())),
+      );
+    } finally {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(keepRoot, { recursive: true, force: true });
+        }).pipe(Effect.provide(BunServices.layer)),
+      );
+    }
   });
 });

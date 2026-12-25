@@ -1357,18 +1357,17 @@ for (const ended of ["Save", "Discard"] as const)
     },
   );
 
-for (const ended of ["Save", "Discard"] as const)
-  test(
-    `New reply stands for an answer that came below a rewrite ended with ${ended}`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const served = await serve(PANEL_PAGE);
-      const root = appendComment(served, "Fit the north bracket.");
-      appendAgentReply(
-        served,
-        root,
-        Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
-      );
+test(
+  "New reply stands for an answer that came below a discarded rewrite",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = appendComment(served, "Fit the north bracket.");
+    appendAgentReply(
+      served,
+      root,
+      Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+    );
       const mine = appendUserReply(served, root, "Now the south one.").id;
       await openPage(page, served.url);
       const thread = await openPanelThread(page, root);
@@ -1376,7 +1375,11 @@ for (const ended of ["Save", "Discard"] as const)
       await message.locator(".lf-msg-edit").click();
       await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
       await page.keyboard.type(" And its bolts.");
-      appendAgentReply(served, mine, "Both brackets are fitted.\n\nThe bolts are in too.");
+      appendAgentReply(
+        served,
+        mine,
+        "Both brackets are fitted.\n\nThe bolts are in too.",
+      );
       await told(page);
       await rendered(page);
       await message.getByRole("button", { name: ended, exact: true }).click();

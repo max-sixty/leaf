@@ -97,6 +97,7 @@ export function threadAnswers({
   // the thread's order (`look`), and whether New reply stands for them.
   let unreached                    = [];
   let stands = false;
+  const located = () => focused(readAtom);
   // The box watched for what brings those replies into sight.
   let watched                                                     = null;
   // How the box and the transcript stood as the latest draw began (`measure`): the box's
@@ -158,7 +159,7 @@ export function threadAnswers({
     const left = unreached.filter((key) => unread.has(key) && !inSight(key, scroller));
     // Focusing New reply can scroll the box to reveal it. That scroll must not take the
     // focused press away before its Enter.
-    const at = left.length ? null : focused(readAtom);
+    const at = left.length ? null : located();
     if (at?.matches(".lf-new-reply") && node().contains(at)) return;
     unreached = left;
     if (left.length) watch(scroller);
@@ -185,7 +186,7 @@ export function threadAnswers({
   // The message the user is rewriting, whose words the box keeps where they are, whatever
   // arrives under them.
   const rewritten = () => {
-    const at = focused(readAtom);
+    const at = located();
     return inRewrite(at) && renderedUnder(at, transcript())
       ? closestAcross(at, ".lf-msg")
       : null;

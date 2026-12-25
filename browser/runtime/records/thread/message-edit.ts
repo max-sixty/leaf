@@ -129,6 +129,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import type { MessageReading } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
@@ -156,14 +157,16 @@ type OpenRewrite = {
 export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 
 // The open rewrites, each by its message's id.
-const openRewrites = createStateAtom<ReadonlyMap<string, OpenRewrite>>(new Map());
+const openRewrites = Atom.make<ReadonlyMap<string, OpenRewrite>>(new Map()).pipe(
+  Atom.keepAlive,
+);
 const rewriteOwnerAtom = Atom.family((id: string) =>
-  Atom.make((get) => get(openRewrites.atom).get(id) ?? null),
+  Atom.make((get) => get(openRewrites).get(id) ?? null),
 );
 /** Whether a message of thread `thread` is being rewritten. */
 export const rewritingAtom = Atom.family((thread: string) =>
   Atom.make((get) =>
-    [...get(openRewrites.atom).values()].some((open) => open.thread === thread),
+    [...get(openRewrites).values()].some((open) => open.thread === thread),
   ),
 );
 /** Whether `node` stands in a message being rewritten: in its box, or on its Save or
@@ -202,10 +205,12 @@ export const KeptRewrite = UiAtom.family(keptRewriteAtom, {
 const isUnchanged = (id: string) => !draftHasContent(rewriteContext(id));
 
 function setOpen(id: string, state: OpenRewrite | null) {
-  const open = new Map(openRewrites.peek());
-  if (state) open.set(id, state);
-  else open.delete(id);
-  openRewrites.set(open);
+  documentRuntime.registry.update(openRewrites, (open) => {
+    const next = new Map(open);
+    if (state) next.set(id, state);
+    else next.delete(id);
+    return next;
+  });
 }
 
 function setSending(id: string, inFlight: boolean) {
@@ -245,7 +250,7 @@ export function releaseRewrite(id: string, surface: string) {
  *  writing the thread's reply, which keeps its words. */
 export function openRewrite(id: string, surface: string, thread: string) {
   Atom.batch(() => {
-    for (const [other, open] of openRewrites.peek())
+    for (const [other, open] of readAtom(openRewrites))
       if (other !== id && open.thread === thread && isUnchanged(other))
         closeRewrite(other, { discard: true });
     setOpen(id, { owner: surface, thread });

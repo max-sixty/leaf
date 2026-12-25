@@ -635,7 +635,7 @@ export function createMarginCard({
     const beside = side === "left" || side === "right";
     const line: "top" | "foot" | "line" =
       writing && beside ? "line" : attachedEdge(side);
-    return { line, typing, writing, beside };
+    return { active, line, typing, writing, beside };
   }
 
   // Whether growth at the end of the card's thread moves what the user is on (card.ts,
@@ -645,9 +645,8 @@ export function createMarginCard({
     const shown = shownNow();
     const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
-    const { line } = keptLine(card, standing.side);
-    const focusedNode = focused(readAtom);
-    const at = focusedNode && under(focusedNode, card) ? focusInSight() : null;
+    const { active, line } = keptLine(card, standing.side);
+    const at = active && under(active, card) ? focusInSight() : null;
     const on = at && standingAt(at);
     const inReply = Boolean(
       on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),

@@ -1,0 +1,129 @@
+{
+  "lf-seating": {
+    "description": "The room of a `seating-plan` source from above, with every guest on a chair, what guests asked for as rules, and the papers that come of it. Its verbs say what the person did. `arrange` holds where they have put people and tables since the plan `rev`: `seats` maps a guest to a chair (`<table>.<n>`, or empty for none), `tables` lists every table where one was moved, turned, added or taken away, and `did` says the last change in words. When you fold an arrangement into the data's `seats` and `tables`, raise its `rev`, and the page starts again from there. `rule` holds one rule as they changed or said it, `correct` what they put right about a guest, and `send` a paper exactly as it was when they handed it over or sent it themselves. A comment's `datum` names a `guest:`, `table:`, `rule:` or `reply:` by its id in the data.",
+    "attributes": {
+      "properties": { "source": { "type": "string" } },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "plan": { "contract": "seating-plan", "source": "source", "property": "plan" }
+    },
+    "verbs": {
+      "arrange": {
+        "detail": {
+          "properties": {
+            "rev": { "type": "integer" },
+            "seats": { "type": "object", "additionalProperties": { "type": "string" } },
+            "tables": { "type": "array", "items": { "type": "object" } },
+            "did": { "type": "string", "minLength": 1 }
+          },
+          "required": ["rev", "seats", "did"]
+        }
+      },
+      "rule": {
+        "unit": "rule",
+        "detail": {
+          "properties": {
+            "rule": { "type": "string", "minLength": 1 },
+            "did": { "type": "string", "minLength": 1 },
+            "kind": { "type": "string" },
+            "text": { "type": "string" },
+            "who": { "type": "array", "items": { "type": "string" } },
+            "a": { "type": "array", "items": { "type": "string" } },
+            "b": { "type": "array", "items": { "type": "string" } },
+            "groups": {
+              "type": "array",
+              "items": { "type": "array", "items": { "type": "string" } }
+            },
+            "place": { "type": "string" },
+            "table": { "type": "string" },
+            "tableName": { "type": "string" },
+            "pick": { "type": "string" },
+            "must": { "type": "boolean" },
+            "private": { "type": "boolean" },
+            "struck": { "type": "boolean" }
+          },
+          "required": ["rule", "did"]
+        }
+      },
+      "correct": {
+        "unit": "guest",
+        "detail": {
+          "properties": {
+            "guest": { "type": "string", "minLength": 1 },
+            "did": { "type": "string", "minLength": 1 },
+            "name": { "type": "string" },
+            "call": { "type": "string" },
+            "plate": { "enum": ["lamb", "trout", "squash", "child", "baby"] },
+            "note": { "type": "string" },
+            "coming": { "type": "boolean" },
+            "with": { "type": "string" }
+          },
+          "required": ["guest", "did"]
+        }
+      },
+      "send": {
+        "unit": "paper",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "paper": { "type": "string", "minLength": 1 },
+            "did": { "type": "string", "minLength": 1 },
+            "text": { "type": "string", "minLength": 1 },
+            "on": { "type": "string" }
+          },
+          "required": ["paper", "did", "text"]
+        }
+      }
+    },
+    "example": "<lf-seating id=\"seating\" source=\"seating\"></lf-seating>"
+  },
+  "$data": {
+    "contracts": {
+      "seating-plan": {
+        "description": "A dinner's `guests`, what they wrote (`replies`), the `rules` read out of it, the `tables` in the room and who sits where (`seats`, guest to chair `<table>.<n>`, numbered clockwise). A rule's `kind` is `apart` or `notbeside` (`a` from `b`), `same` or `beside` (`who`), `near` or `far` (`who`, a `place`), `speaks` (somebody beside `who` with `lang`), `child`, `at` (a `table`) or `note`; `from` names its reply, or is `you`, `quote` is that reply's own words, `private` keeps it off everything printed, and `unsure` holds a question about how it was read. `news` lists what came in since `since`. Raise `rev` when an arrangement the person made has gone into `seats`.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "read": { "type": "string", "format": "date" },
+            "since": { "type": "string", "format": "date" },
+            "wedding": { "type": "object" },
+            "rev": { "type": "integer" },
+            "tables": {
+              "type": "array",
+              "items": { "type": "object", "required": ["id", "x", "y", "seats"] }
+            },
+            "guests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "name", "call", "party", "circles", "langs", "plate"]
+              }
+            },
+            "replies": {
+              "type": "array",
+              "items": { "type": "object", "required": ["id", "by", "on", "text"] }
+            },
+            "rules": {
+              "type": "array",
+              "items": { "type": "object", "required": ["id", "kind"] }
+            },
+            "seats": { "type": "object", "additionalProperties": { "type": "string" } },
+            "news": { "type": "array", "items": { "type": "object" } }
+          },
+          "required": [
+            "read",
+            "wedding",
+            "rev",
+            "tables",
+            "guests",
+            "replies",
+            "rules",
+            "seats"
+          ]
+        }
+      }
+    }
+  }
+}

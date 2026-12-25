@@ -1,0 +1,1844 @@
+@font-face {
+  font-family: "Seating";
+  src: url("fonts/overlock-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Seating";
+  src: url("fonts/overlock-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Seating Display";
+  src: url("fonts/elsie-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
+/* Oak underfoot and linen on the tables: by day the windows light the boards, by night
+   each table has its lamp. Plum is her side and green is his. Vermilion is what is wrong,
+   and candlelight is where somebody would be glad. */
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f8efe3, #1c1310);
+  --lf-ink: light-dark(#3a241c, #f4e6d0);
+  --lf-accent: light-dark(#7d2f55, #e59dbf);
+  --lf-sans:
+    "Seating", Overlock, "Gill Sans", "Gill Sans Nova", Candara, "Trebuchet MS",
+    "DejaVu Sans", sans-serif;
+  --lf-serif:
+    "Seating Display", Elsie, "Bodoni 72 Oldstyle", Didot, "Iowan Old Style",
+    "Palatino Linotype", "DejaVu Serif", serif;
+  --lf-ok: light-dark(#a35a00, #ffc24a);
+  --lf-r: 3px;
+  --soft: light-dark(#7a5c4b, #bda48e);
+  --faint: light-dark(#e3d0b9, #4a362b);
+  --wood: light-dark(#efd3a6, #38241a);
+  --grain: light-dark(#e2bf8a, #452e21);
+  --cloth: light-dark(#fffdf8, #f0dbb2);
+  --cloth-edge: light-dark(#b8936a, #a9865c);
+  --on-cloth: #3a241c;
+  --wall: light-dark(#5b3525, #0f0907);
+  --daylight: light-dark(#f6e0b9, transparent);
+  --lamp: light-dark(transparent, #6b4526);
+  --n: light-dark(#8c3560, #d982ab);
+  --t: light-dark(#2c6b57, #7cc0a0);
+  --wrong: light-dark(#c93a12, #ff8a5c);
+  --warm: light-dark(#ffb52b, #ffc24a);
+  --cool: light-dark(#bccbd6, #52626f);
+  --sheet: light-dark(#fffdf8, #2a1d17);
+}
+/* Leaf's quietest words would read under 4.5:1 in this ink. */
+[part~="panel"],
+[part~="comment-box"] {
+  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
+}
+body {
+  margin: 0;
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+  font: 400 16.5px/1.35 var(--lf-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+#who-sits-where {
+  padding: 0 20px 8px;
+}
+#seating-about {
+  color: var(--soft);
+  font-size: 13px;
+}
+#seating-about p {
+  margin: 0;
+  padding: 6px 0;
+}
+
+lf-seating {
+  display: grid;
+  grid-template: auto 1fr / minmax(0, 1fr) 336px;
+  grid-template-areas: "bar bar" "main side";
+  column-gap: 28px;
+}
+lf-seating .bar {
+  grid-area: bar;
+}
+lf-seating .floorplan,
+lf-seating .paper {
+  grid-area: main;
+}
+lf-seating .side {
+  grid-area: side;
+}
+lf-seating:not(.view-room) .paper {
+  grid-column: 1 / -1;
+}
+
+/* ---- Presses ---- */
+lf-seating button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 2px;
+}
+lf-seating button.do,
+lf-seating button.plain,
+lf-seating button.pick {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--cloth-edge);
+  border-radius: 3px;
+  background: var(--sheet);
+}
+lf-seating button.do {
+  background: var(--lf-ink);
+  border-color: var(--lf-ink);
+  color: var(--lf-ground);
+  font-weight: 700;
+}
+lf-seating button.do:disabled {
+  background: none;
+  border-color: var(--faint);
+  color: var(--soft);
+  font-weight: 400;
+  cursor: default;
+}
+lf-seating button.pick[aria-pressed="true"] {
+  border-color: var(--lf-ink);
+  font-weight: 700;
+}
+lf-seating button.link {
+  min-height: 32px;
+  text-decoration: underline;
+  text-decoration-color: var(--cloth-edge);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+lf-seating input,
+lf-seating select,
+lf-seating textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--sheet);
+  border: 1px solid var(--cloth-edge);
+  border-radius: 3px;
+  padding: 4px 8px;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+lf-seating ::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+lf-seating .does {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+lf-seating .does .do + .plain {
+  margin-inline-start: -8px;
+}
+lf-seating .icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+@media (hover: hover) {
+  lf-seating button.plain:hover,
+  lf-seating button.pick:hover {
+    border-color: var(--lf-ink);
+  }
+  lf-seating button.link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* ---- The line over the room ---- */
+lf-seating .bar {
+  display: flex;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 12px 0 10px;
+}
+lf-seating .title {
+  flex: 1;
+  min-width: 0;
+}
+lf-seating h1 {
+  font: 400 27px/1.15 var(--lf-serif);
+  margin: 0;
+}
+lf-seating .title .n {
+  color: var(--n);
+}
+lf-seating .title .t {
+  color: var(--t);
+}
+lf-seating .title :is(.n, .t) {
+  font: 400 17px var(--lf-serif);
+}
+lf-seating .title p {
+  margin: 1px 0 0;
+  color: var(--soft);
+  font-size: 15px;
+}
+lf-seating .views {
+  display: flex;
+  gap: 20px;
+}
+lf-seating .view {
+  min-height: 32px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--soft);
+}
+lf-seating .view[aria-pressed="true"] {
+  color: var(--lf-ink);
+  border-bottom-color: var(--lf-ink);
+}
+@media (hover: hover) {
+  lf-seating .view:hover {
+    color: var(--lf-ink);
+  }
+}
+lf-seating .find {
+  position: relative;
+  width: 200px;
+}
+lf-seating .find input {
+  width: 100%;
+}
+lf-seating .matches {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 4px) 0 auto auto;
+  width: 280px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--sheet);
+  border: 1px solid var(--cloth-edge);
+  border-radius: 3px;
+}
+lf-seating .matches button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+}
+lf-seating .matches span,
+lf-seating .matches .none {
+  color: var(--soft);
+}
+lf-seating .matches .none {
+  padding: 6px 8px;
+}
+lf-seating .matches button:hover,
+lf-seating .matches li:first-child button {
+  background: var(--lf-ground);
+}
+
+/* ---- The room ---- */
+lf-seating .floorplan {
+  position: relative;
+  min-width: 0;
+}
+lf-seating .room-box {
+  width: min(100%, calc((100dvh - 150px) * 1152 / 892));
+  min-width: 860px;
+}
+lf-seating .room {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+lf-seating .room.full,
+lf-seating .room.near {
+  touch-action: pan-y;
+}
+.room .wall {
+  fill: var(--wall);
+}
+.room .ground {
+  fill: var(--wood);
+}
+.room .board {
+  fill: none;
+  stroke: var(--grain);
+  stroke-width: 1;
+}
+.room .gap {
+  fill: none;
+  stroke: light-dark(#fff6e4, #7d94ad);
+  stroke-width: 1.6;
+}
+.room .gap-fill {
+  fill: var(--lf-ground);
+}
+.room .daylight {
+  fill: var(--daylight);
+}
+.room .lamp {
+  fill: var(--lamp);
+}
+.room .swing {
+  fill: none;
+  stroke: var(--cloth-edge);
+  stroke-width: 1;
+}
+.room .post {
+  fill: var(--wall);
+}
+.room .parquet {
+  fill: none;
+  stroke: var(--grain);
+  stroke-width: 1;
+}
+.room .edge {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+}
+.room .stage {
+  fill: var(--grain);
+  stroke: var(--cloth-edge);
+  stroke-width: 1;
+}
+.room .floor .ink {
+  fill: var(--wood);
+  stroke: var(--cloth-edge);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.room .floor .thin {
+  fill: none;
+  stroke: var(--cloth-edge);
+  stroke-width: 0.8;
+}
+.room .iron {
+  fill: var(--cloth-edge);
+}
+.room .place {
+  fill: var(--soft);
+  font: 400 14px var(--lf-serif);
+}
+
+lf-seating svg {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.room .cloth {
+  fill: var(--cloth);
+  stroke: var(--cloth-edge);
+  stroke-width: 1;
+}
+.room .plates circle {
+  fill: none;
+  stroke: light-dark(#dcc6a8, #cfae7c);
+  stroke-width: 1;
+}
+.room .number {
+  fill: var(--on-cloth);
+  font: 400 21px var(--lf-serif);
+}
+.room .table {
+  cursor: grab;
+  outline: none;
+}
+.room .table.picked .cloth {
+  stroke: var(--lf-ink);
+  stroke-width: 2;
+}
+.room .table.clash .cloth {
+  stroke: var(--wrong);
+  stroke-width: 2;
+}
+.room .reach {
+  fill: transparent;
+}
+
+.room .spot {
+  fill: transparent;
+}
+.room .seat {
+  fill: none;
+  stroke: none;
+}
+.room .chair {
+  outline: none;
+}
+.room .chair.free .seat {
+  fill: var(--wood);
+  stroke: var(--cloth-edge);
+  stroke-width: 1.1;
+}
+
+.figure .body {
+  fill: var(--n);
+}
+.figure .arms {
+  fill: none;
+  stroke: var(--n);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.side-t .body {
+  fill: var(--t);
+}
+.side-t .arms {
+  stroke: var(--t);
+}
+.figure .petal {
+  fill: var(--cloth);
+  stroke: var(--cloth-edge);
+  stroke-width: 0.5;
+}
+.figure .head {
+  fill: light-dark(#fbe9d2, #3a241c);
+  stroke: var(--lf-ink);
+  stroke-width: 1.1;
+}
+.figure .wheels {
+  fill: none;
+  stroke: var(--lf-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.figure .tray {
+  fill: var(--wood);
+  stroke: var(--lf-ink);
+  stroke-width: 1;
+}
+.guest {
+  cursor: grab;
+  outline: none;
+}
+/* Leaf outlines every shape of a drawing it marks, as for focus or a comment. Here only
+   the ring round somebody, or the edge of a cloth, takes that mark. */
+.room :is(.hit, .body, .tray, .petal, .plates circle, .spot, .seat, .reach, .lamp) {
+  --lf-shape-ink: transparent;
+  --lf-shape-w: 0px;
+}
+.room .head {
+  --lf-shape-ink: var(--lf-ink);
+  --lf-shape-w: 1.1px;
+}
+.room .wheels {
+  --lf-shape-ink: var(--lf-ink);
+  --lf-shape-w: 2px;
+}
+.room .side-n .arms {
+  --lf-shape-ink: var(--n);
+  --lf-shape-w: 2.4px;
+}
+.room .side-t .arms {
+  --lf-shape-ink: var(--t);
+  --lf-shape-w: 2.4px;
+}
+.guest .hit {
+  fill: transparent;
+}
+.guest .ring {
+  fill: none;
+}
+.guest .name {
+  font: 400 13.5px var(--lf-sans);
+  fill: var(--lf-ink);
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--wood) 70%, transparent);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+.guest.pencil .figure {
+  opacity: 0.45;
+}
+.guest.pencil .name {
+  fill: var(--soft);
+}
+.guest.troubled .ring {
+  stroke: var(--wrong);
+  stroke-width: 1.8;
+}
+.guest.troubled .name {
+  font-weight: 700;
+}
+.guest.couple-n .name {
+  fill: var(--n);
+  font: 400 16px var(--lf-serif);
+}
+.guest.couple-t .name {
+  fill: var(--t);
+  font: 400 16px var(--lf-serif);
+}
+.guest.waiting .name {
+  font-weight: 700;
+}
+.guest.party .name {
+  font-weight: 700;
+}
+.guest.picked .ring {
+  stroke: var(--lf-ink);
+  stroke-width: 2;
+}
+.guest.picked .name {
+  font-weight: 700;
+}
+.room :is(.guest, .chair, .table):focus-visible {
+  outline: none !important;
+}
+.guest:focus-visible .ring,
+.chair:focus-visible .spot {
+  stroke: var(--lf-ok);
+  stroke-width: 2.5;
+}
+.room .table.table:focus-visible .cloth {
+  stroke: var(--lf-ok);
+  stroke-width: 3;
+}
+.room .thread {
+  fill: none;
+  stroke: var(--wrong);
+  stroke-width: 1.6;
+}
+.room .foot {
+  font: 700 14px var(--lf-sans);
+  fill: var(--soft);
+  paint-order: stroke;
+  stroke: var(--wood);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.room .foot.bad {
+  fill: var(--wrong);
+}
+.room .foot.good {
+  fill: var(--lf-ink);
+}
+@media (hover: hover) {
+  .guest:hover .name {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+/* Somebody in hand: the rest step back, chairs warm where they'd be glad and cool where
+   they wouldn't, and the one they left stands empty. */
+.carrying .guest:not(.landing) .figure {
+  opacity: 0.3;
+}
+.carrying .guest:not(.landing) .name {
+  fill: light-dark(#6d4f3d, #d9c1a1);
+}
+.carrying .guest .name {
+  font-weight: 400;
+}
+.carrying .guest.held .figure,
+.carrying .guest.held .name {
+  opacity: 0;
+}
+.carrying .guest.landing .name {
+  font-weight: 700;
+}
+.carrying .guest .ring {
+  stroke: none;
+}
+.carrying,
+.carrying * {
+  cursor: grabbing !important;
+}
+.room .spot {
+  transition: r 0.16s ease-out;
+}
+.carrying .chair.good .spot {
+  fill: var(--warm);
+  r: 13.5px;
+}
+.carrying .chair.bad .spot {
+  fill: var(--cool);
+}
+.carrying .chair.over .spot {
+  r: 18px;
+}
+.carrying .chair.good .seat {
+  fill: var(--cloth);
+}
+.carrying .table.good .cloth {
+  fill: light-dark(#ffe6ad, #ffd98c);
+  stroke: var(--warm);
+  stroke-width: 2.5;
+}
+.carrying .table.bad .cloth {
+  fill: light-dark(#e6e6e4, #8d8a86);
+}
+
+.trading .guest .figure {
+  opacity: 0.5;
+}
+.room .trade {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.room .trade.on {
+  stroke: var(--lf-ink);
+  stroke-width: 3;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .full .guest,
+  .near .guest {
+    transition: transform 0.32s cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+  .guest.held {
+    transition: none;
+  }
+}
+
+lf-seating .in-hand {
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transform: translate(var(--x, -400px), var(--y, -400px));
+}
+lf-seating .in-hand .them {
+  position: absolute;
+  left: -65px;
+  top: -31px;
+  width: 130px;
+  height: 62px;
+  max-width: none;
+  overflow: visible;
+  transform: rotate(var(--swing, 0deg));
+  transform-origin: 50% 0;
+}
+lf-seating .in-hand .shade {
+  fill: light-dark(#5b3525, #000);
+  opacity: 0.28;
+}
+lf-seating .in-hand .tag {
+  position: absolute;
+  width: max-content;
+  max-width: 290px;
+  padding: 8px 12px 10px;
+  transform: translate(var(--dx, 40px), var(--dy, 34px));
+  background: var(--sheet);
+  border-radius: 3px;
+  box-shadow:
+    0 1px 2px rgb(58 36 28 / 0.3),
+    0 8px 22px rgb(58 36 28 / 0.22);
+}
+@media (prefers-reduced-motion: no-preference) {
+  lf-seating .in-hand .them {
+    animation: lifted 0.2s cubic-bezier(0.2, 1.6, 0.5, 1);
+  }
+  @keyframes lifted {
+    from {
+      scale: 0.55;
+    }
+  }
+}
+lf-seating .who {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+lf-seating .who b {
+  font-size: 17px;
+}
+lf-seating .who span {
+  color: var(--soft);
+}
+lf-seating .whys {
+  list-style: none;
+  margin: 3px 0 0;
+  padding: 0;
+  font-size: 15px;
+}
+lf-seating .whys li::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-inline-end: 7px;
+}
+lf-seating .whys li::before {
+  box-shadow: inset 0 0 0 1px var(--faint);
+}
+lf-seating .whys .good::before {
+  background: var(--warm);
+}
+lf-seating .whys .bad::before {
+  background: var(--cool);
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+lf-seating .whys q {
+  display: block;
+  color: var(--lf-ink);
+}
+
+lf-seating .clash {
+  margin: -4px 0 8px;
+  padding-inline-start: 17px;
+  color: var(--soft);
+  font-size: 15px;
+}
+lf-seating .did {
+  min-height: 32px;
+  margin: 4px 0 0;
+  padding-inline-start: 55px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--soft);
+  width: min(100%, calc((100dvh - 150px) * 1152 / 892));
+  min-width: 700px;
+  box-sizing: border-box;
+}
+lf-seating .did .link {
+  flex: none;
+  color: var(--lf-ink);
+}
+lf-seating .carry {
+  position: absolute;
+  inset: auto auto 0 54px;
+  min-width: 340px;
+  max-width: 520px;
+  padding: 10px 14px;
+  background: var(--sheet);
+  border: 1px solid var(--lf-ink);
+  border-radius: 3px;
+  display: grid;
+  gap: 8px;
+}
+
+/* ---- Beside the room ---- */
+lf-seating .side {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 114px);
+  overflow: auto;
+  --lf-holds-height: 1;
+  scrollbar-width: thin;
+  padding: 0 6px 60px 2px;
+  mask-image: linear-gradient(#000 calc(100% - 40px), transparent);
+}
+lf-seating h2 {
+  font: 400 19px/1.2 var(--lf-serif);
+  margin: 0 0 6px;
+}
+lf-seating h3 {
+  font: 700 15px/1.2 var(--lf-sans);
+  margin: 0 0 4px;
+}
+lf-seating .side section {
+  margin: 0 0 24px;
+}
+lf-seating .side ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+lf-seating .wrong li button {
+  width: 100%;
+  padding: 7px 0;
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  text-align: start;
+  border-top: 1px solid var(--faint);
+  border-radius: 0;
+}
+lf-seating .wrong li b {
+  font-weight: 700;
+}
+lf-seating .wrong li span {
+  color: var(--soft);
+  font-size: 15px;
+}
+lf-seating .wrong details {
+  border-top: 1px solid var(--faint);
+}
+lf-seating summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: var(--soft);
+}
+lf-seating .wrong details b {
+  font-weight: 400;
+}
+lf-seating .changes li {
+  padding: 4px 0;
+}
+lf-seating .changes ul {
+  margin-bottom: 10px;
+}
+lf-seating s {
+  text-decoration-thickness: 1px;
+}
+lf-seating .news q {
+  color: var(--soft);
+}
+lf-seating .news li {
+  padding: 8px 0;
+  border-top: 1px solid var(--faint);
+}
+lf-seating .what {
+  margin: 0;
+}
+lf-seating blockquote {
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--soft);
+  font-size: 15px;
+  font-style: normal;
+  border: 0;
+}
+lf-seating blockquote p {
+  margin: 0;
+}
+lf-seating blockquote .english {
+  margin-top: 4px;
+  color: var(--lf-ink);
+}
+lf-seating mark {
+  background: none;
+  color: var(--lf-ink);
+  font-weight: 700;
+}
+lf-seating .mail.closed summary {
+  padding: 2px 0;
+  font-size: 15px;
+}
+
+lf-seating .say {
+  margin: 0 0 10px;
+}
+lf-seating .say .line {
+  display: flex;
+  gap: 6px;
+}
+lf-seating .say input {
+  flex: 1;
+  min-width: 0;
+}
+lf-seating .read {
+  padding: 6px 0 2px;
+}
+lf-seating .read p {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+lf-seating .read .none {
+  font-weight: 400;
+  color: var(--soft);
+}
+lf-seating .which {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-weight: 400;
+}
+lf-seating .which p {
+  margin: 0;
+  flex: 1 0 100%;
+}
+lf-seating .which q {
+  display: block;
+  color: var(--soft);
+  font-size: 15px;
+}
+lf-seating .rule {
+  border-top: 1px solid var(--faint);
+  padding: 0 0 2px;
+}
+lf-seating .rule > p:last-child {
+  margin-bottom: 0;
+  padding-bottom: 8px;
+}
+lf-seating .rule .head {
+  display: flex;
+  align-items: flex-start;
+}
+lf-seating .rule .words {
+  flex: 1;
+  display: flex;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 6px 0;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+lf-seating .rule .state {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--cloth-edge);
+}
+lf-seating .rule.broken .state {
+  background: var(--wrong);
+  box-shadow: none;
+}
+lf-seating .rule.struck .words {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+lf-seating .rule .strike {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+lf-seating .rule > .which,
+lf-seating .rule > .source {
+  padding: 0 0 10px 17px;
+}
+lf-seating .source,
+lf-seating .letters {
+  font-size: 15px;
+}
+lf-seating .by {
+  margin: 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+lf-seating .source .by + .mail {
+  margin-top: -2px;
+}
+
+lf-seating .card {
+  display: grid;
+  gap: 12px;
+}
+lf-seating .card > * {
+  margin: 0;
+}
+lf-seating .card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+lf-seating .card-head h2 {
+  font-size: 23px;
+  margin: 0;
+}
+lf-seating .rename {
+  font: 400 21px var(--lf-serif);
+  flex: 1;
+  min-width: 0;
+}
+lf-seating .close {
+  min-width: 32px;
+  min-height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+lf-seating .where {
+  color: var(--soft);
+  margin-top: -10px !important;
+}
+lf-seating .card-wrong li {
+  padding: 1px 0;
+}
+lf-seating .best li button,
+lf-seating .better li button {
+  width: 100%;
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  text-align: start;
+  padding: 7px 0;
+  border-top: 1px solid var(--faint);
+  border-radius: 0;
+}
+lf-seating .best li span,
+lf-seating .better li span {
+  font-size: 15px;
+  color: var(--soft);
+}
+@media (hover: hover) {
+  lf-seating :is(.best, .better, .wrong, .round) li button:hover b {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+lf-seating .facts {
+  display: grid;
+  gap: 6px;
+}
+lf-seating .facts label,
+lf-seating .facts p {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  align-items: center;
+  margin: 0;
+}
+lf-seating .facts span {
+  color: var(--soft);
+}
+lf-seating .letters {
+  display: grid;
+  gap: 12px;
+}
+lf-seating .round li {
+  border-top: 1px solid var(--faint);
+}
+lf-seating .round li button {
+  width: 100%;
+  padding: 5px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  align-items: baseline;
+}
+lf-seating .round li b {
+  font-weight: 400;
+}
+lf-seating .round li span {
+  color: var(--soft);
+  font-size: 15px;
+  text-align: end;
+}
+lf-seating .round .nobody {
+  display: block;
+  padding: 5px 0;
+  text-align: start;
+}
+lf-seating .nudges {
+  display: flex;
+}
+lf-seating .nudge {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+
+.from-chair {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.from-chair .cloth {
+  fill: var(--cloth);
+  stroke: var(--cloth-edge);
+}
+.from-chair .plate {
+  fill: none;
+  stroke: var(--cloth-edge);
+}
+.from-chair .cutlery {
+  stroke: var(--cloth-edge);
+  fill: none;
+}
+.from-chair .bust .body {
+  fill: var(--n);
+  stroke: var(--lf-ground);
+  stroke-width: 1;
+}
+.from-chair .bust.side-t .body {
+  fill: var(--t);
+}
+.from-chair .bust .head {
+  fill: light-dark(#fbe9d2, #3a241c);
+  stroke: var(--lf-ink);
+  stroke-width: 1.1;
+}
+.from-chair .bust .seat {
+  fill: none;
+  stroke: var(--cloth-edge);
+}
+.from-chair .bust text {
+  font: 400 13px var(--lf-sans);
+  fill: var(--soft);
+  paint-order: stroke;
+  stroke: var(--lf-ground);
+  stroke-width: 3px;
+}
+.from-chair .bust.close text {
+  font-weight: 700;
+  fill: var(--lf-ink);
+}
+lf-seating .sides {
+  font-size: 15px;
+}
+lf-seating .sides li {
+  color: var(--soft);
+  display: grid;
+  grid-template-columns: 60px 1fr;
+}
+lf-seating .sides li b {
+  color: var(--lf-ink);
+}
+
+/* ---- The papers ---- */
+lf-seating .paper {
+  display: grid;
+  grid-template-columns: minmax(0, 880px) minmax(220px, 320px);
+  gap: 40px;
+  justify-content: center;
+  padding: 16px 0 60px;
+}
+lf-seating .sheet {
+  background: var(--sheet);
+  padding: 36px 40px 40px;
+  border: 1px solid var(--faint);
+}
+lf-seating .sheet h2 {
+  font-size: 27px;
+}
+lf-seating .sheet > p {
+  margin: 0 0 16px;
+}
+lf-seating .sheet table {
+  display: table;
+  width: 100%;
+  max-width: none;
+  table-layout: auto;
+  border-collapse: collapse;
+  margin: 0 0 16px;
+}
+lf-seating :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--faint);
+  font-weight: 400;
+  background: none;
+  max-width: none;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+lf-seating thead th {
+  color: var(--soft);
+  font-size: 15px;
+}
+lf-seating tbody th,
+lf-seating tfoot :is(th, td),
+lf-seating .sum {
+  font-weight: 700;
+}
+lf-seating .kitchen :is(th.n, td:not(.cant)) {
+  text-align: end;
+  width: 56px;
+}
+lf-seating .kitchen tfoot td:last-child {
+  text-align: start;
+}
+lf-seating .kitchen th:first-child {
+  white-space: nowrap;
+  width: 90px;
+}
+lf-seating .kitchen .cant {
+  width: 50%;
+}
+lf-seating .cant p {
+  margin: 0;
+}
+lf-seating .cant b {
+  font-weight: 400;
+}
+lf-seating .cant em {
+  font-style: normal;
+  font-weight: 700;
+}
+lf-seating .kitchen :is(.cant, tfoot td:last-child, thead th:last-child) {
+  padding-inline-start: 24px;
+}
+lf-seating .beside > * {
+  margin: 0 0 20px;
+}
+lf-seating .beside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+lf-seating .sent ul {
+  margin: 6px 0;
+  font-size: 15px;
+  color: var(--soft);
+}
+lf-seating .sent p {
+  margin: 0;
+}
+lf-seating pre {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+lf-seating .sent {
+  margin-bottom: 12px;
+}
+lf-seating .deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 1px;
+  background: var(--faint);
+  border: 1px solid var(--faint);
+  align-self: start;
+}
+lf-seating .place-card {
+  background: var(--sheet);
+  min-height: 92px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  padding: 8px;
+}
+lf-seating .place-card .who {
+  display: block;
+  font: 400 20px/1.15 var(--lf-serif);
+}
+lf-seating .place-card .at {
+  color: var(--soft);
+  font-size: 14px;
+}
+lf-seating .door-board h2 {
+  text-align: center;
+  font-size: 34px;
+  margin-bottom: 24px;
+}
+lf-seating .columns {
+  columns: 3;
+  column-gap: 36px;
+}
+lf-seating .columns section {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+lf-seating .columns h3 {
+  font: 400 18px var(--lf-serif);
+}
+lf-seating .columns ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+lf-seating .columns li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+lf-seating .paper.letters {
+  grid-template-columns: repeat(auto-fit, minmax(330px, 440px));
+  gap: 24px;
+}
+lf-seating .letter {
+  padding: 24px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+lf-seating .letter h2 {
+  margin: 0;
+  font-size: 21px;
+}
+lf-seating .letter textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.4;
+  field-sizing: content;
+}
+
+/* ---- A phone: one table at a time, with the room as its map ---- */
+lf-seating.narrow {
+  display: block;
+  max-width: 640px;
+  margin-inline: auto;
+}
+/* On a smaller laptop the names keep their size as the room shrinks. */
+@media (width < 87.5rem) {
+  lf-seating {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 22px;
+  }
+  lf-seating .views {
+    gap: 15px;
+  }
+  lf-seating .find {
+    width: 160px;
+  }
+  .full .guest .name {
+    font-size: 15px;
+  }
+  .full .foot {
+    font-size: 15px;
+  }
+}
+@media (width < 78.125rem) {
+  #who-sits-where {
+    padding: 0 14px 8px;
+  }
+  lf-seating .bar {
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+  }
+  lf-seating .title {
+    flex-basis: 100%;
+  }
+  lf-seating h1 {
+    font-size: 22px;
+  }
+  lf-seating .views {
+    order: 3;
+    flex: 1 0 100%;
+    gap: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  lf-seating .view {
+    flex: none;
+    min-height: 40px;
+  }
+  lf-seating .find {
+    width: 100%;
+  }
+  lf-seating .matches {
+    width: auto;
+    left: 0;
+  }
+  lf-seating input,
+  lf-seating select,
+  lf-seating textarea,
+  lf-seating button:is(.do, .plain, .pick, .link) {
+    min-height: 44px;
+  }
+  lf-seating input,
+  lf-seating select,
+  lf-seating textarea {
+    font-size: 16px;
+  }
+  lf-seating .rule .words,
+  lf-seating .round li button {
+    min-height: 44px;
+    align-items: center;
+  }
+  lf-seating .rule .words {
+    align-items: flex-start;
+    padding-block: 10px;
+  }
+  lf-seating :is(.strike, .close, .nudge) {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  lf-seating .side {
+    max-height: none;
+    overflow: visible;
+    padding: 16px 0 90px;
+  }
+  lf-seating .did {
+    flex-wrap: wrap;
+    padding: 0;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+  }
+  lf-seating .carry .does {
+    padding-inline-end: 64px;
+  }
+  lf-seating .carry {
+    position: sticky;
+    bottom: 0;
+    inset-inline: 0;
+    min-width: 0;
+    max-width: none;
+    z-index: 4;
+    margin-top: 8px;
+  }
+  lf-seating .paper {
+    display: block;
+  }
+  lf-seating .beside {
+    padding-top: 20px;
+  }
+  lf-seating .sheet {
+    padding: 20px 14px;
+  }
+  lf-seating .columns {
+    columns: 1;
+  }
+  lf-seating .deck {
+    grid-template-columns: 1fr 1fr;
+  }
+  lf-seating .place-card {
+    min-height: 76px;
+  }
+  lf-seating .paper.letters {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+lf-seating .map-box {
+  overflow: hidden;
+}
+.map .swing {
+  display: none;
+}
+.map .number {
+  font-size: 38px;
+}
+.map .figure {
+  scale: 1.1;
+}
+.map .table.wrong .cloth {
+  stroke: var(--wrong);
+  stroke-width: 5;
+}
+.map .table.picked .cloth {
+  stroke-width: 6;
+}
+.near .guest .name {
+  font-size: 9px;
+  stroke-width: 2px;
+}
+.near .foot {
+  font-size: 8.5px;
+  stroke-width: 2px;
+}
+/* One table up close has no room for an arrow to another: only its head would show. */
+.near .trade {
+  display: none;
+}
+.near .number {
+  font-size: 19px;
+}
+lf-seating .near-box {
+  margin: 6px 0 0;
+  background: var(--wood);
+  overflow: hidden;
+}
+
+@media print {
+  body {
+    background: none;
+  }
+  lf-seating .bar,
+  lf-seating .beside,
+  #seating-about {
+    display: none !important;
+  }
+  lf-seating,
+  lf-seating.narrow,
+  lf-seating .paper {
+    display: block;
+    max-width: none;
+    padding: 0;
+  }
+  lf-seating .sheet {
+    border: 0;
+    padding: 0;
+  }
+  /* On every page, the foot's sum would read as that page's own. */
+  lf-seating .kitchen tfoot {
+    display: table-row-group;
+  }
+  lf-seating :is(.kitchen tr, .dangers li, .door-board li) {
+    break-inside: avoid;
+  }
+  lf-seating .deck {
+    grid-template-columns: 1fr 1fr;
+  }
+  lf-seating .place-card {
+    min-height: 50mm;
+    break-inside: avoid;
+  }
+}
+
+/* On a phone a table's plates stand in a row, with who can't have what below them. */
+@media screen and (width < 78.125rem) {
+  lf-seating .kitchen :is(table, thead, tbody, tfoot) {
+    display: block;
+  }
+  lf-seating .kitchen tr {
+    display: grid;
+    grid-template-columns: 1.7fr repeat(5, 1fr);
+    border-bottom: 1px solid var(--faint);
+  }
+  lf-seating .kitchen :is(th, td) {
+    border: 0;
+    padding-inline: 2px;
+    width: auto !important;
+  }
+  lf-seating .kitchen thead th {
+    font-size: 14px;
+  }
+  lf-seating .kitchen thead th:last-child {
+    display: none;
+  }
+  lf-seating .kitchen :is(.cant, tfoot td:last-child) {
+    grid-column: 1 / -1;
+    padding: 0 2px 8px;
+  }
+  lf-seating .kitchen .cant:empty {
+    padding: 0;
+  }
+}
+
+/* Copy comes before saying that it went. */
+lf-seating .copy {
+  order: -1;
+}
+lf-seating .did .add {
+  margin-inline-start: auto;
+}
+
+/* ---- Held still ---- */
+/* The window's own bar keeps its place, so nothing shifts as a page grows long. */
+html {
+  scrollbar-gutter: stable;
+}
+lf-seating h1,
+lf-seating .title p {
+  white-space: nowrap;
+}
+lf-seating .carry.line {
+  position: static;
+  display: block;
+  min-width: 0;
+  max-width: none;
+  min-height: 32px;
+  margin: 4px 0 0;
+  padding: 0 0 0 55px;
+  background: none;
+  border: 0;
+}
+lf-seating .carry.line .said {
+  margin: 0;
+  line-height: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+lf-seating .carry .said b {
+  margin-inline-end: 6px;
+}
+lf-seating .came {
+  margin: 0;
+}
+lf-seating .waits {
+  display: inline;
+  color: var(--soft);
+}
+.room .talked {
+  fill: var(--sheet);
+  stroke: var(--lf-ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.room .swatch {
+  stroke: none;
+  fill: none;
+}
+.room .swatch.good {
+  fill: var(--warm);
+}
+.room .swatch.bad {
+  fill: var(--cool);
+}
+.trading .guest.moving .figure {
+  opacity: 1;
+}
+.trading .guest.moving .name {
+  font-weight: 700;
+}
+.trading .guest .name {
+  stroke: var(--wood);
+  stroke-width: 5px;
+}
+lf-seating .talk {
+  margin: 20px 0 0;
+}
+lf-seating .thread-cards {
+  margin: 0 0 10px;
+}
+
+/* ---- What the kitchen must not miss ---- */
+lf-seating .dangers {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--wrong);
+}
+lf-seating .dangers h3 {
+  color: var(--wrong);
+}
+lf-seating .dangers ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+lf-seating .dangers li + li {
+  margin-top: 8px;
+}
+lf-seating .dangers q {
+  display: block;
+  color: var(--soft);
+}
+lf-seating .kitchen .cant .grave {
+  color: var(--wrong);
+  font-weight: 700;
+}
+lf-seating .kitchen .sure {
+  display: inline-block;
+}
+lf-seating .kitchen .guess {
+  display: inline-block;
+  width: 26px;
+  text-align: start;
+  padding-inline-start: 2px;
+  box-sizing: border-box;
+  color: var(--soft);
+  font-weight: 400;
+}
+lf-seating .kitchen th.n {
+  padding-inline-end: 34px;
+}
+
+@media (width < 78.125rem) {
+  lf-seating h1,
+  lf-seating .title p {
+    white-space: normal;
+  }
+  lf-seating h1 {
+    min-height: 2.3em;
+  }
+  /* A bar of one size, so that passing over a chair moves nothing behind it. */
+  lf-seating .carry {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+  lf-seating .carry .said {
+    margin: 0;
+    height: 2.7em;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  lf-seating .side {
+    padding-bottom: 170px;
+  }
+  lf-seating .did .words,
+  lf-seating .did > span {
+    flex-basis: 100%;
+  }
+}
+
+lf-seating .kitchen th.n.plain {
+  padding-inline-end: 8px;
+}
+lf-seating .whys li {
+  position: relative;
+  padding-inline-start: 16px;
+}
+lf-seating .whys li::before {
+  position: absolute;
+  inset: 6px auto auto 0;
+}
+
+@media screen and (width < 78.125rem) {
+  lf-seating .kitchen :is(th.n, th.n.plain, td.n) {
+    padding-inline: 0;
+  }
+  lf-seating .kitchen .guess {
+    width: 22px;
+  }
+  lf-seating .kitchen tr {
+    grid-template-columns: 72px repeat(4, 1fr) 40px;
+  }
+  lf-seating .kitchen thead th.n:not(.plain) {
+    padding-inline-end: 22px;
+  }
+  lf-seating .kitchen :is(thead th, tbody th) {
+    font-size: 14px;
+  }
+}
+
+lf-seating .side .talk {
+  margin: 20px 0 0;
+}
+:is(.trading, .carrying) .daylight {
+  fill: none;
+}
+@media (78.125rem <= width < 87.5rem) {
+  lf-seating h1 {
+    font-size: 23px;
+  }
+  lf-seating .title p {
+    font-size: 14px;
+  }
+}
+
+lf-seating .best li .hard {
+  color: var(--wrong);
+  font-weight: 700;
+}
+/* Leaf's own button has a seat in the line over the room, where it covers no words. */
+#who-sits-where {
+  position: relative;
+}
+#leaf-seat {
+  position: absolute;
+  inset: 12px 20px auto auto;
+  width: 44px;
+  height: 44px;
+  color: var(--lf-ink);
+}
+lf-seating .bar {
+  padding-inline-end: 62px;
+}
+@media (width < 78.125rem) {
+  #leaf-seat {
+    display: none;
+  }
+  lf-seating .bar {
+    padding-inline-end: 0;
+  }
+}
+@media screen and (width < 78.125rem) {
+  lf-seating .kitchen tr {
+    grid-template-columns: 66px repeat(4, minmax(0, 1fr)) 42px;
+  }
+}
+
+lf-seating .clear {
+  margin: 8px 0 0;
+  color: var(--soft);
+}
+lf-seating .source .better {
+  margin: 10px 0 4px;
+}
+
+@media screen and (width < 78.125rem) {
+  lf-seating .kitchen thead th.n:not(.plain) {
+    padding-inline-end: 14px;
+  }
+}
+
+/* On a phone Leaf's button stands at the lower right, so this keeps to the left. */
+@media (width < 78.125rem) {
+  lf-seating .did .add {
+    margin-inline-start: 0;
+  }
+}
+
+/* The display face has hairlines that vanish at these sizes, most of all the curled tail
+   of its y, so small words in it are drawn a little heavier. */
+lf-seating h2,
+.room .place {
+  -webkit-text-stroke: 0.35px currentColor;
+}
+lf-seating .side h2 {
+  font-size: 20px;
+}
+.room .place {
+  /* The face joins s and t with an arch that reads as an accent over “stove”. */
+  font-variant-ligatures: none;
+  fill: light-dark(#6d4f3d, #ecd5b2);
+  -webkit-text-stroke: 0.3px light-dark(#6d4f3d, #ecd5b2);
+}
+.guest.pencil .name {
+  fill: light-dark(#6d4f3d, #d9c1a1);
+}
+@media (prefers-color-scheme: dark) {
+  .guest.pencil .figure {
+    opacity: 0.66;
+  }
+}
+.at-door {
+  font: 700 35px var(--lf-sans);
+  fill: var(--lf-ink);
+}
+@media (width >= 32.5rem) {
+  .at-door {
+    font-size: 27px;
+  }
+}
+
+/* Until somebody is looked at, a phone shows the room and then what is wrong in it, with
+   one table up close after that. */
+@media (width < 78.125rem) {
+  lf-seating.view-room:not(.looking) {
+    display: flex;
+    flex-direction: column;
+  }
+  lf-seating.view-room:not(.looking) :is(.floorplan, .side, .notes) {
+    display: contents;
+  }
+  lf-seating:not(.looking) .bar {
+    order: 0;
+  }
+  lf-seating:not(.looking) .map-box {
+    order: 1;
+  }
+  lf-seating:not(.looking) .side .wrong {
+    order: 2;
+    margin: 16px 0 14px;
+  }
+  lf-seating:not(.looking) .near-box {
+    order: 3;
+  }
+  lf-seating:not(.looking) .did {
+    order: 4;
+  }
+  lf-seating:not(.looking) .side section:not(.wrong) {
+    order: 5;
+    margin-top: 18px;
+  }
+  lf-seating:not(.looking) .side .talk {
+    order: 6;
+    margin-bottom: 90px;
+  }
+}
+
+lf-seating .side:focus {
+  outline: none;
+}

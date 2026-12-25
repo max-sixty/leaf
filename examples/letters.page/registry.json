@@ -1,0 +1,278 @@
+{
+  "lf-correspondence": {
+    "description": "This morning’s letters from a `correspondence` source, one open at a time beside everything that has passed between its writer and the reader: the line of every letter, call and meeting, the sentences that bear on today’s, and a reply built from them. The reader says what became of each promise and which of two sentences stands, corrects a fact, chooses which points the reply raises, edits it and hands it over. Each act is an action whose detail says in words what was decided. A comment names its part as `datum`: a letter’s writer (`owen`), a point (`owen/hedge`), one message (`owen-17`) or the reply (`owen/reply`). A link to `#<id>:<datum>` opens it.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "post": {
+        "contract": "correspondence",
+        "source": "source",
+        "property": "post"
+      }
+    },
+    "verbs": {
+      "hand": {
+        "unit": "letter",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "letter": {
+              "description": "The reader finished with a letter. `how` is `now` or `thursday` (send `text` to `to` then, exactly as it stands, and `also` with it), or `none` (no reply). `calendar` lists what to put in their calendar: `date` is null where the entry has no day, and `on` and `at` say it as the reader reads it. An entry stands only where somebody is told it or it is the reader’s own to do. `owing` lists promises still owed with no date given, `watch` what to look out for, and `look` what didn’t hold up as the letter was handed over, to ask the reader about before acting on it. An entry that quotes the letter is one the reader wrote themselves. Nothing is sent without this.",
+              "type": "string",
+              "minLength": 1
+            },
+            "how": {
+              "enum": ["now", "thursday", "none"]
+            },
+            "said": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "calendar": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": ["string", "null"]
+                  },
+                  "on": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "what": {
+                    "type": "string"
+                  }
+                },
+                "required": ["date", "on", "at", "what"]
+              }
+            },
+            "watch": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "owing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "also": {
+              "type": "object",
+              "properties": {
+                "to": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": ["to", "text"]
+            },
+            "look": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["letter", "how", "said"]
+        }
+      },
+      "answer": {
+        "unit": "point",
+        "detail": {
+          "properties": {
+            "point": {
+              "description": "What became of a point: a promise is `owed`, `done` or `dropped`; of sentences that disagree, `a`, `b` or `c` stands, in the order drawn, or `settled` where the two of them have already agreed it, on `value`; a piece of news is `right` or `wrong`. Where `settled` has no `value`, the reader hasn’t said on what, so ask before acting on it. Don’t raise a `done`, `dropped`, `settled` or `wrong` point again.",
+              "type": "string",
+              "minLength": 1
+            },
+            "is": {
+              "enum": [
+                "owed",
+                "done",
+                "dropped",
+                "a",
+                "b",
+                "c",
+                "settled",
+                "right",
+                "wrong"
+              ]
+            },
+            "said": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": ["point", "is", "said"]
+        }
+      },
+      "mention": {
+        "unit": "point",
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "point": {
+              "description": "Whether the reply raises a point.",
+              "type": "string",
+              "minLength": 1
+            },
+            "in": {
+              "type": "boolean"
+            },
+            "said": {
+              "type": "string"
+            }
+          },
+          "required": ["point", "in", "said"]
+        }
+      },
+      "correct": {
+        "unit": "fact",
+        "detail": {
+          "properties": {
+            "fact": {
+              "description": "The reader corrected a fact. Use `value` from now on in place of `was`, everywhere.",
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1
+            },
+            "was": {
+              "type": "string"
+            },
+            "said": {
+              "type": "string"
+            }
+          },
+          "required": ["fact", "value", "was", "said"]
+        }
+      },
+      "write": {
+        "unit": "letter",
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "letter": {
+              "description": "The reader’s own changes to a reply not yet handed over. `reply` is the whole of it as it stood.",
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {}
+            },
+            "reply": {
+              "type": "string"
+            }
+          },
+          "required": ["letter", "parts", "reply"]
+        }
+      },
+      "keep": {
+        "unit": "person",
+        "detail": {
+          "properties": {
+            "person": {
+              "description": "Whether to tell the reader when three months pass without a word between them and this person.",
+              "type": "string",
+              "minLength": 1
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "said": {
+              "type": "string"
+            }
+          },
+          "required": ["person", "on", "said"]
+        }
+      },
+      "bring": {
+        "unit": "mail",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "mail": {
+              "description": "A message left in the mailbox that the reader wants treated as one of these letters, with its writer’s history.",
+              "type": "string",
+              "minLength": 1
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "said": {
+              "type": "string"
+            }
+          },
+          "required": ["mail", "on", "said"]
+        }
+      }
+    },
+    "example": "<lf-correspondence id=\"post\" source=\"post\"></lf-correspondence>"
+  },
+  "$data": {
+    "contracts": {
+      "correspondence": {
+        "description": "The letters of one morning. `letters` holds each writer with every message between them and the reader, oldest first and today’s last, and the points an agent drew from them. A point’s `lines` quote messages word for word. `say` holds the paragraph the reply gets for each answer, and `reply` their order, where `@id` stands for a point. `careful` marks the one danger of the morning: it stays in view, with its `warn` under what to look at again, until a letter is handed over that raises it with the answer `safe` names. `{name}` in any words is filled from the letter’s `facts`. `left` lists the mail not shown, by reason, each as sender, subject and words, and `yesterday` what came of the last letters handed over. `diary` holds what was in the reader’s calendar already. A point’s `cal` gives a calendar entry for each answer, whose `own` marks one that stands whether or not a reply is sent.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "letters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "short",
+                  "facts",
+                  "points",
+                  "reply",
+                  "messages"
+                ]
+              }
+            },
+            "left": {
+              "type": "array"
+            },
+            "yesterday": {
+              "type": "array"
+            },
+            "diary": {
+              "type": "array"
+            }
+          },
+          "required": ["today", "letters", "left", "yesterday"],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

@@ -57,9 +57,11 @@ import {
   storedDraftText,
 } from "../drafts/helpers.ts";
 import {
+  appendAgentReply,
   appendComment,
   appendEdit,
   appendUserReply,
+  byEvent,
   drawOver,
   exampleMediaBytes,
   expectClose,
@@ -1272,6 +1274,41 @@ for (const opened of ["", " begun as its thread opened"])
       await expect.poll(height).toBeGreaterThan(held + 20);
     },
   );
+
+test(
+  "an answer leaves a message where it stands while the user rewrites it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const mine = appendComment(served, "Fit the north bracket.");
+    appendAgentReply(served, mine, "It is up, and level.");
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, mine);
+    const message = byEvent(thread, mine);
+    await message.locator(".lf-msg-edit").click();
+    const words = message.locator(".lf-msg-editor leaf-text");
+    await expect(words).toBeFocused();
+    await page.keyboard.type(" And the south one");
+    await rendered(page);
+    const before = (await words.boundingBox())!;
+
+    appendAgentReply(served, mine, "Both of its bolts are in too.");
+    await told(page);
+    await expect(thread.locator(".lf-new-reply")).toBeAttached();
+    await rendered(page);
+    const after = (await words.boundingBox())!;
+    expectClose(after.x, before.x, 0.5);
+    expectClose(after.y, before.y, 0.5);
+
+    await page.keyboard.type(".");
+    await sending(page, "the rewrite", () =>
+      message.getByRole("button", { name: "Save", exact: true }).click(),
+    );
+    await expect(message.locator(".lf-msg-text")).toHaveText(
+      "Fit the north bracket. And the south one.",
+    );
+  },
+);
 
 test(
   "a press on Resolve finds it where it was as an answer waits in a margin card",

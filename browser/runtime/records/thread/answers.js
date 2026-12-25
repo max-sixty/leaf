@@ -16,7 +16,8 @@
      arrived in sight. Where that start is already out of sight above, as when the user
      has read to the end of a long reply, it keeps the start of what arrived. A box that
      would pass that start stays where it is, and moves only to clear the message above
-     of New reply. The thread places what arrives once the box stands at its size
+     of New reply. While the user rewrites one of the messages the box stays where it is.
+     The thread places what arrives once the box stands at its size
      (`settled`). Later growth, as when a picture in the last reply loads, is the box's to
      follow, and it asks first whether the thread holds it back (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
@@ -42,6 +43,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { carried, showsContents } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock,                       } from "../../dom/motion.js";
+import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { wholeThread } from "./selectors.js";
 import { endThreadLanding } from "./reply-landing.js";
@@ -110,6 +112,7 @@ export function threadAnswers({
   // committed, and where the box stood as that was asked (`awaitedDrawn`).
   let reveal                                             = null;
 
+  const located = () => focused(readAtom);
   const stopWatching = () => {
     watched?.stop();
     watched = null;
@@ -156,7 +159,7 @@ export function threadAnswers({
     const left = unreached.filter((key) => unread.has(key) && !inSight(key, scroller));
     // Focusing New reply can scroll the box to reveal it. That scroll must not take the
     // focused press away before its Enter.
-    const at = left.length ? null : focused(readAtom);
+    const at = left.length ? null : located();
     if (at?.matches(".lf-new-reply") && node().contains(at)) return;
     unreached = left;
     if (left.length) watch(scroller);
@@ -183,6 +186,15 @@ export function threadAnswers({
     );
     keeps(awaited, "data-lf-gives-way", covers ? "" : null);
   }
+
+  // Whether the user is rewriting one of the messages, whose words the box then keeps
+  // where they are, whatever arrives under them.
+  const rewriting = () => {
+    const at = located();
+    return Boolean(
+      closestAcross(at, ".lf-msg-editor") && renderedUnder(at, transcript()),
+    );
+  };
 
   // How far the box can scroll `message` up toward its top edge: to that edge's padding,
   // but no further than back to the box's start, since a first message pulls its band into
@@ -222,7 +234,10 @@ export function threadAnswers({
     // wheels.
     const top = scroller.scrollTop;
     const places =
-      !stands && !readerScrolls(scroller) && stood.limit - top <= SCROLL_SLACK;
+      !stands &&
+      !rewriting() &&
+      !readerScrolls(scroller) &&
+      stood.limit - top <= SCROLL_SLACK;
     const next = above.nextElementSibling;
     const from =
       !headInSight(above, scroller) && next instanceof HTMLElement ? next : above;

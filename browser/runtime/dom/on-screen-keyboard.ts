@@ -23,6 +23,7 @@ import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { isHTML } from "../lib/shadow-tree.js";
+import { TEXT_FIELD } from "./control-selectors.js";
 import { typesText } from "./focus-targets.js";
 import { focused } from "./focus.js";
 import { clickOwed } from "./press.js";
@@ -40,11 +41,11 @@ export const typingAtom = Atom.make((get) => {
   return typesText(at) || at instanceof HTMLIFrameElement;
 });
 const clickOwedAtom = Atom.make(clickOwed);
-/** The text field the user is in. A comment box's stands in a closed root, so that box
- *  holds the page for it (text-field.ts). */
+/** The text field the user is in, unless it is Leaf's own: what takes focus there stands in
+ *  a closed root, so that field holds the page itself (text-field.ts). */
 const fieldAtom = Atom.make((get) => {
   const at = focused(get);
-  return isHTML(at) && typesText(at) ? at : null;
+  return isHTML(at) && typesText(at) && !at.matches(TEXT_FIELD) ? at : null;
 });
 
 export const onScreenKeyboardLayer = Layer.effectDiscard(

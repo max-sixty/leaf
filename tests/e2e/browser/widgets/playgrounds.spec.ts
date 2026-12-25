@@ -2529,11 +2529,13 @@ test("a preset sets data a page script draws as one gesture", async ({
   // A layer added below a soft one stops where its sliders do.
   await deep.click();
   await btn(playground, "Raised").click();
-  await add.click();
+  await btn(playground, "Layer 3").click();
   const blur = playground.getByRole("slider", { name: "Blur" });
-  await expect(blur).toHaveValue("48");
+  await blur.fill("60");
+  await add.click();
+  await expect(blur).toHaveValue("80");
   const raised = JSON.parse(String((await scale()).raised)) as number[][];
-  expect(raised.at(-1)?.[2]).toBe(48);
+  expect(raised.at(-1)?.[2]).toBe(80);
 
   // The scale is numbers alone, so the words sent with it say which one was picked.
   const says = async () =>
@@ -4740,6 +4742,7 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await more.click();
   await expect(words).toHaveText("Round it by 9 px.");
   await expect(words).toBeVisible();
+  await expect(page.getByText("With the value of every choice.")).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   expect([await bar.boundingBox(), await more.boundingBox()]).toEqual([bounds, button]);
   await allowClipboard(page.context());

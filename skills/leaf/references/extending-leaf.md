@@ -242,7 +242,8 @@ later changes, and a key pressed in the empty field would replace the words kept
 Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
-`.attrs()`, and give the row `.key(key)`, so that the user can comment on it. `origin`
+`.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and so that
+undoing an answer whose `unit` is the row's key goes to the row and marks it. `origin`
 comes from the input's reading, or is `null` for data the page didn't bind. The tag must
 declare `inputs` even then, or its rows aren't data. Then:
 

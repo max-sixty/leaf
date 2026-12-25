@@ -1,7 +1,6 @@
 /* Compiled from row-notes.ts by build/typescript.mjs; edit that file. */ /* A list whose verb keeps one answer for each row (`by`), with a field on every row that
  * writes in that row's draft (`WidgetField`, `draft(id, verb, unit)`): `ask` records a
- * detail of its own, and `place` a member's place with the words beside it, which Leaf
- * gives back on undo. */
+ * detail of its own, and `place` a member's place with the words beside it. */
 import {
   Command,
   Component,

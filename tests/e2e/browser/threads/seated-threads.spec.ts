@@ -54,6 +54,7 @@ import {
   setCaret,
   storedDraftText,
 } from "../drafts/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -707,6 +708,56 @@ test("an agent settling a diff thread above the screen moves nothing below", asy
       expectClose((await read.boundingBox())!.y, before, 0.5);
     });
   }
+});
+
+test("a link to a late reply under a diff line stops at the reply", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await longDiffThread(serve);
+  for (let i = 0; i < 6; i++)
+    appendAgentReply(
+      served,
+      root,
+      `Reply ${i}.\n\n${"The guard covers it.\n\n".repeat(12)}`,
+    );
+  const last = appendAgentReply(served, root, "The last reply.").id;
+  await resized(page, 1280, 800);
+  const address = new URL(served.url);
+  address.searchParams.set("thread", last);
+  await openPage(page, address.href);
+  const message = page.locator(`lf-diff .lf-msg[data-lf-message="${last}"]`);
+  await expect(message).toBeFocused();
+  await rendered(page);
+  await expect(message).toBeInViewport({ ratio: 1 });
+});
+
+test("going to a long thread under a diff line shows the line and its start", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await longDiffThread(serve);
+  for (let i = 0; i < 6; i++)
+    appendAgentReply(
+      served,
+      root,
+      `Reply ${i}.\n\n${"The guard covers it.\n\n".repeat(12)}`,
+    );
+  await resized(page, 1280, 800);
+  await openPage(page, served.url);
+  const thread = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  await expect(thread).toBeVisible();
+  await page.evaluate(() =>
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+  );
+  await rendered(page);
+  await page.keyboard.press("Shift+T");
+  await expect(thread).toBeFocused();
+  await scrollSettled(page);
+  await expect(
+    page.locator("lf-diff [data-line]", { hasText: 'return "new"' }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(thread.locator(".lf-msg").first()).toBeInViewport({ ratio: 1 });
 });
 
 test("a reaction list closes once its trigger is out of sight", async ({
@@ -1680,6 +1731,37 @@ test("an agent resolving the thread the user is on waits behind its notice", asy
   );
   await expect(thread).toHaveAttribute("data-lf-resolved", "");
   await expect(thread).toBeHidden();
+});
+
+test("a comment on a line of a narrow diff says what became of it, clear of any notice", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { served, root } = await seatedThread(serve, "diff", 1);
+  await claimPage(served.pageDir, isolatedSession.env);
+  await openPage(page, served.url);
+  await resized(page, 390, 844);
+  const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
+  await thread.scrollIntoViewIfNeeded();
+  const receipt = thread.locator(".lf-msg-sending");
+  await expect(receipt).toHaveText(/^Queued for /);
+  expect(await receipt.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+
+  served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Codex",
+    parent: root,
+    revision: 1,
+    text: "Yes, I will change it.",
+  });
+  await told(page);
+  const notice = thread.getByRole("button", { name: "1 new", exact: true });
+  await expect(notice).toBeVisible();
+  await rendered(page);
+  const said = (await thread.locator(".lf-msg-meta").boundingBox())!;
+  expect(said.x + said.width).toBeLessThanOrEqual((await notice.boundingBox())!.x);
 });
 
 for (const kind of ["diff", "task"] as const) {

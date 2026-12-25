@@ -77,17 +77,17 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { getService } from "../../base/document-context.js";
+import { coarsePointer } from "../../base/pointer.js";
 import {
   Notifications,
   type FieldPress,
   type NotificationsService,
 } from "../../transport/notifications.js";
+import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "../../records/walk-pips.js";
 import {
   beginWalk,
-  CLICKABLE_PIPS_AT_MOST,
   walkPosition,
   walkPositionLabel,
-  type StopMark,
 } from "../../records/walk-position.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -188,14 +188,17 @@ const pickerHints = hintState<PickerCandidate>({
 class PickerMeasure extends Context.Service<PickerMeasure, HintMeasure>()(
   "leaf/PickerMeasure",
 ) {}
-/** The picker's chips, which the chrome draws (document-root.js), and none while page
- *  search stands over the picker, which hides them. */
+// Whether a finger opened the picker from the menu, which has no key to type a chip's
+// letters with. A key that opened it types them, on a phone's own keyboard too.
+const openedByFinger = createStateAtom(false);
+/** The picker's chips, which the chrome draws (document-root.js), and none where a
+ *  finger opened the picker or while page search stands over it. */
 export const PickerHints = hintChips(
   "PickerHints",
   pickerHints,
   "lf-ui lf-key-chips lf-select-mode-hints",
   PickerMeasure,
-  (get) => pageSearchOpen(get),
+  (get) => pageSearchOpen(get) || get(openedByFinger.atom),
 );
 
 const canChoose = (get: AtomRead) => anchoringIsReady(get);
@@ -904,10 +907,16 @@ function jumpToMatch(query: string, index: number) {
   if (searchedFor.peek() !== query || wholePage() !== matchesIn) return;
   const selected = matches.peek()[index];
   if (!selected || !matchIsRangeable(selected)) return;
-  activeMatch.set(index);
   if (repeatedSearch) repeatedSearch.index = index;
+  goToMatch(index, query, true);
+}
+
+// Stands the search on the match at `index`, with the user on it where it `lands`.
+function goToMatch(index: number, query: string, lands: boolean) {
+  const selected = matches.peek()[index]!;
+  activeMatch.set(index);
   showMatch();
-  const said = landOnMatch(selected, query);
+  const said = lands ? landOnMatch(selected, query) : beginMatchWalk(query);
   getService(Notifications).announce(
     `${said}: ${sentence(matchDescription(selected))}`,
   );
@@ -1102,13 +1111,10 @@ function moveMatch(direction: Step) {
   if (stillFinding(from, direction)) {
     return getService(Notifications).notice("Searching");
   }
-  const active = ListNavigation.step(from, found.length - 1, direction);
-  activeMatch.set(active);
-  const selected = found[active]!;
-  showMatch();
-  const said = beginMatchWalk(searchedFor.peek());
-  getService(Notifications).announce(
-    `${said}: ${sentence(matchDescription(selected))}`,
+  goToMatch(
+    ListNavigation.step(from, found.length - 1, direction),
+    searchedFor.peek(),
+    false,
   );
 }
 
@@ -1195,15 +1201,8 @@ function repeatSearch(direction: Step) {
   const from = Math.min(index, found.length - 1);
   if (stillFinding(from, direction))
     return getService(Notifications).notice("Searching");
-  const active = ListNavigation.step(from, found.length - 1, direction);
-  activeMatch.set(active);
-  const selected = found[active]!;
-  repetition.index = active;
-  showMatch();
-  const said = landOnMatch(selected, repetition.query);
-  getService(Notifications).announce(
-    `${said}: ${sentence(matchDescription(selected))}`,
-  );
+  repetition.index = ListNavigation.step(from, found.length - 1, direction);
+  goToMatch(repetition.index, repetition.query, true);
 }
 
 function back() {
@@ -1306,6 +1305,7 @@ function pressRow(command: string, binding: string | null, say: NotificationsSer
   };
   switch (command) {
     case "select.mode.open":
+      openedByFinger.set(binding === null && coarsePointer.matches);
       openSelectMode();
       break;
     case "page.search.open":

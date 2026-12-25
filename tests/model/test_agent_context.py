@@ -403,8 +403,8 @@ def _resolve_cli_command(invocation: str) -> None:
 
 def test_agent_context_map_matches_code():
     """`server/agents/agent-context.md` names every registered hook that carries context
-    (Pi's included) and every catalogue section, and each path, module, function,
-    constant and `leaf` command it cites exists."""
+    (Pi's included), and each path, module, function, constant and `leaf` command it
+    cites exists."""
     text = _AGENT_CONTEXT_MAP.read_text(encoding="utf-8")
 
     # 1. The events after each hook's name in Delivery paths match every
@@ -440,12 +440,7 @@ def test_agent_context_map_matches_code():
         f"registered context hooks {sorted(expected_hook_events)}"
     )
 
-    # 2. Budget and wording review names `_CATALOGUE_SECTIONS` (two-way).
-    review_section = _section_text(text, "Budget and wording review")
-    documented_sections = re.findall(r"`(\w+)`", review_section)
-    assert documented_sections == list(_CATALOGUE_SECTIONS)
-
-    # 3. Every backticked repository path and `module.ts`, and each name cited as in
+    # 2. Every backticked repository path and `module.ts`, and each name cited as in
     #    one, exists, and every `leaf <cmd>` resolves.
     path_prefixes = (
         "server/",

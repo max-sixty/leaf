@@ -6,7 +6,7 @@
  *   fallback without hanging.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Path, Queue, Stream } from "effect";
+import { Duration, Effect, Exit, FileSystem, Path, Queue, Scope, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "vitest";
 import { pluginRoot } from "../storage/files";
@@ -52,6 +52,34 @@ describe("server/serving/page-inputs", () => {
           isPageInput(pageDir, at("package-copies/pkg/sub/file.js"), pathService),
         ).toBe(false);
       }).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("lets a request that watches one more file finish while its server closes", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-end-" });
+          const pageDir = pathService.join(dir, "page");
+          yield* fs.makeDirectory(pageDir);
+          const elsewhere = pathService.join(dir, "elsewhere");
+          yield* fs.makeDirectory(elsewhere);
+          const bound = pathService.join(elsewhere, "conf.yaml");
+          yield* fs.writeFileString(bound, "replicas: 2\n");
+
+          const serving = yield* Scope.make();
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Scope.provide(serving),
+          );
+          yield* Scope.addFinalizer(
+            serving,
+            feed.sync({ pageDirs: [pageDir], files: [bound] }),
+          );
+          yield* Scope.close(serving, Exit.void);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
     );
   });
 

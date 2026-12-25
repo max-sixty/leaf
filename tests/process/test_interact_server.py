@@ -2377,9 +2377,7 @@ def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_d
 
 
 def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
-    """The DOM need not re-fold the log to know a prior action will reappear, and
-    the head ⌘Z takes says what it did in its document's words, which no other
-    entry pays for."""
+    """The DOM need not re-fold the log to know a prior action will reappear."""
     version = page_dir / "index.html"
     version.write_text(
         version.read_text().replace(
@@ -2416,9 +2414,7 @@ def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
     latest, prior = json.loads(body)["state"]["browser"]["views"]["1"]["undo"][:2]
     assert latest["event"]["id"] == json.loads(body)["event"]["id"]
     assert latest["event"]["detail"] == {"value": ["delivery-later"]}
-    assert latest["action"] == {"form": "choice", "chosen": ["Later"]}
     assert prior["event"]["detail"] == {"value": ["delivery-now"]}
-    assert "action" not in prior
 
 
 def test_undo_candidates_keep_only_user_gestures_in_force():

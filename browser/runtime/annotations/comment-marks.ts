@@ -82,7 +82,6 @@ import { WORKS } from "../dom/control-selectors.js";
 import { pendingPlacement, placedThread } from "../records/thread/anchor-placement.js";
 import { THREAD_ROW } from "../records/thread/selectors.js";
 import {
-  inkStands,
   threadCollectionAtom,
   threadNamed,
   threadStateAtom,
@@ -107,6 +106,7 @@ import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { boxDraftAtom } from "./composing/box.js";
+import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
 import { commentOnTarget } from "./composing/box-acts.js";

@@ -12,7 +12,7 @@
  * transform's. Text that reflows moves under a mark and can leave its circle.
  *
  * A sent drawing stands on the element it was drawn on, wherever its thread has moved
- * since, where the thread's ink stands (records/thread/state.js, `inkStands`).
+ * since, where the thread's ink stands (`inkStands`).
  *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
@@ -34,8 +34,8 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { elementOf, resolveAnchor } from "../../readings/anchor-resolution.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { invalidate,               } from "../../base/state-atom.js";
-import { annotationMode } from "../../state/context.js";
-import { inkStands, threadList } from "../../records/thread/state.js";
+import { annotationMode, runtimeAtoms } from "../../state/context.js";
+import { threadList,                       } from "../../records/thread/state.js";
 import {
   pendingPlacement,
   savedDraftPlace,
@@ -153,6 +153,20 @@ function draftMark(
       })
     : null;
 }
+
+/** Whether the page shows `thread`'s drawing: on each version that writes what it was
+ *  drawn on as it was (`drawn_on`). Resolving the thread takes it off the current one,
+ *  but not off an older one opened at its own address, where the user goes to see what
+ *  was drawn. */
+export const inkStands = (
+  get          ,
+  { root, drawn_on, resolved }                                     ,
+) =>
+  Boolean(root.drawing) &&
+  !drawn_on &&
+  (!resolved ||
+    (!get(runtimeAtoms.live) &&
+      get(runtimeAtoms.revision) !== get(runtimeAtoms.active)?.revision));
 
 /** The marks the page shows, in paint order: the sent drawings, the drafts, and the
  *  stroke being drawn over them. */

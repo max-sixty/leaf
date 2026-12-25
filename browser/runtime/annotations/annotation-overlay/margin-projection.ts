@@ -71,6 +71,7 @@
 
 import type { MarginService } from "../overlay.js";
 import { box, commentSeatAtom } from "../composing/box.js";
+import { inkStands } from "../composing/drawing-ink.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
@@ -161,7 +162,7 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
-import { inkStands, threadNamed, threadStateAtom } from "../../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { leaveMargin } from "../../records/thread/destination.js";

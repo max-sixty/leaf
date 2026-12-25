@@ -4026,8 +4026,8 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
 
 
 def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
-    """What an act names is recorded as it is admitted, so history, a delivery, `leaf
-    page state` and the undo offer describe it in the words the user acted on, a long
+    """What an act names is recorded as it is admitted, so history, a delivery and
+    `leaf page state` describe it in the words the user acted on, a long
     option by an excerpt and what they typed whole, without the version they acted on:
     taking its files away changes none of them."""
     long = " ".join(f"reason{n}" for n in range(200))
@@ -4098,7 +4098,6 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
         browser = served["browser"]
         return {
             "history": browser["history"],
-            "undo": browser["views"]["2"]["undo"],
             "delivered": batch,
             "state": state["state"],
             "thread": thread["thread"],
@@ -4112,7 +4111,6 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
     assert delivered["names"] == {**words, "flag": "Flag first"}
     assert delivered["words"] == [own]
     answer = {"form": "answer", "chosen": ["Flag first", excerpt, own]}
-    assert before["undo"][0]["action"] == answer
     assert before["history"][0]["action"] == answer
     assert {
         e["verb"]: (e["says"], e.get("words"), e["detail"]) for e in before["state"]

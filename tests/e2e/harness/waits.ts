@@ -116,21 +116,25 @@ export async function oneFrame(target: ReadyTarget): Promise<void> {
 }
 
 /** Wait until the runtime has rendered every update queued by input so far
- *  (`render_probes.py:rendered`). */
-export async function rendered(target: ReadyTarget): Promise<void> {
+ *  (`render_probes.py:rendered`). A page a test holds short of ready names the `facts` of
+ *  its rendering it can wait on. */
+export async function rendered(
+  target: ReadyTarget,
+  facts?: readonly string[],
+): Promise<void> {
   const asked = await requestFrame(target);
   const handle = await target.waitForFunction(
-    (frame: number) => {
+    ([frame, named]: [number, readonly string[] | undefined]) => {
       if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
       const state = globalThis.__leafRenderDriver.renderingState();
       const record = state as Readonly<Record<string, boolean>>;
       const win = window as WatchGlobals;
       return (
-        Object.values(record).every(Boolean) &&
+        (named ?? Object.keys(record)).every((fact) => record[fact]) &&
         (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen())
       );
     },
-    asked,
+    [asked, facts] as [number, readonly string[] | undefined],
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
   await handle.dispose();

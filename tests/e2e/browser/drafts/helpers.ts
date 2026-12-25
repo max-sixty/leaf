@@ -351,19 +351,27 @@ function pngChunk(tag: string, data: Buffer): Buffer {
   return Buffer.concat([length, body, crc]);
 }
 
+/** A PNG of one colour, with one rectangle of another where `patch` gives one. */
 export function solidPng(
   width: number,
   height: number,
   rgb: readonly [number, number, number],
+  patch?: {
+    readonly at: readonly [x: number, y: number];
+    readonly size: readonly [width: number, height: number];
+    readonly rgb: readonly [number, number, number];
+  },
 ): Buffer {
   const row = Buffer.alloc(1 + width * 3);
-  row[0] = 0;
-  for (let x = 0; x < width; x += 1) {
-    row[1 + x * 3] = rgb[0];
-    row[2 + x * 3] = rgb[1];
-    row[3 + x * 3] = rgb[2];
+  for (let x = 0; x < width; x += 1) row.set(rgb, 1 + x * 3);
+  const rows = Array<Buffer>(height).fill(row);
+  if (patch) {
+    const patched = Buffer.from(row);
+    for (let x = 0; x < patch.size[0]; x += 1)
+      patched.set(patch.rgb, 1 + (patch.at[0] + x) * 3);
+    rows.fill(patched, patch.at[1], patch.at[1] + patch.size[1]);
   }
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const raw = Buffer.concat(rows);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);

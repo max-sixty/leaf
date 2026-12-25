@@ -13,6 +13,8 @@ import { consumeBrowserErrors } from "../harness/watches.ts";
 interface CheckReport {
   readonly findings: readonly {
     readonly code: string;
+    readonly severity: string;
+    readonly text: string;
     readonly values?: Readonly<Record<string, unknown>>;
   }[];
 }
@@ -115,9 +117,10 @@ test("package render check refuses a failed async paint", async ({
   );
 });
 
-test("package render check names the import a module fails to link", async ({
+test("render checks name the import a package module fails to link", async ({
   browserName,
   isolatedSession,
+  serve,
 }) => {
   test.skip(
     browserName !== "chromium",
@@ -147,6 +150,29 @@ test("package render check names the import a module fails to link", async ({
   expect(error).not.toContain("no progress in");
   expect(error).toContain("/runtime/widget-api.js");
   expect(error).toContain("notExported");
+
+  // On a page, the widget fails in its seat, and a second finding says where the import is.
+  const served = await serve(
+    leafPage("Unlinked", '<lf-unlinked id="unlinked"></lf-unlinked>'),
+    { packages: [pkg] },
+  );
+  const checked = await execLeaf(
+    ["page", "check", served.pageDir, "--render"],
+    isolatedSession.env,
+  );
+  expect(checked.exitCode).toBe(1);
+  const errors = (JSON.parse(checked.stdout) as CheckReport).findings
+    .filter((f) => f.severity === "error")
+    .map((f) => f.text);
+  expect(errors).toHaveLength(2);
+  expect(errors.filter((text) => text.includes("<lf-unlinked"))).toHaveLength(1);
+  expect(
+    errors.filter((text) => /\/widgets\/lf-unlinked\S*\.js:2:\d+/.test(text)),
+  ).toHaveLength(1);
+  for (const text of errors) {
+    expect(text).toContain("/runtime/widget-api.js");
+    expect(text).toContain("notExported");
+  }
 });
 
 test("tab sets open on a fragment and restore each saved panel", async ({

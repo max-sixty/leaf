@@ -10,14 +10,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from browser.test_render_commands import (
-    FILM_DECLARATION,
-    FILM_PAGE,
-    TOUCH_ONLY,
-    no_browser,
-    restate,
-    unnamed_browser,
-)
 from conftest import LEAF_COMMAND
 from interact_support import (
     WIDGET_FIXTURES,
@@ -48,9 +40,12 @@ from render_harness import (
     render_revision,
     reported_browser_errors,
     run_page_code,
+    stamp_page,
+    told,
 )
 
 from leaf.base.state import page_key, state_home
+from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check.command import PIN_VARIABLE
 from leaf.pages.validation.command import check_page
 from leaf.serving import reader
@@ -59,6 +54,118 @@ from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def unnamed_browser():
+    """This process's environment with every browser variable cleared, for a child
+    whose subject is the launch a host that named none gets.
+
+    Unnaming means clearing all of them, not leaf's alone: `named_executable` reads
+    three, and empty is none in each. The GitHub runner image really does export
+    CHROME_BIN, so a test that cleared one and inherited the rest would run the named
+    arm twice and never reach the channel it meant to check."""
+    return os.environ | dict.fromkeys(browser_model.VARIABLES, "")
+
+
+def no_browser(report: dict) -> str:
+    """Why no browser read the page, as the check's one `no-browser` finding says."""
+    [why] = [
+        f["values"]["error"] for f in report["findings"] if f["code"] == "no-browser"
+    ]
+    return why
+
+
+def restate(page_dir, page, source, attributes, *, wait=True):
+    """Restate a live shot's attributes via a revision, replacing the old element attrs."""
+    updated = source
+    for name, value in attributes.items():
+        if value is None:
+            updated = re.sub(rf'\s+{re.escape(name)}="[^"]*"', "", updated, count=1)
+        elif re.search(rf'\b{re.escape(name)}="[^"]*"', updated):
+            updated = re.sub(
+                rf'\b{re.escape(name)}="[^"]*"', f'{name}="{value}"', updated, count=1
+            )
+        else:
+            updated = updated.replace("<lf-shot ", f'<lf-shot {name}="{value}" ', 1)
+    stamp_page(page_dir, updated, "restate shot")
+    if wait:
+        told(page)
+    return updated
+
+
+TOUCH_ONLY = {
+    "description": "A widget whose module throws on a device with touch input.",
+    "attributes": {
+        "type": "object",
+        "properties": {},
+        "required": ["id"],
+        "additionalProperties": False,
+    },
+    "content": "empty",
+    "example": '<lf-touch-only id="example"></lf-touch-only>',
+}
+FILM_DECLARATION = {
+    tag: {
+        "description": f"A <{tag}> page widget.",
+        "attributes": {
+            "properties": {},
+            "required": ["id"],
+        },
+        "content": "empty",
+    }
+    for tag in ("lf-film", "lf-loader")
+}
+FILM_PAGE = LONG_PAGE.replace(
+    "</main>", '<lf-film id="film"></lf-film><lf-loader id="loader"></lf-loader></main>'
+)
+REACH_CASES = """<script>
+          const control = document.getElementById('c-bearer');
+          const link = document.createElement('a');
+          link.id = 'native-link';
+          link.className = 'lf-ui';
+          link.href = '#h';
+          link.textContent = 'Read context';
+          const hidden = document.createElement('span');
+          hidden.id = 'hidden-note';
+          hidden.className = 'lf-ui';
+          hidden.hidden = true;
+          hidden.textContent = 'opens in a new tab';
+          control.prepend(link, hidden);
+
+          const option = document.getElementById('c-lax');
+          const shown = document.createElement('span');
+          shown.id = 'shown-note';
+          shown.className = 'lf-ui';
+          shown.textContent = 'opens in a new tab';
+          const row = document.createElement('div');
+          row.id = 'unreachable-row';
+          row.className = 'lf-ui';
+          row.innerHTML = '<strong>Session cookies</strong>';
+          const button = document.createElement('button');
+          button.id = 'unreachable-button';
+          button.setAttribute('data-lf-said', '');
+          button.textContent = 'Lax, host-only';
+          option.prepend(shown, row, button);
+
+          // A visible control and an otherwise identical one below an
+          // unscrollable clip keep the control-reachability field non-vacuous.
+          const holder = document.createElement('div');
+          holder.id = 'clipped-holder';
+          holder.className = 'lf-ui';
+          holder.style.cssText = 'position:fixed;left:0;top:100px;width:120px;'
+            + 'height:40px;overflow:hidden';
+          for (const [id, words] of [['shown-offer', 'Reachable'], ['clipped-offer', 'Clipped']]) {
+            const offer = document.createElement('button');
+            offer.id = id;
+            offer.className = 'lf-reach-control lf-ui';
+            offer.setAttribute('data-lf-offer', '');
+            offer.textContent = words;
+            offer.style.cssText = 'display:block;height:20px;margin:0';
+            if (id === 'clipped-offer') offer.style.marginTop = '40px';
+            holder.append(offer);
+          }
+          document.body.append(holder);
+</script>"""
 
 # A page's own `lf-film`, which paints with the `film.js` each test writes into the page.
 FILM_WIDGET = (WIDGET_FIXTURES / "painted-film.js").read_text()
@@ -741,7 +848,6 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     assert clean["browser"]["browser"] == headless_shell
 
 
-from browser.test_render_commands import REACH_CASES
 from browser.threads import open_panel_thread
 from interact_support import (
     add_test_widget,

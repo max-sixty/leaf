@@ -14,11 +14,6 @@ from leaf.source import passages as passages_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.structure import SourceDocument
 
-# A widget module that fails to link: it imports a name the imported module lacks.
-UNLINKED_MODULE = """
-import { notExported } from '/runtime/widget-api.js';
-export default notExported;
-"""
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = (WIDGET_FIXTURES / "local-widget.js").read_text()

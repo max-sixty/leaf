@@ -56,7 +56,6 @@ ACTION_ON_QUESTION = {
             "origin": "lf-options",
             "unit": "widget",
             "record": {"kind": "attribute", "attr": "selected"},
-            "creates": None,
             "decides": False,
             "detail": {
                 "type": "object",

@@ -1172,7 +1172,6 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
                         "origin": "lf-suggestion",
                         "unit": "widget",
                         "record": None,
-                        "creates": None,
                         "decides": True,
                         "detail": {
                             "type": "object",

@@ -1725,6 +1725,27 @@ for (const digit of ["1", "2"])
     await expect(disk).toHaveAttribute("selected", "");
   });
 
+test("an answer given from a thread leaves the Questions walk standing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_THREAD_PAGE);
+  answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
+  await openPage(page, served.url);
+  const ask = page.locator("#cache-ask");
+  const thread = page.locator(".lf-margin-preview .lf-page-thread");
+  await page.keyboard.press("q");
+  await expect(ask).toBeFocused();
+  await page.keyboard.press("c");
+  await expect(thread.locator("leaf-text")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(thread).toBeFocused();
+  await sending(page, "the answer", () => page.keyboard.press("1"));
+  await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+  await rendered(page);
+  await expectWalkPosition(page, "2 questions");
+});
+
 test("c continues the card beside a question in a commented block", async ({
   page,
   serve,

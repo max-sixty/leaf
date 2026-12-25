@@ -130,7 +130,8 @@ export const questionAt = (get: AtomRead, node: Node | null | undefined) =>
 // The question, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
 // (`questionAt`), which a thread's view stands for only while it is open
-// (`openQuestion`). The decision stamp and the digits read it.
+// (`openQuestion`). A thread drawn inside a question, as under a line of its diff, is in
+// it either way. The decision stamp and the digits read it.
 export function questionIn(get: AtomRead, node: Node | null | undefined) {
   const asked = questionAsked(get, node);
   if (asked) return asked;

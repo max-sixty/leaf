@@ -47,7 +47,7 @@ import {
   pagesReading,
   startListingPublisher,
 } from "./listing-publisher";
-import { makeLivePageSource } from "./page-source";
+import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
@@ -230,6 +230,25 @@ describe("server/serving/drafts", () => {
             record: { attempt: "given_up", text: "Will s" },
           });
           expect(late).toMatchObject({ written: false, settled: true, record: null });
+
+          // So is one that carried the reply a refusal gave back with its comment
+          const withReply = (attempt: string, unanswered: string[] = []) =>
+            writeDraft(pageDir, {
+              context: "comment:p1",
+              expect: [],
+              unanswered,
+              record: { attempt, text: attempt, held: "A reply", heldAttempt: "reply" },
+            });
+          yield* withReply("replacement", ["given_up_with_reply"]);
+          yield* writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: ["replacement"],
+            record: { attempt: "replacement", settled: true, heldAttempt: "reply" },
+          });
+          expect(yield* withReply("given_up_with_reply")).toMatchObject({
+            written: false,
+            record: null,
+          });
 
           // Words sent and still unanswered, which later saves only replace, can come back
           const save = (
@@ -711,6 +730,84 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(failures[0]!["detail"]).toContain("the log can't be read");
         }),
       ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("tears down the news broadcaster on last unsubscribe and re-acquires cleanly", async () => {
+    const pages = ServingRuntime.layer.pipe(Layer.provideMerge(BaseDeps));
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-news-sub-" });
+          const pageDir = pathService.join(temp, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Sub</title></head><body><main><p>Hi</p></main></body></html>",
+          );
+          yield* activateSource(pageDir);
+
+          const source = yield* makeLivePageSource(pageDir);
+          const draftsOf = (frame: NewsFrame) =>
+            (
+              JSON.parse(frame.data) as {
+                readonly drafts: { readonly store: string; readonly version: number };
+              }
+            ).drafts;
+
+          const waitForDrafts = (
+            received: Queue.Dequeue<NewsFrame>,
+            expected: { readonly store: string; readonly version: number },
+          ) =>
+            Effect.gen(function* () {
+              while (true) {
+                const drafts = draftsOf(yield* Queue.take(received));
+                if (
+                  drafts.store === expected.store &&
+                  drafts.version === expected.version
+                ) {
+                  return;
+                }
+              }
+            });
+
+          // Subscriber 1 connects, sees initial news + pushed draft, then closes.
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const received = yield* Queue.unbounded<NewsFrame>();
+              yield* source
+                .subscribeNews({ includePages: false, isSample: false })
+                .pipe(
+                  Stream.runForEach((frame) => Queue.offer(received, frame)),
+                  Effect.forkScoped,
+                );
+              expect((yield* Queue.take(received)).event).toBe("news");
+              yield* source.notifyDrafts({ store: "s1", version: 1 });
+              yield* waitForDrafts(received, { store: "s1", version: 1 });
+            }),
+          );
+
+          // While idle, notifyDrafts updates the ref cheaply without any running pump or watch,
+          // and the next subscriber still refreshes from disk and re-acquires cleanly.
+          yield* source.notifyDrafts({ store: "s1", version: 99 });
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const received = yield* Queue.unbounded<NewsFrame>();
+              yield* source
+                .subscribeNews({ includePages: false, isSample: false })
+                .pipe(
+                  Stream.runForEach((frame) => Queue.offer(received, frame)),
+                  Effect.forkScoped,
+                );
+              expect(draftsOf(yield* Queue.take(received)).store).not.toBe("s1");
+              yield* source.notifyDrafts({ store: "s2", version: 5 });
+              yield* waitForDrafts(received, { store: "s2", version: 5 });
+            }),
+          );
+        }),
+      ).pipe(Effect.provide(pages)),
     );
   });
 

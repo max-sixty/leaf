@@ -47,6 +47,11 @@ echo "queue response lost" >&2
 exit 1
 `;
 
+/** Runs each line it reads as a shell command. */
+const CODEX_TASK = `for await (const line of console)
+  Bun.spawnSync(["/bin/sh", "-c", line], { stdio: ["ignore", "inherit", "inherit"] });
+`;
+
 /** Wait for `read` to answer something, however long that takes. */
 const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
   read.pipe(
@@ -66,8 +71,9 @@ const readOrUndefined = (path: string) =>
 const PLUGIN_DIRS = ["bin", "browser", "packages", "server"];
 
 /**
- * A Codex task that serves a page: a shell named `codex` runs its commands, with this
- * Leaf or, where `ownCopy`, one of its own at `plugin`.
+ * A Codex task that serves a page: a process named `codex` runs its commands, with this
+ * Leaf or, where `ownCopy`, one of its own at `plugin`. The process is a copy of Bun,
+ * since macOS names a linked program after the link's target.
  */
 const codexTask = Effect.fnUntraced(function* (ownCopy = false) {
   const fs = yield* FileSystem.FileSystem;
@@ -79,7 +85,7 @@ const codexTask = Effect.fnUntraced(function* (ownCopy = false) {
   const at = (...parts: ReadonlyArray<string>) => pathService.join(root, ...parts);
   yield* fs.makeDirectory(at("bin"));
   yield* fs.writeFileString(at("bin", "codex"), FAKE_CODEX, { mode: 0o755 });
-  yield* fs.symlink("/bin/sh", at("codex"));
+  yield* fs.copyFile(process.execPath, at("codex"));
 
   const session = `task-${randomHex(8)}`;
   const env = {
@@ -102,7 +108,7 @@ const codexTask = Effect.fnUntraced(function* (ownCopy = false) {
   const codex = Effect.gen(function* () {
     const typed = yield* Queue.unbounded<string>();
     const host = yield* spawner.spawn(
-      ChildProcess.make(at("codex"), [], {
+      ChildProcess.make(at("codex"), ["-e", CODEX_TASK], {
         env,
         stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
         stdout: "pipe",

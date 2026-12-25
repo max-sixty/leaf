@@ -243,11 +243,28 @@ const write = (controls                    , value      ) =>
     return true;
   });
 
+/** A control and the options in it: all that `disabled` can take out of what is sent. */
+const withOptions = (control         ) => [
+  control,
+  ...control.querySelectorAll                                         (
+    "option, optgroup",
+  ),
+];
+
 const copies = (controls                    ) => {
   const form = document.createElement("form");
   const own = controls.map((control) => control.cloneNode(true)           );
-  // One that names its form would not join this one.
-  for (const copy of own) copy.removeAttribute("form");
+  own.forEach((copy, at) => {
+    // One that names its form would not join this one.
+    copy.removeAttribute("form");
+    // A script disables a control or an option as the user goes, which says nothing of what
+    // it starts on.
+    const live = withOptions(controls[at] );
+    withOptions(copy).forEach((part, nth) => {
+      const source = drawnFrom(live[nth] );
+      if (source) part.disabled = "disabled" in source.attrs;
+    });
+  });
   form.append(...own);
   // A field may be named as one of its form's own members, which it then hides.
   window.HTMLFormElement.prototype.reset.call(form);

@@ -11,6 +11,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { sortJsonValue } from "../platform/util";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
 import {
@@ -213,20 +214,6 @@ export const elementMarkup = (
     );
   const files = namedFiles(element).map((path) => resources.get(path)?.digest);
   return sha256Hex([written, ...files].join("\n")).slice(0, 16);
-};
-
-export const sortJsonValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(sortJsonValue);
-  }
-  if (typeof value === "object" && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      out[key] = sortJsonValue((value as Record<string, unknown>)[key]);
-    }
-    return out;
-  }
-  return value;
 };
 
 /**

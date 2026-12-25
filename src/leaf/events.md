@@ -191,11 +191,12 @@ withdrawn event, so the page shows what its remaining events and the revision's 
 say. An action's undo therefore brings back the action before it at the same key
 ("Admission").
 
-A withdrawn message disappears unless a later message still in force replies to it, or a
-task stands on the thread it opened. Then it keeps its place with no words, and its
-`withdrawn` field holds what it said (`events.build_threads`). Either way it is no
-longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
-answer the agent already gave it still settles the inputs before it.
+A withdrawn message disappears unless a task stands on the thread it opened, or a later
+message still in force, other than a progress line, replies to it. Then it keeps its
+place with no words, and its `withdrawn` field holds what it said
+(`events.build_threads`). Either way it is no longer an input: the agent owes it nothing,
+and it and its edits reopen nothing. An answer the agent already gave it still settles the
+inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything

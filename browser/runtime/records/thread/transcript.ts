@@ -136,6 +136,7 @@ import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
+  restSheenOutOfView,
   authoredMessage,
   drawWords,
   editedWords,
@@ -437,7 +438,7 @@ function holdStepRoom(face: HTMLElement) {
 }
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, and holds its room (`holdStepRoom`).
+// already drawn, holds its room (`holdStepRoom`), and rests its sheen out of view.
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -446,11 +447,13 @@ const FaceArrival = Mount.make(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
         letGo: holdStepRoom(face),
+        unwatch: restSheenOutOfView(face),
       })),
-      ({ played, letGo }) =>
+      ({ played, letGo, unwatch }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
+          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );

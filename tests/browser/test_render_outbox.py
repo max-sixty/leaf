@@ -364,7 +364,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
     )
     expect(row.locator(".lf-fp-value")).to_have_text("just now")
     assert label.evaluate("el => el.scrollWidth > el.clientWidth")
-    about = panel_control(page, "inspection")
+    about = panel_control(page, "about")
     assert row.bounding_box()["height"] == about.bounding_box()["height"]
 
 

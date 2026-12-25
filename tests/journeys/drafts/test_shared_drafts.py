@@ -256,7 +256,8 @@ def test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes(
     """The writes the page a reload replaced sent count as the reload's own past the
     server's first answer to the reload. Firefox's routes hold the resend that page
     sends as it goes, which Chromium's don't see, so this orders every write: the write
-    that was out lands, the reload's first write goes over it, and the resend lands before the reload's write of the words typed on arrival."""
+    that was out lands, the reload's first write goes over it, and the resend lands
+    before the reload's write of the words typed on arrival."""
     page = open_page(firefox_browser, serve(LONG_PAGE))
     _, says, reads = _reload_while_writing(page)
     holding(page, says["resent Kept"], 1, "the resend")

@@ -111,10 +111,11 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
+ *  `composing`, `commentable`, `places` and `datums` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. */
+ *  readers. `datums` names the datum each thread stands on, by the thread's id, but for a
+ *  thread on earlier data. */
 
 
 export function readThreads(

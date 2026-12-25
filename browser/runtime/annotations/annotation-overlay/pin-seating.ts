@@ -128,7 +128,8 @@ function partsOf(target: Element) {
 // line.
 // A control the runtime stands over a block from chrome, out of the walk's reach, is one
 // too, at rest as when it shows (records/block-controls.js, `blockControlBoxes`), so no
-// pin stands on Copy.
+// pin stands on Copy. The seat a page gives the Leaf icon (`lf-leaf-icon`) is one as well,
+// since the icon in it is chrome.
 // Every covered box counts as the part its own scrollers show, short of the one that
 // scrolls the pin (`stop`): a pin can take no press from a control nobody can see, as a
 // pane body's options scrolled behind the pane's footer, but a control scrolled with the
@@ -140,7 +141,7 @@ function partsOf(target: Element) {
 // neighbour's box reads as the neighbour's even over its empty padding, as a card's pin
 // in the gap between board columns reads as the next column's card (`seatsBy`). Only
 // the boxes a seat meets are read further, so the walk costs one rect per element.
-const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
+const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}, lf-leaf-icon):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
 
 // Whether a box draws something of its own: a fill, a border, a shadow or a native
 // widget's look, or a `::before` or `::after` that draws one.

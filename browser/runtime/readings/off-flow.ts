@@ -210,12 +210,17 @@ function caretIn(box: Element) {
   return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
 }
 
+// `box` where the window can show all of it, or null.
+const whole = (box: Element) =>
+  box.getBoundingClientRect().height <= shownWindow({ item: box }).height ? box : null;
+
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
- *  caret that is revealed, or the box where the browser keeps its caret to itself: the
- *  browser reveals the one a tap focused, but not one a script did. */
+ *  caret that is revealed. Where the browser keeps the caret to itself it is the box, since
+ *  the browser reveals the one a tap focused but not one a script did, and a box too tall
+ *  to show whole stays where it is, since the caret could be at either end. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -235,7 +240,7 @@ export const revealOnShrink = Layer.effectDiscard(
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
         if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else landTarget(caretIn(box) ?? box, { block: "nearest", sideways: false });
+        else landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
       });
     };
     const stopInputs = onUserInput(() => (turned = null));

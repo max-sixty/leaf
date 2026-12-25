@@ -28,8 +28,9 @@ export const windowHeight = () => {
     width: clientWidth,
   };
   const above = (height * clientWidth) / width;
-  // The layout's sizes come in whole pixels and the visible viewport's don't.
-  return above < clientHeight - 2 ? above : clientHeight;
+  // The layout's sizes come in whole pixels and the visible viewport's don't, so less than
+  // a hundredth of the height is their rounding.
+  return above < clientHeight * 0.99 ? above : clientHeight;
 };
 // The height `box` shows its content in: the page's stops above an on-screen keyboard, so
 // the page scrolls until its foot stands there.

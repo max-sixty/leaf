@@ -2278,7 +2278,8 @@ test(
     const served = await serve(
       leafPage(
         "Roof",
-        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}` +
+          `<textarea id="long" rows="18"></textarea>${words.repeat(12)}`,
       ),
     );
     const page = await openIphoneWithKeyboard(browser, served.url);
@@ -2299,6 +2300,23 @@ test(
     await page.setViewportSize({ width: 874, height: 402 });
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(284));
     await inSight(118);
+
+    // One too tall to show whole stays where the browser put its caret, here its last line.
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
+    await page.setViewportSize({ width: 402, height: 714 });
+    const long = page.locator("#long");
+    await long.evaluate((node) => {
+      scrollBy(0, node.getBoundingClientRect().bottom - 213);
+      (node as HTMLElement).focus({ preventScroll: true });
+    });
+    const foot = async () => {
+      const { y, height } = (await long.boundingBox())!;
+      return Math.round(y + height);
+    };
+    await rendered(page);
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    for (let frame = 0; frame < 3; frame += 1) await rendered(page);
+    expect(await foot()).toBe(213);
   },
 );
 

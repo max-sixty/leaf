@@ -3471,6 +3471,22 @@ for (const sends of [true, false]) {
   });
 }
 
+test("a select whose sent option the author withdraws goes back to its start", async ({
+  page,
+  serve,
+}) => {
+  const source = (none: string) =>
+    leafPage(
+      "Friday",
+      `<h1>Friday</h1><lf-playground id="friday" label="What for Friday?"><form><select name="dish" aria-label="Dish">${none}<option selected>Curry</option></select><button>Save</button></form></lf-playground>`,
+    );
+  const served = await openLive(serve, page, source('<option value="">None</option>'));
+  await page.getByLabel("Dish").selectOption("");
+  await sending(page, "none", () => btn(page, "Save").click());
+  await publish(served, page, 2, source(""), "drops none");
+  await expect(page.getByLabel("Dish")).toHaveValue("Curry");
+});
+
 test("a settled form says nothing is unsent", async ({ page, serve }) => {
   const source = (attrs: string, fields: string) =>
     leafPage(
@@ -3604,7 +3620,7 @@ test("a form sends what the browser would, including fields shadowing form membe
     expect((await lastAction(served)).detail.values).toEqual({
       food: ["fruit"],
       day: null,
-      size: "",
+      size: null,
       porch: "The back door",
     });
   });
@@ -3622,6 +3638,122 @@ test("a form sends what the browser would, including fields shadowing form membe
       requestSubmit: "",
     });
   });
+});
+
+test("a select a page's script disables keeps its value", async ({ page, serve }) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shelf",
+    `<h1>Shelf</h1><lf-playground id="shelf" label="Which shelf?"><form id="shelf-form">
+<label><input type="radio" name="design" value="old"> Old</label>
+<label><input type="radio" name="design" value="new"> New</label>
+<fieldset id="tune"><select name="edge" aria-label="Edge"><option>Square</option><option>Round</option></select></fieldset>
+<button>Build it</button></form></lf-playground>
+<script>
+  const form = document.getElementById("shelf-form");
+  form.addEventListener("change", () => {
+    document.getElementById("tune").disabled = form.elements.design.value === "old";
+  });
+</script>`,
+  );
+  await page.getByLabel("Edge").selectOption("Round");
+  await page.getByRole("radio", { name: "Old" }).click();
+  await expect(page.getByLabel("Edge")).toBeDisabled();
+  await page.getByRole("radio", { name: "New" }).click();
+  await expect(page.getByLabel("Edge")).toBeEnabled();
+  await expect(page.getByLabel("Edge")).toHaveValue("Round");
+  await sending(page, "the shelf", () => btn(page, "Build it").click());
+  expect((await lastAction(served)).detail.values).toEqual({
+    design: "new",
+    edge: "Round",
+  });
+});
+
+test("a preset puts a select back on its disabled prompt", async ({ page, serve }) => {
+  await openDoc(
+    serve,
+    page,
+    "Tile",
+    `<h1>Tile</h1><lf-playground id="tile" label="Which tile?"><form>
+<lf-playground-preset id="undecided" label="Undecided"><lf-playground-setting for="edge" value=""></lf-playground-setting></lf-playground-preset>
+<select name="edge" aria-label="Edge"><option value="" disabled selected>Choose</option><option>Round</option></select>
+<button>Build it</button></form></lf-playground>`,
+  );
+  const preset = btn(page, "Undecided");
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Edge").selectOption("Round");
+  await expect(preset).toHaveAttribute("aria-pressed", "false");
+  await preset.click();
+  await expect(page.getByLabel("Edge")).toHaveValue("");
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const [how, takes] of [
+  ["disables the option", "edge.options[0].disabled = true"],
+  ["empties the list", "edge.replaceChildren()"],
+] as const)
+  test(`a select whose pick a page's script takes away holds none (${how})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Shelf",
+      `<h1>Shelf</h1><lf-playground id="shelf" label="Which shelf?"><form id="shelf-form">
+<label><input type="radio" name="design" value="old"> Old</label>
+<select name="edge" aria-label="Edge"><option>Square</option><option>Round</option></select>
+<button>Build it</button></form></lf-playground>
+<script>
+  const form = document.getElementById("shelf-form");
+  form.addEventListener("change", () => {
+    const { design, edge } = form.elements;
+    if (design.checked) ${takes};
+  });
+</script>`,
+    );
+    await page.getByRole("radio", { name: "Old" }).click();
+    await sending(page, "the shelf", () => btn(page, "Build it").click());
+    expect((await lastAction(served)).detail.values).toEqual({
+      design: "old",
+      edge: null,
+    });
+  });
+
+test("what a page's own button sets is undone in one step", async ({ page, serve }) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Poster",
+    `<h1>Poster</h1><lf-playground id="poster" label="Which poster?"><form>
+<label>Title <input name="title" value="Evening"></label>
+<label>Ink <select name="ink"><option>Red</option><option>Blue</option></select></label>
+<label>Margin <input name="margin" type="range" min="0" max="9" value="3"></label>
+<button>Print it</button></form></lf-playground>
+<button id="own">Use the quartet's</button>
+<script>
+  document.getElementById("own").addEventListener("click", () => {
+    for (const [name, value] of [["title", "Quartet"], ["ink", "Blue"], ["margin", "7"]]) {
+      const field = document.querySelector("#poster form").elements[name];
+      field.value = value;
+      for (const type of ["input", "change"])
+        field.dispatchEvent(new Event(type, { bubbles: true }));
+    }
+  });
+</script>`,
+  );
+  const held = () =>
+    page
+      .locator("#poster form")
+      .evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form)));
+  await page.getByLabel("Title").fill("Dusk");
+  await page.getByLabel("Title").blur();
+  await expect.poll(async () => (await actions(served)).length).toBe(1);
+  await sending(page, "the poster", () => btn(page, "Use the quartet's").click());
+  expect(await held()).toEqual({ title: "Quartet", ink: "Blue", margin: "7" });
+  await undo(page);
+  await expect.poll(held).toEqual({ title: "Dusk", ink: "Red", margin: "3" });
 });
 
 for (const when of ["input", "submit", "neither"] as const) {

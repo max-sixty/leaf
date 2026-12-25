@@ -71,9 +71,9 @@ let press: Press | null = null;
 export const pressing = () => press;
 const held = createStateAtom(false);
 const owed = createStateAtom(false);
-/** Whether a finger has let go and its click is still to come, read through `get`, as
- *  while a tap's `mousedown` moves focus. It holds until the press is over where the
- *  browser owes no click. */
+/** Whether a press's click can still come, read through `get`, as while a tap's
+ *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
+ *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get: AtomRead) => get(owed.atom);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
@@ -216,10 +216,7 @@ function endPress(event: Event, completed: boolean) {
   }
   if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
     overSoon(ended);
-  else {
-    held.set(false);
-    owed.set(event.type !== "click");
-  }
+  else held.set(false);
 }
 
 let started = false;
@@ -297,6 +294,7 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       };
       press = begun;
       held.set(true);
+      owed.set(true);
       const firstEnd = hooks.onBegin(event, path);
       if (firstEnd) begun.ends.push(firstEnd);
       for (const read of pressReaders) {

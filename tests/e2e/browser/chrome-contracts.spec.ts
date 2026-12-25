@@ -39,7 +39,7 @@ import {
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { lineKey, press, solidPng } from "./drafts/helpers.ts";
-import { KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
+import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
@@ -162,6 +162,7 @@ interface ChromeTestWindow extends Window {
   __lfFavicon?: Element | null;
   __lfRoots?: WeakMap<Element, ShadowRoot>;
   __cover?: (height: number) => void;
+  __releaseLate?: boolean;
   __laterRan?: boolean;
   __awaitedDefinition?: boolean;
   pageRuns?: number;
@@ -268,12 +269,6 @@ async function openKeepRootsDraft(page: Page, serve: ServeFixture): Promise<Loca
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, (await serve(LONG_PAGE)).url);
   return pageComment(page);
-}
-
-async function expectDesignMode(page: Page, on = true): Promise<void> {
-  const legend = page.locator(".lf-legend-box");
-  if (on) await expect(legend.first()).toBeAttached();
-  else await expect(legend).toHaveCount(0);
 }
 
 /** Read caret bottom, clip room, and caret/text ink inside a closed `leaf-text` shadow root. */
@@ -2300,14 +2295,15 @@ test(
         };
       });
     expect(await at()).toEqual({ scrollY: stood, clear: true });
+    // A press as the keyboard goes finds the panel where it stands.
+    const reply = page.locator(".lf-fp-field leaf-text");
+    await reply.tap();
+    await expect(reply).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await rendered(page);
     expect(await at()).toEqual({ scrollY: stood, clear: true });
 
     // A tap moves focus to the control before its click, and finds it where it was.
-    const reply = page.locator(".lf-fp-field leaf-text");
-    await reply.tap();
-    await expect(reply).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await rendered(page);
     // By that click the keyboard is going, so what the press opens stands without it.
@@ -2324,7 +2320,54 @@ test(
     );
     await view.locator(".lf-msg-edit").first().tap();
     expect(await atClick).toBe("");
-    await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    const rewrite = view.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+
+    // Save stands where Edit did, so a tap between them keeps it from being the second
+    // of a double tap.
+    await rewrite.tap();
+    await writeField(rewrite, "Is this one wrong?");
+    await rendered(page);
+    await page.evaluate(() => ((window as ChromeTestWindow).__releaseLate = true));
+    await view.locator(".lf-msg-edit-save").tap();
+    await expect(view.locator(".lf-msg-editor")).toHaveCount(0);
+    await expect(view.locator(".lf-msg").first()).toContainText("Is this one wrong?");
+  },
+);
+
+test(
+  "Save takes a tap at a thread's end while the keyboard is up",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const root = appendComment(served, "Which run was that?");
+    for (let turn = 1; turn < 8; turn += 1)
+      served.appendEvent({
+        kind: "reply",
+        author: turn % 2 ? "agent" : "user",
+        parent: root,
+        text: `Turn ${turn} is here.`,
+      });
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const thread = await openPanelThread(page, root);
+    const message = thread.locator(".lf-msg").nth(6);
+    await message.locator(".lf-msg-edit").tap();
+    const rewrite = message.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await rewrite.tap();
+    await writeField(rewrite, "Another run.");
+    await rendered(page);
+    await thread.evaluate((node) => {
+      const view = node.closest(".lf-fp-view")!;
+      view.scrollTop = view.scrollHeight;
+    });
+    await rendered(page);
+    // Focus leaves the words before the click, for no part of the panel, whose thread
+    // stands where it did all the same.
+    await message.locator(".lf-msg-edit-save").tap();
+    await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+    await expect(message).toContainText("Another run.");
   },
 );
 

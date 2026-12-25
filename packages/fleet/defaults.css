@@ -770,6 +770,15 @@ lf-fleet {
     overflow-wrap: anywhere;
   }
 
+  .lf-fleet-pop-standing {
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-1);
+    font: var(--lf-font-small);
+    color: var(--lf-ink-2);
+    overflow-wrap: anywhere;
+  }
+
   .lf-fleet-pop-body {
     flex: 1 1 auto;
     min-block-size: 0;
@@ -825,12 +834,6 @@ lf-fleet {
   .lf-fleet-pop-kind {
     flex: none;
     font: var(--lf-font-fine);
-    color: var(--lf-muted);
-  }
-
-  .lf-fleet-pop-empty {
-    padding: var(--lf-sp-2);
-    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 

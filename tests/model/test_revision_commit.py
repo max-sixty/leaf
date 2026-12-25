@@ -315,3 +315,86 @@ def test_a_reply_that_brings_a_version_serves_each_move_as_its_threads_place(pag
     served = {thread["id"]: thread for thread in shown["thread"]["threads"]}
     assert served[threads[1]]["anchor"] is None
     assert not any("moved" in m for t in served.values() for m in t["msgs"])
+
+
+def _drawn(page_dir, revision=1) -> str:
+    """The user's drawing on the first paragraph, sent from `revision`."""
+    drawing = {
+        "strokes": [[[0, 0], [40, 0]]],
+        "box": [200, 20],
+        "viewport": [1200, 800],
+        "scheme": "light",
+    }
+    return append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": revision,
+            "anchor": {"element": "alpha"},
+            "drawing": drawing,
+        },
+    )["id"]
+
+
+def _save(page_dir, source) -> dict:
+    (page_dir / "index.html").write_text(source)
+    assert activate_source(page_dir).created
+    return read_events(page_dir)[-1]
+
+
+def _drawn_on(page_dir, revision) -> dict | None:
+    state = PageStateService(page_dir, source=LivePage(page_dir)).page_state(revision)
+    [thread] = state["browser"]["views"][str(revision)]["thread"]["threads"]
+    return thread["drawn_on"]
+
+
+def test_a_drawing_ends_with_the_first_version_that_changes_its_element(page_dir):
+    """A version that changes another element, or moves the drawing's whole, leaves the
+    drawing on the page. The first to change its element ends it there and after, and
+    each view names the version it was drawn on wherever it doesn't show it."""
+    _save(page_dir, ORIGINAL.replace("Gamma", "Delta"))
+    (page_dir / "index.html").write_text(ORIGINAL)
+    cmd_stamp(page_dir, "Second")
+    drawing = _drawn(page_dir, 2)
+    alpha = '<p id="alpha">Alpha</p>'
+    moved = ORIGINAL.replace(alpha, "").replace("Gamma</p>", f"Gamma</p>{alpha}")
+    assert "undrawn" not in _save(page_dir, ORIGINAL.replace("Gamma", "Other"))
+    assert "undrawn" not in _save(page_dir, moved)
+    assert _save(page_dir, REVISED)["undrawn"] == [drawing]
+    assert "undrawn" not in _save(page_dir, ORIGINAL)
+    url = f"/revisions/{read_revision(page_dir, 2).name}.html"
+    seen = {"url": url, "version": 1}
+    assert [_drawn_on(page_dir, revision) for revision in range(1, 7)] == [
+        *(seen, None, None),
+        *(None, seen, seen),
+    ]
+
+
+def test_a_reply_that_resolves_a_drawing_ends_it_for_a_reopened_thread(page_dir):
+    _save(page_dir, ORIGINAL)
+    drawing = _drawn(page_dir)
+    (page_dir / "index.html").write_text(REVISED)
+    replied = leaf("thread", "reply", page_dir, drawing, "--text", "Done.", "--resolve")
+    assert replied.exit_code == 0, replied.output
+    [brought] = [event for event in read_events(page_dir) if "undrawn" in event]
+    assert (brought["kind"], brought["undrawn"]) == ("reply", [drawing])
+    state = PageStateService(page_dir, source=LivePage(page_dir)).page_state()
+    [view] = state["browser"]["views"].values()
+    [thread] = view["thread"]["threads"]
+    assert not any("undrawn" in message for message in thread["msgs"])
+
+
+def test_a_drawing_sent_after_its_element_changed_shows_only_where_it_was_drawn(
+    page_dir,
+):
+    """The user draws on one version while the agent's next arrives, and sends it from
+    the one they drew on."""
+    _save(page_dir, ORIGINAL)
+    _save(page_dir, ORIGINAL.replace("Gamma", "Other"))
+    _save(page_dir, REVISED)
+    _drawn(page_dir)
+    assert [bool(_drawn_on(page_dir, revision)) for revision in (1, 2, 3)] == [
+        *(False, False, True)
+    ]
+    assert "undrawn" not in _save(page_dir, ORIGINAL)

@@ -105,8 +105,8 @@ import { reveal } from "../dom/widget-elements.js";
 import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { alreadyShown, runsPast } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
+import { alreadyShown } from "../readings/landing-scroll.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
@@ -126,12 +126,7 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { draftThread, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { surfaceFocusTarget } from "../records/thread/surfaces.js";
 import { deleted, editable, threadKey } from "../state/thread/model.js";
-import {
 
-  landingNode,
-
-
-} from "../dom/arrival-plan.js";
 
 
 import {
@@ -227,13 +222,12 @@ export function createThreadRoutes(
   // Waits on `work`, which interrupting the route the wait stands in stops (the header).
   const waiting =    (work                ) => Effect.promise(() => work);
   // Lands the user on the part `find` gives, brought into view where it `shows`, with
-  // focus on the control in it that `focusIn` names, or on the part. A message too tall
-  // to show whole comes in at its start (`opens`), wherever the view stood.
+  // focus on the control in it that `focusIn` names, or on the part.
   const landOn =                                             (
     find                ,
     {
       shows,
-      opens = false,
+      part = null,
       focusIn = (landed) => landed,
       intent,
     }
@@ -250,14 +244,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
-            scroll: shows
-              ? [
-                  {
-                    at,
-                    block: opens && runsPast(landingNode(at)) ? "start" : "nearest",
-                  },
-                ]
-              : [],
+            scroll: shows ? [partLanding(at, part)] : [],
           }
         );
       },
@@ -422,7 +409,7 @@ export function createThreadRoutes(
             const reached = yield* whileAttached(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
-                opens: part === "message",
+                part,
                 focusIn,
                 intent: arriving,
               }),
@@ -569,7 +556,7 @@ export function createThreadRoutes(
               focus !== false &&
               !(yield* landOn(
                 () => opening.threadFocusTarget(id, { part, page: true }),
-                { shows: scroll, opens: part === "message", focusIn, intent },
+                { shows: scroll, focusIn, intent },
               ))
             )
               return null;

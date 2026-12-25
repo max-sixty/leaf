@@ -25,7 +25,8 @@
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
      keyboard's, the words the box is about (`subject`) come back with it, an element's
-     head clear of a box that stands over it (`room`). A shrink moves
+     head clear of a box that stands over it (`room`): Safari scrolls the page as its
+     keyboard rises, which can carry a whole question off. A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
@@ -67,7 +68,7 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
-import { alreadyShown, landTarget } from "./landing-scroll.js";
+import { alreadyShown, landTarget, runsPast } from "./landing-scroll.js";
 import { carriersOf } from "./scroll-containers.js";
 
 
@@ -106,13 +107,16 @@ function follow(
     if (!floats()) return;
     const about = withSubject ? subject() : null;
     let lands = about && !alreadyShown(about);
-    if (lands) landTarget(about, { block: "nearest", sideways: false });
+    if (lands) {
+      const tall = about instanceof Element && runsPast(about);
+      landTarget(about, { block: tall ? "start" : "nearest", sideways: false });
+    }
     if (about instanceof Element)
       for (const carrier of carriersOf(about)) {
         const clear =
           about.getBoundingClientRect().top - shownWindow({ item: about }).top;
-        if (Math.abs(clear) >= room()) break;
-        moveScrollerBy(carrier, clear - room());
+        if (Math.abs(clear) >= room(about)) break;
+        moveScrollerBy(carrier, clear - room(about));
         lands = true;
       }
     if (lands) return;

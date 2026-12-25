@@ -1879,16 +1879,19 @@ test(
     const page = await browser.newPage(IPHONE_15);
     await page.setViewportSize({ width: 402, height: 714 });
     await page.addInitScript(OVERLAID_KEYBOARD);
-    for (const [id, top] of [
-      ["tall", -6],
-      ["tall", 12],
-      ["tall", 140],
-      ["tall", 600],
-      ["short", 45],
-      ["short", 67],
-      ["boxed", 45],
+    // `reveal` is how far Safari scrolls the page as its keyboard rises, to show a box that
+    // stood beside the question's foot.
+    for (const [id, top, reveal] of [
+      ["tall", -6, 0],
+      ["tall", 12, 0],
+      ["tall", 76, 413],
+      ["tall", 140, 0],
+      ["tall", 600, 0],
+      ["short", 45, 0],
+      ["short", 67, 0],
+      ["boxed", 45, 0],
     ] as const) {
-      await test.step(`${id} at ${top}`, async () => {
+      await test.step(`${id} at ${top}, revealed by ${reveal}`, async () => {
         const question = page.locator(`#${id}`);
         const head = question.getByRole("heading");
         await openPage(page, served.url);
@@ -1900,7 +1903,10 @@ test(
         await question.getByRole("button", { name: /^Comment/ }).tap();
         const field = page.locator(".lf-anchored-comment-box leaf-text");
         await expect(field).toBeFocused();
-        await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+        await page.evaluate((by) => {
+          scrollBy(0, by);
+          (window as ChromeTestWindow).__cover!(330);
+        }, reveal);
         await expect
           .poll(async () => {
             const box = (await field.boundingBox())!;

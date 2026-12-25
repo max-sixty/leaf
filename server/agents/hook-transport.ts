@@ -610,6 +610,9 @@ export class HookTransport extends Context.Service<
                 ...(reason !== undefined ? { reason } : {}),
                 ...(omitted.length > 0 ? { omittedPages: omitted } : {}),
               },
+              // The input is already marked as handed over, so a hook stopped while it
+              // waited for the trace would lose it.
+              { wait: false },
             ),
           );
           return message;

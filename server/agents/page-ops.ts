@@ -639,11 +639,12 @@ export const eventClauses = (
 export const notePages = Effect.fn("pageOps.notePages")(function* (
   pageDirs: ReadonlyArray<string>,
   entry: Readonly<Record<string, unknown>>,
+  options?: { readonly wait?: boolean },
 ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
   if (pageDirs.length === 0) return;
   const stamped = { observation: randomHex(16), ...entry };
   for (const dir of pageDirs) {
-    yield* noteObservation(dir, stamped);
+    yield* noteObservation(dir, stamped, options);
   }
 });
 

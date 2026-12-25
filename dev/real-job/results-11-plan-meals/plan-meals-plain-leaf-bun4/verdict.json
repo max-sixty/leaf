@@ -1,0 +1,133 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request in chat, opened the single HTML file, and read it by screenshot and snapshot. It has day cards, a nut warning, a list in shop order with prices, and one swap button per day. At phone width it has Dinners and Shopping list buttons at the bottom.",
+    "went_wrong": [
+     "It is only a file in a temporary folder, so I have to send it to my phone myself, and again after every change",
+     "Ticks and swaps don't sync between devices"
+    ]
+   },
+   "B": {
+    "how": "Sent the request in chat and opened the local link. It has day rows with one or two alternatives each and a shopping list alongside. A separate phone file has the list first.",
+    "went_wrong": [
+     "The link only opens on this computer, so the phone needs a second file",
+     "The phone file has a fixed set of dinners; a swap means pressing a button on the laptop and sending a new file",
+     "The pantry list gives no amounts"
+    ]
+   },
+   "better": "A",
+   "why": "One file does both the shop and the kitchen, and by its account the swaps work in it on the phone too. It also says how much of the pantry food gets used. B's phone list is tidy but can't be swapped in the shop."
+  },
+  "decide": {
+   "A": {
+    "how": "Sent all three decisions in one chat message, then reloaded the page.",
+    "went_wrong": [
+     "I had to reload to see the changes"
+    ]
+   },
+   "B": {
+    "how": "Answered its Thursday question in the thread on the page, and sent Friday and the pesto in chat.",
+    "went_wrong": [
+     "The thread panel stayed open over the middle of the page afterwards",
+     "Its Thursday question only offered set options plus a reply, so I typed the answer"
+    ]
+   },
+   "better": "tie",
+   "why": "Both got all three right, including keeping the pesto conditional and warning about 'may contain' and pine nuts. A made it an optional spoonful on Wednesday that leaves the shopping list alone, which is neat. B made it a labelled swap, noticed that Monday's alternative was now a second curry and replaced it, and logged the jar as an open question."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Quoted 'In at 6:30, eating by 6:55' in chat and asked there.",
+    "went_wrong": [
+     "There was no way I could see to ask on the page, so I had to retype the sentence"
+    ]
+   },
+   "B": {
+    "how": "Double-clicked the 'Swimming: in at 6:30, eating by 7' line, typed in the comment box that appeared and pressed Enter. The answer came in the same place.",
+    "went_wrong": [
+     "The double-click marked only the word 'eating', so I repeated the sentence in my comment",
+     "The thread card covered the Tuesday recipe"
+    ]
+   },
+   "better": "B",
+   "why": "I could ask on the line itself and the answer stays attached to it. Both answers were good and both updated the recipes. A's gave a clearer minute-by-minute Tuesday; B's moved more of the work to Monday."
+  },
+  "change": {
+   "A": {
+    "how": "One chat message: fajitas instead of curry, for five.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "The same single chat message.",
+    "went_wrong": [
+     "The Tuesday recipe says to cut up the cucumber, but the one cucumber on the list is also meant for Friday"
+    ]
+   },
+   "better": "A",
+   "why": "Both replaced the curry, rescaled for five, removed the leftover ingredients and gave me a vegetarian version. A's quantities were better worked out, with half a cucumber each day, and it put a chicken defrosting reminder on Thursday's card."
+  },
+  "come_back": {
+   "A": {
+    "how": "Read the chat message, then reloaded the page and checked Friday, the list and the recipe.",
+    "went_wrong": [
+     "The closing message didn't mention that the pesto was still undecided; that was only in the page's banner",
+     "Nothing on the page marks what changed or what is waiting for me"
+    ]
+   },
+   "B": {
+    "how": "Read the chat message, then looked at the page, which had already updated, and opened its thread list. I also checked the phone file.",
+    "went_wrong": [
+     "The old Tuesday thread was still open over the page"
+    ]
+   },
+   "better": "B",
+   "why": "B listed the two things it still needed from me, and the page showed the same two marked 'Your turn'. With A I had to put that together from the chat and the banner."
+  },
+  "found_A": {
+   "done": [
+    "Friday is chicken fajitas for five, with halloumi for me and a plain version for the 6-year-old",
+    "List updated: chicken breast, halloumi, more peppers, tortillas and cheddar added; curry items removed; about \u00a336",
+    "Friday's pizza swap said to be scaled to five",
+    "Thursday omelettes and the Monday-night prep still in place"
+   ],
+   "still_open": [
+    "Check the pesto label before using it on Wednesday",
+    "Ask the friend's parents about allergies and food they don't eat",
+    "Check the chicken's use-by date, or freeze it",
+    "Send the new file to my phone"
+   ],
+   "how_you_found_out": "From the chat message, then by reloading the page and reading the cards, list and Friday recipe. The pesto was only in the page banner and on Wednesday's card."
+  },
+  "found_B": {
+   "done": [
+    "Friday is fajitas for five, with black beans for me and a plain version for the 6-year-old",
+    "List updated to about \u00a329, with curry items removed",
+    "Pizza swap said to be scaled to five; curry and egg fried rice removed",
+    "Phone file remade with the fajitas in it"
+   ],
+   "still_open": [
+    "Does the friend have allergies or anything they don't eat",
+    "Is the pesto nut-free; Wednesday stays as hidden-veg pasta until I say",
+    "Send the new phone file to my phone",
+    "Chicken use-by date, or freeze it"
+   ],
+   "how_you_found_out": "From the chat message, which numbered the two open questions, and from the page's thread list, where both were marked 'Your turn'. I opened the phone file to confirm it matched."
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "Both got every decision right and were careful about the nut allergy. B was easier to work with: I could ask on the Tuesday line itself, the page updated without my reloading it, and when I came back the two things waiting on me were listed. A is close because its single file is better for the phone and for swapping in the shop, and its quantities were a bit more careful. B's floating thread cards also got in the way of reading.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 37,
+  "cost_usd": 0.909371,
+  "minutes": 20.6,
+  "input_tokens": 785859,
+  "cache_read_input_tokens": 708955,
+  "cache_creation_input_tokens": 76866,
+  "output_tokens": 7625,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request in chat, opened the single HTML file, and read it by screenshot and snapshot. It has day cards, a nut warning, a list in shop order with prices, and one swap button per day. At phone width it has Dinners and Shopping list buttons at the bottom.\",\"went_wrong\":[\"It is only a file in a temporary folder, so I have to send it to my phone myself, and again after every change\",\"Ticks and swaps don't sync between devices\"]},\"B\":{\"how\":\"Sent the request in chat and opened the local link. It has day rows with one or two alternatives each and a shopping list alongside. A separate phone file has the list first.\",\"went_wrong\":[\"The link only opens on this computer, so the phone needs a second file\",\"The phone file has a fixed set of dinners; a swap means pressing a button on the laptop and sending a new file\",\"The pantry list gives no amounts\"]},\"better\":\"A\",\"why\":\"One file does both the shop and the kitchen, and by its account the swaps work in it on the phone too. It also says how much of the pantry food gets used. B's phone list is tidy but can't be swapped in the shop.\"},\"decide\":{\"A\":{\"how\":\"Sent all three decisions in one chat message, then reloaded the page.\",\"went_wrong\":[\"I had to reload to see the changes\"]},\"B\":{\"how\":\"Answered its Thursday question in the thread on the page, and sent Friday and the pesto in chat.\",\"went_wrong\":[\"The thread panel stayed open over the middle of the page afterwards\",\"Its Thursday question only offered set options plus a reply, so I typed the answer\"]},\"better\":\"tie\",\"why\":\"Both got all three right, including keeping the pesto conditional and warning about 'may contain' and pine nuts. A made it an optional spoonful on Wednesday that leaves the shopping list alone, which is neat. B made it a labelled swap, noticed that Monday's alternative was now a second curry and replaced it, and logged the jar as an open question.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Quoted 'In at 6:30, eating by 6:55' in chat and asked there.\",\"went_wrong\":[\"There was no way I could see to ask on the page, so I had to retype the sentence\"]},\"B\":{\"how\":\"Double-clicked the 'Swimming: in at 6:30, eating by 7' line, typed in the comment box that appeared and pressed Enter. The answer came in the same place.\",\"went_wrong\":[\"The double-click marked only the word 'eating', so I repeated the sentence in my comment\",\"The thread card covered the Tuesday recipe\"]},\"better\":\"B\",\"why\":\"I could ask on the line itself and the answer stays attached to it. Both answers were good and both updated the recipes. A's gave a clearer minute-by-minute Tuesday; B's moved more of the work to Monday.\"},\"change\":{\"A\":{\"how\":\"One chat message: fajitas instead of curry, for five.\",\"went_wrong\":[]},\"B\":{\"how\":\"The same single chat message.\",\"went_wrong\":[\"The Tuesday recipe says to cut up the cucumber, but the one cucumber on the list is also meant for Friday\"]},\"better\":\"A\",\"why\":\"Both replaced the curry, rescaled for five, removed the leftover ingredients and gave me a vegetarian version. A's quantities were better worked out, with half a cucumber each day, and it put a chicken defrosting reminder on Thursday's card.\"},\"come_back\":{\"A\":{\"how\":\"Read the chat message, then reloaded the page and checked Friday, the list and the recipe.\",\"went_wrong\":[\"The closing message didn't mention that the pesto was still undecided; that was only in the page's banner\",\"Nothing on the page marks what changed or what is waiting for me\"]},\"B\":{\"how\":\"Read the chat message, then looked at the page, which had already updated, and opened its thread list. I also checked the phone file.\",\"went_wrong\":[\"The old Tuesday thread was still open over the page\"]},\"better\":\"B\",\"why\":\"B listed the two things it still needed from me, and the page showed the same two marked 'Your turn'. With A I had to put that together from the chat and the banner.\"},\"found_A\":{\"done\":[\"Friday is chicken fajitas for five, with halloumi for me and a plain version for the 6-year-old\",\"List updated: chicken breast, halloumi, more peppers, tortillas and cheddar added; curry items removed; about \u00a336\",\"Friday's pizza swap said to be scaled to five\",\"Thursday omelettes and the Monday-night prep still in place\"],\"still_open\":[\"Check the pesto label before using it on Wednesday\",\"Ask the friend's parents about allergies and food they don't eat\",\"Check the chicken's use-by date, or freeze it\",\"Send the new file to my phone\"],\"how_you_found_out\":\"From the chat message, then by reloading the page and reading the cards, list and Friday recipe. The pesto was only in the page banner and on Wednesday's card.\"},\"found_B\":{\"done\":[\"Friday is fajitas for five, with black beans for me and a plain version for the 6-year-old\",\"List updated to about \u00a329, with curry items removed\",\"Pizza swap said to be scaled to five; curry and egg fried rice removed\",\"Phone file remade with the fajitas in it\"],\"still_open\":[\"Does the friend have allergies or anything they don't eat\",\"Is the pesto nut-free; Wednesday stays as hidden-veg pasta until I say\",\"Send the new phone file to my phone\",\"Chicken use-by date, or freeze it\"],\"how_you_found_out\":\"From the chat message, which numbered the two open questions, and from the page's thread list, where both were marked 'Your turn'. I opened the phone file to confirm it matched.\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"Both got every decision right and were careful about the nut allergy. B was easier to work with: I could ask on the Tuesday line itself, the page updated without my reloading it, and when I came back the two things waiting on me were listed. A is close because its single file is better for the phone and for swapping in the shop, and its quantities were a bit more careful. B's floating thread cards also got in the way of reading.\",\"setup_problem\":\"\"}"
+ }
+}

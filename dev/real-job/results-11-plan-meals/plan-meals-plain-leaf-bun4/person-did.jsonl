@@ -1,0 +1,82 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798162996.702557, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798162999.8456202, "code": 0, "seconds": 181.0}
+{"label": "A", "tool": "browser", "args": ["goto", "file://~/A/work/dinners.html"], "at": 1798163184.7384086, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798163185.347038, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163185.9061341, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798163186.379444, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["click", "e41"], "at": 1798163188.8587255, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798163189.9939437, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot", "e40"], "at": 1798163190.5409806, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "400", "400"], "at": 1798163191.012201, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798163191.5767841, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798163192.1486056, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "chat", "args": ["Looks good. Three things: 1) Friday, can we have a mild vegetable curry with rice instead, same for everyone. 2) Thursday he'll do omelettes with peas, he can manage that. 3) The pesto: yes use it one night, but only if the label turns out to have no cashews or any other nut in it. I haven't looked at the jar and won't until tonight so I can't tell you which yet."], "at": 1798163196.0135193, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798163198.8550813, "code": 0, "seconds": 56.1}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798163254.9612072, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/a4.png"], "at": 1798163255.4184096, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163256.0092502, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": ["On Tuesday it says \"In at 6:30, eating by 6:55\". Could any of that be done on Monday night, so there's less to do on Tuesday?"], "at": 1798163259.8893108, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798163262.3334486, "code": 0, "seconds": 16.4}
+{"label": "A", "tool": "chat", "args": ["Changed my mind on Friday, sorry. Not curry after all: fajitas, and for five people, the 9 year old is having a friend over. I'm off out now, back later."], "at": 1798163281.627527, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "away", "args": [], "at": 1798163284.0584612, "code": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798163524.279007, "code": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798163524.3083782, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/a5.png"], "at": 1798163524.7704058, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798163525.4316587, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798163528.714509, "code": 0, "seconds": 3.2}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163531.9475005, "code": 0, "seconds": 266.2}
+{"label": "A", "tool": "browser", "args": ["click", "f2e92"], "at": 1798163798.2259312, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["snapshot", "f2e91"], "at": 1798163799.1946812, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click", "f2e41"], "at": 1798163799.7203972, "code": 1, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot", "f2e40"], "at": 1798163800.1891112, "code": 1, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:33577/…/?t=…"], "at": 1798163803.3215995, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798163804.6765194, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/b1f.png"], "at": 1798163805.5234008, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163806.3510704, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["click", "e286"], "at": 1798163809.8245313, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798163811.4062357, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163811.9204142, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "e296"], "at": 1798163814.4666293, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798163816.2909665, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163816.80879, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "e374"], "at": 1798163821.6884236, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["type", "He'll do omelettes with peas, he can manage that."], "at": 1798163823.1428475, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798163823.942493, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798163824.4257832, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798163827.9830978, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["Answered Thursday on the page. Two more: Friday, can we have a mild vegetable curry with rice instead, same for everyone. And the pesto: yes use it one night, but only if the label turns out to have no cashews or any other nut in it. I haven't looked at the jar and won't until tonight so can't tell you which yet."], "at": 1798163828.4558797, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163831.0888608, "code": 0, "seconds": 71.3}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798163902.3896456, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/b6f.png"], "at": 1798163902.8153057, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163903.4320216, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "f1e290"], "at": 1798163907.1259117, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["click", "f1e57"], "at": 1798163908.778256, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["dblclick", "f1e41"], "at": 1798163910.283892, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798163911.783043, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163912.2316175, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "browser", "args": ["click", "f1e392"], "at": 1798163916.3446043, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["type", "Tuesday: in at 6:30, eating by 7. Could any of this be done on Monday night, so there's less to do on Tuesday?"], "at": 1798163917.7890444, "code": 0, "seconds": 1.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798163918.8710806, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798163919.2989752, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163924.134325, "code": 0, "seconds": 20.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798163944.9793253, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163945.5243876, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": ["Changed my mind on Friday, sorry. Not curry after all: fajitas, and for five people, the 9 year old is having a friend over. I'm off out now, back later."], "at": 1798163948.8808224, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "away", "args": [], "at": 1798163951.617514, "code": 0, "seconds": 240.2}
+{"label": "B", "tool": "chat", "args": [], "at": 1798164191.8861697, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b10.png"], "at": 1798164191.9158225, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798164192.382493, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["click", "f2e300"], "at": 1798164196.78462, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["click", "f2e342"], "at": 1798164198.3600645, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b11.png"], "at": 1798164199.928257, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["click", "f2e152"], "at": 1798164200.5925958, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["snapshot", "f2e151"], "at": 1798164202.1545796, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["goto", "file://~/B/work/dinners-phone.html"], "at": 1798164202.5573251, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["resize", "390", "844"], "at": 1798164203.0724275, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b12.png"], "at": 1798164203.4899309, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798164203.929175, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["resize", "1280", "800"], "at": 1798164204.3414097, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["resize", "390", "844"], "at": 1798164204.736493, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798164205.1550763, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798164205.546143, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["resize", "1280", "800"], "at": 1798164206.009638, "code": 0, "seconds": 0.4}

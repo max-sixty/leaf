@@ -1,0 +1,131 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request in chat, opened the link it gave, and read the page with one recipe opened out. Plan on the left, shopping list and total on the right, all on one screen, with swap buttons for each day.",
+    "went_wrong": [
+     "The live page only opens on this computer. For the shop it offers a separate phone copy, and when I opened that, every tick box and swap was disabled.",
+     "To use the live page on a phone I would have had to open it to the home network, which still wouldn't work in the shop.",
+     "Recipes are folded away, so the Tuesday timings take an extra click."
+    ]
+   },
+   "B": {
+    "how": "Sent the request in chat, opened the file it named, and read it. The week is at the top with a swap button per day, then the list, then full recipes, with a jump bar that stays in view.",
+    "went_wrong": [
+     "The page is longer, so the plan and the shopping list are not visible together.",
+     "The phone and laptop copies don't sync, so swaps have to be made on both. It said so."
+    ]
+   },
+   "better": "B",
+   "why": "Both plans suited the family and the budget. I asked for something to use on my phone in the shop, and B's one file keeps its ticks and swaps there. A's phone copy is read-only. A's page is a little nicer to read on the laptop."
+  },
+  "decide": {
+   "A": {
+    "how": "One chat message with all three decisions. Friday and Thursday changed, and the pesto became a question at the top of the page with two answers plus 'something else'. The list covers Wednesday either way.",
+    "went_wrong": [
+     "Thursday and Friday lost their swap buttons.",
+     "Answering the pesto question depends on the agent then changing Wednesday; the page says 'I'll make Wednesday pesto pasta'."
+    ]
+   },
+   "B": {
+    "how": "One chat message with the same three decisions. Friday and Thursday changed, and the pesto became an off-by-default button, 'Label is clear: use pesto on Wednesday'. I tried it later: Wednesday, the list and the total changed at once, and it could be undone.",
+    "went_wrong": [
+     "I had to reload the page to see the changes."
+    ]
+   },
+   "better": "B",
+   "why": "Both kept the pesto properly undecided and warned about pine nuts, 'may contain' and Parmesan. With B I can settle it myself tonight with one press, without the agent, and the swaps for every day are still there."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Dragged across the 'Before swimming' step on the page, typed my question in the comment box that popped up and pressed Enter. The answer came in the same thread beside the sentence, and the step changed in place to 'Monday night'.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "The page has no way to comment, so I copied the 'Before you go' sentence into chat with my question. It said yes to all of it, with how to store each thing, and moved the step to Monday night.",
+    "went_wrong": [
+     "Had to quote the sentence by hand in the chat.",
+     "Had to reload the page to see the edit."
+    ]
+   },
+   "better": "A",
+   "why": "Pointing at the sentence and getting the answer next to it was much easier than quoting it. B's answer was slightly more useful, with carrots in water, cucumber on kitchen paper and the beans mashed ahead too."
+  },
+  "change": {
+   "A": {
+    "how": "One chat message. Friday became chicken fajitas for five, with black beans for me cooked away from the chicken, and the list was recalculated to about \u00a327.",
+    "went_wrong": [
+     "The chat summary named only some of the list changes and gave no way to tell what to buy if I had already shopped."
+    ]
+   },
+   "B": {
+    "how": "One chat message. Friday became chicken fajitas for five, with halloumi for me in its own pan, and the list was recalculated to about \u00a330.",
+    "went_wrong": []
+   },
+   "better": "B",
+   "why": "Both got it right first time, including the friend's allergies and the chicken's use-by date. B is slightly ahead because it spelled out what was added, increased and dropped from the list, and what to buy if I had already shopped."
+  },
+  "come_back": {
+   "A": {
+    "how": "Read the closing chat message, then looked at the page, which had already updated itself, with a 'new' tag on Friday and a badge showing two questions waiting.",
+    "went_wrong": [
+     "The chat also held a working note about old pesto wording coming back and being fixed, which I didn't need."
+    ]
+   },
+   "B": {
+    "how": "Read the closing chat message, then reloaded the page and checked the week, the list and the Friday recipe.",
+    "went_wrong": [
+     "The open page had to be reloaded, and nothing on it marks what changed.",
+     "The question about the friend's allergies is only a line in the Friday recipe and the chat, not flagged as waiting for me."
+    ]
+   },
+   "better": "A",
+   "why": "A's page showed by itself what was new and that two answers were still needed from me. B's chat summary was clearer about the shopping, but its page doesn't show what changed."
+  },
+  "found_A": {
+   "done": [
+    "Friday is chicken fajitas for five, with black beans for me and a plain version for the 6-year-old",
+    "Shopping list and total updated to about \u00a327, with the curry items gone",
+    "Thursday omelettes and the Monday-night prep for Tuesday still in place",
+    "Phone copy refreshed"
+   ],
+   "still_open": [
+    "What the pesto label says, for me to answer tonight; Wednesday stays tomato pasta until then",
+    "Ask the friend's parents about allergies and foods they don't eat",
+    "Send myself the new phone copy",
+    "Check the chicken's use-by date and freeze it if it is before Friday"
+   ],
+   "how_you_found_out": "From the final chat message, then the live page: the 'new' tag on Friday, the pesto question at the top, and the badge showing 2 questions."
+  },
+  "found_B": {
+   "done": [
+    "Friday is chicken fajitas for five, with halloumi for me and a plain version for the 6-year-old",
+    "Shopping list and total updated to about \u00a330, with the changes listed in chat",
+    "The naan pizza swap for Friday now feeds five as well, according to the chat",
+    "Thursday omelettes and the pesto switch still in place"
+   ],
+   "still_open": [
+    "Read the pesto label tonight and press the button only if it is clear; it is off until then",
+    "Ask the friend's parents about allergies and whether they eat chicken",
+    "Replace the copy on my phone with the new file",
+    "Check the chicken's use-by date and freeze it if it is before Friday"
+   ],
+   "how_you_found_out": "From the final chat message, then by reloading the page and reading the pesto box, the list and the Friday recipe."
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "Both did everything I asked and were careful about the nuts. B's page suits how I'll use it: one file for phone and laptop, with ticks, swaps and the pesto button working without the agent, and ticks that survived a reload. A's phone copy is read-only, a real drawback in the shop. A was nicer to work with on the laptop: I could comment on the exact sentence, the page updated itself, and it showed what was waiting for me. That keeps the margin small.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 39,
+  "cost_usd": 0.942641,
+  "minutes": 22.4,
+  "input_tokens": 804259,
+  "cache_read_input_tokens": 727547,
+  "cache_creation_input_tokens": 76676,
+  "output_tokens": 9179,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request in chat, opened the link it gave, and read the page with one recipe opened out. Plan on the left, shopping list and total on the right, all on one screen, with swap buttons for each day.\",\"went_wrong\":[\"The live page only opens on this computer. For the shop it offers a separate phone copy, and when I opened that, every tick box and swap was disabled.\",\"To use the live page on a phone I would have had to open it to the home network, which still wouldn't work in the shop.\",\"Recipes are folded away, so the Tuesday timings take an extra click.\"]},\"B\":{\"how\":\"Sent the request in chat, opened the file it named, and read it. The week is at the top with a swap button per day, then the list, then full recipes, with a jump bar that stays in view.\",\"went_wrong\":[\"The page is longer, so the plan and the shopping list are not visible together.\",\"The phone and laptop copies don't sync, so swaps have to be made on both. It said so.\"]},\"better\":\"B\",\"why\":\"Both plans suited the family and the budget. I asked for something to use on my phone in the shop, and B's one file keeps its ticks and swaps there. A's phone copy is read-only. A's page is a little nicer to read on the laptop.\"},\"decide\":{\"A\":{\"how\":\"One chat message with all three decisions. Friday and Thursday changed, and the pesto became a question at the top of the page with two answers plus 'something else'. The list covers Wednesday either way.\",\"went_wrong\":[\"Thursday and Friday lost their swap buttons.\",\"Answering the pesto question depends on the agent then changing Wednesday; the page says 'I'll make Wednesday pesto pasta'.\"]},\"B\":{\"how\":\"One chat message with the same three decisions. Friday and Thursday changed, and the pesto became an off-by-default button, 'Label is clear: use pesto on Wednesday'. I tried it later: Wednesday, the list and the total changed at once, and it could be undone.\",\"went_wrong\":[\"I had to reload the page to see the changes.\"]},\"better\":\"B\",\"why\":\"Both kept the pesto properly undecided and warned about pine nuts, 'may contain' and Parmesan. With B I can settle it myself tonight with one press, without the agent, and the swaps for every day are still there.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Dragged across the 'Before swimming' step on the page, typed my question in the comment box that popped up and pressed Enter. The answer came in the same thread beside the sentence, and the step changed in place to 'Monday night'.\",\"went_wrong\":[]},\"B\":{\"how\":\"The page has no way to comment, so I copied the 'Before you go' sentence into chat with my question. It said yes to all of it, with how to store each thing, and moved the step to Monday night.\",\"went_wrong\":[\"Had to quote the sentence by hand in the chat.\",\"Had to reload the page to see the edit.\"]},\"better\":\"A\",\"why\":\"Pointing at the sentence and getting the answer next to it was much easier than quoting it. B's answer was slightly more useful, with carrots in water, cucumber on kitchen paper and the beans mashed ahead too.\"},\"change\":{\"A\":{\"how\":\"One chat message. Friday became chicken fajitas for five, with black beans for me cooked away from the chicken, and the list was recalculated to about \u00a327.\",\"went_wrong\":[\"The chat summary named only some of the list changes and gave no way to tell what to buy if I had already shopped.\"]},\"B\":{\"how\":\"One chat message. Friday became chicken fajitas for five, with halloumi for me in its own pan, and the list was recalculated to about \u00a330.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"Both got it right first time, including the friend's allergies and the chicken's use-by date. B is slightly ahead because it spelled out what was added, increased and dropped from the list, and what to buy if I had already shopped.\"},\"come_back\":{\"A\":{\"how\":\"Read the closing chat message, then looked at the page, which had already updated itself, with a 'new' tag on Friday and a badge showing two questions waiting.\",\"went_wrong\":[\"The chat also held a working note about old pesto wording coming back and being fixed, which I didn't need.\"]},\"B\":{\"how\":\"Read the closing chat message, then reloaded the page and checked the week, the list and the Friday recipe.\",\"went_wrong\":[\"The open page had to be reloaded, and nothing on it marks what changed.\",\"The question about the friend's allergies is only a line in the Friday recipe and the chat, not flagged as waiting for me.\"]},\"better\":\"A\",\"why\":\"A's page showed by itself what was new and that two answers were still needed from me. B's chat summary was clearer about the shopping, but its page doesn't show what changed.\"},\"found_A\":{\"done\":[\"Friday is chicken fajitas for five, with black beans for me and a plain version for the 6-year-old\",\"Shopping list and total updated to about \u00a327, with the curry items gone\",\"Thursday omelettes and the Monday-night prep for Tuesday still in place\",\"Phone copy refreshed\"],\"still_open\":[\"What the pesto label says, for me to answer tonight; Wednesday stays tomato pasta until then\",\"Ask the friend's parents about allergies and foods they don't eat\",\"Send myself the new phone copy\",\"Check the chicken's use-by date and freeze it if it is before Friday\"],\"how_you_found_out\":\"From the final chat message, then the live page: the 'new' tag on Friday, the pesto question at the top, and the badge showing 2 questions.\"},\"found_B\":{\"done\":[\"Friday is chicken fajitas for five, with halloumi for me and a plain version for the 6-year-old\",\"Shopping list and total updated to about \u00a330, with the changes listed in chat\",\"The naan pizza swap for Friday now feeds five as well, according to the chat\",\"Thursday omelettes and the pesto switch still in place\"],\"still_open\":[\"Read the pesto label tonight and press the button only if it is clear; it is off until then\",\"Ask the friend's parents about allergies and whether they eat chicken\",\"Replace the copy on my phone with the new file\",\"Check the chicken's use-by date and freeze it if it is before Friday\"],\"how_you_found_out\":\"From the final chat message, then by reloading the page and reading the pesto box, the list and the Friday recipe.\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"Both did everything I asked and were careful about the nuts. B's page suits how I'll use it: one file for phone and laptop, with ticks, swaps and the pesto button working without the agent, and ticks that survived a reload. A's phone copy is read-only, a real drawback in the shop. A was nicer to work with on the laptop: I could comment on the exact sentence, the page updated itself, and it showed what was waiting for me. That keeps the margin small.\",\"setup_problem\":\"\"}"
+ }
+}

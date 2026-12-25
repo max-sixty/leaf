@@ -19,6 +19,7 @@ import {
   Queue,
   Ref,
   Scope,
+  Semaphore,
   Stream,
 } from "effect";
 import type {
@@ -322,6 +323,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const heldRef = yield* Ref.make<HeldActivation | null>(null);
   const tailStore = yield* makeTailStore();
   const pageChangeBus = yield* PubSub.sliding<void>(1);
+  const dataTurn = yield* Semaphore.make(1);
 
   // Shared single-reading SSE broadcaster (zero disk I/O while `newsSubs === 0`).
   const newsBus = yield* PubSub.sliding<NewsPushEvent>(8);
@@ -725,10 +727,16 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
               : (yield* runtime.executing(base.activeLoaded.artifact, canonicalDir))
                   .registry
             : EMPTY_COMPOSED_REGISTRY;
-        const data = yield* readData(canonicalDir, activeRegistry);
-        const filesMap = yield* grantedFiles(canonicalDir);
-        // Wall-clock epoch seconds so browser freshness checks advance monotonically.
-        const taken = (yield* Clock.currentTimeMillis) / 1000;
+        // A tab orders its data by `taken` (`acceptData`), so readings of it take turns.
+        const { data, filesMap, taken } = yield* dataTurn.withPermits(1)(
+          Effect.gen(function* () {
+            return {
+              data: yield* readData(canonicalDir, activeRegistry),
+              filesMap: yield* grantedFiles(canonicalDir),
+              taken: (yield* Clock.currentTimeMillis) / 1000,
+            };
+          }),
+        );
 
         const reading = buildServedReading({
           now: base.now,

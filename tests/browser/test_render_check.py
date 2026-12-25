@@ -133,7 +133,7 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
-    or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
+    or tuning-host control bar (its form, a preset, split radio cards,
     or stage toggles inside a tuning host) whose controls shift its bar, resize the
     pressed control in either direction, move sibling candidate radios, or move sibling
     controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
@@ -282,18 +282,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="pg-summary" style="block-size: 30px">Summary</div>
         <div id="pg-row-1" style="block-size: 32px">Row 1</div>
       </div>
-      <lf-playground-output>Apply <output for="policy"></output>.</lf-playground-output>
+      <output name="summary">Apply <output for="policy"></output>.</output>
     </lf-playground>
   </lf-group>
   <lf-group id="preset-pg-group" label="Pick a preset">
     <lf-playground id="preset-pg" controls="top">
       <form id="preset-aside">
-      <lf-playground-preset id="preset-base" label="Base">
-        <lf-playground-setting for="scale" value="1"></lf-playground-setting>
-      </lf-playground-preset>
-      <lf-playground-preset id="preset-tall" label="Tall">
-        <lf-playground-setting for="scale" value="3"></lf-playground-setting>
-      </lf-playground-preset>
+      <button id="preset-base" commandfor="preset-pg" command="--set" value="scale=1">Base</button>
+      <button id="preset-tall" commandfor="preset-pg" command="--set" value="scale=3">Tall</button>
 
         <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
       <button>Use preset</button></form>
@@ -301,7 +297,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="preset-summary" style="block-size: 20px">Base summary</div>
         <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
       </div>
-      <lf-playground-output>Use scale <output for="scale"></output>.</lf-playground-output>
+      <output name="summary">Use scale <output for="scale"></output>.</output>
     </lf-playground>
   </lf-group>
   <lf-group id="steady-pg-group" label="Pick a steady mode">
@@ -317,7 +313,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
         <div id="steady-row" style="block-size: 32px">Steady row</div>
       </div>
-      <lf-playground-output>Apply <output for="mode"></output>.</lf-playground-output>
+      <output name="summary">Apply <output for="mode"></output>.</output>
     </lf-playground>
   </lf-group>
 </section>
@@ -573,7 +569,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
         "<fieldset> in <form id=shifting-aside>",
-        "<lf-playground-preset id=preset-tall>",
+        "<form id=preset-aside>",
         "<fieldset id=wrapped-fs>",
         "<lf-playground id=rebuild-pg>",
         "<lf-playground id=split-cards-pg>",
@@ -591,7 +587,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert pg_shift.values["in_bar"] is False
     assert "culprit" not in pg_shift.values
 
-    preset_shift = by_form["<lf-playground-preset id=preset-tall>"]
+    preset_shift = by_form["<form id=preset-aside>"]
     assert preset_shift.severity == "advice"
     assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
     assert preset_shift.values["px"] == 55

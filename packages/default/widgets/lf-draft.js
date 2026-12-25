@@ -345,7 +345,10 @@ const drawBody = (h                  , { saved, nodes }                        )
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
-//   `input` events save its words to the draft store and report them.
+//   `input` events save its words to the draft store and report them. The tick over an
+//   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
+//   press on the draft's own marks also does. Where focus went is read a task later, as
+//   Firefox names a frame that took it only then.
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
@@ -491,6 +494,28 @@ const HostDraft = Mount.makeStream(
           },
           { signal },
         );
+        let pressed = false;
+        const stopPresses = onPress(() => {
+          pressed = true;
+          return () => () => {
+            pressed = false;
+          };
+        });
+        host.addEventListener(
+          "focusout",
+          (event) => {
+            if (pressed || event.relatedTarget || event.target !== editor) return;
+            setTimeout(() => {
+              if (
+                host.isConnected &&
+                document.hasFocus() &&
+                document.activeElement === document.body
+              )
+                send(DraftMessage.PressedAway());
+            });
+          },
+          { signal },
+        );
         const withdrawn = (text               ) =>
           text !== null && !unsentEdit(args.id);
         const watch = (input               ) => {
@@ -601,6 +626,7 @@ const HostDraft = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
+            stopPresses();
             arming.reset();
             standing?.();
             folding?.cancel();
@@ -850,9 +876,6 @@ const editModifierHeld = (key                 ) =>
 
 // What the draft hears beyond its own nodes: while it edits, a press away from it
 // leaves it, judged by whether its own element, by its id, stands on the press's path.
-// The tick over an iPhone's keyboard sends the page no press, only the editor's focus
-// going nowhere, which a press on the page also does, as on the draft's own marks. Where
-// focus went is read a task later, as Firefox names a frame that took it only then.
 // While a pointer rests over its prose, the modifier's keys arm or disarm Edit, heard
 // before any field keeps its keys to itself, as Leaf's text field does, and the window
 // losing focus or the page going out of sight, as ⌘-Tab away does, disarms it.
@@ -862,44 +885,18 @@ const draftSubscriptions = (
 ) => [
   editing &&
     Subscription.make("Draft.away", id, (draftId) =>
-      listenEvents          ((send, signal) => {
-        const draftOn = (path               ) =>
-          path.find(
-            (node)                  =>
-              node instanceof Element &&
-              node.localName === "lf-draft" &&
-              node.id === draftId,
-          );
-        const leave = () => send(DraftMessage.PressedAway());
-        let pressed = false;
-        const stopPresses = onPress(() => {
-          pressed = true;
-          return () => () => {
-            pressed = false;
-          };
-        });
-        const stopAway = onPressAway((path) => !draftOn(path), leave);
-        document.addEventListener(
-          "focusout",
-          (event) => {
-            const left = draftOn(event.composedPath());
-            if (!left || pressed || event.relatedTarget) return;
-            setTimeout(() => {
-              if (
-                left.isConnected &&
-                document.hasFocus() &&
-                document.activeElement === document.body
-              )
-                leave();
-            });
-          },
-          { signal },
-        );
-        return () => {
-          stopPresses();
-          stopAway();
-        };
-      }),
+      listenEvents          ((send) =>
+        onPressAway(
+          (path) =>
+            !path.some(
+              (node) =>
+                node instanceof Element &&
+                node.localName === "lf-draft" &&
+                node.id === draftId,
+            ),
+          () => send(DraftMessage.PressedAway()),
+        ),
+      ),
     ),
   hovering &&
     HtmlSubscription.onDocument(

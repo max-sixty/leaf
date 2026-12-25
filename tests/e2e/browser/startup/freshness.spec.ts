@@ -88,9 +88,13 @@ window.fetch = async (...args) => {
   return new Response(body, response);
 };`;
 
+// Other tasks the browser runs while a state read begins can set timers of their own,
+// such as the interaction log's flush sleep, so a timer counts as the read's bound only
+// where firing it aborts the read.
 const HELD_BOUNDS = `
 window.__lfBounds = [];
 let asking = false;
+let reading = null;
 const asked = new MessageChannel();
 asked.port1.onmessage = () => { asking = false; };
 const startTimer = window.setTimeout.bind(window);
@@ -100,16 +104,22 @@ window.setTimeout = (act, ms, ...args) => {
 };
 const boundedFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
-  if (String(args[0] instanceof Request ? args[0].url : args[0]).includes("api/state")) {
+  const [input, init] = args;
+  if (String(input instanceof Request ? input.url : input).includes("api/state")) {
     asking = true; asked.port2.postMessage(null);
+    reading = input instanceof Request ? input.signal : init?.signal;
   }
   return boundedFetch(...args);
 };
 window.__lfOutlast = (ms) => {
   if (!window.__lfBounds.length) throw new Error("no state read was given a bound");
-  const passed = window.__lfBounds.filter((b) => b.ms <= ms);
-  for (const b of passed) b.act();
-  return passed.map((b) => b.ms);
+  if (!reading) throw new Error("no state read was given an AbortSignal");
+  const ended = [];
+  for (const b of window.__lfBounds.filter((b) => b.ms <= ms)) {
+    b.act();
+    if (reading.aborted) { ended.push(b.ms); break; }
+  }
+  return ended;
 };`;
 
 const MARK_PROBES = `

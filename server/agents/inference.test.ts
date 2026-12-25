@@ -165,7 +165,12 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
     assert.strictEqual(isCodexRateLimited({ message: "other" }), false);
     assert.include(titleText("Passage words", "User comment"), "<passage>");
     assert.include(titleText("Passage words", "User comment"), "<message>");
-    assert.strictEqual(titleText(null, null), "");
+    assert.strictEqual(
+      titleText(null, "Why is the 13th the worst day?", "September sales"),
+      "<page>\nSeptember sales\n</page>\n\n<message>\nWhy is the 13th the worst day?\n" +
+        "</message>\n\nWrite the title of this thread.",
+    );
+    assert.strictEqual(titleText(null, null, "September sales"), "");
   });
 
   it.live(

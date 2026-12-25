@@ -777,29 +777,6 @@ flowchart TD
 )
 
 
-# A board with more columns than the room holds, so every one of them is at the floor the
-# theme states and the board scrolls for the rest — the case the floor exists to decide.
-# The cards carry ordinary English rather than identifiers: a path or a sha has nowhere to
-# break and breaking one is the page-wide bargain, where `documented` breaking across two
-# lines is a column narrower than the word it has to show.
-SQUEEZED_BOARD_PAGE = leaf_page(
-    "squeezed board",
-    """
-<h1 id="t">Sprint</h1>
-<lf-board id="crowd">
-"""
-    + "".join(
-        f"""  <lf-column id="sq-col-{i}" label="Lane {i}">
-    <lf-card id="sq-card-{i}" label="Perch {i}">    <strong>Perch {i}</strong> The warden has documented every reading she takes at dawn.</lf-card>
-  </lf-column>
-"""
-        for i in range(8)
-    )
-    + """</lf-board>
-""",
-)
-
-
 # A page hanging apparatus of its own in the margin, level with a wide widget. The theme
 # has no rule for a project's own furniture and cannot — this is the case the two claims
 # in it are declarations of, seen from the side where nobody has declared anything.
@@ -807,33 +784,4 @@ OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
     '<main class="layout-column">',
     "<main class=\"layout-column\">\n<div id='own-rail' style='position: absolute; left: 100%;"
     " margin-left: 22px; top: 0; width: 160px; height: 600px'>Mine.</div>",
-)
-
-
-# The question's group is named by `aria-label`, so aiming at its heading, which carries
-# no id, aims at the question.
-WHERE_I_STAND_PAGE = leaf_page(
-    "where i stand",
-    """
-<h1 id="t">Current location</h1>
-<p id="p1">A first passage, with a <a href="https://example.invalid/spec">link into the
-spec</a> so the walk has somewhere to stand that is not a decision.</p>
-<lf-group id="shape-decision" label="Which material?"><h2>Which material?</h2>
-<lf-options id="shape">
-  <lf-option id="sh-steel" label="Steel"><strong>Steel</strong> Galvanised, and the
-  <a href="https://example.invalid/steel">spec for it</a> is short.</lf-option>
-  <lf-option id="sh-cedar" label="Cedar"><strong>Cedar</strong> Cheap; needs sealing.</lf-option>
-</lf-options></lf-group>
-<section id="settled-decision"><h2>Should we keep it?</h2>
-<lf-options id="settled" settled>
-  <lf-option id="st-keep" label="Keep it" selected><strong>Keep it</strong> Decided last week, with the
-  <a href="https://example.invalid/keep">note behind it</a>.</lf-option>
-  <lf-option id="st-drop" label="Drop it"><strong>Drop it</strong> The alternative.</lf-option>
-</lf-options></section>
-<p id="p2">A passage carrying
-<lf-suggestion id="sug-window">
-  <lf-old>Refill every feeder each morning.</lf-old>
-  <lf-new>Refill when the camera shows it half-empty.</lf-new>
-</lf-suggestion></p>
-""",
 )

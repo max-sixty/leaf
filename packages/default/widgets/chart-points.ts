@@ -696,7 +696,9 @@ export function cross(reading: Reading, from: Point, series: number) {
   return from[local] - before[local] <= after[local] - from[local] ? before : after;
 }
 
-/** A point says Plot's tip rows, first its name and then its details. */
+/** A point says Plot's tip rows, first its name and then its details. A series says its
+ * name alone, as in the legend, unless its author labelled the scale: the column it came
+ * from, such as `grp`, is a word of the agent's that nothing else on the chart shows. */
 export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] } {
   const { sources, scales } = drawn;
   const title = sources.title;
@@ -712,6 +714,17 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
       return label == null ? [key] : [];
     }),
   );
+  const seriesColumns = new Set(
+    Object.values(sources).flatMap((source) => {
+      if (!source || source === true || !source.label) return [];
+      if (source.scale !== "color" && source.scale !== "symbol") return [];
+      const scale = scales[source.scale];
+      return CATEGORIES.has(scale?.type ?? "") &&
+        String(scale?.label) === String(source.label)
+        ? [source.label]
+        : [];
+    }),
+  );
   // Plot's tip says each label once, as its drawing does.
   const labelled = new Set<string>();
   const lines = [...drawn.rows(i, drawn, sources, scales, drawn.values)]
@@ -719,7 +732,14 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).
     .map(({ label, value }) =>
-      [label && unnamed.has(label) ? readerName(label) : label, value]
+      [
+        label && unnamed.has(label)
+          ? readerName(label)
+          : label && seriesColumns.has(label)
+            ? ""
+            : label,
+        value,
+      ]
         .map((part) => String(part ?? ""))
         .filter(Boolean)
         .join(" "),

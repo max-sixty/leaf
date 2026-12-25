@@ -5,26 +5,14 @@ import type * as Focus from "../../in_page/focus.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
-import { leafPage } from "../harness/serve.ts";
 import { openPage, select, sending, told } from "../harness/waits.ts";
+import { TARGETS_PAGE } from "../browser/navigation/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 
 const THREAD_MARKER = '.lf-margin-cluster .lf-margin-marker[data-lf-kinds~="comment"]';
-
-const TARGETS_PAGE = leafPage(
-  "targets",
-  `
-<h1 id="t">Targets</h1>
-<p id="prose">A paragraph with enough words in it to select by dragging across, which
-is what raises the button the key then presses.</p>
-<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img"
-aria-label="sample"><rect x="2" y="2" width="236" height="56" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>
-`,
-);
 
 async function hintCode(page: Page, selector: string, hints: number): Promise<string> {
   await page.keyboard.press("s");

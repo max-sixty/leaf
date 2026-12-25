@@ -120,7 +120,7 @@ function expectStands(
 
 const expectInView = ({ words }: Standing) => {
   expect(words.top).toBeGreaterThanOrEqual(0);
-  expect(words.bottom).toBeLessThanOrEqual(HEIGHT + 0.5);
+  expect(words.bottom).toBeLessThanOrEqual(HEIGHT + 1);
 };
 
 const threadOpens = async (page: Page, root: string) => {

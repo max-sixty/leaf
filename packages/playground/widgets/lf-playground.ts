@@ -63,6 +63,7 @@ import {
   onPress,
   PresentCopy,
   says as wordsOf,
+  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress, type PressButton } from "/runtime/lib/controls.js";
@@ -868,16 +869,29 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
       listenEvents<Msg>((send) => {
         const deck = host.querySelector(":scope > form");
         const foot = deck?.querySelector(":scope > footer");
-        const measure = () =>
+        const measure = () => {
+          // Safari leaves the field typed in where it was as the form shrinks for the
+          // keyboard, which can put it behind the buttons.
+          scrollIntoView(deck?.querySelector(":read-write:focus"), {
+            within: deck,
+            kept: true,
+          });
           send(
             Message.MeasuredDeck({
               height:
                 deck && getComputedStyle(deck).position === "sticky"
                   ? Math.round(deck.getBoundingClientRect().height)
                   : 0,
-              foot: Math.ceil(foot?.getBoundingClientRect().height ?? 0),
+              // Less the room under them, which the stylesheet sets and adds back.
+              foot: foot
+                ? Math.ceil(
+                    foot.getBoundingClientRect().height -
+                      parseFloat(getComputedStyle(foot).paddingBlockEnd),
+                  )
+                : 0,
             }),
           );
+        };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
         const observer = sizeObserver(measure);

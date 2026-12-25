@@ -529,11 +529,12 @@ const reading = (
             ? at
             : null;
         };
+        const leavesFocus = (event       ) =>
+          pressedFromPreview(event) || typedInOnKeyboard(event) !== null;
         host.addEventListener(
           "mousedown",
           (event) => {
-            if (pressedFromPreview(event) || typedInOnKeyboard(event))
-              event.preventDefault();
+            if (leavesFocus(event)) event.preventDefault();
           },
           { signal },
         );
@@ -549,7 +550,7 @@ const reading = (
               event.defaultPrevented ||
               !control ||
               target.closest("a, button, input") ||
-              !pressedFromPreview(event)
+              !leavesFocus(event)
             )
               return;
             // A label moves focus to its control as it presses it, and `click` doesn't.

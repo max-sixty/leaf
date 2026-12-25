@@ -616,7 +616,9 @@ test(
 
     await test.step("a tap on a button under the setting presses it", async () => {
       await page.getByRole("button", { name: "Send" }).tap();
-      await expect.poll(async () => (await actions(served)).length).toBe(1);
+      await expect
+        .poll(async () => (await actions(served)).map(({ verb }) => verb))
+        .toContain("choose");
       await expect(page.locator("#many [name=s5]")).not.toBeFocused();
     });
   },

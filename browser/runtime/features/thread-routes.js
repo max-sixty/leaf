@@ -99,7 +99,7 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey,               } from "../records/carry.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
 import { presented } from "../dom/geometry.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
 import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
@@ -186,9 +186,18 @@ import {
 
 
 
+
 export function createThreadRoutes(
   opening         ,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }             ,
+  {
+    modes,
+    navigate,
+    travellingTo,
+    arrive,
+    scrollToThread,
+    revealThread,
+    scope,
+  }             ,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name        ) =>
@@ -1119,7 +1128,7 @@ export function createThreadRoutes(
         const name = opening.returnNow();
         if (name === null) return;
         sayRan(row, binding);
-        leavePageModes();
+        modes.leaveAll();
         void openPageThread(name, { part: "thread" });
       },
     );

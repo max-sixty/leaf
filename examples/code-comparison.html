@@ -283,11 +283,10 @@ export function releaseLabels(releases) {
                 </div>
                 <button>Apply treatment</button>
                 <button type="reset">Reset</button>
-                <p class="demo-choice" hidden></p>
               </form>
               <details>
                 <summary>Instruction to agent</summary>
-                <lf-playground-output id="code-comparison-instruction">
+                <output name="summary" id="code-comparison-instruction">
                   <p>
                     Give the built Leaf code reader in
                     <code>packages/default/widgets/lf-code.ts</code> treatment
@@ -306,7 +305,7 @@ export function releaseLabels(releases) {
                       <output for="b-wrap"></output>
                     </li>
                   </ul>
-                </lf-playground-output></details
+                </output></details
             ></lf-playground>
           </lf-group>
         </lf-tab>

@@ -51,8 +51,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
-import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
-import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
+import {
+  focused,
+  documentHoldsKeysAtom,
+  onCurrentLocation,
+  shownFocusAtom,
+  visibleFocus,
+} from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -85,7 +90,14 @@ import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
-import {                readAtom } from "../base/state-atom.js";
+import { afterScript } from "../base/rendering.js";
+import {
+
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -139,19 +151,21 @@ const LIT = "lf-mark-lit";
 
 
 // The parts an element target shows. One that shows none now, as one on a tab not
-// chosen, shows them once what hides it changes. The walk doesn't read every such
-// change (a tab's `hidden` is not among the attributes it reads), and it tells each
-// element holding a change it does read (`followDrawn`), so the reading follows every
-// holder of the target while it shows nothing, and reads again on any change the page
-// then makes.
+// chosen, shows them once what hides it changes. A widget says its layout changed before
+// its new view has drawn, so the reading asks again as that script ends (`laidOut`). The
+// walk tells each element holding a change it reads (`followDrawn`), so the reading
+// follows every holder of the target too while it shows nothing.
+const laidOut = invalidation();
 const shownTargetParts = (
   get          ,
   resolved                                   ,
 ) => {
   const parts = targetParts(resolved);
-  if (!parts.length)
+  if (!parts.length) {
+    get(laidOut);
     for (let at              = targetElement(resolved); at; at = readingParent(at))
       followDrawn(get, at);
+  }
   return parts;
 };
 
@@ -615,10 +629,13 @@ const surfaceLayer = Layer.effect(
         passive: true,
         signal,
       });
+      document.addEventListener(LAYOUT, () => afterScript(() => invalidate(laidOut)), {
+        signal,
+      });
       const stops = [
         onCurrentLocation(ask),
-        onDocumentKeyboardFocus(ask),
-        onPressTurn(ask),
+        registry.subscribe(shownFocusAtom, ask),
+        registry.subscribe(documentHoldsKeysAtom, ask),
         onPress(() => () => () => ask()),
       ];
       rereads.add(ask);

@@ -209,10 +209,13 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     detached,
     status,
     // Whether the page leaves what the thread is about unmarked where the thread
-    // stands, so a container beside that place doesn't show it: a status says why, or
-    // the words only fell back to a place around them, as a diff line not yet loaded
-    // falls back to its file.
-    unmarked: Boolean(status) || Boolean(words && !placement?.exact),
+    // stands, so a container beside that place doesn't show it: a status says why, the
+    // thread stands in for something its widget hasn't drawn, as a diff line not yet
+    // loaded stands on its file, or the words only fell back to a place around them.
+    unmarked:
+      Boolean(status) ||
+      standsIn(thread.anchor, placement) ||
+      Boolean(words && !placement?.exact),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual datum). Only a
     // resolved passage of those words can supply the quote's complete reading, which
@@ -314,7 +317,7 @@ function workingMessage(
                 words: stoppedOwnTask.start.text,
                 position: stoppedOwnTask.start.seq,
                 live: false,
-                condition: ownTaskWord(stoppedOwnTask),
+                condition: ownTaskWord(stoppedOwnTask, agent),
                 agent: null,
               }
             : progressStep;
@@ -396,7 +399,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
     if (!task) return null;
     const listed = task.state !== "waiting" || !task.leading;
-    return { word: ownTaskWord(task), task: listed ? task.id : null };
+    return { word: ownTaskWord(task, agent), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

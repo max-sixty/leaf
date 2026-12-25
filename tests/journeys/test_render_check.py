@@ -1,6 +1,7 @@
 """Browser-gate, arrival, layout, and layer integration tests."""
 
 import json
+import re
 import sys
 from urllib.parse import urlsplit
 
@@ -44,6 +45,7 @@ from render_cases_widgets import (
 )
 from render_check_readings import (
     BOUNDED_WORKSPACE_PAGE,
+    BUNDLED_WIDGET_TAGS,
     DIAGRAM_FAMILIES,
     DRAWN_LABELS_PAGE,
     EXPECTED_STALL_MS,
@@ -417,7 +419,7 @@ def test_page_fixture_renders(browser, serve, source):
     """Every shipped example and developer page passes the render check, and a
     still_page of it comes back from every journey as it was.
 
-    The gate (render_check.version.render_revision) is the pass `page check --render`
+    The gate (`renderRevision` in server/render/version.ts) is the pass `page check --render`
     runs on agent-authored pages, served as that command serves it, from a read-only
     capture (`preview_server`), so this sweep also proves the gate a user's page
     goes through: no fail-soft error box, no console warning or
@@ -495,6 +497,8 @@ def test_page_fixture_renders(browser, serve, source):
         "words in form controls": [
             str(Finding.read(said))
             for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
+            # A page's own widget may let its button's words be quoted (`data-lf-said`).
+            if set(re.findall(r"^<([\w-]+)", said["at"])) & BUNDLED_WIDGET_TAGS
         ],
     }
     # Work the page holds until the reader nears it, such as a live sample's page,

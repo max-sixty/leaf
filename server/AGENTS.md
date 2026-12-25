@@ -9,18 +9,26 @@ staged migration from `src/leaf/`.
   stdout/stderr separation, JSONL line formatting, refusals, and `effect/cli` refusal
   presentation.
 - `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
-  checks, machine `StateHome`, and `@<since>` record readers.
-- `records/`: pure event-log and observation-log parsing and `FileSystem.File`-backed
-  incremental tail reading.
+  checks, machine `StateHome`, `@<since>` record readers, and the shipped files a
+  server holds in memory (`loaded-copy.ts`).
+- `records/`: event-log and observation-log parsing, `FileSystem.File`-backed
+  incremental tail reading, pure domain folds (standing, threads, state projection,
+  questions, tasks, goals, workflows, canonical activity, recorded facts), pure event
+  admission, static source checks, revision activation, and locked `PageTransaction`.
 - `source/`: Draft 2020-12 JSON Schema validation (`@cfworker/json-schema`), pure layer
   registry composition and validation, package snapshot reading, page vocabulary
   resolution, pure-JS HTML/CSS/JS/passage source readers (`parse5`, `@csstools/*`,
   `acorn`, `markdown-it`), composed layer stylesheet assembly, and page inspection.
-- `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
-  harness readers.
+- `serving/`: page service (`service@15.json`), host access-key (`access@13.json`), and
+  developer-preview (`preview@13.json`) records, URL/link builders, and network-binding
+  resolution.
+- `agents/`: Codex stdio MCP server (`leaf mcp`), unified session lifecycle/state,
+  flat claims, harness runtimes, presence, delivery, turn-end checks, wake, threads,
+  inference adapters, and the HTTP/NDJSON sandbox bridge.
 - `render/`: native TypeScript Playwright browser render check, page-code gate,
   screenshots, widget quality, drawing-comment pictures, and on-demand visual reads
-  (driven by `leaf page _render-check`).
+  (wired into `page check`, `package check --render`, `page picture`, `page export`,
+  and isolated `page _read` child processes for handover render passes).
 - `commands/`: CLI subcommands wired in `server/main.ts`.
 
 ## Conventions

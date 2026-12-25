@@ -1275,7 +1275,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
 
 def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     """`/api/state`, the state an event's answer carries and `/api/view` hold
-    `served_state/state.schema.json`: before the page has a revision, whose `active`
+    `server/serving/state.schema.json`: before the page has a revision, whose `active`
     and `browser` are null, and once it has one, with a neighbor beside it, a claim
     on it, a thread and a published version."""
     index = page_dir / "index.html"
@@ -5321,6 +5321,28 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         )
         assert status == 200
         assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
+
+        # Reload without a key behind a proxy that strips its prefix (`/triage`).
+        status, _, _ = request(
+            "GET",
+            f"{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 200
+        status, _, _ = request(
+            "GET",
+            f"/triage{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 401
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.

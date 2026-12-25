@@ -55,12 +55,24 @@ def seat_reply(page):
     )
 
 
+# Marks what a page asks for as it goes, which the page that replaces it doesn't.
+_MARK_LEAVING = """(() => {
+  const send = window.fetch.bind(window);
+  addEventListener("pagehide", () => {
+    window.fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("X-Leaving", "1");
+      return send(input, { ...init, headers });
+    };
+  }, true);
+})()"""
+
+
 def _says(route):
     """What a held write of the page comment's draft says: its words, marked as a
-    page's resend as it goes where it names more generations than one."""
-    body = route.request.post_data_json
-    words = body["record"].get("text")
-    return f"resent {words}" if len(body["expect"]) > 1 else words
+    page's resend where the page made it as it went."""
+    words = route.request.post_data_json["record"].get("text")
+    return f"resent {words}" if route.request.headers.get("x-leaving") else words
 
 
 def _reload_while_writing(page, before_reload=lambda: None):
@@ -74,6 +86,8 @@ def _reload_while_writing(page, before_reload=lambda: None):
         writes.append(route)
         says[_says(route)].append(route)
 
+    page.evaluate(_MARK_LEAVING)
+    page.add_init_script(_MARK_LEAVING)
     page.route("**/api/draft", hold)
     page.route("**/api/drafts", lambda route: reads.append(route))
     page.keyboard.type("ept")
@@ -242,8 +256,8 @@ def test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes(
     """The writes the page a reload replaced sent count as the reload's own past the
     server's first answer to the reload. Firefox's routes hold the resend that page
     sends as it goes, which Chromium's don't see, so this orders every write: the write
-    that was out lands, the server turns the reload's first write away over it, and the
-    resend lands before the reload's write of the words typed on arrival."""
+    that was out lands, the reload's first write goes over it, and the resend lands
+    before the reload's write of the words typed on arrival."""
     page = open_page(firefox_browser, serve(LONG_PAGE))
     _, says, reads = _reload_while_writing(page)
     holding(page, says["resent Kept"], 1, "the resend")

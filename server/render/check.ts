@@ -19,11 +19,12 @@ import {
   Stream,
 } from "effect";
 import type * as Playwright from "playwright-core";
-import { pageOrigin, SERVER_LOCK } from "../agents/claims";
-import { readPageListing } from "../commands/page-list";
+import { readPageListing } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
+import { SERVER_LOCK } from "../platform/leases";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
+import { pageOrigin } from "../serving/service-record";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { readDrawnVisuals } from "./drawn-anchor";
@@ -405,7 +406,7 @@ const executeRequest = (
  * Discover origins (plus loopback `127.0.0.1` on each port) of every currently
  * live Leaf page on this machine.
  */
-const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
+export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
   function* (): Effect.fn.Return<
     ReadonlyArray<string>,
     never,

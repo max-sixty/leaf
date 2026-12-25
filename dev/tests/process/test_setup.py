@@ -227,6 +227,9 @@ def _isolate_bun_env(
     return tools, home
 
 
+OLDER_BUN = "echo 1.3.5"
+
+
 def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypatch):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
     _write_stub(tools / "bun", "echo 1.4.5")
@@ -239,13 +242,11 @@ def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypat
     assert not (tmp_path / "state" / "leaf" / "bun.lock").exists()
 
 
-@pytest.mark.parametrize("existing_version", [None, "1.3.5"])
-def test_ensure_bun_installs_when_missing_or_older(
-    tmp_path, monkeypatch, existing_version
-):
+@pytest.mark.parametrize("existing", [None, OLDER_BUN], ids=["missing", "older"])
+def test_ensure_bun_installs_when_missing_or_older(tmp_path, monkeypatch, existing):
     tools, home = _isolate_bun_env(tmp_path, monkeypatch)
-    if existing_version is not None:
-        _write_stub(tools / "bun", f"echo {existing_version}")
+    if existing is not None:
+        _write_stub(tools / "bun", existing)
     calls: list[tuple[str, ...]] = []
 
     def fake_run(*cmd: str, **_: object) -> int:
@@ -262,7 +263,7 @@ def test_ensure_bun_installs_when_missing_or_older(
 
 def test_ensure_bun_skips_install_if_updated_before_lock(tmp_path, monkeypatch):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
-    bun = _write_stub(tools / "bun", "echo 1.3.5")
+    bun = _write_stub(tools / "bun", OLDER_BUN)
     calls: list[tuple[str, ...]] = []
     real_flocked = setup_cmd.flocked
 
@@ -282,7 +283,7 @@ def test_ensure_bun_raises_launchers_refusal_when_still_below_floor(
     tmp_path, monkeypatch
 ):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
-    _write_stub(tools / "bun", "echo 1.3.5")
+    _write_stub(tools / "bun", OLDER_BUN)
     monkeypatch.setattr(setup_cmd, "run", lambda *_, **__: 0)
 
     with pytest.raises(click.ClickException, match=r"1\.4\.5.*1\.3\.5"):

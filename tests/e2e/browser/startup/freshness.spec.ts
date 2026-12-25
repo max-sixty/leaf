@@ -10,7 +10,11 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
 import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  drainBrowserErrors,
+  httpErrorConsole,
+} from "../../harness/watches.ts";
 import {
   expectPreviewWords,
   pagePath,
@@ -71,9 +75,13 @@ window.fetch = async (...args) => {
   return new Response(body, response);
 };`;
 
+// Other tasks the browser runs while a state read begins can set timers of their own,
+// such as the interaction log's flush sleep, so a timer counts as the read's bound only
+// where firing it aborts the read.
 const HELD_BOUNDS = `
 window.__lfBounds = [];
 let asking = false;
+let reading = null;
 const asked = new MessageChannel();
 asked.port1.onmessage = () => { asking = false; };
 const startTimer = window.setTimeout.bind(window);
@@ -83,16 +91,22 @@ window.setTimeout = (act, ms, ...args) => {
 };
 const boundedFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
-  if (String(args[0] instanceof Request ? args[0].url : args[0]).includes("api/state")) {
+  const [input, init] = args;
+  if (String(input instanceof Request ? input.url : input).includes("api/state")) {
     asking = true; asked.port2.postMessage(null);
+    reading = input instanceof Request ? input.signal : init?.signal;
   }
   return boundedFetch(...args);
 };
 window.__lfOutlast = (ms) => {
   if (!window.__lfBounds.length) throw new Error("no state read was given a bound");
-  const passed = window.__lfBounds.filter((b) => b.ms <= ms);
-  for (const b of passed) b.act();
-  return passed.map((b) => b.ms);
+  if (!reading) throw new Error("no state read was given an AbortSignal");
+  const ended = [];
+  for (const b of window.__lfBounds.filter((b) => b.ms <= ms)) {
+    b.act();
+    if (reading.aborted) { ended.push(b.ms); break; }
+  }
+  return ended;
 };`;
 
 const MARK_PROBES = `
@@ -139,7 +153,7 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
   expect(await trafficAsked(page)).toBe(asked + 1);
   const notice = page.locator(".lf-fp-joined .lf-thread-news");
   await expectPreviewWords(notice, "1 new thread");
-  await expect(page.locator(".lf-rows-empty")).toHaveCount(0);
+  await expect(page.locator(".lf-rows-empty")).toBeHidden();
   await notice.click();
   await expect(page.locator(".lf-fp-thread", { hasText: "News." })).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -497,13 +511,18 @@ test("a page asks its source before reloading, and retries a failed startup modu
     await page.unroute("**/registry.json", source);
   }
 
-  // 2. A failed startup module or stylesheet asks its server once more, then shows recovery copy if still broken.
+  // 2. A failed startup module or stylesheet asks its server once more, then stops asking if still broken.
   for (const { lost, fails } of [
     { lost: "runtime/base/rendering.js", fails: "once" as const },
     { lost: "runtime/base/rendering.js", fails: "every time" as const },
     { lost: "theme.css", fails: "once" as const },
   ]) {
-    const retryPage = await browser.newPage();
+    const retryPage = await browser.newPage(
+      fails === "every time"
+        ? { viewport: { width: 390, height: 844 }, hasTouch: true }
+        : undefined,
+    );
+    if (fails === "every time") await retryPage.clock.install();
     await retryPage.addInitScript(MARK_PROBES);
     const documents: string[] = [];
     const failed: string[] = [];
@@ -539,9 +558,10 @@ test("a page asks its source before reloading, and retries a failed startup modu
       expect(failed).toHaveLength(1);
     } else {
       await expect(
-        retryPage.getByText("Leaf couldn't start. This page reloads when it can."),
+        retryPage.getByText("Leaf couldn't start. Reload to try again."),
       ).toBeVisible();
-      await expect.poll(() => rounds.length).toBeGreaterThanOrEqual(3);
+      for (let i = 0; i < 3; i += 1) await retryPage.clock.runFor(1_000);
+      expect(rounds).toEqual([]);
     }
     expect(documents).toHaveLength(2);
     expect(documents[1]).toContain("_leaf-recovered");
@@ -549,9 +569,23 @@ test("a page asks its source before reloading, and retries a failed startup modu
       "_leaf-recovered",
     );
     await retryPage.unroute(`**/${lost}`, lose);
+    if (fails === "every time") {
+      await Promise.all([
+        retryPage.waitForNavigation({ waitUntil: "commit" }),
+        retryPage.getByRole("button", { name: "Reload" }).tap(),
+      ]);
+      await expect(retryPage.locator("body")).toHaveAttribute("data-lf-upgraded", "1");
+      await expect(retryPage.locator("html")).toHaveAttribute(
+        "data-lf-interactive",
+        "",
+      );
+      await expect(retryPage.getByRole("status")).toHaveCount(0);
+      expect(documents).toHaveLength(3);
+      expect(documents[2]).not.toContain("_leaf-recovered");
+    }
     await retryPage.unroute("**/registry.json", probe);
     await retryPage.close();
-    await consumeBrowserErrors(
+    drainBrowserErrors(
       retryPage,
       { chromiumOnly: true, text: "net::ERR_INTERNET_DISCONNECTED" },
       ...(lost.endsWith(".js") ? [lost] : []),

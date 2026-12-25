@@ -356,16 +356,18 @@ export function targetReading({
       }
     found.sort(screenOrder);
 
-    // One target wears each page key: the first to come to it, while no code already
-    // held begins with it.
-    const worn = [...found.flatMap(({ member }) => held.code(member) ?? []), ...held.spent];
+    // One target wears each page key: the first to come to it, while no other target's
+    // code begins with it.
+    const worn = new Set        ();
     const named = found.map((one) => {
       const code = one.named?.binding && one.named.code;
-      const had = held.code(one.member);
-      if (!code || had === code) return one;
-      if (had || worn.some((other) => other.startsWith(code)))
+      if (!code) return one;
+      const begins = [...held].some(
+        ([member, other]) => member !== one.member && other.startsWith(code),
+      );
+      if (begins || worn.has(code) || (held.get(one.member) ?? code) !== code)
         return { ...one, named: null };
-      worn.push(code);
+      worn.add(code);
       return one;
     });
     const free = (scene              ) =>

@@ -149,7 +149,7 @@ for (let i = 0; i < process.argv.length - 1; i++) {
 const [answerFd, lockFd] = starters;
 await Effect.runPromiseExit(
   withAnswering(answerFd!, lockFd!, () =>
-    Effect.fail(new Error("port already bound")),
+    Effect.fail(new Error("cannot write", { cause: new Error("no space left") })),
   ),
 );
 process.exit(1);
@@ -169,7 +169,7 @@ process.exit(1);
           }),
         );
         assert.instanceOf(refused, DetachedStartError);
-        assert.strictEqual(refused.reason, "port already bound");
+        assert.strictEqual(refused.reason, "cannot write: no space left");
         yield* waitUntil(
           locks.probeHeld(lockPath).pipe(Effect.map((held) => !held)),
           "refusing child lock release",

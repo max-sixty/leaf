@@ -111,13 +111,6 @@ export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> = js
   404,
 );
 
-/** What failed, with the cause it wraps, such as the system's "no space left on device". */
-export const errorMessage = (error: unknown): string => {
-  if (!(error instanceof Error)) return String(error);
-  const cause = error.cause === undefined ? "" : errorMessage(error.cause);
-  return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
-};
-
 export const catchRefused =
   (status = 400) =>
   <E, R>(effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>

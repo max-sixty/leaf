@@ -30,7 +30,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 import { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { readLayerPackages, readLayerRecord } from "../source/layer";
 import { RevisionCache, latestRevision, revisionEvents } from "../source/revisions";
@@ -40,7 +40,6 @@ import { StateHome } from "../storage/state-home";
 import {
   PageRequest,
   type PageRequestContext,
-  errorMessage,
   jsonError,
   notFound,
   requestedViewRevision,

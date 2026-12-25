@@ -4,6 +4,7 @@
  */
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { errorMessage } from "../platform/refusals";
 import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
 import {
   canonicalPath,
@@ -15,7 +16,6 @@ import {
   PageRequest,
   type PageRequestContext,
   catchRefused,
-  errorMessage,
   notFound,
 } from "./context";
 import {

@@ -4,7 +4,7 @@
  */
 import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import {
   admitInteractionBatch,
   appendObservations,
@@ -40,7 +40,6 @@ import {
   SamplePostSchema,
   SampleReleaseResponseSchema,
   catchRefused,
-  errorMessage,
   jsonError,
   jsonOk,
   notFound,

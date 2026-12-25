@@ -90,6 +90,13 @@ export const localNowIso: Effect.Effect<string> = DateTime.now.pipe(
   ),
 );
 
+/** What failed, with the cause it wraps, such as the system's "no space left on device". */
+export const errorMessage = (error: unknown): string => {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error.cause === undefined ? "" : errorMessage(error.cause);
+  return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
+};
+
 export interface RefusalJson {
   readonly error: string;
   readonly findings: ReadonlyArray<Record<string, unknown>>;

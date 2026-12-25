@@ -228,6 +228,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const hooked = yield* harnesses.fromHook(harnessName, sid);
           const spec = harnesses.specFor(hooked.name);
           const silent = yield* harnesses.hooksSilent(hooked);
+          if (!silent && payload["hook_event_name"] === "UserPromptSubmit") {
+            // A new process forgets the hooks recorded so far, so it takes over first.
+            yield* harnesses.owner(hooked).pipe(
+              Effect.flatMap((owner) => sessions.ensure(sid, owner)),
+              Effect.ignore,
+            );
+          }
           const moved =
             !silent &&
             (yield* sessions

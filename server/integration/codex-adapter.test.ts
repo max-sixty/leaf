@@ -20,6 +20,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
+import { type DeliveryBatch, inlineDelivery } from "../agents/delivery";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -102,10 +103,7 @@ const codexTask = Effect.gen(function* () {
       Effect.forkScoped,
     );
     /** Run one `leaf` command in the task and return what it printed. */
-    const leaf = Effect.fnUntraced(function* (
-      args: ReadonlyArray<string>,
-      stdin = "",
-    ) {
+    const leaf = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
       yield* fs.writeFileString(at("stdin"), stdin);
       yield* Queue.offer(
         typed,
@@ -275,6 +273,71 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* eventually(readOrUndefined(task.at("bin", "queued"))),
         `${task.session}\n`,
       );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("hands a comment made while Codex was away to the prompt alone", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+      const hook = (event: string, turn: string) =>
+        [
+          ["hook", "--harness", "codex"],
+          JSON.stringify({
+            hook_event_name: event,
+            session_id: task.session,
+            turn_id: turn,
+          }),
+        ] as const;
+      yield* task.leaf(...hook("UserPromptSubmit", "turn-1"));
+      yield* task.leaf(...hook("Stop", "turn-1"));
+      // A server that only the session kept up would stop soon after Codex does.
+      yield* task.leaf(["server", "start", task.page, "--lifetime", "persistent"]);
+      yield* task.host.kill();
+      yield* eventually(task.noAdapter);
+      yield* task.comment("Why thistle?");
+
+      const again = yield* task.codex;
+      const told = yield* again.leaf(...hook("UserPromptSubmit", "turn-2"));
+      assert.include(told, "Why thistle?");
+      const [delivery] =
+        inlineDelivery(JSON.parse(told).hookSpecificOutput.additionalContext) ?? [];
+      const { id, batches } = delivery as {
+        readonly id: string;
+        readonly batches: ReadonlyArray<DeliveryBatch>;
+      };
+      const { ref } = batches[0]?.events[0]?.["answer"] as { readonly ref: string };
+      yield* again.leaf(["delivery", "ack", id]);
+      yield* again.leaf([
+        "thread",
+        "reply",
+        ref,
+        "--done",
+        "--text",
+        "For the finches.",
+      ]);
+      yield* again.leaf(...hook("Stop", "turn-2"));
+
+      // Anything queued for the first comment would stand before this one's in the log.
+      yield* task.comment("Which feeder is next?");
+      const queued = yield* eventually(
+        again.leaf(["page", "events", task.page]).pipe(
+          Effect.map((out) => {
+            const events = out
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line));
+            const pickup = events.find(
+              ({ kind, phase }) => kind === "pickup" && phase === "queued",
+            );
+            return pickup === undefined
+              ? undefined
+              : events
+                  .filter(({ id }) => pickup.events.includes(id))
+                  .map(({ text }) => text);
+          }),
+        ),
+      );
+      assert.deepStrictEqual(queued, ["Which feeder is next?"]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -16,22 +16,25 @@ nav.example-nav .brand {
   font-weight: 600;
 }
 /* An example can fill a wider window, so there they stand in its top corner, small and
- * taking no room. What a page puts in that corner itself paints over them. */
+ * taking no room, once the window is wide enough that they cover no control of a page
+ * that has some there. */
 @media (width >= 44rem) {
+  nav.example-nav {
+    display: none;
+  }
+}
+@media screen and (width >= 72rem) {
   nav.example-nav {
     position: absolute;
     inset: 0 0 auto auto;
+    z-index: 1;
+    display: flex;
     padding: 2px 12px;
     font-size: 11.5px;
     line-height: 16px;
   }
   nav.example-nav a {
     padding-block: 0;
-  }
-}
-@media print {
-  nav.example-nav {
-    display: none;
   }
 }
 

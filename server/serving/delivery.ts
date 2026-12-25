@@ -440,13 +440,17 @@ const scanDocument = (
   address: Address,
   registry: RegistryObject | undefined,
   inlineStylesheet?: ((path: string) => string | undefined) | undefined,
+  hasRuntime = true,
 ): DocumentScan => {
   const source = doc.html;
   const edits: Array<TextEdit> = [];
   const movedHeadScripts: Array<readonly [start: number, end: number]> = [];
-  let htmlTag: readonly [number, number] | undefined;
-  let headTag: readonly [number, number] | undefined;
-  let bodyTag: readonly [number, number] | undefined;
+  // Prefer raw tokenizer start-tag offsets so stray text or flow elements in
+  // `<head>` (which cause parse5 to imply `<body>` early) still find the
+  // explicit `<html>`, `<head>`, and `<body>` tags the author wrote.
+  let htmlTag: readonly [number, number] | undefined = doc.authoring.wrapperTags.html;
+  let headTag: readonly [number, number] | undefined = doc.authoring.wrapperTags.head;
+  let bodyTag: readonly [number, number] | undefined = doc.authoring.wrapperTags.body;
   let bodyElement: HtmlElement | undefined;
   let mode = "overlay";
   let hasViewportMeta = false;
@@ -502,6 +506,15 @@ const scanDocument = (
             loc.startTag.startOffset,
             loc.endTag.endOffset,
             `<pre>\n${text}</pre>`,
+          ]);
+          continue;
+        }
+
+        if (tag === "script" && !hasRuntime) {
+          edits.push([
+            loc.startTag.startOffset,
+            (loc.endTag ?? loc.startTag).endOffset,
+            "",
           ]);
           continue;
         }
@@ -584,6 +597,7 @@ const scanDocument = (
         }
 
         if (
+          hasRuntime &&
           tag === "script" &&
           inHead &&
           !inTemplate &&
@@ -665,7 +679,8 @@ export interface Delivery {
   readonly importMap?:
     | { readonly imports: Readonly<Record<string, string>> }
     | undefined;
-  readonly runtime: string;
+  /** Runtime settings script; omit for script-free fallback documents. */
+  readonly runtime?: string | undefined;
   readonly head?: string | undefined;
   readonly answer?:
     | {
@@ -678,8 +693,6 @@ export interface Delivery {
   readonly holdsPreviousPage?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
-  /** When false, omit `<script type="module" src=".../leaf.js">` (used by offline export wrapper). */
-  readonly includeModuleEntry?: boolean | undefined;
 }
 
 export const pageDelivery = (
@@ -748,11 +761,18 @@ export const composeDocument = (options: {
     registry,
     delivery,
   } = options;
-  const scan = scanDocument(doc, delivery.address, registry, delivery.inlineStylesheet);
+  const hasRuntime = delivery.runtime !== undefined;
+  const scan = scanDocument(
+    doc,
+    delivery.address,
+    registry,
+    delivery.inlineStylesheet,
+    hasRuntime,
+  );
   if (scan.headTag === undefined) {
     throw new Error("document has no explicit <head>");
   }
-  if (scan.bodyTag === undefined) {
+  if (hasRuntime && scan.bodyTag === undefined) {
     throw new Error("document has no explicit <body>");
   }
 
@@ -781,13 +801,13 @@ export const composeDocument = (options: {
   const inlinedTheme = delivery.inlineStylesheet?.("/theme.css");
   let theme =
     inlinedTheme !== undefined
-      ? runtimeElement("style", { "data-lf-theme": true }, inlinedTheme)
+      ? runtimeElement("style", hasRuntime ? { "data-lf-theme": true } : {}, inlinedTheme)
       : runtimeElement("link", {
           rel: "stylesheet",
           href: delivery.address("/theme.css"),
           crossorigin: "anonymous",
         });
-  if (mode === "overlay") {
+  if (hasRuntime && mode === "overlay") {
     const annResource = resources.get(
       "/runtime/annotations/annotation-overlay/annotation-theme.css",
     );
@@ -821,7 +841,7 @@ export const composeDocument = (options: {
         content:
           "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
       });
-  const prepaintResource = resources.get("/runtime/prepaint.js");
+  const prepaintResource = hasRuntime ? resources.get("/runtime/prepaint.js") : undefined;
   const prepaintScript =
     prepaintResource !== undefined
       ? runtimeElement(
@@ -845,9 +865,9 @@ export const composeDocument = (options: {
         })
       : "") +
     prepaintScript +
-    delivery.runtime +
+    (delivery.runtime ?? "") +
     theme +
-    deliverySheets(resources, delivery.address, mode) +
+    (hasRuntime ? deliverySheets(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? runtimeElement(
@@ -856,7 +876,7 @@ export const composeDocument = (options: {
           jsonScript(delivery.answer),
         )
       : "") +
-    (delivery.includeModuleEntry !== false
+    (hasRuntime
       ? runtimeElement("script", {
           type: "module",
           src: delivery.address("/leaf.js"),
@@ -866,23 +886,28 @@ export const composeDocument = (options: {
 
   const rootAttrs: Record<string, string> = {
     ...(delivery.htmlAttributes ?? {}),
-    "data-eui": "lang dir",
+    ...(hasRuntime ? { "data-eui": "lang dir" } : {}),
     ...(layout !== undefined ? { "data-lf-layout": layout } : {}),
   };
   const formattedRoot = formatAttributes(rootAttrs);
-  if (scan.htmlTag !== undefined) {
-    finalEdits.push([scan.htmlTag[1] - 1, scan.htmlTag[1] - 1, formattedRoot]);
-  } else {
-    finalEdits.push([scan.headTag[0], scan.headTag[0], `<html${formattedRoot}>`]);
+  if (formattedRoot.length > 0) {
+    if (scan.htmlTag !== undefined) {
+      finalEdits.push([scan.htmlTag[1] - 1, scan.htmlTag[1] - 1, formattedRoot]);
+    } else {
+      finalEdits.push([scan.headTag[0], scan.headTag[0], `<html${formattedRoot}>`]);
+    }
   }
   finalEdits.push([scan.headTag[1], scan.headTag[1], head]);
-  finalEdits.push([
-    scan.bodyTag[1],
-    scan.bodyTag[1],
-    `<template id="lf-source">${movedStrings.join("")}`,
-  ]);
+  if (hasRuntime && scan.bodyTag !== undefined) {
+    finalEdits.push([
+      scan.bodyTag[1],
+      scan.bodyTag[1],
+      `<template id="lf-source">${movedStrings.join("")}`,
+    ]);
+    return `${spliceText(doc.html, finalEdits)}</template>`;
+  }
 
-  return `${spliceText(doc.html, finalEdits)}</template>`;
+  return spliceText(doc.html, finalEdits);
 };
 
 export const deliverResource = (

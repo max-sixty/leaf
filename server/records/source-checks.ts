@@ -20,7 +20,7 @@ import {
   captureAnchor,
   copies,
 } from "../source/anchor-capture";
-import { declaredDataBindings, readContracts } from "../source/data";
+import { declaredDataBindings, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
@@ -371,13 +371,13 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
     readonly holder: SourceDocument;
     readonly template: SourceDocument["samples"][number];
     readonly registry: ComposedRegistry;
-    readonly contracts: ReadonlyMap<string, string>;
+    readonly supplied: ReadonlySet<string>;
   }): Effect.fn.Return<
     SampleEventsResult,
     CheckRejectedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const { pageDir, parent, parentEvents, holder, template, registry, contracts } =
+    const { pageDir, parent, parentEvents, holder, template, registry, supplied } =
       params;
     const attrs = template.attrs;
     if (!Object.hasOwn(attrs, "data-sample-events")) {
@@ -439,7 +439,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
     const commands = parsedJson.success as Array<Record<string, unknown>>;
 
     const child = template.document;
-    const view = createMemoryPageView({ document: child, registry, contracts });
+    const view = createMemoryPageView({ document: child, registry, supplied });
     const events: Array<EventRecord> = [];
     const notes: Array<CheckFinding> = [];
     const kinds = kernelEventKinds();
@@ -544,7 +544,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
           registry,
           page: child,
           priorIds: new Set(),
-          contracts,
+          supplied,
           threadId,
           replacing: Predicate.isString(event["message"]) ? event["message"] : null,
         });
@@ -579,7 +579,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     readonly registry: ComposedRegistry;
     readonly page: SourceDocument;
     readonly priorIds: ReadonlySet<string>;
-    readonly contracts: ReadonlyMap<string, string>;
+    readonly supplied: ReadonlySet<string>;
     readonly threadId: string | null;
     readonly replacing?: string | null | undefined;
   }): Effect.fn.Return<
@@ -594,7 +594,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
       registry,
       page,
       priorIds,
-      contracts,
+      supplied,
       threadId,
       replacing,
     } = params;
@@ -657,7 +657,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
       events,
       holder: frag,
       registry,
-      contracts,
+      supplied,
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
@@ -672,13 +672,13 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
   readonly events: ReadonlyArray<EventRecord>;
   readonly holder: SourceDocument;
   readonly registry: ComposedRegistry | null;
-  readonly contracts: ReadonlyMap<string, string>;
+  readonly supplied: ReadonlySet<string>;
 }): Effect.fn.Return<
   ReadonlyArray<CheckFinding>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const { pageDir, parent, events, holder, registry, contracts } = params;
+  const { pageDir, parent, events, holder, registry, supplied } = params;
   const errors: Array<CheckFinding> = [];
   const pending: Array<
     readonly [
@@ -710,7 +710,7 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
             holder: declaring,
             template: sample,
             registry,
-            contracts,
+            supplied,
           }),
         );
         if (Result.isSuccess(res)) {
@@ -1012,7 +1012,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
 
   const document = parseSourceDocument(html);
   const reading = createSourceReading(document, registry ?? EMPTY_COMPOSED_REGISTRY);
-  const contracts = yield* readContracts(pageDir);
+  const supplied = yield* suppliedSources(pageDir);
 
   allFindings.push(
     ...authoredDocumentChecks(document, events, registry, threadIdsOf(events)),
@@ -1024,7 +1024,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       events,
       holder: document,
       registry,
-      contracts,
+      supplied,
     })),
   );
 

@@ -97,7 +97,9 @@ const selectsSpecs = (
       : projects.length > 0 && specs === 0
         ? "--project picks Playwright projects for specs."
         : undefined;
-  return message === undefined ? Effect.succeed(specs > 0) : Effect.fail(userError(message));
+  return message === undefined
+    ? Effect.succeed(specs > 0)
+    : Effect.fail(userError(message));
 };
 
 export const runFlake = Effect.fn(function* (

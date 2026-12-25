@@ -432,9 +432,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 - Complete any remaining `#10097` TypeScript Playwright migration for `tests/browser/`,
   `tests/journeys/`, `tests/smoke/`, and `tests/process/` files, retiring
   `tests/conftest.py`'s `sys.executable -m leaf` wiring, `tests/render_harness.py`,
-  `tests/interact_support.py`, in-page Python caller codegen, and
-  `tests/served_records.py` (keeping `tests/js_facts.mjs` only where browser AST checks
-  still have callers). Move each CI tier as its tests land.
+  `tests/interact_support.py`, and in-page Python caller codegen (keeping
+  `tests/js_facts.mjs` only where browser AST checks still have callers). Move each CI
+  tier as its tests land.
 - Apply the maintainer's Stage 4 decision on `dev/leaf_dev/` and `dev/tests/` (either
   port all of `dev/leaf_dev/` to TypeScript to remove Python from the repository, or
   keep standalone analysis and eval scripts in Python calling `bin/leaf`).

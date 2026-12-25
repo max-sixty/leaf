@@ -301,7 +301,7 @@ describe("agents/advice", () => {
           file,
           JSON.stringify({
             ...declared,
-            $events: { handling: { coment: [{ text: "Say what you did." }] } },
+            $events: { handling: { whisper: [{ text: "Say what you did." }] } },
           }),
         );
         const { findings } = yield* run(

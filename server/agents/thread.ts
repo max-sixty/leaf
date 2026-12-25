@@ -24,7 +24,12 @@ import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
-import { checkSource, checkedText, loggedId, type SourceCheck } from "../records/source-checks";
+import {
+  checkSource,
+  checkedText,
+  loggedId,
+  type SourceCheck,
+} from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,

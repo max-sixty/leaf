@@ -7,7 +7,15 @@
  * fresh creation, restarts any running server across re-initialization, and
  * re-activates valid saved source under the new layer.
  */
-import { Effect, Equal, FileSystem, Path, Result, type Duration, type PlatformError } from "effect";
+import {
+  Effect,
+  Equal,
+  FileSystem,
+  Path,
+  Result,
+  type Duration,
+  type PlatformError,
+} from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Claims, claimantMatches } from "../agents/claims";
 import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
@@ -31,7 +39,7 @@ import { PageServices } from "../serving/service-record";
 import { clearBindings } from "../source/file-bindings";
 import {
   type PackageSnapshot,
-  composePageFromSnapshots,
+  isShippedPackage,
   layerRoots,
   readLayerPackages,
   readLayerPackagesRaw,
@@ -39,8 +47,12 @@ import {
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
-import { composeLayerFiles, readPackageBytes } from "../source/layer-sheets";
-import { declarationAdvice, kernelEventKinds, parseRegistryDeclarations } from "../source/registry";
+import { checkLayer, readPackageBytes } from "../source/layer-sheets";
+import {
+  declarationAdvice,
+  kernelEventKinds,
+  parseRegistryDeclarations,
+} from "../source/registry";
 import {
   type RevisionCache,
   manifestPath,
@@ -173,20 +185,22 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   const pathService = yield* Path.Path;
   yield* refuseStrayLink(pageDir);
 
+  const named = selectedInput !== undefined;
   let previousPackages: ReadonlyArray<string> | null = null;
   if (!fresh) {
     const layerRec = yield* readLayerRecord(pageDir).pipe(
       Effect.catchTag("RefusedError", (err) => {
-        if ((err.findings ?? []).some((f) => f.code === "newer-layer")) {
-          return Effect.fail(err);
-        }
-        return Effect.succeed(null);
+        const codes = (err.findings ?? []).map((f) => f.code);
+        // Naming the packages afresh replaces a record that can't be read.
+        const replaces = named || codes.includes("foreign-layer");
+        return codes.includes("newer-layer") || !replaces
+          ? Effect.fail(err)
+          : Effect.succeed(null);
       }),
     );
     previousPackages = layerRec?.packages ?? null;
   }
   const held = fresh ? [] : ((yield* readLayerPackagesRaw(pageDir)) ?? []);
-  const named = selectedInput !== undefined;
   const selected = named ? selectedInput : held;
 
   const baseDir = named ? process.cwd() : pageDir;
@@ -197,15 +211,13 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     { packages: selected },
     baseDir,
   );
-  // Validate composition (registry + sheets) before committing anything.
-  const { registry } = yield* composePageFromSnapshots({
+  const unshipped = yield* Effect.filter(packages, ({ root }) =>
+    Effect.map(isShippedPackage(root), (shipped) => !shipped),
+  );
+  const { registry } = yield* checkLayer(
     packages,
-    packageNames: selected,
-    pageRegistryPath: "page/registry.json",
-    pageWidgets: [],
-    layerPath: pathService.join(pageDir, "layer.json"),
-  });
-  yield* composeLayerFiles(packages);
+    yield* Effect.forEach(unshipped, ({ root }) => readPackageBytes(root)),
+  );
   for (const pkg of packages) {
     const path = pathService.join(pkg.root, "registry.json");
     const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
@@ -246,10 +258,14 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     }
   }
 
-  const nextPackages = selected.map((sel) => {
-    const copy = copiesBySelector.get(sel);
-    return copy !== undefined ? `./${PACKAGES_DIR}/${copy.name}` : sel;
-  });
+  const nextPackages = [
+    ...new Set(
+      selected.map((sel) => {
+        const copy = copiesBySelector.get(sel);
+        return copy !== undefined ? `./${PACKAGES_DIR}/${copy.name}` : sel;
+      }),
+    ),
+  ];
   const dropped = held.filter((pkg) => !nextPackages.includes(pkg));
 
   let changed =

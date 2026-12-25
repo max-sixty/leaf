@@ -35,11 +35,7 @@ import { PLACEMENTS } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
-import {
-  checkedText,
-  loggedId,
-  messageMarkupFindings,
-} from "../records/source-checks";
+import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {

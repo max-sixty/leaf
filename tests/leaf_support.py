@@ -389,3 +389,120 @@ def read_observations(
     args.append(page_dir)
     completed = run_leaf(*args)
     return [json.loads(line) for line in completed.stdout.splitlines() if line.strip()]
+
+
+def session_lifecycle(session_id: str) -> dict | None:
+    """Read `session_id`'s newest `@<since>.lifecycle` record on disk, or `None`."""
+    sessions = state_home() / "sessions"
+    if not sessions.is_dir():
+        return None
+    prefix = f"{_session_key(session_id)}@"
+    newest: tuple[int, Path] | None = None
+    for path in sessions.glob(f"{prefix}*.lifecycle"):
+        since_text = path.stem.removeprefix(prefix)
+        if since_text.isdecimal():
+            since = int(since_text)
+            if newest is None or since > newest[0]:
+                newest = (since, path)
+    return read_json(newest[1]) if newest is not None else None
+
+
+def session_turn_closed(record: dict) -> str | None:
+    """Closed-turn timestamp of a lifecycle record across `@69` and `@70`."""
+    turn = record.get("turn")
+    if isinstance(turn, dict):
+        return turn.get("closedAt") if turn.get("kind") == "closed" else None
+    return record.get("turn_closed")
+
+
+def claim_page(page_dir: Path, *, alongside: bool = False) -> dict:
+    """Claim `page_dir` (and hand over saved source) through `bin/leaf page claim`."""
+    args: list[object] = ["page", "claim"]
+    if alongside:
+        args.append("--alongside")
+    args.append(page_dir)
+    completed = run_leaf(*args)
+    return json.loads(completed.stdout)
+
+
+def start_server(page_dir: Path, *, alongside: bool = False) -> dict:
+    """Start `page_dir`'s server through `bin/leaf server start`."""
+    args: list[object] = ["server", "start"]
+    if alongside:
+        args.append("--alongside")
+    args.append(page_dir)
+    completed = run_leaf(*args)
+    return json.loads(completed.stdout)
+
+
+def page_state(page_dir: Path) -> dict:
+    """Read `page_dir`'s agent-facing state through `bin/leaf page state`."""
+    completed = run_leaf("page", "state", page_dir)
+    return json.loads(completed.stdout)
+
+
+def stamp_page(page_dir: Path, text: str = "stamped") -> dict:
+    """Stamp `page_dir`'s saved source through `bin/leaf page stamp`."""
+    completed = run_leaf("page", "stamp", page_dir, "--text", text)
+    return json.loads(completed.stdout)
+
+
+def record_hook_seen(session_id: str) -> None:
+    """Mark Claude Code `session_id` as having run Leaf's hooks through `bin/leaf hook`."""
+    env = dict(os.environ)
+    if "CLAUDE_PID" in env:
+        env["LEAF_DELIVERS"] = env["CLAUDE_PID"]
+    run_leaf(
+        "hook",
+        "--harness",
+        "claude-code",
+        "--if-claimed",
+        input=json.dumps(
+            {
+                "hook_event_name": "SessionStart",
+                "session_id": session_id,
+                "source": "startup",
+            }
+        ),
+        env=env,
+    )
+
+
+def publish_listing(page_dir: Path) -> dict:
+    """Write `page-listings/<page-key>.json` from `bin/leaf page state` and the held
+    `server.lock` incarnation so `cmdPages` lists the page without starting a server."""
+    state = page_state(page_dir)
+    server = state.get("server")
+    server_id = (
+        server["server_id"]
+        if isinstance(server, dict) and server.get("server_id")
+        else (page_dir / "server.lock").read_text(encoding="utf-8")
+    )
+    resolved_url = (
+        server["url"]
+        if isinstance(server, dict) and server.get("url")
+        else "http://127.0.0.1:1/?t=fixture"
+    )
+    activity = {
+        key: value
+        for key, value in state["activity"].items()
+        if key not in {"detail_source", "answers"}
+    }
+    listing = {
+        "page": state["page"],
+        "server_id": server_id,
+        "url": resolved_url,
+        "title": state["title"],
+        "claim_session": state["claim_session"],
+        "session_name": state["session_name"],
+        "session_cwd": state["session_cwd"],
+        "agent": state["agent"],
+        "activity": activity,
+        "questions": [],
+        "threads": {"open": 0, "unread": 0},
+        "unread_threads": [],
+    }
+    path = state_home() / "page-listings" / f"{page_key(page_dir)}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(path, listing)
+    return listing

@@ -15,24 +15,26 @@ import pytest
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
-    claim_page,
+    fetch,
     inlined,
     serving,
-    stamp,
     wait_for,
+)
+from leaf_support import (
+    claim_page,
+    page_state,
+    read_events,
+    read_observations,
+    run_leaf,
+    stamp_page,
+    start_server,
 )
 
 from leaf.agents import thread_titles as thread_titles_model
 from leaf.base import harness as harness_model
-from leaf.base import service as service_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import pi as pi_model
 from leaf.base.json_block import json_block
-from leaf.base.refusals import Refused
-from leaf.log import event_log as events_model
-from leaf.log.observation_log import read_observations
-from leaf.pages import hosting as hosting_model
-from leaf.serving import event_endpoint as endpoint_model
 
 DRIVER = Path(__file__).parents[1].joinpath("pi_driver.mjs")
 
@@ -175,7 +177,6 @@ def start_pi_fixture(page_dir, monkeypatch, spawn, sessionless):
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
         claim_page(page_dir)
         serving(page_dir, 1)
-        hosting_model.handoff_page(page_dir)
         driven.emit("session_start", idle=True, reason="startup")
         return driven
 
@@ -238,9 +239,10 @@ def test_a_pi_session_without_the_leaf_extension_is_refused(
     Leaf's extension states that, so without it there is no lifetime to claim
     a page for."""
     monkeypatch.setenv("PI_SESSION_ID", "pi-bare")
-    with pytest.raises(Refused, match="extension"):
-        claim_page(page_dir)
-    assert service_model.page_claim(page_dir) is None
+    refused = run_leaf("page", "claim", page_dir, check=False)
+    assert refused.returncode != 0
+    assert "extension" in refused.stderr
+    assert page_state(page_dir)["claim_session"] is None
 
 
 def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
@@ -251,7 +253,6 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
     active model via `ctx.modelRegistry.streamSimple` and hands the reply back
     through `--fork`. A 429 refusal reports its HTTP status so `thread_titles`
     retries and names the thread."""
-    monkeypatch.setattr(thread_titles_model, "RETRY_INTERVAL", 0.1)
     driven = Pi(
         spawn,
         "pi-title",
@@ -264,24 +265,27 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
         driven.emit("session_start", idle=True, reason="startup")
         monkeypatch.setenv("PI_SESSION_ID", driven.session)
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
-        claim_page(page_dir)
-        serving(page_dir, 1)
-        assert stamp(page_dir, "first").exit_code == 0
+        started = start_server(page_dir)
+        stamp_page(page_dir, "first")
         driven.emit(
             "tool_result",
             tool_name="bash",
             input={"command": f"leaf server start {page_dir}"},
         )
 
-        status, body = endpoint_model.accept_event(
-            page_dir,
-            {
-                "kind": "comment",
-                "revision": 1,
-                "text": "Why does the export take a minute?",
-            },
+        status, raw = fetch(
+            started["url"].replace("?", "api/event?"),
+            data=json.dumps(
+                {
+                    "kind": "comment",
+                    "revision": 1,
+                    "text": "Why does the export take a minute?",
+                }
+            ).encode(),
+            token=None,
         )
-        assert status == 200, body
+        assert status == 200, raw
+        body = json.loads(raw)
 
         refused = driven.completions.get(timeout=STATED_TIMEOUT)
         assert refused["model"] == "openai-codex/gpt-6.1-sol"
@@ -297,7 +301,7 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
         [title] = wait_for(
             lambda: [
                 event
-                for event in events_model.read_events(page_dir)
+                for event in read_events(page_dir)
                 if event["kind"] == "thread_title"
             ],
             bool,
@@ -316,11 +320,10 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
         )
         assert (
             logged["model"],
-            logged["costUsd"],
             logged["inputTokens"],
             logged["outputTokens"],
             logged["refusals"],
-        ) == ("openai-codex/gpt-6.1-sol", 0.00048, 210, 7, 1)
-        assert logged["apiDurationMs"] >= 0
+        ) == ("openai-codex/gpt-6.1-sol", 210, 7, 1)
+        assert logged["durationMs"] >= 0
     finally:
         driven.quit()

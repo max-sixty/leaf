@@ -1286,6 +1286,27 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("leaves a page alone that its session held before it ended and resumed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { hook, page, run } = yield* heldPage("cli-renew-left");
+      const left = `${page}-left`;
+      yield* run("page", "init", left, "--no-packages");
+      yield* run("page", "claim", left, "--alongside");
+      yield* run("session", "end", "cli-renew-left");
+      yield* run("page", "claim", page);
+      const record = JSON.stringify({
+        format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+        packages: [],
+      });
+      yield* fs.writeFileString(`${left}/layer.json`, record);
+      const told = yield* hook("UserPromptSubmit", { prompt: "go" });
+      assert.include(told, "Is the kettle on?");
+      assert.notInclude(told, left);
+      assert.strictEqual(yield* fs.readFileString(`${left}/layer.json`), record);
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("tells a prompt what the agent left marked running, and for how long", () =>
     Effect.gen(function* () {
       const { comment, hook, page, run } = yield* heldPage("cli-running");

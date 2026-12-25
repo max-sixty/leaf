@@ -70,7 +70,11 @@ import { Inference } from "../agents/inference/index";
 import { Presence } from "../agents/presence";
 import { randomHex } from "../platform/util";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime, type ServingRuntimeService } from "./runtime";
+import {
+  ServingRuntime,
+  type ServingResource,
+  type ServingRuntimeService,
+} from "./runtime";
 import { type SampleRegistry, makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_MESSAGE,
@@ -306,6 +310,8 @@ const pageMiddleware =
     readonly fallbackHost: string;
     readonly shutdownSignal: Deferred.Deferred<void>;
     readonly routeContext: Context.Context<PageRouteServices>;
+    readonly extraHead?: string | undefined;
+    readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
   }) =>
   (
     app: PageRouterEffect,
@@ -521,6 +527,23 @@ const pageMiddleware =
           return yield* jsonError(`unsupported method ${method}`, 501, true);
         }
 
+        if (
+          (method === "GET" || method === "HEAD") &&
+          options.extraResources !== undefined
+        ) {
+          const extra = options.extraResources.get(decodedPagePath);
+          if (extra !== undefined) {
+            const contentType =
+              extra.mime === "application/javascript" || extra.mime.startsWith("text/")
+                ? `${extra.mime}; charset=utf-8`
+                : extra.mime;
+            return HttpServerResponse.uint8Array(extra.data, {
+              status: 200,
+              contentType,
+            });
+          }
+        }
+
         const dispatch = makePageRouteDispatcher(app, options.routeContext);
 
         const routedRequest = request.modify({
@@ -545,6 +568,7 @@ const pageMiddleware =
           noteEventFindings: (codes) => {
             if (codes.length > 0) eventFindingCodes = codes;
           },
+          ...(options.extraHead !== undefined ? { extraHead: options.extraHead } : {}),
           onFault: (error) => recordRequestFault(error, faulted),
           dispatch,
         };
@@ -570,6 +594,8 @@ export interface StartPageServerOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
+  readonly extraHead?: string | undefined;
+  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
 }
 
 export interface PageServerHandle {
@@ -706,6 +732,8 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     fallbackHost: `${advertisedHost}:${port}`,
     shutdownSignal,
     routeContext: services,
+    extraHead: options.extraHead,
+    extraResources: options.extraResources,
   })(routerEffect);
 
   yield* server.serve(httpApp).pipe(Effect.provide(BunHttpPlatform.layer));

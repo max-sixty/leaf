@@ -69,7 +69,7 @@ import {
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime } from "../serving/runtime";
+import { ServingRuntime, type ServingResource } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -141,7 +141,7 @@ export const hideFromGit = Effect.fn("hosting.hideFromGit")(function* (
  * Signal the page's current server to stop and wait until `server.lock` is
  * released. Returns whether a server was running.
  */
-const endServer = Effect.fn("hosting.endServer")(function* (
+export const endServer = Effect.fn("hosting.endServer")(function* (
   pageDir: string,
   options?: { readonly stopping?: boolean },
 ): Effect.fn.Return<
@@ -177,7 +177,7 @@ const endServer = Effect.fn("hosting.endServer")(function* (
 });
 
 /** Summary returned beside a started server's URL. */
-const serverReading = Effect.fn("hosting.serverReading")(function* (
+export const serverReading = Effect.fn("hosting.serverReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   {
@@ -1241,6 +1241,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly port?: number | undefined;
       readonly token?: string | undefined;
       readonly watchCaller?: boolean | undefined;
+      readonly extraHead?: string | undefined;
+      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1270,6 +1272,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
+      extraHead: options?.extraHead,
+      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

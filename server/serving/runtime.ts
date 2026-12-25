@@ -127,7 +127,7 @@ export interface ExecutingArtifact {
 export const escapeRegex = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
+export const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
   const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const hasher = new Bun.CryptoHasher("sha256");
   const lenBuf = new Uint8Array(8);
@@ -428,6 +428,72 @@ export interface ServingRuntimeService {
   >;
 }
 
+const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(
+  function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const rootDir = yield* pluginRoot();
+    const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
+    const bundledPackagesDir = yield* canonicalPath(
+      pathService.join(rootDir, "packages"),
+    );
+
+    const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
+    const kernelBrowserFiles = new Map<string, Uint8Array>();
+    const kernelWidgets = new Map<string, Uint8Array>();
+    for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
+      "widgets",
+    ])) {
+      const data = yield* fs.readFile(pathService.join(assetsDir, rel));
+      kernelBrowserFiles.set(rel, data);
+      if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
+    }
+    yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
+    const { kernel, replaces } = yield* readKernelIfCurrent(
+      rootDir,
+      source,
+      kernelWidgets,
+    );
+
+    const identityInputs = new Map<string, Uint8Array>();
+    for (const [logical, resource] of source) {
+      identityInputs.set(logical, resource.data);
+    }
+    if (kernel !== undefined) {
+      for (const [logical, resource] of kernel) {
+        identityInputs.set(`kernel:${logical}`, resource.data);
+      }
+    }
+    const kernelName = pathService.basename(assetsDir);
+    for (const [rel, data] of kernelBrowserFiles) {
+      identityInputs.set(`layer:/${kernelName}/${rel}`, data);
+    }
+    const pkgEntries = yield* fs
+      .readDirectoryEntries(bundledPackagesDir)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+    for (const pkgName of pkgEntries
+      .filter((entry) => entry.type === "Directory")
+      .map((entry) => entry.name)
+      .sort()) {
+      const bytes = yield* readBrowserFiles(
+        pathService.join(bundledPackagesDir, pkgName),
+      );
+      for (const [rel, data] of bytes) {
+        identityInputs.set(`layer:/${pkgName}/${rel}`, data);
+      }
+    }
+    const identity = filesIdentity(identityInputs).slice(7, 23);
+    return { rootDir, source, kernel, replaces, identity };
+  },
+);
+
+/** Current serving runtime identity read fresh from disk (browser + bundled packages). */
+export const readServingIdentity: Effect.Effect<
+  string,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> = Effect.map(readRuntimeSnapshot(), ({ identity }) => identity);
+
 export class ServingRuntime extends Context.Service<
   ServingRuntime,
   ServingRuntimeService
@@ -439,63 +505,16 @@ export class ServingRuntime extends Context.Service<
   > = Layer.effect(
     ServingRuntime,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const revisions = yield* RevisionCache;
-      const rootDir = yield* pluginRoot();
-      const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
-      const bundledPackagesDir = yield* canonicalPath(
-        pathService.join(rootDir, "packages"),
-      );
-
-      const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
-      const probes = yield* readProbes(rootDir);
-      const publicModules = yield* readPublicModules();
-
-      const kernelBrowserFiles = new Map<string, Uint8Array>();
-      const kernelWidgets = new Map<string, Uint8Array>();
-      for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
-        "widgets",
-      ])) {
-        const data = yield* fs.readFile(pathService.join(assetsDir, rel));
-        kernelBrowserFiles.set(rel, data);
-        if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
-      }
-      yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
-      const { kernel, replaces } = yield* readKernelIfCurrent(
+      const {
         rootDir,
         source,
-        kernelWidgets,
-      );
-
-      const identityInputs = new Map<string, Uint8Array>();
-      for (const [logical, resource] of source) {
-        identityInputs.set(logical, resource.data);
-      }
-      if (kernel !== undefined) {
-        for (const [logical, resource] of kernel) {
-          identityInputs.set(`kernel:${logical}`, resource.data);
-        }
-      }
-      const kernelName = pathService.basename(assetsDir);
-      for (const [rel, data] of kernelBrowserFiles) {
-        identityInputs.set(`layer:/${kernelName}/${rel}`, data);
-      }
-      const pkgEntries = yield* fs
-        .readDirectoryEntries(bundledPackagesDir)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-      for (const pkgName of pkgEntries
-        .filter((entry) => entry.type === "Directory")
-        .map((entry) => entry.name)
-        .sort()) {
-        const bytes = yield* readBrowserFiles(
-          pathService.join(bundledPackagesDir, pkgName),
-        );
-        for (const [rel, data] of bytes) {
-          identityInputs.set(`layer:/${pkgName}/${rel}`, data);
-        }
-      }
-      const runtimeIdentity = filesIdentity(identityInputs).slice(7, 23);
+        kernel,
+        replaces,
+        identity: runtimeIdentity,
+      } = yield* readRuntimeSnapshot();
+      const probes = yield* readProbes(rootDir);
+      const publicModules = yield* readPublicModules();
 
       const probeResources = new Map<string, ServingResource>();
       for (const [logical, data] of probes) {

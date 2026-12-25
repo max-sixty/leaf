@@ -209,7 +209,7 @@ export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInven
 );
 
 /** Latest source bindings across history, with saved `index.html` taking precedence. */
-const workingDataBindings = Effect.fn("pageData.workingDataBindings")(function* (
+export const workingDataBindings = Effect.fn("pageData.workingDataBindings")(function* (
   pageDir: string,
   registry: ComposedRegistry,
   events: ReadonlyArray<EventRecord>,

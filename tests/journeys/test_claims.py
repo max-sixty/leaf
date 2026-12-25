@@ -13,7 +13,6 @@ from types import SimpleNamespace
 import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
-    PLUGIN_ROOT,
     STATED_TIMEOUT,
     claim_and_wait_command,
     fetch,
@@ -38,7 +37,34 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.pages import vendoring as vendoring_model
-from leaf_dev.commands import preview
+
+
+def _start_claimed_owner(page_dir):
+    """Start a durable claimed page server and return `(url, ended_check)`."""
+    from leaf.base.harness import session_harness
+    from leaf.base.server import read_service
+    from leaf.base.service import (
+        claim_is_active,
+        page_claim,
+        prepare_claim,
+        same_claim,
+    )
+    from leaf.pages.hosting import start_page
+
+    harness = session_harness()
+    claim = prepare_claim(harness, page_dir) if harness is not None else None
+    url = start_page(page_dir, alongside=True, claim=claim)
+
+    def ended() -> bool:
+        svc = read_service(page_dir)
+        if not svc or not svc["enabled"]:
+            return True
+        held = page_claim(page_dir)
+        return not same_claim(held, claim) or (
+            held is not None and not claim_is_active(held)
+        )
+
+    return url, ended
 
 
 def test_the_app_s_shared_codex_is_not_taken_for_one_session_s_lifetime(
@@ -285,10 +311,7 @@ def test_failed_delivery_preserves_the_existing_preview(
     from leaf.pages import hosting as hosting_model
     from leaf.pages.hosting import cmd_stop, run_page, start_page
 
-    original = preview.PreviewService(
-        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
-    )
-    url = original.start()
+    url, original_ended = _start_claimed_owner(page_dir)
     claim = page_claim(page_dir)
     published = json.loads(
         server_model.SERVICE.file(page_dir / "service.json").read_text()
@@ -296,7 +319,7 @@ def test_failed_delivery_preserves_the_existing_preview(
 
     def refuse(_harness):
         assert page_claim(page_dir) == claim
-        assert not original.ended
+        assert not original_ended()
         raise failure("delivery refused")
 
     monkeypatch.setattr(hosting_model, "preparing_delivery", refuse)
@@ -310,7 +333,7 @@ def test_failed_delivery_preserves_the_existing_preview(
             else:
                 run_page(page_dir, None, False, port=None, claim=taking)
         assert page_claim(page_dir) == claim
-        assert not original.ended
+        assert not original_ended()
         assert (
             json.loads(server_model.SERVICE.file(page_dir / "service.json").read_text())
             == published
@@ -331,10 +354,7 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
     from leaf.base.service import page_claim
     from leaf.pages.hosting import cmd_stop
 
-    original = preview.PreviewService(
-        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
-    )
-    original.start()
+    _, original_ended = _start_claimed_owner(page_dir)
     claim = page_claim(page_dir)
     cmd_stop(page_dir)
     # Keep the original watcher/claim, with its server down. Its next revival is
@@ -353,7 +373,7 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
 
         def interrupted(*_waited):
             assert page_claim(page_dir) == claim
-            assert not original.ended
+            assert not original_ended()
             raise KeyboardInterrupt
 
         monkeypatch.setattr(detached, "select", SimpleNamespace(select=interrupted))
@@ -361,7 +381,7 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
         with pytest.raises(KeyboardInterrupt if refusal == "cancel" else Refused):
             serve_page(page_dir)
         assert page_claim(page_dir) == claim
-        assert not original.ended
+        assert not original_ended()
     finally:
         cmd_stop(page_dir)
 
@@ -402,10 +422,7 @@ def test_service_publication_failure_keeps_previous_preview_claim(
     from leaf.base.service import page_claim, prepare_claim
     from leaf.pages import hosting
 
-    original = preview.PreviewService(
-        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
-    )
-    original.start()
+    _, original_ended = _start_claimed_owner(page_dir)
     previous = page_claim(page_dir)
     hosting.cmd_stop(page_dir)
     published = json.loads(
@@ -425,7 +442,7 @@ def test_service_publication_failure_keeps_previous_preview_claim(
         with pytest.raises(PermissionError, match="service cannot be published"):
             hosting.run_page(page_dir, None, False, port=None, claim=intent)
         assert page_claim(page_dir) == previous
-        assert not original.ended
+        assert not original_ended()
         assert not lock_is_held(page_dir / "server.lock")
         assert (
             json.loads(server_model.SERVICE.file(page_dir / "service.json").read_text())

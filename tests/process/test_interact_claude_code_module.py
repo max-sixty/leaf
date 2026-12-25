@@ -40,7 +40,6 @@ from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf_dev.commands.preview import mark_preview
 
 DRIVER = Path(__file__).parents[1].joinpath("claude_code_driver.mjs")
 
@@ -1470,7 +1469,16 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     preview. The session still holds it, so its long commands are limited while the
     preview is the only page it holds."""
     preview = initialized_page(tmp_path / "preview", ())
-    mark_preview(Path("example.html"), preview, Path("leaf"), True, "authored")
+    service_model.PREVIEW.write(
+        preview / "preview.json",
+        {
+            "example": "example",
+            "checkout": "leaf",
+            "interaction": "user",
+            "started": "2026-01-01T00:00:00+00:00",
+            "input": {"source": "example.html", "authored": "authored"},
+        },
+    )
     driven = ClaudeCode(spawn, "cc-preview", {})
     holding_page(driven, preview, monkeypatch)
     server_id = read_record(preview / "service.json")["server_id"]

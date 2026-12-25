@@ -45,7 +45,6 @@ from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS, wait_until_ready
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.commands import preview as preview_model
 from leaf_dev.example_data import named_source
 
 
@@ -76,7 +75,19 @@ def expect_preview_named(page, interaction, checkout):
 
 from typing import NamedTuple
 
-PREVIEW = [sys.executable, "-m", "leaf_dev", "preview"]
+PREVIEW = [str(ROOT / "dev/leaf-dev"), "preview"]
+WATCHER_NOTE = "server   preview (no task claim; stops with this process)"
+
+
+def previews_root() -> Path:
+    return Path(
+        os.environ.get("LEAF_PREVIEWS_ROOT") or ROOT / ".tmp" / "previews"
+    ).resolve()
+
+
+def preview_lease(page: Path) -> Path:
+    page.parent.mkdir(parents=True, exist_ok=True)
+    return page.with_name(f"{page.name}.lock")
 
 
 @pytest.fixture(name="preview_slot")
@@ -89,7 +100,7 @@ def preview_slot_fixture(tmp_path, monkeypatch):
     find. A preview is a foreground process, so the `spawn` that started it ends it.
     """
     monkeypatch.setenv("LEAF_PREVIEWS_ROOT", str(tmp_path / "previews"))
-    root = preview_model.previews_root()
+    root = previews_root()
     slot = f"pytest-{os.getpid()}-{tmp_path.name}"
     yield slot, root / slot
 
@@ -210,78 +221,6 @@ def test_interrupting_a_live_preview_exits_without_a_traceback(preview_slot, spa
     assert preview.returncode == 130, output
     assert server_model.running_server(page) is None
     assert (page / "events.jsonl").is_file()
-    assert "Traceback" not in output
-
-
-@pytest.mark.parametrize(
-    ("first_signal", "next_signal"),
-    [(signal.SIGINT, signal.SIGTERM), (signal.SIGTERM, signal.SIGINT)],
-)
-def test_a_second_stop_signal_leaves_preview_cleanup_running(
-    tmp_path, preview_slot, spawn, first_signal, next_signal
-):
-    """A forwarded or repeated stop cannot abandon the server's cleanup.
-
-    Hold the real worker at service cleanup, then deliver another signal before
-    releasing it. The ordinary launcher test covers uv's forwarding; this gate
-    establishes the ordering without depending on when uv forwards a signal. Each
-    signal starts cleanup once and arrives second once, since the first ignores both.
-    """
-    worker = tmp_path / "worker.py"
-    worker.write_text(
-        """import sys
-from leaf_dev.commands import preview
-
-stop = preview.PreviewService.stop
-
-def gated_stop(self):
-    print("Cleanup started", flush=True)
-    assert sys.stdin.readline() == "release\\n"
-    stop(self)
-    print("Cleanup finished", flush=True)
-
-preview.PreviewService.stop = gated_stop
-preview.preview.main(args=sys.argv[1:])
-""",
-        encoding="utf-8",
-    )
-    slot, page = preview_slot
-    log = tmp_path / "preview.log"
-    process, url = start_preview(
-        spawn,
-        [
-            sys.executable,
-            str(worker),
-            "--source",
-            str(named_source("heat-loss")),
-            "--slot",
-            slot,
-            "--user",
-            "--worker",
-        ],
-        log,
-        stdin=subprocess.PIPE,
-    )
-    events = (page / "events.jsonl").read_bytes()
-    process.send_signal(first_signal)
-    try:
-        wait_for(
-            log.read_text,
-            lambda output: "Cleanup started" in output,
-            failure="the stop signal never reached service cleanup",
-        )
-        process.send_signal(next_signal)
-    finally:
-        process.stdin.write("release\n")
-        process.stdin.flush()
-    process.wait(timeout=STATED_TIMEOUT)
-
-    output = log.read_text()
-    assert "Cleanup finished" in output, output
-    assert process.returncode in (130, 128 + first_signal), output
-    assert server_model.running_server(page) is None
-    assert not _reachable(url)
-    assert (page / "events.jsonl").read_bytes() == events
     assert "Traceback" not in output
 
 
@@ -467,7 +406,7 @@ def test_a_preview_records_real_gestures_outside_the_task(
         "prepared driven (1 version)",
         "",
     ]
-    assert preview_model.WATCHER_NOTE in driven_log.read_text()
+    assert WATCHER_NOTE in driven_log.read_text()
     assert service_model.page_claim(page_dir) is None
     assert not server_model.SERVICE.file(page_dir / "service.json").exists()
     assert page_dir not in transaction_model.held_pages(
@@ -671,7 +610,7 @@ def test_a_user_preview_restarts_under_its_original_codex_claim(
     )
     assert not service_model.claim_is_active(service_model.page_claim(directory))
     wait_for(
-        lambda: leases_model.lock_is_held(preview_model.preview_lease(directory)),
+        lambda: leases_model.lock_is_held(preview_lease(directory)),
         lambda held: not held,
         failure="the ended session left its preview running",
     )
@@ -692,7 +631,9 @@ def test_restarting_a_preview_discards_its_state_and_starts_it_fresh(
 
     end_preview(process)
     # A stopped preview leaves what the page collected readable until the next start.
-    assert b'"kind": "action"' in (directory / "events.jsonl").read_bytes()
+    assert any(
+        event.get("kind") == "action" for event in events_model.read_events(directory)
+    )
 
     _, restarted_url = start_preview(spawn, process.args, tmp_path / "restarted.log")
     assert (directory / "index.html").read_bytes() == source.read_bytes()
@@ -854,24 +795,13 @@ def test_a_user_preview_brings_back_a_service_that_is_down_but_wanted(
     assert (directory / "events.jsonl").read_bytes() == events
 
 
-@pytest.mark.parametrize("unclaimed", [False, True])
-def test_a_preview_relinquishes_a_service_another_session_claims(
-    served_preview, monkeypatch, unclaimed
-):
+def test_a_preview_relinquishes_a_service_another_session_claims(served_preview):
     """The old author's watcher ends without disabling the successor's service."""
     _, _, directory, process, url, log = served_preview
-    if unclaimed:
-        # A plain-terminal --user preview has no harness session. Exercise its same
-        # cleanup boundary directly; the subprocess owns the serving resource.
-        monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-        cleanup = preview_model.PreviewService(directory, True, ROOT / "bin/leaf", ROOT)
     with transaction_model.PageTransaction(directory) as transaction:
         transaction.take_claim(
             claude_code_model.ClaudeCodeHarness("successor", "Claude")
         )
-    if unclaimed:
-        assert cleanup.ended
-        cleanup.stop()
     wait_for(
         lambda: process.poll(),
         lambda status: status is not None,
@@ -929,18 +859,22 @@ def test_the_example_preview_command_exports_a_file_that_opens_on_its_own(
 
 
 def test_exporting_an_example_leaves_the_live_preview_untouched(
-    monkeypatch, page_dir, persistent_server
+    page_dir, persistent_server
 ):
     """An offline handoff can be made while its live preview keeps serving."""
     live_source = (page_dir / "index.html").read_bytes()
     live_server = persistent_server(page_dir)
-    monkeypatch.setattr(preview_model, "TMP", page_dir.parent)
 
     try:
-        result = CliRunner().invoke(
-            preview_model.preview, ["pr-walkthrough", "--export"]
+        result = subprocess.run(
+            [*PREVIEW, "pr-walkthrough", "--export"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=COMPOSITE_TIMEOUT,
         )
-        assert result.exit_code == 0, result.output
+        assert result.returncode == 0, result.stdout + result.stderr
         assert live_server.poll() is None
         assert (page_dir / "index.html").read_bytes() == live_source
     finally:
@@ -951,7 +885,7 @@ def test_exporting_an_example_leaves_the_live_preview_untouched(
 def test_preview_resumes_loaded_code_changes_without_losing_feedback(
     tmp_path, preview_slot, spawn
 ):
-    """Python edits keep the old page serving until an explicit restart."""
+    """Server TypeScript edits keep the old page serving until an explicit restart."""
     from urllib.parse import urlsplit
 
     source, runtime, directory, process, url, log = watching(
@@ -978,10 +912,11 @@ def test_preview_resumes_loaded_code_changes_without_losing_feedback(
     assert status == 200, body
     old_labels = json.loads(body)["revision_labels"]
 
-    edited = runtime / "src/leaf/serving/served_state/page.py"
+    edited = runtime / "server/source/revisions.ts"
     original = edited.read_text()
     updated = original.replace(
-        "str(revision): label\n", 'str(revision): f"{label} (edited)"\n'
+        "labels[rev] = `v${version}`;",
+        "labels[rev] = `v${version} (edited)`;",
     )
     assert updated != original
     edited.write_text(updated)
@@ -994,7 +929,7 @@ def test_preview_resumes_loaded_code_changes_without_losing_feedback(
         log.read_text,
         restart_requested,
         timeout=STATED_TIMEOUT,
-        failure="the preview did not request a restart for its changed Python code",
+        failure="the preview did not request a restart for its changed server code",
     )
     assert _reachable(url)
     status, body = fetch(state_url, token=None)

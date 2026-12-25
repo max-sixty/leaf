@@ -12,6 +12,7 @@ import pytest
 from interact_support import STATED_TIMEOUT, wait_for
 
 from leaf.base.service import page_claim
+from leaf_dev import ROOT
 from leaf_dev.arms import environment
 
 
@@ -40,9 +41,8 @@ def test_preview_base_follows_shared_source_and_stops_both_arms(
     with log.open("w") as stream:
         process = spawn(
             [
-                sys.executable,
-                "-m",
-                "leaf_dev.commands.preview",
+                str(ROOT / "dev/leaf-dev"),
+                "preview",
                 "--source",
                 str(source),
                 "--base",

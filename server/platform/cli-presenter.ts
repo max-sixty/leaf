@@ -279,7 +279,7 @@ const rewriteLeafCommandArgs = (
  * Normalize passthrough commands, fixed-arity multi-value flags, optional-value
  * flags, and dash-prefixed values following value-taking flags.
  */
-const preprocessCommandArgs = (
+export const preprocessCommandArgs = (
   root: Command.Command.Any,
   command: Command.Command.Any,
   path: ReadonlyArray<string>,

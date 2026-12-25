@@ -21,7 +21,7 @@ import {
   Validator as CfValidator,
 } from "@cfworker/json-schema";
 import { Predicate } from "effect";
-import draft202012Meta from "./draft2020-12-meta.json";
+import draft202012Meta from "./draft2020-12-meta.json" with { type: "json" };
 
 export type JsonSchemaObject = Record<string, unknown>;
 export type JsonSchema = JsonSchemaObject | boolean;

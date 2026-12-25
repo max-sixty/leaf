@@ -8,7 +8,7 @@
 import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
-import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import kernelRegistry from "../../browser/runtime/kernel-registry.json" with { type: "json" };
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
 import { MEDIA_DIR, resourceReference } from "./urls";

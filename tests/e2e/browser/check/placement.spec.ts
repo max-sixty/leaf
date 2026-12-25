@@ -68,6 +68,7 @@ test("declared width names the containers that withhold it, as advice", async ({
   isolatedSession,
   page,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(
     leafPage(
@@ -117,7 +118,11 @@ test("declared width names the containers that withhold it, as advice", async ({
     "<table id=framed-table>": ["<aside id=framed>"],
     "<table id=nested-table>": ["<div id=wrapper>"],
   });
-  const { findings } = await renderRevision(served.url, isolatedSession.env);
+  const { findings } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    isolatedSession.env,
+  );
   const advice = findings.filter((f) => f.code === "contained-space");
   expect(advice.map((f) => f.severity)).toEqual(Array(5).fill("advice"));
   expect(advice[0]!.text).toContain("as a section, article, details or figure");
@@ -130,6 +135,7 @@ test("a widened wrapper that takes its words off the column is advised about", a
   isolatedSession,
   page,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(
     leafPage(
@@ -162,9 +168,12 @@ test("a widened wrapper that takes its words off the column is advised about", a
     "<section id=inner>",
     "<section id=boxed>",
   ]);
-  const { findings } = await renderRevision(served.url, isolatedSession.env, {
-    desktop: { width: 1440, height: 900 },
-  });
+  const { findings } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    isolatedSession.env,
+    { desktop: { width: 1440, height: 900 } },
+  );
   const advice = findings.filter((f) => f.code === "words-off-column");
   expect(advice.map((f) => f.severity)).toEqual(Array(4).fill("advice"));
   expect(advice[0]!.text).toContain("move data-width to the block inside");
@@ -173,6 +182,7 @@ test("a widened wrapper that takes its words off the column is advised about", a
 test("the width sweep reads each width settled, not partway through a transition", async ({
   isolatedSession,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(
     leafPage(
@@ -191,9 +201,12 @@ test("the width sweep reads each width settled, not partway through a transition
       },
     ),
   );
-  const { findings } = await renderRevision(served.url, isolatedSession.env, {
-    desktop: { width: 800, height: 720 },
-  });
+  const { findings } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    isolatedSession.env,
+    { desktop: { width: 800, height: 720 } },
+  );
   expect(findings).toEqual([]);
 });
 

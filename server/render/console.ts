@@ -2,13 +2,8 @@
  * Console/window/exception filters, trusted served-document reads, live sibling
  * page stand-ins, and event-post interception.
  */
-import { Effect, FileSystem, Path, Predicate } from "effect";
+import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { pageOrigin, SERVER_LOCK } from "../agents/claims";
-import { readPageListing } from "../commands/page-list";
-import { FileLock } from "../platform/file-lock";
-import { isAbsentError } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
 import {
   type PageNotReadyError,
@@ -46,53 +41,6 @@ const stayOnPageFn = (): void => {
 
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Discover origins (plus loopback `127.0.0.1` on each port) of every currently
- * live Leaf page on this machine.
- */
-export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
-  function* (): Effect.fn.Return<
-    ReadonlyArray<string>,
-    never,
-    FileSystem.FileSystem | Path.Path | FileLock | StateHome
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
-    const home = yield* StateHome;
-
-    const names = yield* fs.readDirectory(home.pageListingsDir).pipe(
-      Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-      Effect.orElseSucceed(() => [] as Array<string>),
-    );
-
-    const origins = new Set<string>();
-    for (const name of names) {
-      if (!name.endsWith(".json")) continue;
-      const candidate = yield* readPageListing(
-        pathService.join(home.pageListingsDir, name),
-      );
-      if (candidate === undefined) continue;
-      const lockPath = pathService.join(candidate.page, SERVER_LOCK);
-      const held = yield* fileLock
-        .probeHeld(lockPath)
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!held) continue;
-      const holder = yield* fs
-        .readFileString(lockPath)
-        .pipe(Effect.orElseSucceed(() => undefined));
-      if (holder !== candidate.serverId) continue;
-      const parsed = URL.parse(candidate.listing.url);
-      if (parsed === null || !parsed.hostname || !parsed.port) continue;
-      const port = Number.parseInt(parsed.port, 10);
-      if (!Number.isInteger(port) || port <= 0) continue;
-      origins.add(pageOrigin(parsed.hostname, port));
-      origins.add(pageOrigin("127.0.0.1", port));
-    }
-    return [...origins].sort();
-  },
-);
 
 /**
  * Answer a child frame targeting another live Leaf page on this machine with a

@@ -1,10 +1,11 @@
 /** Leaf's render gate, as `leaf page check --render` runs it, and what these specs
  *  share of tables and scrollbars. */
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import path from "node:path";
-import readline from "node:readline";
 import { promisify } from "node:util";
-import { expect, type Page, test } from "playwright/test";
+import { NodeServices } from "@effect/platform-node";
+import { Effect } from "effect";
+import { type Browser, expect, type Page } from "playwright/test";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -37,15 +38,6 @@ interface RawFinding {
   readonly values?: Readonly<Record<string, unknown>>;
 }
 
-interface GateResult {
-  readonly page_code?: readonly RawFinding[] | null;
-  readonly render?: {
-    readonly findings: readonly RawFinding[];
-    readonly complete: boolean;
-  } | null;
-  readonly no_browser?: string;
-}
-
 // A finding's words and severity are written once, in Python.
 const WORD_FINDINGS = `
 import json, sys
@@ -75,71 +67,60 @@ export async function worded(
 interface GateOptions {
   readonly desktop?: { readonly width: number; readonly height: number };
   readonly servedTimeoutMs?: number;
-  readonly render?: boolean;
 }
 
-/** One answer from `leaf page _render-check` in the project's browser. Its stdin
- *  stays open until it answers, since closing it cancels the check. */
-export async function askGate(
+// The server compiles without the DOM's types, so its own types don't load here.
+const SERVER_VERSION: string = "../../../../server/render/version.ts";
+const SERVER_PAGE_CODE: string = "../../../../server/render/page-code.ts";
+
+interface ServerVersion {
+  renderRevision(
+    browser: Browser,
+    url: string,
+    options?: GateOptions,
+  ): Effect.Effect<
+    { readonly findings: readonly RawFinding[]; readonly complete: boolean },
+    never,
+    NodeServices.NodeServices
+  >;
+}
+
+interface ServerPageCode {
+  runPageCode(
+    browser: Browser,
+    url: string,
+  ): Effect.Effect<readonly RawFinding[], never, NodeServices.NodeServices>;
+}
+
+/** Every finding of the render gate on the page at `url`, using the test worker's
+ *  browser in-process, and whether the gate read the whole page. */
+export async function renderRevision(
+  browser: Browser,
   url: string,
   env: NodeJS.ProcessEnv,
   options: GateOptions = {},
-): Promise<GateResult> {
-  const request = {
-    mode: "page",
-    url,
-    pageDir: "",
-    render: true,
-    screens: false,
-    scheme: "light",
-    desktop: { width: 1280, height: 720 },
-    ...options,
-  };
-  const engine = test.info().project.use.browserName ?? "chromium";
-  const child = spawn(
-    path.join(REPO_ROOT, "bin", "leaf"),
-    ["page", "_render-check", "--engine", engine],
-    { cwd: REPO_ROOT, env, stdio: ["pipe", "pipe", "pipe"] },
+): Promise<{ readonly findings: Finding[]; readonly complete: boolean }> {
+  const server = (await import(SERVER_VERSION)) as ServerVersion;
+  const reading = await Effect.runPromise(
+    server
+      .renderRevision(browser, url, options)
+      .pipe(Effect.provide(NodeServices.layer)),
   );
-  let stderr = "";
-  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-    stderr += chunk;
-  });
-  const exited = new Promise<void>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("close", () => resolve());
-  });
-  const answered = new Promise<string | undefined>((resolve) => {
-    const lines = readline.createInterface({ input: child.stdout });
-    lines.once("line", resolve);
-    lines.once("close", () => resolve(undefined));
-  });
-  child.stdin.write(`${JSON.stringify(request)}\n`);
-  const line = await Promise.race([answered, exited.then(() => answered)]);
-  child.stdin.end();
-  await exited;
-  if (line === undefined)
-    throw new Error(`the render check gave no answer:\n${stderr}`);
-  const result = JSON.parse(line) as GateResult;
-  if (result.no_browser !== undefined) throw new Error(result.no_browser);
-  return result;
+  return {
+    findings: await worded(reading.findings, env),
+    complete: reading.complete,
+  };
 }
 
-/** Every finding of the render gate on the page at `url`, its page-code run included,
- *  and whether the gate read the whole page. */
-export async function renderRevision(
+/** What the page's own scripts and console report as the page loads at `url`. */
+export async function runPageCode(
+  browser: Browser,
   url: string,
-  env: NodeJS.ProcessEnv,
-  options: Omit<GateOptions, "render"> = {},
-): Promise<{ readonly findings: Finding[]; readonly complete: boolean }> {
-  const result = await askGate(url, env, { ...options, render: true });
-  return {
-    findings: await worded(
-      [...(result.page_code ?? []), ...(result.render?.findings ?? [])],
-      env,
-    ),
-    complete: result.render?.complete ?? false,
-  };
+): Promise<readonly RawFinding[]> {
+  const server = (await import(SERVER_PAGE_CODE)) as ServerPageCode;
+  return Effect.runPromise(
+    server.runPageCode(browser, url).pipe(Effect.provide(NodeServices.layer)),
+  );
 }
 
 export const REPLAY_THROWS_PAGE = leafPage(

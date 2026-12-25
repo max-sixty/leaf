@@ -4,10 +4,10 @@ import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
 import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
-  askGate,
   REPLAY_THROWS_PAGE,
   replayThrowsPackages,
   renderRevision,
+  runPageCode,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -528,6 +528,7 @@ const PREVIEW_SHIFTS_PAGE = leafPage(
 test("preview controls that move under the user are advised about", async ({
   isolatedSession,
   serve,
+  watchedBrowser,
 }) => {
   const togglePkg = path.join(isolatedSession.dir, "toggle-package");
   addTestWidgetPackage(togglePkg, "lf-widget-toggle", {
@@ -537,9 +538,12 @@ test("preview controls that move under the user are advised about", async ({
   const served = await serve(PREVIEW_SHIFTS_PAGE, {
     packages: ["playground", togglePkg],
   });
-  const { findings, complete } = await renderRevision(served.url, isolatedSession.env, {
-    desktop: WINDOW,
-  });
+  const { findings, complete } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    isolatedSession.env,
+    { desktop: WINDOW },
+  );
   expect(complete, JSON.stringify(findings)).toBe(true);
   const shifts = findings.filter((f) => f.code === "preview-shift");
   expect(shifts.map((f) => f.at).sort()).toEqual(Object.keys(SHIFTS).sort());
@@ -566,6 +570,7 @@ test("preview controls that move under the user are advised about", async ({
 test("a preview switch whose handler throws fails the check", async ({
   isolatedSession,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(
     leafPage(
@@ -586,7 +591,11 @@ test("a preview switch whose handler throws fails the check", async ({
 `,
     ),
   );
-  const { findings } = await renderRevision(served.url, isolatedSession.env);
+  const { findings } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    isolatedSession.env,
+  );
   expect(
     findings.filter(
       (f) =>
@@ -601,6 +610,7 @@ test("a preview switch whose handler throws fails the check", async ({
 test("an unanswered entry fails the render check", async ({
   isolatedSession,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(leafPage("dropped entry", "<h1>Dropped</h1>"), {
     packages: [],
@@ -637,6 +647,7 @@ test("an unanswered entry fails the render check", async ({
     if (!address || typeof address === "string") throw new Error("no port");
     dropped.host = `127.0.0.1:${address.port}`;
     const { findings, complete } = await renderRevision(
+      watchedBrowser.unwatched,
       dropped.href,
       isolatedSession.env,
       { servedTimeoutMs: EXPECTED_STALL_MS, desktop: WINDOW },
@@ -650,11 +661,16 @@ test("an unanswered entry fails the render check", async ({
   }
 });
 
-test("a refused document reports its status", async ({ isolatedSession, serve }) => {
+test("a refused document reports its status", async ({
+  isolatedSession,
+  serve,
+  watchedBrowser,
+}) => {
   const served = await serve(leafPage("Refused", "<h1>Refused</h1>"), { packages: [] });
   const refused = new URL(served.url);
   refused.search = "?t=not-the-page-key";
   const { findings, complete } = await renderRevision(
+    watchedBrowser.unwatched,
     refused.href,
     isolatedSession.env,
     { servedTimeoutMs: EXPECTED_STALL_MS, desktop: WINDOW },
@@ -703,7 +719,11 @@ for (const [name, turns] of [
       await page.close();
     }
 
-    const { findings } = await renderRevision(url, isolatedSession.env);
+    const { findings } = await renderRevision(
+      watchedBrowser.unwatched,
+      url,
+      isolatedSession.env,
+    );
     if (turns === "1") expect(findings).toEqual([]);
     else expect(findings.filter((f) => f.code === "still-drawing")).toHaveLength(1);
   });
@@ -712,11 +732,16 @@ for (const [name, turns] of [
 test("a widget that throws on the replay fails the check", async ({
   isolatedSession,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(REPLAY_THROWS_PAGE, {
     packages: replayThrowsPackages(isolatedSession),
   });
-  const { findings } = await renderRevision(served.url, isolatedSession.env);
+  const { findings } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    isolatedSession.env,
+  );
   expect(
     findings
       .filter((f) => f.severity === "error")
@@ -729,6 +754,7 @@ for (const draws of [false, true]) {
   test(`a page script's frame loop that ${draws ? "rewrites a heading is named" : "changes nothing reads clean"}`, async ({
     isolatedSession,
     serve,
+    watchedBrowser,
   }) => {
     const paint = draws ? "heading.textContent = `Long ${++n}`;" : "";
     const served = await serve(
@@ -740,6 +766,7 @@ for (const draws of [false, true]) {
       ),
     );
     const { findings, complete } = await renderRevision(
+      watchedBrowser.unwatched,
       served.url,
       isolatedSession.env,
       { servedTimeoutMs: 30_000, desktop: WINDOW },
@@ -756,8 +783,8 @@ for (const draws of [false, true]) {
 // Delivery holds an inline classic script inside `<template id="lf-source">` until the
 // runtime mounts the page and listens, so plain `page check` hears what it throws.
 test("what an inline classic script throws reaches the check with its throw site", async ({
-  isolatedSession,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(
     leafPage("Early fault", '<p id="words">Words.</p>').replace(
@@ -768,10 +795,7 @@ test("what an inline classic script throws reaches the check with its throw site
         " parseTimeFault();</script>",
     ),
   );
-  const { page_code } = await askGate(served.url, isolatedSession.env, {
-    render: false,
-  });
-  const reports = (page_code ?? [])
+  const reports = (await runPageCode(watchedBrowser.unwatched, served.url))
     .filter((f) => f.code === "page-report")
     .map((f) => String(f.values?.["text"]));
   expect(

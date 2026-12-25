@@ -13,8 +13,8 @@
  * derive states, decisions, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
-import browserRegistryJson from "../../browser/registry.json";
-import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
+import browserRegistryJson from "../../browser/registry.json" with { type: "json" };
+import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json" with { type: "json" };
 import { RefusedError, type SourceFinding } from "../platform/refusals";
 import {
   checkSchema,

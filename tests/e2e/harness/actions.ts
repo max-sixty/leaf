@@ -349,10 +349,7 @@ export async function pastePngFromClipboard(
 }
 
 /** Wait until Mod+Z would, or with `offered` false wouldn't, run Undo where the user is. */
-export async function undoOffered(
-  page: Page,
-  offered: boolean = true,
-): Promise<void> {
+export async function undoOffered(page: Page, offered: boolean = true): Promise<void> {
   await keyboardInPage.waitFor("undoOffered", page, [offered]);
 }
 

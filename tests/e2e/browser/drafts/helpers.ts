@@ -49,6 +49,24 @@ Element.prototype.attachShadow = function(options) {
   return root;
 };`;
 
+export const FAKE_RECOGNITION = `
+window.lfRecognizers = [];
+window.SpeechRecognition = class {
+  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
+  start() { setTimeout(() => this.onstart?.()); }
+  stop() { setTimeout(() => this.onend?.()); }
+  abort() { this.aborted = true; }
+};`;
+
+export interface FakeRecognizerWindow extends Window {
+  lfRecognizers: {
+    aborted: boolean;
+    onresult?: (event: {
+      results: readonly (readonly { readonly transcript: string }[])[];
+    }) => void;
+  }[];
+}
+
 export interface DraftRecord {
   readonly text?: string;
   readonly attempt?: string;
@@ -361,15 +379,24 @@ export function solidPng(
 
 export const SAMPLE_PNG = solidPng(40, 30, [255, 128, 64]);
 
-export async function dispatchPaste(field: Locator, png: Buffer): Promise<void> {
-  await field.evaluate((target, encoded: string) => {
-    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], "pasted-0.png", { type: "image/png" }));
-    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(paste, "clipboardData", { value: transfer });
-    target.dispatchEvent(paste);
-  }, png.toString("base64"));
+export async function dispatchPaste(
+  field: Locator,
+  png: Buffer,
+  count = 1,
+): Promise<void> {
+  await field.evaluate(
+    (target, { encoded, n }: { encoded: string; n: number }) => {
+      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+      const transfer = new DataTransfer();
+      for (let i = 0; i < n; i += 1) {
+        transfer.items.add(new File([bytes], `pasted-${i}.png`, { type: "image/png" }));
+      }
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, "clipboardData", { value: transfer });
+      target.dispatchEvent(paste);
+    },
+    { encoded: png.toString("base64"), n: count },
+  );
 }
 
 export async function pasteImage(field: Locator, png: Buffer): Promise<void> {

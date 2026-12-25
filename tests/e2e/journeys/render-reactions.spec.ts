@@ -1,6 +1,7 @@
 /** Reactions: one-press emoji on a passage, an item, or a reply, including
  *  multi-tab live SSE sync across independent watched browser contexts. */
 import type { Locator, Page } from "playwright/test";
+import { TARGETS_PAGE } from "../browser/navigation/helpers.ts";
 import {
   focus,
   hintCode,
@@ -9,22 +10,9 @@ import {
 } from "../browser/reactions/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
-import { leafPage } from "../harness/serve.ts";
 import { openPage, sending, told } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const TARGETS_PAGE = leafPage(
-  "targets",
-  `
-<h1 id="t">Targets</h1>
-<p id="prose">A paragraph with enough words in it to select by dragging across, which
-is what raises the button the key then presses.</p>
-<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img"
-aria-label="sample"><rect x="2" y="2" width="236" height="56" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>
-`,
-);
 
 async function openPicker(tab: Page): Promise<Locator> {
   await selectParagraph(tab, "#how-store");

@@ -762,7 +762,10 @@ test.describe("suggestions", () => {
       await expect(
         page.locator("#sug-thistle lf-old, #sug-thistle lf-new"),
       ).toHaveCount(1);
-      await expect(accept).toHaveAttribute("aria-label", /^Accept the suggested change/);
+      await expect(accept).toHaveAttribute(
+        "aria-label",
+        /^Accept the suggested change/,
+      );
       expect(
         await original.evaluate(
           (node) => node === document.querySelector("#sug-thistle lf-options"),

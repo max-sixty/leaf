@@ -145,7 +145,8 @@ export function makeStageMount     (callbacks
           });
 
           // Back and Forward keep a user who is on a page on the page they show, once
-          // Leaf's own return has put them on the row or button they left it by.
+          // Leaf's own return has put them on the row or button they left it by. A return
+          // with nothing to put them on can be over before `popstate`.
           window.navigation?.addEventListener(
             "navigate",
             () => {
@@ -153,16 +154,16 @@ export function makeStageMount     (callbacks
             },
             { signal },
           );
-          const enter = () => {
-            const entry = shownKey === null ? undefined : pool.get(shownKey);
-            if (entry) pool.focusActive(entry);
-          };
           const stepped = () => {
             const id = addressedId();
             if (id === null || shownKey === null || id === pageId(shownKey)) return;
-            send(callbacks.onAddress(id));
+            const step = window.navigation?.transition;
+            send(callbacks.onAddress(id, steppedFromPage && !step));
             if (steppedFromPage)
-              window.navigation?.transition?.finished.then(enter, () => {});
+              step?.finished.then(
+                () => send(callbacks.onAddress(id, true)),
+                () => {},
+              );
           };
           addEventListener("popstate", stepped, { signal });
 

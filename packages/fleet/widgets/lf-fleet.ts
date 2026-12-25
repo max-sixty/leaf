@@ -368,7 +368,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   PointerInRail: { inside: Schema.Boolean },
   FocusInRail: { inside: Schema.Boolean },
   ReturnedFromPage: {},
-  AddressChanged: { id: Schema.String },
+  AddressChanged: { id: Schema.String, fromPage: Schema.Boolean },
   DismissOverlayOrSearch: {},
   OpenComposer: {},
   CloseComposer: {},
@@ -645,7 +645,7 @@ const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
 const StageMount = makeStageMount<FleetMessage>({
   onReturn: () => FleetMessage.ReturnedFromPage(),
   onFocus: (surface: FocusSurface) => FleetMessage.FocusChanged({ surface }),
-  onAddress: (id) => FleetMessage.AddressChanged({ id }),
+  onAddress: (id, fromPage) => FleetMessage.AddressChanged({ id, fromPage }),
 });
 
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
@@ -2163,9 +2163,11 @@ const Fleet = Html.component({
     },
     PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
-    AddressChanged: ($, { id }) => {
+    AddressChanged: ($, { id, fromPage }) => {
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
-      return named ? $.evolve(showing($.model, named.page_key)) : $.model;
+      return named
+        ? $.evolve(showing($.model, named.page_key, { focus: fromPage }))
+        : $.model;
     },
     ReturnedFromPage: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(

@@ -1442,7 +1442,7 @@ test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
     page,
     (await serve(leafPage("split", `<h1 id="t">Minutes</h1>${split}`))).url,
   );
-  const bar = page.locator("#split [data-lf-plot=bar] rect").nth(1);
+  const bar = page.locator("#split [data-lf-plot=bar] rect").first();
   await expect(bar).toBeVisible();
   await bar.hover();
   await expect(page.locator(PREVIEW)).toBeVisible();

@@ -1025,6 +1025,20 @@ function maybeIntervalK(`,
             "\nfunction* formatChannels(i, index, channels, scales, values) {",
             "\nexport function* formatChannels(i, index, channels, scales, values) {",
           ],
+          // Plot sorts an axis of names by spelling, so months written January to
+          // December stand April, August, December, and a line through them doubles
+          // back, without a word to the author. Names stand in the order the data first
+          // gives them, and numbers and dates written as strings keep their own order. A
+          // color scale stays sorted, so a name has one color in every chart of a page.
+          [
+            "  return sort$1(values, ascendingDefined);\n}\n\n// If all channels",
+            `  const written = [...values].filter(defined);
+  const named = typeof written[0] === "string" && !isNumericString(written) && !isTemporalString(written);
+  return named && registry.get(key) === position$1 ? written : sort$1(values, ascendingDefined);
+}
+
+// If all channels`,
+          ],
           // Categorical color scales up to `$series.steps` default to Leaf's theme
           // series tokens; larger domains keep Plot's 10-color palette so categories
           // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and

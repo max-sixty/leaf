@@ -1006,3 +1006,34 @@ test("a chart refuses an interval over dates written as strings, whatever else i
     marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
   });
 });
+
+// Plot sorts an axis of names by spelling, which stands April before January and draws
+// a line through the months doubling back (build/vendor.mjs, `plot`).
+test("names stand along an axis in the order the data gives them", () => {
+  /** @param {any[]} values @param {string} scale */
+  const domain = (values, scale) =>
+    /** @type {any} */ (
+      drawn({
+        marks: [
+          Plot.dot(
+            values.map((name, count) => ({ name, count })),
+            { x: scale === "x" ? "name" : "count", fill: "name", y: "count" },
+          ),
+        ],
+        x: scale === "x" ? { type: "point" } : {},
+        color: { type: "categorical" },
+      }).svg
+    ).scale(scale).domain;
+  assert.deepEqual(domain(["Jan", "Feb", "Apr", "Jan"], "x"), ["Jan", "Feb", "Apr"]);
+  assert.deepEqual(domain(["Under 18", "18–64", "65+"], "x"), [
+    "Under 18",
+    "18–64",
+    "65+",
+  ]);
+  // Numbers and dates have an order of their own, however the rows run.
+  assert.deepEqual(domain(["2015", "2016", "2014"], "x"), ["2014", "2015", "2016"]);
+  assert.deepEqual(domain([2015, 2016, 2014], "x"), [2014, 2015, 2016]);
+  assert.deepEqual(domain(["2015-02", "2014-11"], "x"), ["2014-11", "2015-02"]);
+  // A name keeps one color across a page's charts, whatever order each lists it in.
+  assert.deepEqual(domain(["dogs", "cats"], "color"), ["cats", "dogs"]);
+});

@@ -70,3 +70,26 @@ test(
     await expect.poll(() => sheens(working)).toBe(1);
   },
 );
+
+test("words typed over the agent's status stop its sheen", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"));
+  await work(served, isolatedSession.env, "page");
+  await openPage(page, served.url);
+  await expect.poll(() => sheens(page)).toBe(1);
+
+  await page.keyboard.press("c");
+  await page.keyboard.type("Hello");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('leaf-text[data-lf-says="status"]')).toBeAttached();
+  await expect.poll(() => sheens(page)).toBe(0);
+
+  await page.keyboard.press("c");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => sheens(page)).toBe(1);
+});

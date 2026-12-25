@@ -61,6 +61,7 @@ import {
   onPress,
   PresentCopy,
   says as wordsOf,
+  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress,                  } from "/runtime/lib/controls.js";
@@ -808,11 +809,10 @@ const sticking = (host             , changes                         ) =>
         const measure = () => {
           // Safari leaves the field typed in where it was as the form shrinks for the
           // keyboard, which can put it behind the buttons.
-          if (deck && getComputedStyle(deck).getPropertyValue("--lf-keyboard"))
-            deck.querySelector(":read-write:focus")?.scrollIntoView({
-              block: "nearest",
-              inline: "nearest",
-            });
+          scrollIntoView(deck?.querySelector(":read-write:focus"), {
+            within: deck,
+            kept: true,
+          });
           send(
             Message.MeasuredDeck({
               height:

@@ -18,7 +18,7 @@ export const MEDIA_ZOOM_IMAGE = `img[${RUNTIME_PAINT_ATTRIBUTE.mediaZoom}]`;
 
 // The same modifiers as the platform's own keydowns: what `ev.key` says when a modifier
 // goes down alone, ahead of the key it modifies. The dispatcher's sequence asks this to tell
-// half a press from a key of its own, and a label press keeps its hold through one.
+// half a press from a key of its own.
 export const MODIFIER_KEYS = ["Shift", "Alt", "Control", "Meta"];
 // The keys that move a caret through text, and with Shift extend the selection from it:
 // what a text box keeps from its ancestors' bindings, and what tells a reader of the
@@ -93,7 +93,7 @@ const PRESS_SELECTORS = [
   "[role='scrollbar']",
 ];
 // Code-copy (`<pre>`) and zoomable images (`<img>`) claim a mechanical tab stop
-// (`lentReachStop`, dom/focus.js). That stop does not turn its content into an authored
+// (`lentReachStop`, base/page-paint.js). That stop does not turn its content into an authored
 // interactive region. A tab panel's stop lets the reader reach and scroll its contents;
 // the panel itself has no press to protect from a thread mark inside those contents.
 const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;

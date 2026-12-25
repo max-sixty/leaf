@@ -67,10 +67,12 @@ import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
-import { recentPlaceInput, steppedOnto } from "./dom/focus.js";
+import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { pressLayer } from "./dom/press.js";
+import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
-import { keyCaretsLayer } from "./dom/focus-targets.js";
+import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
@@ -686,12 +688,16 @@ export async function acquireEnvironment                        (
 }
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
- *  root provides as the page shows: the count, the scroll an input aims and
- *  the carets a key goes down at. */
-export const pageInputsLayer = Layer.mergeAll(
+ *  root provides as the page shows: the press under way, where the user is, what names the
+ *  place they look at, the count, the scroll an input aims and the carets a key goes down
+ *  at. */
+const pageInputsLayer = Layer.mergeAll(
+  pressLayer,
+  currentLocationLayer,
+  placeInputLayer,
   userInputsLayer,
   scrollAimLayer,
-  keyCaretsLayer,
+  fieldCaretsLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root

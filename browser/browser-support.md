@@ -639,10 +639,11 @@ browser to make a scroller focusable, as Chrome 132 and Firefox do.
 
 - **Safari** doesn't, so Option+Tab skips an overflowing table, diagram or pane body
   that holds no control. Clicking into the box and using the arrow keys scrolls it.
-  Document code blocks still take Tab (`claimReachStop`, `dom/focus.ts`).
-- **Chromium and Firefox** give such a scroller no focus from a click, so `dom/focus.ts`
-  gives the innermost one `tabindex="-1"` for the length of the press
-  (`pressedScroller`).
+  Document code blocks still take Tab (`codeAttributes`,
+  `readings/block-anchors.ts`).
+- **No engine** gives such a scroller focus from a click, so a press lends it a stop
+  (`browser/runtime/dom/focus.ts`, `pressedScroller`) and the scroll keys move the pane
+  clicked in, whatever holds it.
 - **Chromium** also skips a scroller whose only focusable descendant sits in a shadow
   root on a host with `tabindex="-1"`. Left as it is. Recheck by tabbing into such a
   scroller.

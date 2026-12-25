@@ -3696,8 +3696,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     `selectionchange`, and answers none.
     base/field-keys.js hands the keyboard a key pressed in Leaf's chrome at the chrome's
     root, before a page's listener on `body` hears it, and stops a field's keys at the
-    field and hands each keydown to the keyboard; it answers none. dom/focus.js reads keys as the end of a label press and as a
-    Tab's step; neither answers a command. The interaction log records keys and answers
+    field and hands each keydown to the keyboard; it answers none. dom/focus.js reads a key as the user's latest input and as a Tab's
+    step, and readings/user-place.js as naming the place they look at; none answers a
+    command. The interaction log records keys and answers
     none. A control standing over a page block, such as a code block's Copy, hands Tab
     back to its block. A span Leaf offers as a button takes a button's Enter and Space
     as their default action (lib/controls.js), on any page; the keyboard names that
@@ -3735,7 +3736,8 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "native-selection.js": 1,
         "prepaint.js": 1,
         "text-field.js": 1,
-        "focus.js": 2,
+        "focus.js": 1,
+        "user-place.js": 1,
         "interaction-log.js": 1,
         "block-controls.js": 1,
         "controls.js": 1,

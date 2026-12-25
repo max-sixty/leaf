@@ -40,6 +40,7 @@ import {
   Resolution,
   nextUnreadView,
   headNewsView,
+  threadNavView,
 } from "../records/thread/thread-head.js";
 import {
   Command,
@@ -160,6 +161,7 @@ import {
   ShowNews,
   ShowThreadOnPage,
   ShowVersion,
+  StepThread,
   TakeLatest,
   ToggleExpand,
   ToggleFind,
@@ -1057,6 +1059,11 @@ const headView = (
                   controls?.unread ?? null,
                   FloatingPanelMessage.PressedNextUnread({ thread: thread.key }),
                   `unread:${thread.key}`,
+                )
+              : null,
+            thread
+              ? threadNavView(h, thread.place, (delta) =>
+                  FloatingPanelMessage.PressedStepThread({ delta }),
                 )
               : null,
             onPage
@@ -2028,6 +2035,7 @@ export const FloatingPanelView = (
       PressedBack: ($) => $.run(GoBack.make()),
       PressedClose: ($) => $.run(ClosePanel.make()),
       PressedShowOnPage: ($) => $.run(ShowThreadOnPage.make()),
+      PressedStepThread: ($, { delta }) => $.run(StepThread.make({ delta })),
       PressedNextUnread: ($, { thread }) => $.run(NextUnread.make({ thread })),
       PressedNews: ($, { thread }) => $.run(ShowNews.make({ thread })),
       OfferedUnread: ($) => $.run(OfferUnread.make()),

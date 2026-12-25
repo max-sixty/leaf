@@ -36,7 +36,7 @@
    its head line. The user chose this over keeping the frame it stood in, which holds ✓
    under a pointer resolving several threads in a row but takes a placement rule and a
    press hold of its own, and still moves ✓ on a card above its subject. */
-import { threadReading } from "../../features/margin-model.js";
+import { findThreadEntry, threadReading } from "../../features/margin-model.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type {
   ThreadChoice as Choice,
@@ -102,29 +102,6 @@ export type CardTransition =
     }
   | { readonly kind: "yield" }
   | { readonly kind: "close"; readonly landing: "none" | "target" };
-
-/** Matches an inventory thread item by its logged id, stable root key, or item id. */
-const matchesThread = (candidate: Item, idOrKey: string) =>
-  candidate.thread.id === idOrKey ||
-  candidate.thread.key === idOrKey ||
-  candidate.id === idOrKey;
-
-/** Finds the inventory row, thread choice, item, and index holding `idOrKey`. */
-export function findThreadEntry(
-  inventory: readonly Entry[],
-  idOrKey: string,
-): { entry: Entry; choice: Choice; item: Item; index: number } | null {
-  for (const entry of inventory) {
-    const choice = threadReading(entry);
-    if (!choice) continue;
-    const index = choice.items.findIndex((candidate) =>
-      matchesThread(candidate, idOrKey),
-    );
-    const item = index >= 0 ? choice.items[index] : undefined;
-    if (item) return { entry, choice, item, index };
-  }
-  return null;
-}
 
 /** Picks the margin row whose threads represent a target's thread ids: the row already
  *  shown if it still belongs to the target, otherwise the first unseated row holding any

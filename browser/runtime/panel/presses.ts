@@ -246,6 +246,11 @@ export class ShowNews extends Command.Service<ShowNews>()("FloatingPanel.news", 
 export class ShowThreadOnPage extends Command.Service<ShowThreadOnPage>()(
   "FloatingPanel.showOnPage",
 ) {}
+/** Previous or Next on the open thread's head line (thread.ts, `stepThread`). */
+export class StepThread extends Command.Service<StepThread>()(
+  "FloatingPanel.stepThread",
+  { args: { delta: Schema.Literals([-1, 1]) } },
+) {}
 /** The open thread's reply sent, whose turn the view lands at (thread.js,
  *  `replySent`). */
 export class LandOnReply extends Command.Service<LandOnReply>()(

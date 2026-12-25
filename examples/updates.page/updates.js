@@ -21,12 +21,19 @@ export function lay(data, { height, row }) {
   // Where each row stands beside the cloth, by the order the packages are listed in.
   const rows = new Map();
   let y = row / 2;
-  for (const breaks of [true, false]) {
-    for (const g of data.groups) {
+  const groupsByKind = (kind) =>
+    data.groups.filter((g) => {
       const lands = data.packages.some(
         (p) => g.members.includes(p.id) && p.matters.some((m) => m.at.length),
       );
-      if (g.breaks !== breaks || (!breaks && !lands)) continue;
+      if (kind === "drop") return g.suggest.where === "drop";
+      if (g.suggest.where === "drop") return false;
+      return kind === "breaks" ? g.breaks : !g.breaks && lands;
+    });
+  for (const kind of ["breaks", "drop", "touches"]) {
+    const list = groupsByKind(kind);
+    if (!list.length) continue;
+    for (const g of list) {
       rows.set(g.id, y);
       y += row;
     }
@@ -184,6 +191,7 @@ export const WHERE_WORDS = {
   now: "goes in now",
   fix: "goes with its fix",
   wait: "waits",
+  drop: "is dropped instead",
 };
 
 export function reckon(data, settled = {}, painting = null) {
@@ -203,24 +211,39 @@ export function reckon(data, settled = {}, painting = null) {
     const matters = all.map((m) => ({ ...m, off: entries[m.id] === false }));
     const live = matters.filter((m) => !m.off);
     const at = [...new Set(live.flatMap((m) => m.at))];
-    const found = g.breaks
-      ? "breaks"
-      : at.length
-        ? "touches"
-        : members.some((p) => p.unread)
-          ? "unread"
-          : "clear";
     const own = places[g.id];
     const where = own?.where ?? g.suggest.where;
+    const found =
+      where === "drop"
+        ? "drop"
+        : g.breaks
+          ? "breaks"
+          : at.length
+            ? "touches"
+            : members.some((p) => p.unread)
+              ? "unread"
+              : "clear";
+    const primaryOff = matters.length > 0 && matters[0].off;
+    const says = !matters.length
+      ? g.says
+      : !live.length
+        ? "crossed out"
+        : primaryOff && g.says
+          ? (live[0].short ??
+            live[0].says ??
+            `${many(live.length, "other change")} still lands`)
+          : g.says;
     return {
       ...g,
+      says,
       members,
       matters,
       at,
       found,
       where,
       moved: where !== g.suggest.where,
-      until: own?.until ?? g.suggest.until ?? null,
+      // Null is a day the person took away, so only a missing one takes the suggestion.
+      until: (own?.until === undefined ? g.suggest.until : own.until) ?? null,
       reason: own?.reason ?? g.suggest.reason ?? "",
       bare: at.some((id) => !spots[id].test),
       name: g.name ?? members[0].name,
@@ -328,6 +351,16 @@ export function orderOf(r) {
           ? `Its diff goes with this order: ${g.fix.says.match(/^.*?[.](?= |$)/)?.[0] ?? g.fix.says}`
           : "Nobody has written its fix yet. Work out what it needs."
       }`,
+    );
+  const drop = r.of("drop");
+  if (drop.length)
+    out.push(
+      `Open one pull request to drop these instead of updating them:\n${drop
+        .map(
+          (g) =>
+            `  ${listed(g.members.map((p) => `${p.name} ${p.from}`))}${g.fix ? `. ${g.fix.says.match(/^.*?[.](?= |$)/)?.[0] ?? g.fix.says}` : g.reason ? `. ${g.reason.replace(/[^.!?]$/, "$&.")}` : ""}`,
+        )
+        .join("\n")}`,
     );
   if (r.of("fix").length && r.whole?.ok)
     out.push(

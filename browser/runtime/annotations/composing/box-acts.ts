@@ -345,6 +345,10 @@ async function land(intent = takeFocus()) {
   endLanding();
   return landed;
 }
+/** Goes on taking the user into the box, where a gesture's own later press overtook it. */
+export const resumeLanding = () => {
+  if (landing.peek()) void land();
+};
 // The node the user is on while the box holds them, else null.
 const heldAt = () =>
   currentLocationIn(readAtom, stood.peek()?.element ?? null) ? focused(readAtom) : null;
@@ -385,7 +389,7 @@ export function standBox(element: HTMLElement, input: InputField, inline: boolea
   const draft = writing();
   if (draft !== null)
     void land().then((landed) => {
-      if (!landed && stood.peek() === at) sessions().leave(draft);
+      if (!landed && !heldAt() && stood.peek() === at) sessions().leave(draft);
     });
   if (inline || HOME === "panel") boxStands();
   return goes;

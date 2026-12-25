@@ -13,12 +13,16 @@
    while it stands carries `about: "design"`, which is how the agent tells design intent
    from a remark about the page's words (composing/box-acts.js, `openBox`).
 
-   Whether it stands is the page's modes' to say (dom/page-modes.js), which
-   `setDesignMode` enters and leaves; the mode's keys, its legend and the name under the
-   pointer are views the chrome draws from that reading (design.js). */
+   Whether it stands is the page's modes' to say (dom/page-modes.js); the mode's keys, its
+   legend and the name under the pointer are views the chrome draws from that reading
+   (design.js). */
 import {                readAtom, stateOf } from "../base/state-atom.js";
 import { DESIGN_MODE_KEY } from "../base/design-readings.js";
-import { enterPageMode, leavePageMode, pageModeStands } from "../dom/page-modes.js";
+import {
+  pageModeStands,
+
+
+} from "../dom/page-modes.js";
 import {
   aimTargetAt,
   aimTargets,
@@ -40,16 +44,13 @@ const kept = stateOf(
     defaultValue: () => false,
   }),
 );
-/** Another page mode entering takes Design mode off through its exit. */
-export function setDesignMode(on         ) {
-  if (on) enterPageMode("design", () => setDesignMode(false));
-  else leavePageMode("design");
-  kept.set(on);
+const designMode           = { id: "design", ended: () => kept.set(false) };
+export function enterDesignMode(modes                  ) {
+  modes.enter(designMode);
+  kept.set(true);
 }
-/** The tab's kept mode, restored without a word as the page starts. */
-export const restoreDesignMode = () => {
-  if (kept.peek()) setDesignMode(true);
-};
+/** Whether the tab was in Design mode as the page last unloaded. */
+export const designModeKept = () => kept.peek();
 
 /** What Design mode comments on at `node`, which a control in `margin` stands for. */
 export const designTarget = (node             , { marginTargetAt }               ) =>

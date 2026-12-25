@@ -2,8 +2,8 @@
  * Page inputs, file-stamp readings, and scoped filesystem change feed.
  *
  * Declares every path inside and outside a page directory that moves its
- * reading token (`isPageInput`, `unleasedPageReading`, `pageReading`,
- * `sourceReading`), joins file stamps with presence fingerprints
+ * reading token (`isPageInput`, `unleasedPageReadingMeta`,
+ * `listingReading`, `sourceReading`), joins file stamps with presence fingerprints
  * (`joinReading`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
  * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and falls back to
@@ -518,6 +518,9 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
   return stamps;
 });
 
+/** What a bound file's stamp is named by, before its binding. */
+const FILE_STAMP = "$file:";
+
 const claimIdCache = new WeakMap<
   FileSystem.FileSystem,
   Map<string, { readonly stamp: string | null; readonly claimId: string | null }>
@@ -583,21 +586,38 @@ const outsideStamps = Effect.fnUntraced(function* (
     Effect.orElseSucceed(() => new Map<string, string>()),
   );
   for (const [name, target] of bindings) {
-    stamps.push([`$file:${name}`, yield* observedFile(target)]);
+    stamps.push([`${FILE_STAMP}${name}`, yield* observedFile(target)]);
   }
   return { stamps, boundFiles: [...bindings.values()] };
 });
 
 /**
- * Unleased page reading token together with the bound files it covers, which may lie
- * outside `pageDir`.
+ * What the page's listing is read from (`pageListing`, page-source.ts): every input less
+ * the values it draws. A source counts by its name alone, since a sample's events can
+ * wait on one being there.
+ */
+const listedStamps = (
+  stamps: ReadonlyArray<readonly [string, unknown]>,
+): ReadonlyArray<readonly [string, unknown]> =>
+  stamps
+    .filter(([name]) => !name.startsWith(FILE_STAMP))
+    .map(([name, stamp]) => [name, name.startsWith(`${DATA_DIR}/`) ? "" : stamp]);
+
+/**
+ * Unleased page reading token (`reading`), the one that moves only with what the page's
+ * listing says (`listed`), and the bound files the first covers, which may lie outside
+ * `pageDir`.
  */
 export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReadingMeta")(
   function* (
     pageDir: string,
     options?: { readonly canonical?: boolean | undefined },
   ): Effect.fn.Return<
-    { readonly reading: string; readonly boundFiles: ReadonlyArray<string> },
+    {
+      readonly reading: string;
+      readonly listed: string;
+      readonly boundFiles: ReadonlyArray<string>;
+    },
     RecordCorruptError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | StateHome
   > {
@@ -606,15 +626,20 @@ export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReading
       pageDir,
       options?.canonical === true,
     );
-    return { reading: hashStamps([...own, ...external]), boundFiles };
+    const stamps = [...own, ...external];
+    return {
+      reading: hashStamps(stamps),
+      listed: hashStamps(listedStamps(stamps)),
+      boundFiles,
+    };
   },
 );
 
 /**
- * Page reading token taken under `events.jsonl`'s exclusive lock so it never
+ * The listing's token (`listedStamps`) taken under `events.jsonl`'s exclusive lock so it never
  * observes a half-written append.
  */
-export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
+export const listingReading = Effect.fn("pageInputs.listingReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,
@@ -628,7 +653,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
     pathService.join(canonicalDir, EVENTS_FILE),
     () =>
       unleasedPageReadingMeta(canonicalDir, { canonical: true }).pipe(
-        Effect.map((r) => r.reading),
+        Effect.map((r) => r.listed),
       ),
     { openExisting: true },
   );

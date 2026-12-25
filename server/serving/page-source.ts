@@ -119,6 +119,8 @@ interface PageMoment extends Pick<
 > {
   readonly events: ReadonlyArray<EventRecord>;
   readonly files: string;
+  /** The token of what the listing says alone (`listingReading`, page-inputs.ts). */
+  readonly listed: string;
 }
 
 export interface DraftsSummary {
@@ -637,7 +639,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           { held: held ?? undefined },
         );
         yield* Ref.set(heldRef, nextHeld);
-        return yield* use({ ...moment, files: yield* keepFiles(files) });
+        const { listed } = files;
+        return yield* use({ ...moment, files: yield* keepFiles(files), listed });
       }),
     );
 
@@ -829,7 +832,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         session_name: base.present.session_name,
         input_wakes: base.present.input_wakes,
       };
-      return { listing, reading: base.files, live };
+      return { listing, reading: moment.listed, live };
     }),
   );
 

@@ -35,7 +35,7 @@ import { collapse } from "../source/passages";
 import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
-import { pageReading } from "./page-inputs";
+import { listingReading } from "./page-inputs";
 import { WakeNotifier } from "./services";
 
 const textEncoder = new TextEncoder();
@@ -147,7 +147,8 @@ export const pagesReading = (
 /**
  * Start a scoped background Effect fiber that keeps `<state-home>/page-listings/<key>.json`
  * current, wakes interrupted turns, triggers untitled-thread naming, and signals
- * `onMoved` whenever inputs or live presence change (`PageListingPublisher`).
+ * `onMoved` whenever what the listing says or live presence can have changed. A value the
+ * page draws changes neither, so a feed that replaces one wakes nothing here.
  */
 export const startListingPublisher = Effect.fn(
   "listingPublisher.startListingPublisher",
@@ -219,7 +220,7 @@ export const startListingPublisher = Effect.fn(
       let reading: string;
       let claim: ResolvedClaim | null;
       if (scanFiles) {
-        reading = yield* pageReading(canonicalDir);
+        reading = yield* listingReading(canonicalDir);
         claim = yield* claims.read(canonicalDir);
         lastClaim = claim;
         const claimId = claim?.claim.id ?? null;

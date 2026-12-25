@@ -32,6 +32,7 @@ import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
+import { writeData } from "../source/data";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, loadRevision } from "../source/revisions";
@@ -1583,6 +1584,40 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* tabB.close;
         }),
       ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("shows an open tab a data file somebody changes by hand", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { pageDir } = yield* setupLivePage;
+          const data = (value: string) => ({
+            feed: { contract: "text-document", run: "r", updated: "", value },
+          });
+          yield* writeData(pageDir, data("as set"));
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const tab = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: `${server.cookieName}=${server.token}` },
+          );
+          const shown = server.source
+            .stateFor(undefined)
+            .pipe(Effect.map((state) => state.data.sources?.["feed"]?.value));
+          expect(yield* shown).toBe("as set");
+          const first = (yield* tab.nextEvent("news")).data;
+
+          const file = pathService.join(pageDir, "data", "feed@16.json");
+          const saved = yield* fs.readFileString(file);
+          yield* fs.writeFileString(file, saved.replace("as set", "by hand"));
+          let told = first;
+          while (told === first) told = (yield* tab.nextEvent("news", 60_000)).data;
+          expect(yield* shown).toBe("by hand");
+          yield* tab.close;
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
     );
   });
 

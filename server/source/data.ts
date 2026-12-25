@@ -608,7 +608,8 @@ export const judgeDataReading = <
   return { ...rest, error: err } as T;
 };
 
-const sourceNames = Effect.fn("data.sourceNames")(function* (
+/** The names of the sources `<pageDir>/data/` holds a value for. */
+export const sourceNames = Effect.fn("data.sourceNames")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<string>,

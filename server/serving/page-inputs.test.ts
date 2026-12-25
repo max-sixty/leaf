@@ -6,11 +6,13 @@
  *   fallback without hanging.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Path, Queue, Stream } from "effect";
+import { Duration, Effect, FileSystem, Layer, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "vitest";
-import { pluginRoot } from "../storage/files";
-import { isPageInput, openWatchFeed } from "./page-inputs";
+import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
+import { FILE_BINDINGS_FILE, pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
+import { isPageInput, openWatchFeed, unleasedPageReadingMeta } from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
   it("classifies watched page inputs vs UNWATCHED noise and staged files", async () => {
@@ -418,6 +420,58 @@ await Effect.runPromise(
           expect(Number(exitCode)).toBe(0);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("moves the listing's token with what the page is, and only the reading's with the values it draws", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-tokens-" }),
+          );
+          const pageDir = pathService.join(dir, "page");
+          const log = pathService.join(dir, "worker.log");
+          yield* fs.makeDirectory(pathService.join(pageDir, "data"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(log, "");
+          const binding = { bindings: { worker: log } };
+          const granted = yield* hostBindingsPath(pageDir);
+          yield* fs.makeDirectory(pathService.dirname(granted), { recursive: true });
+          yield* FILE_BINDINGS_RECORD.write(
+            pathService.join(pageDir, FILE_BINDINGS_FILE),
+            binding,
+          );
+          yield* FILE_BINDINGS_RECORD.write(granted, binding);
+
+          let last = yield* unleasedPageReadingMeta(pageDir);
+          const moved = (path: string, text: string) =>
+            Effect.gen(function* () {
+              yield* fs.writeFileString(path, text);
+              const next = yield* unleasedPageReadingMeta(pageDir);
+              const before = last;
+              last = next;
+              return {
+                reading: next.reading !== before.reading,
+                listed: next.listed !== before.listed,
+              };
+            });
+          const feed = pathService.join(pageDir, "data", "feed@16.json");
+          const both = { reading: true, listed: true };
+          const drawn = { reading: true, listed: false };
+          expect(yield* moved(feed, "1")).toEqual(both);
+          expect(yield* moved(feed, "22")).toEqual(drawn);
+          expect(yield* moved(log, "a line")).toEqual(drawn);
+          expect(yield* moved(pathService.join(pageDir, "index.html"), "x")).toEqual(
+            both,
+          );
+        }),
+      ).pipe(
+        Effect.provide(StateHome.layer.pipe(Layer.provideMerge(BunServices.layer))),
+      ),
     );
   });
 });

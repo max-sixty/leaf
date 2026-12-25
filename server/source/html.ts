@@ -195,8 +195,8 @@ const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
 /**
  * A digest of how the element under `identity` is written, wherever it stands, and of
  * the files it names, from the revision's `resources`; null where `document` writes
- * none. White space beside a tag, and how much stands anywhere, count for nothing, so
- * an agent can lay its HTML out again.
+ * none. White space beside a tag, and how much stands anywhere, count for nothing but in
+ * preformatted text, so an agent can lay its HTML out again.
  */
 export const elementMarkup = (
   document: SourceDocument,
@@ -207,8 +207,10 @@ export const elementMarkup = (
   if (element === undefined) return null;
   const written = parse5
     .serializeOuter(element)
-    .replace(/\s+/g, " ")
-    .replace(/ (?=<)|(?<=>) /g, "");
+    .replace(
+      /(<(pre|textarea|script)(?=[\s>])[^]*?<\/\2>)|(?<=>)\s+|\s+(?=<)|(\s+)/g,
+      (_, whole?: string, _tag?: string, inner?: string) => whole ?? (inner ? " " : ""),
+    );
   const files = namedFiles(element).map((path) => resources.get(path)?.digest);
   return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };

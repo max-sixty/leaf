@@ -193,6 +193,24 @@ describe("a thread's drawing", () => {
     ]);
   });
 
+  it("goes from a code block once a line in it moves", () => {
+    const code = (body: string) =>
+      page(`<figure id="alpha">\n  <pre>${body}</pre>\n</figure>`);
+    const documents = [
+      code("a\n  b"),
+      page('<figure id="alpha"><pre>a\n  b</pre></figure>'),
+      code("a\n\n  b"),
+      code("a\nb"),
+    ];
+    const gone = { url: "/revisions/r1-0123456789abcdef.html", version: null };
+    expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([
+      null,
+      null,
+      gone,
+      gone,
+    ]);
+  });
+
   it("sent after its element changed shows only where it was drawn", () => {
     const documents = [page(ALPHA), page(BETA)];
     expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([

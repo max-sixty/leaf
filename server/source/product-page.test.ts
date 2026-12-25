@@ -102,11 +102,6 @@ const shownLog = (records: ReadonlyArray<Record<string, unknown>>): string => {
     .join("\n");
 };
 
-const shlexSplit = (line: string): Array<string> =>
-  [...line.matchAll(/'([^']*)'|"((?:\\.|[^"\\])*)"|(\S+)/g)].map(
-    (m) => m[1] ?? m[2]?.replace(/\\(.)/g, "$1") ?? m[3]!,
-  );
-
 interface CliCommandNode {
   readonly name: string;
   readonly subcommands: ReadonlyArray<{
@@ -669,7 +664,7 @@ describe("source/product-page contracts", () => {
         );
 
         const unknown = shown
-          .filter(([, line]) => !isValidCliCommand(rootCommands, shlexSplit(line)))
+          .filter(([, line]) => !isValidCliCommand(rootCommands, line.split(/\s+/)))
           .map(([src, line]) => `${src}: leaf ${line}`);
         assert.deepStrictEqual(
           unknown,

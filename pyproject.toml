@@ -170,9 +170,8 @@ known-first-party = ["leaf", "leaf_dev"]
 "tests/**" = ["TID251"]
 
 [tool.ty.environment]
-# Match pytest's helper imports below, including tests/browser packages, and the
-# sibling a Fleet script imports, as Python finds it beside the script it runs.
-extra-paths = ["tests", "packages/fleet/scripts"]
+# Match pytest's helper imports below, including tests/browser packages.
+extra-paths = ["tests"]
 
 # The suite is round trips through a real browser rather than computation, so tests
 # shard independently: every test gets its own tmp_path, XDG homes, and server.

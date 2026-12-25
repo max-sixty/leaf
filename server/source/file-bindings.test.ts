@@ -114,6 +114,14 @@ interface AskOptions {
   readonly auth?: boolean;
 }
 
+interface ServerContext {
+  readonly origin: string;
+  readonly pageRoot: string;
+  readonly token: string;
+  readonly ask: (path: string, options?: AskOptions) => Effect.Effect<Response>;
+  readonly askJson: <T>(path: string, options?: AskOptions) => Effect.Effect<T>;
+}
+
 const withServer = <A, E, R, SE, SR>(
   serverEffect: Effect.Effect<
     {
@@ -125,13 +133,7 @@ const withServer = <A, E, R, SE, SR>(
     SE,
     SR | import("effect/Scope").Scope
   >,
-  use: (ctx: {
-    readonly origin: string;
-    readonly pageRoot: string;
-    readonly token: string;
-    readonly ask: (path: string, options?: AskOptions) => Effect.Effect<Response>;
-    readonly askJson: <T>(path: string, options?: AskOptions) => Effect.Effect<T>;
-  }) => Effect.Effect<A, E, R>,
+  use: (ctx: ServerContext) => Effect.Effect<A, E, R>,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -164,13 +166,7 @@ const withServer = <A, E, R, SE, SR>(
 
 const withLiveServer = <A, E, R>(
   pageDir: string,
-  use: (ctx: {
-    readonly origin: string;
-    readonly pageRoot: string;
-    readonly token: string;
-    readonly ask: (path: string, options?: AskOptions) => Effect.Effect<Response>;
-    readonly askJson: <T>(path: string, options?: AskOptions) => Effect.Effect<T>;
-  }) => Effect.Effect<A, E, R>,
+  use: (ctx: ServerContext) => Effect.Effect<A, E, R>,
 ) => withServer(startPageServer({ mode: "live", pageDir }), use);
 
 describe("source/file-bindings", () => {

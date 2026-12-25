@@ -32,6 +32,7 @@ import {
   RefusedError,
   type StructuredFinding,
   toStructuredFinding,
+  errorMessage,
 } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -177,6 +178,19 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
     }
   }
 });
+
+/** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would
+ *  refuse the page too. */
+export const refuseAsInit =
+  (pageDir: string) =>
+  <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
+    reading.pipe(
+      Effect.tapError((error) =>
+        error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+          ? refuseUnreadable(pageDir)
+          : Effect.void,
+      ),
+    );
 
 const planPage = Effect.fn("vendoring.planPage")(function* (
   pageDir: string,
@@ -418,7 +432,7 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
     }),
   ).pipe(
     Effect.catch((error) =>
-      Effect.succeed(agentFindings.renewalRefused(pageDir, error.message)),
+      Effect.succeed(agentFindings.renewalRefused(pageDir, errorMessage(error))),
     ),
   );
 });

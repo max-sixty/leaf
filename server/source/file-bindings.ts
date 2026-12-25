@@ -14,12 +14,18 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { errorMessage } from "../platform/refusals";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { type NoFollowFileStat, readRegularFileNoFollow } from "../platform/fs-ops";
+import {
+  fileCtimeMs,
+  type NoFollowFileStat,
+  readRegularFileNoFollow,
+  systemErrorMessage,
+} from "../platform/fs-ops";
 import {
   FILE_BINDINGS_FILE,
   atomicReplaceFiles,
@@ -195,8 +201,8 @@ export const hostBindingsPath = Effect.fnUntraced(function* (
 
 /**
  * Each binding the page's `files@50.json` names, sorted by binding id, paired
- * with its resolved path and whether this page is granted access
- * (`file_bindings._named`).
+ * with its resolved path and whether this page is granted access: any file really in
+ * its own folder, links followed, and another only where this machine gave it that one.
  */
 export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   pageDir: string,
@@ -215,13 +221,12 @@ export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   for (const binding of keys) {
     const raw = own[binding]!;
     const resolved = pathService.resolve(root, raw);
-    const inPage =
-      isWithinDir(resolved, root) &&
+    const granted =
+      given[binding] === resolved ||
       (yield* canonicalPath(resolved).pipe(
         Effect.map((real) => isWithinDir(real, root)),
         Effect.orElseSucceed(() => false),
       ));
-    const granted = inPage || given[binding] === resolved;
     out.set(binding, { path: resolved, granted });
   }
   return out;
@@ -353,7 +358,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: `Could not access the bound file: ${err.message}.`,
+          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
           access: true,
         }),
     ),
@@ -377,7 +382,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: `Could not access the bound file: ${err.message}.`,
+          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
           access: true,
         }),
     ),
@@ -413,7 +418,7 @@ const targetForBinding = Effect.fnUntraced(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: `Could not access the bound file: ${err.message}.`,
+          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
           access: true,
         }),
     ),
@@ -452,14 +457,14 @@ export const readFile = Effect.fn("fileBindings.readFile")(function* (
         FileLockError: (err) =>
           Effect.fail(
             new FileBindingError({
-              message: `Could not access the bound file: ${err.message}.`,
+              message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
               access: true,
             }),
           ),
         LockTimeoutError: (err) =>
           Effect.fail(
             new FileBindingError({
-              message: `Could not access the bound file: ${err.message}.`,
+              message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
               access: true,
             }),
           ),
@@ -511,7 +516,7 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
   const fileLock = yield* FileLock;
   const mapLockErr = (err: { readonly message: string }) =>
     new FileBindingError({
-      message: `Could not access the bound file: ${err.message}.`,
+      message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
       access: true,
     });
 
@@ -683,7 +688,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
     Effect.mapError(
       (err) =>
         new FileBindingError({
-          message: err.message,
+          message: errorMessage(err),
           access: false,
         }),
     ),
@@ -795,26 +800,18 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
 
 /**
  * Stat-plus-symlink observation of a bound file without reading its bytes
- * (`file_bindings.observed`), including nanosecond `mtimeNs` and `ctimeNs` so
- * same-millisecond or mtime-restored rewrites move the page's reading.
+ * (`file_bindings.observed`), including `ctimeMs` so same-millisecond or
+ * mtime-restored rewrites move the page's reading.
  */
 export const observedFile = Effect.fnUntraced(function* (
   filePath: string,
 ): Effect.fn.Return<string, never, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
+  const stamp = yield* fileStamp(filePath);
+  const ctime = yield* fileCtimeMs(filePath);
   const direct = yield* fs.realPath(filePath).pipe(
     Effect.map((resolved) => resolved === filePath),
     Effect.orElseSucceed(() => false),
   );
-  const directStat = direct
-    ? yield* readRegularFileNoFollow(filePath, 0).pipe(
-        Effect.map(
-          ({ stat }) =>
-            `F:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}:${stat.ino}:${stat.mode}`,
-        ),
-        Effect.orElseSucceed(() => null),
-      )
-    : null;
-  const stamp = directStat ?? (yield* fileStamp(filePath));
-  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
+  return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
 });

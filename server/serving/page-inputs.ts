@@ -7,7 +7,7 @@
  * (`joinReading`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
  * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and falls back to
- * a 1s poll only when native watching fails.
+ * a 1s poll only when native watching fails or hears nothing.
  */
 import {
   Cause,
@@ -36,6 +36,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { randomHex } from "../platform/util";
 import { boundPaths, observedFile } from "../source/file-bindings";
 import {
   DATA_DIR,
@@ -73,7 +74,7 @@ const TREES_SET: ReadonlySet<string> = new Set(TREES);
 
 const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
-/** Fallback poll interval used ONLY when native `FileSystem.watch` fails. */
+/** Fallback poll interval used ONLY when native `FileSystem.watch` fails or is silent. */
 const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
 
 /**
@@ -204,6 +205,12 @@ const pageWatchRoots = Effect.fnUntraced(function* (
  * When native watching fails (missing directory, `EMFILE`, or unsupported FS),
  * that entry falls back to `WATCH_FALLBACK_INTERVAL` (1s) and retries native
  * watching rather than spinning or polling unconditionally.
+ *
+ * Bun reports no failure when macOS refuses it a watch, as macOS does once the
+ * user's programs hold 1,024 between them, and it registers every directory of a
+ * process again whenever one is added. So a feed looks every second until it has
+ * heard an event since it last added a directory, and writes a staged file for a
+ * working watch to hear.
  */
 export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   options: WatchFeedOptions = {},
@@ -217,6 +224,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const queue = yield* Queue.sliding<void>(1);
   const entries = new Map<string, Scope.Closeable>();
   const reconcileLock = yield* Semaphore.make(1);
+  let heard = false;
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
     readonly extraDirs: ReadonlyArray<string>;
@@ -261,6 +269,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           const runExit = yield* fs.watch(watchDir, { onReady: onWatchReady }).pipe(
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
+                heard = true;
                 if (pageDir !== null && onDrafts !== undefined) {
                   const changed = resolveChanged(ev.path);
                   if (isDraftsInput(pageDir, changed, pathService)) {
@@ -358,6 +367,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           for (const [key, entryScope] of started) {
             entries.set(key, entryScope);
           }
+          heard = false;
           yield* Effect.sleep(WATCH_ARM_SETTLE);
         }
       }),
@@ -372,6 +382,21 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   };
 
   yield* sync({ pageDirs: options.pageDirs, extraDirs: options.extraDirs });
+
+  const lookUnlessHeard = Effect.gen(function* () {
+    const watched = trackedSpec.pageDirs[0] ?? trackedSpec.extraDirs[0];
+    if (heard || watched === undefined) return;
+    const staged = pathService.join(watched, `.leaf-${randomHex(8)}`);
+    yield* fs
+      .writeFileString(staged, "")
+      .pipe(Effect.andThen(fs.remove(staged)), Effect.ignore);
+    yield* Queue.offer(queue, undefined);
+  });
+  yield* Effect.sleep(WATCH_FALLBACK_INTERVAL).pipe(
+    Effect.andThen(lookUnlessHeard),
+    Effect.forever,
+    Effect.forkIn(parentScope),
+  );
 
   const reset: Effect.Effect<void> = Queue.clear(queue).pipe(Effect.asVoid);
 

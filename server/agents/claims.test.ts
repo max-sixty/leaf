@@ -292,6 +292,7 @@ describe("agents/claims", () => {
             accessLockPath: "/state/leaf/access.lock",
             antigravityAppPath: "/state/leaf/antigravity-app.json",
             bridgeDir: "/state/leaf/bridge",
+            sessionFiles: (sid) => `/state/leaf/sessions/${sid}`,
             sessionFile: (sid, s) => `/state/leaf/sessions/${sid}.${s}`,
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.delivery.lock`,
             sessionLeasePath: (sid, k) => `/state/leaf/sessions/${sid}.${k}`,

@@ -692,11 +692,12 @@ function footCover(
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
   const shown = aboveKeyboard(windowHeight());
-  let top = shown;
+  let top = shown < bottom ? shown : Infinity;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
-  return top < bottom ? bottom - top + clear : null;
+  // The panel stands past the foot of a window that a keyboard shortened.
+  return top < Infinity ? bottom - Math.min(top, bottom) + clear : null;
 }
 // How far a scroll of `box` by `by`, in its scroll offset and down positive, carries
 // `node` before `node` first stops riding it, in the same measure: the whole scroll for

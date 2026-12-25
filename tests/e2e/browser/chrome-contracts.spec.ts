@@ -40,7 +40,13 @@ import {
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { lineKey, press, solidPng } from "./drafts/helpers.ts";
 import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
-import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  expectClose,
+  SEAT_DIFF,
+  SEAT_FILLER,
+} from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
   "tests/in_page/chrome_contracts.js",
@@ -2248,10 +2254,25 @@ test(
       scrollTo(0, 200);
       getSelection()!.selectAllChildren(node);
     });
+    // The keyboard can rise while the tap on the panel's field still counts as a press.
+    const lifted = page.evaluate(
+      () =>
+        new Promise((heard) =>
+          addEventListener(
+            "focusin",
+            () => {
+              (window as ChromeTestWindow).__cover!(330);
+              const panel = document.querySelector(".lf-floating-panel")!;
+              heard(panel.getBoundingClientRect().top < 384);
+            },
+            { once: true },
+          ),
+        ),
+    );
     await selectionField(page).tap();
     const field = page.locator(".lf-anchored-comment-box leaf-text");
     await expect(field).toBeFocused();
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    expect(await lifted).toBe(false);
     await writeField(field, "Is this one right?");
     await rendered(page);
     const stood = await page.evaluate(() => scrollY);
@@ -2362,6 +2383,10 @@ test(
       await page.setViewportSize({ width: 402, height: up ? 384 : 714 });
       await rendered(page);
     };
+    // With nothing typed in, no keyboard shortened the window, as in a split screen.
+    await keyboard(true);
+    expect(await top()).toBeLessThan(384 - 40);
+    await keyboard(false);
     await page.locator("#own").tap();
     await keyboard(true);
     expect(await top()).toBeGreaterThanOrEqual(384);
@@ -2378,6 +2403,56 @@ test(
     expect(await top()).toBeLessThan(384 - 40);
   },
 );
+
+for (const field of ["a comment box seated in the page", "the page's own field"]) {
+  test(
+    `a keyboard that shortens the window brings up ${field} once`,
+    { tag: "@webkit" },
+    async ({ browser, serve }) => {
+      const seated = field === "a comment box seated in the page";
+      const served = await serve(
+        leafPage(
+          "Phone",
+          `<h1>Phone</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>` +
+            '<button id="find">Find</button><p><input id="own" aria-label="Words"></p>' +
+            SEAT_FILLER +
+            '<script type="module">\nimport { focusDestination } from "/runtime/widget-api.js";\n' +
+            'document.querySelector("#find").onclick = () => focusDestination(document.querySelector("#own"), "move");\n</script>',
+        ),
+      );
+      await served.setData("review-patch", SEAT_DIFF);
+      const page = await openIphoneWithKeyboard(browser, served.url);
+      const button = seated
+        ? page.getByRole("button", { name: "Comment on app.py · new line 1" })
+        : page.locator("#find");
+      const box = page.locator(seated ? ".lf-diff-thread-outlet leaf-text" : "#own");
+      const foot = async () => {
+        const { y, height } = (await box.boundingBox())!;
+        return y + height;
+      };
+      await button.evaluate((node) =>
+        scrollBy(0, node.getBoundingClientRect().top - 480),
+      );
+      await rendered(page);
+      await button.tap();
+      await expect(box).toBeFocused();
+      await rendered(page);
+      expect(await foot()).toBeGreaterThan(384);
+      await page.setViewportSize({ width: 402, height: 384 });
+      await expect.poll(foot).toBeLessThanOrEqual(384);
+      expect(await foot()).toBeGreaterThan(384 - 60);
+
+      // The user's own scroll is theirs, however the window changes after it.
+      await page.evaluate(() => scrollBy(0, -200));
+      await scrollSettled(page);
+      const left = await foot();
+      expect(left).toBeGreaterThan(384);
+      await page.setViewportSize({ width: 402, height: 364 });
+      await rendered(page);
+      expect(await foot()).toBe(left);
+    },
+  );
+}
 
 test(
   "a box stays above the keyboard at any Page Zoom",

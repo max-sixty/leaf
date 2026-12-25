@@ -59,8 +59,6 @@ export function watchOnScreenKeyboard() {
   let across = 0;
   // The window's height before a keyboard shortened it.
   let whole = 0;
-  // No browser's own bars take a quarter of a window as they unfold.
-  const shortened = (bottom: number) => coarsePointer.matches && bottom < 0.75 * whole;
   // Safari can move the window behind the keyboard after the last event it sends, so while
   // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
@@ -79,19 +77,20 @@ export function watchOnScreenKeyboard() {
     // if the bar Safari draws over the page there covered nothing. So the least height
     // since the keyboard came up holds until it goes or the window turns.
     least = up && right === across ? Math.min(least, height) : height;
-    const typing = registry.get(typingAtom);
     whole =
-      right === across && (typing || shortened(bottom))
-        ? Math.max(whole, bottom)
-        : bottom;
+      right === across && registry.get(typingAtom) ? Math.max(whole, bottom) : bottom;
     across = right;
     setAboveKeyboard(stands ? least : Infinity, up && !stands);
     state(
       "--lf-keyboard",
       stands ? Math.round(least + visualViewport.offsetTop) : null,
     );
-    const lost = shortened(bottom) ? bottom - (whole - bottom) : null;
-    state("--lf-keyboard-height", stands ? Math.round(least) : lost);
+    // No browser's own bars take a quarter of a window as they unfold.
+    const shortened = coarsePointer.matches && bottom < 0.75 * whole;
+    state(
+      "--lf-keyboard-height",
+      stands ? Math.round(least) : shortened ? 2 * bottom - whole : null,
+    );
   };
   visualViewport.addEventListener("resize", follow);
   registry.subscribe(typingAtom, () => up && follow());

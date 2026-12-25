@@ -1932,6 +1932,11 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await expect.poll(foot).toBeLessThanOrEqual(714 - 330);
     expect(await foot()).toBeGreaterThan(300);
+    // So does a line added there.
+    await page.keyboard.press("Enter");
+    await page.keyboard.insertText("Another line");
+    await scrollSettled(page);
+    expect(await foot()).toBeLessThanOrEqual(714 - 330);
   },
 );
 

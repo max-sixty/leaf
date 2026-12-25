@@ -1948,6 +1948,9 @@ input[data-lf-voice="leaf"]::placeholder {
   field-sizing: content;
   max-height: 50vh;
   overflow-y: auto;
+  &:state(slot-held) {
+    overflow: visible;
+  }
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select design (3.16), drawn in Leaf's tokens: the field's frame a line tall
@@ -2276,6 +2279,7 @@ input[data-lf-voice="leaf"]::placeholder {
    height. Tones distinguish Questions (`user`) and Threads (`thread`) from neutral
    actions, each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
+  min-height: 24px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
   border-radius: var(--lf-r-s);

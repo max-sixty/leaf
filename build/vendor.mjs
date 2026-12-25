@@ -220,6 +220,18 @@ const codemirrorAdaptations = (fullViewport = false) => [
     for (let cur = following(node); cur; cur = following(cur)) {
         let tile = Tile.get(cur);`,
       ],
+      // On Android, CodeMirror 6.44.3 leaves the drawn caret alone for a second once the
+      // user drags one end of a selection, which it tells by a selection read from the
+      // page that shares an end with its own. Its own caret read back passes for one, as
+      // when a box takes focus back: a letter typed in that second leaves the drawn caret
+      // before it, the editor then reads the caret there as the user's, and the letters
+      // after it go in ahead of it. Only a selection that differs from the editor's is a
+      // drag. 6.44.4 asks the same, but can loop for ever reading a change from the page,
+      // which 6.44.5 mends.
+      [
+        "!domChange.domChanged && domChange.newSel &&",
+        "!domChange.domChanged && domChange.newSel &&\n            !domChange.newSel.main.eq(startState.selection.main) &&",
+      ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
       // lines, where the cursor and selection stand, a gutter's height, the width of

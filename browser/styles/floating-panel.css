@@ -1647,6 +1647,13 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* A row with no state beside it gives its name the state's column too. */
+    .lf-row-end:empty {
+      display: none;
+    }
+    .lf-fp-label:has(+ .lf-row-end:empty) {
+      grid-column: main / -1;
+    }
   }
   /* Every row keeps the same final column for its copy icon or submenu arrow,
      so its shortcut ends at the same edge even when that column is empty. The column

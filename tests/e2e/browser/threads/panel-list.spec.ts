@@ -119,6 +119,8 @@ for (const width of [1440, 390] as const) {
     const other = appendComment(served, words, {
       anchor: { element: "how-store" },
     });
+    const answered = appendComment(served, words, { anchor: { element: "how-store" } });
+    appendAgentReply(served, answered, "Forty.", { responds: answered });
     await runLeaf(
       [
         "task",
@@ -153,6 +155,16 @@ for (const width of [1440, 390] as const) {
       expect(shown.characters).toBeGreaterThanOrEqual(38);
       expect(shown).toMatchObject({ parted: true, inside: true });
     }
+    // A row with no state beside it gives its name the state's room.
+    const [stated, bare] = await Promise.all(
+      [held, answered].map(async (thread) =>
+        (await threadRow(page, thread))
+          .locator(".lf-fp-label, .lf-row-end:not(:empty)")
+          .last()
+          .evaluate((node) => node.getBoundingClientRect().right),
+      ),
+    );
+    expect(bare).toBeCloseTo(stated!, 0);
   });
 }
 

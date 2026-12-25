@@ -16,7 +16,7 @@ Leaf's browser code reads as if it had been designed around Effect UI from the s
   started with. Lines of code are a rough measure of that, not the aim.
 
 `uv run leaf-dev effect-census` counts the old forms still in the code, and its `--check`
-refuses a change that adds to them.
+refuses a change that raises their total.
 
 ## Where it stands
 
@@ -96,10 +96,10 @@ before any script runs.
   timings.
 - Stop and ask the maintainer when a change would reopen a decision, patch or work around
   Effect, edit the census, leave two owners for one job, weaken a test, reach outside its
-  scope, or need a second try at the same fault. `effect-census --check` refuses growth
-  in any class, even when another class falls. When retiring a `chrome-root`, `stage`,
-  `bus`, `hand-runtime` or `draw-wait` adds sites in another class, show the maintainer
-  both counts rather than rewriting the new sites into a form the census doesn't count.
+  scope, or need a second try at the same fault. `effect-census --check` refuses a rise
+  in the total of its classes, and prints what each gained and lost. When a change that
+  retires old forms would still raise the total, show the maintainer the counts rather
+  than rewriting the new sites into a form the census doesn't count.
 - After each $1,500 or so of spend, a fresh reviewer in another harness judges the whole
   effort from the goal, the code and the merged changes, without the overview's own
   verdict. It asks whether Leaf is closer to plain Effect UI, whether anything rebuilds

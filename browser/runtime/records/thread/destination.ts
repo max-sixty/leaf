@@ -219,7 +219,7 @@ export type OpenThread = (
 /** Show in message and Undo's landing on an element an agent sent in a message, or on
  *  the page (features/thread-routes.js, `showElement`). */
 export type ShowElement = (
-  target: { id: string; message?: string },
+  target: { id: string; unit?: string | undefined; message?: string },
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
@@ -460,7 +460,7 @@ export function createThreadDestinations({
   // several are drawn there, the user is at none of them. Chrome standing at no place
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
-  // asks the same of the node its origin was read from (records/current-target.js).
+  // asks the same of the node its origin was read from (records/walks.js).
   const threadAt = (get: AtomRead, active: Element | null) => {
     const held = threadIn(active);
     if (held) return held;

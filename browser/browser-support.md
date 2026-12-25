@@ -614,7 +614,7 @@ an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
 2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
 measures the keyboard from the visible viewport (`windowHeight` in
-`browser/runtime/lib/scroll-range.ts`, `watchOnScreenKeyboard` in
+`browser/runtime/lib/scroll-range.ts`, `onScreenKeyboardLayer` in
 `browser/runtime/dom/on-screen-keyboard.ts`), which can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
 as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.

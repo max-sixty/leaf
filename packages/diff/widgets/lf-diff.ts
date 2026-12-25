@@ -2627,6 +2627,15 @@ function fileStat(h: H, summary: FileSummary) {
     );
 }
 
+// How many notes the author left in the file. A closed file hides them, so without this
+// a reader opens every file to find the ones the author remarked on.
+function fileNoted(h: H, count: number) {
+  return h.span
+    .class("lf-diff-noted")
+    .attr("data-lf-gen", "1")
+    .children(`${count} ${count === 1 ? "note" : "notes"}`);
+}
+
 // A file's entry: its row, a disclosure or a metadata line, beside its comment
 // control. The press cannot go inside the <summary>: a disclosure is itself a control,
 // and a control nested in one is announced as a single thing — the serious
@@ -2666,6 +2675,7 @@ function fileEntry(h: H, props: FileProps) {
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified;
   const words = counted ? evidenceWords(summary) : "";
+  const noted = listed(lineNotes).length + listed(footNotes).length;
   const textual = !verified || "error" in source || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
@@ -2679,6 +2689,7 @@ function fileEntry(h: H, props: FileProps) {
             .attrs(head)
             .children(
               filePath(h, counted ? summary : { path }),
+              noted > 0 ? fileNoted(h, noted) : null,
               counted ? fileStat(h, summary) : null,
             ),
           // Header counts and the short operation keep their columns. Longer mode and

@@ -299,8 +299,8 @@ export const runsPast = (where             ) =>
 // `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
 // `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the
 // document's origin) with `start` at or above `end`.
-export function fitsRun(start         , end         ) {
-  const from = placeBox(start);
+export function fitsRun(start             , end         ) {
+  const from = destinationBox(start);
   const to = placeBox(end);
   return (
     from.height > 0 &&

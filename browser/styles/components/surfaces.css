@@ -1150,13 +1150,21 @@ summary {
   anchor-name: --lf-thread-headline;
   margin-inline-end: calc(var(--lf-thread-action-room) + var(--lf-sp-2));
 }
-/* The header's words leave a notice of news its room before the message's controls. */
 .lf-thread-content:has(> .lf-thread-controls)
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-msg-head
   > .lf-msg-control-room {
   anchor-name: --lf-thread-message-controls;
+}
+/* The header's words leave a notice of news its room before the message's controls while
+   it stands. At rest they run on into it, since a phone's header has no other room for
+   its receipt. */
+.lf-thread-content:has(> .lf-thread-news)
+  > .lf-thread-transcript
+  > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
+  > .lf-msg-head
+  > .lf-msg-control-room {
   margin-inline-start: calc(var(--lf-thread-notice-room) + var(--lf-sp-2));
 }
 .lf-thread-content:has(> .lf-thread-controls)

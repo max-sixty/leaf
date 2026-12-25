@@ -232,6 +232,15 @@ const FIRST_PAINT_PAGE = leafPage(
     "<p id='after'>After the diffs.</p>",
 );
 
+const notedDiffPage = () =>
+  leafPage(
+    "noted",
+    "<h1>Review</h1>" +
+      `<lf-diff id="patch" collapsed><pre>${patchFile("src/app.py", 1, ["x = 1", "y = 2"])}${patchFile("src/util.py", 1, ["z = 3"])}</pre>` +
+      '<lf-diff-note file="src/app.py" side="new" at="2">One.</lf-diff-note>' +
+      '<lf-diff-note file="src/app.py" side="new" at="3">Two.</lf-diff-note></lf-diff>',
+  );
+
 const LONG_ADDED_FILE =
   "diff --git a/long.py b/long.py\nnew file mode 100644\n--- /dev/null\n+++ b/long.py\n@@ -0,0 +1,300 @@\n" +
   Array.from({ length: 300 }, (_, i) => `+value_${i + 1} = ${i + 1}\n`).join("");
@@ -383,6 +392,13 @@ const twoDiffPage = (serve: ServeFixture) =>
       '<lf-diff id="patch" source="review-patch"></lf-diff><lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
     ),
   );
+
+test("a closed file says how many notes it holds", async ({ page, serve }) => {
+  await openPage(page, (await serve(notedDiffPage())).url);
+  const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });
+  await expect(row("app.py").getByText("2 notes", { exact: true })).toBeVisible();
+  await expect(row("util.py").getByText(/notes?$/u)).toHaveCount(0);
+});
 
 test("a rewrite reads its deletions above its additions", async ({ page, serve }) => {
   const old = [
@@ -2408,6 +2424,12 @@ test(
           await page.mouse.click(press.x + press.width / 2, press.y + press.height / 2);
           await expect(field).toBeFocused();
           await expect(field).toBeInViewport({ ratio: 1 });
+          const [name, box] = [
+            (await row.boundingBox())!,
+            (await field.boundingBox())!,
+          ];
+          expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+          expect(box.y).toBeLessThan(name.y + name.height + 24);
         };
 
         const before = await tops();
@@ -2432,6 +2454,23 @@ test(
         const afterSend = await tops();
         expectClose(afterSend[0], before[0], 1);
         expectClose(afterSend[1], before[1], 1);
+
+        // Read past the file's end, its Comment doesn't stand over its conversation.
+        await page.evaluate(() =>
+          (document.activeElement as HTMLElement | null)?.blur(),
+        );
+        await page
+          .locator("lf-diff .lf-diff-file-thread-outlet")
+          .evaluate((at) => at.scrollIntoView({ block: "start" }));
+        await scrollSettled(page);
+        await rendered(page);
+        expect(
+          await page.locator("lf-diff .lf-diff-file-comment").evaluate((press) => {
+            const { x, y, width, height } = press.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            return top !== null && press.contains(top);
+          }),
+        ).toBe(false);
       });
     }
   },

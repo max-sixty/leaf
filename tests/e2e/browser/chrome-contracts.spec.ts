@@ -2298,6 +2298,7 @@ test(
     const field = page.locator(".lf-anchored-comment-box leaf-text");
     await expect(field).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await rendered(page);
     await writeField(field, "Is this one right?");
     await rendered(page);
     const stood = await page.evaluate(() => scrollY);
@@ -2316,9 +2317,24 @@ test(
         };
       });
     expect(await at()).toEqual({ scrollY: stood, clear: true });
-    // A press as the keyboard goes finds the panel where it stands.
+    // A press as the keyboard goes finds the panel where it stands, though the window is
+    // still growing back.
+    const atPress = page.evaluate(
+      () =>
+        new Promise((heard) =>
+          addEventListener(
+            "pointerdown",
+            () => {
+              (window as ChromeTestWindow).__cover!(300);
+              heard(document.documentElement.style.getPropertyValue("--lf-keyboard"));
+            },
+            { once: true },
+          ),
+        ),
+    );
     const reply = page.locator(".lf-fp-field leaf-text");
     await reply.tap();
+    expect(await atPress).toBe("");
     await expect(reply).toBeFocused();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await rendered(page);

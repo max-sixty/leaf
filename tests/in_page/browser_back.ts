@@ -25,9 +25,13 @@ import type { COMMAND_INVOKED } from "/runtime/check-api.js";
     stepped = true;
     setTimeout(() => (stepped = false));
   });
-  new CloseWatcher().addEventListener("close", () => {
-    if (!stepped) back.taken += 1;
-  });
+  const watch = () => {
+    new CloseWatcher().addEventListener("close", () => {
+      if (!stepped) back.taken += 1;
+      watch();
+    });
+  };
+  watch();
   addEventListener(
     "keydown",
     (event) => {

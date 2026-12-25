@@ -148,14 +148,16 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
     expect(page.locator(".lf-fp-field .lf-compose-submit")).to_be_visible()
     at_end(".lf-msg", gap=True)
 
-    # The answer to the user's turn waits below the fold behind New reply, and its
-    # arrival goes unsaid over the view that holds it.
+    # Once the user has pressed in the thread since they sent, the answer to their turn
+    # waits below the fold behind New reply, and its arrival goes unsaid over the view
+    # that holds it.
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.type("And the weekend?")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect(reader.locator(".lf-msg")).to_have_count(10)
     settled(page)
+    reader.locator(".lf-msg-body").last.click()
     append_carried_log_record(
         serve.page_dir,
         {
@@ -250,9 +252,9 @@ def test_a_phone_gives_a_long_draft_its_room_without_a_press(browser, serve):
 def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serve):
     """The agent's answer to the user's own last turn grows the thread's view to hold
     it: the field stays where it is, and the thread's head line, its name and presses,
-    rises with the view's top. An answer that starts in sight there and runs on past the
-    view's cap leaves the user's own turn wholly in sight above it. In a view already at
-    its cap, the answer waits below the fold behind New reply, with the user's turn wholly
+    rises with the view's top. An answer to what the user just sent that runs on past the
+    view's cap takes the view from its beginning. Once they have pressed in the thread
+    since they sent, it waits below the fold behind New reply, with the user's turn wholly
     in sight, its head included, and nothing of the answer showing below the press; a
     press brings the answer's start into sight. A reply that follows the agent's own turn
     below that fold moves nothing the user sees, so it joins there at once behind New
@@ -316,8 +318,8 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
     # An open view's cap stands on the panel's card, which the view grows to fill.
     assert abs(capped["card"] - capped["cap"]) < 1, capped
     assert capped["field"] == stood["field"]
-    assert capped["turn"][0] >= 0 and capped["turn"][1] >= 0, capped
-    expect(messages.last.locator(".lf-msg-body")).to_be_in_viewport()
+    head = messages.last.bounding_box()["y"] - view.bounding_box()["y"]
+    assert 0 <= head < 24, head
     expect(press).to_have_count(0)
 
     write(field(page), "And the holiday?")
@@ -325,6 +327,7 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
         page.keyboard.press("ControlOrMeta+Enter")
     expect(messages).to_have_count(5)
     settled(page)
+    messages.last.locator(".lf-msg-body").click()
     answer("That too. " + "The same person stays on call through the holiday. " * 80)
     expect(press).to_have_text("New reply")
     expect(messages).to_have_count(6)

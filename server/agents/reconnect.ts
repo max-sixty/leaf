@@ -275,7 +275,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             makeFinding(
               "revive-refused",
               { page: pageDir, error: reason },
-              `${pageDir}: ${reason}`,
+              `${pageDir}: server was down and did not start again: ${reason}`,
             ),
           );
         };

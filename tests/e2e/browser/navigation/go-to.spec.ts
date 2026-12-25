@@ -1621,6 +1621,7 @@ test("go to hints the comment field and panel reply field", async ({ page, serve
   await page.keyboard.type("Card note");
   await expect(cardReply).toHaveJSProperty("value", "Card note");
   await page.keyboard.press("Escape");
+  await rendered(page);
   await page.keyboard.press("Escape");
 
   await openPanelThread(page, root);
@@ -1641,6 +1642,7 @@ test("go to hints the comment field and panel reply field", async ({ page, serve
   await expect(panelReply).toHaveJSProperty("value", "Card noteFits the cache");
 
   await page.keyboard.press("Escape");
+  await rendered(page);
   await page.keyboard.press("Escape");
   await page.keyboard.press("w");
   await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");

@@ -1323,6 +1323,42 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
     )
 
 
+def test_words_written_after_a_tap_wait_for_the_frame_that_shows_the_field(
+    browser, serve
+):
+    """On an iPhone a tapped field stands midway down the window until the next frame
+    (`holdPage`), so a key before that frame would find it where nobody sees it."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Which job first?", {"element": "p0"}, author="agent")
+    context = browser.new_context(
+        viewport={"width": 300, "height": 700}, has_touch=True
+    )
+    context.add_init_script(
+        "Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })"
+    )
+    page = open_page(browser, url, context=context)
+    open_threads(page)
+    page.locator(".lf-fp-thread", has_text="Which job first?").click()
+    expect(field(page)).to_be_visible()
+    rendered(page)
+    page.evaluate("""() => {
+      const { requestAnimationFrame: native, lfWatchPlatform: platform } = window;
+      const { frame } = platform;
+      const late = [];
+      window.requestAnimationFrame = (callback) => late.push([native, callback]);
+      platform.frame = (callback) => late.push([frame, callback]);
+      setTimeout(() => {
+        window.requestAnimationFrame = native;
+        platform.frame = frame;
+        for (const [next, callback] of late) next(callback);
+      }, 1000);
+    }""")
+    field(page).tap()
+    write(field(page), "I think the export")
+    rendered(page)
+    expect(field(page)).to_have_js_property("value", "I think the export")
+
+
 @pytest.mark.parametrize("width", [260, 402])
 def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     browser, serve, width
@@ -7239,7 +7275,11 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
     the picture decodes."""
     page = floating(browser, serve(LONG_PAGE))
     held = []
-    page.route(re.compile(r"/media/[^/]+\.png$"), lambda route: held.append(route))
+    # Held over DevTools, since a page route turns the browser's cache off, and Chromium
+    # 161 then fetches a picture again that it has already decoded.
+    session = devtools(page)
+    session.on("Fetch.requestPaused", lambda paused: held.append(paused["requestId"]))
+    session.send("Fetch.enable", {"patterns": [{"urlPattern": "*/media/*.png"}]})
     page.evaluate(
         """() => {
           // Each frame's size of the thumbnail, from the frame it is first drawn.
@@ -7274,8 +7314,8 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
     page.evaluate(
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
     )
-    for route in held:
-        route.continue_()
+    for request in held:
+        session.send("Fetch.continueRequest", {"requestId": request})
     expect(field(page)).not_to_have_attribute("aria-busy", "true")
     shelf = page.locator(".lf-fp-box .lf-compose-media-item")
     expect(shelf).to_have_count(1)

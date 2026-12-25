@@ -144,7 +144,11 @@ const checkApi = ()                         =>
 const COMMAND_RAN                                = "lf-command-invoked";
 const BEFORE_EDIT                            = "lf-before-edit";
 
+let checks                       = null;
+
 const readings = {
+  /** Whether the page holds `words` as a draft it has yet to send its server. */
+  draftWaits: (words        ) => checks?.draftsWaiting().includes(words) ?? false,
   /** Whether the runtime's rendering has no update queued; true without a runtime. */
   updatesSettled: () => entry()?.lfRenderingState?.().updatesSettled ?? true,
   /** Where each box the runtime floats stands, by the owner's last-written placement
@@ -220,7 +224,7 @@ const readings = {
   async followReading(
     update                                                     ,
   )                                          {
-    const checks = await checkApi().catch(() => null);
+    checks = await checkApi().catch(() => null);
     if (!checks) return null;
     if (!checks.readingIsContinuous()) update(false);
     checks.watchReadingContinuity(update);
